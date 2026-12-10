@@ -1,8 +1,8 @@
-# Open Voice Harness: core architecture (v2)
+# Open Voice Harness: core architecture (v3)
 
-Status: revision 2, 2026-12-10. Applies the owner decisions of that day and both reviews. Replaces draft v0.1.
+Status: revision 3, 2026-12-10. Applies the completed feasibility gate, audio research, and owner decisions. Production implementation remains pending.
 
-**How to read.** A citation names a file and a section: research in `research/`, "PoC" is `experiments/poc-qwen-chief/`, "Requirements" is `docs/core-requirements.md`, "review 1" and "review 2" are the reviews of the draft. A cited sentence is a fact, everything else is design. Nothing of OVH is implemented yet. Owner decisions win over the Requirements.
+**How to read.** A citation names a file and a section: research in `research/`, "PoC" is `experiments/poc-qwen-chief/`, "Requirements" is `docs/core-requirements.md`, "review 1" and "review 2" are the reviews of the draft. A cited sentence is a fact, everything else is design. The throwaway feasibility prototype is implemented; the production packages are not. Evidence below means `experiments/feasibility-gate/FINDINGS.md`, Audio research means `research/audio-pipeline.md`, and Doc checks means `research/pre-build-doc-checks.md`. Owner decisions win over the Requirements.
 
 ## 1. Plain overview
 
@@ -31,7 +31,7 @@ Status: revision 2, 2026-12-10. Applies the owner decisions of that day and both
 
 **The point: one process in TypeScript, five packages, one SQLite file. Packages call each other directly through typed interfaces. Adapters know interfaces only.**
 
-**Stack.** TypeScript on Bun (preferred, pending evaluation) or Node. Runtime-specific APIs (SQLite, process spawning, HTTP and WebSocket server) sit behind a thin `platform` boundary. The Python PoC is a behaviour reference and a source of test cases, not code to keep.
+**Stack.** TypeScript on **Bun**, decided by the owner on 2026-12-10 after the compatibility probe. Runtime-specific APIs (SQLite, process spawning, HTTP and WebSocket server) sit behind a thin `platform` boundary. The Python PoC is a behaviour reference and a source of test cases, not code to keep.
 
 A local broker that owns state is the pattern of the harness research (codex-architecture, 4 "Separate conversation, task, and execution state").
 
@@ -66,7 +66,7 @@ The diagram shows runtime flow. Imports follow this layer graph (arrow: may impo
 contracts            schemas, generated types, branded IDs, port interfaces   imports nothing
 core                                                        -> contracts
 live, tools, agents                                         -> contracts, own protocol SDK
-server/platform      Bun or Node: SQLite, processes, HTTP   -> contracts
+server/platform      Bun: SQLite, processes, HTTP           -> contracts
 server/ingress       REST, events, audio, MCP entry, auth   -> contracts, core entry
 server/bootstrap     the ovh command                        -> everything; nothing imports it
 web client                                                  -> contracts
@@ -82,13 +82,13 @@ The `LiveAdapter` interface must not assume a speech-to-speech provider: a later
 ```text
 LiveAdapter
   capabilities  duplex, toolMode, injectModes, audio format, outputSpan (observed | estimated),
-                contextLimit, autoRollover, resume, billingUnits, protocolRevision
+                contextLimit, autoRollover, resume, billingUnits, idleCapabilities, protocolRevision
   connect(instructions, voice, tools, history, providerGen), close()
   sendAudio(frame)      bounded queue; overflow is reported
   events        audio(frame, span, timestamp), outputStarted, outputEnded, transcript,
                 userActivity, toolRequested, injectAck, usage, rollover, error
   inject(envelope | profileText, spoken | silent), submitToolResult(callId, envelope)
-  cancelResponse()      stops generation; the player stops playback
+  cancelResponse()      adapter-specific capability; GPT-Live has no documented cancel command
   reportPlayed(span, samples)
 
 AgentBackend
@@ -100,10 +100,14 @@ AgentBackend
   answerRequest(requestId, optionId | text)
 ```
 
+`idleCapabilities` describes active and standby prices with billing units, automatic or requested standby and idle limits, supported wake mechanisms, close/reopen and state restoration, and initialization billing. Section 4.7 defines how the core policy uses it. Unknown capabilities are explicit, not assumed.
+
+The interface names describe portable capabilities, not fabricated GPT-Live events. For GPT-Live, audio spans and semantic output boundaries can be unknown. `outputEnded` and `rollover` are not guaranteed provider observations. The adapter must advertise unsupported cancellation and preserve uncertainty rather than infer completion from an empty queue.
+
 - **Own agents.** OVH starts the agent and speaks Agent Client Protocol v1 over stdio (extensibility-standards, 2 "The two ACP names").
 - **External sessions.** A typed adapter maps each operation to an MCP tool name. Results return through `notify`.
 - **Responses delegation first.** The application receives completed function calls and runs them locally; client delegation delivers no task text (PoC LIVE-1.1-FEASIBILITY, "Warum die Chief-Werkzeuge nicht einfach registriert werden können").
-- **The server relays audio** over one WebSocket, so the API key stays on the server and the ledger sees every chunk.
+- **Transport recommendation:** retain the exercised WebSocket relay for the first client, with provider closure during idle periods (section 4.7). It keeps credentials server-side and exposes source frames for the ledger. WebRTC remains an owner decision, described below. Seeing chunks does not prove message attribution.
 
 ## 3. Contracts and IDs
 
@@ -171,11 +175,44 @@ Date, time and time zone are always in the model context: in the startup instruc
 
 ### 4.2 Speak and interrupt
 
-1. Microphone audio flows continuously through the server to the provider. Answer audio flows back, each frame tagged with `providerGen`, `playbackEpoch` and segment.
-2. **The stop is local.** The player detects the user's speech while it plays, or a tap. It flushes its buffer within one render quantum, raises the epoch and reports the samples actually played.
-3. The server adopts the epoch, asks the provider to stop generating and drops audio of the old epoch. The turn is stored as `interrupted`.
+1. While connected, microphone audio flows continuously to the provider, including during assistant speech and local output suppression.
+2. `BargeInDetector` receives the shared microphone stream after browser echo cancellation. It emits speech start/end, probability, and monotonic time. The profile selects its implementation and thresholds. A fake supports deterministic tests.
+3. Default: pin the prototype's Silero V5, `@ricky0123/vad-web` 0.0.31 and `onnxruntime-web` 1.22.0 together, including locally served model assets. Initial thresholds: start 0.65, end 0.35, minimum speech 64 ms, redemption 300 ms, no pre-speech padding. These are tested prototype settings, not universal defaults.
+4. Arm stopping only during audible assistant output. The prototype used non-silent rendered output within 150 ms. On confirmed speech or a stop tap, flush locally at the next render block, advance `playbackEpoch`, and report actual content samples rendered.
+5. The server adopts the epoch and rejects old tagged frames. **The local stop sends no instruction to GPT-Live.** The full-duplex model hears the user's interruption through the still-open microphone. Playback stop never cancels tools or agent tasks.
 
-The Live model decides by prompt whether it yields, so only a local stop is immediate (PoC LIVE-1.1-FEASIBILITY, "Full Duplex und sofortiges Unterbrechen"). Stopping playback never cancels a tool or a task (claude-architecture, 3 "Separate speaking, steering and stopping").
+GPT-Live has no documented general `speech_started` event or cancellation/truncation command. Other providers may implement the detector through a provider signal, provided local flush timing is tested. Detector replacement does not change the core.
+
+Epoch tagging rejects already identified stale frames. It cannot identify the semantic origin of a newly arriving, untagged Live delta. Suppress further output until a defensible release boundary. The prototype resumed after local speech end and 200 ms of quiet provider audio. This is provisional, since silence does not establish a new response. Missing attribution remains `uncertain`.
+
+Browser echo cancellation, noise suppression, and automatic gain control are requested and actual settings logged. They do not prove echo suppression quality. Reuse one capture stream, convert once at each boundary with a band-limited resampler, and retain fractional phase. Keep provider PCM at 24 kHz mono initially; feed Silero its supported 16 kHz input. Do not downsample by dropping samples.
+
+**Evidence boundary.** Two owner interruptions passed on MacBook loudspeakers with `nuri`. Automatic headset, phone and car interruption remain untested. Keep tap-to-stop as fallback. Sources: Evidence, "Neuer automatischer Stopp im Prototyp"; Audio research, sections 1, 2 and 4.
+
+#### Playback buffer and latency
+
+The prototype recorded 15 underruns and 370.667 ms of inserted silence in 27.339 seconds. A separate run had chunk intervals of 100 ms median, 110 ms at the 95th percentile, and 353 ms maximum. These traces cannot be combined into one arrival sequence.
+
+Use an AudioWorklet ring buffer with separate content and render clocks. Count received, queued, rendered, discarded, missing, and concealed samples separately. Concealment never counts as played content.
+
+| Initial policy, proposed for PR 3 | Value |
+|---|---|
+| Startup target | 120 ms |
+| Adaptive target | 60 to 240 ms; add 40 ms after underrun, subtract 10 ms after ten clean seconds |
+| Short final output | Drain a confirmed final segment early. Without an end signal, bound startup wait at 120 ms and keep the boundary uncertain. |
+| Starvation | Rebuffer; fade to/from zero over at most 5 ms, counted as concealment. Never repeat words. |
+| Local stop | Next render block, without a fade that prolongs playback. Measure the actual block size. |
+| Backlog above 500 ms | Report a latency fault and permit interruption/restart. Never silently drop middle speech or accelerate it. |
+
+These values trade delay against observed jitter. The maximum target accepts residual underruns on longer stalls. Validate free fixtures with 50, 150 and 350 ms arrival gaps. Log capture/arrival/render timestamps, queue depth, source ranges, context state, device latency, stop request and flush block.
+
+| Acoustic acceptance target, not a measured promise | Boundary |
+|---|---|
+| Useful response median at most 1,500 ms; 95th percentile at most 2,500 ms | Physical speech end to first audible useful response, at least 30 non-tool questions per device route |
+| Interruption median at most 150 ms; 95th percentile at most 200 ms | Physical user speech onset to final audible assistant sample |
+| Detector to software flush | Next render block, separately from acoustic timing |
+
+The prototype's single 1,222.649 ms server-path sample excludes microphone and speaker latency. Tool duration, standby wake and closed-session startup need separate measurements. Record false stops, missed interruptions, underruns and inserted silence. Sources: Audio research, sections 6 and 9.
 
 ### 4.3 Tool through GPT-Live delegation
 
@@ -191,7 +228,11 @@ Long work does not block: `agent_submit` returns "accepted" with a `task_` ID, a
 - `pause` waits until nothing plays and the user is silent.
 - `silent` is appended as context, not spoken. It is done when the provider acknowledges it.
 
-`heard` needs three pieces of evidence for the same attempt: the provider accepted the inject, audio was attributed to the attempt, and the player confirmed every attributed sample as played without a stop. An empty buffer or a provider acknowledgement alone never counts. A stop gives `interrupted`, and the message returns to the queue. Missing evidence gives `uncertain`: one more attempt, then the state stays, visible to sender and user. Attribution is the main PR 1 check, because GPT-Live sends no audio-end signal (PoC LIVE-1.1-FEASIBILITY, "Stiller Start, deutscher Prompt und Rückkanal").
+`heard` requires all evidence for the same `att_`: accepted injection, reliable attribution of the complete content to source audio, a confirmed content end, and uninterrupted rendering of all attributed samples by the current client. It means rendered delivery, not proof of human perception or understanding. Stops give an interrupted attempt and requeue the message. Missing attribution, underrun, uncertain device state or missing completion gives `uncertain`: one more attempt, then visible uncertainty remains. An empty buffer, transcript or provider acknowledgment alone never counts.
+
+**GPT-Live limit.** Primary WebSocket output has no message ID, audio timestamp or audio-done event. The gate therefore supports honest `uncertain`, not reliable live `heard`. A unique end marker in the output transcript is evidence that the provider generated the expected content. It must match the attempt and complete message, but cannot prove playback. In the gate, one injection produced no marker, while an isolated injection produced both markers. Its transcript and sample timelines were not aligned. Sideband timeline intervals likewise need a tested mapping to actual device playout. Until that exists, retain `uncertain` even when all received samples render.
+
+**Conversation repair.** Follow the framework pattern of retaining only the assistant content actually played, using attributed content samples rather than elapsed wall time. Keep role-labelled history and record interrupted or unknown suffixes separately. Where text-to-audio alignment cannot establish an exact prefix, do not invent one or restore the full generated text as heard. Restore a conservative interruption note with the unresolved content marked uncertain. This is an OVH history rule. Do not send Realtime's `conversation.item.truncate`, `response.cancel` or `output_audio_buffer.clear` to GPT-Live. Sources: Evidence, "Abspiel-Quittung und Markerexperiment"; Audio research, sections 6 and 8.
 
 `ask(question, sender, idempotency_key, options?, wait_seconds?, expires_in?)` is spoken as a quote with its sender at the next pause. The user answers by voice, and the model calls `ask_answer(msg_id, answer)`.
 
@@ -207,17 +248,116 @@ Long work does not block: `agent_submit` returns "accepted" with a `task_` ID, a
 
 | What is lost | What OVH does | The user hears |
 |---|---|---|
-| Client, up to 5 s | Session `client_away`. The server keeps the provider session and buffers unplayed audio. The client reconnects with a new `clientGen` and its last played position. | Tone lost, tone back, the sentence continues |
+| Client, up to 5 s | Session `client_away`. The server keeps the provider session and buffers unplayed audio. The client reconnects with a new `clientGen` and its last played position. | Tone lost, tone back; sentence continuation is an acceptance goal, not a demonstrated acoustic result |
 | Client, up to the grace period (120 s) | The buffer is dropped, the answer counts as interrupted, a message in flight is requeued. | Tones, then one spoken line: gap length, messages waiting |
 | Client, longer | The provider connection is closed, because silence is billed (live-models, 2 "OpenAI GPT-Live 1.1"). Session `detached`. On return: a new provider connection with history and a state brief. | What happened meanwhile |
-| Provider connection | New `providerGen`, reconnect with history. Running tools continue. | A short pause |
+| Provider connection | New `providerGen`, reconnect with role-labelled history and a state brief. Running tools continue. | A short pause |
 | Server process | State is in SQLite. Running calls and tasks become `unknown` until the backend is asked. | Honest states |
 
-The client retries as long as the page is open, without a tap. Networks may terminate proxied WebSockets, so resume must not depend on socket lifetime (remote-mobile, 2 "Connectivity options and their trust boundaries"). Messages stay queued and tasks continue. A drop never answers a request or repeats a tool call.
+The idle policy in section 4.7 may close a settled provider sooner during this grace period. Client lease and reconnection handling remain unchanged.
+
+The client retries while its browser lifecycle permits. Ordinary network reconnect should need no tap; a suspended audio context may require another gesture. Networks may terminate proxied WebSockets, so resume must not depend on socket lifetime (remote-mobile, 2 "Connectivity options and their trust boundaries"). Messages stay queued and tasks continue. A drop never answers a request or repeats a tool call.
 
 ### 4.6 Context rollover
 
-Above 90 percent of its 128,000 tokens, GPT-Live replaces the engine and carries the startup instructions plus up to 8,192 tokens of history (live-models, 2 "OpenAI GPT-Live 1.1"). OVH then appends a state brief from the store: open tasks, open requests, pending messages, time.
+Above 90 percent of its 128,000-token context, GPT-Live prepares a replacement engine inside the same session. It carries original startup instructions, up to 8,192 tokens of recent messages, and an older summary when available. Appended instructions and older detail are not guaranteed to survive. No dedicated engine-switch event or exact timestamp is established. Optional usage ratios may lag or fall after compaction, so they are warning signals only.
+
+Keep a bounded state brief ready: open tasks, open requests, pending messages and time. Refresh it after reconnect and through the adapter's supported context path. Do not depend on observing an exact engine switch. On every new provider session, restore history as separate `user` and `assistant` messages, with developer context kept separate. Never concatenate mixed-role transcripts. The prototype's flat history contributed to role confusion and self-conversation.
+
+Read returned `expires_at` and handle `session.closed.reason = expired` by renewing the provider connection without repeating work. A numeric maximum WebSocket or WebRTC lifetime remains unestablished. Standby `session.paused` and `session.resumed` events are not rollover notifications. Sources: Evidence, role fix and reconnect findings; Doc checks, section 1. A separate summarizer remains optional after v0.1.
+
+### 4.7 Idle and standby
+
+**Goal.** An external agent working for three or four minutes must not keep Live inference active for that whole pause. OVH execution state and incoming messages survive provider sleep or closure. The core owns the idle policy; the adapter owns provider operations and observations. Their runtime power state does not add durable states to the section 3 session contract.
+
+#### Portable idle policy
+
+**Owner decision, 2026-12-10.** Idle behavior is extensible through the same separation as `BargeInDetector`. The core contains no GPT-Live timeout, price or wake command. A future adapter can change idle economics without changing the core.
+
+Each `LiveAdapter` advertises an `idleCapabilities` record. Keep unsupported, supported and unverified behavior distinct. An injection capability alone never implies a wake capability.
+
+| Capability group | Adapter declaration |
+|---|---|
+| Active billing | Price, currency, unit, rounding and minimum duration; explicit unknown values where unavailable |
+| Standby | Availability, automatic idle detection or explicit operation, valid idle-timeout range, entry conditions, pause/resume observations and standby price |
+| Wake | Separate support for user speech and injected spoken messages, required media capture, supported thresholds, onset retention and measured latency when known |
+| Close and reopen | Whether reopening is supported, whether provider state resumes or OVH must restore context, input buffering requirements and startup observations |
+| Initialization billing | Upfront charge or minimum duration, credits against running time and any known cost of waking or reopening |
+
+A core `IdlePolicy` receives those capabilities, profile thresholds, user/output activity, immediate tool-continuation state and queued message priority. It chooses active inference, supported provider standby, or closure/reopening. Profile thresholds express desired behavior; the adapter validates provider-specific ranges and translates supported operations. Provider defaults and prices live in adapter metadata or profile configuration, never core constants.
+
+The policy keeps a low-cost active path when its declared economics and the profile permit it. It selects standby only with a supported entry path and wake mechanism for the required trigger. A silent user plus an incoming spoken message cannot rely on speech-only wake. Unknown message wake chooses explicit close/reopen if supported, otherwise leaves delivery queued and reports the limitation. `silent` context alone does not wake speech. Closure requires settled immediate work and a viable restore path. Changing power state never cancels independent agent work.
+
+```mermaid
+flowchart LR
+  C["Adapter capabilities and observed state"] --> P["Core IdlePolicy"]
+  F["Profile thresholds and preferences"] --> P
+  E["User activity, output, tool continuation, queued messages"] --> P
+  P --> A["Stay active"]
+  P --> S["Provider standby through adapter"]
+  P --> R["Close and reopen through adapter"]
+```
+
+These are proposed additive port details for the voice-client stage. Coordinate their concrete schema with the runtime-contract owner. This documentation does not change existing IDs, REST, event envelopes, audio framing or guardrails.
+
+| Example capability record | Standby and wake | Restoration and economics |
+|---|---|---|
+| GPT-Live, primary WebSocket | Standby unestablished; no advertised speech or message wake from standby | Close/reopen with OVH role-labelled history and state brief. Active USD 0.05/minute. WebRTC initialization terms must not be copied here. |
+| GPT-Live, WebRTC | Automatic standby after 5 to 60 seconds; speech wake with configurable VAD threshold. Injected-message wake unverified. Observe pause/resume events. | Same-session standby retains history and connection. Closure requires OVH restoration. Active USD 0.05/minute, standby USD 0.02/minute, default 15-second initialization credited against duration. |
+| Future cascade adapter, illustrative | May support cheap active listening, local wake, or its own standby. Declare actual support and prices. | A profile may prefer staying active when idle cost is negligible. No GPT-Live assumptions or core changes are required. |
+
+#### GPT-Live profile recommendation and evidence
+
+**Recommendation.** Keep WebSocket for the first client and close the provider after 15 seconds of idle time. Reopen on local speech or a spoken-priority message. This uses the tested transport and avoids billing whole agent pauses as active time. Recommend a combined policy if the owner selects WebRTC: speech-wake standby after 5 seconds, then close after 60 seconds of total idle time. Short pauses retain context cheaply; long pauses stop Live duration charges. All thresholds and the choice of policy belong in the profile. These are proposed settings for PR 3, not new configuration schema keys for the parallel runtime-contract work.
+
+| State or condition | Billing and OVH behavior |
+|---|---|
+| Active Live inference | USD 0.05/minute, including silence and waiting while inference runs; backend and tools cost extra |
+| Responses backend work still pending | Budget active time while inference runs. Documentation does not establish that pending Responses work prevents standby. Silence alone does not prove paused inference. Do not hold a multi-minute agent task inside a pending tool result. |
+| External agent accepted work | Return `accepted` with `task_`, finish the Responses continuation, and wait through the durable queue. Agent work is independent of Live. Confirm provider pause or close it; external execution alone is not a billing-state signal. |
+| WebRTC standby | USD 0.02/minute only after actual pause. Muting audio is insufficient. Keep the microphone track active for provider speech wake. |
+| Provider closed | No continuing Live session duration charges. Keep OVH, the microphone's local wake detector, tasks and message queue available. |
+
+WebRTC speech standby uses `idle_timeout_s` between 5 and 60 seconds without input/output transcript. `wake_policy: {type: "speech", vad_threshold: 0.5}` configures speech wake. It is a sibling of `idle_timeout_s` in the session configuration, with `vad_threshold` between 0 and 1, default 0.5. Without an idle timeout, inference stays active after waking. Do not confuse provider wake detection with the local `BargeInDetector`, which is armed only during playback. Primary WebSocket standby has no established equivalent contract.
+
+For the WebSocket proposal, idle means no user speech, audible output or pending immediate Responses work for the configured interval. Provider closure after idle is separate from the 120-second client-disconnect grace period in section 4.5.
+
+**Wake by speech.** In WebRTC standby, provider VAD observes the active microphone track. Threshold tuning changes missed-wake and false-wake behavior. There is no established OVH measurement for wake-to-useful-answer latency or first-word preservation. PR 3 must test short German commands, quiet speech and onset retention from standby. For a closed provider, use local detection even without playback, retain a bounded rolling microphone prefix, open a fresh session and forward buffered onset in order. Exact prefix duration and startup latency need measurement. A suspended phone microphone cannot wake either path.
+
+**Wake by message while the user is silent.** The policy uses the declared message-wake capability, independently of speech wake. A sideband append acknowledgment does not establish a wake or playback. PR 3 must test whether `session.commentary.append` for `notify(now)` and `notify(pause)` resumes paused inference, produces `session.resumed`, and speaks without user audio. `pause` remains subject to user silence and no current output. If append does not wake, close and create an active provider session, restore state, then inject the queued message. Do not invent a wake command or synthesize fake user speech. The WebSocket close policy uses this explicit reconnect path directly. `silent` context waits for the next active session and does not wake it solely to speak.
+
+**Closure and recovery.** Close only after user speech, audible output, and immediate backend continuation have settled. Persist role-labelled history, the current state brief, and any unresolved delivery attempt first. Closing a provider never ends an OVH task. New provider generations reject late events. Restore startup instructions, profile voice/model, bounded role-labelled history and current state before delivery. No effectful tool or request answer is replayed. WebRTC has a default 15-second initialization charge credited against running time. Repeated very short sessions therefore need cost measurement, rather than adding 15 seconds blindly to every full session.
+
+**One-hour example.** Assume 44 active minutes and four silent external-agent pauses of four minutes each. Assume no pending Responses work, immediate transitions after configured thresholds, and no extra initialization minimum beyond credited active duration. Backend/tool costs are excluded. Rates are the documented rates checked on 2026-12-10.
+
+| Policy | Arithmetic in USD | One-hour Live cost |
+|---|---|---|
+| Stay active throughout | 60 × 0.05 | 3.00 |
+| WebSocket close after 15 seconds | (44 + 4 × 15/60) × 0.05 | 2.25 |
+| WebRTC standby after 5 seconds, never close | (44 + 4 × 5/60) × 0.05 + (16 - 4 × 5/60) × 0.02 | 2.53 |
+| WebRTC standby at 5 seconds, close at 60 seconds | (44 + 4 × 5/60) × 0.05 + (4 × 55/60) × 0.02 | 2.29 |
+
+Each policy involving closure starts up to four additional provider sessions. Session-duration minima, wake delay or unsettled output can increase the actual bill. The table shows why standby alone still charges for long pauses and why closure is recommended for multi-minute work.
+
+Sources: Doc checks, "German speech and prices"; Audio research, section 5; official [standby configuration](https://developers.openai.com/api/docs/guides/live-conversations#managing-idle-sessions), [Live duration pricing](https://developers.openai.com/api/docs/pricing#live-session-duration), and [Live cost states](https://developers.openai.com/api/docs/guides/voice-latency-cost?api=live#voice-session-costs). Unknown wake semantics remain PR 3 acceptance questions, not assumed capabilities.
+
+#### Transport comparison
+
+| Concern | First client: WebSocket relay | WebRTC alternative, owner decision pending |
+|---|---|---|
+| Media | 24 kHz mono PCM16; about 512 kbit/s per direction after provider base64, before other overhead | Managed media jitter path; inspect negotiated codec and statistics. Opus and better synthesis quality are not measured OVH results. |
+| Authority | Provider credentials, delegation and tools stay on server | Trusted server creates session and attaches `/v1/live/sessions/{session_id}/attach` sideband for delegation and private tools. Restrict browser data-channel events. |
+| Receipts | Source chunks visible, but message attribution unresolved | Reflected sideband audio has timeline intervals, but they do not prove device playout after buffering or concealment. Keep `uncertain` where mapping is missing. |
+| Reconnect | Tested transport and text recovery; acoustic continuity still open | Sideband replays only the preceding three seconds. Deduplicate available event IDs and rebuild authoritative state from OVH. |
+| Idle | Close policy above; no assumed standby discount | Documented standby discount plus optional close policy; speech and message wake need validation |
+
+Choosing WebRTC changes the direct media path and playback observation. It must be recorded before implementing that path, with the runtime-contract owner consulted. The existing REST, IDs, event log, `ovh.audio.v1` WebSocket framing and guardrails remain unchanged by this document. Sources: Audio research, section 5 and its linked official WebRTC and sideband references.
+
+#### Mobile boundaries
+
+Promise foreground browser use first. Screen lock, app switching, background capture, earpiece routing, car audio and Bluetooth remain device acceptance checks. Test iOS Safari and installed web apps separately, plus Android Chrome. Bluetooth microphone capture may switch to a lower-bandwidth bidirectional route; a higher codec rate cannot restore lost route bandwidth.
+
+Feature-detect audio-session controls. Observe ended tracks, suspended/interrupted contexts, permissions and route changes. Stop delivery claims when output becomes unknown. Keep tasks running and messages queued. Reattach without stale audio. If a browser requires a gesture, report that requirement rather than claiming automatic recovery. Native background calling is a later client. Sources: Audio research, section 7.
 
 ## 5. Built-in tools and connectivity
 
@@ -249,7 +389,7 @@ Above 90 percent of its 128,000 tokens, GPT-Live replaces the engine and carries
 ```
 
 - **Installation target.** An installer such as agent-os writes skills, instruction files, MCP entries, profiles and hooks into these places, as it does for Claude Code and Codex. Each concern has its own file. `GET /v1/config/effective` shows every value with its layer.
-- **Profiles.** Adapter, model, voice, tool set, budgets, persona, language rules and every spoken template are profile files. The core contains no spoken text (Requirements, R5).
+- **Profiles.** Adapter, model, voice (example default `nuri`, owner-tested), prompt, detector choice and thresholds, idle policy, tool set, budgets, persona, language rules and every spoken template are profile files. The core contains no spoken text (Requirements, R5).
 - **Instruction files.** OVH reads these places plus paths listed in the profile, for example a `CLAUDE.md`. It does not copy other harnesses' discovery rules.
 - **MCP.** stdio and Streamable HTTP, with OAuth for HTTP. A schema the provider cannot express makes a tool "unavailable" (Requirements, R9). Codex import comes first: `~/.codex/config.toml` is read, never written (codex-architecture, 2 "MCP, SDK, configuration, and authentication").
 - **Handover to own agents.** `startAgent` receives one launch configuration: working folder, the selected instruction files, the selected skills and the MCP servers of the profile. Each adapter maps it to its backend's mechanism (for example skills placed in the backend's discoverable skill folder, because the Claude Agent SDK cannot register skills programmatically; requirements, R9). Acceptance check in PR 6: a real backend demonstrably sees the instruction file, uses one skill and calls one MCP tool.
@@ -299,46 +439,51 @@ Every "never" rule of sections 3 and 4 gets a failing test first (review 2): one
 
 ## 8. Delivery plan
 
-**The point: one epic, seven pull requests. The first is a time-boxed feasibility gate, and nothing else starts before it passes.**
+**The point: seven implementation stages, plus this documentation update. The feasibility gate is complete within its recorded limits. Runtime contracts can proceed; the voice client follows this revision.**
 
 **Epic.** Open Voice Harness core v0.1: talk to my computer and my agents in full duplex, without a screen. Done when the screen-covered test passes on a laptop and a phone with GPT-Live 1.1: one tap to start, a question, a tool, a delegated task, a `notify`, an `ask`, a permission request and a connection drop with resume. The contract tests pass against the fakes without paid credentials.
 
-One sub-ticket per pull request. Effort is an estimate in developer days. Every check fails today, because nothing exists.
+One sub-ticket per pull request. Effort is an estimate in developer days. The gate results exist; later production acceptance checks remain to be demonstrated.
 
 | PR | Scope | Acceptance checks | Kind, effort |
 |---|---|---|---|
-| 1 Feasibility gate | Throwaway TypeScript prototype in `experiments/`, run on Bun as a compatibility probe | A findings file with evidence for: German API voice; delegation mode and result correlation; **playback attribution** with `heard`, `interrupted` and `uncertain`, including an underrun; stop time with loudspeakers, headphones and a phone; client drops of 5 s and 60 s; provider reconnect; audio latency | Backend, 1 to 2, hard time box |
+| 1 Feasibility gate | Throwaway TypeScript prototype in `experiments/`, run on Bun as a compatibility probe | Findings record German `nuri`, Responses calls and correlation, honest live `uncertain`, synthetic player receipts, MacBook Silero interruptions, 5 s and 60 s transport drops, provider text recovery and one server-path latency sample. Live `heard`, acoustic timings, headset/phone stop, jitter buffer and WebRTC remain unproved. | Completed throwaway prototype; remaining device checks move to PR 3 |
 | 2 Runtime contract | Local check and pre-push hook; schemas, IDs, migrations, event log with replay, idempotency; `ovh` start with config layers; REST; bind rule, tokens; fakes; `platform` boundary. Last step: activate the prepared CI workflow, with owner approval. | A replayed event stream has no gap. A retried call has one effect. A non-loopback bind without authentication refuses to start. The check fails on an invalid fixture per guardrail. | Backend, 2 to 3 |
-| 3 Working voice client | GPT-Live adapter, audio framing, player with local stop, lease, reconnect with grace period and tones, OIDC login, one-tap start page | German conversation with interruption. A 5 s drop resumes without a tap; a 60 s drop gives the spoken resume line. A second client takes the lease. | Backend with a functional page, 4 to 5 |
+| 3 Working voice client | GPT-Live adapter, audio framing, player with local stop, lease, reconnect with grace period and tones, OIDC login, one-tap start page | German conversation; pluggable Silero stop; buffer fixtures and acoustic targets of section 4.2; role-preserving reconnect. A 5 s drop resumes without a tap where browser state permits; a 60 s drop gives the spoken resume line. A second client takes the lease. Validate idle close/reopen, first-word retention and message wake from section 4.7; test phone lifecycle limits. | Backend with a functional page, 4 to 5 |
 | 4 Coding tools and connectivity | Built-ins, envelope, `pre_tool` point, MCP client, Codex import, instruction files, skills, time, layout reference | By voice: read, edit, run a command, search the web, open a file in an app. Two servers with the same tool name route correctly. A deny hook blocks a call. | Backend, 3 to 4 |
-| 5 Durable back channel | Message queue, `notify`, `ask`, delivery attempts, REST and MCP Tasks together | A `notify` during an answer is spoken afterwards and `heard` only with full evidence. A restart loses nothing. `ask` returns the spoken answer through `tasks/get` and a waiting call. | Backend, 3 to 4 |
-| 6 Agent execution | `AgentBackend`, external-session adapter, one real ACP backend, agent-control tools, permission and input requests | "Let Codex run the tests" creates a task and is announced when done. A permission request is spoken with its real options and resolved by voice. A lost backend gives `unknown`. | Backend, 3 to 4 |
+| 5 Durable back channel | Message queue, `notify`, `ask`, delivery attempts, REST and MCP Tasks together | A `notify` during an answer is spoken afterwards. Missing attribution stays `uncertain`; `heard` requires the full section 4.4 evidence. Exercise message wake during an agent pause. A restart loses nothing. `ask` returns the spoken answer through `tasks/get` and a waiting call. | Backend, 3 to 4 |
+| 6 Agent execution | `AgentBackend`, external-session adapter, one real ACP backend, agent-control tools, permission and input requests | "Let Codex run the tests" creates a task and is announced when done. A permission request is spoken with its real options and resolved by voice. A lost backend gives `unknown`. Agent work returns accepted promptly and continues while the Live provider sleeps or closes. | Backend, 3 to 4 |
 | 7 Recovery and release | Crash, drop and rollover tests; hosted smoke test behind a tunnel; headless start on Linux; neutrality acceptance; design of start page and config view | The screen-covered test passes on laptop and phone. No tool call or request answer repeats in a recovery test. | Backend plus a small visual part, 2 to 3 |
 
 Total: about 18 to 25 developer days. PR 4, 5 and 6 are independent of each other.
 
-**Stop condition.** After PR 1, stop and go to the owner if delegated tools do not work on GPT-Live 1.1, if spoken delivery cannot be established honestly (neither a defensible `heard` nor a clean `uncertain`), if the local stop is unreliable with loudspeakers and no fallback is acceptable, or if the time box ends without answers.
+**Stop condition.** The completed gate permits honest `uncertain` and the tested MacBook local stop. Stop and go to the owner during PR 3 if delegated tools do not work on GPT-Live 1.1, if spoken delivery cannot be established honestly (neither a defensible `heard` nor a clean `uncertain`), if the local stop is unreliable with loudspeakers and no fallback is acceptable, or if new acceptance work cannot resolve these limits within its agreed scope. The additional idle/wake checks expand PR 3 acceptance; its existing effort estimate must be reassessed before implementation.
 
 ## 9. Non-goals, risks and open questions
 
 **The point: v0.1 is one user, one voice client and one live model. Each open point has a way to close it.**
 
-**Non-goals for v0.1.** Any screen channel. A settings editor. A speech-only gate, an own approval system, readback. Notes, timers, a time tool, an open-app tool. Importers for Claude Code and OpenCode configuration. Several voice clients or users. Native phone app, telephony, hotkey client and WebRTC, which use the same API later. Further live adapters. Sandbox, speaker verification, plugin bundles, a general secret resolver.
+**Non-goals for v0.1.** Any screen channel. A settings editor. A speech-only gate, an own approval system, readback. Notes, timers, a time tool, an open-app tool. Importers for Claude Code and OpenCode configuration. Several voice clients or users. Native phone app, telephony and hotkey client. WebRTC implementation remains outside the selected first-client path pending the transport decision in section 4.7. Further live adapters. Sandbox, speaker verification, plugin bundles, a general secret resolver.
 
-**Roadmap after v0.1 (not built now).** Computer use as an extension: the agent operates desktop apps through screenshots, mouse and keyboard while the user stays screenless; effectful, so it attaches to the `pre_tool` interception point; open questions: provider capability or local tool, macOS permissions, safety. A cascade live adapter (streaming STT, any text LLM, streaming TTS). Further live adapters, telephony and a mobile app.
+**Roadmap after v0.1 (not built now).** An optional low-cost model maintains a structured conversation summary for reconnect and context pressure. Its summary is server material, not user speech, and does not replace execution state. An exact engine-switch event must not be a prerequisite. Cost per conversation hour and retention of early decisions need measurement.
 
-**Risks.** The open questions are the main risks. Beyond them: delegated tools add a second model call to the latency (PR 1 measures it), and agents may lack MCP Tasks support (plain tools and REST are the fallback).
+Computer use as an extension: the agent operates desktop apps through screenshots, mouse and keyboard while the user stays screenless; effectful, so it attaches to the `pre_tool` interception point; open questions: provider capability or local tool, macOS permissions, safety. A cascade live adapter (streaming STT, any text LLM, streaming TTS). Further live adapters, telephony and a mobile app.
+
+**Decided.** Bun is the runtime; `nuri` is the example-profile voice; model, prompt, voice and interruption detector remain configurable. Responses delegation and result correlation passed the gate. These are no longer feasibility questions.
+
+**Risks.** The open questions are the main risks. Beyond them: delegated tools add a second model call to latency (the gate established function, not a latency distribution), and agents may lack MCP Tasks support (plain tools and REST are the fallback).
 
 **Open questions.**
 
 | Question | How it is resolved |
 |---|---|
-| Which delegation mode carries tools on GPT-Live 1.1? Untested (Requirements, R1). | PR 1 |
-| By which rule is provider audio attributed to one message, and late audio told from a new answer? | PR 1; decides whether `heard` is observed or estimated |
-| Which stop trigger is reliable with loudspeakers and in the car? Browser echo cancellation is a capability, not a measured quality (voice-interaction-design, 2 "Echo and device behavior"). | PR 1, plus a test drive in PR 3; a tap as fallback |
-| Does a phone browser keep microphone and sound with a locked screen? Untested (remote-mobile, 2 "Browser clients, Bluetooth, and cars"). | Test on the owner's phone in PR 3; later a native client |
-| Is Bun compatible with the MCP, ACP and OpenAI SDKs, and are its SQLite, test runner and single-file build sufficient? | `research/typescript-guardrails.md` and the Bun probe in PR 1. Decided before PR 2; Node otherwise. |
-| Does GPT-Live announce the engine replacement, and how long may a WebSocket session last? Open in the research (live-models, 2 "OpenAI GPT-Live 1.1"). | Documentation check and a long session in PR 7 |
+| How can Live audio be attributed to an entire message and rendered device range? | Gate unresolved. PR 3 tests marker content plus a real mapping; PR 5 keeps `uncertain` whenever evidence is incomplete. |
+| Does the provisional output-release rule admit stale Live speech after interruption? | PR 3 validates semantic release, with conservative suppression and uncertainty. |
+| Does WebRTC justify changing the first client's relay architecture? | WebSocket plus idle closure recommended. Owner decision before an alternate path; compare identical voice, prompt, device and volume. |
+| Does a silent-sideband message wake WebRTC standby, preserve the first spoken word, and meet acceptable wake latency? | PR 3 verifies speech and `now`/`pause` message wake separately. Unsupported wake uses close/reopen. |
+| Which stop trigger works across loudspeakers, headphones, phone and car? | MacBook Silero test passed narrowly. PR 3 measures acoustic timing and false stops on the remaining routes. |
+| Does a phone browser keep microphone and sound with a locked screen or during app switching? | Unverified. PR 3 tests actual devices, exposes suspended capture honestly; PR 7 repeats the supported-route screen-covered test. |
+| Does GPT-Live expose a reliable engine replacement signal, and what are numeric transport lifetimes? | Documentation does not establish these. PR 7 tests renewal from returned expiry and recovery without an exact switch event. |
 | Which search service backs `web_search`? | Owner decision before PR 4 |
 | Which ACP entry points do Claude Code and Codex offer today? | Spike at the start of PR 6 |
 | Where does a hosted instance run: the home computer behind a tunnel, or a server? | Owner decision before PR 7. Default: the home computer, where tools and agents live. |
