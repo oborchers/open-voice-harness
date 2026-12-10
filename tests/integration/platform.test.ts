@@ -7,6 +7,8 @@ import { openDatabase } from '../../packages/server/src/platform/database';
 import { absolute, globalFolder, folder } from '../../packages/server/src/platform/runtime';
 import { bindPolicy } from '../../packages/server/src/ingress/security';
 import { argumentsFor, main } from '../../apps/cli';
+import { withoutGitEnvironment } from '../../scripts/environment';
+import { run } from '../../scripts/run';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -177,6 +179,19 @@ test('ovh executable starts from a folder, serves its config and exits on SIGTER
 
 test('a normal install activates the pre-push hook in a fresh Git repository', async () => {
   const config = options();
+  const victim = options();
+  const gitdir = join(victim.cwd, 'victim-gitdir');
+  const victimInit = Bun.spawnSync(['git', 'init', '--quiet', '--separate-git-dir', gitdir], {
+    cwd: victim.cwd,
+    env: withoutGitEnvironment(),
+  });
+  expect(victimInit.exitCode).toBe(0);
+  const victimConfig = Bun.file(join(gitdir, 'config'));
+  const before = await victimConfig.text();
+  const env = withoutGitEnvironment({
+    ...process.env,
+    GIT_DIR: gitdir,
+  });
   const manifest = (await Bun.file(join(import.meta.dir, '../../package.json')).json()) as {
     scripts: { prepare: string };
   };
@@ -197,20 +212,63 @@ test('a normal install activates the pre-push hook in a fresh Git repository', a
   );
   const initialized = Bun.spawnSync(['git', 'init', '--quiet'], {
     cwd: config.cwd,
+    env,
     stdout: 'pipe',
     stderr: 'pipe',
   });
   expect(initialized.exitCode).toBe(0);
   const install = Bun.spawnSync(['bun', 'install'], {
     cwd: config.cwd,
+    env,
     stdout: 'pipe',
     stderr: 'pipe',
   });
   expect(install.exitCode).toBe(0);
   const hook = Bun.spawnSync(['git', 'config', '--get', 'core.hooksPath'], {
     cwd: config.cwd,
+    env,
     stdout: 'pipe',
     stderr: 'pipe',
   });
   expect(new TextDecoder().decode(hook.stdout).trim()).toBe('.githooks');
+  expect(await victimConfig.text()).toBe(before);
+  expect(await Bun.file(join(config.cwd, '.git/config')).text()).toContain('hooksPath = .githooks');
+});
+
+test('gate commands ignore the parent Git repository and configure their working folder', async () => {
+  const victim = options();
+  const target = options();
+  const gitdir = join(victim.cwd, 'victim-gitdir');
+  run(['git', 'init', '--quiet', '--separate-git-dir', gitdir], { cwd: victim.cwd });
+  const victimConfig = Bun.file(join(gitdir, 'config'));
+  const before = await victimConfig.text();
+  const inherited = process.env['GIT_DIR'];
+  try {
+    process.env['GIT_DIR'] = gitdir;
+    run(['git', 'init', '--quiet'], { cwd: target.cwd });
+    run(['git', 'config', 'core.hooksPath', 'x'], { cwd: target.cwd });
+    expect(await victimConfig.text()).toBe(before);
+    expect(await Bun.file(join(target.cwd, '.git/config')).text()).toContain('hooksPath = x');
+  } finally {
+    if (inherited === undefined) delete process.env['GIT_DIR'];
+    else process.env['GIT_DIR'] = inherited;
+  }
+});
+
+test('child environments remove Git repository overrides and preserve other values', () => {
+  const source = {
+    GIT_DIR: '/victim/.git',
+    GIT_WORK_TREE: '/victim',
+    GIT_INDEX_FILE: '/victim/index',
+    GIT_COMMON_DIR: '/victim/common',
+    GIT_OBJECT_DIRECTORY: '/victim/objects',
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: '/victim/alternate',
+    PATH: '/tools',
+    OVH_COVERAGE_FILE: 'coverage/integration.json',
+  };
+  expect(withoutGitEnvironment(source)).toEqual({
+    PATH: '/tools',
+    OVH_COVERAGE_FILE: 'coverage/integration.json',
+  });
+  expect(source.GIT_DIR).toBe('/victim/.git');
 });

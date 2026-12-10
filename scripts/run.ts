@@ -1,10 +1,12 @@
+import { withoutGitEnvironment } from './environment';
+
 export function run(
   command: string[],
   options: { env?: Record<string, string>; cwd?: string; quiet?: boolean } = {},
 ): void {
   const result = Bun.spawnSync(command, {
     ...(options.cwd ? { cwd: options.cwd } : {}),
-    env: { ...process.env, ...options.env },
+    env: withoutGitEnvironment({ ...process.env, ...options.env }),
     stdout: options.quiet ? 'pipe' : 'inherit',
     stderr: options.quiet ? 'pipe' : 'inherit',
   });
@@ -15,7 +17,7 @@ export function run(
 }
 export function rejects(command: string[], marker: string, env?: Record<string, string>): void {
   const result = Bun.spawnSync(command, {
-    env: { ...process.env, ...env },
+    env: withoutGitEnvironment({ ...process.env, ...env }),
     stdout: 'pipe',
     stderr: 'pipe',
   });

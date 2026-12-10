@@ -4,6 +4,7 @@ import { productionLicenses, audit } from './supply';
 import { run } from './run';
 import { fixtures } from './fixtures';
 import { coverageFailures, coverageReport } from './coverage';
+import { withoutGitEnvironment } from './environment';
 
 if (Bun.version !== '1.4.5') throw new Error('Use Bun 1.4.5');
 run(['bun', 'install', '--frozen-lockfile', '--ignore-scripts']);
@@ -102,6 +103,7 @@ for (const path of ['apps', 'schemas', 'scripts', 'tests', 'coverage'])
   run(['gitleaks', 'dir', path, '--no-banner', '--redact', '--config', '.gitleaks.toml']);
 run(['gitleaks', 'git', '--no-banner', '--redact', '--log-opts=origin/main..HEAD']);
 const baseline = Bun.spawnSync(['git', 'show', 'origin/main:schemas/openapi.json'], {
+  env: withoutGitEnvironment(),
   stdout: 'pipe',
   stderr: 'pipe',
 });
