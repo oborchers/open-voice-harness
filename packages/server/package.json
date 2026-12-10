@@ -1,0 +1,17 @@
+{
+  "name": "@ovh/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@ovh/core": "workspace:*",
+    "@ovh/live": "workspace:*",
+    "@ovh/agents": "workspace:*",
+    "@ovh/tools": "workspace:*",
+    "smol-toml": "1.9.1",
+    "ulid": "3.0.2"
+  }
+}

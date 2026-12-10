@@ -1,0 +1,134 @@
+import { expect, test } from 'bun:test';
+import {
+  effectiveConfig,
+  parseConfig,
+  parseConnection,
+  parseEvent,
+  parseRecord,
+  parseSession,
+  parseExternal,
+  externalEnvelope,
+  profileText,
+  Tokens,
+} from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import { FakeLive } from '@ovh/live';
+import { FakeAgent } from '@ovh/agents';
+import { EmptyTools } from '@ovh/tools';
+import { harness } from './helpers';
+
+const id = (prefix: string) => `${prefix}_${'0'.repeat(26)}`;
+test('schema and branded ID boundaries reject invalid wire data', () => {
+  expect(() => parseId('task', id('msg'))).toThrow('Invalid');
+  expect(String(parseId('task', id('task')))).toBe(id('task'));
+  expect(() => parseConfig({ config_version: 1, surprise: true })).toThrow('configuration');
+  expect(() => parseConfig({ config_version: 2 })).toThrow('configuration');
+  expect(() => parseConnection({ kind: 'client', extra: 1 })).toThrow();
+  expect(parseConnection({ kind: 'backend' })).toEqual({ kind: 'backend' });
+  expect(() =>
+    parseExternal({
+      source: 'test',
+      kind: 'result',
+      id: 'test',
+      time: '2026-99-99T12:00:00Z',
+      text: 'test',
+    }),
+  ).toThrow();
+  for (const parse of [parseEvent, parseRecord, parseSession, parseExternal])
+    expect(() => parse({})).toThrow('Invalid');
+});
+test('configuration precedence preserves per-leaf provenance and replaces arrays', () => {
+  const config = effectiveConfig(
+    [
+      {
+        name: 'global',
+        value: { config_version: 1, server: { port: 1 }, trusted_folders: ['/a'] },
+      },
+      {
+        name: 'profile',
+        value: { config_version: 1, server: { port: 2 }, profile: { model: 'fake' } },
+      },
+      {
+        name: 'project',
+        value: { config_version: 1, server: { port: 3 }, trusted_folders: ['/b'] },
+      },
+      { name: 'command-line', value: { config_version: 1, server: { port: 4 } } },
+    ],
+    true,
+  );
+  expect(config.values.server).toEqual({ host: '127.0.0.1', port: 4 });
+  expect(config.values.trusted_folders).toEqual(['/b']);
+  expect(config.origins['server.port']).toBe('command-line');
+  expect(config.origins['profile.model']).toBe('profile');
+  expect(config.origins['server.host']).toBe('defaults');
+});
+test('external content is validated and logged before the fake provider sees it', () => {
+  const { store } = harness();
+  const session = store.resume('/project');
+  const input = {
+    source: 'agent:test',
+    kind: 'result',
+    id: id('msg'),
+    time: '2026-12-10T12:00:00Z',
+    text: 'result',
+  };
+  const envelope = externalEnvelope(store, session.id, input);
+  expect(store.events(0).at(-1)?.type).toBe('external.input');
+  const live = new FakeLive();
+  expect(() => live.inject(envelope, 'silent')).toThrow('disconnected');
+  live.connect({
+    instructions: profileText('test'),
+    history: [
+      { role: 'user', text: 'hello' },
+      { role: 'assistant', text: 'hi' },
+    ],
+    providerGen: 1,
+  });
+  expect(live.history.map((item) => item.role)).toEqual(['user', 'assistant']);
+  live.inject(envelope, 'silent');
+  live.submitToolResult(id('call'), envelope);
+  expect(live.received).toEqual([envelope, envelope]);
+  expect(live.accepts(1)).toBe(true);
+  expect(live.accepts(0)).toBe(false);
+  live.cancelResponse();
+  live.close();
+  expect(live.accepts(1)).toBe(false);
+  store.close();
+});
+test('fake agent retries preserve task identity, cancellation remains requested', () => {
+  const agentId = parseId('agt', id('agt'));
+  const taskId = parseId('task', id('task'));
+  const backend = new FakeAgent(agentId);
+  const input = {
+    agentId,
+    taskId,
+    sessionId: parseId('ses', id('ses')),
+    prompt: profileText('test'),
+    idempotencyKey: 'key',
+  };
+  expect(backend.listAgents()).toEqual([agentId]);
+  expect(backend.submit(input)).toEqual(
+    backend.submit({ ...input, taskId: parseId('task', 'task_' + '1'.repeat(26)) }),
+  );
+  expect(backend.status(taskId)).toBe('accepted');
+  expect(backend.cancel(taskId)).toBe('requested');
+  expect(backend.status(taskId)).toBe('cancel_requested');
+  backend.close();
+  expect(backend.status(taskId)).toBe('unknown');
+  expect(backend.cancel(taskId)).toBe('requested');
+  expect(() =>
+    backend.submit({ ...input, agentId: parseId('agt', 'agt_' + '1'.repeat(26)) }),
+  ).toThrow('Unknown');
+  expect(() => new EmptyTools().invoke('bash', null)).toThrow('unavailable');
+});
+test('tokens store only digests and bind each bearer to a sender', () => {
+  const { store, db } = harness();
+  const tokens = new Tokens(db, { hash: (text) => `digest:${text.length}` });
+  expect(() => tokens.register('short', 'sender')).toThrow('32');
+  expect(() => tokens.register('x'.repeat(32), '')).toThrow('sender');
+  tokens.register('x'.repeat(32), 'agent:test');
+  expect(tokens.sender('x'.repeat(32))).toBe('agent:test');
+  expect(tokens.sender('unknown')).toBeUndefined();
+  expect(db.query('SELECT digest FROM tokens').get()).toEqual({ digest: 'digest:32' });
+  store.close();
+});

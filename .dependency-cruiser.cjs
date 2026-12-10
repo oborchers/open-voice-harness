@@ -1,0 +1,64 @@
+const forbidden = [
+  { name: 'no-cycles', from: {}, to: { circular: true } },
+  { name: 'resolved-imports', from: {}, to: { couldNotResolve: true } },
+];
+const domains = ['core', 'live', 'tools', 'agents', 'server'];
+for (const domain of domains) {
+  forbidden.push({
+    name: `public-${domain}`,
+    from: { pathNot: `^packages/${domain}/` },
+    to: { path: `^packages/${domain}/src/(?!index\\.ts$|contracts/index\\.ts$)` },
+  });
+}
+for (const domain of ['core', 'live', 'tools', 'agents']) {
+  forbidden.push({
+    name: `layers-${domain}`,
+    from: { path: `^packages/${domain}/` },
+    to: { path: `^(apps/|packages/(?!${domain}/|core/src/contracts/))` },
+  });
+}
+for (const layer of ['platform', 'ingress']) {
+  forbidden.push({
+    name: `server-${layer}`,
+    from: { path: `^packages/server/src/${layer}/` },
+    to: {
+      path: `^(apps/|packages/(?!server/src/${layer}/|core/src/(?:${layer === 'ingress' ? 'index\\.ts$|' : ''}contracts/)))`,
+    },
+  });
+}
+forbidden.push(
+  {
+    name: 'contracts-independent',
+    from: { path: '^packages/core/src/contracts/' },
+    to: { pathNot: '^packages/core/src/contracts/' },
+  },
+  {
+    name: 'web-contracts-only',
+    from: { path: '^apps/web/' },
+    to: { path: '^packages/(?!core/src/contracts/)' },
+  },
+  {
+    name: 'bootstrap-is-root',
+    from: { pathNot: '^packages/server/src/(bootstrap/|index\\.ts$)' },
+    to: { path: '^packages/server/src/bootstrap/' },
+  },
+  {
+    name: 'runtime-boundary',
+    from: { path: '^(packages/(core|live|tools|agents)/|apps/web/)' },
+    to: { dependencyTypes: ['core'] },
+  },
+);
+module.exports = {
+  forbidden: forbidden.map((rule) => ({ severity: 'error', ...rule })),
+  options: {
+    tsPreCompilationDeps: true,
+    enhancedResolveOptions: {
+      exportsFields: ['exports'],
+      conditionNames: ['import', 'types', 'default'],
+      extensions: ['.ts', '.js', '.json'],
+    },
+    tsConfig: { fileName: 'tsconfig.json' },
+    doNotFollow: { path: 'node_modules' },
+    exclude: { path: '(node_modules|generated/validators)' },
+  },
+};

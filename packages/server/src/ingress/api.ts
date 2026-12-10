@@ -1,0 +1,91 @@
+import { Conflict, CursorExpired, parseConnection } from '@ovh/core';
+import type { Store, Tokens } from '@ovh/core';
+import type { EffectiveConfig, SessionId } from '@ovh/core/contracts';
+import { checkWebBoundary } from './security';
+import { eventStream } from './events';
+
+export interface ApiOptions {
+  store: Store;
+  tokens: Tokens;
+  config: EffectiveConfig;
+  sessionId: SessionId;
+  origins: Set<string>;
+  openapi: object;
+}
+const json = (value: unknown, status = 200) => Response.json(value, { status });
+function authenticate(request: Request, options: ApiOptions): string | undefined {
+  const header = request.headers.get('authorization');
+  if (!header?.startsWith('Bearer ')) return undefined;
+  return options.tokens.sender(header.slice(7));
+}
+function cursor(request: Request, url: URL): number {
+  const raw = request.headers.get('last-event-id') ?? url.searchParams.get('after') ?? '0';
+  if (!/^\d+$/.test(raw)) throw new Error('Invalid event cursor');
+  return Number(raw);
+}
+export function api(options: ApiOptions): (request: Request) => Promise<Response> {
+  let session = options.sessionId;
+  const folder = options.store.snapshot(session).session.folder;
+  async function route(request: Request, sender: string): Promise<Response> {
+    const url = new URL(request.url);
+    const key = request.headers.get('idempotency-key') ?? '';
+    switch (`${request.method} ${url.pathname}`) {
+      case 'GET /v1/openapi.json':
+        return json(options.openapi);
+      case 'GET /v1/config/effective':
+        return json(options.config);
+      case 'GET /v1/session':
+        return json(options.store.snapshot(session));
+      case 'POST /v1/session': {
+        let createdId: SessionId | undefined;
+        const result = options.store.mutate(
+          `${sender}:${url.pathname}:${folder}`,
+          key,
+          'new-session',
+          () => {
+            const created = options.store.create(folder);
+            createdId = created.id;
+            return options.store.snapshot(created.id);
+          },
+        );
+        if (createdId) session = createdId;
+        return json(result);
+      }
+      case 'POST /v1/session/connections': {
+        const input = parseConnection(await request.json());
+        return json(
+          options.store.mutate(
+            `${sender}:${url.pathname}:${folder}`,
+            key,
+            JSON.stringify(input),
+            () => options.store.connect(session, input.kind),
+          ),
+        );
+      }
+      case 'GET /v1/events':
+        return eventStream(options.store, cursor(request, url), request.signal);
+      default:
+        return json({ error: 'Route not found' }, 404);
+    }
+  }
+  return async (request) => {
+    if (!checkWebBoundary(request, options.origins))
+      return json({ error: 'Foreign Host or Origin' }, 403);
+    if (
+      options.config.values.auth.mode === 'none' &&
+      ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto'].some((name) =>
+        request.headers.has(name),
+      )
+    )
+      return json({ error: 'Unauthenticated proxy requests are forbidden' }, 403);
+    const sender = authenticate(request, options);
+    if (options.config.values.auth?.mode !== 'none' && !sender)
+      return json({ error: 'Bearer token required' }, 401);
+    try {
+      return await route(request, sender ?? 'local');
+    } catch (error) {
+      const status = error instanceof Conflict ? 409 : error instanceof CursorExpired ? 410 : 400;
+      return json({ error: error instanceof Error ? error.message : 'Invalid request' }, status);
+    }
+  };
+}

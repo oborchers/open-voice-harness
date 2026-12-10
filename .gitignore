@@ -1,0 +1,6 @@
+node_modules/
+coverage/
+dist/
+.ovh/
+*.sqlite*
+.DS_Store

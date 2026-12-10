@@ -1,0 +1,43 @@
+import { monotonicFactory } from 'ulid';
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  readFileSync,
+  realpathSync,
+  existsSync,
+  mkdirSync,
+  writeFileSync,
+  renameSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { resolve, dirname } from 'node:path';
+import { parse, stringify } from 'smol-toml';
+import type { Clock, Digest, Identity } from '@ovh/core/contracts';
+
+const ulid = monotonicFactory();
+export const identity: Identity = { next: (prefix) => `${prefix}_${ulid()}` };
+export const clock: Clock = { now: () => new Date().toISOString() };
+export const digest: Digest = { hash: (text) => createHash('sha256').update(text).digest('hex') };
+export function newToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+export function folder(path: string): string {
+  return realpathSync(path);
+}
+export function absolute(path: string, base: string): string {
+  return path.startsWith('~/') ? resolve(homedir(), path.slice(2)) : resolve(base, path);
+}
+export function globalFolder(): string {
+  return resolve(homedir(), '.ovh');
+}
+export function readLayer(path: string): unknown {
+  return existsSync(path) ? parse(readFileSync(path, 'utf8')) : undefined;
+}
+export function writeLayer(path: string, value: object): void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const temp = `${path}.${randomBytes(8).toString('hex')}.tmp`;
+  writeFileSync(temp, stringify(value), { mode: 0o600 });
+  renameSync(temp, path);
+}
+export function environment(name: string): string | undefined {
+  return process.env[name];
+}

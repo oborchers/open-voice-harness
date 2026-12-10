@@ -1,0 +1,38 @@
+import type { ConfigLayer } from '@ovh/core/contracts';
+
+function isLoopback(host: string): boolean {
+  return ['127.0.0.1', '::1', '[::1]', 'localhost'].includes(host);
+}
+export function bindPolicy(config: ConfigLayer): void {
+  const host = config.server?.host ?? '127.0.0.1';
+  const mode = config.auth?.mode ?? 'none';
+  if (mode === 'none' && !isLoopback(host))
+    throw new Error('Authentication is required for a non-loopback bind');
+  if (config.server?.public_url) validatePublicUrl(config.server.public_url, mode);
+}
+function validatePublicUrl(value: string, mode: string): void {
+  const url = new URL(value);
+  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash)
+    throw new Error('public_url must be an origin');
+  if (mode === 'none' && !isLoopback(url.hostname))
+    throw new Error('Authentication is required for a public URL');
+  if (!isLoopback(url.hostname) && url.protocol !== 'https:')
+    throw new Error('Public URLs require HTTPS');
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid public URL protocol');
+}
+export function allowedOrigins(host: string, port: number, publicUrl?: string): Set<string> {
+  const hostname = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  const origins = new Set([`http://${hostname}:${port}`]);
+  if (isLoopback(host)) {
+    for (const local of ['127.0.0.1', '[::1]', 'localhost']) origins.add(`http://${local}:${port}`);
+  }
+  if (publicUrl) origins.add(new URL(publicUrl).origin);
+  return origins;
+}
+export function checkWebBoundary(request: Request, origins: Set<string>): boolean {
+  const host = request.headers.get('host');
+  if (!host || ![...origins].some((origin) => new URL(origin).host === host.toLowerCase()))
+    return false;
+  const origin = request.headers.get('origin');
+  return origin === null || origins.has(origin);
+}

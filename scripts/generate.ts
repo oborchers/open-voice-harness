@@ -1,0 +1,144 @@
+import { artifact } from './artifacts';
+import type { JSONSchema4 } from 'json-schema';
+import { compile } from 'json-schema-to-typescript';
+import Ajv from 'ajv';
+import addFormats from 'ajv-formats';
+import type { AnySchema } from 'ajv';
+import standaloneCode from 'ajv/dist/standalone/index.js';
+
+interface Route {
+  request?: string;
+  response: string;
+  stream?: boolean;
+  idempotent?: boolean;
+}
+const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & {
+  $id: string;
+  $defs: Record<string, JSONSchema4>;
+  'x-routes': Record<string, Record<string, Route>>;
+};
+const check = process.argv.includes('--check');
+const output = (path: string, value: string) => artifact(path, value, check);
+const types = await compile(schema, 'RuntimeContracts', {
+  bannerComment: '/* Generated from schemas/runtime.json. Do not edit. */',
+  unreachableDefinitions: true,
+});
+await output('packages/core/src/contracts/generated.ts', types);
+const ids = Object.entries(schema.$defs).filter(([name]) => name.endsWith('Id'));
+const idFields = ids.map(([name, value]) => {
+  const prefix = /^\^([a-z]+)_/.exec(value.pattern ?? '')?.[1];
+  if (!prefix) throw new Error(`Missing ID pattern: ${name}`);
+  return { name, prefix, pattern: value.pattern };
+});
+await output(
+  'packages/core/src/contracts/id-kinds.ts',
+  `/* Generated from schemas/runtime.json. Do not edit. */\nimport type { ${ids.map(([name]) => name).join(', ')} } from './generated';\n` +
+    `export interface IdTypes { ${idFields.map((id) => `${id.prefix}: ${id.name};`).join(' ')} }\n` +
+    `export const idPatterns = { ${idFields.map((id) => `${id.prefix}: new RegExp(${JSON.stringify(id.pattern)})`).join(', ')} };\n`,
+);
+
+const ajv = new Ajv({
+  code: { source: true, esm: true },
+  strict: false,
+});
+addFormats(ajv);
+ajv.addSchema(schema as AnySchema);
+const names = Object.keys(schema.$defs);
+const exports = Object.fromEntries(names.map((name) => [name, `${schema.$id}#/$defs/${name}`]));
+await output('packages/core/src/generated/validators.js', standaloneCode(ajv, exports) + '\n');
+await output(
+  'packages/core/src/generated/validators.d.ts',
+  names
+    .map(
+      (name) =>
+        `export function ${name}(data: unknown): data is import('../contracts/generated').${name};`,
+    )
+    .join('\n') + '\n',
+);
+const paths = Object.fromEntries(
+  Object.entries(schema['x-routes']).map(([path, methods]) => [
+    path,
+    Object.fromEntries(
+      Object.entries(
+        methods as Record<
+          string,
+          { request?: string; response: string; stream?: boolean; idempotent?: boolean }
+        >,
+      ).map(([method, route]) => [
+        method,
+        {
+          operationId: `${method}_${path.replaceAll('/', '_')}`,
+          ...(route.idempotent
+            ? {
+                parameters: [
+                  {
+                    in: 'header',
+                    name: 'Idempotency-Key',
+                    required: true,
+                    schema: { type: 'string', minLength: 1 },
+                  },
+                ],
+              }
+            : {}),
+          ...(route.request
+            ? {
+                requestBody: {
+                  required: true,
+                  content: {
+                    'application/json': {
+                      schema: { $ref: `#/components/schemas/${route.request}` },
+                    },
+                  },
+                },
+              }
+            : {}),
+          ...(route.stream
+            ? {
+                parameters: [
+                  { in: 'query', name: 'after', schema: { type: 'integer', minimum: 0 } },
+                  { in: 'header', name: 'Last-Event-ID', schema: { type: 'integer', minimum: 0 } },
+                ],
+              }
+            : {}),
+          responses: {
+            '200': {
+              description: 'Success',
+              content: {
+                [route.stream ? 'text/event-stream' : 'application/json']: {
+                  schema: route.response ? { $ref: `#/components/schemas/${route.response}` } : {},
+                },
+              },
+            },
+            ...Object.fromEntries(
+              [400, 401, 403, 404, 409, 410].map((code) => [
+                code,
+                {
+                  description: 'Request rejected',
+                  content: {
+                    'application/json': { schema: { $ref: '#/components/schemas/Error' } },
+                  },
+                },
+              ]),
+            ),
+          },
+        },
+      ]),
+    ),
+  ]),
+);
+const components: unknown = JSON.parse(
+  JSON.stringify(schema.$defs).replaceAll('#/$defs/', '#/components/schemas/'),
+);
+await output(
+  'schemas/openapi.json',
+  JSON.stringify(
+    {
+      openapi: '3.1.1',
+      info: { title: 'OVH runtime', version: '1.0.0' },
+      paths,
+      components: { schemas: components },
+    },
+    null,
+    2,
+  ) + '\n',
+);

@@ -1,0 +1,30 @@
+{
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.ts",
+        "tests/**/*.test.ts",
+        "tests/ids.types.ts",
+        "tests/coverage.preload.ts"
+      ],
+      "project": ["scripts/**/*.ts", "tests/**/*.ts"],
+      "ignore": ["tests/fixtures/**"],
+      "ignoreDependencies": ["dependency-cruiser", "license-checker-rseidelsohn"]
+    },
+    "packages/*": {
+      "entry": ["src/generated/validators.js"],
+      "project": ["src/**/*.ts"],
+      "ignore": [],
+      "bun": false
+    },
+    "apps/cli": {
+      "project": ["**/*.ts"],
+      "bun": false
+    },
+    "apps/web": {
+      "entry": ["index.ts"],
+      "project": ["**/*.ts"],
+      "bun": false
+    }
+  }
+}

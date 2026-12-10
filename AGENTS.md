@@ -1,0 +1,49 @@
+# Engineering
+
+Use Bun 1.4.5. Run `bun install --frozen-lockfile` and `bun run check`.
+The check is the delivery gate and is also `.githooks/pre-push`.
+`bun install` activates the hook through the root `prepare` lifecycle script.
+A normal `git push` then runs the full check. Preserve any existing repository
+hook policy before installing. Never skip an existing hook. No active GitHub workflow is part of this increment.
+
+## Boundaries
+
+- Wire payloads are authored only in `schemas/runtime.json`. Run `bun run generate`.
+  Generated artifacts are checked byte for byte. Do not edit them directly.
+- `@ovh/core/contracts` is dependency-free. Executable ports reference generated
+  wire types. Runtime APIs belong in `packages/server/src/platform`.
+- Imports across packages use their exports. Bootstrap is the composition root.
+  See `.dependency-cruiser.cjs` for enforced directions.
+- Model inputs use `ExternalEnvelope` or `ProfileText`. Only the core envelope
+  boundary constructs these brands. User-visible spoken templates come from profiles.
+- Core packages contain no owner-specific names, home paths or service hosts.
+
+## Tests
+
+`bun run test` blocks network APIs and subprocess escapes. Real loopback listeners
+and executable smoke tests are in `bun run test:integration`. No paid service is
+needed. Deliberately invalid data lives in `tests/fixtures`, never in production.
+The check proves that each guardrail rejects its fixture.
+
+Coverage uses Istanbul instrumentation on Bun because Bun's native LCOV report
+has no branch counts. Every production module must appear in the report. Generated
+validators and type-only contracts are excluded. The process-entry error/signal
+glue is covered by the executable smoke test rather than instrumentation.
+
+## Changes
+
+Keep TypeScript strict. Production files warn above 400 executable lines and fail
+above 600. Functions allow 80 executable lines, complexity 15, nesting 4 and five
+parameters. Test logic is linted and type-checked without production size limits.
+
+The local gate needs `gitleaks` and `oasdiff` on PATH. Bun audit checks production
+advisories. License inventory and an allowlist include transitive production
+packages. TypeScript 6 is pinned because the installed linter and graph analyzer
+reject the TypeScript 7 compiler API.
+
+Knip reads package export/bin entries automatically. The generated validator is an
+extra entry because it loads the format runtime used by the standalone output.
+The Bun plugin is disabled in child workspaces because otherwise it interprets
+the root preload path relative to each child. The root plugin stays enabled.
+Only the dependency graph and license inventory CLIs need explicit dependency
+exemptions because they are launched from argument arrays in the gate.

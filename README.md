@@ -1,5 +1,18 @@
 # Open Voice Harness (OVH)
 
-A vendor-neutral, local-first voice harness: talk with your own computer in full duplex, from the desktop or your phone, while it acts on your behalf like Claude Code or Codex and can manage other agents.
+A vendor-neutral, local-first voice harness: talk with your own computer in full
+duplex and manage agents by voice.
 
-Status: research phase. See `research/` once the first findings land.
+Status: the Bun runtime foundation is implemented. Audio, real providers, effectful
+tools and real agent backends are separate increments.
+
+Use Bun 1.4.5, install `gitleaks` and `oasdiff`, then:
+
+```sh
+bun install --frozen-lockfile
+bun run check
+bun run ovh
+```
+
+See [runtime setup and contracts](docs/runtime-contract.md),
+[architecture](docs/architecture.md) and [requirements](docs/core-requirements.md).

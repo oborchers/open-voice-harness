@@ -1,0 +1,5 @@
+[extend]
+useDefault = true
+[[allowlists]]
+description = "Synthetic secret fixtures contain nonfunctional detector examples only"
+paths = ['''tests/fixtures/secrets/''']

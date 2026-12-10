@@ -1,0 +1,50 @@
+{
+  "name": "open-voice-harness",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "engines": {
+    "bun": "1.4.5"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "ovh": "bun apps/cli/index.ts",
+    "generate": "bun scripts/generate.ts",
+    "check": "bun scripts/check.ts",
+    "test": "bun test --preload ./tests/unit/preload.ts tests/unit",
+    "test:integration": "bun test tests/integration",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint packages apps scripts tests",
+    "format": "prettier --write packages apps schemas scripts tests *.json *.mjs .githooks docs/runtime-contract.md",
+    "build": "bun build apps/cli/index.ts --target=bun --outdir=dist && bun build apps/web/index.ts --target=browser --metafile=dist/web/meta.json --outdir=dist/web",
+    "prepare": "git config core.hooksPath .githooks"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@ovh/agents": "workspace:*",
+    "@ovh/core": "workspace:*",
+    "@ovh/live": "workspace:*",
+    "@ovh/server": "workspace:*",
+    "@ovh/tools": "workspace:*",
+    "@types/bun": "1.4.5",
+    "@types/istanbul-lib-coverage": "2.0.6",
+    "@types/istanbul-lib-instrument": "1.7.8",
+    "@types/json-schema": "7.0.15",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "dependency-cruiser": "18.9.1",
+    "eslint": "10.16.0",
+    "fast-check": "4.11.0",
+    "istanbul-lib-coverage": "3.2.2",
+    "istanbul-lib-instrument": "6.0.3",
+    "json-schema-to-typescript": "16.0.0",
+    "knip": "6.55.0",
+    "license-checker-rseidelsohn": "5.0.1",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

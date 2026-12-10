@@ -1,0 +1,1 @@
+export function many(a: string, b: string, c: string, d: string, e: string, f: string) { return [a,b,c,d,e,f]; }

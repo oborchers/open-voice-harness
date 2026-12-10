@@ -1,0 +1,18 @@
+export function complex(x: number) {
+ if (x === 0) console.log(x);
+ if (x === 1) console.log(x);
+ if (x === 2) console.log(x);
+ if (x === 3) console.log(x);
+ if (x === 4) console.log(x);
+ if (x === 5) console.log(x);
+ if (x === 6) console.log(x);
+ if (x === 7) console.log(x);
+ if (x === 8) console.log(x);
+ if (x === 9) console.log(x);
+ if (x === 10) console.log(x);
+ if (x === 11) console.log(x);
+ if (x === 12) console.log(x);
+ if (x === 13) console.log(x);
+ if (x === 14) console.log(x);
+ if (x === 15) console.log(x);
+}

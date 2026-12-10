@@ -1,0 +1,216 @@
+import { afterEach, expect, test, spyOn } from 'bun:test';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir, homedir } from 'node:os';
+import { join } from 'node:path';
+import { start } from '@ovh/server';
+import { openDatabase } from '../../packages/server/src/platform/database';
+import { absolute, globalFolder, folder } from '../../packages/server/src/platform/runtime';
+import { bindPolicy } from '../../packages/server/src/ingress/security';
+import { argumentsFor, main } from '../../apps/cli';
+
+const roots: string[] = [];
+afterEach(() => {
+  roots.forEach((path) => rmSync(path, { recursive: true, force: true }));
+  roots.length = 0;
+});
+function options() {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-platform-'));
+  roots.push(root);
+  mkdirSync(join(root, 'global'));
+  return { cwd: root, home: join(root, 'global'), port: 0 };
+}
+test('runtime paths and in-memory database stay behind the platform port', () => {
+  const db = openDatabase(':memory:');
+  db.exec('CREATE TABLE probe(value TEXT)');
+  db.query('INSERT INTO probe VALUES(?)').run('ok');
+  expect(db.query('SELECT * FROM probe').get()).toEqual({ value: 'ok' });
+  expect(db.query('SELECT * FROM probe').all()).toEqual([{ value: 'ok' }]);
+  expect(db.transaction(() => 'committed')).toBe('committed');
+  db.close();
+  expect(absolute('~/state', '/unused')).toBe(join(homedir(), 'state'));
+  expect(globalFolder()).toBe(join(homedir(), '.ovh'));
+  expect(folder('.')).toBe(process.cwd());
+});
+test('configured environment tokens are consumed without entering effective config', async () => {
+  const config = options();
+  writeFileSync(
+    join(config.home, 'config.toml'),
+    'config_version=1\n[auth]\nmode="token"\ntoken_env="OVH_TEST_TOKEN"\n',
+  );
+  expect(() => start(config)).toThrow('missing');
+  process.env['OVH_TEST_TOKEN'] = 'nonfunctional-test-token-' + '0'.repeat(32);
+  let runtime: ReturnType<typeof start> | undefined;
+  try {
+    runtime = start({ ...config, fresh: true });
+    const response = await fetch(runtime.url + 'v1/config/effective', {
+      headers: { Authorization: `Bearer ${process.env['OVH_TEST_TOKEN']}` },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain(process.env['OVH_TEST_TOKEN']);
+  } finally {
+    runtime?.close();
+    delete process.env['OVH_TEST_TOKEN'];
+  }
+});
+test('public URL policy rejects credentials, non-origin paths and insecure transport', () => {
+  for (const public_url of [
+    'https://user:pass@example.org',
+    'https://example.org/path',
+    'https://example.org?x=1',
+    'https://example.org#hash',
+  ]) {
+    expect(() =>
+      bindPolicy({ config_version: 1, auth: { mode: 'token' }, server: { public_url } }),
+    ).toThrow('origin');
+  }
+  expect(() =>
+    bindPolicy({
+      config_version: 1,
+      auth: { mode: 'token' },
+      server: { public_url: 'http://example.org' },
+    }),
+  ).toThrow('HTTPS');
+  expect(() =>
+    bindPolicy({ config_version: 1, server: { public_url: 'ftp://localhost' } }),
+  ).toThrow('protocol');
+  expect(() =>
+    bindPolicy({ config_version: 1, server: { public_url: 'http://localhost:1234' } }),
+  ).not.toThrow();
+  expect(() => bindPolicy({ config_version: 1, server: { host: '::1' } })).not.toThrow();
+});
+test('CLI parses all start options and supports trust and token commands', () => {
+  expect(
+    argumentsFor(
+      [
+        '--new',
+        '--host',
+        '127.0.0.1',
+        '--port',
+        '0',
+        '--profile',
+        'default',
+        '--home',
+        '/tmp/example',
+      ],
+      '/project',
+    ),
+  ).toEqual({
+    cwd: '/project',
+    fresh: true,
+    host: '127.0.0.1',
+    port: 0,
+    profile: 'default',
+    home: '/tmp/example',
+  });
+  expect(() => argumentsFor(['--unknown'], '/project')).toThrow('Unknown');
+  expect(() => argumentsFor(['--host'], '/project')).toThrow('Missing');
+  expect(() => main(['token', 'create'])).toThrow('Usage');
+  const config = options();
+  const output = spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    main(['trust', '--home', config.home]);
+    main(['token', 'create', 'test', '--home', config.home]);
+    expect(output.mock.calls).toHaveLength(2);
+    expect(String(output.mock.calls[1]?.[0]).length).toBeGreaterThan(32);
+  } finally {
+    output.mockRestore();
+  }
+});
+
+test('CLI starts in the working folder and releases the listener on shutdown', () => {
+  const config = options();
+  const callbacks: (() => void)[] = [];
+  const output = spyOn(console, 'log').mockImplementation(() => {});
+  const once = spyOn(process, 'once').mockImplementation(
+    (_signal: string | symbol, callback: (...args: never[]) => void) => {
+      callbacks.push(callback);
+      return process;
+    },
+  );
+  const exit = spyOn(process, 'exit').mockImplementation(() => {
+    throw new Error('test exit');
+  });
+  try {
+    main(['--port', '0', '--home', config.home]);
+    expect(String(output.mock.calls[0]?.[0])).toContain('http://127.0.0.1:');
+    expect(callbacks).toHaveLength(2);
+    expect(() => callbacks[0]!()).toThrow('test exit');
+  } finally {
+    once.mockRestore();
+    exit.mockRestore();
+    output.mockRestore();
+  }
+});
+
+test('ovh executable starts from a folder, serves its config and exits on SIGTERM', async () => {
+  const config = options();
+  const child = Bun.spawn(
+    [join(import.meta.dir, '../../apps/cli/index.ts'), '--port', '0', '--home', config.home],
+    { cwd: config.cwd, stdout: 'pipe', stderr: 'pipe' },
+  );
+  try {
+    const reader = child.stdout.getReader();
+    const first = await reader.read();
+    const url = new TextDecoder().decode(first.value).trim();
+    expect(url).toStartWith('http://127.0.0.1:');
+    const snapshot = (await (await fetch(url + 'v1/session')).json()) as {
+      session: { folder: string };
+    };
+    expect(snapshot.session.folder).toBe(folder(config.cwd));
+    expect((await fetch(url + 'v1/config/effective')).status).toBe(200);
+    child.kill('SIGTERM');
+    expect(await child.exited).toBe(0);
+    reader.releaseLock();
+  } finally {
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await child.exited;
+    }
+  }
+  const invalid = Bun.spawn(
+    ['bun', join(import.meta.dir, '../../apps/cli/index.ts'), '--invalid'],
+    { stdout: 'pipe', stderr: 'pipe' },
+  );
+  expect(await invalid.exited).toBe(1);
+  expect(await new Response(invalid.stderr).text()).toContain('Unknown option: --invalid');
+}, 10000);
+
+test('a normal install activates the pre-push hook in a fresh Git repository', async () => {
+  const config = options();
+  const manifest = (await Bun.file(join(import.meta.dir, '../../package.json')).json()) as {
+    scripts: { prepare: string };
+  };
+  expect(manifest.scripts.prepare).toBe('git config core.hooksPath .githooks');
+  writeFileSync(
+    join(config.cwd, 'package.json'),
+    JSON.stringify({
+      name: 'hook-install-fixture',
+      private: true,
+      scripts: { prepare: manifest.scripts.prepare },
+    }),
+  );
+  mkdirSync(join(config.cwd, '.githooks'));
+  writeFileSync(
+    join(config.cwd, '.githooks/pre-push'),
+    await Bun.file(join(import.meta.dir, '../../.githooks/pre-push')).text(),
+    { mode: 0o755 },
+  );
+  const initialized = Bun.spawnSync(['git', 'init', '--quiet'], {
+    cwd: config.cwd,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  expect(initialized.exitCode).toBe(0);
+  const install = Bun.spawnSync(['bun', 'install'], {
+    cwd: config.cwd,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  expect(install.exitCode).toBe(0);
+  const hook = Bun.spawnSync(['git', 'config', '--get', 'core.hooksPath'], {
+    cwd: config.cwd,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  expect(new TextDecoder().decode(hook.stdout).trim()).toBe('.githooks');
+});

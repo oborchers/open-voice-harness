@@ -1,0 +1,1 @@
+export const spokenText = 'Hello, I am ready.';

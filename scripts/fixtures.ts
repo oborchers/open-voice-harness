@@ -1,0 +1,207 @@
+import { artifact } from './artifacts';
+import { ESLint } from 'eslint';
+import ts from 'typescript';
+import { parseConfig } from '@ovh/core';
+import { neutrality, unitIsolation, browserBoundary } from './policy';
+import { licenseAllowed, highAdvisory } from './supply';
+import { coverageFailures } from './coverage';
+import type { CoverageRow } from './coverage';
+import { rejects } from './run';
+
+const base = 'tests/fixtures/';
+const text = (path: string) => Bun.file(base + path).text();
+const lint = new ESLint();
+const shape: Record<string, string> = {
+  file: 'max-lines',
+  function: 'max-lines-per-function',
+  complexity: 'complexity',
+  depth: 'max-depth',
+  parameters: 'max-params',
+  runtime: 'no-restricted-imports',
+  spoken: 'ovh/speech',
+  'envelope-cast': 'ovh/speech',
+  sdk: 'no-restricted-imports',
+};
+function rejected(condition: boolean, name: string) {
+  if (!condition) throw new Error(`Guardrail did not reject ${name}`);
+}
+export async function fixtures(): Promise<number> {
+  let count = 0;
+  for (const [fixture, rule] of Object.entries(shape)) {
+    const [result] = await lint.lintText(await text(`shape/${fixture}.txt`), {
+      filePath: 'packages/core/src/store.ts',
+    });
+    rejected(
+      result?.messages.some((message) => message.ruleId === rule && message.severity === 2) ??
+        false,
+      fixture,
+    );
+    count++;
+  }
+  const advisory = new ESLint({
+    overrideConfig: {
+      rules: { 'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }] },
+    },
+  });
+  const [warning] = await advisory.lintText(await text('shape/warning.txt'), {
+    filePath: 'packages/core/src/store.ts',
+  });
+  rejected(
+    warning?.messages.some((message) => message.ruleId === 'max-lines' && message.severity === 1) ??
+      false,
+    '400-line warning',
+  );
+  count++;
+  const typed = new ESLint({
+    ignore: false,
+    overrideConfig: {
+      ignores: ['!tests/fixtures/unsafe.ts'],
+      languageOptions: {
+        parserOptions: { projectService: false, project: 'tests/fixtures/tsconfig.json' },
+      },
+    },
+  });
+  const [unsafe] = await typed.lintFiles([base + 'unsafe.ts']);
+  for (const rule of [
+    '@typescript-eslint/no-explicit-any',
+    '@typescript-eslint/no-unsafe-assignment',
+    '@typescript-eslint/no-floating-promises',
+  ]) {
+    rejected(unsafe?.messages.some((message) => message.ruleId === rule) ?? false, rule);
+    count++;
+  }
+  const compilerFixtures: Record<string, number> = {
+    'ids.ts': 2322,
+    'strict-null.ts': 2322,
+    'indexed.ts': 2322,
+    'exact-optional.ts': 2375,
+    'implicit-any.ts': 7006,
+    'override.ts': 4114,
+    'unused.ts': 6133,
+    'fallthrough.ts': 7029,
+    'envelope.ts': 2345,
+  };
+  const config = ts.readConfigFile('tsconfig.json', (path) => ts.sys.readFile(path));
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, '.');
+  const program = ts.createProgram(
+    Object.keys(compilerFixtures).map((path) => base + path),
+    parsed.options,
+  );
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  for (const [file, code] of Object.entries(compilerFixtures)) {
+    rejected(
+      diagnostics.some((d) => d.file?.fileName.endsWith('/' + file) && d.code === code),
+      file,
+    );
+    count++;
+  }
+  rejected(neutrality('fixture', await text('neutrality.txt')).length > 0, 'neutrality');
+  count++;
+  rejected(unitIsolation('fixture', await text('escape.txt')).length > 0, 'unit escape');
+  count++;
+  const license = (await Bun.file(base + 'license.json').json()) as { license: string };
+  rejected(!licenseAllowed(license.license), 'license');
+  count++;
+  rejected(
+    highAdvisory((await Bun.file(base + 'advisory.json').json()) as { severity: string }[]),
+    'advisory',
+  );
+  count++;
+  rejected(
+    coverageFailures((await Bun.file(base + 'coverage.json').json()) as CoverageRow[]).length > 0,
+    'coverage',
+  );
+  count++;
+  rejected(
+    browserBoundary((await Bun.file(base + 'browser.json').json()) as string[]).length > 0,
+    'browser bundle',
+  );
+  count++;
+  let stale = false;
+  try {
+    await artifact(base + 'stale.txt', 'canonical', true);
+  } catch {
+    stale = true;
+  }
+  rejected(stale, 'generated drift');
+  count++;
+  let invalid = false;
+  try {
+    parseConfig(await Bun.file(base + 'config.json').json());
+  } catch {
+    invalid = true;
+  }
+  rejected(invalid, 'wire schema');
+  count++;
+  rejects(
+    ['bun', 'test', '--preload', './tests/unit/preload.ts', base + 'network.test.ts'],
+    'Network access is forbidden',
+  );
+  count++;
+  for (const rule of [
+    'layers-core',
+    'public-core',
+    'web-contracts-only',
+    'no-cycles',
+    'contracts-independent',
+  ])
+    rejects(
+      [
+        'bun',
+        '--bun',
+        'node_modules/.bin/depcruise',
+        base + 'graph/packages',
+        base + 'graph/apps',
+        '--config',
+        base + 'graph/config.cjs',
+        '--output-type',
+        'err',
+      ],
+      rule,
+    );
+  count += 5;
+  rejects(
+    [
+      'gitleaks',
+      'dir',
+      base + 'secrets',
+      '--no-banner',
+      '--redact',
+      '--config',
+      base + 'secrets/config.toml',
+    ],
+    'leaks found',
+  );
+  count++;
+  rejects(
+    [
+      'oasdiff',
+      'breaking',
+      base + 'openapi-base.json',
+      base + 'openapi-broken.json',
+      '--fail-on',
+      'ERR',
+      '--allow-external-refs=false',
+    ],
+    'api-path-removed',
+  );
+  count++;
+  rejects(
+    ['bun', 'install', '--frozen-lockfile', '--ignore-scripts', '--cwd', base + 'frozen'],
+    'lockfile',
+  );
+  count++;
+  rejects(
+    ['bun', '--bun', 'node_modules/.bin/knip', '--directory', base + 'deadcode'],
+    'Unused files',
+  );
+  count++;
+  const format = Bun.spawnSync(
+    ['bun', '--bun', 'node_modules/.bin/prettier', '--check', '--parser', 'typescript'],
+    { stdin: new TextEncoder().encode(await text('format.txt')), stdout: 'pipe', stderr: 'pipe' },
+  );
+  rejected(format.exitCode !== 0, 'formatting');
+  count++;
+  return count;
+}
+if (import.meta.main) console.log(`${await fixtures()} invalid guardrail fixtures rejected`);

@@ -1,0 +1,121 @@
+import { ESLint } from 'eslint';
+import { scanPolicies, browserBoundary } from './policy';
+import { productionLicenses, audit } from './supply';
+import { run } from './run';
+import { fixtures } from './fixtures';
+import { coverageFailures, coverageReport } from './coverage';
+
+if (Bun.version !== '1.4.5') throw new Error('Use Bun 1.4.5');
+run(['bun', 'install', '--frozen-lockfile', '--ignore-scripts']);
+run(['bun', 'scripts/generate.ts', '--check']);
+run([
+  'bun',
+  '--bun',
+  'node_modules/.bin/prettier',
+  '--check',
+  'packages',
+  'apps',
+  'schemas/runtime.json',
+  'scripts',
+  'tests',
+  'package.json',
+  'tsconfig.json',
+  'eslint.config.mjs',
+  '.dependency-cruiser.cjs',
+  'knip.json',
+  '.prettierrc.json',
+  'docs/runtime-contract.md',
+]);
+run(['bun', '--bun', 'node_modules/.bin/tsc', '--noEmit']);
+run(['bun', '--bun', 'node_modules/.bin/tsc', '--noEmit', '-p', 'apps/web']);
+run(['bun', '--bun', 'node_modules/.bin/eslint', 'packages', 'apps', 'scripts', 'tests']);
+const advisory = new ESLint({
+  overrideConfig: {
+    rules: { 'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }] },
+  },
+});
+for (const result of await advisory.lintFiles(['packages/**/*.ts', 'apps/**/*.ts'])) {
+  for (const message of result.messages.filter((m) => m.ruleId === 'max-lines' && m.severity === 1))
+    console.warn(`${result.filePath}: ${message.message}`);
+}
+run([
+  'bun',
+  '--bun',
+  'node_modules/.bin/depcruise',
+  'packages',
+  'apps',
+  '--config',
+  '.dependency-cruiser.cjs',
+  '--output-type',
+  'err',
+]);
+run(['bun', '--bun', 'node_modules/.bin/knip']);
+const production = [
+  ...new Bun.Glob('packages/*/src/**/*.ts').scanSync('.'),
+  ...new Bun.Glob('apps/cli/**/*.ts').scanSync('.'),
+].filter((path) => !/\/(generated|contracts)\//.test(path));
+scanPolicies([...new Bun.Glob('packages/*/src/**/*.{ts,js}').scanSync('.')], false);
+scanPolicies([...new Bun.Glob('tests/unit/**/*.ts').scanSync('.')], true);
+console.log(`${await fixtures()} invalid guardrail fixtures rejected`);
+run(
+  [
+    'bun',
+    'test',
+    '--preload',
+    './tests/coverage.preload.ts',
+    '--preload',
+    './tests/unit/preload.ts',
+    'tests/unit',
+  ],
+  { env: { OVH_COVERAGE_FILE: 'coverage/unit.json' } },
+);
+run(['bun', 'test', '--preload', './tests/coverage.preload.ts', 'tests/integration'], {
+  env: { OVH_COVERAGE_FILE: 'coverage/integration.json' },
+});
+const rows = await coverageReport();
+const missing = production.filter(
+  (path) => !path.endsWith('.d.ts') && !rows.some((row) => row.path === path),
+);
+const failures = [...coverageFailures(rows), ...missing.map((path) => `Missing coverage: ${path}`)];
+console.table(rows);
+if (failures.length) throw new Error(failures.join('\n'));
+run(['bun', 'run', 'build']);
+const metadata = (await Bun.file('dist/web/meta.json').json()) as {
+  inputs: Record<string, unknown>;
+};
+if (browserBoundary(Object.keys(metadata.inputs)).length)
+  throw new Error('Forbidden module in browser bundle');
+console.log(`${productionLicenses()} production dependency licenses allowed`);
+audit();
+run([
+  'bun',
+  '--bun',
+  'node_modules/.bin/license-checker-rseidelsohn',
+  '--production',
+  '--excludePrivatePackages',
+  '--summary',
+  '--start',
+  'packages/server',
+]);
+run(['gitleaks', 'dir', 'packages', '--no-banner', '--redact', '--config', '.gitleaks.toml']);
+for (const path of ['apps', 'schemas', 'scripts', 'tests', 'coverage'])
+  run(['gitleaks', 'dir', path, '--no-banner', '--redact', '--config', '.gitleaks.toml']);
+run(['gitleaks', 'git', '--no-banner', '--redact', '--log-opts=origin/main..HEAD']);
+const baseline = Bun.spawnSync(['git', 'show', 'origin/main:schemas/openapi.json'], {
+  stdout: 'pipe',
+  stderr: 'pipe',
+});
+if (baseline.exitCode === 0) {
+  await Bun.write('coverage/openapi-base.json', baseline.stdout);
+  run([
+    'oasdiff',
+    'breaking',
+    'coverage/openapi-base.json',
+    'schemas/openapi.json',
+    '--fail-on',
+    'ERR',
+    '--allow-external-refs=false',
+  ]);
+} else
+  console.log('Initial API contract: no base schema exists. Breaking-change fixture is checked.');
+console.log('All runtime checks passed.');

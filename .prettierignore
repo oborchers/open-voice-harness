@@ -1,0 +1,11 @@
+node_modules
+coverage
+dist
+experiments
+research
+packages/core/src/generated
+packages/core/src/contracts/generated.ts
+schemas/openapi.json
+tests/fixtures
+bun.lock
+packages/core/src/contracts/id-kinds.ts

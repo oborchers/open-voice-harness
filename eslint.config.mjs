@@ -1,0 +1,128 @@
+import eslint from '@eslint/js';
+import tseslint from 'typescript-eslint';
+
+export const shapeRules = {
+  'max-lines': ['error', { max: 600, skipBlankLines: true, skipComments: true }],
+  'max-lines-per-function': ['error', { max: 80, skipBlankLines: true, skipComments: true }],
+  complexity: ['error', 15],
+  'max-depth': ['error', 4],
+  'max-params': ['error', 5],
+};
+const speechRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      literal: 'Spoken strings must come from profile configuration.',
+      brand: 'Envelope and profile brands are constructed only at the core boundary.',
+    },
+  },
+  create(context) {
+    return {
+      VariableDeclarator(node) {
+        if (
+          /^(spokenText|spokenTemplate)$/.test(node.id.name ?? '') &&
+          node.init?.type === 'Literal'
+        )
+          context.report({ node, messageId: 'literal' });
+      },
+      CallExpression(node) {
+        const name = node.callee.property?.name ?? node.callee.name;
+        if (['speak', 'say', 'inject'].includes(name) && node.arguments[0]?.type === 'Literal')
+          context.report({ node, messageId: 'literal' });
+      },
+      TSAsExpression(node) {
+        const type = node.typeAnnotation.typeName?.name;
+        if (
+          ['ExternalEnvelope', 'ProfileText'].includes(type) &&
+          !context.filename.endsWith('/core/src/envelope.ts')
+        )
+          context.report({ node, messageId: 'brand' });
+      },
+    };
+  },
+};
+export default tseslint.config(
+  {
+    ignores: [
+      '**/node_modules/**',
+      'dist/**',
+      'coverage/**',
+      'experiments/**',
+      'tests/fixtures/**',
+      '**/generated/**',
+      '**/contracts/generated.ts',
+      '**/contracts/id-kinds.ts',
+    ],
+  },
+  eslint.configs.recommended,
+  ...tseslint.configs.recommendedTypeChecked,
+  {
+    files: ['**/*.ts'],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/switch-exhaustiveness-check': 'error',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    files: ['packages/**/*.ts', 'apps/**/*.ts'],
+    plugins: { ovh: { rules: { speech: speechRule } } },
+    rules: { ...shapeRules, 'ovh/speech': 'error' },
+  },
+  {
+    files: ['packages/{core,live,tools,agents}/**/*.ts', 'apps/web/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'node:*',
+                'bun',
+                'bun:*',
+                'openai',
+                '@modelcontextprotocol/*',
+                '@agentclientprotocol/*',
+              ],
+              message: 'Runtime APIs belong in server/platform.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        'Bun',
+        'process',
+        'fetch',
+        'WebSocket',
+        'setTimeout',
+        'setInterval',
+      ],
+    },
+  },
+  ...[
+    ['live', ['@modelcontextprotocol/*', '@agentclientprotocol/*']],
+    ['tools', ['openai', '@agentclientprotocol/*']],
+    ['agents', ['openai', '@modelcontextprotocol/*']],
+  ].map(([domain, blocked]) => ({
+    files: [`packages/${domain}/**/*.ts`],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: ['node:*', 'bun', 'bun:*', ...blocked] }],
+    },
+  })),
+  {
+    files: ['packages/server/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: ['openai', '@modelcontextprotocol/*', '@agentclientprotocol/*'] },
+      ],
+    },
+  },
+);

@@ -1,0 +1,254 @@
+import { parseId } from './contracts';
+import type {
+  Clock,
+  DatabasePort,
+  Event,
+  Identity,
+  Record as StateRecord,
+  Session,
+  SessionId,
+  Snapshot,
+  ConnectionRequest,
+} from './contracts';
+import { migrate } from './migrations';
+import { parseEvent, parseRecord, parseSession } from './validation';
+
+export class Conflict extends Error {}
+export class CursorExpired extends Error {}
+type Row = { value: string };
+export class Store {
+  private depth = 0;
+  private publishing = false;
+  private readonly listeners = new Set<(event: Event) => void>();
+  constructor(
+    private readonly db: DatabasePort,
+    private readonly clock: Clock,
+    private readonly ids: Identity,
+  ) {
+    migrate(db);
+  }
+
+  private readSession(id: SessionId): Session {
+    const row = this.db.query('SELECT value FROM sessions WHERE id=?').get(id) as Row | null;
+    if (!row) throw new Error('Session not found');
+    return parseSession(JSON.parse(row.value));
+  }
+  private atomic<T>(work: () => T): T {
+    const before = this.watermark();
+    this.depth++;
+    let result: T;
+    try {
+      result = this.db.transaction(work);
+    } finally {
+      this.depth--;
+    }
+    if (this.depth === 0 && !this.publishing) this.publish(before);
+    return result;
+  }
+  private publish(cursor: number): void {
+    this.publishing = true;
+    try {
+      for (;;) {
+        const events = this.events(cursor);
+        if (!events.length) return;
+        for (const event of events) {
+          cursor = event.seq;
+          this.notify(event);
+        }
+      }
+    } finally {
+      this.publishing = false;
+    }
+  }
+  private notify(event: Event): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+        this.listeners.delete(listener);
+      }
+    }
+  }
+  resume(folder: string, fresh = false): Session {
+    const row = this.db
+      .query('SELECT value FROM sessions WHERE folder=? ORDER BY rowid DESC LIMIT 1')
+      .get(folder) as Row | null;
+    if (row && !fresh) {
+      const session = parseSession(JSON.parse(row.value));
+      if (session.state !== 'ended') return session;
+    }
+    return this.create(folder);
+  }
+  create(folder: string): Session {
+    return this.atomic(() => {
+      const session: Session = {
+        id: parseId('ses', this.ids.next('ses')),
+        folder,
+        state: 'created',
+        clientGen: 0,
+        providerGen: 0,
+        backendGen: 0,
+        playbackEpoch: 0,
+      };
+      this.db
+        .query('INSERT INTO sessions VALUES(?,?,?)')
+        .run(session.id, folder, JSON.stringify(session));
+      this.append(session, 'session.created', 'runtime', [session.id], session);
+      return session;
+    });
+  }
+  private append(
+    session: Session,
+    type: string,
+    source: string,
+    refs: string[],
+    data: unknown,
+  ): Event {
+    const time = this.clock.now();
+    this.db
+      .query('INSERT INTO events(session_id,time,value) VALUES(?,?,?)')
+      .run(session.id, time, '{}');
+    const { seq } = this.db.query('SELECT last_insert_rowid() AS seq').get() as { seq: number };
+    const event = parseEvent({
+      schemaVersion: 1,
+      seq,
+      time,
+      type,
+      sessionId: session.id,
+      source,
+      refs,
+      clientGen: session.clientGen,
+      providerGen: session.providerGen,
+      data,
+    });
+    this.db.query('UPDATE events SET value=? WHERE seq=?').run(JSON.stringify(event), seq);
+    return event;
+  }
+  mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T {
+    if (!key.trim()) throw new Error('Idempotency-Key is required');
+    return this.atomic(() => {
+      const prior = this.db
+        .query('SELECT fingerprint,result FROM idempotency WHERE scope=? AND key=?')
+        .get(scope, key) as { fingerprint: string; result: string } | null;
+      if (prior) {
+        if (prior.fingerprint !== fingerprint)
+          throw new Conflict('Idempotency key reused for a different request');
+        return JSON.parse(prior.result) as T;
+      }
+      const value = work();
+      this.db
+        .query('INSERT INTO idempotency VALUES(?,?,?,?)')
+        .run(scope, key, fingerprint, JSON.stringify(value));
+      return value;
+    });
+  }
+  connect(id: SessionId, kind: ConnectionRequest['kind']): Session {
+    return this.atomic(() => {
+      const session = this.readSession(id);
+      const field = {
+        client: 'clientGen',
+        provider: 'providerGen',
+        backend: 'backendGen',
+        playback: 'playbackEpoch',
+      } as const;
+      session[field[kind]]++;
+      if (kind === 'client') session.state = 'live';
+      this.db.query('UPDATE sessions SET value=? WHERE id=?').run(JSON.stringify(session), id);
+      this.append(session, `connection.${kind}`, 'runtime', [id], session);
+      return session;
+    });
+  }
+  accepts(
+    id: SessionId,
+    generations: Partial<
+      Pick<Session, 'clientGen' | 'providerGen' | 'backendGen' | 'playbackEpoch'>
+    >,
+  ): boolean {
+    const session = this.readSession(id);
+    return Object.entries(generations).every(
+      ([key, value]) => session[key as keyof Session] === value,
+    );
+  }
+  putRecord(record: StateRecord): void {
+    this.atomic(() => {
+      const value = parseRecord(record);
+      const prior = this.db.query('SELECT session_id FROM records WHERE id=?').get(value.id) as {
+        session_id: string;
+      } | null;
+      if (prior && prior.session_id !== value.sessionId)
+        throw new Conflict('Record belongs to another session');
+      const session = this.readSession(value.sessionId);
+      this.db
+        .query(
+          'INSERT INTO records VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value',
+        )
+        .run(value.id, value.sessionId, JSON.stringify(value));
+      this.append(session, 'record.changed', 'runtime', [value.id], value);
+    });
+  }
+  external(id: SessionId, data: unknown): void {
+    this.atomic(() => this.append(this.readSession(id), 'external.input', 'runtime', [id], data));
+  }
+  watermark(): number {
+    return (
+      this.db
+        .query("SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name='events'),0) AS seq")
+        .get() as { seq: number }
+    ).seq;
+  }
+  snapshot(id: SessionId): Snapshot {
+    return this.db.transaction(() => {
+      const session = this.readSession(id);
+      const records = (
+        this.db.query('SELECT value FROM records WHERE session_id=?').all(id) as Row[]
+      ).map((row) => parseRecord(JSON.parse(row.value)));
+      return {
+        session,
+        tasks: records.filter(
+          (r): r is Snapshot['tasks'][number] =>
+            r.id.startsWith('task_') &&
+            ['accepted', 'running', 'waiting_input', 'cancel_requested', 'unknown'].includes(
+              r.state,
+            ),
+        ),
+        requests: records.filter(
+          (r): r is Snapshot['requests'][number] => r.id.startsWith('req_') && r.state === 'open',
+        ),
+        messages: records.filter(
+          (r): r is Snapshot['messages'][number] =>
+            r.id.startsWith('msg_') && ['queued', 'uncertain'].includes(r.state),
+        ),
+        watermark: this.watermark(),
+      };
+    });
+  }
+  events(after: number): Event[] {
+    const { floor } = this.db.query('SELECT floor FROM retention').get() as { floor: number };
+    if (!Number.isSafeInteger(after) || after < 0 || after > this.watermark())
+      throw new Error('Invalid event cursor');
+    if (after < floor) throw new CursorExpired('Event cursor expired; take a new snapshot');
+    return (
+      this.db.query('SELECT value FROM events WHERE seq>? ORDER BY seq').all(after) as Row[]
+    ).map((row) => parseEvent(JSON.parse(row.value)));
+  }
+  prune(): void {
+    const cutoff = new Date(Date.parse(this.clock.now()) - 30 * 24 * 60 * 60 * 1000).toISOString();
+    this.db.transaction(() => {
+      const { floor } = this.db
+        .query('SELECT coalesce(max(seq),0) AS floor FROM events WHERE time<?')
+        .get(cutoff) as { floor: number };
+      this.db.query('UPDATE retention SET floor=max(floor,?)').run(floor);
+      this.db.query('DELETE FROM events WHERE time<?').run(cutoff);
+    });
+  }
+  subscribe(listener: (event: Event) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  close(): void {
+    this.listeners.clear();
+    this.db.close();
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@ovh/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {},
+  "dependencies": {
+    "@ovh/core": "workspace:*"
+  }
+}

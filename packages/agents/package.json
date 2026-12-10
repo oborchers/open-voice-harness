@@ -1,0 +1,12 @@
+{
+  "name": "@ovh/agents",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@ovh/core": "workspace:*"
+  }
+}

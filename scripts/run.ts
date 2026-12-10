@@ -1,0 +1,25 @@
+export function run(
+  command: string[],
+  options: { env?: Record<string, string>; cwd?: string; quiet?: boolean } = {},
+): void {
+  const result = Bun.spawnSync(command, {
+    ...(options.cwd ? { cwd: options.cwd } : {}),
+    env: { ...process.env, ...options.env },
+    stdout: options.quiet ? 'pipe' : 'inherit',
+    stderr: options.quiet ? 'pipe' : 'inherit',
+  });
+  if (result.exitCode !== 0) {
+    if (options.quiet) console.error(new TextDecoder().decode(result.stderr));
+    throw new Error(`Failed (${result.exitCode}): ${command.join(' ')}`);
+  }
+}
+export function rejects(command: string[], marker: string, env?: Record<string, string>): void {
+  const result = Bun.spawnSync(command, {
+    env: { ...process.env, ...env },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const output = new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr);
+  if (result.exitCode === 0 || !output.includes(marker))
+    throw new Error(`Guardrail did not reject fixture (${marker}): ${output}`);
+}

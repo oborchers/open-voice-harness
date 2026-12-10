@@ -1,0 +1,831 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.org/ovh/runtime.json",
+  "title": "Runtime contracts",
+  "$defs": {
+    "SessionId": {
+      "type": "string",
+      "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: \"SessionId\" }"
+    },
+    "TurnId": {
+      "type": "string",
+      "pattern": "^turn_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: \"TurnId\" }"
+    },
+    "ItemId": {
+      "type": "string",
+      "pattern": "^item_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: \"ItemId\" }"
+    },
+    "CallId": {
+      "type": "string",
+      "pattern": "^call_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: \"CallId\" }"
+    },
+    "TaskId": {
+      "type": "string",
+      "pattern": "^task_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: \"TaskId\" }"
+    },
+    "AgentId": {
+      "type": "string",
+      "pattern": "^agt_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: \"AgentId\" }"
+    },
+    "MessageId": {
+      "type": "string",
+      "pattern": "^msg_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: \"MessageId\" }"
+    },
+    "AttemptId": {
+      "type": "string",
+      "pattern": "^att_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: \"AttemptId\" }"
+    },
+    "RequestId": {
+      "type": "string",
+      "pattern": "^req_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: \"RequestId\" }"
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": ["string", "number", "boolean", "null"]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    },
+    "Session": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["created", "live", "client_away", "detached", "ended"]
+        },
+        "clientGen": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "providerGen": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "backendGen": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "playbackEpoch": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "folder",
+        "state",
+        "clientGen",
+        "providerGen",
+        "backendGen",
+        "playbackEpoch"
+      ]
+    },
+    "Task": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "accepted",
+            "running",
+            "waiting_input",
+            "cancel_requested",
+            "completed",
+            "failed",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "data": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": ["id", "sessionId", "state", "data"]
+    },
+    "Message": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/MessageId"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "heard",
+            "context_accepted",
+            "answered",
+            "uncertain",
+            "superseded",
+            "withdrawn",
+            "expired"
+          ]
+        },
+        "data": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": ["id", "sessionId", "state", "data"]
+    },
+    "Request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "resolved", "resolved_elsewhere", "expired"]
+        },
+        "data": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["permission", "input"]
+        }
+      },
+      "required": ["id", "sessionId", "state", "data", "kind"]
+    },
+    "Call": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CallId"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "requested",
+            "running",
+            "waiting_input",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "denied",
+            "unknown"
+          ]
+        },
+        "data": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": ["id", "sessionId", "state", "data"]
+    },
+    "Turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/TurnId"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "completed", "interrupted"]
+        },
+        "data": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": ["id", "sessionId", "state", "data"]
+    },
+    "Item": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["completed"]
+        },
+        "data": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": ["id", "sessionId", "state", "data"]
+    },
+    "Attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["pending", "heard", "interrupted", "uncertain"]
+        },
+        "data": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": ["id", "sessionId", "state", "data"]
+    },
+    "Agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/AgentId"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["idle", "running", "unknown"]
+        },
+        "data": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": ["id", "sessionId", "state", "data"]
+    },
+    "Record": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Task"
+        },
+        {
+          "$ref": "#/$defs/Message"
+        },
+        {
+          "$ref": "#/$defs/Request"
+        },
+        {
+          "$ref": "#/$defs/Call"
+        },
+        {
+          "$ref": "#/$defs/Turn"
+        },
+        {
+          "$ref": "#/$defs/Item"
+        },
+        {
+          "$ref": "#/$defs/Attempt"
+        },
+        {
+          "$ref": "#/$defs/Agent"
+        }
+      ]
+    },
+    "Event": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "type": "string"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "source": {
+          "type": "string"
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "clientGen": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "providerGen": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "data": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "seq",
+        "time",
+        "type",
+        "sessionId",
+        "source",
+        "refs",
+        "clientGen",
+        "providerGen",
+        "data"
+      ]
+    },
+    "Snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/Session"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Task"
+          }
+        },
+        "requests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Request"
+          }
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "watermark": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["session", "tasks", "requests", "messages", "watermark"]
+    },
+    "ConfigLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_version": {
+          "const": 1
+        },
+        "default_profile": {
+          "type": "string"
+        },
+        "trusted_folders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "state_path": {
+          "type": "string"
+        },
+        "server": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "host": {
+              "type": "string"
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "public_url": {
+              "type": "string"
+            }
+          },
+          "required": []
+        },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["none", "token"]
+            },
+            "token_env": {
+              "type": "string"
+            }
+          },
+          "required": []
+        },
+        "profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "type": "string",
+              "enum": ["fake"]
+            },
+            "model": {
+              "type": "string"
+            },
+            "voice": {
+              "type": "string"
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "budget": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": []
+        }
+      },
+      "required": ["config_version"]
+    },
+    "EffectiveConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/RuntimeConfig"
+        },
+        "origins": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "projectTrusted": {
+          "type": "boolean"
+        }
+      },
+      "required": ["values", "origins", "projectTrusted"]
+    },
+    "ConnectionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["client", "provider", "backend", "playback"]
+        }
+      },
+      "required": ["kind"]
+    },
+    "ExternalInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": ["source", "kind", "id", "time", "text"]
+    },
+    "Error": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": ["error"]
+    },
+    "RuntimeConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_version": {
+          "const": 1
+        },
+        "default_profile": {
+          "type": "string"
+        },
+        "trusted_folders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "state_path": {
+          "type": "string"
+        },
+        "server": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "host": {
+              "type": "string"
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "public_url": {
+              "type": "string"
+            }
+          },
+          "required": ["host", "port"]
+        },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["none", "token"]
+            },
+            "token_env": {
+              "type": "string"
+            }
+          },
+          "required": ["mode"]
+        },
+        "profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "type": "string",
+              "enum": ["fake"]
+            },
+            "model": {
+              "type": "string"
+            },
+            "voice": {
+              "type": "string"
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "strings": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "budget": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": ["adapter", "budget", "strings"]
+        }
+      },
+      "required": [
+        "config_version",
+        "default_profile",
+        "trusted_folders",
+        "server",
+        "auth",
+        "profile"
+      ]
+    },
+    "ProfileText": {
+      "type": "string",
+      "tsType": "string & { readonly __profileBrand: unique symbol }"
+    },
+    "ExternalEnvelope": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ExternalInput"
+        }
+      ],
+      "tsType": "Readonly<ExternalInput> & { readonly __envelopeBrand: unique symbol }"
+    },
+    "HistoryItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": ["role", "text"]
+    },
+    "InjectionMode": {
+      "type": "string",
+      "enum": ["spoken", "silent"]
+    },
+    "LiveCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "duplex": {
+          "type": "string",
+          "enum": ["full", "turn-based"]
+        },
+        "toolMode": {
+          "type": "string",
+          "enum": ["none", "client", "responses", "native"]
+        },
+        "protocolRevision": {
+          "type": "string"
+        }
+      },
+      "required": ["duplex", "toolMode", "protocolRevision"]
+    },
+    "LiveConnect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "instructions": {
+          "$ref": "#/$defs/ProfileText"
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HistoryItem"
+          }
+        },
+        "providerGen": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["instructions", "history", "providerGen"]
+    },
+    "AgentCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "steer": {
+          "type": "boolean"
+        },
+        "cancel": {
+          "type": "boolean"
+        },
+        "permissions": {
+          "type": "boolean"
+        },
+        "inputRequests": {
+          "type": "boolean"
+        },
+        "recovery": {
+          "type": "string",
+          "enum": ["reattach", "lost"]
+        },
+        "protocolRevision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "steer",
+        "cancel",
+        "permissions",
+        "inputRequests",
+        "recovery",
+        "protocolRevision"
+      ]
+    },
+    "AgentSubmission": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agentId": {
+          "$ref": "#/$defs/AgentId"
+        },
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "prompt": {
+          "$ref": "#/$defs/ProfileText"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["agentId", "taskId", "sessionId", "prompt", "idempotencyKey"]
+    },
+    "AgentAcceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "const": "accepted"
+        },
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "required": ["state", "taskId"]
+    },
+    "AgentStatus": {
+      "type": "string",
+      "enum": ["accepted", "cancel_requested", "unknown"]
+    }
+  },
+  "x-routes": {
+    "/v1/config/effective": {
+      "get": {
+        "response": "EffectiveConfig"
+      }
+    },
+    "/v1/session": {
+      "get": {
+        "response": "Snapshot"
+      },
+      "post": {
+        "response": "Snapshot",
+        "idempotent": true
+      }
+    },
+    "/v1/session/connections": {
+      "post": {
+        "request": "ConnectionRequest",
+        "response": "Session",
+        "idempotent": true
+      }
+    },
+    "/v1/events": {
+      "get": {
+        "response": "Event",
+        "stream": true
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "response": null
+      }
+    }
+  }
+}
