@@ -6,6 +6,8 @@ Status: draft for owner review, 2026-12-10. Derived from the research in `resear
 
 OVH is a full-duplex voice harness that runs locally on a user's computer or as one instance per user or call on a server. It works like a coding harness (Claude Code, Codex) that is operated by voice, and it acts as a voice orchestrator for multi-agent systems: it starts its own agents, steers agents that already run elsewhere, and lets those agents report back by voice.
 
+Central premise: OVH is 100% usable without a screen. Every interaction works by voice alone; the web page is only the voice client (start, microphone, speaker, reconnect) and an optional configuration view. Screen use happens only on the user's explicit request (for example "show me the image in Preview").
+
 The core stays minimal. Generic interfaces, not a large feature set. Applications such as a personal chief of staff are configurations and tools on top of the core, not part of it.
 
 ## Core requirements
@@ -51,7 +53,7 @@ The core stays minimal. Generic interfaces, not a large feature set. Application
 
 - The core has no own approval or permission system. When a backend asks for permission (ACP `session/request_permission`, Codex App Server approval requests, DeepSeek Harness `approval/request`), the harness announces the request with its ID and options, and the voice model returns the user's chosen option through a tool.
 - Stricter policies (for example binding an answer to a content revision with read-back) are extensions or hooks, as Pi and DeepSeek Harness leave such policy to extensions (`research/other-harnesses.md`).
-- One simple switch protects effectful built-in tools (shell, file writes, opening apps): when on, they run only in turns that started from the user's own speech, never from injected agent reports, web text or tool output. The proof of concept implements this rule. Default to be decided by the owner.
+- No speech-only gate in v0.1 (owner decision 2026-12-10). Instead, everything that is not the user's own speech (back-channel messages, tool results, web content, file contents, agent output) is sent to the model in one labelled external-content envelope with source and time, and is logged. An interception point before effectful tools stays, so a gate can be added later as an extension (see `docs/architecture.md`).
 
 ### R8 Local first, server ready
 
