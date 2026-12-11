@@ -14,7 +14,17 @@ export function discoveringMcp(client: DiscoverableMcp, servers: readonly string
         let ready = discovered.get(server);
         if (!ready) {
           ready = Promise.resolve()
-            .then(() => client.discover!(server))
+            .then(async () => {
+              const result = await client.discover!(server);
+              if (
+                result &&
+                typeof result === 'object' &&
+                'status' in result &&
+                result.status !== 'ready'
+              )
+                throw new Error('MCP discovery is not ready');
+              return result;
+            })
             .catch((error: unknown) => {
               discovered.delete(server);
               throw error;
@@ -28,7 +38,9 @@ export function discoveringMcp(client: DiscoverableMcp, servers: readonly string
   };
 }
 function serverName(name: string, configured: readonly string[]): string {
-  const known = configured.find((server) => name.startsWith(`mcp__${server}__`));
+  const known = configured.find(
+    (server) => name.startsWith(`mcp__${server}__`) || name.startsWith(`${server}__`),
+  );
   if (known) return known;
   const separator = name.indexOf('__', 5);
   if (!name.startsWith('mcp__') || separator <= 5 || separator + 2 >= name.length)

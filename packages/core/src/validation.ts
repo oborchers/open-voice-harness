@@ -1,6 +1,7 @@
 import * as validators from './generated/validators.js';
 import type {
   ConfigLayer,
+  McpLayer,
   HooksLayer,
   RuntimeConfig,
   ConnectionRequest,
@@ -49,6 +50,9 @@ export const parseAgentEvent = (value: unknown): AgentEvent =>
 
 export const parseHooks = (value: unknown): HooksLayer =>
   assertValid(validators.HooksLayer, value, 'hooks');
+
+export const parseMcp = (value: unknown): McpLayer =>
+  assertValid(validators.McpLayer, value, 'MCP configuration');
 
 export const parseUserRequestAnswer = (value: unknown): UserRequestAnswer =>
   assertValid(validators.UserRequestAnswer, value, 'user request answer');

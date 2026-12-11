@@ -1,6 +1,7 @@
 import type { EffectiveConfig } from '@ovh/core/contracts';
 import { resolveSources, sourcePrompt, skillCatalog } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
+import { mcpSources } from './mcp-sources';
 import { sourceLayers, boundRules } from '../platform/source-loader';
 
 function originBase(
@@ -23,8 +24,22 @@ export function loadSources(
     instructions: originBase(loaded, 'instruction_paths'),
     skills: originBase(loaded, 'skill_paths'),
   });
-  const sources = resolveSources([...discovered.layers, ...hooks], loaded.config.values.profile);
-  sources.diagnostics = discovered.diagnostics;
+  const mcp = mcpSources(loaded);
+  const sources = resolveSources(
+    [
+      ...discovered.layers,
+      ...hooks,
+      {
+        name: 'mcp',
+        trusted: true,
+        sources: { instructions: [], skills: [], hooks: [], mcpServers: mcp.servers },
+      },
+    ],
+    loaded.config.values.profile,
+  );
+  for (const server of sources.mcpServers)
+    sources.origins[`mcpServers.${server.name}`] = server.source;
+  sources.diagnostics = [...discovered.diagnostics, ...mcp.diagnostics];
   const options = loaded.config.values.profile.sources;
   boundRules(sources, options?.rule_total_bytes ?? 65536);
   const catalogBytes = options?.catalog_bytes ?? 8192;

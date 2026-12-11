@@ -4,3 +4,4 @@ export { encodeAudio, decodeAudio } from './audio';
 export { parseId } from './ids';
 export type { IdTypes } from './ids';
 export type * from './tools';
+export type * from './mcp';

@@ -523,3 +523,47 @@ test('client-only loss retains provider and lets one pending effect finish durin
   expect(runtime.store.calls(id)[0]!.state).toBe('succeeded');
   expect(effects).toBe(1);
 });
+
+test('one live voice connection discovers and calls same-name MCP tools on distinct local transports', async () => {
+  const { httpPeer, stdio, put, cleanup: mcpCleanup } = await import('./mcp-helpers');
+  cleanup.push(() => {
+    mcpCleanup.reverse().forEach((fn) => fn());
+    mcpCleanup.length = 0;
+  });
+  const opts = options();
+  const remote = httpPeer();
+  put(
+    join(opts.home, 'mcp.toml'),
+    `config_version=1\n${stdio('local', join(opts.cwd, 'started'))}\n[servers.remote]\ntransport="http"\nurl="${remote.url}"`,
+  );
+  const peer = provider();
+  const runtime = start(opts, { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  await client(runtime.url);
+  const invoke = async (id: string, name: string, input: JsonValue) => {
+    const result = peer.result(id);
+    peer.call(id, name, input);
+    return result;
+  };
+  expect(
+    envelope(await invoke('discover-local', 'mcp_discover', { server: 'local' })).text,
+  ).toContain('local__echo');
+  expect(
+    envelope(await invoke('discover-remote', 'mcp_discover', { server: 'remote' })).text,
+  ).toContain('remote__echo');
+  const local = envelope(
+    await invoke('local-call', 'mcp_call', { name: 'local__echo', arguments: '{"text":"first"}' }),
+  );
+  const external = envelope(
+    await invoke('remote-call', 'mcp_call', {
+      name: 'remote__echo',
+      arguments: '{"text":"second"}',
+    }),
+  );
+  expect(local.source).toBe('mcp:local/echo');
+  expect(local.text).toContain('first');
+  expect(external.source).toBe('mcp:remote/echo');
+  expect(external.text).toContain('second');
+  expect(external.text).not.toContain('first');
+  expect(remote.counts.call).toBe(1);
+});

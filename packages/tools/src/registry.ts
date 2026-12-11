@@ -7,6 +7,7 @@ interface Entry {
   handler: (input: JsonValue) => Promise<JsonValue>;
   validate: ValidateFunction;
   source: string | ((input: JsonValue, result: JsonValue) => string);
+  target?: (input: JsonValue) => { name: string; input: JsonValue };
 }
 function entrySource(
   entry: Entry | undefined,
@@ -77,8 +78,24 @@ function timedOut(result: JsonValue): boolean {
     result['timedOut'] === true
   );
 }
+function resultState(result: JsonValue): string {
+  if (result && typeof result === 'object' && !Array.isArray(result)) {
+    if (result['isError'] === true) return 'failed';
+    const status = result['status'];
+    if (status === 'failed' || status === 'unavailable' || status === 'needs auth') return status;
+  }
+  return 'succeeded';
+}
 export class Tools implements ToolService {
   private epoch = 0;
+  private backgroundEpoch = 0;
+  close(): void {
+    this.cancel();
+    this.backgroundEpoch++;
+  }
+  private generation(background: boolean): number {
+    return background ? this.backgroundEpoch : this.epoch;
+  }
   cancel(): void {
     this.epoch++;
   }
@@ -96,6 +113,7 @@ export class Tools implements ToolService {
     definition: LiveTool,
     handler: (input: JsonValue) => Promise<JsonValue>,
     source: Entry['source'],
+    target?: Entry['target'],
   ): void {
     if (this.enabled && !this.enabled.includes(definition.name)) return;
     if (this.entries.has(definition.name)) throw new Error('Duplicate tool name');
@@ -108,16 +126,40 @@ export class Tools implements ToolService {
     }
     try {
       const validate = this.ajv.compile(definition.parameters as AnySchema);
-      this.entries.set(definition.name, { definition, handler, source, validate });
+      this.entries.set(definition.name, {
+        definition,
+        handler,
+        source,
+        validate,
+        ...(target ? { target } : {}),
+      });
     } catch {
       this.unavailable.push({ name: definition.name, reason: 'Invalid input schema' });
     }
   }
+  externalDescription(source: string, text: string): string {
+    return JSON.stringify(
+      this.boundary.envelope({
+        id: this.boundary.next(),
+        source,
+        kind: 'tool_description',
+        time: this.boundary.now(),
+        text,
+      }),
+    );
+  }
+  removeTool(name: string, source: string): void {
+    if (this.entries.get(name)?.source === source) this.entries.delete(name);
+  }
+  replaceTool(definition: LiveTool, handler: Entry['handler'], source: string): void {
+    if (this.entries.get(definition.name)?.source === source) this.entries.delete(definition.name);
+    this.registerTool(definition, handler, source);
+  }
   definitions(): LiveTool[] {
     return [...this.entries.values()].map(({ definition }) => definition);
   }
-  async invoke(name: string, input: JsonValue, callId?: string) {
-    const epoch = this.epoch;
+  async invoke(name: string, input: JsonValue, callId?: string, background = false) {
+    const epoch = this.generation(background);
     const id = callId ?? this.boundary.next();
     const entry = this.entries.get(name);
     let state: string;
@@ -127,21 +169,22 @@ export class Tools implements ToolService {
       if (!entry) throw new Error('Tool is unavailable');
       if (!entry.validate(input)) throw new Error('Invalid tool arguments');
       const source = typeof entry.source === 'string' ? entry.source : entry.source(input, null);
-      const decision = await this.boundary.before(id, name, input, source);
-      if (epoch !== this.epoch) throw new Error('Tool execution interrupted');
+      const target = entry.target?.(input) ?? { name, input };
+      const decision = await this.boundary.before(id, target.name, target.input, source);
+      if (epoch !== this.generation(background)) throw new Error('Tool execution interrupted');
       if (!decision.allowed) {
         state = 'denied';
         result = { status: state, reason: decision.reason };
       } else {
         this.boundary.event('tool.running', { id, name });
         result = await entry.handler(input);
-        state = timedOut(result) ? 'timeout' : 'succeeded';
+        state = timedOut(result) ? 'timeout' : resultState(result);
       }
     } catch (error) {
       state = entry ? 'failed' : 'unavailable';
       result = { status: state, error: error instanceof Error ? error.message : 'Tool failed' };
     }
-    if (epoch !== this.epoch) throw new Error('Tool execution interrupted');
+    if (epoch !== this.generation(background)) throw new Error('Tool execution interrupted');
     const envelope = this.boundary.envelope({
       id,
       source: entrySource(entry, name, input, result),

@@ -34,7 +34,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     sessionId: session.id,
     config: loaded.config.values,
     cwd: loaded.cwd,
-    adapters: { registry: services.tools, sources: services.sources, ...ports.agents },
+    adapters: agentAdapters(services, ports.agents),
   });
   const dispatcher = new ToolDispatcher({
     store,
@@ -82,6 +82,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     live,
     tools: services.tools,
     sources: services.sources,
+    mcp: services.mcp,
     config: loaded.config,
     ...agentControl,
     close() {
@@ -92,6 +93,8 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
       audio.close();
       live.close();
       agentControl.close();
+      services.tools.close();
+      services.mcp.close();
       store.close();
     },
   };
@@ -124,4 +127,16 @@ function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean)
   store.voice.recover(session.id);
   store.prune();
   return { store, tokens, session };
+}
+
+function agentAdapters(
+  services: ReturnType<typeof toolServices>,
+  overrides?: AgentPorts,
+): AgentPorts {
+  return {
+    registry: services.tools,
+    sources: services.sources,
+    ...(services.sources.mcpServers.length ? { mcp: services.mcp } : {}),
+    ...overrides,
+  };
 }

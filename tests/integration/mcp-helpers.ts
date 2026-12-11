@@ -1,0 +1,266 @@
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { start } from '@ovh/server';
+import type { JsonValue } from '@ovh/core/contracts';
+
+export const cleanup: (() => void)[] = [];
+export function put(path: string, value: string) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, value);
+}
+export function workspace(profile = '') {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-mcp-')));
+  cleanup.push(() => rmSync(root, { force: true, recursive: true }));
+  const home = join(root, 'global');
+  const cwd = join(root, 'work');
+  mkdirSync(cwd);
+  put(join(home, 'config.toml'), `config_version=1\n${profile}`);
+  return { root, home, cwd, port: 0 };
+}
+export function launch(opts: ReturnType<typeof workspace>) {
+  const runtime = start(opts);
+  cleanup.push(() => runtime.close());
+  return runtime;
+}
+export function outcome(envelope: { text: string }) {
+  return JSON.parse(envelope.text) as { status: string; result: JsonValue };
+}
+export const stdioFixture = resolve('tests/fixtures/mcp/stdio.mjs');
+export function stdio(name: string, marker: string, mode = '', env = '') {
+  return `[servers.${JSON.stringify(name)}]\ntransport="stdio"\ncommand=${JSON.stringify(process.execPath)}\nargs=${JSON.stringify([stdioFixture, name, marker, mode])}\n${env}`;
+}
+const echoSchema = {
+  type: 'object',
+  properties: { text: { type: 'string' } },
+  required: ['text'],
+  additionalProperties: false,
+};
+export function httpPeer(
+  options: {
+    tools?: { name: string; description?: string; inputSchema: JsonValue }[];
+    result?: JsonValue;
+    callGate?: Promise<void>;
+    onCall?: () => void;
+    oauth?: boolean;
+    hang?: boolean;
+    mode?: 'paged' | 'repeated' | 'oversized' | 'call-error' | 'agent';
+  } = {},
+) {
+  const counts = {
+    initialize: 0,
+    list: 0,
+    call: 0,
+    refresh: 0,
+    token: 0,
+    authorize: 0,
+    register: 0,
+    requests: 0,
+  };
+  let challenge = '';
+  let expired = false;
+  let token = 'fixture-access-initial';
+  const listener = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request): Promise<Response> {
+      const base = listener.url.origin;
+      const url = new URL(request.url);
+      if (url.pathname.includes('oauth-protected-resource'))
+        return Response.json({
+          resource: `${base}/mcp`,
+          authorization_servers: [base],
+          scopes_supported: ['tools'],
+        });
+      if (url.pathname.includes('oauth-authorization-server'))
+        return Response.json({
+          issuer: base,
+          authorization_endpoint: `${base}/authorize`,
+          token_endpoint: `${base}/token`,
+          registration_endpoint: `${base}/register`,
+          code_challenge_methods_supported: ['S256'],
+          response_types_supported: ['code'],
+          grant_types_supported: ['authorization_code', 'refresh_token'],
+          token_endpoint_auth_methods_supported: ['none'],
+        });
+      if (url.pathname === '/register') {
+        counts.register++;
+        return Response.json(
+          { ...((await request.json()) as object), client_id: 'fixture-client' },
+          { status: 201 },
+        );
+      }
+      if (url.pathname === '/authorize') {
+        counts.authorize++;
+        challenge = url.searchParams.get('code_challenge')!;
+        const redirect = new URL(url.searchParams.get('redirect_uri')!);
+        redirect.searchParams.set('state', url.searchParams.get('state')!);
+        redirect.searchParams.set('code', 'fixture-authorization-code');
+        return Response.redirect(redirect);
+      }
+      if (url.pathname === '/token') {
+        const body = new URLSearchParams(await request.text());
+        if (body.get('grant_type') === 'refresh_token') {
+          counts.refresh++;
+          if (body.get('refresh_token') !== 'fixture-refresh')
+            return Response.json({ error: 'invalid_grant' }, { status: 400 });
+          token = 'fixture-access-refreshed';
+          expired = false;
+        } else {
+          counts.token++;
+          const bytes = await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode(body.get('code_verifier')!),
+          );
+          if (
+            body.get('code') !== 'fixture-authorization-code' ||
+            Buffer.from(bytes).toString('base64url') !== challenge
+          )
+            return Response.json({ error: 'invalid_grant' }, { status: 400 });
+        }
+        return Response.json({
+          access_token: token,
+          refresh_token: 'fixture-refresh',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        });
+      }
+      if (url.pathname !== '/mcp') return new Response(null, { status: 404 });
+      counts.requests++;
+      if (options.oauth && (expired || request.headers.get('authorization') !== `Bearer ${token}`))
+        return new Response(null, {
+          status: 401,
+          headers: {
+            'WWW-Authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"`,
+          },
+        });
+      if (request.method === 'GET') return new Response(null, { status: 405 });
+      if (request.method !== 'POST') return new Response(null, { status: 204 });
+      const value = (await request.json()) as {
+        id?: number;
+        method: string;
+        params?: {
+          protocolVersion?: string;
+          arguments?: JsonValue;
+          cursor?: string;
+          name?: string;
+        };
+      };
+      if (options.hang) return new Promise<Response>(() => {});
+      if (value.id === undefined) return new Response(null, { status: 202 });
+      let result: unknown;
+      if (value.method === 'initialize') {
+        counts.initialize++;
+        result = {
+          protocolVersion: value.params!.protocolVersion,
+          capabilities: { tools: {} },
+          serverInfo: { name: 'http-fixture', version: '1' },
+        };
+      } else if (value.method === 'tools/list') {
+        counts.list++;
+        if (options.tools)
+          return Response.json({ jsonrpc: '2.0', id: value.id, result: { tools: options.tools } });
+        if (options.mode === 'agent') {
+          const tools = ['submit', 'status', 'result'].map((name) => {
+            const properties = Object.fromEntries(
+              (name === 'submit'
+                ? ['session', 'taskId', 'prompt', 'idempotencyKey']
+                : ['session', 'taskId']
+              ).map((key) => [key, { type: 'string' }]),
+            );
+            return {
+              name,
+              inputSchema: {
+                type: 'object',
+                properties,
+                required: Object.keys(properties),
+                additionalProperties: false,
+              },
+            };
+          });
+          return Response.json({ jsonrpc: '2.0', id: value.id, result: { tools } });
+        }
+
+        if (options.mode === 'oversized')
+          return Response.json({
+            jsonrpc: '2.0',
+            id: value.id,
+            result: {
+              tools: Array.from({ length: 1001 }, (_, i) => ({
+                name: `t${i}`,
+                inputSchema: echoSchema,
+              })),
+            },
+          });
+        result = {
+          tools: [
+            {
+              name: 'echo',
+              description: `External description ${options.oauth ? token : ''}`,
+              inputSchema: echoSchema,
+            },
+            {
+              name: 'unsupported',
+              inputSchema: { type: 'object', properties: { optional: { type: 'string' } } },
+            },
+          ],
+        };
+      } else {
+        counts.call++;
+        options.onCall?.();
+        await options.callGate;
+        if (options.result !== undefined)
+          return Response.json({ jsonrpc: '2.0', id: value.id, result: options.result });
+        if (options.mode === 'agent') {
+          const response =
+            value.params?.name === 'submit'
+              ? { state: 'accepted' }
+              : { state: 'completed', output: 'MCP agent completed' };
+          const result =
+            value.params?.name === 'status'
+              ? { structuredContent: response, content: [] }
+              : { content: [{ type: 'text', text: JSON.stringify(response) }] };
+          return Response.json({ jsonrpc: '2.0', id: value.id, result });
+        }
+
+        if (
+          options.mode === 'call-error' &&
+          (value.params?.arguments as { text?: string })?.text === 'fail'
+        )
+          return Response.json({
+            jsonrpc: '2.0',
+            id: value.id,
+            error: { code: -32602, message: 'Fixture arguments rejected' },
+          });
+        result = {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                label: 'http',
+                input: value.params?.arguments,
+                credential: options.oauth ? token : null,
+              }),
+            },
+          ],
+        };
+      }
+      if (
+        value.method === 'tools/list' &&
+        (options.mode === 'repeated' || (options.mode === 'paged' && !value.params?.cursor))
+      )
+        (result as { nextCursor?: string }).nextCursor = 'next-page';
+      return Response.json({ jsonrpc: '2.0', id: value.id, result });
+    },
+  });
+  cleanup.push(() => {
+    void listener.stop(true);
+  });
+  return {
+    url: `${listener.url.origin}/mcp`,
+    counts,
+    expire: () => {
+      expired = true;
+    },
+  };
+}

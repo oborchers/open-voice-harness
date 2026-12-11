@@ -16,6 +16,7 @@ interface Route {
 const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & {
   $id: string;
   $defs: Record<string, JSONSchema4>;
+  'x-mcp': Record<string, { input: string; description: string }>;
   'x-builtins': Record<string, { input: string; description: string }>;
   'x-agent-tools': Record<string, { input: string; description: string }>;
   'x-routes': Record<string, Record<string, Route>>;
@@ -48,6 +49,23 @@ await output(
       })),
     ) +
     ';\n',
+);
+await output(
+  'packages/tools/src/generated/mcp.ts',
+  "/* Generated from schemas/runtime.json. Do not edit. */\nimport type { LiveTool } from '@ovh/core/contracts';\nexport const mcpDefinitions = " +
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(schema['x-mcp']).map(([name, entry]) => [
+          name,
+          {
+            name,
+            description: entry.description,
+            parameters: schema.$defs[entry.input],
+          },
+        ]),
+      ),
+    ) +
+    ' satisfies Record<string, LiveTool>;\n',
 );
 const agentDefinitions = Object.entries(schema['x-agent-tools']).map(([name, entry]) => ({
   name,

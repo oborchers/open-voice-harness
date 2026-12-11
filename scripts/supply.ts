@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 
 interface Manifest {
@@ -24,6 +24,26 @@ const allowed = new Set([
 export function licenseAllowed(license: unknown): boolean {
   return typeof license === 'string' && allowed.has(license);
 }
+/** Exports can resolve package.json to a module-format stub inside dist/. */
+function dependencyManifest(dependency: string, from: string): string {
+  let entry: string;
+  try {
+    entry = require.resolve(`${dependency}/package.json`, { paths: [from] });
+  } catch {
+    entry = require.resolve(dependency, { paths: [from] });
+  }
+  let directory = dirname(realpathSync(entry));
+  while (true) {
+    const path = resolve(directory, 'package.json');
+    if (existsSync(path)) {
+      const manifest = JSON.parse(readFileSync(path, 'utf8')) as Manifest;
+      if (manifest.name === dependency) return path;
+    }
+    const parent = dirname(directory);
+    if (parent === directory) throw new Error(`Package manifest not found: ${dependency}`);
+    directory = parent;
+  }
+}
 export function productionLicenses(): number {
   const visited = new Set<string>();
   function inspect(path: string): void {
@@ -34,7 +54,7 @@ export function productionLicenses(): number {
     if (!licenseAllowed(typeof pkg.license === 'object' ? pkg.license.type : pkg.license))
       throw new Error(`Unknown or disallowed license: ${pkg.name}@${pkg.version}`);
     for (const dependency of Object.keys(pkg.dependencies ?? {})) {
-      inspect(require.resolve(`${dependency}/package.json`, { paths: [dirname(real)] }));
+      inspect(dependencyManifest(dependency, dirname(real)));
     }
   }
   for (const directory of [
@@ -48,8 +68,7 @@ export function productionLicenses(): number {
     const path = resolve(`${directory}/package.json`);
     const pkg = JSON.parse(readFileSync(path, 'utf8')) as Manifest;
     for (const [dependency, version] of Object.entries(pkg.dependencies ?? {})) {
-      if (!version.startsWith('workspace:'))
-        inspect(require.resolve(`${dependency}/package.json`, { paths: [dirname(path)] }));
+      if (!version.startsWith('workspace:')) inspect(dependencyManifest(dependency, dirname(path)));
     }
   }
   return visited.size;

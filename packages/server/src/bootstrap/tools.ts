@@ -8,12 +8,13 @@ import type {
   ToolBoundary,
   ResolvedSources,
 } from '@ovh/core/contracts';
-import { Tools, builtins, skillTools } from '@ovh/tools';
+import { Tools, builtins, skillTools, McpTools } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { clock, identity, readLayer } from '../platform/runtime';
 import { ToolRuntime } from '../platform/tool-runtime';
 import { loadSources } from './sources';
 import { sourceFile, skillResource } from '../platform/source-files';
+import { mcpRuntime } from '../platform/mcp-runtime';
 import { preTool } from '../platform/tool-process';
 
 const searchBackends: ReadonlyMap<string, SearchBackend> = new Map([
@@ -113,6 +114,9 @@ export function toolServices(
     toolBoundary(store, sessionId, runtime, sources, cwd),
     profile.tools?.enabled,
   );
+  const mcp = new McpTools(sources, mcpRuntime(cwd, `${loaded.home}/state`));
+  if (sources.mcpServers.length) mcp.install(tools);
+  config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
   builtins(tools, profile, (name, input) => runtime.execute(name, input));
   skillTools(tools, sources, {
     catalogBytes: profile.sources?.catalog_bytes ?? 8192,
@@ -131,6 +135,7 @@ export function toolServices(
     !profile.tools?.enabled || profile.tools.enabled.includes('web_search') ? install(tools) : [];
   return {
     tools,
+    mcp,
     sources,
     runtime,
     hostedTools,

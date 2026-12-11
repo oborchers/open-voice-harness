@@ -7,6 +7,7 @@ export { externalEnvelope, profileText } from './envelope';
 export {
   parseConfig,
   parseHooks,
+  parseMcp,
   parseConnection,
   parseEvent,
   parseSession,

@@ -1704,6 +1704,9 @@
               "name",
               "origin"
             ]
+          },
+          "mcp": {
+            "$ref": "#/components/schemas/ResolvedSources"
           }
         },
         "required": [
@@ -3622,6 +3625,11 @@
           },
           "oauth_redirect_uri": {
             "type": "string"
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 120000
           }
         },
         "required": [
@@ -3733,6 +3741,12 @@
           },
           "source": {
             "type": "string"
+          },
+          "qualifiedNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -4877,6 +4891,64 @@
         },
         "required": [
           "outcome"
+        ]
+      },
+      "McpLayer": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "config_version": {
+            "const": 1
+          },
+          "import_codex": {
+            "type": "boolean"
+          },
+          "codex_path": {
+            "type": "string"
+          },
+          "servers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/McpServerConfig"
+            }
+          }
+        },
+        "required": [
+          "config_version"
+        ]
+      },
+      "McpListInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "McpDiscoverInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "server": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "server"
+        ]
+      },
+      "McpCallInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "arguments": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "arguments"
         ]
       }
     }

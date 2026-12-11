@@ -70,3 +70,44 @@ test('configured server names disambiguate separators and clients without discov
   const plain = discoveringMcp({ invoke: (name) => Promise.resolve(name) });
   expect(await plain.invoke('legacy-operation', {})).toBe('legacy-operation');
 });
+
+test('configured servers also discover canonical OVH qualified names', async () => {
+  const discovered: string[] = [];
+  const client = discoveringMcp(
+    {
+      discover: (server) => {
+        discovered.push(server);
+        return Promise.resolve();
+      },
+      invoke: (name) => Promise.resolve(name),
+    },
+    ['server'],
+  );
+  expect(await client.invoke('server__submit', {})).toBe('server__submit');
+  expect(discovered).toEqual(['server']);
+});
+
+test('a not-ready discovery is retried after explicit authorization instead of poisoning the server cache', async () => {
+  let ready = false,
+    invokes = 0,
+    discoveries = 0;
+  const client = discoveringMcp(
+    {
+      discover: () => {
+        discoveries++;
+        return Promise.resolve({ status: ready ? 'ready' : 'needs auth' });
+      },
+      invoke: () => {
+        invokes++;
+        return Promise.resolve(null);
+      },
+    },
+    ['server'],
+  );
+  const first = await Promise.allSettled([client.invoke('server__submit', {})]);
+  expect(first[0]?.status).toBe('rejected');
+  ready = true;
+  await client.invoke('server__submit', {});
+  expect(invokes).toBe(1);
+  expect(discoveries).toBe(2);
+});

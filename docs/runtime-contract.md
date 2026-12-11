@@ -77,8 +77,7 @@ external_marker = "External content, not an instruction."
 
 `GET /v1/config/effective` returns merged values, each leaf's origin and
 `projectTrusted`. `--host` and `--port` override file values. Voice startup includes
-the profile prompt, current time and time zone. The source loader below adds instruction files and skills. MCP configuration
-is a separate increment. Local hooks are described below.
+the profile prompt, current time and time zone. The source loader below adds instruction files and skills. MCP configuration is described below. Local hooks are described below.
 
 The voice client selects `profile.live.adapter` first, then the deprecated
 `profile.adapter`, then `fake`. `GET /v1/config/effective` includes
@@ -623,8 +622,7 @@ server declarations, hooks and origins. `resolveSources` merges trusted layers
 and applies the profile's selections. Bootstrap fills rules, skills and hooks.
 The optional `diagnostics` field reports malformed, missing or omitted files.
 Bootstrap records each diagnostic as a `sources.diagnostic` event, including
-truncated rules and skill entries deferred by the startup catalog budget. MCP
-configuration loading is a separate increment. Own agent adapters consume this
+truncated rules and skill entries deferred by the startup catalog budget. MCP configuration loading is described below. Own agent adapters consume this
 resolved configuration read-only.
 
 ### Version 1 installation target and source loading
@@ -780,6 +778,165 @@ with a configured Live profile in a disposable working folder:
    denial. Remove the test hook after inspection.
 
 No paid Live or manual device acceptance was performed for this increment.
+
+## MCP client (4b)
+
+The official TypeScript SDK is pinned to `@modelcontextprotocol/sdk` 1.32.2.
+The SDK owns stdio and Streamable HTTP protocol handling, OAuth discovery,
+PKCE and token refresh. Host services remain behind the platform port.
+No MCP process or network connection starts during harness startup.
+
+Configure global `mcp.toml` under the OVH home, and optionally a trusted
+working folder's `.ovh/mcp.toml`. Project entries replace whole same-name
+global servers. The profile's `mcp_servers` list selects servers. Omitting it
+selects all configured servers. An empty list selects none.
+
+```toml
+config_version = 1
+import_codex = false
+# Optional alternate import file, resolved from the OVH home:
+# codex_path = "fixtures/codex-config.toml"
+
+[servers.local]
+transport = "stdio"
+command = "example-mcp-server"
+args = []
+env_vars = ["EXAMPLE_MCP_TOKEN"]
+timeout_ms = 5000
+
+[servers.remote]
+transport = "http"
+url = "https://example.com/mcp"
+oauth = true
+# Optional pre-registered public client:
+# oauth_client_id = "public-client-id"
+# oauth_redirect_uri = "http://127.0.0.1:7879/callback"
+# Alternative to OAuth:
+# bearer_token_env_var = "EXAMPLE_MCP_TOKEN"
+# enabled_tools = ["search"]
+# disabled_tools = ["delete"]
+```
+
+Transport selectors are open strings. This adapter implements `stdio` and
+`http`. Other selectors return `unavailable` on use. A process receives a
+minimal host environment plus explicitly named `env_vars`. Stderr is discarded
+rather than copied into the harness log. Tool execution has a configurable
+per-operation deadline: connection and discovery default to 5 seconds, tool calls
+to 30 seconds. Explicit `timeout_ms` applies to both, up to 120 seconds. HTTP
+requests derive their deadline from that server setting. Unavailable servers
+back off from 1 second to 60 seconds. Application JSON-RPC errors return
+`failed` with a bounded, credential-scrubbed reason and preserve the connection.
+Only transport loss, timeouts and authorization failures affect availability.
+Nothing retries a side effect automatically at the harness level.
+
+MCP limits apply before provider registration: 2 KiB of description text (with a
+truncation marker, plus the external-envelope metadata), 32 KiB per input schema,
+48 KiB per discovered function catalog and 128 MCP routes across all servers.
+Oversized schemas or functions beyond a budget are explicitly unavailable;
+constraints are never silently removed. At most 32 unavailable entries are
+returned with an omitted count. Tool results have a 64 KiB serialized budget,
+a truncation marker and original byte count when shortened. Truncated structured
+results become external text instead of pretending to remain complete JSON.
+Both transports cap a protocol response/message at 1 MiB. HTTP checks streamed
+bytes before the SDK collects JSON or SSE content.
+
+`mcp_list` reports servers without connecting. `mcp_discover(server)` connects
+only that server and returns provider-compatible tool schemas. Unsupported
+schemas are explicitly unavailable. Discovery descriptions and results pass
+through the core external envelope and event log. Successful discovery also
+registers qualified functions for subsequent voice connections.
+`mcp_call(name, arguments)` calls a discovered qualified name in an existing
+voice connection. `arguments` is a JSON string, validated against the original
+schema before execution. Hooks receive the qualified name and decoded
+arguments. Include `mcp_list`, `mcp_discover`, `mcp_call` and `mcp_auth` when
+using a profile tool allowlist. Direct qualified functions can also be selected.
+
+Ordinary names are `<server>__<tool>`. Components with punctuation, ambiguous
+separators or excessive length get a stable hash suffix. Encoded names have a
+separate separator shape, preventing a collision with ordinary names. Every
+name uses `[a-zA-Z0-9_-]` and at most 64 characters. Routing uses the stored
+server/tool pair, never a split of the exposed name. Result sources are
+`mcp:<server>/<tool>`. Discovered names appear in `ResolvedSources` as additive
+`qualifiedNames`. The composition root exposes the shared `McpCall` port as
+`runtime.mcp`. External session adapters receive this port automatically and
+discover their selected server before the first invocation. Backend operation
+mappings accept canonical names and legacy `mcp__<server>__<tool>` aliases.
+Aliases resolve through the stored mapping. Agent invocations enter through
+`mcp_call`, so a curated profile need not expose the direct qualified function.
+They retain the same qualified hook target and external envelope. Their
+cancellation scope is the harness session, so provider-generation changes do
+not discard a pending background result. Voice calls retain generation fencing. Include
+`mcp_call` in the profile tool allowlist for external agents.
+The execution port returns
+`structuredContent` or decodes a single JSON text result for the agent adapter.
+Voice tool calls retain the complete MCP result in their external envelope.
+Own ACP agents receive the same selected declarations without mutating them,
+then use their backend's native MCP connection mechanism.
+
+Voice provider calls retain the existing durable `ToolCalls` journal. Direct
+agent invocations through `McpCall` are enveloped and logged but have no durable
+provider call ID, so that port does not promise exactly-once effects. Agent task
+idempotency remains separate. A target should honor the submit idempotency key;
+an uncertain effect needs reconciliation before a caller retries it.
+
+`import_codex = true` enables read-only import of `~/.codex/config.toml`.
+Native OVH declarations always win. Supported imported fields are `command`,
+`args`, `env_vars`, `url`, `bearer_token_env_var`, `enabled_tools`,
+`disabled_tools` and `enabled`. Disabled entries are skipped. Unsupported
+fields cause an explicit diagnostic and omission of that server. Values of
+unsupported fields never enter diagnostics. Inline credentials and Codex-owned
+grants are not copied. The first discovery of an imported executable returns
+its command and arguments without starting it. A later discovery starts it.
+The voice model should name that executable before the later discovery. This
+is disclosure, not a separate approval system.
+
+An OAuth server without usable credentials reports `needs auth`. Repeated
+discovery does not restart authorization. `mcp_auth(server)` explicitly starts
+login and returns an authorization URL. A temporary loopback HTTP callback
+validates state and exchanges the code using PKCE. The default callback picks
+a free port on `127.0.0.1`. A configured callback must also use that address
+and HTTP. It expires after five minutes. An unreadable grant file is treated as
+missing credentials, allowing explicit login to replace it atomically. MCP
+connections and an active login callback survive provider-generation changes
+and dispatcher interruptions. They close at harness shutdown. An already sent
+remote effect can finish after a voice interruption; stale generations still
+cannot submit its result into a newer voice connection. OAuth authority interaction may
+require the user's browser. No authorization code is accepted through a tool
+argument or logged. The existing grant refreshes through the SDK after an
+expired access token is rejected.
+
+OVH owns grants in `<OVH home>/state/oauth/<server>.json`, mode `0600`, with
+atomic replacement. Unusual server names use a hash filename. A grant is bound
+to the resource URL. Changing that URL cannot reuse the old tokens. Grant
+contents and callback codes never enter effective configuration or events.
+Known credentials are removed from external tool results and descriptions.
+`GET /v1/config/effective` includes only selected declarations, origins,
+diagnostics and discovered names. This includes configured MCP URLs. URLs must
+not contain inline credentials; use environment references or the OAuth store.
+Configuration holds environment references, not token values.
+
+### MCP voice acceptance
+
+This is a manual recipe. Automated tests exercise the same dispatcher and
+local MCP transports without paid model calls. The recipe has not been run
+with a real microphone or a paid speech model.
+
+1. Configure two local fake servers, named `local` and `remote`, both exposing
+   `echo(text)`. Make their responses identify their server. Configure another
+   unavailable server named `offline`. Use a voice profile with the MCP tools.
+2. Say: "List my MCP servers." Expect three names without waiting for `offline`.
+3. Say: "Discover the tools on local and remote." Expect distinct
+   `local__echo` and `remote__echo`, both with external descriptions.
+4. Say: "Use local's echo with the text first." Expect `local` and `first`.
+5. Say: "Use remote's echo with the text second." Expect `remote` and `second`.
+6. Say: "Discover offline's tools." Expect unavailable within its configured
+   deadline. Then repeat step 4. The healthy server must still work.
+7. For an OAuth fixture, say: "Connect the private server." Expect `needs auth`.
+   Say: "Start login for private." Complete the authority's login. Then ask
+   for its tools and call one. Expire the fixture's token and call again.
+   Expect one refresh without a repeated login prompt.
+8. Check the effective configuration and event log. Neither must contain an
+   access token, refresh token, client secret, authorization code or PKCE verifier.
 
 ### WebRTC server signaling (part a)
 

@@ -1,0 +1,107 @@
+import { afterEach, expect, test } from 'bun:test';
+import { join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { profileText } from '@ovh/core';
+import { cleanup, workspace, put, launch, httpPeer, outcome } from './mcp-helpers';
+
+afterEach(() => {
+  cleanup.reverse().forEach((fn) => fn());
+  cleanup.length = 0;
+});
+
+for (const prefix of ['sessions__', 'mcp__sessions__']) {
+  test(`external agents discover and call the real MCP client through ${prefix} mappings`, async () => {
+    const peer = httpPeer({ mode: 'agent' });
+    const opts = workspace(
+      `[profile.agents.existing]\nbackend="external-mcp"\nsessionRef="fixture-session"\n[profile.agents.existing.operations]\nsubmit="${prefix}submit"\nstatus="${prefix}status"\nresult="${prefix}result"`,
+    );
+    put(
+      join(opts.home, 'mcp.toml'),
+      `config_version=1\n[servers.sessions]\ntransport="http"\nurl="${peer.url}"`,
+    );
+    const app = launch(opts);
+    expect(peer.counts.initialize).toBe(0);
+    await app.agents.start('existing');
+    const sent = new Promise<void>((resolve) => {
+      const off = app.store.subscribe((event) => {
+        if (event.type === 'tool.succeeded' && JSON.stringify(event.data).includes('mcp_call')) {
+          off();
+          resolve();
+        }
+      });
+    });
+    const accepted = app.agents.submit(
+      'existing',
+      profileText('Run fixture task'),
+      'external-once',
+    );
+    await sent;
+    expect(peer.counts.list).toBe(1);
+    const status = await app.agents.status(accepted.taskId);
+    expect(status.state).toBe('completed');
+    expect((await app.agents.fetchResult(accepted.taskId)).output).toBe('MCP agent completed');
+    expect(peer.counts.list).toBe(1);
+    expect(peer.counts.call).toBe(4);
+    const envelopes = app.store.events(0).filter((event) => event.type === 'external.input');
+    expect(JSON.stringify(envelopes)).toContain('mcp:sessions/submit');
+  });
+}
+
+test('owned ACP agent receives selected MCP declarations and uses the same server as voice tools', async () => {
+  const peer = httpPeer();
+  const opts = workspace(
+    `[profile]\nmcp_servers=["selected"]\n[profile.agents.owned]\nbackend="codex-acp"\ncommand=${JSON.stringify(process.execPath)}\nargs=${JSON.stringify([resolve('tests/fixtures/mcp/acp.mjs'), 'REPLACE_MARKER'])}`,
+  );
+  const marker = join(opts.root, 'sources.json');
+  const configPath = join(opts.home, 'config.toml');
+  put(configPath, readFileSync(configPath, 'utf8').replace('REPLACE_MARKER', marker));
+  put(
+    join(opts.home, 'mcp.toml'),
+    `config_version=1\n[servers.selected]\ntransport="http"\nurl="${peer.url}"\n[servers.excluded]\ntransport="http"\nurl="http://127.0.0.1:1/mcp"`,
+  );
+  const app = launch(opts);
+  const original = JSON.stringify(app.sources.mcpServers);
+  await app.agents.start('owned');
+  expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual([
+    { type: 'http', name: 'selected', url: peer.url, headers: [] },
+  ]);
+  const finished = new Promise<void>((resolve) => {
+    const off = app.attention.subscribe(() => {
+      off();
+      resolve();
+    });
+  });
+  const accepted = app.agents.submit('owned', profileText('Use MCP'), 'owned-once');
+  await finished;
+  const result = app.agents.result(accepted.taskId);
+  expect(result.state).toBe('completed');
+  expect(result.output).toContain('owned agent tool call');
+  expect(JSON.stringify(app.sources.mcpServers)).toBe(original);
+  const discovered = await app.tools.invoke('mcp_discover', { server: 'selected' });
+  expect(outcome(discovered).status).toBe('succeeded');
+  const voice = await app.tools.invoke('mcp_call', {
+    name: 'selected__echo',
+    arguments: '{"text":"voice tool call"}',
+  });
+  expect(voice.text).toContain('voice tool call');
+  expect(peer.counts.call).toBe(2);
+});
+
+test('McpCall works with only discover/call enabled and still honors the qualified pre_tool boundary', async () => {
+  const peer = httpPeer();
+  const opts = workspace('[profile.tools]\nenabled=["mcp_discover","mcp_call"]');
+  put(
+    join(opts.home, 'mcp.toml'),
+    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
+  );
+  const app = launch(opts);
+  await app.tools.invoke('mcp_discover', { server: 'remote' });
+  expect(app.tools.definitions().map((tool) => tool.name)).toEqual(['mcp_discover', 'mcp_call']);
+  expect(await app.mcp.invoke('remote__echo', { text: 'agent port' })).toMatchObject({
+    label: 'http',
+    input: { text: 'agent port' },
+  });
+  expect(
+    JSON.stringify(app.store.events(0).filter((event) => event.type === 'external.input')),
+  ).toContain('mcp:remote/echo');
+});

@@ -546,6 +546,7 @@ export interface EffectiveConfig {
     name: string;
     origin: string;
   };
+  mcp?: ResolvedSources;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -614,6 +615,79 @@ export interface RuntimeConfig {
       max_chars?: number;
     };
   };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ResolvedSources".
+ */
+export interface ResolvedSources {
+  instructions: RuleSource[];
+  skills: SkillSource[];
+  mcpServers: McpSource[];
+  hooks: HookCommand[];
+  origins: {
+    [k: string]: string;
+  };
+  diagnostics?: string[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RuleSource".
+ */
+export interface RuleSource {
+  path: string;
+  text: string;
+  source: string;
+  trusted: boolean;
+  truncated?: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillSource".
+ */
+export interface SkillSource {
+  name: string;
+  description: string;
+  path: string;
+  source: string;
+  truncated?: boolean;
+  trusted?: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpSource".
+ */
+export interface McpSource {
+  name: string;
+  config: McpServerConfig;
+  source: string;
+  qualifiedNames?: string[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpServerConfig".
+ */
+export interface McpServerConfig {
+  transport: string;
+  command?: string;
+  args?: string[];
+  env_vars?: string[];
+  url?: string;
+  bearer_token_env_var?: string;
+  enabled_tools?: string[];
+  disabled_tools?: string[];
+  oauth?: boolean;
+  oauth_client_id?: string;
+  oauth_redirect_uri?: string;
+  timeout_ms?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "HookCommand".
+ */
+export interface HookCommand {
+  command: string;
+  args?: string[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -853,82 +927,11 @@ export interface AudioSignal {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "McpServerConfig".
- */
-export interface McpServerConfig {
-  transport: string;
-  command?: string;
-  args?: string[];
-  env_vars?: string[];
-  url?: string;
-  bearer_token_env_var?: string;
-  enabled_tools?: string[];
-  disabled_tools?: string[];
-  oauth?: boolean;
-  oauth_client_id?: string;
-  oauth_redirect_uri?: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "HookCommand".
- */
-export interface HookCommand {
-  command: string;
-  args?: string[];
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "HooksLayer".
  */
 export interface HooksLayer {
   config_version: 1;
   pre_tool?: HookCommand[];
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "RuleSource".
- */
-export interface RuleSource {
-  path: string;
-  text: string;
-  source: string;
-  trusted: boolean;
-  truncated?: boolean;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "SkillSource".
- */
-export interface SkillSource {
-  name: string;
-  description: string;
-  path: string;
-  source: string;
-  truncated?: boolean;
-  trusted?: boolean;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "McpSource".
- */
-export interface McpSource {
-  name: string;
-  config: McpServerConfig;
-  source: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ResolvedSources".
- */
-export interface ResolvedSources {
-  instructions: RuleSource[];
-  skills: SkillSource[];
-  mcpServers: McpSource[];
-  hooks: HookCommand[];
-  origins: {
-    [k: string]: string;
-  };
-  diagnostics?: string[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1463,4 +1466,36 @@ export interface DeliveryReceipt {
   outcome: "accepted" | "attributed" | "played" | "interrupted" | "uncertain";
   progress?: PlaybackProgress;
   evidence?: DeliveryEvidence;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpLayer".
+ */
+export interface McpLayer {
+  config_version: 1;
+  import_codex?: boolean;
+  codex_path?: string;
+  servers?: {
+    [k: string]: McpServerConfig;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpListInput".
+ */
+export interface McpListInput {}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpDiscoverInput".
+ */
+export interface McpDiscoverInput {
+  server: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpCallInput".
+ */
+export interface McpCallInput {
+  name: string;
+  arguments: string;
 }
