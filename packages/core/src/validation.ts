@@ -14,6 +14,7 @@ import type {
   RequestAnswer,
   UserRequestAnswer,
   AgentEvent,
+  AgentActivity,
 } from './contracts';
 
 function assertValid<T>(
@@ -85,3 +86,6 @@ export const parseSummaryResult = (value: unknown) =>
 
 export const parseSecretWrite = (value: unknown) =>
   assertValid(validators.SecretWrite, value, 'secret write');
+
+export const parseAgentActivity = (value: unknown): AgentActivity =>
+  assertValid(validators.AgentActivity, value, 'agent activity');

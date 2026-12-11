@@ -1,3 +1,4 @@
+import { rpc } from './mcp-helper';
 import { FakeAgent } from '@ovh/agents';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
@@ -144,6 +145,25 @@ test('external session events require matching authenticated sender and deduplic
       body: JSON.stringify(completed),
     });
     expect(response.status).toBe(200);
+    const query = { name: 'agent_status', arguments: { task_id: accepted.taskId } };
+    const status = await rpc(runtime.url, 'tools/call', query, false, {
+      authorization: `Bearer ${token}`,
+    });
+    expect(status.result).toMatchObject({
+      structuredContent: { taskId: accepted.taskId, output: 'Tests passed' },
+    });
+    const denied = await rpc(runtime.url, 'tools/call', query, false, {
+      authorization: `Bearer ${wrong}`,
+    });
+    expect(denied.error).toMatchObject({ code: -32602, message: 'Task not found' });
+    const unknown = await rpc(
+      runtime.url,
+      'tools/call',
+      { ...query, arguments: { task_id: 'task_' + '9'.repeat(26) } },
+      false,
+      { authorization: `Bearer ${token}` },
+    );
+    expect(unknown.error).toEqual(denied.error);
     expect(runtime.agents.result(accepted.taskId)).toMatchObject({
       state: 'completed',
       output: 'Tests passed',

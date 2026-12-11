@@ -1,9 +1,15 @@
+import { parseId } from '@ovh/core/contracts';
+import { agentStatusTool } from './generated/agent-status';
+import type { AgentResult, TaskId } from '@ovh/core/contracts';
 import type { Messages } from '@ovh/core';
 import { callMessageTool, messageTools } from './mcp-tools';
 import { McpError, complete, requireTasks, taskState, tasksExtension } from './mcp-task';
 
 export class McpDispatch {
-  constructor(private readonly messages: Messages) {}
+  constructor(
+    private readonly messages: Messages,
+    private readonly agentStatus?: (id: TaskId, principal: string) => Promise<AgentResult>,
+  ) {}
   async call(
     method: string,
     params: Record<string, unknown>,
@@ -21,8 +27,13 @@ export class McpDispatch {
       case 'ping':
         return complete();
       case 'tools/list':
-        return complete({ tools: messageTools });
+        return complete({
+          tools: [...messageTools, ...(this.agentStatus ? [agentStatusTool] : [])],
+        });
       case 'tools/call':
+        if (params['name'] === 'agent_status' && this.agentStatus) {
+          return this.statusResult(params['arguments'], context.sender);
+        }
         return callMessageTool(this.messages, params, context);
       case 'tasks/get':
       case 'tasks/cancel':
@@ -42,5 +53,32 @@ export class McpDispatch {
       default:
         throw new McpError(-32601, 'Method not found');
     }
+  }
+  private async statusResult(args: unknown, principal: string): Promise<Record<string, unknown>> {
+    if (
+      !args ||
+      typeof args !== 'object' ||
+      Array.isArray(args) ||
+      Object.keys(args).some((key) => key !== 'task_id')
+    )
+      throw new McpError(-32602, 'task_id required');
+    const id = (args as Record<string, unknown>)['task_id'];
+    if (typeof id !== 'string') throw new McpError(-32602, 'task_id required');
+    let result: AgentResult;
+    try {
+      result = await this.agentStatus!(parseId('task', id), principal);
+    } catch {
+      throw new McpError(-32602, 'Task not found');
+    }
+    result = {
+      ...result,
+      output: result.output.slice(0, 4000),
+      outputTruncated: result.output.length > 4000,
+    };
+    return complete({
+      content: [{ type: 'text', text: JSON.stringify(result) }],
+      structuredContent: result,
+      isError: false,
+    });
   }
 }

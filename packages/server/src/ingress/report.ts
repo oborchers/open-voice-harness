@@ -1,7 +1,7 @@
 import { interruptionReport } from './report-interruptions';
 import { slowFirstResponses } from './report-timings';
 import { reportWebrtc } from './report-webrtc';
-import { idleDefaults, reportDefaults } from '@ovh/core';
+import { idleDefaults, reportDefaults, parseAgentActivity } from '@ovh/core';
 import type { Event, RuntimeConfig } from '@ovh/core/contracts';
 import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
@@ -47,6 +47,7 @@ export function sessionReport(
       webrtcStats: events.some((e) => e.type === 'playback.webrtc_stats'),
       note: 'Missing observations are unknown. Legacy silence uses transcript/VAD timing, not acoustic proof. PASS means no detected violations in the retained log and applicable tail checks.',
     },
+    agentActivity: reportAgentActivity(events),
     timeline: reportTimeline(events),
   };
 }
@@ -54,4 +55,19 @@ export type SessionReport = ReturnType<typeof sessionReport>;
 
 function idleEnabled(profile: RuntimeConfig['profile']): boolean {
   return (profile.idle?.policy ?? idleDefaults.policy) !== 'active';
+}
+
+function reportAgentActivity(events: Event[]) {
+  const tasks = new Map<
+    string,
+    { taskId: string; state: string; activity: import('@ovh/core/contracts').AgentActivity }
+  >();
+  for (const event of events) {
+    if (event.type !== 'record.changed') continue;
+    const record = event.data as { id?: string; state?: string; data?: { activity?: unknown } };
+    if (!record?.id?.startsWith('task_') || !record.data?.activity) continue;
+    const activity = parseAgentActivity(record.data.activity);
+    tasks.set(record.id, { taskId: record.id, state: record.state ?? 'unknown', activity });
+  }
+  return [...tasks.values()];
 }

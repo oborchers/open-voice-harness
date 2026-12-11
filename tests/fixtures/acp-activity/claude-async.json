@@ -1,0 +1,130 @@
+[
+  {
+    "_meta": {
+      "claudeCode": {
+        "subagent": true,
+        "toolName": "Agent"
+      }
+    },
+    "content": [],
+    "kind": "think",
+    "name": "Agent",
+    "rawInput": {},
+    "sessionUpdate": "tool_call",
+    "status": "pending",
+    "title": "Task",
+    "toolCallId": "toolu_agent"
+  },
+  {
+    "_meta": {
+      "claudeCode": {
+        "subagent": true,
+        "toolName": "Agent"
+      }
+    },
+    "kind": "think",
+    "rawInput": {
+      "description": "Background review"
+    },
+    "sessionUpdate": "tool_call_update",
+    "title": "Background review",
+    "toolCallId": "toolu_agent"
+  },
+  {
+    "_meta": {
+      "claudeCode": {
+        "subagent": true,
+        "toolName": "Agent"
+      }
+    },
+    "kind": "think",
+    "rawInput": {
+      "description": "Background review",
+      "prompt": "Review the diff"
+    },
+    "sessionUpdate": "tool_call_update",
+    "title": "Background review",
+    "toolCallId": "toolu_agent"
+  },
+  {
+    "_meta": {
+      "claudeCode": {
+        "subagent": true,
+        "toolName": "Agent"
+      }
+    },
+    "kind": "think",
+    "rawInput": {
+      "description": "Background review",
+      "prompt": "Review the diff",
+      "subagent_type": "general-purpose"
+    },
+    "sessionUpdate": "tool_call_update",
+    "title": "Background review",
+    "toolCallId": "toolu_agent"
+  },
+  {
+    "_meta": {
+      "claudeCode": {
+        "subagent": true,
+        "toolName": "Agent"
+      }
+    },
+    "content": [
+      {
+        "content": {
+          "text": "Review the diff",
+          "type": "text"
+        },
+        "type": "content"
+      }
+    ],
+    "kind": "think",
+    "rawInput": {
+      "description": "Background review",
+      "prompt": "Review the diff",
+      "run_in_background": true,
+      "subagent_type": "general-purpose"
+    },
+    "sessionUpdate": "tool_call_update",
+    "title": "Background review",
+    "toolCallId": "toolu_agent"
+  },
+  {
+    "_meta": {
+      "claudeCode": {
+        "toolName": "Agent"
+      }
+    },
+    "content": [
+      {
+        "content": {
+          "text": "Async agent launched successfully.",
+          "type": "text"
+        },
+        "type": "content"
+      }
+    ],
+    "rawOutput": "Async agent launched successfully.\nagentId: a2 (use SendMessage to continue)",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed",
+    "toolCallId": "toolu_agent"
+  },
+  {
+    "_meta": {
+      "claudeCode": {
+        "toolName": "Agent",
+        "toolResponse": {
+          "agentId": "a2",
+          "description": "Background review",
+          "isAsync": true,
+          "outputFile": "/tmp/tasks/a2.output",
+          "prompt": "Review the diff",
+          "status": "async_launched"
+        }
+      }
+    },
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "toolu_agent"
+  }
+]

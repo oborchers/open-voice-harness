@@ -42,3 +42,5 @@ export { conversationId, taskTitle, requireEffectGuarantee } from './backend-con
 export { EffectGate } from './effect-gate';
 
 export { parseSecretWrite } from './validation';
+
+export { parseAgentActivity } from './validation';

@@ -1890,3 +1890,57 @@ a speech-end event. Visible tabs fade in over 40 ms, while hidden tabs restore
 gain synchronously. A remote silence gap can release
 earlier but is no longer required. Manual stops keep their gap rule.
 See [interruption recovery and report evidence](false-stop-recovery.md).
+
+## ACP task activity
+
+`AgentEvent.activity` and `AgentResult.activity` optionally carry the latest bounded
+observation of an agent task. Core persists it as `Task.data.activity`. Existing
+records and backends without activity remain valid. Missing activity means no
+observation, not zero active tools or children.
+
+The snapshot contains `toolCalls`, `subagents`, `plan`, `observedAt`, `freshness`
+and `truncated`. Each list retains at most 32 entries. Titles and plan content
+retain at most 240 characters. Tool IDs and child IDs retain at most 200
+characters; unsupported oversized IDs are ignored. Active entries take precedence
+when a list fills. `truncated: true` means the retained data cannot establish a
+complete count. Tool content, full inputs and outputs do not enter this snapshot.
+The existing permission request path still retains action details for approval.
+
+ACP `tool_call_update` patches only supplied fields. The `plan` notification
+replaces the full checklist, including an empty checklist. Tool and child status
+changes are journaled immediately. Other tool and plan metadata updates are
+coalesced for 500 milliseconds. Completion and loss flush the last observation.
+The observation timestamp records receipt, not inferred execution time.
+
+`freshness: current` is the latest observation while the task is active.
+`historical` means the parent task ended. `unknown` means its connection or runtime
+was lost. Historical or unknown child entries must not be announced as currently
+running. No synthetic child completion is inferred from a parent ending. A new
+task begins without the previous activity snapshot.
+
+Voice `agent_status` and `agent_result` return activity through their existing
+external result envelope. `GET /v1/session` includes it in task records. The
+back-channel MCP server offers a read-only `agent_status` tool with the same
+`task_id` input and task result. Its existing `tasks/get` remains the lifecycle of
+voice messages, not agent work. The session report's `agentActivity` contains the
+last recorded activity per task, also printed by the CLI report. A retained log
+cannot establish observations that were never recorded or have been pruned.
+
+See [ACP activity evidence](acp-acceptance.md#task-activity-evidence) for adapter
+versions, classification and replay provenance. This observation does not upgrade
+the ACP backend's `opaque` effect guarantee.
+
+Voice status presentation retains at most eight tools, eight children and eight
+plan entries, with active entries first and titles/content capped at 120
+characters. It sets `activity.truncated` when it omits or shortens observations.
+Voice output is capped at 2,000 characters, with `outputTruncated` indicating the
+limit. Stored records, REST and reports retain the full bounded activity.
+MCP retains that full activity, caps output at 4,000 characters and also reports
+`outputTruncated`. MCP lookup requires the task's persisted principal, selected
+from the agent profile's `sender` or its configured name at acceptance. Foreign,
+legacy tasks without a principal and unknown task IDs return the same lookup
+error. A caller-supplied display name does not change this principal.
+
+Before storage, activity titles and plan text mask obvious Authorization/Bearer,
+key, token, password and secret assignments or command flags. Paths are retained.
+This heuristic covers the tested forms, not arbitrary undisclosed secret formats.

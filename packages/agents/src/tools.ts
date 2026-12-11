@@ -1,6 +1,7 @@
 import { parseId } from '@ovh/core/contracts';
 import type {
   JsonValue,
+  AgentResult,
   TaskText,
   RequestAnswer,
   TaskId,
@@ -14,8 +15,8 @@ export interface AgentToolService {
   list(): JsonValue;
   start(name: string): Promise<JsonValue>;
   submit(name: string, prompt: TaskText, key: string): { taskId: string; state: string };
-  status(taskId: TaskId): Promise<{ state: string; output: string }>;
-  fetchResult(taskId: TaskId): Promise<{ state: string; output: string }>;
+  status(taskId: TaskId): Promise<AgentResult>;
+  fetchResult(taskId: TaskId): Promise<AgentResult>;
   cancel(taskId: TaskId): Promise<'requested'>;
   steer(taskId: TaskId, prompt: TaskText): Promise<void>;
 }
@@ -41,10 +42,10 @@ export function registerAgentTools(ports: {
         ),
       }),
     agent_status: async (args) => ({
-      ...(await ports.agents.status(taskId(text(args['task_id'])))),
+      ...resultData(await ports.agents.status(taskId(text(args['task_id'])))),
     }),
     agent_result: async (args) => ({
-      ...(await ports.agents.fetchResult(taskId(text(args['task_id'])))),
+      ...resultData(await ports.agents.fetchResult(taskId(text(args['task_id'])))),
     }),
     agent_cancel: async (args) => ({
       state: await ports.agents.cancel(taskId(text(args['task_id']))),
@@ -72,4 +73,45 @@ function requestAnswer(args: { [key: string]: JsonValue }): RequestAnswer {
   if (typeof args['content_json'] === 'string')
     answer.content = JSON.parse(args['content_json']) as JsonValue;
   return answer;
+}
+
+function resultData(result: AgentResult) {
+  const activity = result.activity;
+  return {
+    taskId: result.taskId,
+    state: result.state,
+    output: result.output.slice(0, 2000),
+    outputTruncated: result.output.length > 2000,
+    ...(activity ? { activity: compactActivity(activity) } : {}),
+  };
+}
+function compactActivity(activity: NonNullable<AgentResult['activity']>) {
+  const toolCalls = [...activity.toolCalls].sort(
+    (a, b) =>
+      Number(['pending', 'in_progress'].includes(b.status)) -
+      Number(['pending', 'in_progress'].includes(a.status)),
+  );
+  const subagents = [...activity.subagents].sort(
+    (a, b) =>
+      Number(['pending', 'running'].includes(b.status)) -
+      Number(['pending', 'running'].includes(a.status)),
+  );
+  const plan = [...activity.plan].sort(
+    (a, b) => Number(a.status === 'completed') - Number(b.status === 'completed'),
+  );
+  return {
+    ...activity,
+    truncated:
+      activity.truncated ||
+      toolCalls.length > 8 ||
+      subagents.length > 8 ||
+      plan.length > 8 ||
+      [...toolCalls, ...subagents].some((entry) => entry.title.length > 120) ||
+      plan.some((entry) => entry.content.length > 120),
+    toolCalls: toolCalls.slice(0, 8).map((call) => ({ ...call, title: call.title.slice(0, 120) })),
+    subagents: subagents
+      .slice(0, 8)
+      .map((child) => ({ ...child, title: child.title.slice(0, 120) })),
+    plan: plan.slice(0, 8).map((entry) => ({ ...entry, content: entry.content.slice(0, 120) })),
+  };
 }

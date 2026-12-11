@@ -46,6 +46,7 @@ export function formatReport(result: SessionReport): string {
       (o) =>
         `${o.time} #${o.seq} WebRTC ${o.status} ${o.metric}=${o.value} client=${o.clientGen} provider=${o.providerGen}`,
     ),
+    `Agent activity: ${JSON.stringify(result.agentActivity)}`,
     'Timeline:',
     ...result.timeline.map(
       (e) =>

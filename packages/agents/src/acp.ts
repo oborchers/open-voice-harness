@@ -17,6 +17,7 @@ import type {
 } from '@ovh/core/contracts';
 import { AgentRpc, object, text } from './rpc';
 import { AcpRequests } from './requests';
+import { AcpActivity } from './acp-activity';
 
 /** Historical Codex acceptance version, not a handshake requirement. */
 export const codexAcpVersion = '2.13.0';
@@ -44,6 +45,7 @@ export class AcpAgent implements AgentBackend {
   private readonly listeners = new Set<(event: AgentEvent) => void>();
   private readonly rpc: AgentRpc;
   private readonly requests: AcpRequests;
+  private activity: AcpActivity | undefined;
   constructor(
     private readonly ports: {
       agentId: AgentId;
@@ -65,6 +67,7 @@ export class AcpAgent implements AgentBackend {
         if (this.active) {
           const task = this.result(this.active);
           if (task.state !== 'cancel_requested') task.state = 'waiting_input';
+          this.tasks.set(this.active, task);
           this.emit({ type: 'request', taskId: this.active, request });
         }
       },
@@ -151,6 +154,15 @@ export class AcpAgent implements AgentBackend {
     }
     if (this.active) throw new Error('Agent busy');
     this.active = input.taskId;
+    this.activity = new AcpActivity({
+      ...this.ports,
+      emit: (activity) => {
+        if (this.active) {
+          this.tasks.set(this.active, { ...this.result(this.active), activity });
+          this.emit({ type: 'progress', taskId: this.active, activity });
+        }
+      },
+    });
     this.requests.begin(this.session, input.taskId, this.backendGen, this.requestTimeout);
     this.tasks.set(input.taskId, { taskId: input.taskId, state: 'running', output: '' });
     const acceptance: AgentAcceptance = {
@@ -182,7 +194,9 @@ export class AcpAgent implements AgentBackend {
     return this.tasks.get(taskId)?.state ?? 'unknown';
   }
   result(taskId: TaskId): AgentResult {
-    return this.tasks.get(taskId) ?? { taskId, state: 'unknown', output: '' };
+    const result = this.tasks.get(taskId) ?? { taskId, state: 'unknown', output: '' };
+    const activity = this.active === taskId ? this.activity?.snapshot() : result.activity;
+    return { ...result, ...(activity ? { activity } : {}) };
   }
   cancel(taskId: TaskId): 'requested' {
     if (this.active === taskId) {
@@ -197,6 +211,7 @@ export class AcpAgent implements AgentBackend {
     if (this.active && !this.requests.waiting) {
       const task = this.result(this.active);
       if (task.state === 'waiting_input') task.state = 'running';
+      this.tasks.set(this.active, task);
     }
   }
   private incoming(method: string, params: JsonValue, id?: JsonValue): void {
@@ -208,18 +223,24 @@ export class AcpAgent implements AgentBackend {
     if (method === 'session/update') {
       const update = object(value['update']);
       this.requests.update(update);
+      if (this.active) this.activity?.update(update);
       if (this.active && update['sessionUpdate'] === 'agent_message_chunk') {
         const task = this.result(this.active);
         task.output += text(object(update['content'])['text']);
+        this.tasks.set(this.active, task);
         this.emit({ type: 'progress', taskId: this.active, output: task.output });
       }
     } else if (id !== undefined) this.requests.receive(method, value, id);
   }
   private finish(taskId: TaskId, reason: string): void {
     if (this.active !== taskId) return;
+    this.activity?.flush();
+    this.activity?.close();
     const task = this.result(taskId);
+    if (task.activity) task.activity.freshness = 'historical';
     task.state =
       reason === 'cancelled' ? 'cancelled' : reason === 'end_turn' ? 'completed' : 'failed';
+    this.tasks.set(taskId, task);
     this.active = undefined;
     this.requests.cancel();
     this.emit({
@@ -227,6 +248,7 @@ export class AcpAgent implements AgentBackend {
       taskId,
       state: task.state,
       output: task.output,
+      ...(task.activity ? { activity: task.activity } : {}),
     });
   }
   private emit(event: Omit<AgentEvent, 'agentId' | 'backendGen'>): void {
@@ -237,12 +259,16 @@ export class AcpAgent implements AgentBackend {
   private lost(): void {
     this.connectionToken++;
     const taskId = this.active;
+    this.activity?.flush();
+    this.activity?.close();
     this.active = undefined;
     this.session = '';
     this.requests.close();
     if (taskId) {
-      this.tasks.set(taskId, { ...this.result(taskId), state: 'unknown' });
-      this.emit({ type: 'lost', taskId });
+      const task = this.result(taskId);
+      if (task.activity) task.activity.freshness = 'unknown';
+      this.tasks.set(taskId, { ...task, state: 'unknown' });
+      this.emit({ type: 'lost', taskId, ...(task.activity ? { activity: task.activity } : {}) });
     }
     this.rpc.close();
   }

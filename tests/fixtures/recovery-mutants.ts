@@ -17,8 +17,8 @@ const mutations: Record<string, { file: string; before: string; after: string }>
   },
   'agent-recovery': {
     file: 'core/src/agent-tasks.ts',
-    before: "state: 'unknown',\n          data: { ...data(record.data), noticePending: true },",
-    after: "state: record.state,\n          data: { ...data(record.data), noticePending: true },",
+    before: "...record,\n          state: 'unknown',",
+    after: "...record,\n          state: record.state,",
   },
   'message-recovery': {
     file: 'core/src/message-delivery.ts',

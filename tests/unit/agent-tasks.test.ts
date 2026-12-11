@@ -1,3 +1,10 @@
+import claudeTask from '../fixtures/acp-activity/claude-task.json';
+import claudePlan from '../fixtures/acp-activity/claude-plan.json';
+import { Tokens, effectiveConfig } from '@ovh/core';
+import { api } from '../../packages/server/src/ingress/api';
+import { McpDispatch } from '../../packages/server/src/ingress/mcp-dispatch';
+import { sessionReport } from '../../packages/server/src/ingress/report';
+import { formatReport } from '../../packages/server/src/bootstrap/report';
 import { expect, test } from 'bun:test';
 import {
   AgentTasks,
@@ -573,6 +580,258 @@ test('an agent permission with external details.messageId still expires on runti
   expect(s.store.record(request.requestId)?.state).toBe('expired');
   restored.close();
   s.close();
+});
+
+test('recorded ACP activity reaches voice status, REST, MCP and the session report', async () => {
+  const s = setup();
+  try {
+    const { taskId } = await running(s);
+    // These are excerpts of upstream free scenario recordings, pinned in acp-acceptance.md.
+    for (const update of claudeTask.slice(0, 3)) s.script.update(update);
+    for (const update of claudePlan) s.script.update(update);
+    s.script.update({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'search',
+      title: 'Search sources',
+      kind: 'search',
+      status: 'in_progress',
+    });
+    const handlers = new Map<string, (input: JsonValue) => JsonValue | Promise<JsonValue>>();
+    registerAgentTools({
+      registry: {
+        register: (definition, handler) => {
+          handlers.set(definition.name, handler);
+        },
+      },
+      agents: s.agents,
+      answer: (answer) => Promise.resolve(answer),
+      prompt: taskText,
+    });
+    const voice = await handlers.get('agent_status')!({ task_id: taskId });
+    expect(voice).toMatchObject({
+      activity: {
+        freshness: 'current',
+        subagents: [{ title: 'Explore code', status: 'pending' }],
+        toolCalls: expect.arrayContaining([
+          {
+            toolCallId: 'search',
+            title: 'Search sources',
+            kind: 'search',
+            status: 'in_progress',
+            isSubagent: false,
+          },
+        ]) as unknown,
+        plan: expect.arrayContaining([
+          { content: 'Writing tests', status: 'in_progress', priority: 'medium' },
+        ]) as unknown,
+      },
+    });
+    const tokens = new Tokens(s.db, { hash: (text) => text });
+    tokens.register('x'.repeat(32), 'reader');
+    const config = effectiveConfig([], false);
+    const route = api({
+      store: s.store,
+      tokens,
+      config,
+      sessionId: s.session.id,
+      origins: new Set(['http://localhost']),
+      openapi: {},
+    });
+    const response = await route(
+      new Request('http://localhost/v1/session', {
+        headers: { host: 'localhost', authorization: 'Bearer ' + 'x'.repeat(32) },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      tasks: [{ data: { activity: (voice as { activity: JsonValue }).activity } }],
+    });
+    const messages = new Messages({
+      store: s.store,
+      sessionId: s.session.id,
+      clock,
+      ids: s.ids,
+      scheduler: s.script.timer.scheduler,
+      inputs: s.inputs,
+      attention: s.attention,
+    });
+    const mcp = new McpDispatch(messages, (id, principal) => s.agents.statusFor(id, principal));
+    const context = { sender: 'worker', key: '', signal: new AbortController().signal };
+    expect(await mcp.call('tools/list', {}, context)).toMatchObject({
+      tools: expect.arrayContaining([
+        expect.objectContaining({ name: 'agent_status' }) as unknown,
+      ]) as unknown,
+    });
+    expect(
+      await mcp.call(
+        'tools/call',
+        { name: 'agent_status', arguments: { task_id: taskId } },
+        context,
+      ),
+    ).toMatchObject({ structuredContent: voice });
+    for (const args of [null, [], {}, { task_id: 7 }, { task_id: taskId, extra: true }]) {
+      expect(
+        mcp.call('tools/call', { name: 'agent_status', arguments: args }, context),
+      ).rejects.toThrow('task_id required');
+    }
+    expect(
+      mcp.call('tools/call', { name: 'agent_status', arguments: { task_id: 'invalid' } }, context),
+    ).rejects.toThrow();
+    const report = sessionReport(s.store.events(0), config.values.profile);
+    expect(report.agentActivity).toMatchObject([
+      { taskId, activity: (voice as { activity: JsonValue }).activity },
+    ]);
+    expect(formatReport(report)).toContain('Explore code');
+    messages.close();
+    await s.script.finish();
+    expect(s.agents.result(taskId).activity?.freshness).toBe('historical');
+  } finally {
+    s.close();
+  }
+});
+
+test('1000 metadata updates produce bounded task journal writes and flush the last title on completion', async () => {
+  const s = setup();
+  try {
+    const { taskId } = await running(s);
+    s.script.update({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'tool',
+      title: 'Start',
+      status: 'in_progress',
+    });
+    const before = s.store.events(0).length;
+    for (let i = 0; i < 1000; i++)
+      s.script.update({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'tool',
+        title: `Title ${i}`,
+        rawOutput: 'never persist',
+        content: [],
+      });
+    expect(s.store.events(0).length - before).toBe(0);
+    s.script.timer.fireAfter(500);
+    expect(s.store.events(0).length - before).toBe(1);
+    s.script.update({ sessionUpdate: 'tool_call_update', toolCallId: 'tool', status: 'completed' });
+    expect(s.store.events(0).length - before).toBe(2);
+    s.script.update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'tool',
+      title: 'Final title',
+    });
+    await s.script.finish();
+    expect(s.store.events(0).length - before).toBe(4);
+    expect(s.agents.result(taskId).activity?.toolCalls[0]?.title).toBe('Final title');
+    expect(JSON.stringify(s.store.events(0))).not.toContain('never persist');
+  } finally {
+    s.close();
+  }
+});
+
+test('voice status is compact and active-first while canonical records and MCP retain full activity', async () => {
+  const s = setup();
+  try {
+    const { taskId } = await running(s);
+    for (let i = 0; i < 20; i++)
+      s.script.update({
+        sessionUpdate: 'tool_call',
+        toolCallId: `child-${i}`,
+        name: 'Task',
+        title: `Task ${i}` + 'x'.repeat(150),
+        status: i < 10 ? 'completed' : 'in_progress',
+      });
+    s.script.update({
+      sessionUpdate: 'plan',
+      entries: Array.from({ length: 20 }, (_, i) => ({
+        content: `Step ${i}`,
+        priority: 'medium',
+        status: i < 10 ? 'completed' : 'pending',
+      })),
+    });
+    s.script.update({
+      sessionUpdate: 'agent_message_chunk',
+      content: { text: 'result'.repeat(1000) },
+    });
+    const handlers = new Map<string, (input: JsonValue) => JsonValue | Promise<JsonValue>>();
+    registerAgentTools({
+      registry: {
+        register: (definition, handler) => {
+          handlers.set(definition.name, handler);
+        },
+      },
+      agents: s.agents,
+      answer: (answer) => Promise.resolve(answer),
+      prompt: taskText,
+    });
+    for (const name of ['agent_status', 'agent_result']) {
+      const compact = (await handlers.get(name)!({ task_id: taskId })) as unknown as {
+        output: string;
+        outputTruncated: boolean;
+        activity: import('@ovh/core/contracts').AgentActivity;
+      };
+      expect(compact.output).toHaveLength(2000);
+      expect(compact.outputTruncated).toBe(true);
+      expect(compact.activity.truncated).toBe(true);
+      expect(compact.activity.toolCalls).toHaveLength(8);
+      expect(
+        compact.activity.toolCalls.every(
+          (call) => call.status === 'in_progress' && call.title.length <= 120,
+        ),
+      ).toBe(true);
+      expect(compact.activity.subagents).toHaveLength(8);
+      expect(compact.activity.subagents.every((child) => child.status === 'running')).toBe(true);
+      expect(compact.activity.plan).toHaveLength(8);
+      expect(compact.activity.plan.every((step) => step.status === 'pending')).toBe(true);
+    }
+    expect(s.agents.result(taskId).activity?.toolCalls).toHaveLength(20);
+    expect(s.agents.result(taskId).activity?.plan).toHaveLength(20);
+    expect(s.agents.result(taskId).output).toHaveLength(6000);
+    const messages = new Messages({
+      store: s.store,
+      sessionId: s.session.id,
+      clock,
+      ids: s.ids,
+      scheduler: s.script.timer.scheduler,
+      inputs: s.inputs,
+      attention: s.attention,
+    });
+    const mcp = new McpDispatch(messages, (id, principal) => s.agents.statusFor(id, principal));
+    const context = { sender: 'worker', key: '', signal: new AbortController().signal };
+    const full = (await mcp.call(
+      'tools/call',
+      { name: 'agent_status', arguments: { task_id: taskId } },
+      context,
+    )) as { structuredContent: import('@ovh/core/contracts').AgentResult };
+    expect(full.structuredContent.output).toHaveLength(4000);
+    expect(full.structuredContent.outputTruncated).toBe(true);
+    expect(full.structuredContent.activity?.toolCalls).toHaveLength(20);
+    expect(
+      mcp.call(
+        'tools/call',
+        { name: 'agent_status', arguments: { task_id: taskId } },
+        { ...context, sender: 'other' },
+      ),
+    ).rejects.toThrow('Task not found');
+    messages.close();
+    // Reconstruct from the existing database without a surviving backend connection.
+    const restored = new AgentTasks({
+      scheduler: s.script.timer.scheduler,
+      startFailure: 'Start unknown',
+      store: s.store,
+      sessionId: s.session.id,
+      clock,
+      ids: s.ids,
+      inputs: s.inputs,
+      attention: s.attention,
+    });
+    expect(restored.result(taskId)).toMatchObject({
+      state: 'unknown',
+      activity: { freshness: 'unknown' },
+    });
+    restored.close();
+  } finally {
+    s.close();
+  }
 });
 
 function startDelivery(s: ReturnType<typeof setup>) {

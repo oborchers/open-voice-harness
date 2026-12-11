@@ -65,7 +65,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
   });
   const { host, port } = loaded.config.values.server;
   const origins = new Set<string>();
-  const mcp = new MessageMcp(agentControl.messages, mcpTransport);
+  const mcp = agentMcp(agentControl);
   const browser = { origins, store, sessionId: session.id, browserAuth };
   const apiOptions = {
     mcp: mcp.handle.bind(mcp),
@@ -168,4 +168,10 @@ function secureConfiguration(options: LaunchOptions) {
 
 function launchSecrets(loaded: ReturnType<typeof configuration>, options: RuntimePorts['secrets']) {
   return profileSecrets(loaded.config.values.profile, { home: loaded.home, ...options });
+}
+
+function agentMcp(control: ReturnType<typeof agentRuntime>): MessageMcp {
+  return new MessageMcp(control.messages, mcpTransport, (id, principal) =>
+    control.agents.statusFor(id, principal),
+  );
 }

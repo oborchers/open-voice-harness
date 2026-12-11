@@ -21,7 +21,7 @@ import type {
 } from './contracts';
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
-import { parseAgentEvent } from './validation';
+import { parseAgentEvent, parseAgentActivity } from './validation';
 
 type Target = {
   id: AgentId;
@@ -29,6 +29,7 @@ type Target = {
   connect: () => Promise<void>;
   connection?: Promise<void>;
   ready: boolean;
+  principal: string;
   startTimeoutMs: number;
   unsubscribe: () => void;
 };
@@ -44,6 +45,7 @@ export class AgentTasks {
       ids: Identity;
       inputs: PendingInputs;
       attention: AttentionSignal;
+      principal?: (name: string) => string;
       scheduler: Scheduler;
       startFailure: string;
     },
@@ -58,7 +60,11 @@ export class AgentTasks {
         ports.store.putRecord({
           ...record,
           state: 'unknown',
-          data: { ...data(record.data), noticePending: true },
+          data: {
+            ...data(record.data),
+            ...activityData(data(record.data), 'unknown'),
+            noticePending: true,
+          },
         } as Task);
       if (
         record.id.startsWith('req_') &&
@@ -78,6 +84,7 @@ export class AgentTasks {
     if (this.targets.has(name)) throw new Error('Duplicate agent name');
     const target: Target = {
       id,
+      principal: this.ports.principal?.(name) ?? name,
       backend,
       connect,
       ready: false,
@@ -121,6 +128,7 @@ export class AgentTasks {
         this.write(taskId, 'starting', {
           agentId: target.id,
           agent: name,
+          principal: target.principal,
           title: taskTitle(undefined, name),
           conversationId: conversationId(this.ports.sessionId),
           output: '',
@@ -217,7 +225,12 @@ export class AgentTasks {
 
   result(taskId: TaskId): AgentResult {
     const task = this.task(taskId);
-    return { taskId, state: task.state, output: asText(data(task.data)['output']) };
+    return {
+      taskId,
+      state: task.state,
+      output: asText(data(task.data)['output']),
+      ...activityData(data(task.data)),
+    };
   }
   async fetchResult(taskId: TaskId): Promise<AgentResult> {
     const task = this.task(taskId),
@@ -225,6 +238,11 @@ export class AgentTasks {
     if (['starting', 'failed', 'cancelled'].includes(task.state)) return this.result(taskId);
     const result = await target.backend.result(taskId);
     return this.refresh(task, result);
+  }
+  statusFor(taskId: TaskId, principal: string): Promise<AgentResult> {
+    const task = this.task(taskId);
+    if (!principal || data(task.data)['principal'] !== principal) throw new Error('Task not found');
+    return this.status(taskId);
   }
   async status(taskId: TaskId): Promise<AgentResult> {
     const task = this.task(taskId),
@@ -242,13 +260,18 @@ export class AgentTasks {
         taskId: before.id,
         state: terminal ? before.state : 'unknown',
         output: asText(data(before.data)['output']),
+        ...activityData(data(before.data), terminal ? 'historical' : 'unknown'),
       };
     }
     const current = this.task(before.id);
     // Backend reads may finish after a progress/completion/loss event. Keep the newer record.
     if (JSON.stringify(current) !== JSON.stringify(before)) return this.result(before.id);
     const state = protectedState(current.state, observedState(current, result.state));
-    this.write(before.id, state, { ...data(current.data), output: result.output });
+    this.write(before.id, state, {
+      ...data(current.data),
+      output: result.output,
+      ...activityData(result),
+    });
     if (terminal(state)) this.ports.inputs.expireTask(before.id);
     return this.result(before.id);
   }
@@ -292,6 +315,7 @@ export class AgentTasks {
     this.write(event.taskId, finalState, {
       ...prior,
       output: event.output ?? prior['output'] ?? '',
+      ...activityData(event),
       ...(startLoss(task, event) ? { startError: this.ports.startFailure } : {}),
       noticePending: event.type !== 'progress' && event.type !== 'request',
     });
@@ -354,7 +378,13 @@ export class AgentTasks {
     return this.target(asText(data(task.data)['agent']));
   }
   private write(id: TaskId, state: Task['state'], value: JsonValue): void {
-    this.ports.store.putRecord({ id, sessionId: this.ports.sessionId, state, data: value });
+    const details = data(value);
+    this.ports.store.putRecord({
+      id,
+      sessionId: this.ports.sessionId,
+      state,
+      data: { ...details, ...activityData(details, freshness(state)) },
+    });
   }
   close(): void {
     this.starts.forEach((stop) => stop());
@@ -396,6 +426,25 @@ function protectedState(current: Task['state'], observed: Task['state']): Task['
   return observed;
 }
 
+function freshness(state: Task['state']): import('./contracts').AgentActivity['freshness'] {
+  return state === 'unknown' ? 'unknown' : terminal(state) ? 'historical' : 'current';
+}
+function activityData(
+  value: { activity?: unknown },
+  state?: import('./contracts').AgentActivity['freshness'],
+) {
+  if (!value.activity) return {};
+  const activity = parseAgentActivity(value.activity);
+  return {
+    activity: {
+      ...activity,
+      subagents: activity.subagents.map((child) => ({ ...child })),
+      toolCalls: activity.toolCalls.map((call) => ({ ...call })),
+      plan: activity.plan.map((entry) => ({ ...entry })),
+      ...(state ? { freshness: state } : {}),
+    },
+  };
+}
 function observedState(task: Task, observed: Task['state']): Task['state'] {
   if (observed !== 'running' || data(task.data)['backendSessionId']) return observed;
   return task.state === 'running' ? 'accepted' : task.state;

@@ -1,4 +1,5 @@
 import { Conflict } from '@ovh/core';
+import type { AgentResult, TaskId } from '@ovh/core/contracts';
 import type { Messages } from '@ovh/core';
 import { McpDispatch } from './mcp-dispatch';
 import { parseMcpRequest, rpcError } from './mcp-framing';
@@ -19,8 +20,9 @@ export class MessageMcp {
   constructor(
     private readonly messages: Messages,
     private readonly transport: (streaming: boolean) => McpTransport,
+    agentStatus?: (id: TaskId, principal: string) => Promise<AgentResult>,
   ) {
-    this.dispatch = new McpDispatch(messages);
+    this.dispatch = new McpDispatch(messages, agentStatus);
   }
   async handle(request: Request, sender: string): Promise<Response> {
     if (request.method !== 'POST')

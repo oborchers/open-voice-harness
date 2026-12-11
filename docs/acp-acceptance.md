@@ -62,3 +62,53 @@ the voice session at 60 seconds and the native task at three turns with a
 cost ceiling. Its receipts remain uncertain because the driver has no player.
 This probe is never part of `bun run check` and requires separate paid-run
 authorization.
+
+## Task activity evidence
+
+The activity projection follows the official ACP v1
+[tool calls](https://agentclientprotocol.com/protocol/v1/tool-calls) and
+[agent plan](https://agentclientprotocol.com/protocol/v1/agent-plan) contracts.
+This client does not advertise the optional identified-plan capability, so
+adapters use legacy `plan` checklists. Unknown extensions remain unclaimed.
+
+| Adapter | Subagent evidence | Plan evidence |
+| --- | --- | --- |
+| Claude Code, `@agentclientprotocol/claude-agent-acp` 0.117.1 | Exact `name: Task` or `Agent`, also `_meta.claudeCode.toolName` on updates. A background launch retains `run_in_background` as a boolean. Completing that launch does not complete the child. | `TodoWrite` and task checklist operations emit whole `plan` snapshots. |
+| Codex, `@agentclientprotocol/codex-acp` 2.13.0 | Collaboration `rawInput` has `senderThreadId`, `receiverThreadIds` and `agentsStates`. Only `spawnAgent` with this structure marks a launch. Child status comes from `agentsStates`, including later `wait` or interaction calls. | Structured plan events map `step` to `content`, `inProgress` to `in_progress`, priority to `medium`. |
+
+Claude source revision is `b8e62260816aa7dcc0840cc4b2cd2dedc758bb78`:
+[renderer](https://github.com/agentclientprotocol/claude-agent-acp/blob/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78/src/tool-calls/renderer.ts),
+[Agent reporter](https://github.com/agentclientprotocol/claude-agent-acp/blob/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78/src/tool-calls/reporters/agent.ts),
+[plan mapping](https://github.com/agentclientprotocol/claude-agent-acp/blob/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78/src/sdk-to-acp.ts).
+Codex source revision is `71ac83e8f1cef0ebf2d9d4187c534c8005ac2dd2`:
+[collaboration reporter](https://github.com/agentclientprotocol/codex-acp/blob/71ac83e8f1cef0ebf2d9d4187c534c8005ac2dd2/src/tool-calls/reporters/CollabAgentReporter.ts),
+[child activity reporter](https://github.com/agentclientprotocol/codex-acp/blob/71ac83e8f1cef0ebf2d9d4187c534c8005ac2dd2/src/tool-calls/reporters/SubagentActivityReporter.ts),
+[plan mapping](https://github.com/agentclientprotocol/codex-acp/blob/71ac83e8f1cef0ebf2d9d4187c534c8005ac2dd2/src/CodexEventHandler.ts).
+
+Codex child activity records carry `agentThreadId`, `agentPath`, `activityKind`.
+Root activity is excluded. `started` establishes observed running, `completed`
+establishes completion, and `interrupted` maps to cancelled. `interacted` alone
+establishes no new running state. Completion of the activity tool itself says
+nothing about child completion. Child IDs deduplicate reports across tools.
+Collaboration child states map pendingInit to pending, running to running,
+completed to completed, interrupted/shutdown to cancelled, errored to failed and
+notFound to unknown. Free-form titles alone never establish child identity.
+Claude background children have no demonstrated completion notification in these
+fixtures. They remain last-observed running until the parent snapshot becomes
+historical or unknown. This is a stated evidence limit, not a complete child census.
+
+`tests/fixtures/acp-activity` contains selected unmodified update payloads from
+these free upstream scenarios at the revisions above:
+
+- Claude `src/tests/acp-scenarios/origin-main/plain/subagent-task-legacy.jsonl`
+- Claude `src/tests/acp-scenarios/origin-main/plain/subagent-agent-async.jsonl`
+- Claude `src/tests/acp-scenarios/origin-main/plain/todo-write.jsonl`
+- Codex `src/__tests__/CodexACPAgent/data/plan-checklist-update.json`
+
+The tests replay these payloads through a free scripted ACP peer. Codex
+collaboration and child lifecycle cases use synthetic payloads derived from the
+pinned reporter structures. They are protocol evidence, not live model runs.
+The full path test reads a recorded task and plan through the voice tool, REST,
+MCP and the session report. A burst test sends 1,000 metadata updates and verifies
+one coalesced journal write, immediate status changes and a final flush. No paid
+probe was needed or performed for this increment. Probe cost: USD 0.

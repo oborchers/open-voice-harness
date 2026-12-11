@@ -31,10 +31,10 @@ export const submission: AgentSubmission = {
   idempotencyKey: 'one',
 };
 export function timers() {
-  const jobs = new Set<() => void>();
+  const jobs = new Map<() => void, number>();
   const scheduler: Scheduler = {
-    after: (_ms, work) => {
-      jobs.add(work);
+    after: (ms, work) => {
+      jobs.set(work, ms);
       return () => {
         jobs.delete(work);
       };
@@ -43,9 +43,16 @@ export function timers() {
   return {
     scheduler,
     fire: () => {
-      const active = [...jobs];
+      const active = [...jobs.keys()];
       jobs.clear();
       active.forEach((job) => job());
+    },
+    fireAfter: (ms: number) => {
+      for (const [work, delay] of [...jobs])
+        if (delay === ms) {
+          jobs.delete(work);
+          work();
+        }
     },
     jobs,
   };

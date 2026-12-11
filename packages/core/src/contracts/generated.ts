@@ -1521,6 +1521,60 @@ export interface AgentResult {
   taskId: TaskId;
   state: AgentStatus;
   output: string;
+  activity?: AgentActivity;
+  outputTruncated?: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentActivity".
+ */
+export interface AgentActivity {
+  /**
+   * @maxItems 32
+   */
+  toolCalls: AgentToolActivity[];
+  /**
+   * @maxItems 32
+   */
+  plan: AgentPlanEntry[];
+  truncated: boolean;
+  observedAt: string;
+  freshness: "current" | "historical" | "unknown";
+  /**
+   * @maxItems 32
+   */
+  subagents: AgentSubagentActivity[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentToolActivity".
+ */
+export interface AgentToolActivity {
+  toolCallId: string;
+  title: string;
+  kind: "read" | "edit" | "delete" | "move" | "search" | "execute" | "think" | "fetch" | "switch_mode" | "other";
+  status: "pending" | "in_progress" | "completed" | "failed";
+  isSubagent: boolean;
+  name?: string;
+  background?: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentPlanEntry".
+ */
+export interface AgentPlanEntry {
+  content: string;
+  priority: "high" | "medium" | "low";
+  status: "pending" | "in_progress" | "completed";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentSubagentActivity".
+ */
+export interface AgentSubagentActivity {
+  id: string;
+  title: string;
+  status: "pending" | "running" | "completed" | "failed" | "cancelled" | "unknown";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1572,6 +1626,7 @@ export interface AgentEvent {
   output?: string;
   request?: PendingInput;
   state?: AgentStatus;
+  activity?: AgentActivity;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

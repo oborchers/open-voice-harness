@@ -4665,6 +4665,12 @@
           },
           "output": {
             "type": "string"
+          },
+          "activity": {
+            "$ref": "#/components/schemas/AgentActivity"
+          },
+          "outputTruncated": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4790,6 +4796,9 @@
           },
           "state": {
             "$ref": "#/components/schemas/AgentStatus"
+          },
+          "activity": {
+            "$ref": "#/components/schemas/AgentActivity"
           }
         },
         "required": [
@@ -6295,6 +6304,167 @@
             "description": "Device policy for suspicion ducking, default same_group. Unknown groups allow ducking."
           }
         }
+      },
+      "AgentToolActivity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "toolCallId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "kind": {
+            "enum": [
+              "read",
+              "edit",
+              "delete",
+              "move",
+              "search",
+              "execute",
+              "think",
+              "fetch",
+              "switch_mode",
+              "other"
+            ]
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "in_progress",
+              "completed",
+              "failed"
+            ]
+          },
+          "isSubagent": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "background": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "toolCallId",
+          "title",
+          "kind",
+          "status",
+          "isSubagent"
+        ]
+      },
+      "AgentPlanEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "priority": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "in_progress",
+              "completed"
+            ]
+          }
+        },
+        "required": [
+          "content",
+          "priority",
+          "status"
+        ]
+      },
+      "AgentActivity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "toolCalls": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/AgentToolActivity"
+            }
+          },
+          "plan": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/AgentPlanEntry"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "freshness": {
+            "enum": [
+              "current",
+              "historical",
+              "unknown"
+            ]
+          },
+          "subagents": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/AgentSubagentActivity"
+            }
+          }
+        },
+        "required": [
+          "toolCalls",
+          "plan",
+          "truncated",
+          "observedAt",
+          "freshness",
+          "subagents"
+        ]
+      },
+      "AgentSubagentActivity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "completed",
+              "failed",
+              "cancelled",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status"
+        ]
       },
       "AgentDefinitionSource": {
         "type": "object",

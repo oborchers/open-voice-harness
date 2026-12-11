@@ -1,0 +1,17 @@
+[
+  {
+    "entries": [
+      {
+        "content": "Writing tests",
+        "priority": "medium",
+        "status": "in_progress"
+      },
+      {
+        "content": "Ship",
+        "priority": "medium",
+        "status": "pending"
+      }
+    ],
+    "sessionUpdate": "plan"
+  }
+]

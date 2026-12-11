@@ -217,3 +217,20 @@ await output(
     2,
   ) + '\n',
 );
+
+await output(
+  'packages/server/src/ingress/generated/agent-status.ts',
+  await format(
+    '/* Generated from schemas/runtime.json. Do not edit. */\nexport const agentStatusTool = ' +
+      JSON.stringify({
+        name: 'agent_status',
+        description: schema['x-agent-tools']['agent_status']!.description,
+        inputSchema: schema.$defs[schema['x-agent-tools']['agent_status']!.input],
+      }) +
+      ' as const;\n',
+    {
+      ...(await resolveConfig('packages/server/src/ingress/generated/agent-status.ts')),
+      filepath: 'packages/server/src/ingress/generated/agent-status.ts',
+    },
+  ),
+);
