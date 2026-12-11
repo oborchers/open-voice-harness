@@ -2000,6 +2000,53 @@
             "firstAudioMs": {
               "type": "number",
               "minimum": 0
+            },
+            "jitterBufferTargetMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "packetLossRatio": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "jitterMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "receiveBitrate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "sendBitrate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "iceConnectedMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "intervalMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "erlDb": {
+              "type": "number"
+            },
+            "erleDb": {
+              "type": "number"
+            },
+            "opus": {
+              "type": "boolean"
+            },
+            "fec": {
+              "type": "boolean"
+            },
+            "red": {
+              "type": "boolean"
+            },
+            "transportCc": {
+              "type": "boolean"
             }
           },
           "required": ["type", "clientGen", "providerGen", "playbackEpoch", "time"]
@@ -3819,6 +3866,30 @@
         },
         "liveUsdPerMinute": {
           "type": ["number", "null"],
+          "minimum": 0
+        },
+        "rtcJitterBufferMinMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rtcJitterBufferMaxMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rtcConcealmentRatio": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rtcPacketLossRatio": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rtcRttMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rtcIceConnectedMs": {
+          "type": "number",
           "minimum": 0
         }
       },

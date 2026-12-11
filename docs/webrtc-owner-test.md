@@ -193,3 +193,45 @@ Latenz oder den Eigentümer-Hörvergleich.
 Die [neutralen Ereignisauszüge](webrtc-billing-evidence.json) enthalten relative
 Zeitpunkte und den Verbrauch. Schlüssel, SDP und Anbieter-Sitzungskennung fehlen.
 Der Testserver und die PeerConnection sind beendet. Es gab keinen zweiten Lauf.
+
+## WebRTC-Metrikblock im Sitzungsbericht
+
+Der Browser sendet während jeder RTC-Sitzung höchstens einmal pro Sekunde
+`webrtc_stats`. Nach dem Beenden zeigt `ovh report` den Block `WebRTC` mit
+Minimum, Mittelwert, Maximum und Ampel. `--json` liefert ihn unter `webrtc`.
+Profilreferenzen tragen den Vermerk „Referenz, nicht selbst gemessen“.
+Ausreißer stehen mit Uhrzeit, Ereignisnummer und Verbindungsgeneration im
+Bericht. Ein roter Einzelwert bleibt auch nach einer Erholung sichtbar.
+Fehlende Browserwerte bleiben unbekannt. Die erste Audioenergie ist keine
+Messung des hörbaren Lautsprecherbeginns.
+
+Die einmalige stille Anbieterprobe auf `f510139` lieferte fünf echte
+Browsermeldungen. Die [neutralen Statistikwerte](webrtc-metrics-evidence.json)
+enthalten keine SDP-Daten, Adressen oder Anbieterkennung.
+
+| Beobachtung | Ergebnis |
+| --- | --- |
+| Tatsächlicher Jitter-Puffer | 51,18 bis 51,96 ms |
+| Ziel-Jitter-Puffer | 37,2 bis 40 ms |
+| Verdeckung im gemessenen Intervall | 0 % |
+| Paketverlust im gemessenen Intervall | 0 % |
+| Jitter | 1 bis 2 ms |
+| Umlaufzeit des ausgewählten Kandidatenpaars | 131 bis 132 ms |
+| Empfangsbitrate | 1183 bis 1208 Bit/s |
+| Sendebitrate bei stillem synthetischem Eingang | 0 Bit/s |
+| ICE verbunden nach Peer-Erstellung | 2448,9 ms |
+| Opus, FEC, RED, transport-cc ausgehandelt | ja, ja, nein, ja |
+| Erste Audioenergie, ERL und ERLE | unbekannt |
+| Anbieter-Schließung bestätigt | ja, `remote_hangup` |
+| Gemeldeter Verbrauch und geschätzte Livekosten | 15 aktive Sekunden, 0,0125 USD |
+
+Die Auswertung dieser Meldungen ergibt Rot für Umlaufzeit und ICE-Aufbau,
+Gelb für den Jitter-Puffer unterhalb der Referenz sowie Grün für Verdeckung
+und Verlust. Die Probe belegt die Erfassung und Berichtsauswertung echter
+Statistikwerte. Sie bewertet keinen Klang. Es gab keinen zweiten Lauf.
+Die Schließung wurde bestätigt, Browser und Testserver wurden beendet.
+
+Für den Funktionstest mit Sprache den obigen Hörvergleich verwenden, die
+RTC-Sitzung beenden und ihren Bericht prüfen. Beim ersten gesprochenen
+Anbieteroutput muss `firstAudioMs` erscheinen. Echowerte erscheinen nur,
+wenn der verwendete Browser sie bereitstellt.

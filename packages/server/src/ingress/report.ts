@@ -1,3 +1,4 @@
+import { reportWebrtc } from './report-webrtc';
 import { idleDefaults, reportDefaults } from '@ovh/core';
 import type { Event, RuntimeConfig } from '@ovh/core/contracts';
 import { reportCosts } from './report-costs';
@@ -26,6 +27,7 @@ export function sessionReport(
     sessionId: events[0]?.sessionId ?? null,
     status: checks.findings.length ? 'FAIL' : 'PASS',
     thresholds,
+    webrtc: reportWebrtc(events, thresholds),
     tail,
     findings: checks.findings,
     costs: reportCosts(events, profile.report, context.metadataRate),
@@ -58,6 +60,15 @@ export function sessionReport(
             'microphoneReason',
             'rttMs',
             'jitterBufferMs',
+            'jitterBufferTargetMs',
+            'packetLossRatio',
+            'jitterMs',
+            'receiveBitrate',
+            'sendBitrate',
+            'erlDb',
+            'erleDb',
+            'iceConnectedMs',
+            'intervalMs',
             'concealmentRatio',
             'firstAudioMs',
             'opus',

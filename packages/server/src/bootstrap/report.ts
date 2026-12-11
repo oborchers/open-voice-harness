@@ -32,6 +32,18 @@ export function formatReport(result: SessionReport): string {
     `Log tail: ${JSON.stringify(result.tail)}`,
     `Evidence: ${JSON.stringify(result.evidence)}`,
     `Thresholds: ${JSON.stringify(result.thresholds)}`,
+    `WebRTC: ${result.webrtc.status} (${result.webrtc.samples} intervals)`,
+    `References: ${result.webrtc.referenceNote} ${JSON.stringify(result.webrtc.references)}`,
+    ...Object.entries(result.webrtc.metrics).map(
+      ([field, m]) =>
+        `${field}: ${m.status} min=${m.min ?? 'unknown'} mean=${m.mean ?? 'unknown'} max=${m.max ?? 'unknown'} n=${m.samples}`,
+    ),
+    `Negotiated audio: ${JSON.stringify(result.webrtc.negotiation)}`,
+    result.webrtc.note,
+    ...result.webrtc.outliers.map(
+      (o) =>
+        `${o.time} #${o.seq} WebRTC ${o.status} ${o.metric}=${o.value} client=${o.clientGen} provider=${o.providerGen}`,
+    ),
     'Timeline:',
     ...result.timeline.map(
       (e) =>

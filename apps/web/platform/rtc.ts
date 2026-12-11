@@ -1,3 +1,4 @@
+import { RtcMetrics } from './rtc-metrics';
 import type { AudioControl, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
 import { browserScheduler } from './network';
@@ -20,6 +21,7 @@ export const rtcEnvironment: RtcEnvironment = {
 
 /** Direct RTC media. Counters describe reception, never attributed rendered samples. */
 export class RtcMedia {
+  private metrics: RtcMetrics | undefined;
   private peer: RTCPeerConnection | undefined;
   private audio: HTMLAudioElement | undefined;
   private cancel: (() => void) | undefined;
@@ -60,6 +62,7 @@ export class RtcMedia {
     this.closePeer();
     const peer = this.environment.peer();
     this.peer = peer;
+    this.metrics = new RtcMetrics(this.environment.now());
     const audio = this.environment.audio();
     this.audio = audio;
     audio.autoplay = true;
@@ -73,6 +76,10 @@ export class RtcMedia {
       void audio.play().catch(() => {
         if (this.peer === peer) this.events.error();
       });
+    };
+    peer.oniceconnectionstatechange = () => {
+      if (this.peer === peer && ['connected', 'completed'].includes(peer.iceConnectionState))
+        this.metrics?.connected(this.environment.now());
     };
     peer.onconnectionstatechange = () => {
       if (this.peer === peer && peer.connectionState === 'failed') this.events.error();
@@ -110,7 +117,10 @@ export class RtcMedia {
     const peer = this.peer;
     if (!peer) return;
     await peer.setRemoteDescription({ type: 'answer', sdp });
-    if (this.peer === peer) this.schedule(peer);
+    if (this.peer === peer) {
+      this.metrics?.answer(sdp);
+      this.schedule(peer);
+    }
   }
   private schedule(peer: RTCPeerConnection): void {
     this.cancel?.();
@@ -122,6 +132,14 @@ export class RtcMedia {
     try {
       const stats = await peer.getStats();
       if (peer !== this.peer) return;
+      const metrics = this.metrics?.sample(stats, this.environment.now());
+      if (metrics)
+        this.send({
+          type: 'webrtc_stats',
+          ...this.generations(),
+          time: this.environment.now(),
+          ...metrics,
+        });
       stats.forEach((row: RTCInboundRtpStreamStats) => {
         if (row.type === 'inbound-rtp' && row.kind === 'audio') this.sample(row, stats);
       });
@@ -146,7 +164,10 @@ export class RtcMedia {
       previous !== undefined &&
       duration > previous.duration &&
       (energy - previous.energy) / (duration - previous.duration) > this.silenceRms ** 2;
-    if (sound) this.lastSound = time;
+    if (sound) {
+      this.lastSound = time;
+      this.metrics?.sound(time);
+    }
     const active = sound || (this.lastSound > 0 && time - this.lastSound < this.silenceMs);
     if (!active && this.stopped) {
       this.stopped = false;
@@ -208,7 +229,7 @@ export class RtcMedia {
     this.cancel?.();
     this.cancel = undefined;
     if (peer) {
-      peer.ontrack = peer.onconnectionstatechange = null;
+      peer.ontrack = peer.onconnectionstatechange = peer.oniceconnectionstatechange = null;
       peer.close();
     }
     if (this.audio) {
@@ -217,6 +238,7 @@ export class RtcMedia {
     }
     this.audio = undefined;
     this.output(false);
+    this.metrics = undefined;
     this.previous = undefined;
     this.lastSound = 0;
     this.stopped = false;

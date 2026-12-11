@@ -210,6 +210,19 @@ export type AudioControl =
       jitterBufferMs?: number;
       concealmentRatio?: number;
       firstAudioMs?: number;
+      jitterBufferTargetMs?: number;
+      packetLossRatio?: number;
+      jitterMs?: number;
+      receiveBitrate?: number;
+      sendBitrate?: number;
+      iceConnectedMs?: number;
+      intervalMs?: number;
+      erlDb?: number;
+      erleDb?: number;
+      opus?: boolean;
+      fec?: boolean;
+      red?: boolean;
+      transportCc?: boolean;
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -646,6 +659,12 @@ export interface ReportConfig {
   falseStopWindowMs?: number;
   inactiveProviderSeconds?: number;
   liveUsdPerMinute?: number | null;
+  rtcJitterBufferMinMs?: number;
+  rtcJitterBufferMaxMs?: number;
+  rtcConcealmentRatio?: number;
+  rtcPacketLossRatio?: number;
+  rtcRttMs?: number;
+  rtcIceConnectedMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -1342,13 +1342,51 @@ records `provider.close_requested` with `user_ended`, `idle_policy`, `time_limit
 records the declared active USD rate. The request event preserves the cause even
 when an adapter only emits a generic close observation.
 
-The additive `webrtc_stats` control accepts round-trip time (`rttMs`), mean
-jitter-buffer delay (`jitterBufferMs`), concealment ratio and time to first audio
-(`firstAudioMs`), with current generations and epoch. The server persists it as
-`playback.webrtc_stats`. DR-1170 (WebRTC-Audiometriken aus getStats im Sitzungsbericht mit Referenzwerten auswerten)
-owns browser `getStats()` production, negotiated audio metadata from answer SDP,
-and comparison against reference values. This increment only adds the validated
-server control and its timeline representation.
+The browser sends additive `webrtc_stats` controls at most once per second per
+peer. The server persists them as `playback.webrtc_stats`, fenced by the current
+client/provider generation and playback epoch. Counter differences produce actual
+and target jitter-buffer delay (delta delay / delta emitted count), concealed
+samples / total received samples, lost / (received + lost) packets, and received
+and sent bits per second. Jitter is converted from seconds to milliseconds.
+RTT comes only from the transport's selected candidate pair. ERL (echo return
+loss) and ERLE (echo return loss enhancement) retain the browser's decibel values.
+Unavailable counters, new streams and counter resets leave affected fields unknown.
+The first interval establishes baselines. No SDP, addresses or packet captures
+are retained. The answer's active audio payloads determine Opus, in-band FEC,
+RED and transport-cc flags. These flags describe negotiated support, not actual use.
+
+ICE timing starts at peer creation and ends at ICE connected/completed. First
+audio timing ends at the first positive received energy observation (100 ms
+sampling), which does not establish acoustic audibility. Each new peer resets
+these timings. The observer stops with the peer.
+
+Both text and JSON reports include a `webrtc` block with counts, minimum,
+arithmetic mean and maximum per metric, negotiated audio flags per generation,
+and wall-clock timestamps plus event sequence for every outlier. The traffic
+light is independent of the report's existing behavioral PASS/FAIL checks.
+Missing observations or absent reference limits are `unknown`. An otherwise green
+overall light stays unknown until every metric with a reference has data.
+ICE and first-audio timings count only once per client/provider generation,
+including older controls that repeat these values. A red interval
+keeps the session metric red even if later intervals recover. Reference values
+are trusted profile settings, labelled **Referenz, nicht selbst gemessen**:
+
+```toml
+[profile.report]
+rtcJitterBufferMinMs = 70
+rtcJitterBufferMaxMs = 100
+rtcConcealmentRatio = 0.05
+rtcPacketLossRatio = 0
+rtcRttMs = 50
+rtcIceConnectedMs = 1000
+```
+
+Jitter buffer inside 70 to 100 ms is green, below is yellow, above is red.
+Concealment, RTT and ICE must stay strictly below their limits for green.
+Packet loss is green at or below its limit. Other metrics have no reference
+and retain unknown lights with measured values. References use the current
+profile when analysing historical sessions. Counter semantics follow the
+[WebRTC statistics specification](https://www.w3.org/TR/webrtc-stats/).
 
 By default, the CLI evaluates the log through the current report time. Use
 `--as-of` for reproducible analysis. The timestamp must not precede the last event.

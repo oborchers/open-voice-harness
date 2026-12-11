@@ -14,6 +14,13 @@ export const idleDefaults = {
 };
 
 export const reportDefaults = {
+  rtcJitterBufferMinMs: 70,
+  rtcJitterBufferMaxMs: 100,
+  rtcConcealmentRatio: 0.05,
+  rtcPacketLossRatio: 0,
+  rtcRttMs: 50,
+  rtcIceConnectedMs: 1000,
+
   backlogMs: 500,
   sustainedBacklogSeconds: 5,
   silenceGraceSeconds: 5,
