@@ -494,3 +494,40 @@ test('default active silence and its safety closure are expected, including prof
     expect(sessionReport(events, { ...base, ...(idle ? { idle } : {}) }).status).toBe('PASS');
   }
 });
+
+test('context report retains per-generation maxima and labels large drops as observations', () => {
+  const events = [
+    ...start(),
+    event('live.usage', 1, { contextUsageRatio: 0.81 }),
+    event('live.usage', 2, { contextUsageRatio: 0.95 }),
+    event('context.bridge', 3),
+    event('live.usage', 4, { contextUsageRatio: 0.9 }),
+    event('live.usage', 5, { contextUsageRatio: 0.4 }),
+    event('live.usage', 6, { seconds: 10 }),
+    event('connection.provider', 7, {}, 2),
+    event('live.usage', 8, { contextUsageRatio: 0.2 }, 2),
+    event('live.usage', 9, { contextUsageRatio: 0.25 }, 2),
+    event('live.usage', 10, { contextUsageRatio: -1 }, 2),
+    event('live.usage', 11, { contextUsageRatio: 1.5 }, 2),
+    event('connection.provider', 12, {}, 3),
+  ];
+  const result = sessionReport(events, profile);
+  expect(result.context).toMatchObject({
+    maximumUsageRatio: 0.95,
+    bridges: 1,
+    possibleProviderSwitches: 1,
+    generations: [
+      { providerGen: 1, maximumUsageRatio: 0.95 },
+      { providerGen: 2, maximumUsageRatio: 0.25 },
+      { providerGen: 3, maximumUsageRatio: null },
+    ],
+    observedContextReductions: [{ providerGen: 1, from: 0.9, to: 0.4 }],
+  });
+  expect(result.context.note).toContain('do not confirm');
+  expect(formatReport(result)).toContain('Context:');
+  expect(sessionReport([], profile).context.maximumUsageRatio).toBeNull();
+  expect(
+    sessionReport([event('live.usage', 1, { contextUsageRatio: 'unknown' })], profile).context
+      .maximumUsageRatio,
+  ).toBeNull();
+});

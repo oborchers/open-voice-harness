@@ -1,12 +1,13 @@
 import type { Store } from '@ovh/core';
 import type { LiveAdapter, RuntimeConfig, Scheduler, SessionId } from '@ovh/core/contracts';
-import { summaryBrief } from './summary-context';
+import { summaryBridge } from './summary-context';
 import { stateUpdates, voiceSnapshot } from './voice-context';
 
 /** Refresh changed execution state or context pressure, without inventing engine events. */
 export class VoiceRefresh {
-  private high = false;
-  private summaryVersion = '';
+  private generation = -1;
+  private pending = false;
+  private bridged = false;
   private watermark = -1;
   private state = '';
   private cancel: (() => void) | undefined;
@@ -21,21 +22,25 @@ export class VoiceRefresh {
   ) {}
   pressure(ratio?: number): void {
     if (ratio === undefined) return;
-    const high = ratio >= (this.options.profile.recovery?.contextRefreshRatio ?? 0.9);
-    if (high) {
-      if (!this.high) this.refresh();
-      this.summary();
+    const generation = this.options.store.snapshot(this.options.id).session.providerGen;
+    if (generation !== this.generation) {
+      this.generation = generation;
+      this.bridged = false;
     }
-    this.high = high;
+    if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1 || this.bridged) return;
+    const recovery = this.options.profile.recovery;
+    if (ratio >= (recovery?.contextRenewalRatio ?? recovery?.contextRefreshRatio ?? 0.8))
+      this.pending = true;
   }
-  private summary(): void {
+  bridge(): void {
+    if (!this.pending || this.bridged) return;
     const { store, id, profile, live } = this.options;
-    const version = String(store.conversation.read(id).through);
-    if (version === this.summaryVersion) return;
-    const brief = summaryBrief(store, id, profile.strings['summary_context'] ?? '', true);
+    const brief = summaryBridge(store, id, profile.strings['summary_context'] ?? '');
     if (!brief) return;
-    this.summaryVersion = version;
+    this.pending = false;
+    this.bridged = true;
     for (const part of stateUpdates(store, id, brief)) live.inject(part, 'silent');
+    store.recordEvent(id, 'context.bridge', {});
   }
   refresh(force = true): void {
     const snapshot = this.options.store.snapshot(this.options.id);
@@ -46,9 +51,6 @@ export class VoiceRefresh {
     this.state = state;
     for (const part of stateUpdates(this.options.store, this.options.id))
       this.options.live.inject(part, 'silent');
-  }
-  restored(): void {
-    this.summaryVersion = String(this.options.store.conversation.read(this.options.id).through);
   }
   start(): void {
     if (this.watermark < 0) {
@@ -68,6 +70,6 @@ export class VoiceRefresh {
     this.cancel?.();
     this.cancel = undefined;
     this.watermark = -1;
-    this.high = false;
+    this.pending = false;
   }
 }

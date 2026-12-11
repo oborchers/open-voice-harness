@@ -37,11 +37,12 @@ export function conversationSummary(
   const model = config.model ?? summaryDefaults.model;
   const summarizer =
     config.adapter === 'fake'
-      ? new FakeSummarizer()
+      ? new FakeSummarizer(config.maxCharacters ?? 6000)
       : new ResponsesSummarizer({
           transport: transport ?? summaryTransport(key ?? profile.api_key_env ?? 'OPENAI_API_KEY'),
           instructions: profileText(summaryInstructions),
           model,
+          maxCharacters: config.maxCharacters ?? 6000,
           inputUsdPerMillion: config.inputUsdPerMillion ?? summaryDefaults.inputUsdPerMillion,
           outputUsdPerMillion: config.outputUsdPerMillion ?? summaryDefaults.outputUsdPerMillion,
         });

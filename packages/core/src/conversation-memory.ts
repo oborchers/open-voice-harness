@@ -1,4 +1,5 @@
 import type { Clock, ConversationSummary, DatabasePort, HistoryItem, SessionId } from './contracts';
+import { compactConversation } from './compaction';
 import { parseConversationSummary } from './validation';
 
 interface Entry extends HistoryItem {
@@ -6,7 +7,7 @@ interface Entry extends HistoryItem {
 }
 interface Memory {
   through: number;
-  summary?: ConversationSummary;
+  summary?: import('./contracts').CompactionSummary;
   asOf?: string;
   stale?: boolean;
   budgetReportedAt?: number;
@@ -57,7 +58,11 @@ export class ConversationMemory {
       .get(id) as {
       value: string;
     } | null;
-    return row ? (JSON.parse(row.value) as Memory) : { through: 0 };
+    const memory = row
+      ? (JSON.parse(row.value) as Omit<Memory, 'summary'> & { summary?: ConversationSummary })
+      : { through: 0 };
+    const { summary, ...metadata } = memory;
+    return { ...metadata, ...(summary ? { summary: compactConversation(summary, 12000) } : {}) };
   }
   hasPending(id: SessionId): boolean {
     return !!this.db
@@ -82,18 +87,8 @@ export class ConversationMemory {
     }
     return entries;
   }
-  save(id: SessionId, through: number, summary: ConversationSummary): void {
-    const parsed = parseConversationSummary(summary);
-    // Bound recursive input and restoration while preserving the structured fields.
-    const bounded = { ...parsed };
-    for (const key of Object.keys(parsed) as (keyof ConversationSummary)[])
-      bounded[key] = parsed[key].slice(0, 5).map((text) => text.slice(0, 64));
-    while (JSON.stringify(bounded).length > 2000) {
-      const longest = Object.values(bounded)
-        .flatMap((items: string[]) => items.map((text, index) => ({ items, text, index })))
-        .sort((a, b) => b.text.length - a.text.length)[0]!;
-      longest.items[longest.index] = longest.text.slice(0, -8);
-    }
+  save(id: SessionId, through: number, summary: ConversationSummary, maxCharacters = 6000): void {
+    const bounded = compactConversation(parseConversationSummary(summary), maxCharacters);
     const value = {
       ...this.read(id),
       through,

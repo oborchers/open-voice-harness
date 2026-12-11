@@ -29,7 +29,7 @@ test('summary, journal cursor and worst-case reservation survive SQLite reopen',
     expect(store.conversation.reserve(0.01, 0.01)).toBeDefined();
     store.close();
     store = new Store(openDatabase(path), time.clock, ids);
-    expect(store.conversation.read(id).summary?.decisions).toEqual(['Early decision']);
+    expect(store.conversation.read(id).summary?.conversation).toContain('Early decision');
     expect(store.conversation.pending(id)).toMatchObject([
       { role: 'assistant', text: 'Unconfirmed output' },
     ]);
@@ -108,7 +108,7 @@ test('standalone probe is one bounded request and its fake mode never uses crede
     expect(JSON.parse(result.stdout.toString()) as object).toMatchObject({
       fake: true,
       model: 'fake',
-      summary: { decisions: ['Use PostgreSQL.'], openPoints: ['Who owns the migration?'] },
+      summary: { important: 'Use PostgreSQL.\nWho owns the migration?\nAda\n42 servers' },
     });
     const denied = Bun.spawnSync(
       ['bun', 'run', 'test:summary-live', '--max-usd', '1', '--requests', '1'],

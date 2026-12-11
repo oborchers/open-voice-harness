@@ -2595,6 +2595,12 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "contextRenewalRatio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "default": 0.8
         }
       },
       "required": []
@@ -3919,56 +3925,14 @@
       "required": ["name", "arguments"]
     },
     "ConversationSummary": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "topics": {
-          "type": "array",
-          "maxItems": 8,
-          "items": {
-            "type": "string",
-            "maxLength": 180
-          },
-          "tsType": "string[]"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LegacyConversationSummary"
         },
-        "decisions": {
-          "type": "array",
-          "maxItems": 8,
-          "items": {
-            "type": "string",
-            "maxLength": 180
-          },
-          "tsType": "string[]"
-        },
-        "openPoints": {
-          "type": "array",
-          "maxItems": 8,
-          "items": {
-            "type": "string",
-            "maxLength": 180
-          },
-          "tsType": "string[]"
-        },
-        "names": {
-          "type": "array",
-          "maxItems": 8,
-          "items": {
-            "type": "string",
-            "maxLength": 180
-          },
-          "tsType": "string[]"
-        },
-        "numbers": {
-          "type": "array",
-          "maxItems": 8,
-          "items": {
-            "type": "string",
-            "maxLength": 180
-          },
-          "tsType": "string[]"
+        {
+          "$ref": "#/$defs/CompactionSummary"
         }
-      },
-      "required": ["topics", "decisions", "openPoints", "names", "numbers"]
+      ]
     },
     "SummaryUsage": {
       "type": "object",
@@ -4034,6 +3998,12 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1000
+        },
+        "maxCharacters": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 12000,
+          "default": 6000
         }
       },
       "required": ["adapter"]
@@ -4622,6 +4592,73 @@
           "description": "Device policy for suspicion ducking, default same_group. Unknown groups allow ducking."
         }
       }
+    },
+    "LegacyConversationSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topics": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "tsType": "string[]"
+        },
+        "decisions": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "tsType": "string[]"
+        },
+        "openPoints": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "tsType": "string[]"
+        },
+        "names": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "tsType": "string[]"
+        },
+        "numbers": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "tsType": "string[]"
+        }
+      },
+      "required": ["topics", "decisions", "openPoints", "names", "numbers"]
+    },
+    "CompactionSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversation": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "important": {
+          "type": "string",
+          "maxLength": 12000
+        }
+      },
+      "required": ["conversation", "important"]
     },
     "AgentToolActivity": {
       "type": "object",

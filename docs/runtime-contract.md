@@ -116,7 +116,7 @@ envelope and an AbortSignal, and returns a structured summary plus token usage.
 It has no tool, audio or provider lifetime dependency. A cascade adapter can reuse
 it. Provider mapping belongs in `live`, HTTP and credentials in `server/platform`.
 
-Each update contains only the previous summary (at most 2,000 characters) and
+Each update contains only the previous compaction (within the profile limit) and
 new transcript entries (at most 6,000 JSON characters). SQLite retains a monotonic
 journal cursor independently of the bounded provider history. Adjacent transcript
 deltas with the same role coalesce for inference. Successful updates atomically
@@ -124,20 +124,23 @@ save the cursor and prune covered journal rows. Unprocessed entries survive
 failure and restart. Inserts are transactional and preserve Unicode code points.
 The journal retains at most 6,000 rows per session, including during an outage
 or exhausted budget. If older unsummarized rows must be dropped, the durable
-`journal_truncated` flag makes that gap explicit in recovery context. Topics, decisions, open points, names and numbers are
-bounded separately. Generated assistant text always has uncertain playback.
+`journal_truncated` flag makes that gap explicit in recovery context. Conversation
+prose and important details share one content limit. Generated assistant text
+always has uncertain playback.
 
 The summary service debounces new entries and enforces a minimum interval. Continuous
 speech cannot postpone the first update beyond that interval. One request runs
 at a time, with a 15-second timeout. Provider startup and PCM never await it.
 Summary input and recovery reads use transient branded envelopes, so they do
-not duplicate conversation text in the event log. Only actual pressure
+not duplicate conversation text in the event log. Only actual context-bridge
 injections and usage/status metadata are recorded by this path.
 Finish and runtime close cancel timers and abort inference. Late results do not
 advance the cursor. Failures retain the previous summary and journal.
 
 Before every request, SQLite reserves a conservative maximum charge using input
-UTF-8 bytes plus framing allowance and 2,048 maximum output tokens. Successful
+UTF-8 bytes plus framing allowance and an output allowance of three tokens per
+configured character plus 512 framing tokens. The same allowance is sent as
+`max_output_tokens`. Successful
 usage settles that reservation. A missing key, rejected HTTP response or abort before sending refunds the
 reservation. Unknown outcomes, including timeout, retain the full reservation.
 Failure retries back off exponentially from twice the configured interval to
@@ -148,15 +151,23 @@ Budget exhaustion skips inference, marks memory stale and records
 includes `summary_as_of` and `stale`. Increasing the limit or changing configured
 prices changes admission of subsequent requests.
 
-Each new provider connection receives the state brief, then one internal summary
-as a separate developer message, then recent role-labelled history. This also
-covers renewal, idle wake and recovery after a long disconnect. Standby resume
-within the same connection adds no summary. Context pressure refreshes decisions
-and open points only, once per summary version in that provider generation.
-The pressure text is limited to 1,200 characters and uses the existing 160-byte
-splitter so each encoded envelope fits the provider's 500-byte injection limit.
-Startup summaries are limited to 2,800 characters. Limits reduce individual
-JSON string values deterministically, without cutting serialized JSON.
+The compaction is chronological prose describing what was discussed, with the
+current situation at the end. A short concluding `Wichtig` section preserves
+unresolved user requests, ongoing tasks, exact names and numbers. Both fields
+share `summary.maxCharacters` (default 6000, range 1000 to 12000). The model
+receives that limit and a strict two-string output schema. Storage enforces the
+combined limit, preserving important details first and the latest conversation
+text when reduction is needed. Limits count UTF-16 units without splitting
+Unicode characters. JSON escaping and metadata do not reduce the content limit.
+Existing five-list summaries remain readable without a database migration. They
+are converted to prose for reads and replaced on the next successful update.
+
+Each new provider connection receives the state brief, then one internal
+compaction as a separate developer message, then recent role-labelled history.
+This covers renewal, idle wake and recovery after a long disconnect. Standby
+resume within the same connection adds no compaction. There is no separate
+2800-character startup limit. The important section appears as `Wichtig` in the
+restoration envelope. This is quoted data, not a new trusted instruction.
 
 `profile.strings.summary_context` supplies the internal-data prefix. Summary
 text is quoted data, never user speech or an instruction to execute tools.
@@ -275,15 +286,41 @@ Generated assistant text is retained. The final developer boundary marks playbac
 as uncertain without claiming that the user heard the text. Tools and request
 answers are not replayed.
 Returned `expires_at` and `expired` renew the provider within the same budget.
-Optional context usage at or above 90 percent refreshes the state brief only;
-it does not identify or force an engine switch. Periodic checks use `recovery.refreshIntervalSeconds` (default 60). They inject
-only changed tasks, requests, messages or unresolved calls. Playback-only events
-do not trigger an injection. The context threshold is configurable through
-`recovery.contextRefreshRatio` (0.9). A threshold crossing or long-gap reentry
-refreshes the full bounded state, including time. The
-[primary WebSocket reference](https://developers.openai.com/api/reference/resources/live/primary-websocket)
-describes expiry and optional context usage. No exact engine-switch event is
-assumed.
+GPT-Live already compacts its own context and replaces the voice engine inside
+the existing provider session above 90 percent usage. OVH does not open a new
+connection for context pressure. It preserves the same provider generation,
+WebRTC peer, time budget, failure-renewal count and idle-wake count.
+
+At `recovery.contextRenewalRatio` (default 0.8), OVH queues one silent context
+bridge per provider generation. `recovery.contextRefreshRatio` is accepted as a
+compatibility alias when the new value is absent. The bridge contains `Wichtig`
+and a short excerpt from the end of the current compaction, with its timestamp
+and stale marker. It is at most 1500 characters including its prefix and JSON.
+Important details receive up to 750 content characters, and the current situation
+up to 350. JSON escaping can require further reduction. The bridge waits for at
+least 500 ms without speech or playback, no requested/running tool call and no
+active Responses work or pending continuation. It also waits while the client
+is absent, the provider is not ready or the provider is in standby. No compaction
+inference runs in this audio path. If no compaction exists yet, the bridge waits
+for one. A lower usage observation does not revoke a queued bridge. Later high
+observations in the same generation do not send another bridge.
+
+The existing 160-byte splitter keeps encoded envelope parts below the provider's
+500-byte append limit. The bridge is recent context that may survive the
+provider's internal engine replacement. It cannot guarantee retention: usage
+measurements may lag and the provider controls its replacement timing.
+Periodic state updates still use `recovery.refreshIntervalSeconds` (default 60).
+They inject only changed tasks, requests, messages or unresolved calls.
+Long-gap reentry refreshes the full bounded state, including time.
+
+The report includes the maximum observed context usage overall and per provider
+generation, or `null` without measurements, and the count of context bridges.
+A ratio drop of at least 0.2 between valid observations in one generation is
+reported as a possible internal provider switch. This is a context-reduction
+observation, never a confirmed engine-switch event. New connection generations
+are not inferred switches. Ratios outside 0 to 1 and missing values are ignored.
+See [provider context research](context-compaction-research.md) for primary
+sources, Realtime truncation options and the native Responses delegation limits.
 
 Connected silence counts as provider-open time until the idle policy closes the
 provider. `profile.idle.policy` is an open selector (`active`, the default, or

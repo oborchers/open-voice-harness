@@ -1,3 +1,4 @@
+import { reportContext } from './report-context';
 import { interruptionReport } from './report-interruptions';
 import { slowFirstResponses } from './report-timings';
 import { reportWebrtc } from './report-webrtc';
@@ -39,6 +40,7 @@ export function sessionReport(
     tail,
     findings: checks.findings,
     information: interruptions.information,
+    context: reportContext(events),
     costs: reportCosts(events, profile.report, context.metadataRate),
     evidence: {
       microphone: events.some((e) => e.type === 'microphone.state'),

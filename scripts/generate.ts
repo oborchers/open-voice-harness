@@ -89,7 +89,7 @@ await output(
   'packages/live/src/generated/summary.ts',
   await format(
     '/* Generated from schemas/runtime.json. Do not edit. */\nexport const summarySchema = ' +
-      JSON.stringify(schema.$defs['ConversationSummary'], (key, value: unknown) =>
+      JSON.stringify(schema.$defs['CompactionSummary'], (key, value: unknown) =>
         key === 'tsType' ? undefined : value,
       ) +
       ' as const;\n',

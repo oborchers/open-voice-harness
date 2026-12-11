@@ -25,10 +25,10 @@ const mutations: Record<string, { file: string; before: string; after: string }>
     before: "if (record.id.startsWith('att_') && record.state === 'pending')",
     after: 'if (false)',
   },
-  'context-refresh': {
+  'context-bridge': {
     file: 'server/src/ingress/voice-refresh.ts',
-    before: 'if (!this.high) this.refresh();',
-    after: '/* threshold refresh disabled */',
+    before: 'this.pending = true;',
+    after: 'this.pending = false; /* bridge disabled */',
   },
   'oidc-revocation': {
     file: 'core/src/browser-sessions.ts',

@@ -41,6 +41,7 @@ try {
           text: 'decisions: Use PostgreSQL.\nopenPoints: Who owns the migration?\nnames: Ada\nnumbers: 42 servers',
         },
       ],
+      maxCharacters: 6000,
       assistantPlayback: 'unknown',
     }),
   });

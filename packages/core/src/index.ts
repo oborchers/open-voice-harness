@@ -43,4 +43,5 @@ export { EffectGate } from './effect-gate';
 
 export { parseSecretWrite } from './validation';
 
+export { compactConversation } from './compaction';
 export { parseAgentActivity } from './validation';

@@ -30,6 +30,7 @@ export function formatReport(result: SessionReport): string {
     `${result.costs.providerSeconds} provider seconds`,
     result.costs.note,
     `Rate assumptions: ${JSON.stringify(result.costs.rateAssumptions)}`,
+    `Context: ${JSON.stringify(result.context)}`,
     `Log tail: ${JSON.stringify(result.tail)}`,
     `Evidence: ${JSON.stringify(result.evidence)}`,
     `Thresholds: ${JSON.stringify(result.thresholds)}`,

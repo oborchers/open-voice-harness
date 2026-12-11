@@ -3,11 +3,8 @@ export const summarySchema = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    topics: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 180 } },
-    decisions: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 180 } },
-    openPoints: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 180 } },
-    names: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 180 } },
-    numbers: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 180 } },
+    conversation: { type: 'string', maxLength: 12000 },
+    important: { type: 'string', maxLength: 12000 },
   },
-  required: ['topics', 'decisions', 'openPoints', 'names', 'numbers'],
+  required: ['conversation', 'important'],
 } as const;

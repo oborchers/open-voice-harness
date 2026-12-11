@@ -105,6 +105,7 @@ export class VoiceRelay implements AudioRelay {
         this.interrupt();
         this.welcomeTokenless();
       },
+      pause: () => this.context.bridge(),
       closeProvider: () => this.closeProvider('idle_policy'),
       endSession: () => {
         this.signal('silence_timeout');
@@ -345,11 +346,11 @@ export class VoiceRelay implements AudioRelay {
     this.options.summary?.transcript(event.role, event.text);
   }
   private restoration() {
-    this.context.restored();
     const summary = summaryBrief(
       this.options.store,
       this.session.id,
       this.options.profile.strings['summary_context'] ?? '',
+      this.options.profile.summary?.maxCharacters ?? 6000,
     );
     return {
       history: this.options.store.voice.history(this.session.id),
@@ -519,7 +520,10 @@ export class VoiceRelay implements AudioRelay {
     this.idle.deliveryEvent(event);
     this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
     this.rtc.event(event);
-    if (event.type === 'transcript') this.remember(event);
+    if (event.type === 'transcript') {
+      this.remember(event);
+      this.idle.activity();
+    }
     if (event.type === 'closed' || event.type === 'error') {
       this.retry();
       return;

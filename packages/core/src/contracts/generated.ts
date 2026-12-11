@@ -419,6 +419,11 @@ export type LiveEvent =
 export type MessagePriority = "now" | "pause" | "silent";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationSummary".
+ */
+export type ConversationSummary = LegacyConversationSummary | CompactionSummary;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProviderCloseReason".
  */
 export type ProviderCloseReason =
@@ -787,6 +792,7 @@ export interface RecoveryConfig {
   maxRenewals?: number;
   refreshIntervalSeconds?: number;
   contextRefreshRatio?: number;
+  contextRenewalRatio?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -915,6 +921,7 @@ export interface SummaryConfig {
   maxUsdPerHour?: number;
   inputUsdPerMillion?: number;
   outputUsdPerMillion?: number;
+  maxCharacters?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2047,9 +2054,9 @@ export interface McpCallInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ConversationSummary".
+ * via the `definition` "LegacyConversationSummary".
  */
-export interface ConversationSummary {
+export interface LegacyConversationSummary {
   /**
    * @maxItems 8
    */
@@ -2070,6 +2077,14 @@ export interface ConversationSummary {
    * @maxItems 8
    */
   numbers: string[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CompactionSummary".
+ */
+export interface CompactionSummary {
+  conversation: string;
+  important: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

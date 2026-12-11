@@ -52,6 +52,7 @@ export class VoiceIdle {
       openProvider(): void;
       signal(power: string): void;
       stopPlayback?(): void;
+      pause?(): void;
     },
   ) {
     this.delivery = options.attention?.take
@@ -135,6 +136,7 @@ export class VoiceIdle {
     if (!state.started && !state.away) return;
     this.deliverAtPause(state.away);
     if (!state.ready || this.power === 'closed' || this.power === 'waking') return;
+    if (this.atPause(state.away)) o.pause?.();
     const decision = this.decision(state.away);
     if (decision === 'timeout') {
       this.transition('timeout');
@@ -144,6 +146,11 @@ export class VoiceIdle {
       o.closeProvider();
       o.signal('closed');
     } else if (decision === 'standby') this.standbyRequested = o.live.power?.('standby') === true;
+  }
+  private atPause(away: boolean): boolean {
+    return (
+      this.power === 'active' && !away && !this.busy() && this.now() - this.lastActivity >= 500
+    );
   }
   private deliverAtPause(away: boolean): void {
     if (!this.pending || away) return;

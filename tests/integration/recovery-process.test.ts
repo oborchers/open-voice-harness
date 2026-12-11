@@ -359,8 +359,10 @@ for (const interruption of ['client', 'provider']) {
   });
 }
 
-test('context pressure refreshes active calls, agents, notify and Tasks asks without executing or answering them', async () => {
-  const options = setup('[profile.agents.worker]\nbackend="checkpoint"\n');
+test('periodic state refreshes active calls, agents, notify and Tasks asks without executing or answering them', async () => {
+  const options = setup(
+    'refreshIntervalSeconds=1\n[profile.agents.worker]\nbackend="checkpoint"\n',
+  );
   const child = await launch(options);
   await connect(child);
   await child.command('call', { id: 'pending', name: 'counter', input: { mode: 'pending' } });
@@ -385,6 +387,7 @@ test('context pressure refreshes active calls, agents, notify and Tasks asks wit
     type: 'session.usage.updated',
     context_window: { usage_ratio: 0.95 },
   });
+  await Bun.sleep(1250);
   const after = await state(child);
   const parts = after.requests
     .slice(before.requests.length)
@@ -423,6 +426,51 @@ test('context pressure refreshes active calls, agents, notify and Tasks asks wit
   expect(
     (await rpc(child.url, 'tasks/get', { taskId: ask.result['taskId'] })).result['status'],
   ).toBe('working');
+});
+
+test('context pressure bridges compacted conversation silently without replacing the provider', async () => {
+  const options = setup();
+  const child = await launch(options);
+  await connect(child);
+  await child.command('summary-append', {
+    text: 'openPoints: Ask Ada for approval.\nnumbers: 42 servers\nWe discussed the migration. Current status: awaiting approval.',
+  });
+  await child.command('summary-start');
+  await child.command('summary-run');
+  await child.wait('summary:updated');
+  const before = await state(child);
+  await child.command('provider', {
+    type: 'session.usage.updated',
+    context_window: { usage_ratio: 0.85 },
+  });
+  await Bun.sleep(750);
+  const after = await state(child);
+  expect(after.events.filter((event) => event.type === 'context.bridge')).toHaveLength(1);
+  const parts = after.requests
+    .slice(before.requests.length)
+    .filter((request) => request['type'] === 'session.thinking.append')
+    .map((request) => {
+      const envelope = JSON.parse(String(request['content'])) as {
+        external: { text: string; kind: string };
+      };
+      expect(envelope.external.kind).toBe('internal-part');
+      expect(new TextEncoder().encode(String(request['content'])).length).toBeLessThanOrEqual(500);
+      return envelope.external.text.replace(/^\d+\/\d+: /, '');
+    });
+  expect(parts.join('')).toContain('Ask Ada for approval.');
+  expect(parts.join('')).toContain('42 servers');
+  expect(parts.join('')).toContain('Current status');
+  expect(after.snapshot.session.providerGen).toBe(before.snapshot.session.providerGen);
+  expect(after.requests.filter((request) => request['type'] === 'session.start')).toHaveLength(1);
+  expect(after.requests.some((request) => request['type'] === 'session.commentary.append')).toBe(
+    false,
+  );
+  await child.command('provider', {
+    type: 'session.usage.updated',
+    context_window: { usage_ratio: 0.99 },
+  });
+  await Bun.sleep(300);
+  expect((await state(child)).requests).toEqual(after.requests);
 });
 
 for (const checkpoint of ['closed', 'waking']) {
@@ -608,7 +656,7 @@ for (const checkpoint of ['journal', 'reserved', 'saved']) {
     expect(restored.memory.through).toBe(checkpoint === 'saved' ? through : 0);
     expect(restored.pending).toEqual(checkpoint === 'saved' ? [] : journal.pending);
     if (checkpoint === 'saved')
-      expect(restored.memory.summary?.decisions).toEqual(['Keep PostgreSQL.']);
+      expect(JSON.stringify(restored.memory.summary)).toContain('Keep PostgreSQL.');
     const reservedBefore = summaryAccounting(options).charges;
     await child.command('summary-start');
     await child.command('summary-run');
@@ -617,7 +665,7 @@ for (const checkpoint of ['journal', 'reserved', 'saved']) {
       await child.wait('summary:updated');
       const completed = (await state(child)).conversation;
       expect(completed.memory.through).toBe(through);
-      expect(completed.memory.summary?.decisions).toEqual(['Keep PostgreSQL.']);
+      expect(JSON.stringify(completed.memory.summary)).toContain('Keep PostgreSQL.');
       expect(completed.pending).toHaveLength(0);
       expect(summaryAccounting(options).charges).toHaveLength(1);
       expect(summaryAccounting(options).charges[0]!.usd).toBe(0.004);

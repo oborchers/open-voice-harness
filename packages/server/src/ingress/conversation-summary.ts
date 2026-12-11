@@ -99,6 +99,7 @@ export class ConversationSummaryWorker {
         time: new Date(this.now()).toISOString(),
         text: JSON.stringify({
           previous: store.conversation.read(id).summary,
+          maxCharacters: this.options.config.maxCharacters ?? 6000,
           journalTruncated: store.conversation.read(id).journalTruncated,
           entries,
           assistantPlayback:
@@ -115,7 +116,12 @@ export class ConversationSummaryWorker {
         throw new Error('Summary exceeded quote');
       this.failures = 0;
       this.retryAt = -Infinity;
-      store.conversation.save(id, through, result.summary);
+      store.conversation.save(
+        id,
+        through,
+        result.summary,
+        this.options.config.maxCharacters ?? 6000,
+      );
       store.conversation.settle(charge, actual);
       store.recordEvent(id, 'summary.updated', {
         through,

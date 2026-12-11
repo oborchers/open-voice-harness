@@ -361,15 +361,23 @@ test('voice memory bounds transcript deltas and never restores generated assista
   f.done();
 });
 
-test('near-full context refreshes external state without provider replacement', () => {
+test('near-full context bridges compacted memory without provider replacement', () => {
   const f = fixture();
   const a = f.client();
   f.hello(a);
+  f.store.conversation.save(f.state().id, 1, {
+    conversation: 'Current discussion',
+    important: 'Pending request',
+  });
   f.emit({ type: 'usage', providerGen: 1, seconds: 1, details: {}, contextUsageRatio: 0.95 });
+  f.time.advance(500);
   expect(f.inputs).toHaveLength(1);
-  expect(f.injected).toMatchObject([
-    { mode: 'silent', text: { source: 'runtime', kind: 'state-part' } },
-  ]);
+  expect(f.injected.length).toBeGreaterThan(0);
+  for (const part of f.injected)
+    expect(part).toMatchObject({
+      mode: 'silent',
+      text: { source: 'runtime', kind: 'internal-part' },
+    });
   expect(f.store.events(0).some((event) => event.type === 'external.input')).toBe(true);
   f.done();
 });
@@ -394,14 +402,14 @@ test('state refresh preserves bounded external details within the provider byte 
   ).toBe(true);
   f.done();
 });
-test('context pressure refreshes once per threshold crossing, and final usage is retained after explicit close', () => {
+test('context pressure without compaction adds no invented memory, and final usage survives close', () => {
   const f = fixture();
   const a = f.client();
   f.hello(a);
   for (const ratio of [0.95, 0.96, 0.5, 0.95])
     f.emit({ type: 'usage', providerGen: 1, seconds: 1, details: {}, contextUsageRatio: ratio });
   f.emit({ type: 'usage', providerGen: 1, seconds: 2, details: {} });
-  expect(f.injected.length).toBe(2);
+  expect(f.injected.length).toBe(0);
   f.relay.receive(a.link, JSON.stringify({ type: 'finish' }));
   f.emit({ type: 'usage', providerGen: 1, seconds: 2, details: {} });
   f.emit({ type: 'closed', providerGen: 1, reason: 'close_requested' });
@@ -507,6 +515,6 @@ test('periodic refresh skips unchanged state and audio-only events, but includes
   f.time.advance(10000);
   expect(f.injected.length).toBe(count);
   f.emit({ type: 'usage', providerGen: 1, seconds: 1, details: {}, contextUsageRatio: 0.85 });
-  expect(f.injected.length).toBeGreaterThan(count);
+  expect(f.injected.length).toBe(count);
   f.done();
 });
