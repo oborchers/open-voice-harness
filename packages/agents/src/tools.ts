@@ -2,6 +2,7 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   JsonValue,
   AgentResult,
+  AgentTaskPage,
   TaskText,
   RequestAnswer,
   TaskId,
@@ -13,6 +14,8 @@ import { agentDefinitions } from './generated/tools';
 /** Structural service port keeps adapters independent of core implementation. */
 export interface AgentToolService {
   list(): JsonValue;
+  tasks(offset?: number): Promise<AgentTaskPage>;
+  requestCancel(taskId: TaskId): Promise<JsonValue>;
   start(name: string): Promise<JsonValue>;
   submit(name: string, prompt: TaskText, key: string): { taskId: string; state: string };
   status(taskId: TaskId): Promise<AgentResult>;
@@ -32,6 +35,12 @@ export function registerAgentTools(ports: {
 }): void {
   const handlers: { [name: string]: (args: { [key: string]: JsonValue }) => Promise<JsonValue> } = {
     agent_list: () => Promise.resolve(ports.agents.list()),
+    agent_tasks: async (args) => {
+      const page = await ports.agents.tasks(
+        typeof args['offset'] === 'number' ? args['offset'] : 0,
+      );
+      return { ...page, tasks: page.tasks.map((result) => resultData(result, 240)) };
+    },
     agent_start: (args) => ports.agents.start(text(args['agent'])),
     agent_submit: (args) =>
       Promise.resolve({
@@ -47,9 +56,7 @@ export function registerAgentTools(ports: {
     agent_result: async (args) => ({
       ...resultData(await ports.agents.fetchResult(taskId(text(args['task_id'])))),
     }),
-    agent_cancel: async (args) => ({
-      state: await ports.agents.cancel(taskId(text(args['task_id']))),
-    }),
+    agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
     agent_steer: async (args) => {
       await ports.agents.steer(taskId(text(args['task_id'])), ports.prompt(text(args['prompt'])));
       return { state: 'requested' };
@@ -75,13 +82,16 @@ function requestAnswer(args: { [key: string]: JsonValue }): RequestAnswer {
   return answer;
 }
 
-function resultData(result: AgentResult) {
+function resultData(result: AgentResult, maxOutput = 2000) {
   const activity = result.activity;
   return {
     taskId: result.taskId,
+    ...(result.agent !== undefined ? { agent: result.agent } : {}),
+    ...(result.title !== undefined ? { title: result.title } : {}),
+    ...(result.statusError ? { statusError: result.statusError } : {}),
     state: result.state,
-    output: result.output.slice(0, 2000),
-    outputTruncated: result.output.length > 2000,
+    output: result.output.slice(0, maxOutput),
+    outputTruncated: result.output.length > maxOutput,
     ...(result.silenceMs === undefined ? {} : { silenceMs: result.silenceMs }),
     ...(activity ? { activity: compactActivity(activity) } : {}),
   };

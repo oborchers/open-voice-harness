@@ -4684,6 +4684,15 @@
           "outputTruncated": {
             "type": "boolean"
           },
+          "agent": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "statusError": {
+            "type": "string"
+          },
           "silenceMs": {
             "type": "integer",
             "minimum": 0,
@@ -6561,6 +6570,57 @@
           "source",
           "format",
           "trusted"
+        ]
+      },
+      "AgentTasksInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "offset"
+        ]
+      },
+      "AgentTaskPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/AgentResult"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nextOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "tasks",
+          "total",
+          "offset",
+          "nextOffset"
         ]
       }
     }

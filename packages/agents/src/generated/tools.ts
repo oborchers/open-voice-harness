@@ -19,7 +19,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_submit',
     description:
-      'Assign work. The initial startState is starting. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion.',
+      'Assign work. The initial startState is starting. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Do not duplicate delegated research with your own web search; identify separate sources if both occurred.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -33,7 +33,8 @@ export const agentDefinitions: LiveTool[] = [
   },
   {
     name: 'agent_status',
-    description: 'Read observed task status.',
+    description:
+      'Read observed task status before answering whether work has started, is running or has finished. Starting or accepted alone never proves running.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -53,7 +54,8 @@ export const agentDefinitions: LiveTool[] = [
   },
   {
     name: 'agent_cancel',
-    description: 'Request cancellation. Requested does not mean stopped.',
+    description:
+      'Prepare voice cancellation confirmation, without cancelling. Read the returned question with agent and task title aloud, wait for the user, then use request_answer with the exact option ID. Never answer your own confirmation. Requested does not mean stopped.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -63,7 +65,8 @@ export const agentDefinitions: LiveTool[] = [
   },
   {
     name: 'agent_steer',
-    description: 'Send follow-up to an agent that supports steering.',
+    description:
+      'Send one follow-up to a running agent that supports steering. Use the existing task ID, never submit a duplicate task.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -103,6 +106,17 @@ export const agentDefinitions: LiveTool[] = [
         answer: { type: 'string', minLength: 1 },
       },
       required: ['msg_id', 'answer'],
+    },
+  },
+  {
+    name: 'agent_tasks',
+    description:
+      'Read up to 10 session tasks with observed status, agent and title. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { offset: { type: ['integer', 'null'], minimum: 0, maximum: 9007199254740991 } },
+      required: ['offset'],
     },
   },
 ];

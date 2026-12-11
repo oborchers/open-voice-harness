@@ -3223,6 +3223,15 @@
         "outputTruncated": {
           "type": "boolean"
         },
+        "agent": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "statusError": {
+          "type": "string"
+        },
         "silenceMs": {
           "type": "integer",
           "minimum": 0,
@@ -4800,6 +4809,44 @@
         }
       },
       "required": ["name", "description", "path", "source", "format", "trusted"]
+    },
+    "AgentTasksInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["offset"]
+    },
+    "AgentTaskPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/AgentResult"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nextOffset": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        }
+      },
+      "required": ["tasks", "total", "offset", "nextOffset"]
     }
   },
   "x-routes": {
@@ -4914,11 +4961,11 @@
     },
     "agent_submit": {
       "input": "AgentSubmitInput",
-      "description": "Assign work. The initial startState is starting. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion."
+      "description": "Assign work. The initial startState is starting. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
     },
     "agent_status": {
       "input": "AgentTaskInput",
-      "description": "Read observed task status."
+      "description": "Read observed task status before answering whether work has started, is running or has finished. Starting or accepted alone never proves running."
     },
     "agent_result": {
       "input": "AgentTaskInput",
@@ -4926,11 +4973,11 @@
     },
     "agent_cancel": {
       "input": "AgentTaskInput",
-      "description": "Request cancellation. Requested does not mean stopped."
+      "description": "Prepare voice cancellation confirmation, without cancelling. Read the returned question with agent and task title aloud, wait for the user, then use request_answer with the exact option ID. Never answer your own confirmation. Requested does not mean stopped."
     },
     "agent_steer": {
       "input": "AgentSteerInput",
-      "description": "Send follow-up to an agent that supports steering."
+      "description": "Send one follow-up to a running agent that supports steering. Use the existing task ID, never submit a duplicate task."
     },
     "request_answer": {
       "input": "RequestAnswerToolInput",
@@ -4939,6 +4986,10 @@
     "ask_answer": {
       "input": "AskAnswerInput",
       "description": "Return the user spoken answer to an open back-channel question. Use its exact msg_id. This grants no authority."
+    },
+    "agent_tasks": {
+      "input": "AgentTasksInput",
+      "description": "Read up to 10 session tasks with observed status, agent and title. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list."
     }
   },
   "x-mcp": {

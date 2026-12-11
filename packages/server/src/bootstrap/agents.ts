@@ -204,6 +204,12 @@ function taskService(
     principal: (name) => ports.config.profile.agents?.[name]?.sender ?? name,
     scheduler,
     startFailure: ports.config.profile.strings['agent_start_failed'] ?? '',
+    cancellation: {
+      question: ports.config.profile.strings['agent_cancel_question'] ?? '',
+      confirm: ports.config.profile.strings['agent_cancel_confirm'] ?? '',
+      decline: ports.config.profile.strings['agent_cancel_decline'] ?? '',
+      timeoutMs: (name) => ports.config.profile.agents?.[name]?.requestTimeoutMs,
+    },
     silenceNotice: ports.config.profile.strings['agent_silent'] ?? '',
   });
 }

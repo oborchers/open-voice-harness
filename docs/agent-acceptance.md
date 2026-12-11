@@ -47,3 +47,46 @@ The pause-policy increment owns the eventual spoken announcement. This change
 supplies task/request state and `AttentionSignal`, with no parallel message
 queue or independent Live dispatcher. Consequently, this acceptance establishes
 real agent execution and notification readiness, not acoustic delivery.
+
+## Voice task control
+
+The voice tools share the existing effect gate and durable call journal:
+
+| Spoken request         | Tool             | Observed behavior                                                                                                |
+| ---------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| What is running?       | `agent_tasks`    | Ten session tasks per page, active first, then recent finished tasks, with agent, title and observed state.      |
+| Has that task started? | `agent_status`   | Reads that task before answering. `starting` and `accepted` do not prove a running agent.                        |
+| Include another detail | `agent_steer`    | Sends `TaskText` to the existing running task. A repeated provider call is replayed from the journal.            |
+| Cancel that task       | `agent_cancel`   | Returns a permission question containing the agent and task title. No cancellation yet.                          |
+| Yes, cancel it         | `request_answer` | The exact confirmation option requests cancellation once. `cancel_requested` does not prove the backend stopped. |
+
+The task list returns `total`, `offset`, and `nextOffset`. Pass `offset: null`
+for the first page, then the returned offset to continue. Only active tasks on
+the selected page are refreshed from the backend. Completed tasks record their
+finish time. Legacy entries without a finish time use newest task identity first.
+
+Cancellation uses the normal pending permission path. The voice model must read
+back the question, wait for the user's spoken answer, and submit its exact option.
+Decline leaves the task running. Questions have no deadline by default. An agent's
+optional `requestTimeoutMs` also bounds its voice cancellation questions.
+Direct `AgentTasks.cancel` remains direct for other callers. This increment adds
+no REST or MCP cancellation endpoint.
+
+Profiles own the spoken text through `agent_cancel_question` (with `{agent}` and
+`{title}`), `agent_cancel_confirm`, and `agent_cancel_decline`. Shared
+`agent_task_instructions` reach both the voice model and its dispatcher. They
+require reading real status, naming an unavailable requested agent before any
+switch, and avoiding duplicate delegated research. If the voice model already
+searched itself, it must distinguish that search from the agent's result.
+English defaults and the German example supply these strings.
+
+`tests/integration/voice-task-control.test.ts` exercises a fake agent over the
+real voice socket and dispatcher without a paid service. It verifies observed
+list/status, a single forwarded follow-up under replay, target readback data,
+no cancellation before confirmation, rejection of an invented option, decline,
+configured expiry, once-only confirmation, terminal tasks and an explicit unknown
+status when a backend read fails. It also checks a 25-task session across three
+pages, active-first ordering, recently finished tasks, foreign-session exclusion,
+and the number of backend status reads. It also checks that both model instruction sets
+receive the profile rules. These tests prove tool behavior and instruction
+assembly. They do not prove acoustic playback or a free-form model's compliance.

@@ -1,7 +1,8 @@
 /* Generated from schemas/runtime.json. Do not edit. */
 export const agentStatusTool = {
   name: 'agent_status',
-  description: 'Read observed task status.',
+  description:
+    'Read observed task status before answering whether work has started, is running or has finished. Starting or accepted alone never proves running.',
   inputSchema: {
     type: 'object',
     additionalProperties: false,

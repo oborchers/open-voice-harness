@@ -51,6 +51,11 @@ function setup(backend?: AgentBackend, connect?: () => Promise<void>, scheduler?
     attention,
     scheduler: scheduler ?? script.timer.scheduler,
     startFailure: 'The start could not be confirmed.',
+    cancellation: {
+      question: 'Cancel {title} on {agent}?',
+      confirm: 'Cancel',
+      decline: 'Continue',
+    },
     silenceNotice: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
   });
   agents.register(
@@ -96,7 +101,7 @@ test('agent service durably accepts before dispatch, deduplicates, announces com
   const accepted = await running(s);
   expect(s.agents.result(accepted.taskId).state).toBe('running');
   expect(s.store.record(accepted.taskId)?.data).toMatchObject({
-    title: 'worker',
+    title: 'Run tests',
     conversationId: s.session.id.replace('ses_', 'conv_'),
   });
   expect(s.agents.submit('worker', taskText('Run tests'), 'one')).toEqual(accepted);
@@ -176,6 +181,11 @@ test('agent loss expires pending input, rejects stale generation and startup can
     attention: s.attention,
     scheduler: s.script.timer.scheduler,
     startFailure: 'The start could not be confirmed.',
+    cancellation: {
+      question: 'Cancel {title} on {agent}?',
+      confirm: 'Cancel',
+      decline: 'Continue',
+    },
     silenceNotice: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
   });
   expect(s.store.record(task)?.state).toBe('unknown');
@@ -216,7 +226,7 @@ test('agent tool definitions register without a second dispatcher and forward ex
     },
   });
   const call = (name: string, args: JsonValue = {}) => tools.get(name)!.handler(args);
-  expect(tools.size).toBe(8);
+  expect(tools.size).toBe(9);
   expect(await call('agent_list')).toMatchObject([{ name: 'worker' }]);
   await call('agent_start', { agent: 'worker' });
   const accepted = (await call('agent_submit', {
@@ -277,8 +287,13 @@ test('service fences stale events, handles backend failure, steering and uncerta
       listener = value;
       return () => {};
     },
-    submit: () =>
-      Promise.resolve({ state: 'accepted', taskId: parseId('task', 'task_' + '1'.repeat(26)) }),
+    submit: (input) =>
+      Promise.resolve({
+        state: 'accepted',
+        taskId: input.taskId,
+        startState: 'confirmed',
+        backendSessionId: 'test-backend',
+      }),
     status: () => 'running',
     result: (taskId) => ({ taskId, state: 'running', output: 'verified' }),
     cancel: () => Promise.reject(new Error('timeout')),
@@ -578,6 +593,11 @@ test('an agent permission with external details.messageId still expires on runti
     attention: s.attention,
     scheduler: s.script.timer.scheduler,
     startFailure: 'The start could not be confirmed.',
+    cancellation: {
+      question: 'Cancel {title} on {agent}?',
+      confirm: 'Cancel',
+      decline: 'Continue',
+    },
     silenceNotice: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
   });
   expect(s.store.record(request.requestId)?.state).toBe('expired');
@@ -1049,6 +1069,11 @@ test('the complete confirmation path has a 30-second default deadline and restar
     attention: recovery.attention,
     scheduler: recovery.script.timer.scheduler,
     startFailure: 'The start could not be confirmed.',
+    cancellation: {
+      question: 'Cancel {title} on {agent}?',
+      confirm: 'Cancel',
+      decline: 'Continue',
+    },
     silenceNotice: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
   });
   expect(restored.result(original.taskId).state).toBe('unknown');

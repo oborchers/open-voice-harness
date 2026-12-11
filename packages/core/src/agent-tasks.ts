@@ -1,3 +1,5 @@
+import { requestCancellation } from './agent-cancellation';
+import type { CancellationPresentation } from './agent-cancellation';
 import { conversationId, taskTitle } from './backend-contracts';
 import { askMessageForRequest } from './messages';
 import { parseId } from './contracts';
@@ -7,6 +9,7 @@ import type {
   AgentEvent,
   AgentId,
   AgentResult,
+  AgentTaskPage,
   PendingInput,
   AttentionSignal,
   Clock,
@@ -48,6 +51,7 @@ export class AgentTasks {
       principal?: (name: string) => string;
       scheduler: Scheduler;
       startFailure: string;
+      cancellation?: CancellationPresentation;
       silenceNotice?: string;
     },
   ) {
@@ -130,7 +134,7 @@ export class AgentTasks {
           agentId: target.id,
           agent: name,
           principal: target.principal,
-          title: taskTitle(undefined, name),
+          title: taskTitle(prompt, name),
           conversationId: conversationId(this.ports.sessionId),
           output: '',
           noticePending: false,
@@ -173,7 +177,7 @@ export class AgentTasks {
         taskId,
         sessionId: this.ports.sessionId,
         prompt,
-        title: taskTitle(undefined, name),
+        title: asText(data(this.task(taskId).data)['title']),
         conversationId: conversationId(this.ports.sessionId),
         idempotencyKey: key,
       });
@@ -229,10 +233,56 @@ export class AgentTasks {
     return {
       taskId,
       state: task.state,
+      agent: asText(data(task.data)['agent']),
+      title: asText(data(task.data)['title']),
       output: asText(data(task.data)['output']),
       ...silence(data(task.data)['silenceMs']),
       ...activityData(data(task.data)),
     };
+  }
+  async tasks(offset = 0): Promise<AgentTaskPage> {
+    const tasks = this.ports.store
+      .records(this.ports.sessionId)
+      .filter((task) => task.id.startsWith('task_'))
+      .sort((a, b) => {
+        const done = (state: string) => ['completed', 'failed', 'cancelled'].includes(state);
+        return (
+          Number(done(a.state)) - Number(done(b.state)) ||
+          asText(data(b.data)['finishedAt']).localeCompare(asText(data(a.data)['finishedAt'])) ||
+          b.id.localeCompare(a.id)
+        );
+      });
+    const page = await Promise.all(
+      tasks.slice(offset, offset + 10).map(async (task): Promise<AgentResult> => {
+        const id = parseId('task', task.id);
+        try {
+          return await this.status(id);
+        } catch {
+          return {
+            ...this.result(id),
+            state: 'unknown',
+            statusError: 'Task status unavailable',
+            ...activityData(data(task.data), 'unknown'),
+          };
+        }
+      }),
+    );
+    return {
+      tasks: page as AgentTaskPage['tasks'],
+      total: tasks.length,
+      offset,
+      nextOffset: offset + page.length < tasks.length ? offset + page.length : null,
+    };
+  }
+  async requestCancel(taskId: TaskId): Promise<JsonValue> {
+    return requestCancellation({
+      task: await this.status(taskId),
+      inputs: this.ports.inputs,
+      clock: this.ports.clock,
+      ids: this.ports.ids,
+      presentation: this.ports.cancellation,
+      cancel: () => this.cancel(taskId),
+    });
   }
   async fetchResult(taskId: TaskId): Promise<AgentResult> {
     const task = this.task(taskId),
@@ -292,7 +342,9 @@ export class AgentTasks {
     return 'requested';
   }
   async steer(taskId: TaskId, prompt: TaskText): Promise<void> {
-    const target = this.forTask(this.task(taskId));
+    const task = this.task(taskId);
+    if (!['running', 'waiting_input'].includes(task.state)) throw new Error('Task is not running');
+    const target = this.forTask(task);
     if (!target.backend.capabilities.steer) throw new Error('Steering unavailable');
     await target.backend.steer(taskId, prompt);
   }
@@ -382,7 +434,10 @@ export class AgentTasks {
   }
   private target(name: string): Target {
     const target = this.targets.get(name);
-    if (!target) throw new Error('Unknown agent');
+    if (!target)
+      throw new Error(
+        `Unknown agent: ${name}. Configured agents: ${[...this.targets.keys()].join(', ') || '(none)'}`,
+      );
     return target;
   }
   private task(id: TaskId): Task {
@@ -400,7 +455,11 @@ export class AgentTasks {
       id,
       sessionId: this.ports.sessionId,
       state,
-      data: { ...details, ...activityData(details, freshness(state)) },
+      data: {
+        ...details,
+        ...activityData(details, freshness(state)),
+        ...(terminal(state) ? { finishedAt: details['finishedAt'] ?? this.ports.clock.now() } : {}),
+      },
     });
   }
   close(): void {

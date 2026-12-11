@@ -1538,6 +1538,9 @@ export interface AgentResult {
   output: string;
   activity?: AgentActivity;
   outputTruncated?: boolean;
+  agent?: string;
+  title?: string;
+  statusError?: string;
   /**
    * Active ACP silence warning duration. Absent when responsive; does not imply task termination.
    */
@@ -2227,4 +2230,56 @@ export interface TaskEffectCall {
   taskId: TaskId;
   step: number;
   index: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentTasksInput".
+ */
+export interface AgentTasksInput {
+  offset: number | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentTaskPage".
+ */
+export interface AgentTaskPage {
+  /**
+   * @maxItems 10
+   */
+  tasks:
+    | []
+    | [AgentResult]
+    | [AgentResult, AgentResult]
+    | [AgentResult, AgentResult, AgentResult]
+    | [AgentResult, AgentResult, AgentResult, AgentResult]
+    | [AgentResult, AgentResult, AgentResult, AgentResult, AgentResult]
+    | [AgentResult, AgentResult, AgentResult, AgentResult, AgentResult, AgentResult]
+    | [AgentResult, AgentResult, AgentResult, AgentResult, AgentResult, AgentResult, AgentResult]
+    | [AgentResult, AgentResult, AgentResult, AgentResult, AgentResult, AgentResult, AgentResult, AgentResult]
+    | [
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult
+      ]
+    | [
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult,
+        AgentResult
+      ];
+  total: number;
+  offset: number;
+  nextOffset: number | null;
 }
