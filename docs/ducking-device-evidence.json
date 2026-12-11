@@ -1,0 +1,83 @@
+{
+  "outcome": "PASS",
+  "checkpoints": [
+    "Separated groups suppress suspicion ducking",
+    "Separated group diagnostic",
+    "Sender replaced and old capture released",
+    "New capture feeds Silero through native worklet",
+    "Ended track replaced",
+    "Shared groups enable ongoing suspicion",
+    "Same peer and negotiation throughout",
+    "Playback epoch retained",
+    "Same remote meter and active output",
+    "Unknown groups retain ducking",
+    "Unknown group diagnostic",
+    "Remote receives new RTP after final replacement",
+    "No fatal device error",
+    "Confirmed speech stops with ducking disabled",
+    "Capture tracks closed"
+  ],
+  "states": [
+    {
+      "time": 352,
+      "audioState": "running",
+      "microphoneState": "on",
+      "microphoneReason": "track_state",
+      "sampleRate": 24000,
+      "baseLatencyMs": 5.333333333333333,
+      "captureRate": 24000,
+      "channels": 2,
+      "outputLatencyMs": 32,
+      "deviceChangeReason": "devicechange",
+      "previousDevice": "audioinput",
+      "nextDevice": "audioinput"
+    },
+    {
+      "time": 506.6666666666667,
+      "audioState": "running",
+      "microphoneState": "on",
+      "microphoneReason": "track_state",
+      "sampleRate": 24000,
+      "baseLatencyMs": 5.333333333333333,
+      "captureRate": 24000,
+      "channels": 2,
+      "outputLatencyMs": 24,
+      "deviceChangeReason": "track_ended",
+      "previousDevice": "audioinput",
+      "nextDevice": "audioinput"
+    },
+    {
+      "time": 565.3333333333334,
+      "audioState": "running",
+      "microphoneState": "on",
+      "microphoneReason": "track_state",
+      "sampleRate": 24000,
+      "baseLatencyMs": 5.333333333333333,
+      "captureRate": 24000,
+      "channels": 2,
+      "outputLatencyMs": 0,
+      "deviceChangeReason": "context_resumed",
+      "previousDevice": "audioinput",
+      "nextDevice": "audioinput"
+    },
+    {
+      "time": 746.6666666666667,
+      "audioState": "running",
+      "microphoneState": "on",
+      "microphoneReason": "track_state",
+      "sampleRate": 24000,
+      "baseLatencyMs": 5.333333333333333,
+      "captureRate": 24000,
+      "channels": 2,
+      "outputLatencyMs": 32,
+      "deviceChangeReason": "devicechange",
+      "previousDevice": "audioinput",
+      "nextDevice": "audioinput"
+    }
+  ],
+  "inferences": 25,
+  "peers": 1,
+  "meters": 1,
+  "errors": 0,
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+}

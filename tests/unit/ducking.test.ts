@@ -80,3 +80,17 @@ test('disabled ducking keeps gain unchanged', () => {
   duck.speech(false, 200);
   expect(duck.gain(400)).toBe(1);
 });
+
+test('device policy removes a running hold and allows fresh suspicion on reenable', () => {
+  const duck = new Ducking();
+  duck.speech(true, 0);
+  expect(duck.gain(40)).toBe(0.25);
+  duck.allow(false);
+  expect(duck.gain(50)).toBe(1);
+  duck.speech(true, 60);
+  expect(duck.gain(100)).toBe(1);
+  duck.allow(false);
+  duck.allow(true);
+  duck.speech(true, 200);
+  expect(duck.gain(240)).toBe(0.25);
+});

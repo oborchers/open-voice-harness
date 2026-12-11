@@ -4,6 +4,7 @@ import { SileroDetector } from '../audio/detector';
 import type { BargeInDetector, ProbabilityModel } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
 import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
+import { duckingDecision } from './ducking-devices';
 import { Earcons } from './earcons';
 import type { AudioAsset } from './earcons';
 import { loadSilero } from './model';
@@ -18,6 +19,7 @@ export interface DeviceEnvironment {
   model(): Promise<ProbabilityModel>;
   asset: AudioAsset;
   rtc?: RtcEnvironment;
+  devices?(): Promise<MediaDeviceInfo[]>;
   watchDevices?(changed: () => void): () => void;
 }
 export const deviceEnvironment: DeviceEnvironment = {
@@ -32,6 +34,7 @@ export const deviceEnvironment: DeviceEnvironment = {
     navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     }),
+  devices: () => navigator.mediaDevices.enumerateDevices(),
   watchDevices(changed) {
     navigator.mediaDevices.addEventListener('devicechange', changed);
     return () => navigator.mediaDevices.removeEventListener('devicechange', changed);
@@ -63,6 +66,11 @@ export class BrowserDevice implements VoiceDevice {
   private closed = false;
   private rtc: RtcMedia | undefined;
   private configured = false;
+  private ducking: AudioWelcome['player']['ducking'];
+  private duckingAllowed = true;
+  private suspecting = false;
+  private duckingActive = false;
+  private duckProbability = 0;
   private unwatch: (() => void) | undefined;
   private captureGeneration = 0;
   private recovering: Promise<void> = Promise.resolve();
@@ -153,6 +161,7 @@ export class BrowserDevice implements VoiceDevice {
       this.attach(next);
       previous?.getTracks().forEach((track) => track.stop());
       await this.defaultOutput();
+      await this.updateDucking();
       if (generation !== this.captureGeneration) return;
       this.events.state({
         ...this.state(),
@@ -168,7 +177,7 @@ export class BrowserDevice implements VoiceDevice {
     }
   }
   private async defaultOutput(): Promise<void> {
-    // Both output paths follow the OS default. Never change mute or ducking here.
+    // Both output paths follow the OS default. Preserve confirmed-speech mute.
     const context = this.context as AudioContext & { setSinkId?(id: string): Promise<void> };
     try {
       await context.setSinkId?.('');
@@ -198,6 +207,9 @@ export class BrowserDevice implements VoiceDevice {
       this.rtc.configure(welcome);
     }
     this.post({ type: 'configure', welcome });
+    this.ducking = welcome.player.ducking;
+    await this.updateDucking();
+    if (this.closed) return;
     if (this.configured) return;
     this.configured = true;
     if (welcome.detector.implementation === 'silero') {
@@ -207,13 +219,9 @@ export class BrowserDevice implements VoiceDevice {
         return;
       }
       const suspicion = new SpeechSuspicion((speaking, probability) => {
-        this.events.state({
-          time: this.context.currentTime * 1000,
-          ducking: speaking,
-          duckProbability: probability,
-        });
-        if (this.rtc) this.rtc.suspect(speaking);
-        else this.post({ type: 'duck', speaking, time: this.context.currentTime * 1000 });
+        this.suspecting = speaking;
+        this.duckProbability = probability;
+        this.applySuspicion();
       }, welcome.detector);
       this.detector = new SileroDetector(model, welcome.detector, {
         probability: (value) => {
@@ -234,6 +242,36 @@ export class BrowserDevice implements VoiceDevice {
       throw new Error('Unknown barge-in detector');
     await this.earcons.configure(welcome.earcons, welcome.earconAssets ?? {});
     if (!this.closed) this.events.state(this.state());
+  }
+  private async updateDucking(): Promise<void> {
+    const stream = this.stream;
+    const generation = this.captureGeneration;
+    let devices: MediaDeviceInfo[] = [];
+    try {
+      devices = (await this.environment.devices?.()) ?? [];
+    } catch {
+      // Missing permission or output enumeration means unknown, preserving ducking.
+    }
+    if (this.closed || stream !== this.stream || generation !== this.captureGeneration) return;
+    const decision = duckingDecision(
+      this.ducking,
+      stream?.getAudioTracks()[0]?.getSettings(),
+      devices,
+    );
+    this.duckingAllowed = decision.duckingAllowed;
+    this.rtc?.allowDucking(this.duckingAllowed);
+    this.post({ type: 'duck-policy', allowed: this.duckingAllowed });
+    this.events.state({ ...this.state(), ...decision });
+    this.applySuspicion();
+  }
+  private applySuspicion(): void {
+    const speaking = this.suspecting && this.duckingAllowed;
+    if (speaking === this.duckingActive) return;
+    this.duckingActive = speaking;
+    const time = this.context.currentTime * 1000;
+    this.events.state({ time, ducking: speaking, duckProbability: this.duckProbability });
+    if (this.rtc) this.rtc.suspect(speaking);
+    else this.post({ type: 'duck', speaking, time });
   }
   private message(event: WorkletEvent): void {
     if (this.closed) return;

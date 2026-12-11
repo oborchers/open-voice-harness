@@ -370,3 +370,21 @@ test('PCM suspicion attenuates both channels without flushing and confirmed spee
     expect(p.playing).toBe(false);
   }
 });
+
+test('PCM device policy removes active attenuation without discarding queued audio and retains hard stops', () => {
+  const p = player();
+  p.receive(packet(24000), 0);
+  p.suspect(true, 0);
+  const output = channels();
+  p.render(output, 2400);
+  expect(output[0]![0]).toBeCloseTo(0.0625);
+  const queued = p.queuedSamples;
+  p.allowDucking(false);
+  p.render(output, 2528);
+  expect(output[0]![0]).toBeCloseTo(0.25);
+  expect(p.queuedSamples).toBe(queued - 128);
+  p.speech(true, 110, 'barge-in');
+  const stop = p.render(output, 2656);
+  expect(stop?.epoch).toBe(1);
+  expect(p.queuedSamples).toBe(0);
+});

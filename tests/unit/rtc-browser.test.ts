@@ -634,3 +634,29 @@ test('microphone replacement ends a held speech interruption without releasing m
   expect(f.audios[0]!.muted).toBe(true);
   f.rtc.closePeer();
 });
+
+test('device policy clears RTC attenuation and cannot release a confirmed stop', async () => {
+  const f = rtcFixture();
+  f.rtc.allowDucking(false);
+  await f.open();
+  await f.tick(true);
+  f.rtc.suspect(true);
+  await f.tick(true);
+  expect(f.audios[0]!.volume).toBe(1);
+  f.rtc.allowDucking(true);
+  f.rtc.suspect(false);
+  f.rtc.suspect(true);
+  await f.tick(true);
+  expect(f.audios[0]!.volume).toBeLessThan(1);
+  f.rtc.allowDucking(false);
+  await f.tick(true);
+  expect(f.audios[0]!.volume).toBe(1);
+  f.rtc.speech();
+  f.time.advance(15);
+  f.rtc.allowDucking(true);
+  f.rtc.allowDucking(false);
+  f.time.advance(100);
+  expect(f.audios[0]!.muted).toBe(true);
+  expect(f.audios[0]!.volume).toBe(0);
+  f.rtc.closePeer();
+});

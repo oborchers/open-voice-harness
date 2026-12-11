@@ -150,6 +150,9 @@ export class Player {
     this.suppression = false;
     return true;
   }
+  allowDucking(allowed: boolean): void {
+    this.ducking.allow(allowed);
+  }
   suspect(speaking: boolean, now: number): void {
     this.ducking.speech(speaking, now);
   }

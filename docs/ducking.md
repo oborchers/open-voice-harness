@@ -19,6 +19,7 @@ No equalization, compression, reverb or voice postprocessing is applied.
 ```toml
 [profile.player.ducking]
 enabled = true
+devices = "same_group"
 level = 0.25
 attackMs = 40
 minMs = 750
@@ -32,6 +33,25 @@ These are also the defaults when the section is absent. `level` is linear gain
 (0.25 is about 12 dB attenuation). Minimum duration is measured from suspicion
 start. Return begins only after both that minimum and the post-suspicion tail.
 Renewed suspicion interrupts the return and ramps down again.
+
+`devices` accepts `same_group` (default), `everywhere`, or `nowhere`.
+The browser compares the active microphone's `groupId` with the OS-default
+output from `enumerateDevices`: the `default` audiooutput entry, otherwise the
+first audiooutput. Matching groups allow suspicion ducking. Different groups
+suppress it. Missing groups, unavailable enumeration or browsers without output
+entries preserve ducking. `everywhere` always permits it and `nowhere` suppresses
+it. `enabled = false` still overrides every device policy.
+
+The decision is refreshed after capture replacement, including device changes,
+ended tracks and context resume. Disabling it removes an existing duck envelope
+without clearing queued PCM or releasing a confirmed RTC stop. An ongoing
+suspicion can duck again when the next device decision allows it. Confirmed
+speech and manual stops retain their independent behavior.
+
+Diagnostics and `ovh report` expose only `duckingDevices`, `duckingAllowed` and
+`duckingDeviceReason` (`same_group`, `different_group`, `unknown`). Device labels,
+device IDs and group IDs are never included. The comparison uses group metadata,
+without device-name heuristics.
 
 750 ms minimum, 300 ms tail, 1000 ms return in 20 steps and the 8 dB ERLE reference:
 Referenz, nicht selbst gemessen. These are tuning candidates, not an acoustic
@@ -87,3 +107,9 @@ Owner listening acceptance after the conversation-feel changes are combined:
    classify a noise event as a false stop.
 
 No speaker listening test or reduction in false stops is claimed by this PR.
+
+The [device-policy Chromium evidence](ducking-device-evidence.json) comes from
+`bun run test:device-change-browser`. Native RTC peers, playback, capture worklets
+and synthetic device metadata verify suppression for separated groups, renewed
+ducking for shared groups, unknown-group fallback and independent confirmed
+speech stops. It is an unpaid digital probe, not physical acoustic acceptance.

@@ -21,6 +21,7 @@ async function run() {
   let errors = 0;
   let inferences = 0;
   let probability = 0;
+  let outputGroup = 'capture';
   let peers = 0;
   let meters = 0;
   const assert = (condition: boolean, label: string) => {
@@ -35,6 +36,10 @@ async function run() {
     oscillator.start();
     oscillators.push(oscillator);
     tracks.push(...destination.stream.getTracks());
+    for (const track of destination.stream.getAudioTracks()) {
+      const settings = track.getSettings.bind(track);
+      track.getSettings = () => ({ ...settings(), groupId: 'capture' });
+    }
     return destination.stream;
   };
   const device = new BrowserDevice(
@@ -49,6 +54,10 @@ async function run() {
     {
       ...deviceEnvironment,
       context: () => context,
+      devices: () =>
+        Promise.resolve([
+          { kind: 'audiooutput', deviceId: 'default', groupId: outputGroup } as MediaDeviceInfo,
+        ]),
       microphone: () => Promise.resolve(source()),
       model: () =>
         Promise.resolve({
@@ -101,10 +110,17 @@ async function run() {
     await until(() => audio.volume < 0.9, 'Ducking active before device switch');
     const initial = peer.getSenders()[0]!.track!;
     const epoch = (await device.position())!.playbackEpoch;
+    outputGroup = 'headphones';
     navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
     await until(
       () => states.some((s) => s.deviceChangeReason === 'devicechange'),
       'Device event recovered',
+    );
+    await until(() => audio.volume === 1, 'Separated device groups remove running duck');
+    assert(audio.volume === 1, 'Separated groups suppress suspicion ducking');
+    assert(
+      states.some((s) => s.duckingDeviceReason === 'different_group' && s.duckingAllowed === false),
+      'Separated group diagnostic',
     );
     const replaced = peer.getSenders()[0]!.track!;
     assert(
@@ -114,6 +130,7 @@ async function run() {
     const before = inferences;
     await until(() => inferences > before + 2, 'Silero frames after replacement');
     assert(inferences > before + 2, 'New capture feeds Silero through native worklet');
+    outputGroup = 'capture';
     replaced.stop();
     replaced.dispatchEvent(new Event('ended'));
     await until(
@@ -121,6 +138,9 @@ async function run() {
       'Ended track recovered',
     );
     assert(peer.getSenders()[0]!.track !== replaced, 'Ended track replaced');
+    await until(() => audio.volume < 0.9, 'Shared groups duck after switch');
+    assert(audio.volume < 0.9, 'Shared groups enable ongoing suspicion');
+    outputGroup = '';
     await context.suspend();
     await context.resume();
     await until(
@@ -130,7 +150,11 @@ async function run() {
     assert(peers === 1 && peer.signalingState === 'stable', 'Same peer and negotiation throughout');
     assert((await device.position())!.playbackEpoch === epoch, 'Playback epoch retained');
     assert(meters === 1 && !audio.paused, 'Same remote meter and active output');
-    assert(audio.volume < 0.9 && !audio.muted, 'Device recovery retains ducking gain');
+    assert(audio.volume < 0.9 && !audio.muted, 'Unknown groups retain ducking');
+    assert(
+      states.some((s) => s.duckingDeviceReason === 'unknown' && s.duckingAllowed),
+      'Unknown group diagnostic',
+    );
     const received = async () => {
       const stats = await remote.getStats();
       let packets = 0;
@@ -143,6 +167,16 @@ async function run() {
     await until(async () => (await received()) > packets + 5, 'New RTP after final replacement');
     assert((await received()) > packets + 5, 'Remote receives new RTP after final replacement');
     assert(errors === 0, 'No fatal device error');
+    outputGroup = 'headphones';
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+    await until(
+      () => states.at(-1)?.duckingAllowed === false || audio.volume === 1,
+      'Separated output restored',
+    );
+    await until(() => audio.volume === 1, 'No suspicion attenuation');
+    probability = 0.9;
+    await until(() => audio.muted, 'Confirmed speech still stops separated output');
+    assert(audio.muted, 'Confirmed speech stops with ducking disabled');
     await device.close();
     assert(
       tracks.filter((track) => track !== tracks[1]).every((track) => track.readyState === 'ended'),

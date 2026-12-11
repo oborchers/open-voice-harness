@@ -15,6 +15,10 @@ export class RtcVolume {
     this.ducking = new Ducking(config);
     audio.volume = 1;
   }
+  allowDucking(allowed: boolean): void {
+    this.ducking.allow(allowed);
+    if (!this.stopped) this.schedule();
+  }
   suspect(speaking: boolean): void {
     this.ducking.speech(speaking, this.clock.now());
     if (!this.stopped) this.schedule();

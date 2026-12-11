@@ -241,6 +241,9 @@ test('device recovery diagnostics validate and remain visible in the report time
     deviceChangeReason: 'devicechange',
     previousDevice: 'audioinput',
     nextDevice: 'audioinput',
+    duckingDevices: 'same_group',
+    duckingAllowed: false,
+    duckingDeviceReason: 'different_group',
   });
   const event = { ...sample(1, diagnostic as unknown as JsonValue), type: 'playback.diagnostic' };
   const report = sessionReport([event], profile);
@@ -248,5 +251,8 @@ test('device recovery diagnostics validate and remain visible in the report time
     deviceChangeReason: 'devicechange',
     previousDevice: 'audioinput',
     nextDevice: 'audioinput',
+    duckingDevices: 'same_group',
+    duckingAllowed: false,
+    duckingDeviceReason: 'different_group',
   });
 });

@@ -36,6 +36,9 @@ class VoiceAudio extends AudioWorkletProcessor {
       case 'packet':
         this.player.receive(control.packet, control.time);
         break;
+      case 'duck-policy':
+        this.player.allowDucking(control.allowed);
+        break;
       case 'duck':
         this.player.suspect(control.speaking, control.time);
         break;

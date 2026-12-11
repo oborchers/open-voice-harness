@@ -310,11 +310,13 @@ test('ending during microphone, module or model loading cannot leave a track or 
   const last = new BrowserDevice(h.events, h.environment);
   await last.prepare();
   const configuring = last.configure(welcome);
+  await settle();
   await last.close();
   modelReady(h.model);
   await configuring;
   expect(h.counts.released).toBe(1);
-  expect(h.states).toHaveLength(0);
+  expect(h.states).toHaveLength(1);
+  expect(h.states[0]?.duckingDeviceReason).toBe('unknown');
 });
 test('earcons respect profile disable, missing names and suspended output', async () => {
   const f = fixture();
@@ -1102,5 +1104,54 @@ test('independent suspicion reaches PCM before confirmed speech, using one infer
   await settle();
   expect(f.speech.at(-1)?.speaking).toBe(true);
   expect(calls).toBe(8);
+  await device.close();
+});
+
+test('device policy suppresses PCM suspicion, reevaluates active suspicion on switch and preserves confirmed speech', async () => {
+  const f = fixture();
+  f.settings.groupId = 'microphone';
+  let outputGroup = 'headphones';
+  f.environment.devices = () =>
+    Promise.resolve([
+      { kind: 'audiooutput', deviceId: 'default', groupId: outputGroup } as MediaDeviceInfo,
+    ]);
+  let probability = 0.55;
+  f.model.probability = () => Promise.resolve(probability);
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure(welcome);
+  const frame = async () => {
+    f.emit({ type: 'vad', frame: new Float32Array(512) });
+    await settle();
+  };
+  await frame();
+  await frame();
+  expect(f.controls.filter((c) => c.type === 'duck')).toEqual([]);
+  expect(
+    f.states.some((s) => s.duckingDeviceReason === 'different_group' && s.duckingAllowed === false),
+  ).toBe(true);
+  outputGroup = 'microphone';
+  f.change();
+  await settle();
+  expect(f.controls).toContainEqual({ type: 'duck', speaking: true, time: 1000 });
+  outputGroup = 'headphones';
+  f.change();
+  await settle();
+  expect(f.controls.at(-1)).toEqual({ type: 'duck', speaking: false, time: 1000 });
+  probability = 0.9;
+  await frame();
+  await frame();
+  expect(f.speech.at(-1)?.speaking).toBe(true);
+  expect(f.controls.at(-1)).toMatchObject({ type: 'speech', event: { speaking: true } });
+  await device.close();
+});
+
+test('failed device enumeration falls back to unknown and retains suspicion ducking', async () => {
+  const f = fixture();
+  f.environment.devices = () => Promise.reject(new Error('Unavailable'));
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure(welcome);
+  expect(f.states.some((s) => s.duckingDeviceReason === 'unknown' && s.duckingAllowed)).toBe(true);
   await device.close();
 });

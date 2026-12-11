@@ -31,6 +31,7 @@ export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
 
 /** Direct RTC media. Counters describe reception, never attributed rendered samples. */
 export class RtcMedia {
+  private duckingAllowed = true;
   private readonly recovery: RtcRecovery;
   private metrics: RtcMetrics | undefined;
   private volume: RtcVolume | undefined;
@@ -87,6 +88,7 @@ export class RtcMedia {
     const audio = this.environment.audio();
     this.audio = audio;
     this.volume = new RtcVolume(audio, this.environment, this.welcome.player.ducking);
+    if (!this.duckingAllowed) this.volume.allowDucking(false);
     audio.autoplay = true;
     audio.setAttribute('playsinline', '');
     // Browser echo cancellation uses the same processed microphone as local Silero.
@@ -280,6 +282,10 @@ export class RtcMedia {
         uninterrupted: false,
       },
     };
+  }
+  allowDucking(allowed: boolean): void {
+    this.duckingAllowed = allowed;
+    this.volume?.allowDucking(allowed);
   }
   suspect(speaking: boolean): void {
     this.volume?.suspect(speaking);

@@ -1959,6 +1959,15 @@
               "minimum": 0,
               "maximum": 1,
               "description": "Silero probability at the ducking transition."
+            },
+            "duckingDevices": {
+              "enum": ["everywhere", "same_group", "nowhere"]
+            },
+            "duckingAllowed": {
+              "type": "boolean"
+            },
+            "duckingDeviceReason": {
+              "enum": ["same_group", "different_group", "unknown"]
             }
           },
           "required": ["type", "clientGen", "providerGen", "playbackEpoch", "time"]
@@ -4538,6 +4547,10 @@
           "minimum": 1,
           "maximum": 30,
           "description": "RTC ERLE reference in dB, default 8. Below it, add up to this much attenuation. Missing ERLE uses fixed gain."
+        },
+        "devices": {
+          "enum": ["everywhere", "same_group", "nowhere"],
+          "description": "Device policy for suspicion ducking, default same_group. Unknown groups allow ducking."
         }
       }
     }

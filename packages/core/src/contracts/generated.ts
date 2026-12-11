@@ -271,6 +271,9 @@ export type AudioControl =
        * Silero probability at the ducking transition.
        */
       duckProbability?: number;
+      duckingDevices?: "everywhere" | "same_group" | "nowhere";
+      duckingAllowed?: boolean;
+      duckingDeviceReason?: "same_group" | "different_group" | "unknown";
     }
   | {
       type: "power";
@@ -736,6 +739,10 @@ export interface DuckingConfig {
    * RTC ERLE reference in dB, default 8. Below it, add up to this much attenuation. Missing ERLE uses fixed gain.
    */
   erleDbForConfiguredDuckingDepth?: number;
+  /**
+   * Device policy for suspicion ducking, default same_group. Unknown groups allow ducking.
+   */
+  devices?: "everywhere" | "same_group" | "nowhere";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
