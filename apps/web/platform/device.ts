@@ -18,6 +18,7 @@ export interface DeviceEnvironment {
   model(): Promise<ProbabilityModel>;
   asset: AudioAsset;
   rtc?: RtcEnvironment;
+  watchDevices?(changed: () => void): () => void;
 }
 export const deviceEnvironment: DeviceEnvironment = {
   context() {
@@ -31,6 +32,10 @@ export const deviceEnvironment: DeviceEnvironment = {
     navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     }),
+  watchDevices(changed) {
+    navigator.mediaDevices.addEventListener('devicechange', changed);
+    return () => navigator.mediaDevices.removeEventListener('devicechange', changed);
+  },
   node: (context) =>
     new AudioWorkletNode(context, 'ovh-audio', {
       numberOfInputs: 1,
@@ -52,11 +57,17 @@ export class BrowserDevice implements VoiceDevice {
   private readonly earcons: Earcons;
   private stream: MediaStream | undefined;
   private source: MediaStreamAudioSourceNode | undefined;
+  private pendingStream: MediaStream | undefined;
   private player: AudioWorkletNode | undefined;
   private detector: BargeInDetector | undefined;
   private closed = false;
   private rtc: RtcMedia | undefined;
   private configured = false;
+  private unwatch: (() => void) | undefined;
+  private captureGeneration = 0;
+  private recovering: Promise<void> = Promise.resolve();
+  private capturing = false;
+  private contextState: AudioContextState;
   private language = 'en';
   private positionReply: ((progress: PlaybackProgress | undefined) => void) | undefined;
   constructor(
@@ -64,10 +75,14 @@ export class BrowserDevice implements VoiceDevice {
     private readonly environment = deviceEnvironment,
   ) {
     this.context = environment.context();
+    this.contextState = this.context.state;
     this.resumed = this.context.resume();
     this.earcons = new Earcons(this.context, environment.asset);
     this.context.onstatechange = () => {
+      const resumed = this.contextState !== 'running' && this.context.state === 'running';
+      this.contextState = this.context.state;
       if (!this.closed) this.events.state(this.state());
+      if (resumed) this.changeDevice('context_resumed');
     };
   }
   async prepare(): Promise<void> {
@@ -83,17 +98,88 @@ export class BrowserDevice implements VoiceDevice {
     this.player = this.environment.node(this.context);
     this.player.port.onmessage = ({ data }: MessageEvent<WorkletEvent>) => this.message(data);
     this.player.connect(this.context.destination);
-    this.source = this.context.createMediaStreamSource(this.stream);
-    this.source.connect(this.player);
-    this.stream.getAudioTracks().forEach((track) => {
-      track.onmute = track.onunmute = () => this.events.state(this.state());
+    this.capturing = true;
+    this.attach(this.stream);
+    this.unwatch = this.environment.watchDevices?.(() => this.changeDevice('devicechange'));
+  }
+  private attach(stream: MediaStream): void {
+    this.source?.disconnect();
+    this.source = this.context.createMediaStreamSource(stream);
+    this.source.connect(this.player!);
+    stream.getAudioTracks().forEach((track) => {
+      track.onmute = track.onunmute = () => {
+        if (this.stream === stream && !this.closed) this.events.state(this.state());
+      };
       track.onended = () => {
-        if (!this.closed) {
+        if (this.stream === stream && !this.closed) {
           this.events.state(this.state());
-          this.events.error();
+          this.changeDevice('track_ended');
         }
       };
     });
+  }
+  private changeDevice(reason: NonNullable<DeviceState['deviceChangeReason']>): void {
+    if (!this.capturing || this.closed) return;
+    const generation = ++this.captureGeneration;
+    this.recovering = this.recovering
+      .then(async () => {
+        if (generation !== this.captureGeneration) return;
+        await this.replaceCapture(generation, reason);
+      })
+      .catch(() => {
+        // A temporary missing device must not destroy the conversation. A later
+        // devicechange or context resume retries capture without a provider restart.
+        if (generation === this.captureGeneration)
+          this.events.state({ ...this.state(), microphoneReason: 'device_change_failed' });
+      });
+  }
+  private async replaceCapture(
+    generation: number,
+    reason: NonNullable<DeviceState['deviceChangeReason']>,
+  ): Promise<void> {
+    const next = await this.environment.microphone();
+    this.pendingStream = next;
+    try {
+      if (generation !== this.captureGeneration) return;
+      if (!next.getAudioTracks().some((track) => track.readyState === 'live'))
+        throw new Error('No live microphone');
+      await this.rtc?.replaceMicrophone(next);
+      // A successful sender swap owns this track even when a newer request is
+      // queued. Keep it alive until that request succeeds; only shutdown discards it.
+      if (!this.capturing || this.closed) return;
+      const previous = this.stream;
+      this.stream = next;
+      this.pendingStream = undefined;
+      this.attach(next);
+      previous?.getTracks().forEach((track) => track.stop());
+      await this.defaultOutput();
+      if (generation !== this.captureGeneration) return;
+      this.events.state({
+        ...this.state(),
+        deviceChangeReason: reason,
+        previousDevice: previous ? 'audioinput' : 'none',
+        nextDevice: 'audioinput',
+      });
+    } finally {
+      if (this.pendingStream === next) {
+        this.pendingStream = undefined;
+        next.getTracks().forEach((track) => track.stop());
+      }
+    }
+  }
+  private async defaultOutput(): Promise<void> {
+    // Both output paths follow the OS default. Never change mute or ducking here.
+    const context = this.context as AudioContext & { setSinkId?(id: string): Promise<void> };
+    try {
+      await context.setSinkId?.('');
+    } catch {
+      // Output reset is best effort. Capture has already been replaced successfully.
+    }
+    try {
+      await this.rtc?.defaultOutput();
+    } catch {
+      // Keep using the browser's default route without reporting a capture failure.
+    }
   }
   private post(control: WorkletControl): void {
     this.player?.port.postMessage(control);
@@ -149,8 +235,9 @@ export class BrowserDevice implements VoiceDevice {
     } else if (event.type === 'vad') this.detector?.process(event.frame);
     else if (!this.rtc) this.events.audio(event);
   }
-  offer(): Promise<string | undefined> {
-    return this.stream && this.rtc ? this.rtc.offer(this.stream) : Promise.resolve(undefined);
+  async offer(): Promise<string | undefined> {
+    await this.recovering;
+    return this.stream && this.rtc ? this.rtc.offer(this.stream) : undefined;
   }
   answer(sdp: string): Promise<void> {
     return this.rtc?.answer(sdp) ?? Promise.resolve();
@@ -232,8 +319,14 @@ export class BrowserDevice implements VoiceDevice {
     };
   }
   stopCapture(): number {
+    this.capturing = false;
+    this.captureGeneration++;
+    this.unwatch?.();
+    this.unwatch = undefined;
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = undefined;
+    this.pendingStream?.getTracks().forEach((track) => track.stop());
+    this.pendingStream = undefined;
     return this.context.currentTime * 1000;
   }
   async close(): Promise<void> {

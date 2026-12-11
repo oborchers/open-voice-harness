@@ -29,6 +29,9 @@ function fixture() {
   const states: DeviceState[] = [];
   const audio: WorkletEvent[] = [];
   const speech: SpeechEvent[] = [];
+  let changed = () => {};
+  let unwatched = 0;
+  const sources: MediaStream[] = [];
   let errors = 0;
   let stopped = 0;
   let closed = 0;
@@ -103,7 +106,7 @@ function fixture() {
       },
     },
     createMediaStreamSource(value: MediaStream) {
-      expect(value).toBe(stream);
+      sources.push(value);
       return node;
     },
     decodeAudioData: () => Promise.resolve({ duration: 0.2 } as AudioBuffer),
@@ -121,6 +124,12 @@ function fixture() {
     },
   };
   const environment: DeviceEnvironment = {
+    watchDevices(callback) {
+      changed = callback;
+      return () => {
+        unwatched++;
+      };
+    },
     context: () => context as unknown as AudioContext,
     microphone: () => microphone,
     node: () => node as unknown as AudioWorkletNode,
@@ -137,6 +146,11 @@ function fixture() {
   };
   return {
     context,
+    sources,
+    change: () => changed(),
+    get unwatched() {
+      return unwatched;
+    },
     environment,
     events,
     controls,
@@ -212,13 +226,13 @@ test('one context and one stream feed the worklet, Silero, earcons and actual de
   f.context.onstatechange?.();
   expect(f.states.at(-1)?.audioState).toBe('suspended');
   f.track.onended?.();
-  expect(f.counts.errors).toBe(1);
+  expect(f.counts.errors).toBe(0);
   await device.close();
   await device.close();
   f.context.onstatechange?.();
   f.track.onended?.();
   f.emit({ type: 'vad', frame: new Float32Array(512) });
-  expect(f.counts).toMatchObject({ stopped: 1, closed: 1, released: 1, errors: 1 });
+  expect(f.counts).toMatchObject({ stopped: 1, closed: 1, released: 1, errors: 0 });
 });
 test('manual detector, missing capture settings and disabled earcons use the same device without inference', async () => {
   const f = fixture();
@@ -452,6 +466,8 @@ test('browser platform defaults request browser processing and allow a device-ra
     },
     navigator: {
       mediaDevices: {
+        addEventListener() {},
+        removeEventListener() {},
         getUserMedia(constraints: MediaStreamConstraints) {
           expect(constraints.audio).toEqual({
             echoCancellation: true,
@@ -787,6 +803,267 @@ test('capture release stops the track synchronously and close does not stop it t
   expect(f.counts.stopped).toBe(1);
   await device.close();
   expect(f.counts.stopped).toBe(1);
+});
+
+function replacement() {
+  let stopped = 0;
+  const track = {
+    kind: 'audio',
+    readyState: 'live',
+    enabled: true,
+    muted: false,
+    getSettings: () => ({ sampleRate: 44100 }),
+    stop() {
+      stopped++;
+    },
+    onended: undefined as (() => void) | undefined,
+  };
+  const stream = {
+    getTracks: () => [track],
+    getAudioTracks: () => [track],
+  } as unknown as MediaStream;
+  return {
+    stream,
+    track,
+    get stopped() {
+      return stopped;
+    },
+  };
+}
+
+test('devicechange replaces RTC capture and Silero input, retaining peer, mute, generations and reportable device types', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  let contextSink = '';
+  Object.assign(f.context, {
+    setSinkId: (sink: string) => {
+      contextSink = 'default:' + sink;
+      return Promise.resolve();
+    },
+  });
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.offer();
+  const peer = rtc.peers[0]!;
+  peer.ontrack?.({ track: rtc.track, streams: [f.stream] });
+  await device.answer('answer');
+  await rtc.tick(true);
+  device.stop();
+  rtc.time.advance(15);
+  const cursor = await device.position();
+  const next = replacement();
+  f.waitMic(Promise.resolve(next.stream));
+  f.change();
+  await settle();
+  expect(peer.sender.track).toBe(next.track as unknown as MediaStreamTrack);
+  expect(f.sources).toEqual([f.stream, next.stream]);
+  expect(f.counts.stopped).toBe(1);
+  expect(next.stopped).toBe(0);
+  expect(rtc.peers).toHaveLength(1);
+  expect(peer.closes).toBe(0);
+  expect(rtc.audios).toHaveLength(1);
+  expect(rtc.audios[0]!.muted).toBe(true);
+  expect(contextSink).toBe('default:');
+  expect(await device.position()).toEqual(cursor);
+  expect(f.states.at(-1)).toMatchObject({
+    deviceChangeReason: 'devicechange',
+    previousDevice: 'audioinput',
+    nextDevice: 'audioinput',
+    captureRate: 44100,
+  });
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  await settle();
+  expect(f.speech.at(-1)?.speaking).toBe(true);
+  await device.close();
+  expect(next.stopped).toBe(1);
+  expect(f.unwatched).toBe(1);
+  expect(f.counts.errors).toBe(0);
+});
+
+test('ended capture and context resume recover without a fatal device error, even after a temporary missing microphone', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  f.environment.microphone = () => Promise.reject(new Error('No device yet'));
+  f.track.onended?.();
+  await settle();
+  expect(f.states.at(-1)?.microphoneReason).toBe('device_change_failed');
+  expect(f.counts.errors).toBe(0);
+  const next = replacement();
+  f.environment.microphone = () => Promise.resolve(next.stream);
+  f.context.state = 'suspended';
+  f.context.onstatechange?.();
+  f.context.state = 'running';
+  f.context.onstatechange?.();
+  await settle();
+  expect(f.sources.at(-1)).toBe(next.stream);
+  expect(f.states.at(-1)?.deviceChangeReason).toBe('context_resumed');
+  const last = replacement();
+  f.environment.microphone = () => Promise.resolve(last.stream);
+  next.track.onended?.();
+  await settle();
+  expect(f.states.at(-1)?.deviceChangeReason).toBe('track_ended');
+  expect(f.sources.at(-1)).toBe(last.stream);
+  await device.close();
+});
+
+test('overlapping device changes discard stale capture and shutdown invalidates pending acquisition', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  let resolve!: (stream: MediaStream) => void;
+  let calls = 0;
+  const next = replacement();
+  f.environment.microphone = () => {
+    calls++;
+    return calls === 1
+      ? new Promise((done) => {
+          resolve = done;
+        })
+      : Promise.resolve(next.stream);
+  };
+  f.change();
+  await settle();
+  f.change();
+  f.change();
+  const stale = replacement();
+  resolve(stale.stream);
+  await settle();
+  expect(stale.stopped).toBe(1);
+  expect(calls).toBe(2);
+  expect(f.sources).toEqual([f.stream, next.stream]);
+  f.environment.microphone = () =>
+    new Promise((done) => {
+      resolve = done;
+    });
+  f.change();
+  await settle();
+  device.stopCapture();
+  const late = replacement();
+  resolve(late.stream);
+  await settle();
+  expect(late.stopped).toBe(1);
+  expect(f.sources).toHaveLength(2);
+  f.change();
+  next.track.onended?.();
+  await settle();
+  expect(f.sources).toHaveLength(2);
+  await device.close();
+  expect(f.unwatched).toBe(1);
+});
+
+test('invalid replacement capture is released while existing capture remains usable', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  const next = replacement();
+  next.track.readyState = 'ended';
+  f.waitMic(Promise.resolve(next.stream));
+  f.change();
+  await settle();
+  expect(next.stopped).toBe(1);
+  expect(f.sources).toEqual([f.stream]);
+  expect(f.states.at(-1)?.microphoneReason).toBe('device_change_failed');
+  await device.close();
+});
+
+test('ending during RTC replaceTrack stops both old and pending capture synchronously', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.offer();
+  let done!: () => void;
+  rtc.peers[0]!.sender.replaceTrack = () =>
+    new Promise((resolve) => {
+      done = resolve;
+    });
+  const next = replacement();
+  f.waitMic(Promise.resolve(next.stream));
+  f.change();
+  await settle();
+  expect(next.stopped).toBe(0);
+  device.stopCapture();
+  expect(f.counts.stopped).toBe(1);
+  expect(next.stopped).toBe(1);
+  done();
+  await settle();
+  expect(next.stopped).toBe(1);
+  expect(f.sources).toEqual([f.stream]);
+  await device.close();
+});
+
+test('output sink rejection preserves capture success diagnostics and attempts both output paths', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  Object.assign(f.context, { setSinkId: () => Promise.reject(new Error('Output reset denied')) });
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.offer();
+  let outputAttempts = 0;
+  Object.assign(rtc.audios[0]!, {
+    setSinkId: () => {
+      outputAttempts++;
+      return Promise.reject(new Error('Output unavailable'));
+    },
+  });
+  const next = replacement();
+  f.waitMic(Promise.resolve(next.stream));
+  f.change();
+  await settle();
+  expect(outputAttempts).toBe(1);
+  expect(f.sources.at(-1)).toBe(next.stream);
+  expect(f.states.at(-1)).toMatchObject({
+    deviceChangeReason: 'devicechange',
+    microphoneState: 'on',
+    microphoneReason: 'track_state',
+  });
+  expect(f.states.some((s) => s.microphoneReason === 'device_change_failed')).toBe(false);
+  expect(f.counts.errors).toBe(0);
+  await device.close();
+});
+
+test('a successful superseded RTC swap remains live when the newer capture request fails', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.offer();
+  const sender = rtc.peers[0]!.sender;
+  let done!: () => void;
+  sender.replaceTrack = (track) => {
+    sender.track = track;
+    return new Promise((resolve) => {
+      done = resolve;
+    });
+  };
+  const next = replacement();
+  f.waitMic(Promise.resolve(next.stream));
+  f.change();
+  await settle();
+  f.environment.microphone = () => Promise.reject(new Error('No replacement device'));
+  f.change();
+  done();
+  await settle();
+  expect(sender.track).toBe(next.track as unknown as MediaStreamTrack);
+  expect(next.stopped).toBe(0);
+  expect(f.sources.at(-1)).toBe(next.stream);
+  expect(f.counts.stopped).toBe(1);
+  expect(f.states.at(-1)).toMatchObject({
+    microphoneState: 'on',
+    microphoneReason: 'device_change_failed',
+  });
+  expect(f.counts.errors).toBe(0);
+  await device.close();
+  expect(next.stopped).toBe(1);
 });
 
 test('independent suspicion reaches PCM before confirmed speech, using one inference', async () => {

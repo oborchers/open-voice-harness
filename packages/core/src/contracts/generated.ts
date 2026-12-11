@@ -250,6 +250,9 @@ export type AudioControl =
       wakePrefixSamples?: number;
       wakeToRenderMs?: number;
       microphoneState?: "on" | "off" | "paused";
+      deviceChangeReason?: "devicechange" | "track_ended" | "context_resumed";
+      previousDevice?: "audioinput" | "none";
+      nextDevice?: "audioinput";
       microphoneReason?: string;
       /**
        * Continuous received sound suppressed after local speech end, in milliseconds. Resets on silence, new speech or release.

@@ -229,3 +229,24 @@ test('first response resets at peer changes and does not infer a reply from ongo
     ).webrtc.firstResponses,
   ).toEqual([]);
 });
+
+test('device recovery diagnostics validate and remain visible in the report timeline without private labels', () => {
+  const diagnostic = parseAudioControl({
+    type: 'diagnostic',
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 1,
+    time: 100,
+    microphoneState: 'on',
+    deviceChangeReason: 'devicechange',
+    previousDevice: 'audioinput',
+    nextDevice: 'audioinput',
+  });
+  const event = { ...sample(1, diagnostic as unknown as JsonValue), type: 'playback.diagnostic' };
+  const report = sessionReport([event], profile);
+  expect(report.timeline[0]?.observations).toMatchObject({
+    deviceChangeReason: 'devicechange',
+    previousDevice: 'audioinput',
+    nextDevice: 'audioinput',
+  });
+});

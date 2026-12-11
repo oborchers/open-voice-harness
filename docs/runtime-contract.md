@@ -1288,6 +1288,29 @@ and [server controls](https://developers.openai.com/api/docs/guides/voice-server
 RTC diagnostics are emitted at most once a second plus output transitions. RTC never
 synthesizes rendered source samples from elapsed time.
 
+Browser `devicechange`, an ended microphone track, and a suspended/interrupted
+context returning to running trigger capture recovery. The device serializes
+requests and discards unused captures from superseded requests or a closed session.
+Once a sender swap succeeds, that capture stays live until its successor succeeds,
+even if a newer acquisition fails.
+It reacquires the processed default microphone and uses the existing RTC audio
+sender's `replaceTrack`, then reconnects the same worklet input used by Silero.
+It stops the old capture only after replacement. No new offer, provider session,
+conversation, or generation is created. The remote meter, mute state and playback
+epoch stay intact. Offers requested during recovery wait for the capture swap.
+
+Both the device context and RTC audio element reset `setSinkId('')` when that
+API exists. Sink reset failure is best effort and does not hide a successful
+capture replacement. Other browsers follow the operating system's default output.
+There is no device picker or custom output selection. Successful recovery emits
+a `diagnostic` with `deviceChangeReason` (`devicechange`, `track_ended`, or
+`context_resumed`) and `previousDevice`/`nextDevice` device types (`audioinput`,
+or `none` for a missing previous input). These fields appear in the report
+timeline. Device labels and identifiers are not logged. Temporary acquisition or
+replacement failure reports `microphoneReason=device_change_failed` and leaves
+the conversation alive. The next device event or context resume retries it.
+An absent microphone cannot transmit audio until one becomes available again.
+
 `rtc.disconnected` means the sideband is unavailable. The adapter blocks
 injections and standby requests. Completed tool results are held without
 network delivery and sent once after successful reattachment. The server

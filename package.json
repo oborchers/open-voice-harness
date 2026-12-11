@@ -30,7 +30,8 @@
     "test:rtc-browser": "bun tests/browser/rtc-probe-server.ts",
     "test:webrtc-owner": "bun run build && bun tests/live/webrtc-owner-server.ts",
     "test:webrtc-billing": "bun tests/live/webrtc-billing-server.ts",
-    "test:acp-voice-live": "bun tests/live/acp-voice-probe.ts"
+    "test:acp-voice-live": "bun tests/live/acp-voice-probe.ts",
+    "test:device-change-browser": "bun run build && bun tests/browser/device-change-probe-server.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

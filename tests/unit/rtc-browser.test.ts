@@ -67,7 +67,16 @@ export function rtcFixture(source?: MediaStream) {
     ]) as unknown as RTCStatsReport;
   }
   function makePeer() {
+    const sender = {
+      track,
+      replaceTrack(value: MediaStreamTrack) {
+        sender.track = value;
+        return Promise.resolve();
+      },
+    };
     const peer = {
+      sender,
+      getSenders: () => [sender],
       iceGatheringState: 'complete',
       connectionState: 'new',
       localDescription: { type: 'offer', sdp: 'offer' },
@@ -517,6 +526,49 @@ test('RTC still interrupts playback during the silence hold after the last sound
     reason: 'speech',
     playbackEpoch: 2,
   });
+  f.rtc.closePeer();
+});
+
+test('RTC swaps only the audio sender and resets a supported sink without resetting the meter or stopped state', async () => {
+  const f = rtcFixture();
+  const next = { kind: 'audio' } as MediaStreamTrack;
+  const stream = { getAudioTracks: () => [next] } as unknown as MediaStream;
+  await f.rtc.replaceMicrophone(stream);
+  await f.rtc.defaultOutput();
+  await f.open();
+  let sink = 'unset';
+  Object.assign(f.audios[0]!, {
+    setSinkId: (id: string) => {
+      sink = id;
+      return Promise.resolve();
+    },
+  });
+  f.rtc.stop();
+  f.time.advance(15);
+  const epoch = f.rtc.position().playbackEpoch;
+  await f.rtc.replaceMicrophone(stream);
+  await f.rtc.defaultOutput();
+  expect(sink).toBe('');
+  expect(f.peers[0]!.sender.track).toBe(next);
+  expect(f.rtc.position().playbackEpoch).toBe(epoch);
+  expect(f.audios[0]!.muted).toBe(true);
+  expect(f.metersClosed).toBe(0);
+  expect(f.peers).toHaveLength(1);
+  f.rtc.closePeer();
+});
+
+test('RTC rejects missing or incompatible senders without opening another peer', async () => {
+  const f = rtcFixture();
+  await f.open();
+  const missing = { getAudioTracks: () => [] } as unknown as MediaStream;
+  expect(f.rtc.replaceMicrophone(missing)).rejects.toThrow('Missing RTC microphone sender');
+  const sender = f.peers[0]!.sender;
+  sender.track = { kind: 'video' } as MediaStreamTrack;
+  expect(f.rtc.replaceMicrophone(f.stream)).rejects.toThrow('Missing RTC microphone sender');
+  sender.track = f.track;
+  sender.replaceTrack = () => Promise.reject(new Error('incompatible capture'));
+  expect(f.rtc.replaceMicrophone(f.stream)).rejects.toThrow('incompatible capture');
+  expect(f.peers).toHaveLength(1);
   f.rtc.closePeer();
 });
 

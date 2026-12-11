@@ -120,6 +120,19 @@ export class RtcMedia {
     if (!sdp || sdp.length > 48000) throw new Error('Invalid WebRTC offer');
     return sdp;
   }
+  async replaceMicrophone(stream: MediaStream): Promise<void> {
+    const peer = this.peer;
+    if (!peer) return;
+    const track = stream.getAudioTracks()[0];
+    const sender = peer.getSenders().find((candidate) => candidate.track?.kind === 'audio');
+    if (!track || !sender) throw new Error('Missing RTC microphone sender');
+    await sender.replaceTrack(track);
+  }
+  async defaultOutput(): Promise<void> {
+    const audio = this.audio as
+      (HTMLAudioElement & { setSinkId?(id: string): Promise<void> }) | undefined;
+    await audio?.setSinkId?.('');
+  }
   private ice(peer: RTCPeerConnection): Promise<boolean> {
     if (peer.iceGatheringState === 'complete') return Promise.resolve(true);
     return new Promise((resolve, reject) => {

@@ -1889,6 +1889,15 @@
             "microphoneState": {
               "enum": ["on", "off", "paused"]
             },
+            "deviceChangeReason": {
+              "enum": ["devicechange", "track_ended", "context_resumed"]
+            },
+            "previousDevice": {
+              "enum": ["audioinput", "none"]
+            },
+            "nextDevice": {
+              "enum": ["audioinput"]
+            },
             "microphoneReason": {
               "type": "string",
               "maxLength": 100

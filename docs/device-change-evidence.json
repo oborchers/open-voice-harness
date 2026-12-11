@@ -1,0 +1,64 @@
+{
+  "outcome": "PASS",
+  "checkpoints": [
+    "Sender replaced and old capture released",
+    "New capture feeds Silero through native worklet",
+    "Ended track replaced",
+    "Same peer and negotiation throughout",
+    "Playback epoch retained",
+    "Same remote meter and active output",
+    "Device recovery retains ducking gain",
+    "Remote receives new RTP after final replacement",
+    "No fatal device error",
+    "Capture tracks closed"
+  ],
+  "states": [
+    {
+      "time": 437.33333333333337,
+      "audioState": "running",
+      "microphoneState": "on",
+      "microphoneReason": "track_state",
+      "sampleRate": 24000,
+      "baseLatencyMs": 5.333333333333333,
+      "captureRate": 24000,
+      "channels": 2,
+      "outputLatencyMs": 32,
+      "deviceChangeReason": "devicechange",
+      "previousDevice": "audioinput",
+      "nextDevice": "audioinput"
+    },
+    {
+      "time": 602.6666666666666,
+      "audioState": "running",
+      "microphoneState": "on",
+      "microphoneReason": "track_state",
+      "sampleRate": 24000,
+      "baseLatencyMs": 5.333333333333333,
+      "captureRate": 24000,
+      "channels": 2,
+      "outputLatencyMs": 32,
+      "deviceChangeReason": "track_ended",
+      "previousDevice": "audioinput",
+      "nextDevice": "audioinput"
+    },
+    {
+      "time": 661.3333333333334,
+      "audioState": "running",
+      "microphoneState": "on",
+      "microphoneReason": "track_state",
+      "sampleRate": 24000,
+      "baseLatencyMs": 5.333333333333333,
+      "captureRate": 24000,
+      "channels": 2,
+      "outputLatencyMs": 0,
+      "deviceChangeReason": "context_resumed",
+      "previousDevice": "audioinput",
+      "nextDevice": "audioinput"
+    }
+  ],
+  "inferences": 23,
+  "peers": 1,
+  "meters": 1,
+  "errors": 0,
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+}
