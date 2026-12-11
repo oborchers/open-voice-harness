@@ -5,7 +5,7 @@ import { clock, identity } from '../../packages/server/src/platform/runtime';
 import { scheduler } from '../../packages/server/src/platform/provider';
 import { parseId } from '@ovh/core/contracts';
 import type { AgentEvent, AgentLaunch } from '@ovh/core/contracts';
-import { profileText } from '@ovh/core';
+import { taskText } from '@ovh/core';
 
 const agentId = parseId('agt', 'agt_' + '1'.repeat(26));
 function launch(mode: string): AgentLaunch {
@@ -135,7 +135,7 @@ test('real child ACP permission remains pending and closing the backend removes 
     agentId,
     taskId,
     sessionId: parseId('ses', identity.next('ses')),
-    prompt: profileText('Run tests'),
+    prompt: taskText('Run tests'),
     idempotencyKey: 'one',
   });
   const event = await pending;
@@ -160,7 +160,7 @@ test('a child crash during work is unknown and never completed', async () => {
     agentId,
     taskId,
     sessionId: parseId('ses', identity.next('ses')),
-    prompt: profileText('Run tests'),
+    prompt: taskText('Run tests'),
     idempotencyKey: 'one',
   });
   await t.closed;

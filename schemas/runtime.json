@@ -96,6 +96,9 @@
         "playbackEpoch": {
           "type": "integer",
           "minimum": 0
+        },
+        "conversationId": {
+          "$ref": "#/$defs/ConversationId"
         }
       },
       "required": [
@@ -133,6 +136,9 @@
         },
         "data": {
           "$ref": "#/$defs/JsonValue"
+        },
+        "conversationId": {
+          "$ref": "#/$defs/ConversationId"
         }
       },
       "required": ["id", "sessionId", "state", "data"]
@@ -474,9 +480,9 @@
           "properties": {
             "adapter": {
               "type": "string",
-              "enum": ["fake"],
               "deprecated": true,
-              "description": "Deprecated. live.adapter takes precedence, then adapter, then fake."
+              "description": "Deprecated. live.adapter takes precedence, then adapter, then fake.",
+              "enum": ["fake"]
             },
             "model": {
               "type": "string"
@@ -504,7 +510,11 @@
               "type": "string"
             },
             "api_key_env": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "not": {
+                "pattern": "^(sk_|ghp_|github_pat_)"
+              }
             },
             "detector": {
               "$ref": "#/$defs/DetectorConfig"
@@ -622,6 +632,18 @@
             },
             "summary": {
               "$ref": "#/$defs/SummaryConfig"
+            },
+            "delegation": {
+              "$ref": "#/$defs/DelegationMode"
+            },
+            "minimum_effect_guarantee": {
+              "$ref": "#/$defs/EffectGuarantee"
+            },
+            "credentials": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/SecretReference"
+              }
             }
           },
           "required": []
@@ -769,9 +791,9 @@
           "properties": {
             "adapter": {
               "type": "string",
-              "enum": ["fake"],
               "deprecated": true,
-              "description": "Deprecated. live.adapter takes precedence, then adapter, then fake."
+              "description": "Deprecated. live.adapter takes precedence, then adapter, then fake.",
+              "enum": ["fake"]
             },
             "model": {
               "type": "string"
@@ -799,7 +821,11 @@
               "type": "string"
             },
             "api_key_env": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "not": {
+                "pattern": "^(sk_|ghp_|github_pat_)"
+              }
             },
             "detector": {
               "$ref": "#/$defs/DetectorConfig"
@@ -917,6 +943,18 @@
             },
             "summary": {
               "$ref": "#/$defs/SummaryConfig"
+            },
+            "delegation": {
+              "$ref": "#/$defs/DelegationMode"
+            },
+            "minimum_effect_guarantee": {
+              "$ref": "#/$defs/EffectGuarantee"
+            },
+            "credentials": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/SecretReference"
+              }
             }
           },
           "required": ["adapter", "budget", "strings"]
@@ -1105,6 +1143,32 @@
         },
         "protocolRevision": {
           "type": "string"
+        },
+        "effectGuarantee": {
+          "$ref": "#/$defs/EffectGuarantee"
+        },
+        "maxConcurrentTasks": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "operationIdempotency": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "submit": {
+              "enum": ["connection", "durable", "none"]
+            },
+            "steer": {
+              "enum": ["connection", "durable", "none"]
+            },
+            "cancel": {
+              "enum": ["connection", "durable", "none"]
+            },
+            "answer": {
+              "enum": ["connection", "durable", "none"]
+            }
+          },
+          "required": ["submit", "steer", "cancel", "answer"]
         }
       },
       "required": [
@@ -1130,11 +1194,19 @@
           "$ref": "#/$defs/SessionId"
         },
         "prompt": {
-          "$ref": "#/$defs/ProfileText"
+          "$ref": "#/$defs/TaskText"
         },
         "idempotencyKey": {
           "type": "string",
           "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "conversationId": {
+          "$ref": "#/$defs/ConversationId"
         }
       },
       "required": ["agentId", "taskId", "sessionId", "prompt", "idempotencyKey"]
@@ -3008,6 +3080,9 @@
         },
         "sender": {
           "type": "string"
+        },
+        "minimum_effect_guarantee": {
+          "$ref": "#/$defs/EffectGuarantee"
         }
       },
       "required": ["backend"]
@@ -3647,6 +3722,153 @@
         }
       },
       "required": ["issuer", "client_id", "allowed_users"]
+    },
+    "ConversationId": {
+      "type": "string",
+      "pattern": "^conv_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: \"ConversationId\" }"
+    },
+    "TaskText": {
+      "type": "string",
+      "tsType": "string & { readonly __taskBrand: unique symbol }"
+    },
+    "DelegationMode": {
+      "type": "string",
+      "enum": ["responses", "client", "cascade"]
+    },
+    "EffectGuarantee": {
+      "type": "string",
+      "enum": ["gated", "observed", "opaque"]
+    },
+    "Conversation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ConversationId"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "state": {
+          "enum": ["open", "ended"]
+        }
+      },
+      "required": ["id", "folder", "state"]
+    },
+    "AgentOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["idempotencyKey"]
+    },
+    "AgentReconciliation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "conversationId": {
+          "$ref": "#/$defs/ConversationId"
+        },
+        "backendReference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "backendGen": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["taskId", "conversationId", "backendReference", "backendGen"]
+    },
+    "AgentReconciled": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "state": {
+          "$ref": "#/$defs/AgentStatus"
+        },
+        "output": {
+          "type": "string"
+        },
+        "effectOutcome": {
+          "enum": ["known", "unknown"]
+        }
+      },
+      "required": ["taskId", "state", "output", "effectOutcome"]
+    },
+    "SecretReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "store": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_./]*$",
+          "not": {
+            "pattern": "^(sk_|sk-|ghp_|github_pat_)"
+          }
+        }
+      },
+      "required": ["store", "name"]
+    },
+    "AgentSteerOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "prompt": {
+          "$ref": "#/$defs/TaskText"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["taskId", "prompt", "idempotencyKey"]
+    },
+    "AgentCancelOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["taskId", "idempotencyKey"]
+    },
+    "AgentAnswerOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "$ref": "#/$defs/RequestAnswer"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["answer", "idempotencyKey"]
     }
   },
   "x-routes": {

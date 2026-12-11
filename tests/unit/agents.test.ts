@@ -3,7 +3,7 @@ import { FakeAgent, ExternalAgent } from '@ovh/agents';
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue, AgentStatus } from '@ovh/core/contracts';
 import { agentId, taskId, launch, submission, scriptedAgent, flush, timers } from './agent-helper';
-import { profileText } from '@ovh/core';
+import { taskText } from '@ovh/core';
 
 const options = [
   { optionId: 'yes-once', name: 'Allow once', kind: 'allow_once' },
@@ -27,7 +27,7 @@ test('ACP start negotiates capabilities, preserves task identity and completes r
   });
   expect(s.backend.submit(submission)).toEqual({ state: 'accepted', taskId });
   expect(s.backend.submit(submission)).toEqual({ state: 'accepted', taskId });
-  expect(() => s.backend.submit({ ...submission, prompt: profileText('changed') })).toThrow(
+  expect(() => s.backend.submit({ ...submission, prompt: taskText('changed') })).toThrow(
     'conflict',
   );
   expect(() => s.backend.submit({ ...submission, idempotencyKey: 'busy' })).toThrow('busy');
@@ -263,9 +263,7 @@ test('external session maps configured MCP operations and preserves identity, an
     name: 'mcp__test__send',
     input: { session: 'session', taskId, prompt: 'Run tests' },
   });
-  expect(s.backend.submit({ ...submission, prompt: profileText('new') })).rejects.toThrow(
-    'conflict',
-  );
+  expect(s.backend.submit({ ...submission, prompt: taskText('new') })).rejects.toThrow('conflict');
   expect(
     s.backend.submit({ ...submission, agentId: parseId('agt', 'agt_' + '9'.repeat(26)) }),
   ).rejects.toThrow();

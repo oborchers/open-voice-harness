@@ -1,3 +1,4 @@
+import { conversationId, taskTitle } from './backend-contracts';
 import { askMessageForRequest } from './messages';
 import { parseId } from './contracts';
 import type {
@@ -11,7 +12,7 @@ import type {
   Clock,
   Identity,
   JsonValue,
-  ProfileText,
+  TaskText,
   SessionId,
   Task,
   TaskId,
@@ -93,7 +94,7 @@ export class AgentTasks {
     await target.connection;
     return { agentId: target.id, backendGen: target.backend.backendGen };
   }
-  submit(name: string, prompt: ProfileText, key: string): AgentAcceptance {
+  submit(name: string, prompt: TaskText, key: string): AgentAcceptance {
     const target = this.target(name);
     let created = false;
     const accepted = this.ports.store.mutate(
@@ -106,6 +107,8 @@ export class AgentTasks {
         this.write(taskId, 'accepted', {
           agentId: target.id,
           agent: name,
+          title: taskTitle(undefined, name),
+          conversationId: conversationId(this.ports.sessionId),
           output: '',
           noticePending: false,
         });
@@ -119,7 +122,7 @@ export class AgentTasks {
     target: Target,
     name: string,
     taskId: TaskId,
-    prompt: ProfileText,
+    prompt: TaskText,
     key: string,
   ): Promise<void> {
     try {
@@ -139,6 +142,8 @@ export class AgentTasks {
         taskId,
         sessionId: this.ports.sessionId,
         prompt,
+        title: taskTitle(undefined, name),
+        conversationId: conversationId(this.ports.sessionId),
         idempotencyKey: key,
       });
     } catch {
@@ -198,7 +203,7 @@ export class AgentTasks {
     }
     return 'requested';
   }
-  async steer(taskId: TaskId, prompt: ProfileText): Promise<void> {
+  async steer(taskId: TaskId, prompt: TaskText): Promise<void> {
     const target = this.forTask(this.task(taskId));
     if (!target.backend.capabilities.steer) throw new Error('Steering unavailable');
     await target.backend.steer(taskId, prompt);

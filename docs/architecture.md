@@ -505,3 +505,21 @@ Computer use as an extension: the agent operates desktop apps through screenshot
 **Guardrail.** A neutrality script in the local check scans every tracked file and filename. Host names, home-directory paths and service or product names must be on an allowlist: loopback names, reserved example domains, `~/.ovh`, the import path `~/.codex`, and a provider's name inside its own adapter. The owner's adapters and profiles live in `examples/` or outside the repository.
 
 **Acceptance check, in PR 7.** A user without a terminal multiplexer or personal orchestration service passes the screen-covered test completely, with the default profile, one own agent through ACP and two plain MCP servers.
+
+## Additive backend contract
+
+The executable source of truth is `schemas/runtime.json` and the existing
+`AgentBackend` port. The contract adds no execution backend. See
+[the backend contract](backend-contracts.md) for identity, delegation, guarantees,
+optional operation keys, recovery and the conformance template.
+
+A conversation (`conv_`) owns work independently of voice and backend sessions.
+Legacy `ses_` identities map lazily to `conv_` with the same suffix. Existing
+rows need no rewrite. Tasks are written during the conversation. A summary
+never replaces a task, request or permission record. Task prompts use `TaskText`,
+which cannot become trusted `ProfileText` instructions.
+
+The shared core effect gate is the required boundary for future typed input,
+client delegation and a built-in loop. Its relocation and dependency enforcement
+are follow-up work. This contract does not claim that the current voice
+journal governs remote agent effects.

@@ -1,7 +1,7 @@
 import { parseId } from '@ovh/core/contracts';
 import type {
   JsonValue,
-  ProfileText,
+  TaskText,
   RequestAnswer,
   TaskId,
   ToolRegistration,
@@ -13,11 +13,11 @@ import { agentDefinitions } from './generated/tools';
 export interface AgentToolService {
   list(): JsonValue;
   start(name: string): Promise<JsonValue>;
-  submit(name: string, prompt: ProfileText, key: string): { taskId: string; state: string };
+  submit(name: string, prompt: TaskText, key: string): { taskId: string; state: string };
   status(taskId: TaskId): Promise<{ state: string; output: string }>;
   fetchResult(taskId: TaskId): Promise<{ state: string; output: string }>;
   cancel(taskId: TaskId): Promise<'requested'>;
-  steer(taskId: TaskId, prompt: ProfileText): Promise<void>;
+  steer(taskId: TaskId, prompt: TaskText): Promise<void>;
 }
 function taskId(value: string) {
   return parseId('task', value);
@@ -26,7 +26,7 @@ export function registerAgentTools(ports: {
   registry: ToolRegistration;
   agents: AgentToolService;
   answer: (value: RequestAnswer) => Promise<RequestAnswer>;
-  prompt: (text: string) => ProfileText;
+  prompt: (text: string) => TaskText;
   askAnswer?: (id: string, text: string) => Promise<RequestAnswer>;
 }): void {
   const handlers: { [name: string]: (args: { [key: string]: JsonValue }) => Promise<JsonValue> } = {

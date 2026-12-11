@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { AgentTasks, PendingInputs, StateAttention, profileText } from '@ovh/core';
+import { AgentTasks, PendingInputs, StateAttention, taskText } from '@ovh/core';
 import { registerAgentTools } from '@ovh/agents';
 import type { JsonValue, LiveTool, RequestAnswer, AgentBackend } from '@ovh/core/contracts';
 import { parseId } from '@ovh/core/contracts';
@@ -61,7 +61,7 @@ function setup(backend?: AgentBackend, connect?: () => Promise<void>) {
 }
 async function running(s: ReturnType<typeof setup>) {
   await s.agents.start('worker');
-  const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+  const accepted = s.agents.submit('worker', taskText('Run tests'), 'one');
   await flush();
   return accepted;
 }
@@ -70,15 +70,19 @@ test('agent service durably accepts before dispatch, deduplicates, announces com
   expect(s.agents.list()).toMatchObject([{ name: 'worker' }]);
   const accepted = await running(s);
   expect(s.agents.result(accepted.taskId).state).toBe('running');
-  expect(s.agents.submit('worker', profileText('Run tests'), 'one')).toEqual(accepted);
-  expect(() => s.agents.submit('worker', profileText('different'), 'one')).toThrow('different');
-  expect(() => s.agents.submit('missing', profileText('Run tests'), 'two')).toThrow('Unknown');
+  expect(s.store.record(accepted.taskId)?.data).toMatchObject({
+    title: 'worker',
+    conversationId: s.session.id.replace('ses_', 'conv_'),
+  });
+  expect(s.agents.submit('worker', taskText('Run tests'), 'one')).toEqual(accepted);
+  expect(() => s.agents.submit('worker', taskText('different'), 'one')).toThrow('different');
+  expect(() => s.agents.submit('missing', taskText('Run tests'), 'two')).toThrow('Unknown');
   expect(() =>
     s.agents.register('worker', agentId, s.script.backend, () => Promise.resolve()),
   ).toThrow('Duplicate');
   s.script.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'Passed' } });
   expect((await s.agents.status(accepted.taskId)).output).toBe('Passed');
-  expect(s.agents.steer(accepted.taskId, profileText('new'))).rejects.toThrow('unavailable');
+  expect(s.agents.steer(accepted.taskId, taskText('new'))).rejects.toThrow('unavailable');
   await s.script.finish();
   expect(s.agents.result(accepted.taskId)).toMatchObject({ state: 'completed', output: 'Passed' });
   expect(s.signals).toEqual(['pause']);
@@ -154,7 +158,7 @@ test('agent loss expires pending input, rejects stale generation and startup can
 });
 test('failed startup is reported once and retry can start later without repeating an uncertain task', async () => {
   const s = setup(undefined, () => Promise.reject(new Error('no executable')));
-  const accepted = s.agents.submit('worker', profileText('test'), 'one');
+  const accepted = s.agents.submit('worker', taskText('test'), 'one');
   await flush();
   await flush();
   expect(s.agents.result(accepted.taskId).state).toBe('failed');
@@ -177,7 +181,7 @@ test('agent tool definitions register without a second dispatcher and forward ex
       },
     },
     agents: s.agents,
-    prompt: profileText,
+    prompt: taskText,
     answer: (value) => {
       answers.push(value);
       return Promise.resolve(value);
@@ -256,10 +260,10 @@ test('service fences stale events, handles backend failure, steering and uncerta
   };
   const s = setup(backend, () => Promise.resolve());
   await s.agents.start('worker');
-  const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+  const accepted = s.agents.submit('worker', taskText('Run tests'), 'one');
   await flush();
   await s.agents.fetchResult(accepted.taskId);
-  await s.agents.steer(accepted.taskId, profileText('new'));
+  await s.agents.steer(accepted.taskId, taskText('new'));
   const event = { type: 'progress' as const, agentId, taskId: accepted.taskId, backendGen: 1 };
   listener({ ...event, backendGen: 0 });
   listener({ ...event, agentId: parseId('agt', 'agt_' + '7'.repeat(26)) });
@@ -289,7 +293,7 @@ test('closing during connect prevents dispatch and cancellation before dispatch 
       release = resolve;
     });
     const s = setup(undefined, () => connecting);
-    const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+    const accepted = s.agents.submit('worker', taskText('Run tests'), 'one');
     if (action === 'close') s.agents.close();
     else await s.agents.cancel(accepted.taskId);
     release();
@@ -308,7 +312,7 @@ test('status and result retain acceptance while connecting and terminal facts re
     release = resolve;
   });
   const s = setup(undefined, () => connecting);
-  const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+  const accepted = s.agents.submit('worker', taskText('Run tests'), 'one');
   expect((await s.agents.status(accepted.taskId)).state).toBe('accepted');
   expect((await s.agents.fetchResult(accepted.taskId)).state).toBe('accepted');
   s.agents.close();
@@ -371,7 +375,7 @@ test('a status response cannot overwrite completion or loss received while that 
   for (const action of ['complete', 'close']) {
     const { script, service: s, release } = delayedReads();
     await s.agents.start('worker');
-    const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+    const accepted = s.agents.submit('worker', taskText('Run tests'), 'one');
     await flush();
     const reading = s.agents.status(accepted.taskId);
     script.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'Final result' } });
@@ -388,7 +392,7 @@ test('a status response cannot overwrite completion or loss received while that 
 test('late result reads preserve an observed completion when the runtime closes', async () => {
   const { script, service: s, delayResult } = delayedReads();
   await s.agents.start('worker');
-  const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+  const accepted = s.agents.submit('worker', taskText('Run tests'), 'one');
   await flush();
   script.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'Final result' } });
   await script.finish();
@@ -411,7 +415,7 @@ test('an explicit new submission restarts an agent after active or idle process 
     if (phase === 'idle') await s.script.finish();
     s.script.channels[0]!.events.lost();
     await flush();
-    const second = s.agents.submit('worker', profileText('A new task'), 'fresh');
+    const second = s.agents.submit('worker', taskText('A new task'), 'fresh');
     await flush();
     expect(s.script.channels.length).toBe(2);
     await s.agents.start('worker');
@@ -445,7 +449,7 @@ test('pending input and requested cancellation survive reads and late events, an
   });
   const s = setup(backend, () => backend.attach(agentId, 'external'));
   await s.agents.start('worker');
-  const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+  const accepted = s.agents.submit('worker', taskText('Run tests'), 'one');
   await flush();
   const requestId = parseId('req', s.ids.next('req'));
   const request = {
@@ -482,7 +486,7 @@ test('pending input and requested cancellation survive reads and late events, an
   for (const type of ['progress', 'request', 'lost'] as const)
     backend.accept({ ...event, type, request: late, output: 'stale' });
   expect(s.agents.result(accepted.taskId)).toMatchObject({ state: 'cancelled', output: 'Stopped' });
-  const second = s.agents.submit('worker', profileText('Another task'), 'second');
+  const second = s.agents.submit('worker', taskText('Another task'), 'second');
   await flush();
   const lastRequest = {
     ...request,

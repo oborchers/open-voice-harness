@@ -1,4 +1,10 @@
-import type { ExternalEnvelope, ExternalInput, ProfileText, SessionId } from './contracts';
+import type {
+  ExternalEnvelope,
+  ExternalInput,
+  ProfileText,
+  TaskText,
+  SessionId,
+} from './contracts';
 import { parseExternal } from './validation';
 import type { Store } from './store';
 
@@ -19,4 +25,9 @@ export function internalEnvelope(input: Omit<ExternalInput, 'source' | 'kind'>):
 }
 export function profileText(text: string): ProfileText {
   return text as ProfileText;
+}
+
+/** Model/user task material is never profile instruction text. */
+export function taskText(text: string): TaskText {
+  return text as TaskText;
 }

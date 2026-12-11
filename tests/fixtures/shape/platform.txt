@@ -1,0 +1,2 @@
+import system, { platform as hostPlatform } from 'node:os';
+export const rejected = [process.platform, process['platform'], system.platform(), hostPlatform(), '/bin/sh', 'cmd.exe', '/tmp/project', `prefix${'file'}/etc/config`, '~/config', 'C:\\work', 'C:/work', '\\\\server\\share', 'relative\\file', '/custom/bash', `${'root'}\\file`, `${'root'}/usr/bin/tool`];

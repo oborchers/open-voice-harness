@@ -57,9 +57,24 @@ export type JsonValue =
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationId".
+ */
+export type ConversationId = string & {readonly __brand: "ConversationId"};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "Record".
  */
 export type Record = Task | Message | Request | Call | Turn | Item | Attempt | Agent;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "EffectGuarantee".
+ */
+export type EffectGuarantee = "gated" | "observed" | "opaque";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DelegationMode".
+ */
+export type DelegationMode = "responses" | "client" | "cascade";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProfileText".
@@ -75,6 +90,11 @@ export type ExternalEnvelope = Readonly<ExternalInput> & {readonly __envelopeBra
  * via the `definition` "InjectionMode".
  */
 export type InjectionMode = "spoken" | "silent";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TaskText".
+ */
+export type TaskText = string & {readonly __taskBrand: unique symbol};
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AgentStatus".
@@ -277,6 +297,7 @@ export interface Session {
   providerGen: number;
   backendGen: number;
   playbackEpoch: number;
+  conversationId?: ConversationId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -288,6 +309,7 @@ export interface Task {
   state:
     "accepted" | "running" | "waiting_input" | "cancel_requested" | "completed" | "failed" | "cancelled" | "unknown";
   data: JsonValue;
+  conversationId?: ConversationId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -455,6 +477,11 @@ export interface ConfigLayer {
       max_chars?: number;
     };
     summary?: SummaryConfig;
+    delegation?: DelegationMode;
+    minimum_effect_guarantee?: EffectGuarantee;
+    credentials?: {
+      [k: string]: SecretReference;
+    };
   };
 }
 /**
@@ -570,6 +597,7 @@ export interface AgentProfile {
   requestTimeoutMs?: number;
   operationTimeoutMs?: number;
   sender?: string;
+  minimum_effect_guarantee?: EffectGuarantee;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -583,6 +611,14 @@ export interface SummaryConfig {
   maxUsdPerHour?: number;
   inputUsdPerMillion?: number;
   outputUsdPerMillion?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SecretReference".
+ */
+export interface SecretReference {
+  store: string;
+  name: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -668,6 +704,11 @@ export interface RuntimeConfig {
       max_chars?: number;
     };
     summary?: SummaryConfig;
+    delegation?: DelegationMode;
+    minimum_effect_guarantee?: EffectGuarantee;
+    credentials?: {
+      [k: string]: SecretReference;
+    };
   };
 }
 /**
@@ -869,6 +910,14 @@ export interface AgentCapabilities {
   inputRequests: boolean;
   recovery: "reattach" | "lost";
   protocolRevision: string;
+  effectGuarantee?: EffectGuarantee;
+  maxConcurrentTasks?: number;
+  operationIdempotency?: {
+    submit: "connection" | "durable" | "none";
+    steer: "connection" | "durable" | "none";
+    cancel: "connection" | "durable" | "none";
+    answer: "connection" | "durable" | "none";
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -878,8 +927,10 @@ export interface AgentSubmission {
   agentId: AgentId;
   taskId: TaskId;
   sessionId: SessionId;
-  prompt: ProfileText;
+  prompt: TaskText;
   idempotencyKey: string;
+  title?: string;
+  conversationId?: ConversationId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1597,4 +1648,65 @@ export interface SummaryUsage {
 export interface SummaryResult {
   summary: ConversationSummary;
   usage: SummaryUsage;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "Conversation".
+ */
+export interface Conversation {
+  id: ConversationId;
+  folder: string;
+  state: "open" | "ended";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentOperation".
+ */
+export interface AgentOperation {
+  idempotencyKey: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentReconciliation".
+ */
+export interface AgentReconciliation {
+  taskId: TaskId;
+  conversationId: ConversationId;
+  backendReference: string;
+  backendGen: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentReconciled".
+ */
+export interface AgentReconciled {
+  taskId: TaskId;
+  state: AgentStatus;
+  output: string;
+  effectOutcome: "known" | "unknown";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentSteerOperation".
+ */
+export interface AgentSteerOperation {
+  taskId: TaskId;
+  prompt: TaskText;
+  idempotencyKey: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentCancelOperation".
+ */
+export interface AgentCancelOperation {
+  taskId: TaskId;
+  idempotencyKey: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentAnswerOperation".
+ */
+export interface AgentAnswerOperation {
+  answer: RequestAnswer;
+  idempotencyKey: string;
 }

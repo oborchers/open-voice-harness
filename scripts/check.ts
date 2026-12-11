@@ -25,6 +25,7 @@ run([
   'package.json',
   'tsconfig.json',
   'eslint.config.mjs',
+  'eslint-platform.mjs',
   '.dependency-cruiser.cjs',
   'knip.json',
   '.prettierrc.json',

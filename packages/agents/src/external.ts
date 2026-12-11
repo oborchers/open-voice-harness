@@ -9,7 +9,7 @@ import type {
   AgentEvent,
   AgentStatus,
   JsonValue,
-  ProfileText,
+  TaskText,
   RequestAnswer,
   TaskId,
   Scheduler,
@@ -41,6 +41,8 @@ export class ExternalAgent implements AgentBackend {
       inputRequests: !!ops['answer'],
       recovery: 'reattach',
       protocolRevision: 'ovh.mcp-mapping.v1',
+      effectGuarantee: 'opaque',
+      operationIdempotency: { submit: 'connection', steer: 'none', cancel: 'none', answer: 'none' },
     } as const;
   }
   listAgents(): AgentId[] {
@@ -163,7 +165,7 @@ export class ExternalAgent implements AgentBackend {
       task.state = 'cancel_requested';
     return 'requested';
   }
-  async steer(taskId: TaskId, prompt: ProfileText): Promise<void> {
+  async steer(taskId: TaskId, prompt: TaskText): Promise<void> {
     await this.invoke('steer', { taskId, prompt });
   }
   async answerRequest(answer: RequestAnswer): Promise<void> {

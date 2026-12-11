@@ -21,6 +21,8 @@ const defaults: ConfigLayer = {
   auth: { mode: 'none' },
   profile: {
     adapter: 'fake',
+    delegation: 'responses',
+    minimum_effect_guarantee: 'opaque',
     idle: idleDefaults,
     budget: 4000,
     language: 'en',

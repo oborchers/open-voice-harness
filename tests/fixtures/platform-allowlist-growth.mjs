@@ -1,0 +1,2 @@
+import { validatePlatformBaseline } from '../../eslint-platform.mjs';
+validatePlatformBaseline({ startCount: 1, entries: [{ path: 'packages/core/src/config.ts', key: 'path:/tmp/file', count: 1 }] });

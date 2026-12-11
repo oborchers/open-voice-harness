@@ -1,4 +1,5 @@
 import eslint from '@eslint/js';
+import { platformRule } from './eslint-platform.mjs';
 import tseslint from 'typescript-eslint';
 
 export const shapeRules = {
@@ -34,7 +35,7 @@ const speechRule = {
       TSAsExpression(node) {
         const type = node.typeAnnotation.typeName?.name;
         if (
-          ['ExternalEnvelope', 'ProfileText'].includes(type) &&
+          ['ExternalEnvelope', 'ProfileText', 'TaskText'].includes(type) &&
           !context.filename.endsWith('/core/src/envelope.ts')
         )
           context.report({ node, messageId: 'brand' });
@@ -105,6 +106,12 @@ export default tseslint.config(
         'setInterval',
       ],
     },
+  },
+  {
+    files: ['packages/*/src/**/*.ts'],
+    ignores: ['packages/server/src/platform/**/*.ts'],
+    plugins: { platform: { rules: { boundary: platformRule } } },
+    rules: { 'platform/boundary': 'error' },
   },
   ...[
     ['live', ['@modelcontextprotocol/*', '@agentclientprotocol/*']],

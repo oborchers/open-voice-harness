@@ -1,3 +1,4 @@
+import { FakeAgent } from '@ovh/agents';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -5,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { start, createToken } from '@ovh/server';
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue, LiveTool, PendingInput } from '@ovh/core/contracts';
-import { profileText } from '@ovh/core';
+import { taskText } from '@ovh/core';
 import { agentRuntime } from '../../packages/server/src/bootstrap/agents';
 import { api } from '../../packages/server/src/ingress/api';
 import { harness } from '../unit/helpers';
@@ -91,7 +92,7 @@ test('external session events require matching authenticated sender and deduplic
   });
   try {
     await runtime.agents.start('worker');
-    const accepted = runtime.agents.submit('worker', profileText('Run tests'), 'one');
+    const accepted = runtime.agents.submit('worker', taskText('Run tests'), 'one');
     await Promise.resolve();
     await Promise.resolve();
     const agents = runtime.agents.list() as { agentId: string }[];
@@ -360,7 +361,7 @@ test('the optional MCP client port discovers a configured server before its firs
     },
   });
   try {
-    const task = runtime.agents.submit('worker', profileText('Run tests'), 'one');
+    const task = runtime.agents.submit('worker', taskText('Run tests'), 'one');
     await ready;
     expect(order).toEqual(['discover:sessions', 'mcp__sessions__submit']);
     expect(runtime.agents.result(task.taskId).state).toBe('running');
@@ -420,5 +421,62 @@ test('the merged source loader hands selected rule text and skill files to the e
   } finally {
     runtime.close();
     rmSync(options.cwd, { recursive: true, force: true });
+  }
+});
+
+test('backend minimum guarantee fails before connect and agent override retains legacy behavior', () => {
+  const h = harness();
+  const sessionId = h.store.resume('/guarantee').id;
+  let connections = 0;
+  const backend = new FakeAgent(parseId('agt', 'agt_' + '1'.repeat(26)));
+  const adapters = {
+    backends: new Map([
+      [
+        'test',
+        () => ({
+          backend,
+          connect: () => {
+            connections++;
+            return Promise.resolve();
+          },
+        }),
+      ],
+    ]),
+  };
+  const make = (minimum: string, override?: string) =>
+    agentRuntime({
+      store: h.store,
+      sessionId,
+      cwd: '/guarantee',
+      adapters,
+      config: effectiveConfig(
+        [
+          {
+            name: 'profile',
+            value: {
+              config_version: 1,
+              profile: {
+                minimum_effect_guarantee: minimum,
+                agents: {
+                  worker: {
+                    backend: 'test',
+                    ...(override ? { minimum_effect_guarantee: override } : {}),
+                  },
+                },
+              },
+            },
+          },
+        ],
+        false,
+      ).values,
+    });
+  try {
+    expect(() => make('gated')).toThrow('below profile minimum');
+    expect(connections).toBe(0);
+    make('gated', 'opaque').close();
+    make('opaque').close();
+    expect(connections).toBe(0);
+  } finally {
+    h.store.close();
   }
 });

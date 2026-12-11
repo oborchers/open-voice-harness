@@ -5,7 +5,7 @@ import { summaryDriver } from './recovery-summary-driver';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
 import { FakeAgent } from '@ovh/agents';
-import { profileText } from '@ovh/core';
+import { taskText } from '@ovh/core';
 import { definition } from '@ovh/tools';
 import { parseId } from '@ovh/core/contracts';
 import type {
@@ -188,7 +188,7 @@ async function command(op: string, args: Record<string, unknown>): Promise<unkno
       runtime.attention.settle(String(args.id), args.receipt as DeliveryReceipt);
       return null;
     case 'submit':
-      return runtime.agents.submit('worker', profileText('Run tests'), String(args.key));
+      return runtime.agents.submit('worker', taskText('Run tests'), String(args.key));
     case 'complete-agent':
       completeAgent();
       return null;

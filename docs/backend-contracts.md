@@ -1,0 +1,177 @@
+# Interchangeable backend contract
+
+This increment extends `AgentBackend`. It adds no backend, delegation engine or
+execution path. `schemas/runtime.json` owns every wire type. Generated types,
+validators and OpenAPI remain reproducible through `bun run generate`.
+
+## Identity and persistence
+
+| Identity                           | Owns                                                        |
+| ---------------------------------- | ----------------------------------------------------------- |
+| `conv_` conversation               | Durable work, role-labelled history and context projections |
+| `ses_` voice session               | Voice attachment, provider generations and playback         |
+| Backend reference and `backendGen` | One backend connection, never the task identity             |
+| `task_` task                       | One accepted unit of work, independent of voice lifetime    |
+
+`Session.conversationId`, `Task.conversationId` and
+`AgentSubmission.conversationId` are optional additions. The compatibility
+function `conversationId(sessionId)` derives `conv_` from the legacy session's
+ULID suffix without changing old rows. Current runtime sessions still map one
+to one. Multiple voice sessions sharing one persisted conversation, transcript
+browsing and typed ingress remain future implementation work.
+
+`AgentTasks` writes acceptance immediately, before connection or submission.
+New task data and backend submissions carry the derived conversation identity
+and a fallback title. Existing tasks and requests retain their session ownership.
+The base-revision SQL fixture exercises database schema version 5 without these
+fields. It needs no new migration.
+
+`AgentSubmission.title` is optional, at most 120 characters. `taskTitle` trims an
+explicit title and otherwise uses the agent name. It never summarizes prompt
+text. Current voice tools use that fallback because their input schema stays
+unchanged. Unique spoken names and ambiguity handling belong to task control.
+
+## Input provenance
+
+`ProfileText` is trusted profile instruction text. `TaskText` is user or model
+work text. Only the core envelope boundary constructs these brands. Agent submit
+and steer accept `TaskText`. It cannot enter a live adapter as startup profile
+instructions or an unlabelled injection. Tool results, outside content and
+history projections continue to use `ExternalEnvelope`.
+
+Compiler fixtures reject profile instructions passed as task prompts and task
+prompts passed as profile instructions. A lint fixture rejects a forged task
+brand outside the core boundary. `registerAgentTools` receives `taskText` from
+bootstrap, so generated model arguments no longer become `ProfileText`.
+
+## Delegation and selectors
+
+`profile.delegation` is a closed contract: `responses`, `client`, `cascade`.
+The default is `responses`. Only Responses delegation is implemented. Client
+delegation is reserved for its spike, and cascade for a later voice adapter.
+The new field is metadata in this increment. Selecting a reserved value does
+not activate that path. Runtime mode activation must validate support before
+opening a provider connection in the implementing increment.
+
+Implementation selectors such as `profile.live.adapter`, transport and agent
+backend remain open strings, validated by registries. The deprecated
+`profile.adapter` retains its existing `fake` enum to preserve its response
+contract. New implementations use `profile.live.adapter`. Security modes and
+effect guarantees remain closed lists.
+
+## Effect guarantees
+
+| Guarantee  | Required evidence                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `gated`    | Every backend effect has a journal entry and passes the core gate before execution. A denied attempt produces no effect. |
+| `observed` | The backend reports actual effects after execution. Reports do not establish prior authorization.                        |
+| `opaque`   | OVH cannot establish complete effect visibility or enforcement.                                                          |
+
+`AgentCapabilities.effectGuarantee` is optional. Missing means `opaque`.
+`profile.minimum_effect_guarantee` defaults to `opaque`; an agent profile may
+override it. Bootstrap rejects a backend below that minimum before connecting.
+A stricter profile does not upgrade the backend.
+
+Both shipped real backends declare `opaque`. ACP executes tools in its own
+process. OVH passes through permission requests and keeps some tool details for
+those requests, but does not publish a complete stream of effects. Requests
+cannot prove that every tool waited for OVH. External MCP session control only
+observes task state, results and supplied notifications. Neither path establishes
+a complete effect audit. The fake also declares `opaque` and executes no work.
+No shipped backend claims `gated` or `observed`.
+
+`maxConcurrentTasks` is optional; absence means unknown. ACP declares its enforced
+single active task. This differs from the platform's process-count limit.
+
+## Optional operations and recovery
+
+Existing backend method shapes stay intact. The optional `AgentBackend.operations`
+object adds keyed `steer`, `cancel`, `answer` and `reconcile`, using generated
+payloads. Existing backends do not implement this extension. Callers must inspect
+its presence and never infer support from permission-request capability.
+
+Submit already carries `idempotencyKey`. The optional operations carry one too.
+Keys are scoped by backend identity and operation. An adapter must return the
+first outcome for the same key and payload, and reject changed payloads. An
+uncertain operation must not be sent again automatically. Cancellation returns
+`requested`; only observed backend termination can establish `cancelled`.
+
+`operationIdempotency` declares `none`, `connection` or `durable` separately for
+submit, steer, cancel and answer. All current adapters conservatively declare
+connection-local submit deduplication and no keyed guarantee for the other
+operations. Their maps do not establish crash durability. The core's durable
+acceptance key and provider call journal remain separate guarantees.
+
+`reconcile` receives conversation, task, backend reference and generation. It
+reads surviving backend evidence after loss. It must not resubmit work, answer
+a request or repeat an effect. It returns canonical task state plus
+`effectOutcome: known | unknown`. Missing evidence stays `unknown`. A transcript
+or a summary cannot resolve an unknown external effect.
+
+## Shared effect gate, follow-up contract
+
+The future core gate owns the journal, correlation, `pre_tool`, execution and
+result commit. Typed ingress, client delegation and a built-in loop must receive
+that gate rather than a raw executor. A dependency rule must reject bypasses.
+The sequence is prepare journal, validate arguments, run hooks, execute once,
+persist result, then deliver to a current caller generation. A crash or uncertain
+remote result leaves an unknown effect and never causes an automatic retry.
+
+This increment leaves `ToolDispatcher`, `ToolCalls`, `Tools.invoke` and hook
+execution ordering intact. Direct agent MCP calls still lack a durable provider
+call ID. Hosted provider search remains outside local hooks. These paths do not
+gain a stronger guarantee from this contract. The gate relocation is tracked by
+DR-1169 (Effekt-Tor aus dem Werkzeug-Dispatcher in den Kern verschieben).
+
+## Credentials and platform boundary
+
+`profile.api_key_env` is an environment-variable name, checked with a schema
+pattern. `profile.credentials` maps logical names to `{store, name}` references.
+Both fields reject key-like values in the named negative fixtures. New credential
+references are contract metadata; no new secret resolver is installed. Existing
+runtime credentials keep their owning stores. Raw values do not belong in
+profiles or effective configuration.
+
+`platform/boundary` checks the AST of `packages/*/src/**/*.ts`, excluding
+`packages/server/src/platform` and generated files. It rejects `process.platform`,
+computed platform access, `os.platform()` including imported aliases, fixed
+shell names and shell-path suffixes, operating-system directory roots, home paths,
+Windows drive or backslash paths and complete template literals. Runtime imports
+remain separately restricted by lint and the dependency graph.
+
+The baseline has zero operating-system implementation violations and an empty
+`scripts/platform-allowlist.json`. The rule distinguishes operating-system roots
+such as `/tmp`, `/usr` and `/etc` from HTTP routes such as `/v1/x`. It checks every
+static template part and their concatenation, including suffixes after dynamic
+expressions. The baseline count cannot grow. A mismatched count or stale entry
+also fails. No platform code moved. This guardrail establishes source placement,
+not Windows runtime compatibility. Process, filesystem and distribution behavior
+still need Windows acceptance.
+
+## Conformance template and evidence limits
+
+`tests/conformance/backend.ts` runs the same suite against the scripted ACP and
+external MCP peers. A probe must expose peer-side submission counts, connection,
+loss after receipt and restoration through a new adapter instance. The suite
+checks acceptance identity, submit retry deduplication, requested cancellation,
+unknown recovery and no automatic repeat after loss. These are deterministic
+loss simulations. The existing recovery matrix separately covers real process
+kills after local and outbound MCP effects.
+
+A backend claiming `observed` must supply an independent effect probe. A `gated`
+claim additionally requires pre-effect journal and authorization evidence and a
+denied attempt with zero effects. `tests/conformance/guarantees.ts` rejects claims
+above that evidence. The negative guarantee fixture advertises `gated` while
+reporting effects without prior journal or authorization.
+
+A future optional operations implementation also runs
+`assertMutationRetries` from `tests/conformance/operations.ts`. Its counters
+measure remote mutations, separately for steer, cancel and answer, across two
+calls with the same keys. Add payload-conflict cases and a real crash checkpoint
+for every claimed durable operation. The template's sensitivity test proves
+that duplicate mutations fail. Existing unsupported operations are not presented
+as conforming durable implementations.
+
+Run `bun run check` for schema reproduction, fixtures, isolated tests, the
+recovery matrix, native distribution smoke and the existing supply-chain gates.
+No paid services, new CI workflows or model evaluations are required.

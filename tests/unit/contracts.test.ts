@@ -1,3 +1,4 @@
+import { taskText } from '@ovh/core';
 import { expect, test } from 'bun:test';
 import {
   effectiveConfig,
@@ -103,7 +104,7 @@ test('fake agent retries preserve task identity, cancellation remains requested'
     agentId,
     taskId,
     sessionId: parseId('ses', id('ses')),
-    prompt: profileText('test'),
+    prompt: taskText('test'),
     idempotencyKey: 'key',
   };
   expect(backend.listAgents()).toEqual([agentId]);

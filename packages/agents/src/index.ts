@@ -8,7 +8,7 @@ import type {
   AgentResult,
   AgentEvent,
   RequestAnswer,
-  ProfileText,
+  TaskText,
   TaskId,
 } from '@ovh/core/contracts';
 
@@ -21,6 +21,8 @@ export class FakeAgent implements AgentBackend {
     permissions: false,
     inputRequests: false,
     protocolRevision: 'ovh.fake.v1',
+    effectGuarantee: 'opaque',
+    operationIdempotency: { submit: 'connection', steer: 'none', cancel: 'none', answer: 'none' },
   } as const;
   private readonly tasks = new Map<TaskId, 'accepted' | 'cancel_requested'>();
   private readonly keys = new Map<string, TaskId>();
@@ -34,7 +36,7 @@ export class FakeAgent implements AgentBackend {
   subscribe(_listener: (event: AgentEvent) => void): () => void {
     return () => {};
   }
-  steer(_taskId: TaskId, _prompt: ProfileText): Promise<void> {
+  steer(_taskId: TaskId, _prompt: TaskText): Promise<void> {
     return Promise.reject(new Error('Steering unavailable'));
   }
   result(taskId: TaskId): AgentResult {

@@ -1,3 +1,4 @@
+import { taskText } from '@ovh/core';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,6 @@ import { connect } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { start } from '@ovh/server';
 import { FakeAgent } from '@ovh/agents';
-import { profileText } from '@ovh/core';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts';
 import { providerSockets, scheduler } from '../../packages/server/src/platform/provider';
@@ -523,7 +523,7 @@ test('agent completion wakes a closed provider through the shared signal and inj
   expect(await client.next()).toMatchObject({ type: 'ready' });
   const accepted = runtime.agents.submit(
     'worker',
-    profileText('Run a synthetic task.'),
+    taskText('Run a synthetic task.'),
     'wake-completion',
   );
   await submitted;

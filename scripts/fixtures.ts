@@ -1,3 +1,5 @@
+import { assertGuaranteeClaim } from '../tests/conformance/guarantees';
+import type { EffectEvidence } from '../tests/conformance/guarantees';
 import { artifact } from './artifacts';
 import { ESLint } from 'eslint';
 import ts from 'typescript';
@@ -20,6 +22,8 @@ const shape: Record<string, string> = {
   runtime: 'no-restricted-imports',
   spoken: 'ovh/speech',
   'envelope-cast': 'ovh/speech',
+  'task-text-cast': 'ovh/speech',
+  platform: 'platform/boundary',
   sdk: 'no-restricted-imports',
 };
 function rejected(condition: boolean, name: string) {
@@ -38,6 +42,50 @@ export async function fixtures(): Promise<number> {
     );
     count++;
   }
+  const [platform] = await lint.lintText(await text('shape/platform.txt'), {
+    filePath: 'packages/core/src/store.ts',
+  });
+  rejected(
+    platform?.messages.filter((message) => message.ruleId === 'platform/boundary').length === 16,
+    'all platform constructs',
+  );
+  count++;
+  const [growth] = await lint.lintText(await text('shape/platform-growth.txt'), {
+    filePath: 'packages/core/src/config.ts',
+  });
+  rejected(
+    growth?.messages.some((message) => message.ruleId === 'platform/boundary') ?? false,
+    'platform allowlist growth',
+  );
+  count++;
+  const [httpRoute] = await lint.lintText("export const route = '/v1/x';", {
+    filePath: 'packages/core/src/store.ts',
+  });
+  rejected(
+    !httpRoute?.messages.some((message) => message.ruleId === 'platform/boundary'),
+    'HTTP route must remain permitted',
+  );
+  count++;
+  for (const [fixture, error] of [
+    ['platform-allowlist-growth.mjs', 'must not grow'],
+    ['platform-allowlist-stale.mjs', 'Stale platform allowlist entries'],
+    ['platform-allowlist-count.mjs', 'Platform allowlist count drift'],
+  ]) {
+    rejects(['bun', base + fixture!], error!);
+    count++;
+  }
+  let unsupportedGuarantee = false;
+  const guarantee = (await Bun.file(base + 'backend-guarantee.json').json()) as {
+    guarantee: 'gated';
+    evidence: EffectEvidence;
+  };
+  try {
+    assertGuaranteeClaim(guarantee.guarantee, guarantee.evidence);
+  } catch {
+    unsupportedGuarantee = true;
+  }
+  rejected(unsupportedGuarantee, 'backend-guarantee.json');
+  count++;
   const advisory = new ESLint({
     overrideConfig: {
       rules: { 'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }] },
@@ -80,6 +128,8 @@ export async function fixtures(): Promise<number> {
     'unused.ts': 6133,
     'fallthrough.ts': 7029,
     'envelope.ts': 2345,
+    'task-text-submit.ts': 2345,
+    'task-text-profile.ts': 2322,
   };
   const config = ts.readConfigFile('tsconfig.json', (path) => ts.sys.readFile(path));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, '.');
@@ -133,6 +183,16 @@ export async function fixtures(): Promise<number> {
   }
   rejected(invalid, 'wire schema');
   count++;
+  for (const fixture of ['inline-profile-secret.json', 'inline-credential-secret.json']) {
+    let rejectedSecret = false;
+    try {
+      parseConfig(await Bun.file(base + fixture).json());
+    } catch {
+      rejectedSecret = true;
+    }
+    rejected(rejectedSecret, fixture);
+    count++;
+  }
   rejects(
     ['bun', 'test', '--preload', './tests/unit/preload.ts', base + 'network.test.ts'],
     'Network access is forbidden',

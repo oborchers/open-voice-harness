@@ -1,11 +1,12 @@
 import {
   AgentTasks,
+  requireEffectGuarantee,
   PendingInputs,
   StateAttention,
   Messages,
   askMessageForRequest,
   MessageDelivery,
-  profileText,
+  taskText,
   boundedText,
 } from '@ovh/core';
 import type { Store } from '@ovh/core';
@@ -76,7 +77,7 @@ export function agentRuntime(ports: {
         registry: ports.adapters.registry,
         agents,
         answer: (value) => inputs.answer(value),
-        prompt: profileText,
+        prompt: taskText,
         askAnswer: (id, text) => messages.answer(id, text),
       });
   } catch (error) {
@@ -147,6 +148,10 @@ function registerBackends({
       cwd: ports.cwd,
       ...(ports.adapters.sources ? { sources: ports.adapters.sources } : {}),
     });
+    requireEffectGuarantee(
+      instance.backend.capabilities.effectGuarantee,
+      config.minimum_effect_guarantee ?? ports.config.profile.minimum_effect_guarantee,
+    );
     if (instance.receive) externals.set(name, instance);
     agents.register(name, id, instance.backend, instance.connect);
   }

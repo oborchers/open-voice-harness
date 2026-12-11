@@ -1,0 +1,2 @@
+import type { TaskText } from '@ovh/core/contracts';
+export const prompt = 'model output' as TaskText;

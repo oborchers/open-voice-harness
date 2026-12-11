@@ -1279,3 +1279,29 @@ See [the back-channel contract and voice acceptance recipe](backchannel.md)
 for priorities, bounds, recovery and the evidence required for `heard`.
 The MCP Tasks server is a separate increment, tracked in DR-1124 (PR 5b:
 MCP-Server mit Tasks-Erweiterung für den Rückkanal des Open Voice Harness bauen).
+
+## Additive backend contracts
+
+The [backend contract](backend-contracts.md) defines optional conversation IDs,
+task titles, keyed operations, reconciliation, delegation modes and honest
+backend effect guarantees. Existing backend invocation shapes remain available.
+Only task text provenance changes at the type boundary: agent submit and steer
+use `TaskText`, while profile instructions remain `ProfileText`.
+
+`profile.minimum_effect_guarantee` defaults to `opaque`. An agent may override
+it with its own `minimum_effect_guarantee`. Missing capability declarations mean
+`opaque`; stronger profile requirements fail before backend connection. Current
+ACP and external MCP adapters both declare `opaque` because complete effect
+visibility is not established.
+
+`profile.delegation` defaults to `responses`. `client` and `cascade` are reserved
+contract values and do not activate an engine in this increment.
+`profile.credentials` contains `{store, name}` references only. The existing
+`api_key_env` field now validates an environment-variable name and rejects
+key-like strings. General secret resolution remains future work.
+
+The platform AST guardrail rejects operating-system constructs outside
+`packages/server/src/platform`. Its counted baseline is zero and cannot grow.
+HTTP routes remain permitted; stale allowlist entries fail. These checks do not prove Windows
+execution. Journal relocation and effect-bypass enforcement remain follow-up
+work in DR-1169 (Effekt-Tor aus dem Werkzeug-Dispatcher in den Kern verschieben).

@@ -10,7 +10,7 @@ import type {
   Clock,
   Identity,
   JsonValue,
-  ProfileText,
+  TaskText,
   RequestAnswer,
   TaskId,
   Scheduler,
@@ -28,6 +28,9 @@ export class AcpAgent implements AgentBackend {
     inputRequests: true,
     recovery: 'lost',
     protocolRevision: 'acp.v1',
+    effectGuarantee: 'opaque',
+    maxConcurrentTasks: 1,
+    operationIdempotency: { submit: 'connection', steer: 'none', cancel: 'none', answer: 'none' },
   } as const;
   backendGen = 0;
   private session = '';
@@ -132,7 +135,7 @@ export class AcpAgent implements AgentBackend {
   attach(_agentId: AgentId, _reference: string): Promise<void> {
     return Promise.reject(new Error('ACP reattachment unavailable'));
   }
-  steer(_taskId: TaskId, _prompt: ProfileText): Promise<void> {
+  steer(_taskId: TaskId, _prompt: TaskText): Promise<void> {
     return Promise.reject(new Error('ACP steering unavailable'));
   }
   submit(input: AgentSubmission): AgentAcceptance {

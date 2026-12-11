@@ -3,7 +3,7 @@ export { migrate, migrations } from './migrations';
 export { effectiveConfig, idleDefaults } from './config';
 export type { Layer } from './config';
 export { Tokens } from './auth';
-export { externalEnvelope, internalEnvelope, profileText } from './envelope';
+export { externalEnvelope, internalEnvelope, profileText, taskText } from './envelope';
 export {
   parseConfig,
   parseHooks,
@@ -36,3 +36,5 @@ export { parseNotify, parseAsk, parseMessageLookup } from './validation';
 export { parseConversationSummary, parseSummaryResult } from './validation';
 export { BrowserSessions } from './browser-sessions';
 export type { BrowserSession } from './browser-sessions';
+
+export { conversationId, taskTitle, requireEffectGuarantee } from './backend-contracts';

@@ -14,8 +14,11 @@ hook policy before installing. Never skip an existing hook. No active GitHub wor
   wire types. Runtime APIs belong in `packages/server/src/platform`.
 - Imports across packages use their exports. Bootstrap is the composition root.
   See `.dependency-cruiser.cjs` for enforced directions.
-- Model inputs use `ExternalEnvelope` or `ProfileText`. Only the core envelope
-  boundary constructs these brands. User-visible spoken templates come from profiles.
+- Live model inputs use `ExternalEnvelope` or `ProfileText`. Agent submit and steer
+  use `TaskText`, never trusted profile instructions. Only the core envelope boundary
+  constructs these brands. User-visible spoken templates come from profiles.
+- OS-specific constructs belong in `packages/server/src/platform`. The AST lint rule
+  uses a counted, capped allowlist with a zero-violation baseline. HTTP routes are allowed.
 - Core packages contain no owner-specific names, home paths or service hosts.
 
 ## Tests

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { profileText } from '@ovh/core';
+import { taskText } from '@ovh/core';
 import { cleanup, workspace, put, launch, httpPeer, outcome } from './mcp-helpers';
 
 afterEach(() => {
@@ -30,11 +30,7 @@ for (const prefix of ['sessions__', 'mcp__sessions__']) {
         }
       });
     });
-    const accepted = app.agents.submit(
-      'existing',
-      profileText('Run fixture task'),
-      'external-once',
-    );
+    const accepted = app.agents.submit('existing', taskText('Run fixture task'), 'external-once');
     await sent;
     expect(peer.counts.list).toBe(1);
     const status = await app.agents.status(accepted.taskId);
@@ -71,7 +67,7 @@ test('owned ACP agent receives selected MCP declarations and uses the same serve
       resolve();
     });
   });
-  const accepted = app.agents.submit('owned', profileText('Use MCP'), 'owned-once');
+  const accepted = app.agents.submit('owned', taskText('Use MCP'), 'owned-once');
   await finished;
   const result = app.agents.result(accepted.taskId);
   expect(result.state).toBe('completed');
