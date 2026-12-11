@@ -3220,6 +3220,10 @@
           "items": {
             "$ref": "#/$defs/AgentOption"
           }
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "required": ["type", "sender", "principal", "priority", "text", "createdAt"]

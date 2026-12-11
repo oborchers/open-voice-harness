@@ -1,0 +1,15 @@
+{
+  "source": "https://github.com/modelcontextprotocol/ext-tasks/blob/09781e83a0ff0367b7df591ceb21ad9562d0e229/specification/2026-07-28/tasks.md",
+  "protocolVersion": "2026-07-28",
+  "sdkVersion": "1.32.2",
+  "clientCapabilities": { "extensions": { "io.modelcontextprotocol/tasks": {} } },
+  "create": { "resultType": "task", "status": "working", "ttlMs": null, "pollIntervalMs": 1000 },
+  "poll": { "resultType": "complete", "status": "working", "ttlMs": null, "pollIntervalMs": 1000 },
+  "cancelAcknowledgement": { "resultType": "complete" },
+  "cancelled": { "resultType": "complete", "status": "cancelled" },
+  "expired": { "resultType": "complete", "status": "failed", "error": { "code": -32000, "message": "Question expired" } },
+  "missingCapability": {
+    "code": -32021,
+    "data": { "requiredCapabilities": { "extensions": { "io.modelcontextprotocol/tasks": {} } } }
+  }
+}

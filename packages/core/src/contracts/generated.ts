@@ -1419,6 +1419,7 @@ export interface MessageData {
   idempotency_key?: string;
   requestedPriority?: MessagePriority;
   options?: AgentOption[];
+  updatedAt?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

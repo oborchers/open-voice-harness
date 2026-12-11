@@ -7,6 +7,8 @@ import { openDatabase } from '../platform/database';
 import { clock, digest, environment, identity, newToken } from '../platform/runtime';
 import { listen } from '../platform/listener';
 import { api, rejection } from '../ingress/api';
+import { MessageMcp } from '../ingress/mcp';
+import { mcpTransport } from '../platform/mcp-transport';
 import { allowedOrigins, bindPolicy } from '../ingress/security';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
@@ -43,19 +45,17 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     tools: services.tools,
     identity,
     now: () => clock.now(),
-    stop: () => {
-      services.tools.cancel();
-      services.runtime.stop();
-    },
+    stop: () => stopTools(services),
   });
   const audio = voiceRelay(store, session.id, loaded.config.values, live, {
     ...services.voiceTools,
     attention: agentControl.attention,
   });
-  const host = loaded.config.values.server.host;
-  const port = loaded.config.values.server.port;
+  const { host, port, public_url } = loaded.config.values.server;
   const origins = new Set<string>();
+  const mcp = new MessageMcp(agentControl.messages, mcpTransport);
   const apiOptions = {
+    mcp: mcp.handle.bind(mcp),
     store,
     tokens,
     config: loaded.config,
@@ -67,14 +67,11 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     requestAnswer: agentControl.inputs.answer.bind(agentControl.inputs),
     messages: agentControl.messages,
   };
-  const handler = api(apiOptions);
-  const listener = listen(host, port, handler, {
+  const listener = listen(host, port, api(apiOptions), {
     relay: audio,
     authorize: (request) => rejection(request, apiOptions),
   });
-  allowedOrigins(host, listener.port!, loaded.config.values.server?.public_url).forEach((origin) =>
-    origins.add(origin),
-  );
+  for (const origin of allowedOrigins(host, listener.port!, public_url)) origins.add(origin);
   let closed = false;
   return {
     url: listener.url.toString(),
@@ -89,6 +86,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
       if (closed) return;
       closed = true;
       void listener.stop(true);
+      mcp.close();
       dispatcher.close();
       audio.close();
       live.close();
@@ -139,4 +137,9 @@ function agentAdapters(
     ...(services.sources.mcpServers.length ? { mcp: services.mcp } : {}),
     ...overrides,
   };
+}
+
+function stopTools(services: ReturnType<typeof toolServices>): void {
+  services.tools.cancel();
+  services.runtime.stop();
 }

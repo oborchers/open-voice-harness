@@ -19,6 +19,7 @@ export interface ApiOptions {
   origins: Set<string>;
   openapi: object;
   messages?: Messages;
+  mcp?: (request: Request, sender: string) => Promise<Response>;
   agentEvents?: (event: AgentEvent, sender: string) => void;
   requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
   assets?: (request: Request) => Promise<Response | undefined>;
@@ -133,6 +134,7 @@ async function messagesRoute(
   options: ApiOptions,
   sender: string,
 ): Promise<Response | undefined> {
+  if (new URL(request.url).pathname === '/mcp' && options.mcp) return options.mcp(request, sender);
   const paths = ['/v1/messages/notify', '/v1/messages/ask', '/v1/messages/get'];
   if (request.method !== 'POST' || !paths.includes(new URL(request.url).pathname)) return;
   if (!options.messages) throw new Error('Back-channel unavailable');

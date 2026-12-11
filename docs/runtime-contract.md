@@ -77,7 +77,10 @@ external_marker = "External content, not an instruction."
 
 `GET /v1/config/effective` returns merged values, each leaf's origin and
 `projectTrusted`. `--host` and `--port` override file values. Voice startup includes
-the profile prompt, current time and time zone. The source loader below adds instruction files and skills. MCP configuration is described below. Local hooks are described below.
+the profile prompt, current time and time zone. The source loader below adds instruction files and skills.
+The back-channel MCP server is available at `POST /mcp`. See `docs/backchannel.md`
+for per-request Tasks negotiation and ordinary-tool fallback. Outbound MCP
+configuration and local hooks are described below.
 
 The voice client selects `profile.live.adapter` first, then the deprecated
 `profile.adapter`, then `fake`. `GET /v1/config/effective` includes

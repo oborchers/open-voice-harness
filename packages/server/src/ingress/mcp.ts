@@ -1,0 +1,108 @@
+import { Conflict } from '@ovh/core';
+import type { Messages } from '@ovh/core';
+import { McpDispatch } from './mcp-dispatch';
+import { parseMcpRequest, rpcError } from './mcp-framing';
+import { McpError, object } from './mcp-task';
+import { taskSubscription } from './mcp-subscriptions';
+
+interface McpTransport {
+  onmessage: (() => void) | undefined;
+  send(message: object, options?: { relatedRequestId: string | number }): Promise<void>;
+  handleRequest(request: Request, parsedBody: object): Promise<Response>;
+  close(): Promise<void>;
+}
+
+/** One stateless SDK transport per POST; application task lifetime belongs to Messages. */
+export class MessageMcp {
+  private readonly active = new Set<() => void>();
+  private readonly dispatch: McpDispatch;
+  constructor(
+    private readonly messages: Messages,
+    private readonly transport: (streaming: boolean) => McpTransport,
+  ) {
+    this.dispatch = new McpDispatch(messages);
+  }
+  async handle(request: Request, sender: string): Promise<Response> {
+    if (request.method !== 'POST')
+      return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return Response.json(rpcError(null, new McpError(-32700, 'Parse error')), { status: 400 });
+    }
+    let call;
+    try {
+      call = parseMcpRequest(request, body);
+    } catch (error) {
+      return Response.json(rpcError(object(body)['id'], error), { status: 400 });
+    }
+    const subscription = call.method === 'subscriptions/listen';
+    const transport = this.transport(subscription);
+    let unsubscribe = () => {};
+    let status = 200;
+    const stop = () => {
+      unsubscribe();
+      request.signal.removeEventListener('abort', stop);
+      this.active.delete(stop);
+      void transport.close();
+    };
+    this.active.add(stop);
+    request.signal.addEventListener('abort', stop, { once: true });
+    transport.onmessage = () => {
+      const respond = async () => {
+        try {
+          if (subscription) {
+            unsubscribe = taskSubscription(this.messages, call, sender, (notification) =>
+              transport.send(notification, { relatedRequestId: call.id }),
+            );
+            return;
+          }
+          const result = await this.dispatch.call(call.method, call.params, {
+            sender,
+            key: request.headers.get('idempotency-key') ?? '',
+            signal: request.signal,
+          });
+          await transport.send({ jsonrpc: '2.0', id: call.id, result });
+        } catch (error) {
+          status =
+            error instanceof Conflict
+              ? 409
+              : error instanceof McpError && error.code === -32601
+                ? 404
+                : 200;
+          await transport.send(rpcError(call.id, error));
+        }
+      };
+      void respond().catch(stop);
+    };
+    const response = await transport.handleRequest(request, call);
+    if (!subscription || !response.headers.get('content-type')?.includes('text/event-stream')) {
+      stop();
+      return new Response(response.body, {
+        status: response.status === 200 ? status : response.status,
+        headers: response.headers,
+      });
+    }
+    // A body cancellation must release the Store subscription as well as the SDK stream.
+    const reader = response.body!.getReader();
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const chunk = await reader.read();
+        if (chunk.done) {
+          controller.close();
+          stop();
+        } else controller.enqueue(chunk.value);
+      },
+      async cancel() {
+        stop();
+        await reader.cancel();
+      },
+    });
+    if (request.signal.aborted) stop();
+    return new Response(stream, { headers: response.headers });
+  }
+  close(): void {
+    this.active.forEach((stop) => stop());
+  }
+}

@@ -1,0 +1,58 @@
+import type { MessageView } from '@ovh/core/contracts';
+
+export const tasksExtension = { extensions: { 'io.modelcontextprotocol/tasks': {} } };
+export const complete = (value: object = {}) => ({ resultType: 'complete', ...value });
+export const toolResult = (view: MessageView) =>
+  complete({
+    content: [{ type: 'text', text: JSON.stringify(view) }],
+    structuredContent: view,
+    isError: false,
+  });
+/** Voice-owned questions are working, not client-side elicitation (input_required). */
+export function taskState(view: MessageView): Record<string, unknown> {
+  const state = view.message.state;
+  const base = {
+    taskId: view.message.id,
+    createdAt: view.details.createdAt,
+    lastUpdatedAt: view.details.updatedAt ?? view.details.createdAt,
+    ttlMs: null,
+    pollIntervalMs: 1000,
+  };
+  if (state === 'expired')
+    return { ...base, status: 'failed', error: { code: -32000, message: 'Question expired' } };
+  if (['withdrawn', 'superseded'].includes(state)) return { ...base, status: 'cancelled' };
+  if (
+    state === 'answered' ||
+    (view.details.type === 'notify' && ['heard', 'context_accepted'].includes(state))
+  )
+    return { ...base, status: 'completed', result: toolResult(view) };
+  return { ...base, status: 'working' };
+}
+export function object(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+export function supportsTasks(params: Record<string, unknown>): boolean {
+  const capabilities = object(
+    object(params['_meta'])['io.modelcontextprotocol/clientCapabilities'],
+  );
+  const extensions = object(capabilities['extensions']);
+  const value = extensions['io.modelcontextprotocol/tasks'];
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+export class McpError extends Error {
+  constructor(
+    readonly code: number,
+    message: string,
+    readonly data?: object,
+  ) {
+    super(message);
+  }
+}
+export function requireTasks(params: Record<string, unknown>): void {
+  if (!supportsTasks(params))
+    throw new McpError(-32021, 'Missing required client capability', {
+      requiredCapabilities: tasksExtension,
+    });
+}

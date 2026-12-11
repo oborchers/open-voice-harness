@@ -1,10 +1,92 @@
 # Durable back channel
 
-`notify` and `ask` store agent messages before returning a handle. REST uses
-one application service, `Messages`, which also provides the boundary for the
-subsequent MCP server. This increment implements REST and voice delivery.
-The MCP Tasks server is tracked separately in DR-1124 (PR 5b: MCP-Server mit
-Tasks-Erweiterung für den Rückkanal des Open Voice Harness bauen).
+`notify` and `ask` store agent messages before returning a handle. REST and MCP
+use the same `Messages` service, token principal, idempotency scope and durable
+state. A spoken answer grants no permission and triggers no requested action.
+
+## MCP and Tasks
+
+Send MCP requests to `POST /mcp` on the same origin as REST. Authentication and
+Host/Origin checks are identical. `GET /mcp` is not a notification channel.
+The server supports revision `2026-07-28`, with stateless discovery through
+`server/discover`. There is no protocol session or initialization handshake.
+
+Each request includes these routing headers and matching metadata:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "ask",
+    "arguments": {
+      "question": "Which branch?",
+      "idempotency_key": "branch-question"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {
+        "extensions": { "io.modelcontextprotocol/tasks": {} }
+      }
+    }
+  }
+}
+```
+
+Use `Content-Type: application/json`, `Accept: application/json, text/event-stream`,
+`MCP-Protocol-Version: 2026-07-28`, `Mcp-Method: tools/call` and `Mcp-Name: ask`.
+For task methods, `Mcp-Name` matches `params.taskId`. Mismatched headers return 400.
+An optional `Idempotency-Key` header must agree with the tool argument if both
+are supplied. Changed content under the same principal and key returns 409,
+including retries across REST and MCP. Optional `sender` is a display name;
+the token principal supplies its default and always owns the message.
+
+`tools/list` exposes `notify`, `ask`, `messages/get` and `messages/cancel`.
+A request advertising `io.modelcontextprotocol/tasks` may receive
+`resultType: "task"`, with `taskId` equal to the durable `msg_` identifier.
+The server checks capabilities on every request. It never uses an earlier
+request's capability declaration for a later request. Without Tasks, tools
+return `resultType: "complete"` and the ordinary `MessageView` in both text
+and `structuredContent`. Plain clients poll `messages/get` with `message_id`
+and withdraw using `messages/cancel`. Plain `ask` also supports bounded waiting.
+
+| Method or state | Behavior |
+| --- | --- |
+| `tasks/get` | Returns `resultType: "complete"` with the full task state |
+| `answered` | `completed`, with the answer in `result.structuredContent.details.answer` |
+| Notification `heard` or `context_accepted` | `completed`, with the final message view |
+| `expired` | `failed`, with a JSON-RPC expiration error |
+| `withdrawn` or `superseded` | `cancelled` |
+| Other message states | `working`, including voice-owned questions |
+| `tasks/cancel` | Empty complete acknowledgement, cooperatively withdraws pending work |
+| `tasks/update` | Empty complete acknowledgement; ignores unknown input response keys |
+
+Voice questions stay `working`: `input_required` means a request for input from
+the MCP client, which this server does not issue. Cancelling a completed message
+leaves its result intact. Withdrawal cannot retract speech already played.
+Task records have `ttlMs: null`, because messages remain retained. They suggest
+`pollIntervalMs: 1000`. The durable message timestamp supplies `lastUpdatedAt`.
+
+Polling is the default. Clients may opt in to an SSE stream by sending
+`subscriptions/listen` with `notifications: { "taskIds": ["msg_..."] }` and the
+Tasks capability. The first notification is
+`notifications/subscriptions/acknowledged`; later changes use only
+`notifications/tasks`, with full state and terminal result. Every notification
+carries `io.modelcontextprotocol/subscriptionId` in `_meta`. No progress or log
+messages enter this stream. Disconnecting releases the subscription, leaving
+the task intact. Reconnect by polling and opening a fresh subscription.
+
+The transport uses `@modelcontextprotocol/sdk` 1.32.2. A small adapter validates
+July routing and removes the version header only on the internal SDK request,
+because this SDK line validates older core revisions. Tasks methods and July
+framing are implemented in the server package against the pinned
+[Tasks specification](https://github.com/modelcontextprotocol/ext-tasks/blob/09781e83a0ff0367b7df591ceb21ad9562d0e229/specification/2026-07-28/tasks.md).
+`tests/fixtures/mcp-tasks.json` records that pin and representative wire forms.
+Loopback tests cover the lifecycle, restart, retry, fallback and subscriptions.
+These checks establish self-consistency against our reading of the specification.
+Interoperability with deployed Claude Code, Codex or a separate Tasks requester
+has not been certified. No paid service is required by these tests.
 
 ## REST and polling
 

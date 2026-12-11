@@ -74,6 +74,7 @@
       "name": "@ovh/server",
       "version": "0.0.0",
       "dependencies": {
+        "@modelcontextprotocol/sdk": "1.32.2",
         "@ovh/agents": "workspace:*",
         "@ovh/core": "workspace:*",
         "@ovh/live": "workspace:*",

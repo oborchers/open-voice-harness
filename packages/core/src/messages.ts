@@ -216,6 +216,7 @@ export class Messages {
     this.ports.inputs.expireRequest(view.details.requestId);
   }
   save(view: MessageView, state: Message['state']): void {
+    view.details.updatedAt = this.ports.clock.now();
     this.ports.store.putRecord({ ...view.message, state, data: jsonValue(view.details) });
   }
   private priority(input: NotifyInput, principal: string): NotifyInput['priority'] {

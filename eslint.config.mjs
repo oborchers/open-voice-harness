@@ -129,4 +129,10 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['packages/server/src/platform/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: ['openai', '@agentclientprotocol/*'] }],
+    },
+  },
 );

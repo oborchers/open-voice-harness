@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
 import { createToken, start } from '@ovh/server';
+import { rpc } from './mcp-helper';
 import type { MessageView, ExternalInput, LiveSocketEvents } from '@ovh/core/contracts';
 
 const cleanup: (() => void)[] = [];
@@ -240,7 +241,9 @@ test('one Live dispatcher exposes ask_answer, returns the spoken answer and does
     }),
   );
   await injectedQuote;
-  const question = await read(await post(runtime.url + 'v1/messages/ask', ask));
+  const task = await rpc(runtime.url, 'tools/call', { name: 'ask', arguments: ask });
+  expect(task.result['resultType']).toBe('task');
+  const question = runtime.messages.get(task.result['taskId'] as string);
   expect(runtime.store.calls(question.message.sessionId)).toEqual([]);
   let entered!: () => void;
   const waitingStarted = new Promise<void>((done) => {
@@ -271,6 +274,12 @@ test('one Live dispatcher exposes ask_answer, returns the spoken answer and does
   event({ type: 'response.completed', response: { id: 'r' } });
   expect(JSON.parse((await result).text)).toMatchObject({ status: 'succeeded' });
   expect((await read(await waiting)).details.answer?.text).toBe('Use the feature branch');
+  expect(
+    (await rpc(runtime.url, 'tasks/get', { taskId: question.message.id })).result,
+  ).toMatchObject({
+    status: 'completed',
+    result: { structuredContent: { details: { answer: { text: 'Use the feature branch' } } } },
+  });
   expect(runtime.store.calls(message.message.sessionId)).toHaveLength(1);
   expect(runtime.store.calls(message.message.sessionId)[0]!.data).toMatchObject({
     name: 'ask_answer',
