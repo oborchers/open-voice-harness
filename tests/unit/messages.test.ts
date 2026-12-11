@@ -223,8 +223,13 @@ test('bounded ingress rejects excessive text, options, wait, expiry, keys and qu
     { ...question, expires_in: 0 },
   ])
     expect(() => f.messages.ask(input)).toThrow('Invalid');
-  for (let i = 0; i < 100; i++)
-    f.messages.notify({ text: String(i), sender: 'a', priority: 'pause' }, 'full');
+  // Seed the backlog directly. Repeated notify calls also rescan every prior message.
+  const first = f.messages.notify({ text: 'queued', sender: 'a', priority: 'pause' }, 'full');
+  for (let i = 1; i < 99; i++)
+    f.store.putRecord({ ...first.message, id: parseId('msg', f.ids.next('msg')) });
+  expect(
+    f.messages.notify({ text: 'last slot', sender: 'a', priority: 'pause' }, 'full').message.state,
+  ).toBe('queued');
   expect(() => f.messages.notify(notification, 'full')).toThrow('queue is full');
   expect(() => f.messages.ask(question, 'full')).toThrow('queue is full');
   expect(f.messages.notify(notification, 'other').message.state).toBe('queued');

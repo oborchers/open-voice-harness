@@ -10,6 +10,7 @@ import { FakeAgent } from '@ovh/agents';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts';
 import { providerSockets, scheduler } from '../../packages/server/src/platform/provider';
+import { fixture as relayFixture } from '../unit/relay-fixture';
 import { listen } from '../../packages/server/src/platform/listener';
 
 const cleanup: (() => void)[] = [];
@@ -287,8 +288,30 @@ test('slow TCP consumer reaches the bounded sender without resending queued fram
 });
 
 test('real socket resumes with a rotated token and same provider, while old-generation receipts fail', async () => {
-  const runtime = start(options());
-  cleanup.push(() => runtime.close());
+  // Exercise the real listener and relay without unrelated bootstrap work or wall-clock expiry.
+  const f = relayFixture();
+  cleanup.push(() => f.done());
+  let detached!: () => void;
+  const away = new Promise<void>((resolve) => {
+    detached = resolve;
+  });
+  const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
+    authorize: () => undefined,
+    relay: {
+      attach: (link) => f.relay.attach(link),
+      receive: (link, data) => f.relay.receive(link, data),
+      revoke: (link) => f.relay.revoke(link),
+      close: () => f.relay.close(),
+      detach(link) {
+        f.relay.detach(link);
+        detached();
+      },
+    },
+  });
+  cleanup.push(() => {
+    void server.stop(true);
+  });
+  const runtime = { url: server.url.toString(), store: f.store };
   const a = browser(runtime.url);
   await a.opened;
   a.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
@@ -296,6 +319,9 @@ test('real socket resumes with a rotated token and same provider, while old-gene
   await a.next();
   a.socket.close();
   await a.closed;
+  await away;
+  expect(f.state().state).toBe('client_away');
+  f.time.advance(1000);
   const b = browser(runtime.url);
   await b.opened;
   b.socket.send(
