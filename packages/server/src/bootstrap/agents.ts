@@ -204,5 +204,6 @@ function taskService(
     principal: (name) => ports.config.profile.agents?.[name]?.sender ?? name,
     scheduler,
     startFailure: ports.config.profile.strings['agent_start_failed'] ?? '',
+    silenceNotice: ports.config.profile.strings['agent_silent'] ?? '',
   });
 }

@@ -37,8 +37,10 @@ export class AcpAgent implements AgentBackend {
   backendGen = 0;
   private session = '';
   private startTimeout = 30_000;
-  private operationTimeout = 900_000;
-  private requestTimeout = 300_000;
+  private operationTimeout = 0;
+  private requestTimeout = 0;
+  private idleTimeout = 7_200_000;
+  private stopIdle = () => {};
   private active: TaskId | undefined;
   private readonly tasks = new Map<TaskId, AgentResult>();
   private readonly keys = new Map<string, { fingerprint: string; acceptance: AgentAcceptance }>();
@@ -84,8 +86,9 @@ export class AcpAgent implements AgentBackend {
     if (input.agentId !== this.ports.agentId) throw new Error('Unknown agent');
     this.close();
     this.startTimeout = input.startTimeoutMs ?? 30_000;
-    this.operationTimeout = input.operationTimeoutMs ?? 900_000;
-    this.requestTimeout = input.requestTimeoutMs ?? 300_000;
+    this.operationTimeout = input.operationTimeoutMs ?? 0;
+    this.requestTimeout = input.requestTimeoutMs ?? 0;
+    this.idleTimeout = input.idleTimeoutMs ?? 7_200_000;
     this.backendGen++;
     const token = ++this.connectionToken;
     const channel = await this.ports.process.open(input, {
@@ -165,6 +168,7 @@ export class AcpAgent implements AgentBackend {
     });
     this.requests.begin(this.session, input.taskId, this.backendGen, this.requestTimeout);
     this.tasks.set(input.taskId, { taskId: input.taskId, state: 'running', output: '' });
+    this.touch();
     const acceptance: AgentAcceptance = {
       state: 'accepted',
       taskId: input.taskId,
@@ -203,11 +207,13 @@ export class AcpAgent implements AgentBackend {
       this.tasks.set(taskId, { ...this.result(taskId), state: 'cancel_requested' });
       this.requests.cancel();
       this.rpc.notify('session/cancel', { sessionId: this.session });
+      this.touch();
     }
     return 'requested';
   }
   async answerRequest(answer: RequestAnswer): Promise<void> {
     await this.requests.answer(answer);
+    this.touch();
     if (this.active && !this.requests.waiting) {
       const task = this.result(this.active);
       if (task.state === 'waiting_input') task.state = 'running';
@@ -231,17 +237,20 @@ export class AcpAgent implements AgentBackend {
         this.emit({ type: 'progress', taskId: this.active, output: task.output });
       }
     } else if (id !== undefined) this.requests.receive(method, value, id);
+    this.touch();
   }
   private finish(taskId: TaskId, reason: string): void {
     if (this.active !== taskId) return;
     this.activity?.flush();
     this.activity?.close();
     const task = this.result(taskId);
+    delete task.silenceMs;
     if (task.activity) task.activity.freshness = 'historical';
     task.state =
       reason === 'cancelled' ? 'cancelled' : reason === 'end_turn' ? 'completed' : 'failed';
     this.tasks.set(taskId, task);
     this.active = undefined;
+    this.stopIdle();
     this.requests.cancel();
     this.emit({
       type: task.state === 'failed' ? 'failed' : 'completed',
@@ -256,7 +265,28 @@ export class AcpAgent implements AgentBackend {
       listener({ ...event, agentId: this.ports.agentId, backendGen: this.backendGen }),
     );
   }
+  private touch(): void {
+    this.stopIdle();
+    if (!this.active) return;
+    const task = this.result(this.active);
+    if (task.silenceMs !== undefined) {
+      delete task.silenceMs;
+      this.tasks.set(task.taskId, task);
+      this.emit({ type: 'progress', taskId: this.active });
+    }
+    if (this.requests.waiting || this.idleTimeout === 0) return;
+    this.stopIdle = this.ports.scheduler.after(this.idleTimeout, () => {
+      const current = this.result(task.taskId);
+      if (current.state === 'cancel_requested') this.lost();
+      else {
+        current.silenceMs = this.idleTimeout;
+        this.tasks.set(current.taskId, current);
+        this.emit({ type: 'progress', taskId: current.taskId, silenceMs: this.idleTimeout });
+      }
+    });
+  }
   private lost(): void {
+    this.stopIdle();
     this.connectionToken++;
     const taskId = this.active;
     this.activity?.flush();

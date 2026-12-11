@@ -863,6 +863,10 @@ export interface AgentProfile {
    * Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default.
    */
   translate_sources?: boolean;
+  /**
+   * ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input.
+   */
+  idleTimeoutMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1512,6 +1516,10 @@ export interface AgentLaunch {
    * Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default.
    */
   translate_sources?: boolean;
+  /**
+   * ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input.
+   */
+  idleTimeoutMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1523,6 +1531,10 @@ export interface AgentResult {
   output: string;
   activity?: AgentActivity;
   outputTruncated?: boolean;
+  /**
+   * Active ACP silence warning duration. Absent when responsive; does not imply task termination.
+   */
+  silenceMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1588,7 +1600,7 @@ export interface PendingInput {
   question: string;
   options: AgentOption[];
   details: JsonValue;
-  expiresAt: string;
+  expiresAt?: string;
   taskId?: TaskId;
   backendGen?: number;
   presentation?: InputPresentation;
@@ -1627,6 +1639,10 @@ export interface AgentEvent {
   request?: PendingInput;
   state?: AgentStatus;
   activity?: AgentActivity;
+  /**
+   * Active ACP silence warning duration. Absent when responsive; does not imply task termination.
+   */
+  silenceMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

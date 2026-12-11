@@ -82,6 +82,7 @@ function resultData(result: AgentResult) {
     state: result.state,
     output: result.output.slice(0, 2000),
     outputTruncated: result.output.length > 2000,
+    ...(result.silenceMs === undefined ? {} : { silenceMs: result.silenceMs }),
     ...(activity ? { activity: compactActivity(activity) } : {}),
   };
 }

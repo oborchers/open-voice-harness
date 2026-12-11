@@ -28,10 +28,13 @@ export class AgentRpc {
   request(method: string, params: JsonValue, timeoutMs = 30_000): Promise<JsonValue> {
     const id = ++this.next;
     return new Promise((resolve, reject) => {
-      const cancel = this.scheduler.after(timeoutMs, () => {
-        this.pending.delete(id);
-        reject(new Error('ACP request timed out'));
-      });
+      const cancel =
+        timeoutMs > 0
+          ? this.scheduler.after(timeoutMs, () => {
+              this.pending.delete(id);
+              reject(new Error('ACP request timed out'));
+            })
+          : () => {};
       this.pending.set(id, { resolve, reject, cancel });
       try {
         this.send({ jsonrpc: '2.0', id, method, params });

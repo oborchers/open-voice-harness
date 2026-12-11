@@ -625,8 +625,10 @@ args = []
 rules = ["selected-rules.md"]
 skills = [".agents/skills/test-helper/SKILL.md"]
 startTimeoutMs = 30000
-requestTimeoutMs = 300000
-operationTimeoutMs = 900000
+# Omit requestTimeoutMs and operationTimeoutMs for no fixed end.
+# requestTimeoutMs = 300000 # optional question deadline
+# operationTimeoutMs = 900000 # optional task deadline
+idleTimeoutMs = 7200000 # two hours without ACP events
 ```
 
 Install the optional executable separately with
@@ -687,14 +689,23 @@ The working folder defaults to the harness folder. Profile MCP declarations
 still reach ACP `session/new`, independently of source translation. Selected
 stdio and HTTP MCP sources preserve named
 environment variables. Unsupported declarations and tool filters fail instead
-of silently broadening access. Processes have bounded startup and task deadlines, a
+of silently broadening access. Processes have bounded startup, an ACP silence guard, a
 limit of two simultaneous processes, bounded stderr and JSON-line framing.
 Shutdown sends cancellation, closes stdin and terminates the process group,
 with a one-second kill fallback. An abrupt kill of OVH itself can leave an
 orphaned backend process. An adapter that exits on its own still receives
-process-group cleanup. `operationTimeoutMs` is a wall-clock limit for the entire
-prompt, including time spent waiting for user answers. The default is 15 minutes.
-`startTimeoutMs` bounds each startup RPC and the complete task-start confirmation path (default 30 seconds). Exceeding an operation deadline yields
+process-group cleanup. Tasks and questions have no fixed end by default.
+`operationTimeoutMs` and `requestTimeoutMs` opt into fixed deadlines; omission
+disables them. An explicit operation deadline includes waiting for
+user answers. `idleTimeoutMs` defaults to two hours without an ACP session event,
+resets on session events and pauses while questions await an answer. Zero disables
+this guard. Silence emits one pause-priority notice using `profile.strings.agent_silent`
+and exposes `silenceMs` in task status and result. The process and task keep running.
+The next session event clears the warning. Silence never sends `session/cancel`.
+After explicit cancellation, silence may close the connection and report `unknown`
+if the agent has not confirmed cancellation.
+`startTimeoutMs` bounds each startup RPC and the complete task-start confirmation
+path (default 30 seconds). Exceeding an explicit operation deadline yields
 `unknown`, never an automatic retry.
 
 Agent tools register through the tools increment's single tool dispatch path:
@@ -718,7 +729,8 @@ returns its original task and never automatically repeats an uncertain effect.
 
 `PendingInputs` is the shared port for ACP and MCP questions. It stores source,
 correlation, question, complete action details, original option IDs, labels,
-kinds and expiry. Form questions retain their schema. `request_answer` accepts
+kinds and optional expiry. Questions without `expiresAt` stay open until answered
+or cancelled. Form questions retain their schema. `request_answer` accepts
 an exact `option_id` or a JSON object in `content_json` for forms. This string
 keeps its tool schema compatible with strict Responses tools. It rejects invented options.
 Decline chooses the backend's `reject_once` option. It never silently chooses
@@ -741,10 +753,17 @@ changes an option ID.
 It accepts canonical `RequestAnswer` fields (`requestId`, `outcome`, optional
 `optionId`, `text`, `content`). REST accepts `answered` and `declined` only;
 `timeout` belongs to the runtime. Repeating a resolved answer returns the first
-answer. A restart expires open requests and marks disconnected running tasks
-`unknown`. It does not repeat them.
+answer. A server restart expires orphaned backend questions and marks disconnected
+running tasks `unknown`, as specified in [the recovery matrix](recovery-matrix.md).
+Durable back-channel `ask_user` questions survive restart and have no expiry by
+default; callers may still set `expires_in`. Voice-provider reconnects preserve
+agent questions. Lost ACP connections cannot reattach or forward answers after a
+server restart. The runtime does not repeat tasks or committed answers.
 
-External sessions use an injected `McpCall` port. If the client also supplies
+External sessions use an injected `McpCall` port. The adapter has no default
+operation deadline; an explicit `operationTimeoutMs` still limits a mapped RPC.
+The MCP transport retains its separate server `timeout_ms` setting. Accepted
+external tasks have no runtime lifetime deadline. If the client also supplies
 `discover(server)`, OVH discovers each server before its first invocation and
 shares concurrent discovery. Failed discovery never invokes the tool. A later
 explicit task can retry discovery after login. The MCP client owns catalog and

@@ -51,6 +51,7 @@ function setup(backend?: AgentBackend, connect?: () => Promise<void>, scheduler?
     attention,
     scheduler: scheduler ?? script.timer.scheduler,
     startFailure: 'The start could not be confirmed.',
+    silenceNotice: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
   });
   agents.register(
     'worker',
@@ -175,6 +176,7 @@ test('agent loss expires pending input, rejects stale generation and startup can
     attention: s.attention,
     scheduler: s.script.timer.scheduler,
     startFailure: 'The start could not be confirmed.',
+    silenceNotice: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
   });
   expect(s.store.record(task)?.state).toBe('unknown');
   expect(s.store.record(requestId)?.state).toBe('expired');
@@ -576,6 +578,7 @@ test('an agent permission with external details.messageId still expires on runti
     attention: s.attention,
     scheduler: s.script.timer.scheduler,
     startFailure: 'The start could not be confirmed.',
+    silenceNotice: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
   });
   expect(s.store.record(request.requestId)?.state).toBe('expired');
   restored.close();
@@ -1046,6 +1049,7 @@ test('the complete confirmation path has a 30-second default deadline and restar
     attention: recovery.attention,
     scheduler: recovery.script.timer.scheduler,
     startFailure: 'The start could not be confirmed.',
+    silenceNotice: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
   });
   expect(restored.result(original.taskId).state).toBe('unknown');
   expect(recovery.script.channels).toEqual([]);
@@ -1098,4 +1102,59 @@ test('a backend generation change during pending submit ends starting as unknown
   expect(s.store.record(accepted.taskId)?.data).not.toHaveProperty('backendSessionId');
   d.close();
   expect(s.script.timer.jobs.size).toBe(0);
+});
+
+test('ACP silence is observable once without changing running state, and later progress clears it', async () => {
+  const time = virtualTime();
+  const script = scriptedAgent(time);
+  const s = setup(
+    script.backend,
+    () =>
+      script.backend.startAgent({
+        agentId,
+        cwd: '/test',
+        command: 'fake',
+        args: [],
+        rules: [],
+        skills: [],
+        mcpServers: [],
+      }),
+    time.scheduler,
+  );
+  const handlers = new Map<string, (input: JsonValue) => Promise<JsonValue>>();
+  registerAgentTools({
+    registry: {
+      register: (definition, handler) => {
+        handlers.set(definition.name, handler);
+      },
+    },
+    agents: s.agents,
+    answer: (answer) => s.inputs.answer(answer),
+    prompt: taskText,
+  });
+  const accepted = await running(s);
+  s.signals.length = 0;
+  time.advance(7_200_000);
+  expect(s.agents.result(accepted.taskId)).toMatchObject({
+    state: 'running',
+    silenceMs: 7_200_000,
+  });
+  expect(s.store.record(accepted.taskId)?.data).toMatchObject({
+    noticePending: true,
+    silenceNotice: 'worker has sent no events for 120 minutes. Should I cancel it?',
+  });
+  expect(s.signals).toEqual(['pause']);
+  expect(await handlers.get('agent_status')!({ task_id: accepted.taskId })).toMatchObject({
+    silenceMs: 7_200_000,
+  });
+  expect((await s.agents.status(accepted.taskId)).silenceMs).toBe(7_200_000);
+  expect((await s.agents.fetchResult(accepted.taskId)).silenceMs).toBe(7_200_000);
+  time.advance(7_200_000);
+  expect(s.signals).toEqual(['pause']);
+  script.update({ sessionUpdate: 'plan', entries: [] });
+  expect(s.agents.result(accepted.taskId).silenceMs).toBeUndefined();
+  expect(s.store.record(accepted.taskId)?.data).toMatchObject({ noticePending: false });
+  await script.finish();
+  expect(s.agents.result(accepted.taskId).state).toBe('completed');
+  s.close();
 });

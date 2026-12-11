@@ -200,7 +200,9 @@ test('ACP rejects wrong versions and missing sessions, bounds startup and malfor
   timed.backend.submit(submission);
   timed.timer.fire();
   await flush();
-  expect(timed.backend.status(taskId)).toBe('unknown');
+  expect(timed.backend.status(taskId)).toBe('running');
+  expect(timed.backend.result(taskId).silenceMs).toBe(7_200_000);
+  timed.backend.close();
 });
 test('fake backend retains compatibility and explicit unsupported operations', async () => {
   const fake = new FakeAgent(agentId);
@@ -223,6 +225,7 @@ function external() {
   const backend = new ExternalAgent({
     agentId,
     scheduler: timer.scheduler,
+    timeoutMs: 30_000,
     operations: {
       submit: 'mcp__test__send',
       status: 'mcp__test__status',

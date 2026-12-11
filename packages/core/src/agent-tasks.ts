@@ -48,6 +48,7 @@ export class AgentTasks {
       principal?: (name: string) => string;
       scheduler: Scheduler;
       startFailure: string;
+      silenceNotice?: string;
     },
   ) {
     for (const record of ports.store.records(ports.sessionId)) {
@@ -229,6 +230,7 @@ export class AgentTasks {
       taskId,
       state: task.state,
       output: asText(data(task.data)['output']),
+      ...silence(data(task.data)['silenceMs']),
       ...activityData(data(task.data)),
     };
   }
@@ -270,6 +272,7 @@ export class AgentTasks {
     this.write(before.id, state, {
       ...data(current.data),
       output: result.output,
+      silenceMs: result.silenceMs ?? null,
       ...activityData(result),
     });
     if (terminal(state)) this.ports.inputs.expireTask(before.id);
@@ -317,14 +320,28 @@ export class AgentTasks {
       output: event.output ?? prior['output'] ?? '',
       ...activityData(event),
       ...(startLoss(task, event) ? { startError: this.ports.startFailure } : {}),
-      noticePending: event.type !== 'progress' && event.type !== 'request',
+      ...this.notice(event, asText(prior['agent'])),
     });
+    if (event.silenceMs !== undefined) this.ports.attention.ready('pause');
     if (event.type === 'request' && event.request) {
       this.request(target, event, event.request, asText(prior['agent']));
     } else if (event.type !== 'progress') {
       this.ports.inputs.expireTask(event.taskId);
       this.ports.attention.ready('pause');
     }
+  }
+  private notice(event: AgentEvent, source: string) {
+    return {
+      silenceMs: event.silenceMs ?? null,
+      silenceNotice:
+        event.silenceMs === undefined
+          ? ''
+          : (this.ports.silenceNotice ?? '')
+              .replaceAll('{agent}', source)
+              .replaceAll('{minutes}', String(event.silenceMs / 60_000)),
+      noticePending:
+        event.silenceMs !== undefined || (event.type !== 'progress' && event.type !== 'request'),
+    };
   }
   private currentGeneration(target: Target, event: AgentEvent): boolean {
     return (
@@ -452,4 +469,8 @@ function observedState(task: Task, observed: Task['state']): Task['state'] {
 
 function startLoss(task: Task, event: AgentEvent): boolean {
   return event.type === 'lost' && task.state === 'starting';
+}
+
+function silence(value: JsonValue | undefined): { silenceMs?: number } {
+  return typeof value === 'number' ? { silenceMs: value } : {};
 }

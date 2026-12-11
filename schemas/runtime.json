@@ -3188,6 +3188,12 @@
           "type": "boolean",
           "default": false,
           "description": "Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default."
+        },
+        "idleTimeoutMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000,
+          "description": "ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input."
         }
       },
       "required": ["agentId", "cwd", "command", "args", "rules", "skills", "mcpServers"]
@@ -3210,6 +3216,11 @@
         },
         "outputTruncated": {
           "type": "boolean"
+        },
+        "silenceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Active ACP silence warning duration. Absent when responsive; does not imply task termination."
         }
       },
       "required": ["taskId", "state", "output"]
@@ -3257,16 +3268,7 @@
           "$ref": "#/$defs/InputPresentation"
         }
       },
-      "required": [
-        "requestId",
-        "source",
-        "correlationId",
-        "kind",
-        "question",
-        "options",
-        "details",
-        "expiresAt"
-      ]
+      "required": ["requestId", "source", "correlationId", "kind", "question", "options", "details"]
     },
     "RequestAnswer": {
       "type": "object",
@@ -3318,6 +3320,11 @@
         },
         "activity": {
           "$ref": "#/$defs/AgentActivity"
+        },
+        "silenceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Active ACP silence warning duration. Absent when responsive; does not imply task termination."
         }
       },
       "required": ["type", "agentId", "taskId", "backendGen"]
@@ -3433,6 +3440,12 @@
           "type": "boolean",
           "default": false,
           "description": "Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default."
+        },
+        "idleTimeoutMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000,
+          "description": "ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input."
         }
       },
       "required": ["backend"]

@@ -125,9 +125,13 @@ export class Messages {
             options: input.options ?? [],
             createdAt: this.ports.clock.now(),
             requestId,
-            expiresAt: new Date(
-              Date.parse(this.ports.clock.now()) + (input.expires_in ?? 86400) * 1000,
-            ).toISOString(),
+            ...(input.expires_in === undefined
+              ? {}
+              : {
+                  expiresAt: new Date(
+                    Date.parse(this.ports.clock.now()) + input.expires_in * 1000,
+                  ).toISOString(),
+                }),
           },
           input,
         );
@@ -170,7 +174,7 @@ export class Messages {
         question: details.text,
         options: ask.options ?? [],
         details: { messageId: id },
-        expiresAt: details.expiresAt!,
+        ...(details.expiresAt === undefined ? {} : { expiresAt: details.expiresAt }),
       };
       this.ports.store.putRecord({
         id: input.requestId,

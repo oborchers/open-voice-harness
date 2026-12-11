@@ -78,9 +78,7 @@ export function agentBackends(ports: {
               ...(config.env ? { env: config.env } : {}),
               ...(config.session_meta ? { session_meta: config.session_meta } : {}),
               ...selectedSources(config, sources),
-              startTimeoutMs: config.startTimeoutMs ?? 30_000,
-              requestTimeoutMs: config.requestTimeoutMs ?? 300_000,
-              operationTimeoutMs: config.operationTimeoutMs ?? 900_000,
+              ...agentTimeouts(config),
             }),
         };
       },
@@ -95,7 +93,7 @@ export function agentBackends(ports: {
           call: ports.mcp,
           operations: config.operations ?? {},
           scheduler,
-          timeoutMs: config.operationTimeoutMs ?? 30_000,
+          timeoutMs: config.operationTimeoutMs ?? 0,
         });
         return {
           backend,
@@ -122,5 +120,16 @@ function selectedSources(config: AgentProfile, sources: AgentSources | undefined
       ? (config.skills ?? sources?.skills.map((skill) => skill.path) ?? [])
       : [],
     mcpServers: config.mcpServers ?? sourceServers(sources?.mcpServers ?? []),
+  };
+}
+
+function agentTimeouts(config: AgentProfile) {
+  return {
+    startTimeoutMs: config.startTimeoutMs ?? 30_000,
+    ...(config.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: config.requestTimeoutMs }),
+    ...(config.operationTimeoutMs === undefined
+      ? {}
+      : { operationTimeoutMs: config.operationTimeoutMs }),
+    idleTimeoutMs: config.idleTimeoutMs ?? 7_200_000,
   };
 }

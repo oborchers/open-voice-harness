@@ -58,7 +58,13 @@ export function timers() {
   };
 }
 export function scriptedAgent(
-  options: { init?: JsonValue; created?: JsonValue; silent?: boolean; silentNew?: boolean } = {},
+  options: {
+    init?: JsonValue;
+    created?: JsonValue;
+    silent?: boolean;
+    silentNew?: boolean;
+    scheduler?: Scheduler;
+  } = {},
 ) {
   const timer = timers();
   const channels: {
@@ -70,7 +76,7 @@ export function scriptedAgent(
   const backend = new AcpAgent({
     agentId,
     clock,
-    scheduler: timer.scheduler,
+    scheduler: options.scheduler ?? timer.scheduler,
     ids: { next: (prefix) => `${prefix}_${(++next).toString().padStart(26, '0')}` },
     process: {
       open: (_launch, events) => {

@@ -4641,6 +4641,12 @@
             "type": "boolean",
             "default": false,
             "description": "Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default."
+          },
+          "idleTimeoutMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400000,
+            "description": "ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input."
           }
         },
         "required": [
@@ -4671,6 +4677,11 @@
           },
           "outputTruncated": {
             "type": "boolean"
+          },
+          "silenceMs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Active ACP silence warning duration. Absent when responsive; does not imply task termination."
           }
         },
         "required": [
@@ -4732,8 +4743,7 @@
           "kind",
           "question",
           "options",
-          "details",
-          "expiresAt"
+          "details"
         ]
       },
       "RequestAnswer": {
@@ -4799,6 +4809,11 @@
           },
           "activity": {
             "$ref": "#/components/schemas/AgentActivity"
+          },
+          "silenceMs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Active ACP silence warning duration. Absent when responsive; does not imply task termination."
           }
         },
         "required": [
@@ -4921,6 +4936,12 @@
             "type": "boolean",
             "default": false,
             "description": "Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default."
+          },
+          "idleTimeoutMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400000,
+            "description": "ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input."
           }
         },
         "required": [

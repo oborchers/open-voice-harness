@@ -68,9 +68,11 @@ export class ExternalAgent implements AgentBackend {
     if (!name || !this.reference)
       return Promise.reject(new Error('External operation unavailable'));
     return new Promise((resolve, reject) => {
-      const cancel = this.ports.scheduler.after(this.ports.timeoutMs ?? 30_000, () =>
-        reject(new Error('External operation timed out')),
-      );
+      const cancel = this.ports.timeoutMs
+        ? this.ports.scheduler.after(this.ports.timeoutMs, () =>
+            reject(new Error('External operation timed out')),
+          )
+        : () => {};
       void this.ports.call.invoke(name, { session: this.reference, ...args }).then(
         (value) => {
           cancel();

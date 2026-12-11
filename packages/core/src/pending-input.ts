@@ -44,12 +44,13 @@ export class PendingInputs implements PendingInputPort {
     const entry: Entry = { input: value, callback, cancel: () => {} };
     this.entries.set(input.requestId, entry);
     this.persist(entry, 'open');
-    entry.cancel = this.ports.scheduler.after(
-      Math.max(0, Date.parse(input.expiresAt) - Date.parse(this.ports.clock.now())),
-      () => {
-        void this.answer({ requestId: input.requestId, outcome: 'timeout' }).catch(() => {});
-      },
-    );
+    if (input.expiresAt !== undefined)
+      entry.cancel = this.ports.scheduler.after(
+        Math.max(0, Date.parse(input.expiresAt) - Date.parse(this.ports.clock.now())),
+        () => {
+          void this.answer({ requestId: input.requestId, outcome: 'timeout' }).catch(() => {});
+        },
+      );
     this.ports.attention.ready('pause');
   }
   restore(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
@@ -88,6 +89,7 @@ export class PendingInputs implements PendingInputPort {
     }
     if (
       answer.outcome !== 'timeout' &&
+      entry.input.expiresAt !== undefined &&
       Date.parse(entry.input.expiresAt) <= Date.parse(this.ports.clock.now())
     )
       throw new Error('Request expired');

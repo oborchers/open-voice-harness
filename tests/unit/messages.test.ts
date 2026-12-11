@@ -179,6 +179,8 @@ test('reconstruction restores open inputs, expiry and committed answers before n
   const view = f.messages.ask(question);
   const pending = new PendingInputs(f);
   const messages = new Messages({ ...f, inputs: pending });
+  expect(view.details.expiresAt).toBeUndefined();
+  f.time.advance(172_800_000);
   expect(pending.list()).toHaveLength(1);
   await messages.answer(view.message.id, 'restored answer');
   expect(messages.ask(question).details.answer?.text).toBe('restored answer');

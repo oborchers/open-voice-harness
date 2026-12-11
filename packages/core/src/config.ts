@@ -57,6 +57,7 @@ const defaults: ConfigLayer = {
       attention:
         'There are {count} updates. Summarize the pending updates from the attention context.',
       agent_start_failed: 'The start could not be confirmed.',
+      agent_silent: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
       agent_truncated: 'truncated, {remaining} more characters',
       resume_gap: 'The connection was lost for {seconds} seconds. {messages} messages are waiting.',
       resume_brief:

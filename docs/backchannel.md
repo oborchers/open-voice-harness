@@ -121,7 +121,7 @@ secret store and send it as a Bearer token. Never put it in a repository.
 | Outstanding queue | At most 100 messages per authenticated sender |
 | `now` | First three requests per sender in 60 seconds retain `now`; subsequent ones become `pause` |
 | `wait_seconds` | Default 0, maximum 25 seconds; timeout returns the handle, leaving the question open |
-| `expires_in` | Default 86400, maximum 2592000 seconds; must be positive |
+| `expires_in` | No expiry by default; optional maximum 2592000 seconds, must be positive |
 
 A downgraded notification reports both `requestedPriority: "now"` and
 `priority: "pause"`. The rate window is derived from durable records and

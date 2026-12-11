@@ -13,7 +13,7 @@ export class AcpRequests {
   private session = '';
   private taskId: TaskId | undefined;
   private generation = 0;
-  private timeoutMs = 300_000;
+  private timeoutMs = 0;
   private readonly tools = new Map<string, { [key: string]: JsonValue }>();
   private readonly pending = new Map<
     string,
@@ -71,7 +71,9 @@ export class AcpRequests {
       question: permission ? text(details['title']) : text(params['message']),
       options,
       details,
-      expiresAt: new Date(Date.parse(this.ports.clock.now()) + this.timeoutMs).toISOString(),
+      ...(this.timeoutMs > 0
+        ? { expiresAt: new Date(Date.parse(this.ports.clock.now()) + this.timeoutMs).toISOString() }
+        : {}),
       taskId: this.taskId,
       backendGen: this.generation,
     });
