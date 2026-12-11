@@ -38,7 +38,7 @@ function configuredLive(
   sockets?: LiveSocketFactory,
   rtc?: WebRtcProvider,
 ): LiveAdapter {
-  if (profile.live?.transport === 'webrtc') {
+  if ((profile.live?.transport ?? 'webrtc') === 'webrtc') {
     webRtcIdleTimeout(profile.idle);
     return new GptWebRtc(
       rtc ?? providerWebRtc(profile.api_key_env ?? 'OPENAI_API_KEY', webRtcSession),

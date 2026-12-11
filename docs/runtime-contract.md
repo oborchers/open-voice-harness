@@ -1148,10 +1148,13 @@ with a real microphone or a paid speech model.
 
 ### WebRTC signaling and browser media
 
-`profile.live.transport` remains an open string. Omitted or `websocket` selects
-primary WebSocket. `webrtc` selects server-side WebRTC signaling and sideband
-control. The browser composes a direct RTC media device with the existing shared
-microphone, Silero detector and earcons. The authenticated control link still owns
+`profile.live.transport` remains an open string. Omitted or `webrtc` selects
+WebRTC by default, with server-side signaling and sideband control. Set
+`transport = "websocket"` under `[profile.live]` to select the second transport.
+WebSocket is frozen: bug fixes only, with no new audio features. It remains
+available for clients without a browser, other language models, tests and
+networks without UDP. The browser composes a direct RTC media device with the
+existing shared microphone, Silero detector and earcons. The authenticated control link still owns
 the lease, tools and conversation lifecycle.
 Changing a profile selects the transport for a new runtime. There is no automatic
 fallback or transport change within a session.
@@ -1234,8 +1237,9 @@ session even after a long stable interval; the retry allowance does not reset.
 `idle.standbyAfterSeconds` configures `idle_timeout_s`, an integer from 5 to 60
 and strictly below `idle.closeAfterSeconds`. The default is five seconds. Invalid settings fail during adapter selection,
 before the relay reserves an opening, and are checked again at connect.
-`idle.policy: "active"` omits the timeout. Speech wake keeps the microphone
-active. `power("standby")` confirms configuration, sends no invented command,
+Standby remains enabled by default to save provider costs. Set
+`policy = "active"` under `[profile.idle]` to disable standby and omit the timeout.
+Speech wake keeps the microphone active. `power("standby")` confirms configuration, sends no invented command,
 and waits for `session.paused` to observe standby. `session.resumed` observes
 active inference. A tool result during standby is delivered without claiming
 that it wakes the provider. Message wake remains `unverified`; the existing

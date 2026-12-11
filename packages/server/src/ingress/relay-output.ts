@@ -48,7 +48,9 @@ export function welcomeFrame(
     earconAssets: profile.earcon_assets ?? {},
     resumeToken: token,
     resumed,
-    transport: profile.live?.transport ?? 'websocket',
+    transport:
+      profile.live?.transport ??
+      ((profile.live?.adapter ?? profile.adapter) === 'fake' ? 'websocket' : 'webrtc'),
   };
 }
 

@@ -86,6 +86,10 @@ export function effectiveConfig(layers: Layer[], projectTrusted: boolean): Effec
     overlay(values, { ...parseConfig(layer.value) }, layer.name, origins);
   }
   const parsed = parseRuntimeConfig(values);
+  if (parsed.profile.live && parsed.profile.live.transport === undefined) {
+    parsed.profile.live.transport = parsed.profile.live.adapter === 'fake' ? 'websocket' : 'webrtc';
+    origins['profile.live.transport'] = 'defaults';
+  }
   const selector = parsed.profile.live ? 'profile.live.adapter' : 'profile.adapter';
   return {
     values: parsed,

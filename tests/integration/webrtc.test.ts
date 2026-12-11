@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
@@ -25,14 +25,16 @@ afterEach(() => {
   cleanup.length = 0;
   delete process.env['OVH_RTC_TEST_KEY'];
 });
-function options(extra = '') {
+const example = readFileSync(join(import.meta.dir, '../../examples/german/profile.toml'), 'utf8');
+function options(extra = '', profile?: string) {
   const root = mkdtempSync(join(tmpdir(), 'ovh-rtc-'));
   const home = join(root, 'global');
   mkdirSync(home);
   cleanup.push(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(
     join(home, 'config.toml'),
-    `config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test-backend"\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\ntransport="webrtc"\n`,
+    profile ??
+      `config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test-backend"\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\ntransport="webrtc"\n`,
   );
   return { cwd: root, home, port: 0 };
 }
@@ -227,7 +229,45 @@ test('real signaling creates one server-authorized session, attaches before answ
   await p.finalized;
   expect(p.commands.map((e) => e['type'])).toEqual(['session.close']);
 });
-test('profile transport selects WebRTC additively while WebSocket remains default', () => {
+test('fresh example profile signals over WebRTC and one profile line selects WebSocket', async () => {
+  const config = effectiveConfig([{ name: 'example', value: Bun.TOML.parse(example) }], false);
+  expect(liveAdapter(config.values)).toBeInstanceOf(GptWebRtc);
+  expect(config.values.profile.idle?.policy).toBe('auto');
+  expect(config.values.profile.idle?.standbyAfterSeconds).toBe(5);
+  const p = peer();
+  const app = start(options('', example), { webRtc: p.provider });
+  cleanup.push(() => app.close());
+  const b = browser(app.url);
+  await b.opened;
+  b.send({ type: 'hello', version: 1, newStart: true });
+  const w = await b.until('welcome');
+  expect(w['transport']).toBe('webrtc');
+  await b.until('rtc.offer_requested');
+  b.send({
+    type: 'webrtc_offer',
+    clientGen: w['clientGen'],
+    providerGen: w['providerGen'],
+    playbackEpoch: w['playbackEpoch'],
+    sdp: offer,
+  });
+  await b.until('ready');
+  await b.until('connection', 'webrtc_answer');
+  expect(p.requests[0]!.body).toMatchObject({ session: { idle_timeout_s: 5 } });
+  b.send({ type: 'finish' });
+  await b.closed;
+  await p.finalized;
+  const second = example.replace('transport = "webrtc"', 'transport = "websocket"');
+  const explicit = effectiveConfig([{ name: 'example', value: Bun.TOML.parse(second) }], false);
+  expect(liveAdapter(explicit.values)).toBeInstanceOf(GptLive);
+  const implicit = effectiveConfig(
+    [{ name: 'example', value: Bun.TOML.parse(example.replace('transport = "webrtc"', '')) }],
+    false,
+  );
+  expect(implicit.values.profile.live?.transport).toBe('webrtc');
+  expect(implicit.origins['profile.live.transport']).toBe('defaults');
+  expect(liveAdapter(implicit.values)).toBeInstanceOf(GptWebRtc);
+});
+test('profile transport defaults to WebRTC and an explicit WebSocket selection is preserved', () => {
   const config = effectiveConfig(
     [
       {
@@ -250,8 +290,26 @@ test('profile transport selects WebRTC additively while WebSocket remains defaul
     false,
   ).values;
   const primary = liveAdapter(config);
-  expect(primary).toBeInstanceOf(GptLive);
-  expect(primary).not.toBeInstanceOf(GptWebRtc);
+  expect(primary).toBeInstanceOf(GptWebRtc);
+  primary.close();
+  expect(config.profile.live?.transport).toBe('webrtc');
+  const raw = { ...config, profile: { ...config.profile, live: { adapter: 'gpt-live' } } };
+  expect(liveAdapter(raw)).toBeInstanceOf(GptWebRtc);
+  const websocket = effectiveConfig(
+    [
+      {
+        name: 'profile',
+        value: {
+          config_version: 1,
+          profile: { ...config.profile, live: { adapter: 'gpt-live', transport: 'websocket' } },
+        },
+      },
+    ],
+    false,
+  );
+  expect(websocket.values.profile.live?.transport).toBe('websocket');
+  expect(websocket.origins['profile.live.transport']).toBe('profile');
+  expect(liveAdapter(websocket.values)).toBeInstanceOf(GptLive);
   const rtc = liveAdapter({
     ...config,
     profile: { ...config.profile, live: { adapter: 'gpt-live', transport: 'webrtc' } },

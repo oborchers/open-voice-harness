@@ -12,7 +12,7 @@ const probes = ['websocket', 'webrtc'].map((transport) => {
   mkdirSync(home);
   const profile = base
     .replace('max_session_seconds = 300', 'max_session_seconds = 90')
-    .replace('transport = "websocket"', `transport = "${transport}"`)
+    .replace('transport = "webrtc"', `transport = "${transport}"`)
     .replace('closeAfterSeconds = 15', 'standbyAfterSeconds = 5\ncloseAfterSeconds = 60')
     .replace('maxRenewals = 12', 'maxRenewals = 0');
   writeFileSync(join(home, 'config.toml'), profile);

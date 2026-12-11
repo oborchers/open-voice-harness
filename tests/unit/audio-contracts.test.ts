@@ -30,6 +30,11 @@ test('new live selection wins over deprecated adapter and retains its origin', (
     true,
   );
   expect(config.selectedAdapter).toEqual({ name: 'gpt-live', origin: 'profile:example' });
+  const fake = effectiveConfig(
+    [{ name: 'profile', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
+    false,
+  );
+  expect(fake.values.profile.live?.transport).toBe('websocket');
 });
 test('versioned binary framing preserves PCM and generations at unaligned byte offsets', () => {
   const encoded = encodeAudio(packet);

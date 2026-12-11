@@ -32,6 +32,7 @@ prompt="Recovery test"
 backend_model="test-backend"
 [profile.live]
 adapter="gpt-live"
+transport="websocket"
 [profile.idle]
 policy="active"
 [profile.recovery]

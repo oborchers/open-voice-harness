@@ -11,7 +11,7 @@ getrennte Loopback-Server über den vorhandenen Secret-Provider. Als Vorlage die
 `examples/german/profile.toml`. Für beide gelten dieselbe Stimme `nuri`, derselbe
 Prompt, dasselbe Modell, dieselben Silero-Schwellen und dieselben Hörsignale.
 Nur `profile.live.transport` unterscheidet sich: `websocket` und `webrtc`.
-WebSocket bleibt ohne diese Auswahl der Standard. Es gibt keinen Transportwechsel
+WebRTC ist ohne diese Auswahl der Standard. Es gibt keinen Transportwechsel
 innerhalb einer Sitzung.
 
 Für diesen Test in beiden Profilen `max_session_seconds = 90`,

@@ -32,9 +32,18 @@ bun run ovh --profile german
 ```
 
 Open the printed loopback address in a browser. Click Start, allow microphone
-access and speak. This profile uses a paid cloud voice provider. The key stays
+access and speak. WebRTC is the default transport. Standby is enabled to save
+provider costs. Set `policy = "active"` under `[profile.idle]` to disable it.
+This profile uses a paid cloud voice provider. The key stays
 in the server process. The [standalone distribution guide](docs/distribution.md)
 explains how to build and install a single executable with its browser assets.
+
+To select the second transport, set `transport = "websocket"` under
+`[profile.live]` in the profile and restart the server. WebSocket is frozen:
+bug fixes only, with no new audio features. It remains available for clients
+without a browser, other language models, tests and networks without UDP.
+Profiles that already select WebSocket explicitly keep using it. Profiles that
+omit the transport now select WebRTC.
 
 The [offline example](examples/offline/) needs no credentials. It demonstrates
 extensions with a fake adapter and fixed local responses. It does not recognize

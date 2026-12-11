@@ -14,7 +14,8 @@ backend_prompt = "Antworte kurz auf Deutsch. Behaupte keine ausgeführten Handlu
 
 [profile.live]
 adapter = "gpt-live"
-transport = "websocket"
+transport = "webrtc"
+# For the frozen second transport, change this line to transport = "websocket".
 
 [profile.idle]
 policy = "auto"
