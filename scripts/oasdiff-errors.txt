@@ -14,3 +14,9 @@ GET /v1/config/effective the `values/profile/max_session_seconds` response prope
 # this enum addition at these two operations, property and response status.
 GET /v1/session added the new `starting` enum value to the `tasks/items/state` response property for the response status `200`
 POST /v1/session added the new `starting` enum value to the `tasks/items/state` response property for the response status `200`
+# DR-1197 (Harte Kürzungen dessen, was die Stimme im Open Voice Harness bekommt, durch abrufbare oder verdichtete Inhalte ersetzen).
+# Approved before the first release, with no published clients. Deliberate profile
+# limits keep their defaults but no longer have schema maxima. Allow only these
+# two response properties at this exact operation and status. Input minima stay.
+GET /v1/config/effective the `values/profile/max_session_seconds` response property's max was unset from `7200.00` for the response status `200`
+GET /v1/config/effective the `values/profile/agent_presentation/max_chars` response property's max was unset from `8000.00` for the response status `200`

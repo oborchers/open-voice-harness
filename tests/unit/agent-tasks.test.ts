@@ -773,7 +773,7 @@ test('voice status is compact and active-first while canonical records and MCP r
     });
     s.script.update({
       sessionUpdate: 'agent_message_chunk',
-      content: { text: 'result'.repeat(1000) },
+      content: { text: 'result'.repeat(40000) + 'a😀z' },
     });
     const handlers = new Map<string, (input: JsonValue) => JsonValue | Promise<JsonValue>>();
     registerAgentTools({
@@ -792,7 +792,7 @@ test('voice status is compact and active-first while canonical records and MCP r
         outputTruncated: boolean;
         activity: import('@ovh/core/contracts').AgentActivity;
       };
-      expect(compact.output).toHaveLength(2000);
+      expect(compact.output).toHaveLength(name === 'agent_result' ? 16000 : 2000);
       expect(compact.outputTruncated).toBe(true);
       expect(compact.activity.truncated).toBe(true);
       expect(compact.activity.toolCalls).toHaveLength(8);
@@ -808,7 +808,45 @@ test('voice status is compact and active-first while canonical records and MCP r
     }
     expect(s.agents.result(taskId).activity?.toolCalls).toHaveLength(20);
     expect(s.agents.result(taskId).activity?.plan).toHaveLength(20);
-    expect(s.agents.result(taskId).output).toHaveLength(6000);
+    expect(s.agents.result(taskId).output).toHaveLength(240004);
+    let offset: number | null = 0;
+    let restoredReport = '';
+    do {
+      const page = (await handlers.get('agent_result')!({
+        task_id: taskId,
+        offset,
+        length: null,
+      })) as { output: string; total: number; nextOffset: number | null };
+      expect(page.total).toBe(240004);
+      expect(page.output.length).toBeLessThanOrEqual(16000);
+      restoredReport += page.output;
+      offset = page.nextOffset;
+    } while (offset !== null);
+    expect(restoredReport).toBe('result'.repeat(40000) + 'a😀z');
+    const emoji = (await handlers.get('agent_result')!({
+      task_id: taskId,
+      offset: 240000,
+      length: 2,
+    })) as { output: string; nextOffset: number };
+    expect(emoji).toMatchObject({ output: 'a', nextOffset: 240001 });
+    const aligned = (await handlers.get('agent_result')!({
+      task_id: taskId,
+      offset: 240002,
+      length: 2,
+    })) as { output: string; nextOffset: number };
+    expect(aligned).toMatchObject({ output: '😀', nextOffset: 240003 });
+    const single = (await handlers.get('agent_result')!({
+      task_id: taskId,
+      offset: 240001,
+      length: 1,
+    })) as { output: string; nextOffset: number };
+    expect(single).toMatchObject({ output: '😀', nextOffset: 240003 });
+    const short = (await handlers.get('agent_result')!({
+      task_id: taskId,
+      offset: 240004,
+      length: 10,
+    })) as { output: string; nextOffset: number | null };
+    expect(short).toMatchObject({ output: '', nextOffset: null });
     const messages = new Messages({
       store: s.store,
       sessionId: s.session.id,

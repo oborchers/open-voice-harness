@@ -1586,8 +1586,7 @@
               },
               "max_session_seconds": {
                 "type": "integer",
-                "minimum": 15,
-                "maximum": 7200
+                "minimum": 15
               },
               "live": {
                 "type": "object",
@@ -1600,6 +1599,11 @@
                   "transport": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "contextLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Live model context window in tokens. Defaults to the adapter compatibility value."
                   }
                 },
                 "required": [
@@ -1679,8 +1683,7 @@
                 "properties": {
                   "max_chars": {
                     "type": "integer",
-                    "minimum": 128,
-                    "maximum": 8000
+                    "minimum": 128
                   }
                 },
                 "required": []
@@ -1954,8 +1957,7 @@
               },
               "max_session_seconds": {
                 "type": "integer",
-                "minimum": 15,
-                "maximum": 7200
+                "minimum": 15
               },
               "live": {
                 "type": "object",
@@ -1968,6 +1970,11 @@
                   "transport": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "contextLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Live model context window in tokens. Defaults to the adapter compatibility value."
                   }
                 },
                 "required": [
@@ -2047,8 +2054,7 @@
                 "properties": {
                   "max_chars": {
                     "type": "integer",
-                    "minimum": 128,
-                    "maximum": 8000
+                    "minimum": 128
                   }
                 },
                 "required": []
@@ -2290,6 +2296,9 @@
           },
           "historyBoundary": {
             "$ref": "#/components/schemas/ProfileText"
+          },
+          "historyBrief": {
+            "$ref": "#/components/schemas/ExternalEnvelope"
           }
         },
         "required": [
@@ -6621,6 +6630,34 @@
           "total",
           "offset",
           "nextOffset"
+        ]
+      },
+      "AgentResultInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string"
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Character offset, null starts at zero."
+          },
+          "length": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Page length in characters, null uses 16000."
+          }
+        },
+        "required": [
+          "task_id"
         ]
       }
     }

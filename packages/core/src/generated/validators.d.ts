@@ -137,3 +137,4 @@ export function AgentSubagentActivity(data: unknown): data is import('../contrac
 export function AgentDefinitionSource(data: unknown): data is import('../contracts/generated').AgentDefinitionSource;
 export function AgentTasksInput(data: unknown): data is import('../contracts/generated').AgentTasksInput;
 export function AgentTaskPage(data: unknown): data is import('../contracts/generated').AgentTaskPage;
+export function AgentResultInput(data: unknown): data is import('../contracts/generated').AgentResultInput;

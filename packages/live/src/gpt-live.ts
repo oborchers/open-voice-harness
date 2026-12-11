@@ -70,7 +70,6 @@ export class GptLive implements LiveAdapter {
   connect(input: LiveConnect): void {
     if (!input.model || !input.voice || !input.backendModel)
       throw new Error('Live model, voice and backend model are required');
-    if (input.history.length > 128) throw new Error('Live startup history exceeds 128 messages');
     this.close();
     this.generation = input.providerGen;
     this.position = 0;
@@ -172,7 +171,13 @@ export class GptLive implements LiveAdapter {
     return true;
   }
   private usage(event: { [key: string]: unknown }): void {
-    const ratio = number(object(event['context_window'])['usage_ratio']);
+    const window = object(event['context_window']);
+    const used = number(window['used_tokens']);
+    const ratio =
+      number(window['usage_ratio']) ??
+      (used !== undefined && this.capabilities.contextLimit
+        ? used / this.capabilities.contextLimit
+        : undefined);
     this.emit({
       type: 'usage',
       providerGen: this.generation,

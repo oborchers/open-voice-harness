@@ -273,3 +273,48 @@ test('pure source resolution excludes untrusted layers, filters selections and p
   expect(selected.origins['instructions.rules']).toBe('project');
   expect(selected.origins['hooks']).toBe('global');
 });
+
+test('nullable optional arguments retain canonical omission and have a strict provider projection', async () => {
+  const h = setup();
+  h.tools.register(
+    {
+      name: 'paged',
+      description: 'Read page',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          task_id: { type: 'string' },
+          offset: { type: ['integer', 'null'], minimum: 0 },
+        },
+        required: ['task_id'],
+      },
+    },
+    (input) => Promise.resolve(input),
+  );
+  expect(h.tools.unavailable).toEqual([]);
+  expect(providerSchema(h.tools.definitions()[0]!.parameters)).toBe(true);
+  expect(h.tools.definitions()[0]!.parameters).toMatchObject({ required: ['task_id', 'offset'] });
+  expect(result(await h.tools.invoke('paged', { task_id: 'one' })).status).toBe('succeeded');
+  expect(result(await h.tools.invoke('paged', { task_id: 'one', offset: null })).status).toBe(
+    'succeeded',
+  );
+  expect(result(await h.tools.invoke('paged', { task_id: 'one', offset: -1 })).status).toBe(
+    'failed',
+  );
+  h.tools.register(
+    {
+      name: 'not_nullable',
+      description: 'Optional boolean',
+      parameters: {
+        type: 'object',
+        properties: { enabled: { type: 'boolean' } },
+        required: [],
+        additionalProperties: false,
+      },
+    },
+    () => Promise.resolve(null),
+  );
+  expect(h.tools.definitions().map((entry) => entry.name)).toEqual(['paged']);
+  h.store.close();
+});

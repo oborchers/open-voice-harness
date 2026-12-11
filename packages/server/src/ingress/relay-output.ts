@@ -60,3 +60,15 @@ export function audiblePacket(packet: AudioPacket, threshold: number): boolean {
   );
   return rms > threshold * 32768;
 }
+
+export function playbackPacket(packet: AudioPacket, session: Session): AudioPacket {
+  return {
+    ...packet,
+    header: {
+      ...packet.header,
+      clientGen: session.clientGen,
+      providerGen: session.providerGen,
+      playbackEpoch: session.playbackEpoch,
+    },
+  };
+}

@@ -1,4 +1,4 @@
-import { externalEnvelope, profileText } from '@ovh/core';
+import { externalEnvelope, profileText, compactState } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type { ExternalEnvelope, SessionId } from '@ovh/core/contracts';
 
@@ -20,10 +20,7 @@ export function voiceContext(store: Store, id: SessionId): ExternalEnvelope {
     kind: 'state',
     id: `state_${snapshot.watermark}`,
     time: new Date(store.voice.now()).toISOString(),
-    text: JSON.stringify({
-      ...voiceSnapshot(store, id),
-      time: new Date(store.voice.now()).toISOString(),
-    }).slice(0, 8000),
+    text: compactState(voiceSnapshot(store, id)),
   });
 }
 export function resumeLine(store: Store, id: SessionId, template: string, gap: number) {

@@ -11,7 +11,14 @@ import type {
   HostedTool,
   WebRtcProvider,
 } from '@ovh/core/contracts';
-import { FakeLive, GptLive, GptWebRtc, webRtcSession, webRtcIdleTimeout } from '@ovh/live';
+import {
+  FakeLive,
+  GptLive,
+  GptWebRtc,
+  webRtcSession,
+  webRtcIdleTimeout,
+  gptLiveCapabilities,
+} from '@ovh/live';
 import { VoiceRelay } from '../ingress/audio';
 import { LastClient } from '../ingress/lease';
 import { providerSockets, scheduler } from '../platform/provider';
@@ -50,11 +57,18 @@ function configuredLive(
       scheduler,
       digest,
       (profile.recovery?.renewalMinSeconds ?? 5) * 1000,
+      profile.live?.contextLimit,
     );
   }
   return new GptLive(
     sockets ?? providerSockets(key ?? profile.api_key_env ?? 'OPENAI_API_KEY'),
     scheduler,
+    {
+      ...gptLiveCapabilities,
+      ...(profile.live?.contextLimit === undefined
+        ? {}
+        : { contextLimit: profile.live.contextLimit }),
+    },
   );
 }
 export function voiceRelay(

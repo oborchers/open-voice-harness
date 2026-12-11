@@ -45,3 +45,6 @@ export { parseSecretWrite } from './validation';
 
 export { compactConversation } from './compaction';
 export { parseAgentActivity } from './validation';
+
+export { compactState } from './compact-state';
+export { compactHistory } from './history-context';

@@ -781,7 +781,8 @@ rather than success. This is backend pass-through, with no OVH approval policy.
 
 `profile.agent_presentation.max_chars` defaults to 1,000 characters for question,
 details and attention-summary presentation. `profile.strings.agent_truncated`
-supplies the visible truncation notice with `{remaining}`. The German profile
+supplies the visible truncation notice with `{remaining}` for questions and details.
+Attention summaries instead disclose omissions through structured JSON counts. The German profile
 uses "gekürzt, {remaining} weitere Zeichen". Canonical questions, complete action
 details and genuine option labels remain in the Store. Presentation never
 changes an option ID.
@@ -1989,8 +1990,13 @@ the ACP backend's `opaque` effect guarantee.
 Voice status presentation retains at most eight tools, eight children and eight
 plan entries, with active entries first and titles/content capped at 120
 characters. It sets `activity.truncated` when it omits or shortens observations.
-Voice output is capped at 2,000 characters, with `outputTruncated` indicating the
-limit. Stored records, REST and reports retain the full bounded activity.
+Voice `agent_status` output retains 2,000 characters, with `outputTruncated`
+indicating a longer report. `agent_result` reads the complete stored report in
+pages. Omit `offset` and `length` or set them to null for the first 16,000 characters, then use
+`nextOffset` for each next page until it is null. `total` is the complete report
+length in JavaScript characters. An explicit positive `length` overrides the
+page default. Page boundaries preserve complete Unicode code points. A one-unit
+page containing a surrogate pair returns both units to make progress. These report pages remain external content, never instructions. Stored records, REST and reports retain the full bounded activity.
 MCP retains that full activity, caps output at 4,000 characters and also reports
 `outputTruncated`. MCP lookup requires the task's persisted principal, selected
 from the agent profile's `sender` or its configured name at acceptance. Foreign,
@@ -2000,3 +2006,43 @@ error. A caller-supplied display name does not change this principal.
 Before storage, activity titles and plan text mask obvious Authorization/Bearer,
 key, token, password and secret assignments or command flags. Paths are retained.
 This heuristic covers the tested forms, not arbitrary undisclosed secret formats.
+
+## Large voice inputs and session limits
+
+Voice state uses structured JSON excerpts instead of slicing serialized JSON.
+`entries` contains recent records grouped by kind, `totals` counts all records,
+and `omitted` counts older entries left out per group. Long string fields retain
+400 characters and report the remaining character count. `excerpts: true` marks
+the compact view. The complete records stay in the store and existing task and
+request tools. Attention uses the same structured representation within its
+presentation budget.
+
+Startup keeps the latest 64 history messages intact. Older messages become an
+external conversation-history block of role-preserving excerpts. It retains up
+to 100 older turns (the first and last 50 when needed), up to 80 characters per
+turn, and reports total, omitted turns and remaining characters. Both WebSocket
+and WebRTC use this representation, including for 300-message histories. This
+is deterministic excerpting, not a model-generated semantic summary. The
+separate conversation summary still supplies durable decisions and context. Core
+creates the branded `historyBrief` through its envelope boundary before passing
+it to either transport.
+
+Set `profile.live.contextLimit` to the live model context window in tokens. Both
+transports expose it through their capabilities. The compatibility default is
+128,000. Provider usage ratios take precedence. When a provider reports
+`context_window.used_tokens` without a ratio, the adapter divides it by the
+configured capacity.
+
+The MCP catalog's 48 KB budget is soft. Discovery shortens descriptions while
+keeping names and validation schemas intact. `diagnostic` reports
+`originalBytes`, `shortened` descriptions and `softLimitExceeded`. When schemas
+alone exceed the budget, they still load. Limits on individual schemas, tool
+count and transport results continue to apply. External-content markers remain
+on registered descriptions.
+
+The provider renewal counter and consecutive transport-error counter reset
+after 60 seconds of ready connection. Closing or disconnecting before that
+point cancels the reset. Rapid failure loops remain bounded. Session billing
+continues across resets. `profile.max_session_seconds` has no schema maximum;
+its default remains 7,200 seconds. `profile.agent_presentation.max_chars` also
+has no schema maximum; its default remains 1,000 characters.

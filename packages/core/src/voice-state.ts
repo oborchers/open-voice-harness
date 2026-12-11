@@ -81,6 +81,11 @@ export class VoiceState {
     this.write(id, data);
     return true;
   }
+  stableProvider(id: SessionId): void {
+    const data = this.read(id);
+    data.providerOpens = 0;
+    this.write(id, data);
+  }
   reserveIdleProvider(id: SessionId, maxPerHour: number): boolean {
     const data = this.read(id),
       now = this.now();

@@ -1,4 +1,4 @@
-import { parseId } from '@ovh/core/contracts';
+import { parseId, textPage } from '@ovh/core/contracts';
 import type {
   JsonValue,
   AgentResult,
@@ -54,7 +54,7 @@ export function registerAgentTools(ports: {
       ...resultData(await ports.agents.status(taskId(text(args['task_id'])))),
     }),
     agent_result: async (args) => ({
-      ...resultData(await ports.agents.fetchResult(taskId(text(args['task_id'])))),
+      ...resultPage(await ports.agents.fetchResult(taskId(text(args['task_id']))), args),
     }),
     agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
     agent_steer: async (args) => {
@@ -82,6 +82,20 @@ function requestAnswer(args: { [key: string]: JsonValue }): RequestAnswer {
   return answer;
 }
 
+function resultPage(result: AgentResult, args: { [key: string]: JsonValue }) {
+  const offset = typeof args['offset'] === 'number' ? args['offset'] : 0;
+  const length = typeof args['length'] === 'number' ? args['length'] : 16000;
+  const page = textPage(result.output, offset, length);
+  const output = page.text;
+  const nextOffset = page.end < result.output.length ? page.end : null;
+  return {
+    ...resultData(result),
+    output,
+    outputTruncated: nextOffset !== null,
+    total: result.output.length,
+    nextOffset,
+  };
+}
 function resultData(result: AgentResult, maxOutput = 2000) {
   const activity = result.activity;
   return {

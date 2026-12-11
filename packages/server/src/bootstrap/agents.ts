@@ -7,7 +7,7 @@ import {
   askMessageForRequest,
   MessageDelivery,
   taskText,
-  boundedText,
+  compactState,
 } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { registerAgentTools, discoveringMcp } from '@ovh/agents';
@@ -178,7 +178,7 @@ function stateAttention(
       );
     return {
       count: new Set(records.map((record) => attentionIdentity(store, record))).size,
-      summary: boundedText(JSON.stringify(records), presentation).text,
+      summary: compactState({ records }, presentation.maxChars),
     };
   });
 }

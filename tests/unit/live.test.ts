@@ -8,7 +8,7 @@ import type {
   AudioPacket,
   HistoryItem,
 } from '@ovh/core/contracts';
-import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
+import { effectiveConfig, externalEnvelope, profileText, compactHistory } from '@ovh/core';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { virtualTime } from './time';
@@ -237,12 +237,24 @@ test('GPT-Live preserves startup roles and separates state context from speech h
   expect(() =>
     s.live.connect({ instructions: input.instructions, providerGen: 1, history: [] }),
   ).toThrow('required');
-  expect(() =>
-    s.live.connect({
-      ...input,
-      history: Array.from({ length: 129 }, () => ({ role: 'user', text: 'x' })),
-    }),
-  ).toThrow('128');
+  s.live.connect({
+    ...input,
+    ...compactHistory(
+      Array.from({ length: 300 }, (_, i) => ({ role: 'user', text: `message ${i}` })),
+      '2026-12-12T00:00:00Z',
+    ),
+  });
+  s.connections.at(-1)!.events.open();
+  const restored = s.connections.at(-1)!.sent[0] as {
+    session: { input: { content: { text: string }[] }[] };
+  };
+  expect(restored.session.input.length).toBeLessThan(128);
+  expect(JSON.stringify(restored)).toContain('message 0');
+  expect(JSON.stringify(restored)).toContain('message 299');
+  const historyEnvelope = JSON.parse(restored.session.input[0]!.content[0]!.text) as {
+    external: { text: string };
+  };
+  expect(JSON.parse(historyEnvelope.external.text)).toMatchObject({ total: 236 });
   s.live.close();
 });
 test('empty startup history adds no resumption boundary', () => {

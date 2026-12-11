@@ -624,6 +624,10 @@ export interface ConfigLayer {
     live?: {
       adapter: string;
       transport?: string;
+      /**
+       * Live model context window in tokens. Defaults to the adapter compatibility value.
+       */
+      contextLimit?: number;
     };
     recovery?: RecoveryConfig;
     tools?: {
@@ -1026,6 +1030,10 @@ export interface RuntimeConfig {
     live?: {
       adapter: string;
       transport?: string;
+      /**
+       * Live model context window in tokens. Defaults to the adapter compatibility value.
+       */
+      contextLimit?: number;
     };
     recovery?: RecoveryConfig;
     tools?: {
@@ -1244,6 +1252,7 @@ export interface LiveConnect {
   idle?: IdleConfig;
   summaryBrief?: ExternalEnvelope;
   historyBoundary?: ProfileText;
+  historyBrief?: ExternalEnvelope;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2282,4 +2291,19 @@ export interface AgentTaskPage {
   total: number;
   offset: number;
   nextOffset: number | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentResultInput".
+ */
+export interface AgentResultInput {
+  task_id: string;
+  /**
+   * Character offset, null starts at zero.
+   */
+  offset?: number | null;
+  /**
+   * Page length in characters, null uses 16000.
+   */
+  length?: number | null;
 }

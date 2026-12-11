@@ -228,7 +228,10 @@ test('optional ingress returns clear errors and malformed wire payloads never en
       'bad',
     ),
   ).toThrow();
-  expect(runtime.attention.snapshot()).toEqual({ count: 0, summary: '[]' });
+  expect(runtime.attention.snapshot().count).toBe(0);
+  expect(JSON.parse(runtime.attention.snapshot().summary)).toMatchObject({
+    totals: { records: 0 },
+  });
   runtime.close();
   h.store.close();
 });
@@ -347,7 +350,9 @@ test('attention summaries are bounded while full pending requests remain availab
     };
     runtime.inputs.add(input, () => Promise.resolve());
     expect(runtime.attention.snapshot().summary.length).toBeLessThanOrEqual(128);
-    expect(runtime.attention.snapshot().summary).toContain('gekürzt');
+    expect(JSON.parse(runtime.attention.snapshot().summary)).toMatchObject({
+      omitted: { records: 1 },
+    });
     expect(runtime.inputs.list()[0]?.question).toBe(input.question);
     expect(runtime.inputs.list()[0]?.presentation?.question).toContain('gekürzt');
   } finally {

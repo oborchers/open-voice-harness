@@ -1,6 +1,6 @@
-import { compactConversation, internalEnvelope } from '@ovh/core';
+import { compactConversation, internalEnvelope, compactHistory, profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import type { ExternalEnvelope, SessionId } from '@ovh/core/contracts';
+import type { ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
 
 /** JSON escaping remains intact. Content limits do not silently shrink serialized prose. */
 export function summaryBrief(
@@ -58,4 +58,18 @@ export function summaryBridge(
     time: memory.asOf!,
     text: `${prefix.slice(0, 100)}\n${JSON.stringify(data)}`,
   });
+}
+
+export function restoration(store: Store, id: SessionId, profile: RuntimeConfig['profile']) {
+  const summary = summaryBrief(
+    store,
+    id,
+    profile.strings['summary_context'] ?? '',
+    profile.summary?.maxCharacters ?? 6000,
+  );
+  return {
+    ...compactHistory(store.voice.history(id), new Date(store.voice.now()).toISOString()),
+    historyBoundary: profileText(profile.strings['history_boundary'] ?? ''),
+    ...(summary ? { summaryBrief: summary } : {}),
+  };
 }

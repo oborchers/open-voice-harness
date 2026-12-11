@@ -1,4 +1,4 @@
-import { idleDefaults, parseAudioControl, profileText } from '@ovh/core';
+import { idleDefaults, parseAudioControl } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
@@ -21,9 +21,9 @@ import type {
   PlaybackProgress,
 } from '@ovh/core/contracts';
 import { RtcRelay } from './rtc-relay';
-import { outputPacket, welcomeFrame, audiblePacket } from './relay-output';
+import { outputPacket, welcomeFrame, audiblePacket, playbackPacket } from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
-import { summaryBrief } from './summary-context';
+import { restoration } from './summary-context';
 import type { ConversationSummaryWorker } from './conversation-summary';
 import { VoiceRefresh } from './voice-refresh';
 import { resumeLine, voiceContext } from './voice-context';
@@ -62,6 +62,7 @@ export class VoiceRelay implements AudioRelay {
   private cancelGrace: (() => void) | undefined;
   private cancelBuffer: (() => void) | undefined;
   private cancelRetry: (() => void) | undefined;
+  private cancelStable: (() => void) | undefined;
   private cancelExpiry: (() => void) | undefined;
   private readonly unsubscribe: () => void;
   private readonly rtc: RtcRelay;
@@ -82,6 +83,7 @@ export class VoiceRelay implements AudioRelay {
       send: (data) => this.send(data),
       state: () => ({ session: this.session, active: this.active, link: options.lease.current }),
       disconnected: () => {
+        this.cancelStable?.();
         this.ready = false;
         this.context.close();
       },
@@ -345,19 +347,6 @@ export class VoiceRelay implements AudioRelay {
     this.options.store.voice.transcript(this.session.id, event.role, event.text);
     this.options.summary?.transcript(event.role, event.text);
   }
-  private restoration() {
-    const summary = summaryBrief(
-      this.options.store,
-      this.session.id,
-      this.options.profile.strings['summary_context'] ?? '',
-      this.options.profile.summary?.maxCharacters ?? 6000,
-    );
-    return {
-      history: this.options.store.voice.history(this.session.id),
-      historyBoundary: profileText(this.options.profile.strings['history_boundary'] ?? ''),
-      ...(summary ? { summaryBrief: summary } : {}),
-    };
-  }
   private canResume(
     control: Extract<AudioControl, { type: 'hello' }>,
     claim: ReturnType<Store['claimVoice']>,
@@ -417,7 +406,7 @@ export class VoiceRelay implements AudioRelay {
         providerGen: this.session.providerGen,
         ...(this.options.profile.idle ? { idle: this.options.profile.idle } : {}),
         stateBrief: voiceContext(this.options.store, this.session.id),
-        ...this.restoration(),
+        ...restoration(this.options.store, this.session.id, this.options.profile),
       });
     } catch {
       this.retry();
@@ -463,6 +452,8 @@ export class VoiceRelay implements AudioRelay {
     );
   }
   private closeProvider(reason: ProviderCloseReason): void {
+    this.cancelStable?.();
+    this.cancelStable = undefined;
     this.cancelLimit?.();
     this.cancelExpiry?.();
     this.context.close();
@@ -493,18 +484,9 @@ export class VoiceRelay implements AudioRelay {
     for (const packet of this.buffer.replay(cursor)) this.packet(packet);
   }
   private packet(packet: AudioPacket): void {
-    this.send(
-      encodeAudio({
-        ...packet,
-        header: {
-          ...packet.header,
-          clientGen: this.session.clientGen,
-          providerGen: this.session.providerGen,
-          playbackEpoch: this.session.playbackEpoch,
-        },
-      }),
-    );
+    this.send(encodeAudio(playbackPacket(packet, this.session)));
   }
+
   private event(event: LiveEvent): void {
     if (event.providerGen !== this.session.providerGen) return;
     if (!this.active) {
@@ -534,6 +516,7 @@ export class VoiceRelay implements AudioRelay {
     if (event.type === 'resumed') this.idle.observed('active');
     if (event.type === 'ready') {
       this.ready = true;
+      this.stability();
       this.idle.ready();
       this.cancelExpiry?.();
       if (event.expiresAt !== undefined) {
@@ -546,6 +529,13 @@ export class VoiceRelay implements AudioRelay {
       this.context.start();
       this.reentry(this.gap);
     }
+  }
+  private stability(): void {
+    this.cancelStable?.();
+    this.cancelStable = this.options.scheduler.after(60000, () => {
+      this.options.store.voice.stableProvider(this.session.id);
+      this.attempts = 0;
+    });
   }
   private output(event: Extract<LiveEvent, { type: 'audio' }>): void {
     const packet = outputPacket(event, this.session);

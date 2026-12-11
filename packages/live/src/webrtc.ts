@@ -64,6 +64,7 @@ export class GptWebRtc extends GptLive {
     private readonly timers: Scheduler,
     private readonly digest: Digest,
     private readonly reattachDelayMs = 5000,
+    contextLimit = webRtcCapabilities.contextLimit,
   ) {
     const bridge: GptWebRtc['bridge'] = {};
     super(
@@ -82,7 +83,7 @@ export class GptWebRtc extends GptLive {
         },
       },
       timers,
-      webRtcCapabilities,
+      { ...webRtcCapabilities, ...(contextLimit === undefined ? {} : { contextLimit }) },
     );
     this.bridge = bridge;
   }

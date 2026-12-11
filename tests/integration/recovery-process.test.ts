@@ -421,12 +421,16 @@ test('periodic state refreshes active calls, agents, notify and Tasks asks witho
       return envelope.external.text.replace(/^\d+\/\d+: /, '');
     });
   expect(parts.length).toBeGreaterThan(0);
-  const refreshed = JSON.parse(parts.join('')) as {
-    tasks: { id: string }[];
-    requests: unknown[];
-    messages: { id: string }[];
-    calls: { id: string }[];
-  };
+  const refreshed = (
+    JSON.parse(parts.join('')) as {
+      entries: {
+        tasks: { id: string }[];
+        requests: unknown[];
+        messages: { id: string }[];
+        calls: { id: string }[];
+      };
+    }
+  ).entries;
   expect(refreshed.tasks.map((t) => t.id)).toEqual([task.taskId]);
   expect(refreshed.requests).toHaveLength(2);
   expect(refreshed.messages.map((m) => m.id).sort()).toEqual(

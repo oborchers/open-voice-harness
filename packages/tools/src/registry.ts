@@ -65,6 +65,33 @@ export function canonicalSchema(value: unknown): boolean {
     value.type === 'object'
   );
 }
+/** Nullable optional arguments have an explicit strict-provider representation.
+ * Canonical validation still accepts omission, so existing direct callers keep working. */
+function strictProjection(definition: LiveTool): LiveTool {
+  const schema = definition.parameters;
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return definition;
+  const properties = schema['properties'];
+  const required = schema['required'];
+  if (
+    !properties ||
+    typeof properties !== 'object' ||
+    Array.isArray(properties) ||
+    !Array.isArray(required)
+  )
+    return definition;
+  const optional = Object.keys(properties).filter((key) => !required.includes(key));
+  if (!optional.every((key) => nullable(properties[key]))) return definition;
+  return { ...definition, parameters: { ...schema, required: Object.keys(properties) } };
+}
+function nullable(schema: JsonValue | undefined): boolean {
+  return (
+    !!schema &&
+    typeof schema === 'object' &&
+    !Array.isArray(schema) &&
+    Array.isArray(schema['type']) &&
+    schema['type'].includes('null')
+  );
+}
 export class Tools implements ToolRegistration, EffectExecutor {
   private readonly entries = new Map<string, Entry>();
   private readonly ajv = addFormats(new Ajv({ strict: false, strictSchema: true }));
@@ -96,7 +123,7 @@ export class Tools implements ToolRegistration, EffectExecutor {
     }
     try {
       const validate = this.ajv.compile(definition.parameters as AnySchema);
-      if (!providerSchema(definition.parameters))
+      if (!providerSchema(strictProjection(definition).parameters))
         this.unavailable.push({
           name: definition.name,
           reason: 'Unsupported provider schema or name',
@@ -131,13 +158,17 @@ export class Tools implements ToolRegistration, EffectExecutor {
     this.registerTool(definition, handler, source);
   }
   definitions(): LiveTool[] {
-    return this.modelDefinitions().filter((definition) => providerSchema(definition.parameters));
+    return this.modelDefinitions()
+      .map(strictProjection)
+      .filter((definition) => providerSchema(definition.parameters));
   }
   modelDefinitions(): LiveTool[] {
     return [...this.entries.values()].map(({ definition }) => definition);
   }
   lookup(_permit: EffectPermit, name: string, model = false): Entry | undefined {
     const entry = this.entries.get(name);
-    return entry && (model || providerSchema(entry.definition.parameters)) ? entry : undefined;
+    return entry && (model || providerSchema(strictProjection(entry.definition).parameters))
+      ? entry
+      : undefined;
   }
 }

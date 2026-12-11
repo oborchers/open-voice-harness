@@ -444,7 +444,7 @@ test('MCP runtime receives server-specific deadlines, with longer default tool c
   }
 });
 
-test('catalog byte budget omits a valid schema that cannot fit without changing its constraints', async () => {
+test('catalog soft budget keeps valid schemas intact and reports degradation', async () => {
   const opts = workspace();
   const schema = {
     type: 'object',
@@ -464,8 +464,11 @@ test('catalog byte budget omits a valid schema that cannot fit without changing 
   const catalog = (await app.mcp.discover('remote')) as {
     tools: unknown[];
     unavailable: { reason: string }[];
+    diagnostic: { softLimitExceeded: boolean };
   };
-  expect(catalog.tools).toHaveLength(2);
-  expect(catalog.unavailable[0]?.reason).toBe('MCP catalog byte limit');
+  expect(catalog.tools).toHaveLength(3);
+  expect(catalog.unavailable).toHaveLength(0);
+  expect(catalog.diagnostic.softLimitExceeded).toBe(true);
+  expect(outcome(await app.tools.invoke('remote__large_2', {})).status).toBe('succeeded');
   expect(Buffer.byteLength(JSON.stringify(catalog))).toBeLessThanOrEqual(65536);
 });

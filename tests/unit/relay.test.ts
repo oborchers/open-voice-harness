@@ -518,3 +518,27 @@ test('periodic refresh skips unchanged state and audio-only events, but includes
   expect(f.injected.length).toBe(count);
   f.done();
 });
+
+test('large runtime state remains valid JSON with recent tasks and omission counts', () => {
+  const f = fixture();
+  const id = f.state().id;
+  for (let i = 0; i < 100; i++)
+    f.store.putRecord({
+      id: parseId('task', `task_${String(i).padStart(26, '0')}`),
+      sessionId: id,
+      state: 'running',
+      data: { output: 'ä\\"😀'.repeat(1000), index: i },
+    });
+  const context = voiceContext(f.store, id);
+  expect(context.text.length).toBeLessThanOrEqual(8000);
+  const decoded = JSON.parse(context.text) as {
+    entries: { tasks: { data: { index: number } }[] };
+    totals: { tasks: number };
+    omitted: { tasks: number };
+  };
+  expect(decoded.totals.tasks).toBe(100);
+  expect(decoded.omitted.tasks + decoded.entries.tasks.length).toBe(100);
+  expect(decoded.entries.tasks.at(-1)!.data.index).toBe(99);
+  expect(f.store.snapshot(id).tasks).toHaveLength(100);
+  f.done();
+});

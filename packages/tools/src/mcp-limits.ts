@@ -42,3 +42,27 @@ export function boundedMcpResult(result: JsonValue): JsonValue {
     originalBytes: bytes,
   };
 }
+
+/** Catalog size is a description budget. Names and validation schemas stay intact. */
+export function compactMcpCatalog<T extends { description?: string | undefined }>(tools: T[]) {
+  const originalBytes = jsonBytes(tools);
+  const baseBytes = jsonBytes(tools.map((tool) => ({ ...tool, description: '' })));
+  const descriptionBytes = Math.min(
+    mcpLimits.descriptionBytes,
+    Math.max(0, Math.floor((mcpLimits.catalogBytes - baseBytes) / Math.max(1, tools.length)) - 256),
+  );
+  let shortened = 0;
+  const compact = tools.map((tool) => {
+    const description = boundedMcpText(tool.description ?? '', descriptionBytes, 'MCP description');
+    if (description !== (tool.description ?? '')) shortened++;
+    return { ...tool, description };
+  });
+  return {
+    tools: compact,
+    diagnostic: {
+      originalBytes,
+      shortened,
+      softLimitExceeded: originalBytes > mcpLimits.catalogBytes,
+    },
+  };
+}
