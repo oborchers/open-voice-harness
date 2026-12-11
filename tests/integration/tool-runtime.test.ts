@@ -11,7 +11,7 @@ import {
   realpathSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   ToolProcesses,
   preTool,
@@ -389,4 +389,31 @@ test('web page fetching labels final URL, bounds data, validates redirects and r
   const runtime = new ToolRuntime(workspace().cwd, profile);
   await rejects(runtime.execute('web_fetch', { url: 'http://127.0.0.1' }), 'Private');
   runtime.stop();
+});
+
+test('terminal listeners precede stdin delivery even when a hook exits synchronously', () => {
+  for (let round = 0; round < 50; round++) {
+    const child = Bun.spawnSync(
+      [
+        process.execPath,
+        resolve('tests/fixtures/hooks/fast-exit.mjs'),
+        resolve('packages/server/src/platform/tool-process.ts'),
+      ],
+      { env: commandEnvironment(), stdout: 'pipe', stderr: 'pipe' },
+    );
+    expect(child.exitCode).toBe(0);
+    expect(new TextDecoder().decode(child.stderr)).not.toContain('Fast child exit was missed');
+  }
+});
+
+test('short-lived denying hooks settle in 50 rounds of concurrently closing input pipes', async () => {
+  const { cwd } = workspace();
+  const processes = new ToolProcesses(cwd, 1024);
+  cleanup.push(() => processes.stop());
+  for (let round = 0; round < 50; round++) {
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () => processes.run(['false'], '{"fixture":true}', 1000)),
+    );
+    for (const result of results) expect(result).toMatchObject({ exitCode: 1, timedOut: false });
+  }
 });

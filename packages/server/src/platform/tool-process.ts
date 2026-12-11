@@ -54,7 +54,6 @@ export class ToolProcesses {
       child.stdin.on('error', () => {
         /* Child may close stdin early. */
       });
-      child.stdin.end(input);
       let escalation: ReturnType<typeof setTimeout> | undefined;
       const stop = () => {
         if (!child.pid || escalation) return;
@@ -93,6 +92,8 @@ export class ToolProcesses {
         const drainLimit = setTimeout(complete, escalation ? 150 : 50);
         child.once('close', complete);
       });
+      // Install terminal listeners before input can make a short-lived child exit.
+      child.stdin.end(input);
     });
   }
   stop(): void {
