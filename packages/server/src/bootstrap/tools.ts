@@ -1,4 +1,4 @@
-import { externalEnvelope, parseHooks } from '@ovh/core';
+import { externalEnvelope, parseHooks, EffectGate } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   EffectiveConfig,
@@ -110,12 +110,11 @@ export function toolServices(
   for (const message of sources.diagnostics ?? [])
     store.recordEvent(sessionId, 'sources.diagnostic', { message });
   const runtime = new ToolRuntime(cwd, profile);
-  const tools = new Tools(
-    toolBoundary(store, sessionId, runtime, sources, cwd),
-    profile.tools?.enabled,
-  );
+  const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
+  const tools = new Tools(boundary, profile.tools?.enabled);
   const mcp = new McpTools(sources, mcpRuntime(cwd, `${loaded.home}/state`));
-  if (sources.mcpServers.length) mcp.install(tools);
+  let gate: EffectGate;
+  if (sources.mcpServers.length) mcp.install(tools, { invoke: (...args) => gate.invoke(...args) });
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
   builtins(tools, profile, (name, input) => runtime.execute(name, input));
   skillTools(tools, sources, {
@@ -135,6 +134,18 @@ export function toolServices(
     !profile.tools?.enabled || profile.tools.enabled.includes('web_search') ? install(tools) : [];
   return {
     tools,
+    createGate: () => new EffectGate({ store, sessionId, identity, executor: tools, boundary }),
+    bind(effectGate: EffectGate) {
+      gate = effectGate;
+      return {
+        register: tools.register.bind(tools),
+        definitions: tools.definitions.bind(tools),
+        unavailable: tools.unavailable,
+        invoke: gate.invoke.bind(gate),
+        cancel: gate.cancel.bind(gate),
+        close: gate.close.bind(gate),
+      };
+    },
     mcp,
     sources,
     runtime,

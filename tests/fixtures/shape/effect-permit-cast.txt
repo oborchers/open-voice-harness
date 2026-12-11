@@ -1,0 +1,4 @@
+const direct = {} as EffectPermit;
+const double = {} as unknown as EffectPermit;
+const angle = <EffectPermit>{};
+const qualified = {} as Execution.EffectPermit;

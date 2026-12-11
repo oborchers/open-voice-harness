@@ -108,20 +108,36 @@ a request or repeat an effect. It returns canonical task state plus
 `effectOutcome: known | unknown`. Missing evidence stays `unknown`. A transcript
 or a summary cannot resolve an unknown external effect.
 
-## Shared effect gate, follow-up contract
+## Shared effect gate
 
-The future core gate owns the journal, correlation, `pre_tool`, execution and
-result commit. Typed ingress, client delegation and a built-in loop must receive
-that gate rather than a raw executor. A dependency rule must reject bypasses.
-The sequence is prepare journal, validate arguments, run hooks, execute once,
-persist result, then deliver to a current caller generation. A crash or uncertain
-remote result leaves an unknown effect and never causes an automatic retry.
+`EffectGate` in core owns provider-call correlation, `ToolCalls`, argument
+validation, `pre_tool` authorization, execution and result commit. Bootstrap
+constructs it once per session at dispatcher startup, which retains the existing
+startup interruption recovery. The dispatcher parses provider arguments and
+submits results only to the current provider generation.
 
-This increment leaves `ToolDispatcher`, `ToolCalls`, `Tools.invoke` and hook
-execution ordering intact. Direct agent MCP calls still lack a durable provider
-call ID. Hosted provider search remains outside local hooks. These paths do not
-gain a stronger guarantee from this contract. The gate relocation is tracked by
-DR-1169 (Effekt-Tor aus dem Werkzeug-Dispatcher in den Kern verschieben).
+The sequence remains prepare journal, mark running, validate arguments, run
+hooks, execute once, persist result, then deliver to a current caller generation.
+Both cancellation epochs and the checks after hooks and handlers now live in
+core's private `EffectExecution`. The runtime tool facade forwards invoke,
+cancel and close to that same gate. A crash or interrupted effect remains
+unknown and never causes an automatic retry.
+
+`Tools` retains registration, provider schema validation and compiled argument
+validators. Its raw handler lookup requires the gate's unique-symbol permit.
+Only the private factory in `effect-gate.ts` constructs that permit. The
+`effects-via-gate` dependency rule restricts the executor module and port;
+compiler and cast-lint fixtures reject bypasses. Bootstrap injects the registry
+and platform hook port without adding core imports from server or platform.
+
+Installed direct agent MCP invocations also use the gate, with no provider call
+ID and with the separate background cancellation epoch. They retain their
+existing envelope and hooks, but gain no durable call journal or exactly-once
+guarantee. Standalone MCP clients and hosted provider search retain their
+existing paths and guarantees. Native tools within external agents remain
+outside this local gate. The recovery matrix and unchanged dispatcher tests
+cover the relocation's behavior. The direct core gate test also proves the full
+sequence and interruption during a pending hook without an effect.
 
 ## Credentials and platform boundary
 

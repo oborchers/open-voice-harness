@@ -32,11 +32,14 @@ const speechRule = {
         if (['speak', 'say', 'inject'].includes(name) && node.arguments[0]?.type === 'Literal')
           context.report({ node, messageId: 'literal' });
       },
-      TSAsExpression(node) {
-        const type = node.typeAnnotation.typeName?.name;
+      'TSAsExpression, TSTypeAssertion'(node) {
+        const type =
+          node.typeAnnotation.typeName?.name ?? node.typeAnnotation.typeName?.right?.name;
+        const filename = context.filename;
         if (
-          ['ExternalEnvelope', 'ProfileText', 'TaskText'].includes(type) &&
-          !context.filename.endsWith('/core/src/envelope.ts')
+          (['ExternalEnvelope', 'ProfileText', 'TaskText'].includes(type) &&
+            !filename.endsWith('/core/src/envelope.ts')) ||
+          (type === 'EffectPermit' && !filename.endsWith('/core/src/effect-gate.ts'))
         )
           context.report({ node, messageId: 'brand' });
       },

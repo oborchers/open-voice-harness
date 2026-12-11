@@ -1,5 +1,10 @@
 // Load-time fault injection in disposable children only. Never edit production sources.
 const mutations: Record<string, { file: string; before: string; after: string }> = {
+  'gate-running': {
+    file: 'core/src/effect-gate.ts',
+    before: 'this.journal.running(call);',
+    after: '/* running transition disabled */',
+  },
   journal: {
     file: 'core/src/tool-calls.ts',
     before: 'if (prior) return { call: prior, fresh: false };',

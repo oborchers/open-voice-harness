@@ -7,9 +7,16 @@ export interface ToolRegistration {
   register(definition: LiveTool, handler: (input: JsonValue) => Promise<JsonValue>): void;
 }
 export type SearchBackend = (registry: ToolRegistration) => HostedTool[];
-export interface ToolService extends ToolRegistration {
+export interface ToolInvocation {
+  invoke(
+    name: string,
+    input: JsonValue,
+    callId?: string,
+    background?: boolean,
+  ): Promise<ExternalEnvelope>;
+}
+export interface ToolService extends ToolRegistration, ToolInvocation {
   definitions(): LiveTool[];
-  invoke(name: string, input: JsonValue): Promise<ExternalEnvelope>;
 }
 export interface ToolBoundary {
   envelope(input: ExternalInput): ExternalEnvelope;

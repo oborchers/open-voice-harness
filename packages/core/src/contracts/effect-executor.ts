@@ -1,0 +1,17 @@
+import type { JsonValue } from './generated';
+
+// The symbol is intentionally unavailable to callers. Only EffectGate constructs the permit.
+declare const effectPermit: unique symbol;
+export interface EffectPermit {
+  readonly [effectPermit]: true;
+}
+export interface ToolEffect {
+  handler(input: JsonValue): Promise<JsonValue>;
+  validate(input: JsonValue): boolean;
+  source: string | ((input: JsonValue, result: JsonValue) => string);
+  target?: (input: JsonValue) => { name: string; input: JsonValue };
+}
+/** Raw handlers require the gate's permit even when the registry is available for registration. */
+export interface EffectExecutor {
+  lookup(permit: EffectPermit, name: string): ToolEffect | undefined;
+}

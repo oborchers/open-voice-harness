@@ -6,6 +6,7 @@ import type {
   JsonValue,
   LiveTool,
   McpCall,
+  ToolInvocation,
   McpRuntime,
   ResolvedSources,
   McpServerConfig,
@@ -45,6 +46,7 @@ export class McpTools implements McpCall {
   private readonly aliases = new Map<string, string>();
   private readonly routes = new Map<string, Route>();
   private registry: Tools | undefined;
+  private gate: ToolInvocation | undefined;
   private readonly ajv = new Ajv({ strict: false, validateFormats: false });
   constructor(
     sources: ResolvedSources,
@@ -157,11 +159,11 @@ export class McpTools implements McpCall {
   }
   async invoke(name: string, input: JsonValue): Promise<JsonValue> {
     const qualified = this.aliases.get(name) ?? name;
-    const result = this.registry
+    const result = this.gate
       ? (
           JSON.parse(
             (
-              await this.registry.invoke(
+              await this.gate.invoke(
                 'mcp_call',
                 {
                   name: qualified,
@@ -185,8 +187,9 @@ export class McpTools implements McpCall {
   login(server: string): Promise<JsonValue> {
     return this.servers.get(server)?.login() ?? Promise.resolve({ status: 'unavailable' });
   }
-  install(tools: Tools): void {
+  install(tools: Tools, gate: ToolInvocation): void {
     this.registry = tools;
+    this.gate = gate;
     tools.registerTool(mcpDefinitions.mcp_list, () => Promise.resolve(this.list()), 'mcp:catalog');
     tools.registerTool(
       mcpDefinitions.mcp_discover,

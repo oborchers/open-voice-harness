@@ -7,7 +7,9 @@ for (const domain of domains) {
   forbidden.push({
     name: `public-${domain}`,
     from: { pathNot: `^packages/${domain}/` },
-    to: { path: `^packages/${domain}/src/(?!index\\.ts$|contracts/index\\.ts$)` },
+    to: {
+      path: `^packages/${domain}/src/(?!index\\.ts$|contracts/index\\.ts$|contracts/effect-executor\\.ts$)`,
+    },
   });
 }
 for (const domain of ['core', 'live', 'tools', 'agents']) {
@@ -27,6 +29,13 @@ for (const layer of ['platform', 'ingress']) {
   });
 }
 forbidden.push(
+  {
+    name: 'effects-via-gate',
+    from: {
+      pathNot: '^packages/(core/src/(effect-gate|effect-execution)\\.ts$|tools/src/registry\\.ts$)',
+    },
+    to: { path: '^packages/core/src/(effect-execution\\.ts$|contracts/effect-executor\\.ts$)' },
+  },
   {
     name: 'contracts-independent',
     from: { path: '^packages/core/src/contracts/' },

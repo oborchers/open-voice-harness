@@ -23,6 +23,7 @@ const shape: Record<string, string> = {
   spoken: 'ovh/speech',
   'envelope-cast': 'ovh/speech',
   'task-text-cast': 'ovh/speech',
+  'effect-permit-cast': 'ovh/speech',
   platform: 'platform/boundary',
   sdk: 'no-restricted-imports',
 };
@@ -42,6 +43,14 @@ export async function fixtures(): Promise<number> {
     );
     count++;
   }
+  const [effectCast] = await lint.lintText(await text('shape/effect-permit-cast.txt'), {
+    filePath: 'packages/core/src/store.ts',
+  });
+  rejected(
+    effectCast?.messages.filter((message) => message.ruleId === 'ovh/speech').length === 4,
+    'all effect permit casts',
+  );
+  count++;
   const [platform] = await lint.lintText(await text('shape/platform.txt'), {
     filePath: 'packages/core/src/store.ts',
   });
@@ -130,6 +139,7 @@ export async function fixtures(): Promise<number> {
     'envelope.ts': 2345,
     'task-text-submit.ts': 2345,
     'task-text-profile.ts': 2322,
+    'effect-executor.ts': 2345,
   };
   const config = ts.readConfigFile('tsconfig.json', (path) => ts.sys.readFile(path));
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, '.');
@@ -220,6 +230,23 @@ export async function fixtures(): Promise<number> {
       rule,
     );
   count += 5;
+  const graphCommand = [
+    'bun',
+    '--bun',
+    'node_modules/.bin/depcruise',
+    '--config',
+    base + 'effects-graph/config.cjs',
+    '--output-type',
+    'err',
+  ];
+  rejects([...graphCommand, base + 'effects-graph/packages'], 'effects-via-gate');
+  count++;
+  const allowedGate = Bun.spawnSync(
+    [...graphCommand, base + 'effects-graph/packages/core/src/effect-gate.ts'],
+    { stdout: 'pipe', stderr: 'pipe' },
+  );
+  rejected(allowedGate.exitCode === 0, 'gate must retain access to its executor');
+  count++;
   rejects(
     [
       'gitleaks',

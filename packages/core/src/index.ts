@@ -38,3 +38,5 @@ export { BrowserSessions } from './browser-sessions';
 export type { BrowserSession } from './browser-sessions';
 
 export { conversationId, taskTitle, requireEffectGuarantee } from './backend-contracts';
+
+export { EffectGate } from './effect-gate';

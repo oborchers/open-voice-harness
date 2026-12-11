@@ -1081,7 +1081,9 @@ Voice tool calls retain the complete MCP result in their external envelope.
 Own ACP agents receive the same selected declarations without mutating them,
 then use their backend's native MCP connection mechanism.
 
-Voice provider calls retain the existing durable `ToolCalls` journal. Direct
+Voice provider calls enter the reusable core `EffectGate`, which owns the existing
+durable `ToolCalls` journal, validation, hooks and execution. The dispatcher
+retains provider-generation checks when it submits results. Direct
 agent invocations through `McpCall` are enveloped and logged but have no durable
 provider call ID, so that port does not promise exactly-once effects. Agent task
 idempotency remains separate. A target should honor the submit idempotency key;

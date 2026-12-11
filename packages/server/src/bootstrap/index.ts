@@ -1,4 +1,5 @@
 import { Store, Tokens, BrowserSessions } from '@ovh/core';
+import type { EffectGate } from '@ovh/core';
 import type { LiveSocketFactory, SearchBackend, WebRtcProvider } from '@ovh/core/contracts';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
@@ -40,14 +41,15 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     cwd: loaded.cwd,
     adapters: agentAdapters(services, ports.agents),
   });
+  const gate = services.createGate();
+  const tools = services.bind(gate);
   const dispatcher = new ToolDispatcher({
     store,
     sessionId: session.id,
     live,
-    tools: services.tools,
-    identity,
+    gate,
     now: () => clock.now(),
-    stop: () => stopTools(services),
+    stop: () => stopTools(services, gate),
   });
   const audio = voiceRelay(store, session.id, loaded.config.values, live, {
     ...services.voiceTools,
@@ -81,7 +83,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     url: listener.url.toString(),
     store,
     live,
-    tools: services.tools,
+    tools,
     sources: services.sources,
     mcp: services.mcp,
     config: loaded.config,
@@ -96,7 +98,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
       audio.close();
       live.close();
       agentControl.close();
-      services.tools.close();
+      tools.close();
       services.mcp.close();
       store.close();
     },
@@ -144,7 +146,7 @@ function agentAdapters(
   };
 }
 
-function stopTools(services: ReturnType<typeof toolServices>): void {
-  services.tools.cancel();
+function stopTools(services: ReturnType<typeof toolServices>, gate: EffectGate): void {
+  gate.cancel();
   services.runtime.stop();
 }

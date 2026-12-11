@@ -93,3 +93,16 @@ exactly-once guarantee from these tests. Synthetic heard evidence tests state
 transitions, not acoustic playback or human perception. Real provider behavior,
 phone suspension, paid calls, summary quality, neutrality and release acceptance remain
 outside this ticket.
+
+## Core effect-gate relocation
+
+The dispatcher and process recovery assertions remain unchanged after moving
+journal control and the authorization/execution sequence into core. Run
+`tests/unit/effect-gate.test.ts` for direct, provider-independent proof of
+prepare, running, `pre_tool`, handler and finish ordering, denial without an
+effect, duplicate suppression and unknown outcomes after interruption.
+`tests/integration/effect-gate.test.ts` also checks that direct MCP agent calls
+retain their background cancellation scope without a provider journal.
+Its negative control skips the gate's running transition during child module
+loading. The full sequence assertion must fail on the missing transition,
+not on a loader error or timeout. This adds no stronger effect guarantee.

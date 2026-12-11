@@ -1,6 +1,6 @@
 import { rejects } from '../rejections';
 import { expect, test } from 'bun:test';
-import { externalEnvelope, ToolCalls, parseHooks } from '@ovh/core';
+import { externalEnvelope, ToolCalls, parseHooks, EffectGate } from '@ovh/core';
 import { Tools, definition, providerSchema, resolveSources, builtins } from '@ovh/tools';
 import type { JsonValue, RuntimeConfig, ToolBoundary } from '@ovh/core/contracts';
 import type { SourceLayer } from '@ovh/tools';
@@ -19,7 +19,23 @@ function setup(
     before,
     event: (type, data) => store.recordEvent(session.id, type, data),
   };
-  return { tools: new Tools(boundary, enabled), store, ids, session, boundary };
+  const registry = new Tools(boundary, enabled);
+  const gate = new EffectGate({
+    store,
+    sessionId: session.id,
+    identity: ids,
+    executor: registry,
+    boundary,
+  });
+  const tools = Object.assign(registry, {
+    register: registry.register.bind(registry),
+    registerTool: registry.registerTool.bind(registry),
+    definitions: registry.definitions.bind(registry),
+    unavailable: registry.unavailable,
+    invoke: gate.invoke.bind(gate),
+    cancel: gate.cancel.bind(gate),
+  });
+  return { tools, store, ids, session, boundary };
 }
 const profile: RuntimeConfig['profile'] = { adapter: 'fake', budget: 4000, strings: {} };
 const describe = (name = 'counter') =>

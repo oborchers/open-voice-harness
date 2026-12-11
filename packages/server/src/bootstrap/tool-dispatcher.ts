@@ -1,17 +1,14 @@
-import { externalEnvelope, ToolCalls } from '@ovh/core';
-import type { Store } from '@ovh/core';
+import { externalEnvelope } from '@ovh/core';
+import type { EffectGate, Store } from '@ovh/core';
 import type {
-  Identity,
   LiveAdapter,
   LiveEvent,
   SessionId,
   ExternalEnvelope,
   JsonValue,
 } from '@ovh/core/contracts';
-import type { Tools } from '@ovh/tools';
 
 export class ToolDispatcher {
-  private readonly journal: ToolCalls;
   private generation: number | undefined;
   private closed = false;
   private readonly hosted = new Set<string>();
@@ -21,13 +18,11 @@ export class ToolDispatcher {
       store: Store;
       sessionId: SessionId;
       live: LiveAdapter;
-      tools: Tools;
-      identity: Identity;
+      gate: EffectGate;
       now: () => string;
       stop: () => void;
     },
   ) {
-    this.journal = new ToolCalls(options.store, options.sessionId, options.identity);
     this.unsubscribers = [
       options.live.subscribe((event) => this.event(event)),
       options.store.subscribe((event) => {
@@ -69,46 +64,16 @@ export class ToolDispatcher {
     } catch {
       input = event.arguments;
     }
-    const { call, fresh } = this.journal.prepare({
-      providerCallId: event.callId,
-      providerGen: event.providerGen,
-      name: event.name,
-      input,
-    });
-    if (!fresh) {
-      const data = this.journal.data(call);
-      if (data.name !== event.name || JSON.stringify(data.input) !== JSON.stringify(input)) {
-        this.submit(
-          event,
-          this.envelope(
-            call.id,
-            JSON.stringify({ status: 'failed', error: 'Call correlation conflict' }),
-            `tool:${event.name}`,
-          ),
-        );
-      } else if (call.state === 'unknown') {
-        this.submit(
-          event,
-          this.envelope(
-            call.id,
-            JSON.stringify({ status: 'unknown', error: 'Interrupted call will not be repeated' }),
-            `tool:${event.name}`,
-          ),
-        );
-      } else if (data.result) {
-        this.submit(
-          event,
-          externalEnvelope(this.options.store, this.options.sessionId, data.result),
-        );
-      }
-      return;
-    }
-    this.journal.running(call);
-    const result = await this.options.tools.invoke(event.name, input, call.id);
-    if (this.closed) return;
-    const status = (JSON.parse(result.text) as { status: string }).status;
-    const state = status === 'succeeded' ? 'succeeded' : status === 'denied' ? 'denied' : 'failed';
-    this.journal.finish(call, result, state);
+    const result = await this.options.gate.run(
+      {
+        providerCallId: event.callId,
+        providerGen: event.providerGen,
+        name: event.name,
+        input,
+      },
+      () => !this.closed,
+    );
+    if (!result || this.closed) return;
     this.submit(event, result);
   }
   private submit(
@@ -124,7 +89,7 @@ export class ToolDispatcher {
   }
   private interrupt(): void {
     this.generation = undefined;
-    this.journal.interrupt();
+    this.options.gate.interrupt();
     this.options.stop();
   }
   close(): void {
