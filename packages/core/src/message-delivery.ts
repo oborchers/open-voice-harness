@@ -1,0 +1,208 @@
+import { parseId } from './contracts';
+import type {
+  AttentionDelivery,
+  AttentionItem,
+  DeliveryReceipt,
+  MessageView,
+  AttemptData,
+  Attempt,
+} from './contracts';
+import type { Messages } from './messages';
+import { askMessageForRequest, jsonObject, jsonValue } from './messages';
+import { externalEnvelope } from './envelope';
+import { parseAttemptData } from './validation';
+
+/** One durable attempt at a time; missing attribution can never become heard. */
+export class MessageDelivery implements AttentionDelivery {
+  private readonly cancel = new Map<string, () => void>();
+  constructor(private readonly messages: Messages) {
+    for (const record of messages.ports.store.records(messages.ports.sessionId)) {
+      if (record.id.startsWith('att_') && record.state === 'pending')
+        this.settle(record.id, { outcome: 'uncertain' });
+    }
+  }
+  take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined {
+    const { store, sessionId, ids, clock, scheduler } = this.messages.ports;
+    if (store.records(sessionId).some((r) => r.id.startsWith('att_') && r.state === 'pending'))
+      return;
+    this.materialize();
+    const view = this.messages.list().find((view) => this.eligible(view, priority));
+    if (!view) return;
+    const attemptId = parseId('att', ids.next('att'));
+    const { clientGen, providerGen, playbackEpoch } = store.snapshot(sessionId).session;
+    const details: AttemptData = {
+      messageId: view.message.id,
+      clientGen,
+      providerGen,
+      playbackEpoch,
+      createdAt: clock.now(),
+    };
+    store.putRecord({ id: attemptId, sessionId, state: 'pending', data: jsonValue(details) });
+    this.cancel.set(
+      attemptId,
+      scheduler.after(15000, () => this.settle(attemptId, { outcome: 'uncertain' })),
+    );
+    const envelope = externalEnvelope(store, sessionId, {
+      id: attemptId,
+      source: view.details.sender,
+      kind: view.details.type,
+      time: clock.now(),
+      text: JSON.stringify({
+        messageId: view.message.id,
+        sender: view.details.sender,
+        quote: view.details.text,
+        options: view.details.options ?? [],
+        requestId: view.details.requestId ?? null,
+      }),
+    });
+    return { attemptId, envelope, mode: view.details.priority === 'silent' ? 'silent' : 'spoken' };
+  }
+  private eligible(view: MessageView, priority: string): boolean {
+    if (
+      view.details.originId?.startsWith('req_') &&
+      this.messages.ports.store.record(view.details.originId)?.state !== 'open'
+    ) {
+      if (!this.messages.terminal(view.message)) this.messages.save(view, 'withdrawn');
+      return false;
+    }
+    return (
+      ['queued', 'uncertain'].includes(view.message.state) &&
+      view.attempts.filter((a) => a.state === 'uncertain').length < 2 &&
+      (view.details.priority === priority ||
+        (priority === 'pause' && ['now', 'silent'].includes(view.details.priority)))
+    );
+  }
+  settle(id: string, receipt: DeliveryReceipt): void {
+    const { store, sessionId } = this.messages.ports;
+    const attempt = store.record(parseId('att', id)) as Attempt | undefined;
+    if (!attempt || attempt.sessionId !== sessionId || attempt.state !== 'pending') return;
+    const data = parseAttemptData(attempt.data);
+    const view = this.messages.get(data.messageId);
+    if (!store.accepts(sessionId, generations(data))) {
+      this.finish(attempt, data, view, 'interrupted');
+      return;
+    }
+    if (receipt.progress && !store.accepts(sessionId, generations(receipt.progress))) return;
+    this.apply(attempt, data, view, receipt);
+  }
+  private apply(
+    attempt: Attempt,
+    data: AttemptData,
+    view: MessageView,
+    receipt: DeliveryReceipt,
+  ): void {
+    switch (receipt.outcome) {
+      case 'interrupted':
+      case 'uncertain':
+        this.finish(attempt, data, view, receipt.outcome);
+        break;
+      case 'accepted':
+        if (view.details.priority === 'silent')
+          this.finish(attempt, data, view, 'context_accepted');
+        else this.evidence(attempt, { ...data, accepted: true }, view);
+        break;
+      case 'attributed':
+        if (receipt.evidence) this.evidence(attempt, { ...data, evidence: receipt.evidence }, view);
+        break;
+      case 'played':
+        if (receipt.progress) this.played(attempt, data, view, receipt.progress);
+        break;
+    }
+  }
+  private played(
+    attempt: Attempt,
+    data: AttemptData,
+    view: MessageView,
+    p: import('./contracts').PlaybackProgress,
+  ): void {
+    if (p.status === 'interrupted' || p.state === 'interrupted' || p.discarded > 0)
+      this.finish(attempt, data, view, 'interrupted');
+    else if (p.state !== 'running' || p.missing > 0 || p.concealed > 0)
+      this.finish(attempt, data, view, 'uncertain');
+    else this.evidence(attempt, { ...data, progress: p }, view);
+  }
+  private proven(data: AttemptData, p: import('./contracts').PlaybackProgress): boolean {
+    const e = data.evidence;
+    return (
+      data.accepted === true &&
+      e !== undefined &&
+      semanticProof(e) &&
+      p.segment === e.segment &&
+      p.positionConfidence === 'exact' &&
+      (p.samplePosition ?? 0) >= e.end &&
+      p.rendered >= e.end &&
+      p.received >= e.end &&
+      p.evidence?.deviceKnown === true &&
+      p.evidence.uninterrupted
+    );
+  }
+  private evidence(attempt: Attempt, data: AttemptData, view: MessageView): void {
+    if (data.progress && this.proven(data, data.progress))
+      this.finish(attempt, data, view, 'heard');
+    else this.messages.ports.store.putRecord({ ...attempt, data: jsonValue(data) });
+  }
+  private finish(
+    attempt: Attempt,
+    data: AttemptData,
+    view: MessageView,
+    state: 'heard' | 'context_accepted' | 'interrupted' | 'uncertain',
+  ): void {
+    const { store, attention } = this.messages.ports;
+    // Both records and their events commit before the next injection can start.
+    store.transaction(() => {
+      store.putRecord({ ...attempt, state, data: jsonValue(data) });
+      if (!this.messages.terminal(view.message))
+        this.messages.save(view, state === 'interrupted' ? 'queued' : state);
+      if (state === 'heard' && view.details.originId?.startsWith('task_')) {
+        const origin = store.record(view.details.originId)!;
+        if (JSON.stringify(origin) === view.details.text)
+          store.putRecord({
+            ...origin,
+            data: { ...jsonObject(origin.data), noticePending: false },
+          });
+      }
+    });
+    this.cancel.get(attempt.id)?.();
+    this.cancel.delete(attempt.id);
+    attention.ready('pause');
+  }
+  private materialize(): void {
+    const { store, sessionId } = this.messages.ports;
+    for (const record of store.records(sessionId)) {
+      const data = jsonObject(record.data);
+      if (record.id.startsWith('req_') && record.state === 'open') {
+        const input = jsonObject(data['input'] ?? null);
+        if (askMessageForRequest(store, record)) continue;
+        this.messages.announcement(
+          record.id,
+          typeof input['source'] === 'string' ? input['source'] : 'agent',
+          JSON.stringify(input),
+        );
+      } else if (record.id.startsWith('task_') && data['noticePending'] === true)
+        this.messages.announcement(record.id, 'agent', JSON.stringify(record));
+    }
+  }
+  close(): void {
+    this.cancel.forEach((cancel) => cancel());
+    this.cancel.clear();
+  }
+}
+
+function generations(value: { clientGen: number; providerGen: number; playbackEpoch: number }) {
+  return {
+    clientGen: value.clientGen,
+    providerGen: value.providerGen,
+    playbackEpoch: value.playbackEpoch,
+  };
+}
+
+function semanticProof(e: import('./contracts').DeliveryEvidence): boolean {
+  return (
+    e.accepted &&
+    e.attribution === 'observed' &&
+    e.endConfirmed &&
+    e.deviceKnown &&
+    e.uninterrupted &&
+    e.end > e.start
+  );
+}

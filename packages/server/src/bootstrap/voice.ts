@@ -53,7 +53,7 @@ export function voiceRelay(
     ...(tools.attention ? { attention: tools.attention } : {}),
     input: () => ({
       instructions: profileText(
-        `${config.profile.prompt ?? ''}\n${tools.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+        `${config.profile.prompt ?? ''}\n${config.profile.strings['backchannel_instructions'] ?? ''}\n${tools.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
       ),
       providerGen: 0,
       history: [],
@@ -65,7 +65,7 @@ export function voiceRelay(
       ...(config.profile.backend_prompt
         ? {
             backendInstructions: profileText(
-              `${config.profile.backend_prompt ?? ''}\n${tools.prompt ?? ''}`,
+              `${config.profile.backend_prompt ?? ''}\n${config.profile.strings['backchannel_instructions'] ?? ''}\n${tools.prompt ?? ''}`,
             ),
           }
         : {}),

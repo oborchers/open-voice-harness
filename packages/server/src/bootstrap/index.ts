@@ -30,23 +30,22 @@ export function start(
   const live = liveAdapter(loaded.config.values, ports.liveSockets);
   const { store, tokens, session } = runtimeState(loaded, options.fresh);
   const services = toolServices(store, session.id, loaded, ports.searchBackends);
-  const { tools } = services;
   const agentControl = agentRuntime({
     store,
     sessionId: session.id,
     config: loaded.config.values,
     cwd: loaded.cwd,
-    adapters: { registry: tools, sources: services.sources, ...ports.agents },
+    adapters: { registry: services.tools, sources: services.sources, ...ports.agents },
   });
   const dispatcher = new ToolDispatcher({
     store,
     sessionId: session.id,
     live,
-    tools,
+    tools: services.tools,
     identity,
     now: () => clock.now(),
     stop: () => {
-      tools.cancel();
+      services.tools.cancel();
       services.runtime.stop();
     },
   });
@@ -67,6 +66,7 @@ export function start(
     assets: webAsset,
     agentEvents: agentControl.event,
     requestAnswer: agentControl.inputs.answer.bind(agentControl.inputs),
+    messages: agentControl.messages,
   };
   const handler = api(apiOptions);
   const listener = listen(host, port, handler, {
@@ -81,7 +81,7 @@ export function start(
     url: listener.url.toString(),
     store,
     live,
-    tools,
+    tools: services.tools,
     sources: services.sources,
     config: loaded.config,
     ...agentControl,

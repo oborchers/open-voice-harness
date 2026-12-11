@@ -83,6 +83,11 @@ export class VoiceRelay implements AudioRelay {
         away: this.awayAt !== undefined,
         started: this.started,
       }),
+      stopPlayback: () => {
+        this.session = options.store.connect(this.session.id, 'playback');
+        this.interrupt();
+        this.welcomeTokenless();
+      },
       closeProvider: () => this.closeProvider(),
       openProvider: () => this.openProvider(true, undefined, true),
       signal: (power) =>
@@ -205,6 +210,7 @@ export class VoiceRelay implements AudioRelay {
       this.recordControl(control);
       if (control.type === 'receipt') {
         this.options.live.reportPlayed(control.progress);
+        this.idle.receipt(control.progress);
         if (this.active) this.options.store.voice.budget(this.session.id, true);
       }
     }
@@ -395,6 +401,7 @@ export class VoiceRelay implements AudioRelay {
     const active = this.active;
     this.active = false;
     this.ready = false;
+    this.idle.interrupted();
     if (active) {
       this.options.store.voice.budget(this.session.id, false);
       this.options.live.close();
@@ -405,6 +412,7 @@ export class VoiceRelay implements AudioRelay {
     this.finish();
   }
   private interrupt(): void {
+    this.idle.interrupted();
     this.buffer.clear();
     this.options.store.recordEvent(this.session.id, 'playback.interrupted', {
       status: 'interrupted',
@@ -437,6 +445,7 @@ export class VoiceRelay implements AudioRelay {
       this.output(event);
       return;
     }
+    this.idle.deliveryEvent(event);
     this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
     if (event.type === 'transcript')
       this.options.store.voice.transcript(this.session.id, event.role, event.text);

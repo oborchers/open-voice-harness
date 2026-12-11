@@ -1,4 +1,13 @@
-import { AgentTasks, PendingInputs, StateAttention, profileText, boundedText } from '@ovh/core';
+import {
+  AgentTasks,
+  PendingInputs,
+  StateAttention,
+  Messages,
+  askMessageForRequest,
+  MessageDelivery,
+  profileText,
+  boundedText,
+} from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { registerAgentTools, discoveringMcp } from '@ovh/agents';
 import type { DiscoverableMcp } from '@ovh/agents';
@@ -38,20 +47,19 @@ export function agentRuntime(ports: {
     maxChars: ports.config.profile.agent_presentation?.max_chars ?? 1000,
     truncated: ports.config.profile.strings['agent_truncated'] ?? '',
   };
-  const attention = new StateAttention(() => {
-    const records = store
-      .records(sessionId)
-      .filter((record) =>
-        record.id.startsWith('req_')
-          ? record.state === 'open' || data(record.data)['forward_failed'] === true
-          : record.id.startsWith('task_') && data(record.data)['noticePending'] === true,
-      );
-    return {
-      count: records.length,
-      summary: boundedText(JSON.stringify(records), presentation).text,
-    };
-  });
+  const attention = stateAttention(store, sessionId, presentation);
   const inputs = new PendingInputs({ store, sessionId, clock, scheduler, attention, presentation });
+  const messages = new Messages({
+    store,
+    sessionId,
+    clock,
+    ids: identity,
+    scheduler,
+    inputs,
+    attention,
+  });
+  const delivery = new MessageDelivery(messages);
+  attention.bindDelivery(delivery);
   const agents = new AgentTasks({ store, sessionId, clock, ids: identity, inputs, attention });
   const processes =
     ports.adapters.processes ??
@@ -69,6 +77,7 @@ export function agentRuntime(ports: {
         agents,
         answer: (value) => inputs.answer(value),
         prompt: profileText,
+        askAnswer: (id, text) => messages.answer(id, text),
       });
   } catch (error) {
     agents.close();
@@ -80,6 +89,7 @@ export function agentRuntime(ports: {
     agents,
     inputs,
     attention,
+    messages,
     event: (value: AgentEvent, sender: string) => {
       const config = ports.config.profile.agents ?? {};
       const entry = [...externals].find(
@@ -92,6 +102,8 @@ export function agentRuntime(ports: {
     },
     close: () => {
       closed = true;
+      delivery.close();
+      messages.close();
       agents.close();
       inputs.close();
       if (processes instanceof AgentProcesses) processes.close();
@@ -138,4 +150,32 @@ function registerBackends({
     if (instance.receive) externals.set(name, instance);
     agents.register(name, id, instance.backend, instance.connect);
   }
+}
+
+function stateAttention(
+  store: Store,
+  sessionId: SessionId,
+  presentation: { maxChars: number; truncated: string },
+) {
+  return new StateAttention(() => {
+    const records = store
+      .records(sessionId)
+      .filter((record) =>
+        record.id.startsWith('msg_')
+          ? ['queued', 'uncertain'].includes(record.state)
+          : record.id.startsWith('req_')
+            ? record.state === 'open' || data(record.data)['forward_failed'] === true
+            : record.id.startsWith('task_') && data(record.data)['noticePending'] === true,
+      );
+    return {
+      count: new Set(records.map((record) => attentionIdentity(store, record))).size,
+      summary: boundedText(JSON.stringify(records), presentation).text,
+    };
+  });
+}
+
+function attentionIdentity(store: Store, record: import('@ovh/core/contracts').Record): string {
+  const value = data(record.data);
+  const source = value['originId'] ?? askMessageForRequest(store, record);
+  return typeof source === 'string' ? source : record.id;
 }

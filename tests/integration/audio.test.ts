@@ -539,19 +539,17 @@ test('agent completion wakes a closed provider through the shared signal and inj
     output: 'Synthetic agent completed its task.',
   });
   expect(runtime.attention.snapshot().count).toBe(1);
-  const state = context
-    .map((content) =>
-      (JSON.parse(content) as { external: { text: string } }).external.text.replace(
-        /^\d+\/\d+: /,
-        '',
-      ),
-    )
-    .join('');
-  expect(state).toContain('Synthetic agent completed its task.');
-  expect(state).toContain(accepted.taskId);
-  expect(commentary).toEqual([
-    runtime.config.values.profile.strings['attention']!.replaceAll('{count}', '1'),
-  ]);
+  expect(context).toEqual([]);
+  const parts = commentary.map(
+    (content) =>
+      (JSON.parse(content) as { external: { text: string; kind: string; id: string } }).external,
+  );
+  const state = parts.map((part) => part.text).join('');
+  const quote = JSON.parse(state) as { quote: string; sender: string };
+  expect(quote.quote).toContain('Synthetic agent completed its task.');
+  expect(quote.quote).toContain(accepted.taskId);
+  expect(parts.every((part) => part.kind === 'notify' && part.id.startsWith('att_'))).toBe(true);
+  expect(commentary.every((content) => new TextEncoder().encode(content).length <= 500)).toBe(true);
   client.socket.send(JSON.stringify({ type: 'finish' }));
   await client.closed;
 }, 10000);

@@ -225,7 +225,18 @@ export type LiveEvent =
       id: string;
       name: string;
       text: string;
+    }
+  | {
+      type: "deliveryEvidence";
+      providerGen: number;
+      attemptId: string;
+      evidence: DeliveryEvidence;
     };
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "MessagePriority".
+ */
+export type MessagePriority = "now" | "pause" | "silent";
 
 export interface RuntimeContracts {
   [k: string]: unknown;
@@ -312,7 +323,7 @@ export interface Item {
 export interface Attempt {
   id: AttemptId;
   sessionId: SessionId;
-  state: "pending" | "heard" | "interrupted" | "uncertain";
+  state: "pending" | "heard" | "interrupted" | "uncertain" | "context_accepted";
   data: JsonValue;
 }
 /**
@@ -763,6 +774,21 @@ export interface PlaybackProgress {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DeliveryEvidence".
+ */
+export interface DeliveryEvidence {
+  accepted: boolean;
+  attribution: "unknown" | "estimated" | "observed";
+  endConfirmed: boolean;
+  deviceKnown: boolean;
+  uninterrupted: boolean;
+  segment: number;
+  start: number;
+  end: number;
+  rendered: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AudioWelcome".
  */
 export interface AudioWelcome {
@@ -1106,4 +1132,304 @@ export interface RequestAnswerToolInput {
    * JSON object matching the pending form schema, or null.
    */
   content_json: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "NotifyInput".
+ */
+export interface NotifyInput {
+  text: string;
+  priority: MessagePriority;
+  sender: string;
+  key?: string;
+  idempotency_key?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AskInput".
+ */
+export interface AskInput {
+  question: string;
+  sender: string;
+  idempotency_key: string;
+  /**
+   * @maxItems 20
+   */
+  options?:
+    | []
+    | [AgentOption]
+    | [AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption, AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ];
+  wait_seconds?: number;
+  expires_in?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "MessageData".
+ */
+export interface MessageData {
+  type: "notify" | "ask";
+  sender: string;
+  principal: string;
+  priority: MessagePriority;
+  text: string;
+  createdAt: string;
+  key?: string;
+  expiresAt?: string;
+  requestId?: RequestId;
+  answer?: RequestAnswer;
+  originId?: string;
+  idempotency_key?: string;
+  requestedPriority?: MessagePriority;
+  options?: AgentOption[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "MessageView".
+ */
+export interface MessageView {
+  message: Message;
+  details: MessageData;
+  attempts: Attempt[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AttemptData".
+ */
+export interface AttemptData {
+  messageId: MessageId;
+  clientGen: number;
+  providerGen: number;
+  playbackEpoch: number;
+  createdAt: string;
+  evidence?: DeliveryEvidence;
+  accepted?: boolean;
+  progress?: PlaybackProgress;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "MessageLookup".
+ */
+export interface MessageLookup {
+  message_id: MessageId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AskAnswerInput".
+ */
+export interface AskAnswerInput {
+  msg_id: string;
+  answer: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DeliveryReceipt".
+ */
+export interface DeliveryReceipt {
+  outcome: "accepted" | "attributed" | "played" | "interrupted" | "uncertain";
+  progress?: PlaybackProgress;
+  evidence?: DeliveryEvidence;
 }

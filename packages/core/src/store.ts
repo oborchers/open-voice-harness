@@ -33,6 +33,9 @@ export class Store {
     this.voice = new VoiceState(db, clock);
   }
 
+  transaction<T>(work: () => T): T {
+    return this.atomic(work);
+  }
   private readSession(id: SessionId): Session {
     const row = this.db.query('SELECT value FROM sessions WHERE id=?').get(id) as Row | null;
     if (!row) throw new Error('Session not found');

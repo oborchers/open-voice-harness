@@ -51,7 +51,7 @@ export class GptLive implements LiveAdapter {
   private segment = 0;
   private expiresAt: number | undefined;
   private injection = 0;
-  private readonly injections = new Map<string, InjectionMode>();
+  private readonly injections = new Map<string, { mode: InjectionMode; id: string }>();
   private responses: Responses | undefined;
   constructor(
     private readonly factory: LiveSocketFactory,
@@ -214,7 +214,7 @@ export class GptLive implements LiveAdapter {
     if (new TextEncoder().encode(content).length > 500)
       throw new Error('Injection requires smaller envelope parts');
     const id = `inject_${++this.injection}`;
-    this.injections.set(id, mode);
+    this.injections.set(id, { mode, id: typeof input === 'string' ? id : input.id });
     this.send({
       type: mode === 'spoken' ? 'session.commentary.append' : 'session.thinking.append',
       event_id: id,
@@ -223,10 +223,15 @@ export class GptLive implements LiveAdapter {
     });
   }
   private ack(id: string): void {
-    const mode = this.injections.get(id);
-    if (!mode) return;
+    const injection = this.injections.get(id);
+    if (!injection) return;
     this.injections.delete(id);
-    this.emit({ type: 'injectAck', providerGen: this.generation, id, mode });
+    this.emit({
+      type: 'injectAck',
+      providerGen: this.generation,
+      id: injection.id,
+      mode: injection.mode,
+    });
   }
   submitToolResult(
     callId: string,

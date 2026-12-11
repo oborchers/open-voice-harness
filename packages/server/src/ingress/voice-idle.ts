@@ -1,8 +1,11 @@
+import { AttentionPlayback } from './attention-playback';
 import { stateUpdates } from './voice-context';
 import { externalEnvelope, IdlePolicy, profileText, idleDefaults } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   AudioPacket,
+  LiveEvent,
+  PlaybackProgress,
   AttentionSignal,
   AudioHeader,
   AudioControl,
@@ -13,6 +16,7 @@ import type {
 } from '@ovh/core/contracts';
 
 export class VoiceIdle {
+  private readonly delivery: AttentionPlayback | undefined;
   private readonly policy: IdlePolicy;
   private readonly settings: typeof idleDefaults;
   private cancel: (() => void) | undefined;
@@ -20,6 +24,7 @@ export class VoiceIdle {
   private lastActivity: number;
   private speaking = false;
   private outputPlaying = false;
+  private injecting = false;
   private pending: 'now' | 'pause' | 'silent' | undefined;
   private wakeAt: number | undefined;
   private firstAudio = false;
@@ -42,8 +47,17 @@ export class VoiceIdle {
       closeProvider(): void;
       openProvider(): void;
       signal(power: string): void;
+      stopPlayback?(): void;
     },
   ) {
+    this.delivery = options.attention?.take
+      ? new AttentionPlayback({
+          attention: options.attention,
+          store: options.store,
+          id: options.id,
+          live: options.live,
+        })
+      : undefined;
     this.settings = { ...idleDefaults, ...options.profile.idle };
     this.policy = new IdlePolicy(options.live.capabilities.idleCapabilities, options.profile.idle);
     this.lastActivity = this.now();
@@ -84,6 +98,7 @@ export class VoiceIdle {
     );
   }
   private tick(): void {
+    if (this.injecting) return;
     const o = this.options,
       state = o.state();
     if (!state.started && !state.away) return;
@@ -234,11 +249,25 @@ export class VoiceIdle {
     if (!state.ready || this.power === 'waking' || !this.pending) return;
     const priority = this.pending;
     this.pending = undefined;
-    this.injectAttention(priority);
+    this.injecting = true;
+    try {
+      this.injectAttention(priority);
+    } finally {
+      this.injecting = false;
+    }
   }
   /** Single injection boundary: a later delivery port can replace snapshot with take(priority) here. */
   private injectAttention(priority: 'now' | 'pause' | 'silent'): void {
     const o = this.options;
+    if (this.delivery) {
+      if (priority === 'now') {
+        o.stopPlayback?.();
+        this.outputPlaying = false;
+      }
+      this.delivery.inject(priority);
+      this.activity();
+      return;
+    }
     const snapshot = o.attention?.snapshot();
     if (!snapshot?.count) return;
     const envelope = externalEnvelope(o.store, o.id, {
@@ -259,6 +288,15 @@ export class VoiceIdle {
         profileText(template.replaceAll('{count}', String(count))),
         'spoken',
       );
+  }
+  deliveryEvent(event: LiveEvent): void {
+    this.delivery?.event(event);
+  }
+  receipt(progress: PlaybackProgress): void {
+    this.delivery?.receipt(progress);
+  }
+  interrupted(): void {
+    this.delivery?.interrupt();
   }
   close(): void {
     this.running = false;

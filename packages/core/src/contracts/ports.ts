@@ -133,7 +133,19 @@ export interface PendingInputPort {
 
 /** Durable state remains in tasks/requests. This port signals readiness, not delivery. */
 export interface AttentionSignal {
+  take?: AttentionDelivery['take'];
+  settle?: AttentionDelivery['settle'];
   ready(priority: 'now' | 'pause' | 'silent'): void;
   snapshot(): { count: number; summary: string };
   subscribe(listener: (priority: 'now' | 'pause' | 'silent') => void): () => void;
+}
+
+export interface AttentionItem {
+  attemptId: string;
+  envelope: ExternalEnvelope;
+  mode: InjectionMode;
+}
+export interface AttentionDelivery {
+  take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined;
+  settle(attemptId: string, receipt: import('./generated').DeliveryReceipt): void;
 }

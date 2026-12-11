@@ -780,3 +780,17 @@ with a configured Live profile in a disposable working folder:
    denial. Remove the test hook after inspection.
 
 No paid Live or manual device acceptance was performed for this increment.
+
+## Durable back channel
+
+`POST /v1/messages/notify`, `POST /v1/messages/ask` and
+`POST /v1/messages/get` use generated request and response schemas from
+`schemas/runtime.json`. They share durable `msg_` identity with `PendingInputs`
+and the optional `AttentionSignal.take/settle` delivery port. Ask callers can
+wait up to 25 seconds or poll the same ID. Caller disconnection never cancels
+the stored question. Token principals own replacement keys and rate limits.
+
+See [the back-channel contract and voice acceptance recipe](backchannel.md)
+for priorities, bounds, recovery and the evidence required for `heard`.
+The MCP Tasks server is a separate increment, tracked in DR-1124 (PR 5b:
+MCP-Server mit Tasks-Erweiterung für den Rückkanal des Open Voice Harness bauen).

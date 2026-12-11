@@ -27,3 +27,7 @@ export { boundedText } from './agent-presentation';
 export type { PresentationOptions } from './agent-presentation';
 
 export { parseUserRequestAnswer } from './validation';
+
+export { Messages, askMessageForRequest } from './messages';
+export { MessageDelivery } from './message-delivery';
+export { parseNotify, parseAsk, parseMessageLookup } from './validation';

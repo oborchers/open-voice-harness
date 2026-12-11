@@ -1,3 +1,4 @@
+import { messageApi } from './message-api';
 import {
   Conflict,
   CursorExpired,
@@ -5,7 +6,7 @@ import {
   parseAgentEvent,
   parseUserRequestAnswer,
 } from '@ovh/core';
-import type { Store, Tokens } from '@ovh/core';
+import type { Store, Tokens, Messages } from '@ovh/core';
 import type { EffectiveConfig, SessionId, AgentEvent, RequestAnswer } from '@ovh/core/contracts';
 import { checkWebBoundary } from './security';
 import { eventStream } from './events';
@@ -17,6 +18,7 @@ export interface ApiOptions {
   sessionId: SessionId;
   origins: Set<string>;
   openapi: object;
+  messages?: Messages;
   agentEvents?: (event: AgentEvent, sender: string) => void;
   requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
   assets?: (request: Request) => Promise<Response | undefined>;
@@ -115,10 +117,24 @@ export function api(options: ApiOptions): (request: Request) => Promise<Response
     if (rejected) return rejected;
     const sender = authenticate(request, options);
     try {
-      return await route(request, sender ?? 'local');
+      return (
+        (await messagesRoute(request, options, sender ?? 'local')) ??
+        (await route(request, sender ?? 'local'))
+      );
     } catch (error) {
       const status = error instanceof Conflict ? 409 : error instanceof CursorExpired ? 410 : 400;
       return json({ error: error instanceof Error ? error.message : 'Invalid request' }, status);
     }
   };
+}
+
+async function messagesRoute(
+  request: Request,
+  options: ApiOptions,
+  sender: string,
+): Promise<Response | undefined> {
+  const paths = ['/v1/messages/notify', '/v1/messages/ask', '/v1/messages/get'];
+  if (request.method !== 'POST' || !paths.includes(new URL(request.url).pathname)) return;
+  if (!options.messages) throw new Error('Back-channel unavailable');
+  return messageApi(request, options.messages, sender);
 }

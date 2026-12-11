@@ -52,3 +52,13 @@ export const parseHooks = (value: unknown): HooksLayer =>
 
 export const parseUserRequestAnswer = (value: unknown): UserRequestAnswer =>
   assertValid(validators.UserRequestAnswer, value, 'user request answer');
+
+export const parseNotify = (value: unknown) =>
+  assertValid(validators.NotifyInput, value, 'notification');
+export const parseAsk = (value: unknown) => assertValid(validators.AskInput, value, 'question');
+export const parseMessageData = (value: unknown) =>
+  assertValid(validators.MessageData, value, 'message data');
+export const parseAttemptData = (value: unknown) =>
+  assertValid(validators.AttemptData, value, 'attempt data');
+export const parseMessageLookup = (value: unknown) =>
+  assertValid(validators.MessageLookup, value, 'message lookup');

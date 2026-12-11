@@ -107,6 +107,7 @@ export class Responses {
     this.complete.delete(responseId);
     this.continued.add(responseId);
     this.awaitingContinuation = true;
+    this.cancelContinuation?.();
     this.cancelContinuation = this.continuation?.scheduler.after(
       this.continuation.timeoutMs,
       () => {

@@ -1,3 +1,4 @@
+import { askMessageForRequest } from './messages';
 import { parseId } from './contracts';
 import type {
   AgentAcceptance,
@@ -51,7 +52,11 @@ export class AgentTasks {
           state: 'unknown',
           data: { ...data(record.data), noticePending: true },
         } as Task);
-      if (record.id.startsWith('req_') && record.state === 'open')
+      if (
+        record.id.startsWith('req_') &&
+        record.state === 'open' &&
+        !askMessageForRequest(ports.store, record)
+      )
         ports.store.putRecord({ ...record, state: 'expired' } as Request);
     }
   }

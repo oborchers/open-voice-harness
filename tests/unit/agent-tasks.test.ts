@@ -522,3 +522,29 @@ test('answering one of several backend permissions keeps the remaining input pen
   expect(s.agents.result(taskId).state).toBe('running');
   s.close();
 });
+
+test('an agent permission with external details.messageId still expires on runtime reconstruction', async () => {
+  const s = setup();
+  await running(s);
+  s.script.request('session/request_permission', {
+    toolCall: {
+      toolCallId: 'send-message',
+      title: 'Send a message',
+      messageId: 'external-message-id',
+    },
+    options: [{ optionId: 'allow', name: 'Allow once', kind: 'allow_once' }],
+  });
+  const request = s.inputs.list()[0]!;
+  expect(request.details).toMatchObject({ messageId: 'external-message-id' });
+  const restored = new AgentTasks({
+    store: s.store,
+    sessionId: s.session.id,
+    clock,
+    ids: s.ids,
+    inputs: s.inputs,
+    attention: s.attention,
+  });
+  expect(s.store.record(request.requestId)?.state).toBe('expired');
+  restored.close();
+  s.close();
+});

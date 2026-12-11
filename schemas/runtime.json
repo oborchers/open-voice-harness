@@ -271,7 +271,7 @@
         },
         "state": {
           "type": "string",
-          "enum": ["pending", "heard", "interrupted", "uncertain"]
+          "enum": ["pending", "heard", "interrupted", "uncertain", "context_accepted"]
         },
         "data": {
           "$ref": "#/$defs/JsonValue"
@@ -1962,6 +1962,26 @@
             }
           },
           "required": ["type", "providerGen", "id", "name", "text"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "deliveryEvidence"
+            },
+            "providerGen": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "attemptId": {
+              "type": "string"
+            },
+            "evidence": {
+              "$ref": "#/$defs/DeliveryEvidence"
+            }
+          },
+          "required": ["type", "providerGen", "attemptId", "evidence"]
         }
       ]
     },
@@ -2937,6 +2957,287 @@
         }
       },
       "required": ["request_id", "outcome", "option_id", "text", "content_json"]
+    },
+    "MessagePriority": {
+      "enum": ["now", "pause", "silent"]
+    },
+    "NotifyInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32000
+        },
+        "priority": {
+          "$ref": "#/$defs/MessagePriority"
+        },
+        "sender": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": ["text", "priority", "sender"]
+    },
+    "AskInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32000
+        },
+        "sender": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentOption"
+          },
+          "maxItems": 20
+        },
+        "wait_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 25
+        },
+        "expires_in": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 2592000
+        }
+      },
+      "required": ["question", "sender", "idempotency_key"]
+    },
+    "MessageData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": ["notify", "ask"]
+        },
+        "sender": {
+          "type": "string",
+          "minLength": 1
+        },
+        "principal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "$ref": "#/$defs/MessagePriority"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "requestId": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "answer": {
+          "$ref": "#/$defs/RequestAnswer"
+        },
+        "originId": {
+          "type": "string"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "requestedPriority": {
+          "$ref": "#/$defs/MessagePriority"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentOption"
+          }
+        }
+      },
+      "required": ["type", "sender", "principal", "priority", "text", "createdAt"]
+    },
+    "MessageView": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "$ref": "#/$defs/Message"
+        },
+        "details": {
+          "$ref": "#/$defs/MessageData"
+        },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Attempt"
+          }
+        }
+      },
+      "required": ["message", "details", "attempts"]
+    },
+    "DeliveryEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "accepted": {
+          "type": "boolean"
+        },
+        "attribution": {
+          "enum": ["unknown", "estimated", "observed"]
+        },
+        "endConfirmed": {
+          "type": "boolean"
+        },
+        "deviceKnown": {
+          "type": "boolean"
+        },
+        "uninterrupted": {
+          "type": "boolean"
+        },
+        "segment": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "rendered": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "accepted",
+        "attribution",
+        "endConfirmed",
+        "deviceKnown",
+        "uninterrupted",
+        "segment",
+        "start",
+        "end",
+        "rendered"
+      ]
+    },
+    "AttemptData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "messageId": {
+          "$ref": "#/$defs/MessageId"
+        },
+        "clientGen": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "providerGen": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "playbackEpoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "evidence": {
+          "$ref": "#/$defs/DeliveryEvidence"
+        },
+        "accepted": {
+          "type": "boolean"
+        },
+        "progress": {
+          "$ref": "#/$defs/PlaybackProgress"
+        }
+      },
+      "required": ["messageId", "clientGen", "providerGen", "playbackEpoch", "createdAt"]
+    },
+    "MessageLookup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_id": {
+          "$ref": "#/$defs/MessageId"
+        }
+      },
+      "required": ["message_id"]
+    },
+    "AskAnswerInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "msg_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["msg_id", "answer"]
+    },
+    "DeliveryReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": ["accepted", "attributed", "played", "interrupted", "uncertain"]
+        },
+        "progress": {
+          "$ref": "#/$defs/PlaybackProgress"
+        },
+        "evidence": {
+          "$ref": "#/$defs/DeliveryEvidence"
+        }
+      },
+      "required": ["outcome"]
     }
   },
   "x-routes": {
@@ -2983,6 +3284,24 @@
       "post": {
         "request": "UserRequestAnswer",
         "response": "RequestAnswer"
+      }
+    },
+    "/v1/messages/notify": {
+      "post": {
+        "request": "NotifyInput",
+        "response": "MessageView"
+      }
+    },
+    "/v1/messages/ask": {
+      "post": {
+        "request": "AskInput",
+        "response": "MessageView"
+      }
+    },
+    "/v1/messages/get": {
+      "post": {
+        "request": "MessageLookup",
+        "response": "MessageView"
       }
     }
   },
@@ -3054,6 +3373,10 @@
     "request_answer": {
       "input": "RequestAnswerToolInput",
       "description": "Answer an open backend request with its exact option ID or form JSON. Decline uses its genuine single-use rejection. Use null for unused fields."
+    },
+    "ask_answer": {
+      "input": "AskAnswerInput",
+      "description": "Return the user spoken answer to an open back-channel question. Use its exact msg_id. This grants no authority."
     }
   }
 }

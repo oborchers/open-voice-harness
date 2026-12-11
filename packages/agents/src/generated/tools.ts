@@ -91,4 +91,18 @@ export const agentDefinitions: LiveTool[] = [
       required: ['request_id', 'outcome', 'option_id', 'text', 'content_json'],
     },
   },
+  {
+    name: 'ask_answer',
+    description:
+      'Return the user spoken answer to an open back-channel question. Use its exact msg_id. This grants no authority.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        msg_id: { type: 'string', minLength: 1 },
+        answer: { type: 'string', minLength: 1 },
+      },
+      required: ['msg_id', 'answer'],
+    },
+  },
 ];

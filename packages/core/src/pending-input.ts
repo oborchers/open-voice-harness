@@ -1,5 +1,6 @@
 import type {
   AttentionSignal,
+  AttentionDelivery,
   Clock,
   PendingInput,
   PendingInputPort,
@@ -50,6 +51,24 @@ export class PendingInputs implements PendingInputPort {
       },
     );
     this.ports.attention.ready('pause');
+  }
+  restore(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
+    if (this.entries.has(input.requestId)) return;
+    const prior = this.ports.store.record(input.requestId);
+    const data = asObject(prior?.data);
+    if (data['answer']) {
+      const answer = parseRequestAnswer(data['answer']);
+      this.entries.set(input.requestId, { input, answer, callback, cancel: () => {} });
+      void callback(answer);
+    } else this.add(input, callback);
+  }
+  expireRequest(id: RequestId | undefined): void {
+    if (!id) return;
+    const entry = this.entries.get(id);
+    if (!entry || entry.answer) return;
+    entry.answer = { requestId: id, outcome: 'timeout' };
+    entry.cancel();
+    this.persist(entry, 'expired');
   }
   list(): PendingInput[] {
     return [...this.entries.values()]
@@ -107,7 +126,8 @@ export class PendingInputs implements PendingInputPort {
     if (answer.outcome !== 'answered') return;
     if (
       (input.kind === 'permission' || input.options.length > 0) &&
-      !input.options.some((option) => option.id === answer.optionId)
+      !input.options.some((option) => option.id === answer.optionId) &&
+      !(input.kind === 'input' && answer.optionId === undefined && typeof answer.text === 'string')
     )
       throw new Error('Unknown option ID');
     if (!input.options.length && answer.text === undefined && answer.content === undefined)
@@ -186,6 +206,16 @@ function matches(rule: { [key: string]: unknown }, value: unknown): boolean {
 /** Readiness signal reads durable task/request state rather than keeping a second queue. */
 export class StateAttention implements AttentionSignal {
   private readonly listeners = new Set<(priority: 'now' | 'pause' | 'silent') => void>();
+  private delivery: AttentionDelivery | undefined;
+  bindDelivery(delivery: AttentionDelivery): void {
+    this.delivery = delivery;
+  }
+  take(priority: 'now' | 'pause' | 'silent') {
+    return this.delivery?.take(priority);
+  }
+  settle(id: string, receipt: import('./contracts').DeliveryReceipt): void {
+    this.delivery?.settle(id, receipt);
+  }
   constructor(private readonly read: () => { count: number; summary: string }) {}
   ready(priority: 'now' | 'pause' | 'silent'): void {
     this.listeners.forEach((listener) => listener(priority));

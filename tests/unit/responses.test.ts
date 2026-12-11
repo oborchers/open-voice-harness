@@ -101,3 +101,57 @@ test('continuation acceptance has a configurable timeout and every pending timer
   expect(responses.pending).toBe(false);
   store.close();
 });
+
+test('overlapping continuations replace the first deadline and expire only the latest continuation once', () => {
+  const time = virtualTime();
+  const { store } = harness();
+  const sessionId = store.resume('/test').id;
+  let expired = 0;
+  const responses = new Responses(
+    () => {},
+    () => {},
+    {
+      scheduler: time.scheduler,
+      timeoutMs: 2000,
+      expired: () => {
+        expired++;
+      },
+    },
+  );
+  const result = externalEnvelope(store, sessionId, {
+    id: 'result',
+    source: 'test',
+    kind: 'result',
+    text: 'accepted',
+    time: time.clock.now(),
+  });
+  // Both provider responses start before either asks for a continuation.
+  for (const id of ['first', 'second']) {
+    responses.event({ type: 'response.created', response: { id } }, id);
+    responses.event(
+      {
+        type: 'response.output_item.done',
+        response_id: id,
+        item: { type: 'function_call', call_id: id, name: 'test', arguments: '{}' },
+      },
+      id,
+    );
+  }
+  responses.event({ type: 'response.completed', response: { id: 'first' } }, 'first');
+  responses.result('first', result);
+  expect(time.pending).toBe(1);
+  time.advance(500);
+  responses.event({ type: 'response.completed', response: { id: 'second' } }, 'second');
+  responses.result('second', result);
+  expect(time.pending).toBe(1);
+  time.advance(1500);
+  expect(expired).toBe(0);
+  expect(responses.pending).toBe(true);
+  time.advance(500);
+  expect(expired).toBe(1);
+  expect(responses.pending).toBe(false);
+  time.advance(2000);
+  expect(expired).toBe(1);
+  responses.close();
+  store.close();
+});

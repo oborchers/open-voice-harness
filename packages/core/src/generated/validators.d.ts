@@ -82,3 +82,13 @@ export function AgentSubmitInput(data: unknown): data is import('../contracts/ge
 export function AgentTaskInput(data: unknown): data is import('../contracts/generated').AgentTaskInput;
 export function AgentSteerInput(data: unknown): data is import('../contracts/generated').AgentSteerInput;
 export function RequestAnswerToolInput(data: unknown): data is import('../contracts/generated').RequestAnswerToolInput;
+export function MessagePriority(data: unknown): data is import('../contracts/generated').MessagePriority;
+export function NotifyInput(data: unknown): data is import('../contracts/generated').NotifyInput;
+export function AskInput(data: unknown): data is import('../contracts/generated').AskInput;
+export function MessageData(data: unknown): data is import('../contracts/generated').MessageData;
+export function MessageView(data: unknown): data is import('../contracts/generated').MessageView;
+export function DeliveryEvidence(data: unknown): data is import('../contracts/generated').DeliveryEvidence;
+export function AttemptData(data: unknown): data is import('../contracts/generated').AttemptData;
+export function MessageLookup(data: unknown): data is import('../contracts/generated').MessageLookup;
+export function AskAnswerInput(data: unknown): data is import('../contracts/generated').AskAnswerInput;
+export function DeliveryReceipt(data: unknown): data is import('../contracts/generated').DeliveryReceipt;

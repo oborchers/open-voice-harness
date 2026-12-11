@@ -27,6 +27,7 @@ export function registerAgentTools(ports: {
   agents: AgentToolService;
   answer: (value: RequestAnswer) => Promise<RequestAnswer>;
   prompt: (text: string) => ProfileText;
+  askAnswer?: (id: string, text: string) => Promise<RequestAnswer>;
 }): void {
   const handlers: { [name: string]: (args: { [key: string]: JsonValue }) => Promise<JsonValue> } = {
     agent_list: () => Promise.resolve(ports.agents.list()),
@@ -52,10 +53,15 @@ export function registerAgentTools(ports: {
       await ports.agents.steer(taskId(text(args['task_id'])), ports.prompt(text(args['prompt'])));
       return { state: 'requested' };
     },
+    ask_answer: async (args) => {
+      return { ...(await ports.askAnswer!(text(args['msg_id']), text(args['answer']))) };
+    },
     request_answer: async (args) => ({ ...(await ports.answer(requestAnswer(args))) }),
   };
-  for (const definition of agentDefinitions)
+  for (const definition of agentDefinitions) {
+    if (definition.name === 'ask_answer' && !ports.askAnswer) continue;
     ports.registry.register(definition, (input) => handlers[definition.name]!(object(input)));
+  }
 }
 function requestAnswer(args: { [key: string]: JsonValue }): RequestAnswer {
   const outcome = args['outcome'];

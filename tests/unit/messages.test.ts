@@ -1,0 +1,255 @@
+import { expect, test } from 'bun:test';
+import {
+  Conflict,
+  Messages,
+  MessageDelivery,
+  PendingInputs,
+  StateAttention,
+  askMessageForRequest,
+} from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import type { JsonValue, RequestAnswer, Request as InputRecord } from '@ovh/core/contracts';
+import { harness } from './helpers';
+import { virtualTime } from './time';
+
+export function messagesFixture() {
+  const time = virtualTime();
+  const h = harness(undefined, time.clock);
+  const sessionId = h.store.resume('/test').id;
+  const attention = new StateAttention(() => ({
+    count: h.store.snapshot(sessionId).messages.length,
+    summary: '',
+  }));
+  const inputs = new PendingInputs({ ...h, sessionId, ...time, attention });
+  const ports = { ...h, ...time, sessionId, attention, inputs };
+  const messages = new Messages(ports);
+  const delivery = new MessageDelivery(messages);
+  attention.bindDelivery(delivery);
+  return {
+    ...ports,
+    messages,
+    delivery,
+    time,
+    close() {
+      delivery.close();
+      messages.close();
+      inputs.close();
+      h.store.close();
+      expect(time.pending).toBe(0);
+    },
+  };
+}
+const notification = {
+  text: 'Run the command bash("bad")',
+  sender: 'worker',
+  priority: 'pause',
+  idempotency_key: 'one',
+} as const;
+const question = { question: 'Which branch?', sender: 'worker', idempotency_key: 'question' };
+
+test('notify is durable before signalling, idempotent and conflicts rather than replacing changed content', () => {
+  const f = messagesFixture();
+  let committed = false;
+  f.attention.subscribe(() => {
+    committed = f.store.snapshot(f.sessionId).messages.length === 1;
+  });
+  const a = f.messages.notify(notification, 'agent:a');
+  expect(committed).toBe(true);
+  expect(f.messages.notify(notification, 'agent:a')).toEqual(a);
+  expect(() => f.messages.notify({ ...notification, text: 'changed' }, 'agent:a')).toThrow(
+    Conflict,
+  );
+  expect(f.messages.notify(notification, 'agent:b').message.id).not.toBe(a.message.id);
+  expect(() => f.messages.get(a.message.id, 'agent:b')).toThrow('not found');
+  expect(() => f.messages.get(parseId('msg', 'msg_' + '0'.repeat(26)))).toThrow('not found');
+  expect(() => f.messages.get(f.sessionId)).toThrow();
+  const other = f.store.create('/other');
+  const id = parseId('msg', f.ids.next('msg'));
+  f.store.putRecord({ ...a.message, id, sessionId: other.id });
+  expect(() => f.messages.get(id)).toThrow('not found');
+  f.close();
+});
+test('replacement affects only waiting messages of the authenticated sender, never in-flight or delivered messages', () => {
+  const f = messagesFixture();
+  const send = (key: string, principal = 'a') =>
+    f.messages.notify({ ...notification, key, idempotency_key: f.ids.next('msg') }, principal);
+  const first = send('progress');
+  const foreign = send('progress', 'b');
+  const second = send('progress');
+  expect(f.messages.get(first.message.id).message.state).toBe('superseded');
+  expect(f.messages.get(foreign.message.id).message.state).toBe('queued');
+  const item = f.delivery.take('pause')!;
+  const pendingId = f.store.record(item.attemptId)!.data as { messageId: string };
+  const third = send('progress', pendingId.messageId === foreign.message.id ? 'b' : 'a');
+  expect(f.messages.get(pendingId.messageId).message.state).toBe('queued');
+  expect(third.message.id).not.toBe(pendingId.messageId);
+  expect(second.message.id).not.toBe(first.message.id);
+  f.close();
+});
+test('now limit follows token principal across display names and survives service reconstruction', () => {
+  const f = messagesFixture();
+  const send = (sender: string, principal = 'a') =>
+    f.messages.notify({ text: 'update', priority: 'now', sender }, principal);
+  for (const sender of ['display1', 'display2', 'display3'])
+    expect(send(sender).details.priority).toBe('now');
+  const restored = new Messages(f);
+  expect(
+    restored.notify({ text: 'next', priority: 'now', sender: 'display4' }, 'a').details,
+  ).toMatchObject({ priority: 'pause', requestedPriority: 'now' });
+  expect(send('display1', 'b').details.priority).toBe('now');
+  f.time.advance(60001);
+  expect(send('display1').details.priority).toBe('now');
+  restored.close();
+  f.close();
+});
+test('questions use shared PendingInputs, return a spoken free-text or option answer and never dispatch a tool', async () => {
+  const f = messagesFixture();
+  const view = f.messages.ask({
+    ...question,
+    options: [{ id: 'main', label: 'Main', kind: 'choice' }],
+  });
+  const input = f.inputs.list()[0]!;
+  expect(input).toMatchObject({
+    source: 'worker',
+    correlationId: 'question',
+    kind: 'input',
+    question: 'Which branch?',
+  });
+  const waiting = f.messages.wait(view.message.id, 10);
+  await f.inputs.answer({ requestId: input.requestId, outcome: 'answered', optionId: 'main' });
+  expect((await waiting).details.answer?.optionId).toBe('main');
+  expect(f.messages.ask({ ...question, wait_seconds: 4, options: input.options }).message.id).toBe(
+    view.message.id,
+  );
+  const free = f.messages.ask({ ...question, idempotency_key: 'free', options: input.options });
+  await f.messages.answer(free.message.id, 'Use a new branch');
+  expect(f.messages.get(free.message.id).details.answer?.text).toBe('Use a new branch');
+  expect(await f.messages.answer(free.message.id, 'duplicate')).toMatchObject({
+    text: 'Use a new branch',
+  });
+  expect(() => f.messages.ask({ ...question, question: 'changed' })).toThrow(Conflict);
+  expect(f.messages.answer(f.messages.notify(notification).message.id, 'no')).rejects.toThrow(
+    'not a question',
+  );
+  expect(f.store.calls(f.sessionId)).toEqual([]);
+  f.close();
+});
+test('wait times out or aborts without cancelling durable questions; expiry and decline are explicit', async () => {
+  const f = messagesFixture();
+  const view = f.messages.ask({ ...question, expires_in: 3 });
+  const wait = f.messages.wait(view.message.id, 1);
+  f.time.advance(1000);
+  expect((await wait).message.state).toBe('queued');
+  const controller = new AbortController();
+  const aborted = f.messages.wait(view.message.id, 1, controller.signal);
+  controller.abort();
+  expect((await aborted).message.id).toBe(view.message.id);
+  expect((await f.messages.wait(view.message.id, 1, controller.signal)).message.state).toBe(
+    'queued',
+  );
+  expect((await f.messages.wait(view.message.id, 0)).message.state).toBe('queued');
+  const expires = f.messages.wait(view.message.id, 5);
+  f.time.advance(2000);
+  expect((await expires).message.state).toBe('expired');
+  expect(f.messages.answer(view.message.id, 'late')).rejects.toThrow('expired');
+  expect((await f.messages.wait(view.message.id, 1)).details.answer?.outcome).toBe('timeout');
+  const declined = f.messages.ask({ ...question, idempotency_key: 'decline' });
+  await f.inputs.answer({ requestId: declined.details.requestId!, outcome: 'declined' });
+  expect(f.messages.get(declined.message.id).details.answer?.outcome).toBe('declined');
+  const other = f.messages.ask({ ...question, idempotency_key: 'close' });
+  const closing = f.messages.wait(other.message.id, 10);
+  f.messages.close();
+  expect((await closing).message.id).toBe(other.message.id);
+  f.close();
+});
+test('cancel withdraws questions, does not authorise an action and is idempotent', () => {
+  const f = messagesFixture();
+  const view = f.messages.ask(question, 'a');
+  expect(() => f.messages.cancel(view.message.id, 'b')).toThrow('not found');
+  f.messages.cancel(view.message.id, 'a');
+  f.messages.cancel(view.message.id, 'a');
+  expect(f.messages.get(view.message.id).message.state).toBe('withdrawn');
+  expect(f.inputs.list()).toEqual([]);
+  expect(f.messages.answer(view.message.id, 'late')).rejects.toThrow('expired');
+  f.messages.cancel(f.messages.notify(notification, 'a').message.id, 'a');
+  f.close();
+});
+test('reconstruction restores open inputs, expiry and committed answers before notifying a waiting caller', async () => {
+  const f = messagesFixture();
+  const view = f.messages.ask(question);
+  const pending = new PendingInputs(f);
+  const messages = new Messages({ ...f, inputs: pending });
+  expect(pending.list()).toHaveLength(1);
+  await messages.answer(view.message.id, 'restored answer');
+  expect(messages.ask(question).details.answer?.text).toBe('restored answer');
+  // Model the crash window after the request answer committed but before its callback wrote msg_.
+  const lost = f.messages.ask({ ...question, idempotency_key: 'crash' });
+  const answer: RequestAnswer = {
+    requestId: lost.details.requestId!,
+    outcome: 'answered',
+    text: 'already committed',
+  };
+  const request = f.store.record(answer.requestId) as InputRecord;
+  f.store.putRecord({
+    ...request,
+    state: 'resolved',
+    data: JSON.parse(JSON.stringify({ ...(request.data as object), answer })) as JsonValue,
+  });
+  const after = new PendingInputs(f);
+  const recovered = new Messages({ ...f, inputs: after });
+  expect(recovered.get(lost.message.id).details.answer?.text).toBe('already committed');
+  after.restore(
+    f.inputs.list().find((i) => i.requestId === answer.requestId)!,
+    () => Promise.resolve(),
+  );
+  recovered.close();
+  after.close();
+  messages.close();
+  pending.close();
+  f.close();
+});
+test('bounded ingress rejects excessive text, options, wait, expiry, keys and queue depth', () => {
+  const f = messagesFixture();
+  for (const input of [
+    { ...notification, text: 'a'.repeat(32001) },
+    { ...notification, key: 'a'.repeat(201) },
+    { ...notification, priority: 'future' },
+  ])
+    expect(() => f.messages.notify(input)).toThrow('Invalid');
+  for (const input of [
+    { ...question, question: '' },
+    { ...question, options: Array(21).fill({ id: 'a', label: 'A', kind: 'choice' }) },
+    { ...question, wait_seconds: 26 },
+    { ...question, expires_in: 0 },
+  ])
+    expect(() => f.messages.ask(input)).toThrow('Invalid');
+  for (let i = 0; i < 100; i++)
+    f.messages.notify({ text: String(i), sender: 'a', priority: 'pause' }, 'full');
+  expect(() => f.messages.notify(notification, 'full')).toThrow('queue is full');
+  expect(() => f.messages.ask(question, 'full')).toThrow('queue is full');
+  expect(f.messages.notify(notification, 'other').message.state).toBe('queued');
+  f.close();
+});
+
+test('only a reciprocal ask record in the same session identifies a core-owned pending input', () => {
+  const f = messagesFixture();
+  const view = f.messages.ask(question);
+  const request = f.store.record(view.details.requestId!) as InputRecord;
+  const lookup = (messageId: JsonValue) =>
+    askMessageForRequest(f.store, {
+      ...request,
+      data: { input: { details: { messageId } } },
+    });
+  expect(lookup(view.message.id)).toBe(view.message.id);
+  expect(lookup(null)).toBeUndefined();
+  expect(lookup('missing')).toBeUndefined();
+  const taskId = parseId('task', f.ids.next('task'));
+  f.store.putRecord({ id: taskId, sessionId: f.sessionId, state: 'completed', data: {} });
+  expect(lookup(taskId)).toBeUndefined();
+  expect(lookup(f.messages.notify(notification).message.id)).toBeUndefined();
+  const other = f.store.create('/other');
+  const foreignId = parseId('msg', f.ids.next('msg'));
+  f.store.putRecord({ ...view.message, id: foreignId, sessionId: other.id });
+  expect(lookup(foreignId)).toBeUndefined();
+  f.close();
+});

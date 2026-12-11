@@ -1,0 +1,268 @@
+import { expect, test } from 'bun:test';
+import { MessageDelivery } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import type { Attempt, DeliveryEvidence, PlaybackProgress } from '@ovh/core/contracts';
+import { messagesFixture } from './messages.test';
+
+const notice = { text: 'All tests passed', sender: 'worker', priority: 'pause' } as const;
+const proof: DeliveryEvidence = {
+  accepted: true,
+  attribution: 'observed',
+  endConfirmed: true,
+  deviceKnown: true,
+  uninterrupted: true,
+  segment: 7,
+  start: 0,
+  end: 100,
+  rendered: 100,
+};
+const progress = (): PlaybackProgress => ({
+  clientGen: 0,
+  providerGen: 0,
+  playbackEpoch: 0,
+  segment: 7,
+  received: 100,
+  rendered: 100,
+  discarded: 0,
+  missing: 0,
+  concealed: 0,
+  state: 'running',
+  status: 'uncertain',
+  positionConfidence: 'exact',
+  samplePosition: 100,
+  evidence: { attribution: 'observed', endConfirmed: true, deviceKnown: true, uninterrupted: true },
+});
+
+test('heard requires accepted injection, observed complete content and all samples rendered by current client', () => {
+  const f = messagesFixture();
+  const view = f.messages.notify(notice);
+  expect(f.attention.take('silent')).toBeUndefined();
+  const item = f.attention.take('pause')!;
+  expect(item.envelope).toMatchObject({ source: 'worker', kind: 'notify' });
+  expect(item.mode).toBe('spoken');
+  expect(f.attention.take('now')).toBeUndefined();
+  f.attention.settle(item.attemptId, {
+    outcome: 'played',
+    progress: { ...progress(), rendered: 99 },
+  });
+  expect(f.messages.get(view.message.id).message.state).toBe('queued');
+  f.attention.settle(item.attemptId, { outcome: 'accepted' });
+  f.attention.settle(item.attemptId, { outcome: 'attributed', evidence: proof });
+  f.attention.settle(item.attemptId, {
+    outcome: 'played',
+    progress: { ...progress(), clientGen: 1 },
+  });
+  expect(f.messages.get(view.message.id).message.state).toBe('queued');
+  f.attention.settle(item.attemptId, { outcome: 'played', progress: progress() });
+  const heard = f.messages.get(view.message.id);
+  expect(heard.message.state).toBe('heard');
+  expect(heard.attempts[0]!.state).toBe('heard');
+  f.attention.settle(item.attemptId, { outcome: 'uncertain' });
+  expect(f.messages.get(view.message.id).message.state).toBe('heard');
+  expect(f.attention.take('pause')).toBeUndefined();
+  f.close();
+});
+test('missing or partial evidence can never manufacture heard', () => {
+  for (const change of [
+    { attribution: 'estimated' },
+    { endConfirmed: false },
+    { uninterrupted: false },
+    { accepted: false },
+    { start: 110 },
+    { end: 0 },
+  ]) {
+    const f = messagesFixture();
+    const view = f.messages.notify(notice);
+    const item = f.delivery.take('pause')!;
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    f.delivery.settle(item.attemptId, {
+      outcome: 'attributed',
+      evidence: { ...proof, ...change } as DeliveryEvidence,
+    });
+    f.delivery.settle(item.attemptId, { outcome: 'played', progress: progress() });
+    expect(f.messages.get(view.message.id).message.state).toBe('queued');
+    f.close();
+  }
+  for (const change of [
+    { segment: 8 },
+    { rendered: 99 },
+    { samplePosition: 99 },
+    { positionConfidence: 'estimated' },
+    { evidence: undefined },
+  ]) {
+    const f = messagesFixture();
+    const view = f.messages.notify(notice);
+    const item = f.delivery.take('pause')!;
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    f.delivery.settle(item.attemptId, { outcome: 'attributed', evidence: proof });
+    f.delivery.settle(item.attemptId, {
+      outcome: 'played',
+      progress: { ...progress(), ...change } as PlaybackProgress,
+    });
+    expect(f.messages.get(view.message.id).message.state).toBe('queued');
+    f.close();
+  }
+});
+test('silent is never spoken and is context_accepted only after provider acknowledgement', () => {
+  const f = messagesFixture();
+  const view = f.messages.notify({ ...notice, priority: 'silent' });
+  const item = f.delivery.take('silent')!;
+  expect(item.mode).toBe('silent');
+  expect(f.messages.get(view.message.id).message.state).toBe('queued');
+  f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+  expect(f.messages.get(view.message.id).message.state).toBe('context_accepted');
+  expect(f.messages.get(view.message.id).attempts[0]!.state).toBe('context_accepted');
+  f.close();
+});
+test('interruption requeues, unknown delivery retries once and remains visibly uncertain', () => {
+  const f = messagesFixture();
+  const view = f.messages.notify(notice);
+  const first = f.delivery.take('pause')!;
+  f.delivery.settle(first.attemptId, { outcome: 'interrupted' });
+  expect(f.messages.get(view.message.id).message.state).toBe('queued');
+  const second = f.delivery.take('pause')!;
+  f.delivery.settle(second.attemptId, { outcome: 'uncertain' });
+  expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
+  const third = f.delivery.take('pause')!;
+  f.time.advance(15000);
+  expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
+  expect(f.delivery.take('pause')).toBeUndefined();
+  f.delivery.settle(third.attemptId, { outcome: 'accepted' });
+  expect(f.messages.get(view.message.id).attempts.map((a) => a.state)).toEqual([
+    'interrupted',
+    'uncertain',
+    'uncertain',
+  ]);
+  f.close();
+});
+test('stale epochs requeue, unknown IDs do nothing and pending attempts recover after restart', () => {
+  const f = messagesFixture();
+  const view = f.messages.notify(notice);
+  const item = f.delivery.take('pause')!;
+  f.store.connect(f.sessionId, 'playback');
+  f.delivery.settle(item.attemptId, { outcome: 'played', progress: progress() });
+  expect(f.messages.get(view.message.id).attempts[0]!.state).toBe('interrupted');
+  const next = f.delivery.take('pause')!;
+  f.delivery.settle(parseId('att', f.ids.next('att')), { outcome: 'uncertain' });
+  const other = f.store.create('/other');
+  const foreign = {
+    ...(f.store.record(next.attemptId) as Attempt),
+    id: parseId('att', f.ids.next('att')),
+    sessionId: other.id,
+  };
+  f.store.putRecord(foreign);
+  f.delivery.settle(foreign.id, { outcome: 'uncertain' });
+  expect(f.store.record(foreign.id)!.state).toBe('pending');
+  const restored = new MessageDelivery(f.messages);
+  expect(f.messages.get(view.message.id).attempts[1]!.state).toBe('uncertain');
+  restored.close();
+  f.close();
+});
+test('player interruption and underrun never count as full delivery', () => {
+  for (const change of [
+    { status: 'interrupted' },
+    { discarded: 1 },
+    { missing: 1 },
+    { concealed: 1 },
+    { state: 'suspended' },
+  ]) {
+    const f = messagesFixture();
+    const view = f.messages.notify(notice);
+    const item = f.delivery.take('pause')!;
+    f.delivery.settle(item.attemptId, {
+      outcome: 'played',
+      progress: { ...progress(), ...change } as PlaybackProgress,
+    });
+    expect(['queued', 'uncertain']).toContain(f.messages.get(view.message.id).message.state);
+    expect(f.messages.get(view.message.id).attempts[0]!.state).not.toBe('heard');
+    f.close();
+  }
+});
+test('shared attention materializes backend questions and agent results without duplicating ask', async () => {
+  const f = messagesFixture();
+  const requestId = parseId('req', f.ids.next('req'));
+  f.inputs.add(
+    {
+      requestId,
+      source: 'backend',
+      correlationId: 'original',
+      kind: 'input',
+      question: 'Continue?',
+      options: [],
+      details: {},
+      expiresAt: '2026-12-10T13:00:00Z',
+    },
+    () => Promise.resolve(),
+  );
+  const taskId = parseId('task', f.ids.next('task'));
+  f.store.putRecord({
+    id: taskId,
+    sessionId: f.sessionId,
+    state: 'completed',
+    data: { noticePending: true, result: 'done' },
+  });
+  const question = f.messages.ask({ question: 'Ask?', sender: 'agent', idempotency_key: 'ask' });
+  const first = f.delivery.take('pause')!;
+  f.delivery.settle(first.attemptId, { outcome: 'interrupted' });
+  f.delivery.take('pause');
+  expect(f.messages.list()).toHaveLength(3);
+  expect(f.messages.list().filter((v) => v.details.originId === requestId)).toHaveLength(1);
+  await f.messages.answer(question.message.id, 'answered while speaking');
+  const attempt = f.messages.get(question.message.id).attempts.at(-1)!;
+  f.delivery.settle(attempt.id, { outcome: 'uncertain' });
+  expect(f.messages.get(question.message.id).message.state).toBe('answered');
+  const backend = f.delivery.take('pause')!;
+  f.delivery.settle(backend.attemptId, { outcome: 'accepted' });
+  f.delivery.settle(backend.attemptId, { outcome: 'attributed', evidence: proof });
+  f.delivery.settle(backend.attemptId, { outcome: 'played', progress: progress() });
+  const result = f.delivery.take('pause')!;
+  f.delivery.settle(result.attemptId, { outcome: 'accepted' });
+  f.delivery.settle(result.attemptId, { outcome: 'attributed', evidence: proof });
+  f.delivery.settle(result.attemptId, { outcome: 'played', progress: progress() });
+  expect(f.store.record(taskId)?.data).toMatchObject({ noticePending: false });
+  expect(f.delivery.take('pause')).toBeUndefined();
+  f.close();
+});
+
+test('delivery evidence may arrive in any order and may describe a later source interval', () => {
+  for (const order of [
+    ['accepted', 'attributed', 'played'],
+    ['played', 'attributed', 'accepted'],
+    ['played', 'accepted', 'attributed'],
+  ] as const) {
+    const f = messagesFixture();
+    const message = f.messages.notify(notice);
+    const item = f.delivery.take('pause')!;
+    for (const outcome of order)
+      f.delivery.settle(item.attemptId, {
+        outcome,
+        evidence: { ...proof, start: 100, end: 200 },
+        progress: { ...progress(), received: 200, rendered: 200, samplePosition: 200 },
+      });
+    expect(f.messages.get(message.message.id).message.state).toBe('heard');
+    f.close();
+  }
+});
+test('a backend question answered before announcement is never spoken again', async () => {
+  const f = messagesFixture();
+  const requestId = parseId('req', f.ids.next('req'));
+  f.inputs.add(
+    {
+      requestId,
+      source: 'backend',
+      correlationId: 'original',
+      kind: 'input',
+      question: 'Continue?',
+      options: [],
+      details: {},
+      expiresAt: '2026-12-10T13:00:00Z',
+    },
+    () => Promise.resolve(),
+  );
+  const item = f.delivery.take('pause')!;
+  f.delivery.settle(item.attemptId, { outcome: 'interrupted' });
+  await f.inputs.answer({ requestId, outcome: 'answered', text: 'already answered' });
+  expect(f.delivery.take('pause')).toBeUndefined();
+  expect(f.messages.list()[0]!.message.state).toBe('withdrawn');
+  f.close();
+});
