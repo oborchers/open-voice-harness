@@ -26,6 +26,9 @@ export function mountPage(page: Document, factory = clientFor): void {
     end.disabled = client.phase === 'idle';
     stop.disabled = client.phase !== 'active';
   });
+  page.defaultView?.addEventListener('pagehide', () => {
+    void client.finish().catch(() => {});
+  });
   start.onclick = () => {
     void client.start().catch(() => {
       status.textContent = 'audio_start_failed';

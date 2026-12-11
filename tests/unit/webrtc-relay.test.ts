@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { rtcFixture } from './rtc-browser.test';
 import {
   effectiveConfig,
   profileText,
@@ -10,6 +11,7 @@ import {
 import { GptWebRtc } from '@ovh/live';
 import type {
   ClientLink,
+  AudioWelcome,
   AttentionSignal,
   LiveConnect,
   LiveSocketEvents,
@@ -312,5 +314,97 @@ test('WebRTC durable attention receives relay receipts and finishes uncertain wi
   delivery.close();
   messages.close();
   inputs.close();
+  f.done();
+});
+
+test('RTC device output end releases idle and standby speech wake measures device first output, never sideband reflection', async () => {
+  const f = fixture({ idle: { standbyAfterSeconds: 5, closeAfterSeconds: 8 } });
+  const c = f.client();
+  c.hello();
+  c.offer();
+  await settle();
+  const media = (playing: boolean, generation = f.state().providerGen) =>
+    c.send({
+      type: 'media_output',
+      ...f.generations(),
+      providerGen: generation,
+      playing,
+      time: 100,
+    });
+  media(true);
+  f.time.advance(9000);
+  expect(c.sent.some((e) => e['power'] === 'closed')).toBe(false);
+  media(false, 0);
+  f.time.advance(1000);
+  expect(c.sent.some((e) => e['power'] === 'closed')).toBe(false);
+  media(false);
+  f.time.advance(5000);
+  f.peers[0]!.message(JSON.stringify({ type: 'session.paused', event_id: 'paused' }));
+  expect(c.sent.at(-1)).toMatchObject({ power: 'standby' });
+  c.wake();
+  f.time.advance(120);
+  f.peers[0]!.message(JSON.stringify({ type: 'session.resumed', event_id: 'resumed' }));
+  expect(f.store.events(0).filter((e) => e.type === 'wake.ready')).toHaveLength(1);
+  f.peers[0]!.message(JSON.stringify({ type: 'session.output_audio.delta', delta: '6APoAw==' }));
+  expect(f.store.events(0).filter((e) => e.type === 'wake.first_output')).toHaveLength(0);
+  f.time.advance(180);
+  media(true);
+  expect(f.store.events(0).filter((e) => e.type === 'wake.first_output')).toHaveLength(1);
+  expect(f.requests).toHaveLength(1);
+  media(false);
+  f.time.advance(8250);
+  expect(c.sent.some((e) => e['power'] === 'closed')).toBe(true);
+  f.done();
+});
+
+test('RTC idle provider closure delivers close_requested before closed power to the actual relay client', async () => {
+  const f = fixture({ idle: { standbyAfterSeconds: 5, closeAfterSeconds: 6 } });
+  const c = f.client();
+  c.hello();
+  c.offer();
+  await settle();
+  const before = c.sent.length;
+  f.time.advance(6250);
+  const terminal = c.sent.slice(before);
+  expect(terminal.find((e) => e['type'] === 'rtc.close_requested')).toMatchObject({
+    providerGen: f.state().providerGen,
+  });
+  expect(terminal.findIndex((e) => e['type'] === 'rtc.close_requested')).toBeLessThan(
+    terminal.findIndex((e) => e['power'] === 'closed'),
+  );
+  expect(f.store.events(0).some((e) => e.type === 'live.rtc.close_requested')).toBe(true);
+  f.done();
+});
+
+test('RTC remote-stream observations feed the new idle policy without queue or repeated silence keeping it open', async () => {
+  const f = fixture({ idle: { standbyAfterSeconds: 5, closeAfterSeconds: 6 } });
+  const c = f.client();
+  c.hello();
+  c.offer();
+  await settle();
+  const media = rtcFixture();
+  media.rtc.configure(
+    c.sent.find((event) => event['type'] === 'welcome') as unknown as AudioWelcome,
+  );
+  media.events.control = (control) => {
+    media.controls.push(control);
+    c.send(control);
+  };
+  await media.open();
+  await media.tick();
+  await media.tick(true);
+  f.time.advance(7000);
+  expect(c.sent.some((event) => event['power'] === 'closed')).toBe(false);
+  for (let i = 0; i < 6; i++) await media.tick();
+  expect(media.controls.at(-2)).toMatchObject({ type: 'media_output', playing: false });
+  for (let i = 0; i < 6; i++) {
+    c.send({ type: 'media_output', ...f.generations(), playing: false, time: i * 1000 });
+    c.send({ type: 'diagnostic', ...f.generations(), queueSamples: 24000, time: i * 1000 });
+    f.time.advance(1000);
+  }
+  expect(c.sent.some((event) => event['power'] === 'closed')).toBe(true);
+  expect(f.store.events(0).some((event) => event.type === 'idle.closed')).toBe(true);
+  expect(c.sent.some((event) => event['type'] === 'rtc.close_requested')).toBe(true);
+  media.rtc.closePeer();
   f.done();
 });

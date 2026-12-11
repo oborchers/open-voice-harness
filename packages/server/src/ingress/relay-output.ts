@@ -51,3 +51,10 @@ export function welcomeFrame(
     transport: profile.live?.transport ?? 'websocket',
   };
 }
+
+export function audiblePacket(packet: AudioPacket, threshold: number): boolean {
+  const rms = Math.sqrt(
+    packet.samples.reduce((sum, sample) => sum + sample * sample, 0) / packet.samples.length,
+  );
+  return rms > threshold * 32768;
+}

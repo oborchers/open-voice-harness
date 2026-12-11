@@ -6,6 +6,8 @@ import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
 import { Earcons } from './earcons';
 import type { AudioAsset } from './earcons';
 import { loadSilero } from './model';
+import { RtcMedia } from './rtc';
+import type { RtcEnvironment } from './rtc';
 
 export interface DeviceEnvironment {
   context(): AudioContext;
@@ -13,6 +15,7 @@ export interface DeviceEnvironment {
   node(context: AudioContext): AudioWorkletNode;
   model(): Promise<ProbabilityModel>;
   asset: AudioAsset;
+  rtc?: RtcEnvironment;
 }
 export const deviceEnvironment: DeviceEnvironment = {
   context() {
@@ -50,6 +53,7 @@ export class BrowserDevice implements VoiceDevice {
   private player: AudioWorkletNode | undefined;
   private detector: BargeInDetector | undefined;
   private closed = false;
+  private rtc: RtcMedia | undefined;
   private configured = false;
   private language = 'en';
   private positionReply: ((progress: PlaybackProgress | undefined) => void) | undefined;
@@ -90,6 +94,10 @@ export class BrowserDevice implements VoiceDevice {
   }
   async configure(welcome: AudioWelcome): Promise<void> {
     this.language = welcome.language ?? 'en';
+    if (welcome.transport === 'webrtc') {
+      this.rtc ??= new RtcMedia({ ...welcome }, this.events, this.environment.rtc);
+      this.rtc.configure(welcome);
+    }
     this.post({ type: 'configure', welcome });
     if (this.configured) return;
     this.configured = true;
@@ -101,7 +109,9 @@ export class BrowserDevice implements VoiceDevice {
       }
       this.detector = new SileroDetector(model, welcome.detector, {
         speech: (event) => {
-          this.post({ type: 'speech', event });
+          if (this.rtc) {
+            if (event.speaking && event.mode === 'barge-in') this.rtc.speech();
+          } else this.post({ type: 'speech', event });
           this.events.speech(event);
         },
         error: () => this.events.error(),
@@ -118,9 +128,19 @@ export class BrowserDevice implements VoiceDevice {
       this.positionReply?.(event.progress);
       this.positionReply = undefined;
     } else if (event.type === 'vad') this.detector?.process(event.frame);
-    else this.events.audio(event);
+    else if (!this.rtc) this.events.audio(event);
+  }
+  offer(): Promise<string | undefined> {
+    return this.stream && this.rtc ? this.rtc.offer(this.stream) : Promise.resolve(undefined);
+  }
+  answer(sdp: string): Promise<void> {
+    return this.rtc?.answer(sdp) ?? Promise.resolve();
+  }
+  disconnect(): void {
+    this.rtc?.closePeer();
   }
   receive(packet: AudioPacket): void {
+    if (this.rtc) return;
     this.events.state({
       time: this.context.currentTime * 1000,
       sourceSegment: packet.header.segment,
@@ -130,6 +150,7 @@ export class BrowserDevice implements VoiceDevice {
     this.post({ type: 'packet', packet, time: this.context.currentTime * 1000 });
   }
   position(): Promise<PlaybackProgress | undefined> {
+    if (this.rtc) return Promise.resolve(this.rtc.position());
     if (!this.player || this.context.state !== 'running') return Promise.resolve(undefined);
     return new Promise((resolve) => {
       this.positionReply = resolve;
@@ -150,6 +171,10 @@ export class BrowserDevice implements VoiceDevice {
     this.post({ type: 'power', state });
   }
   stop(): void {
+    if (this.rtc) {
+      this.rtc.stop();
+      return;
+    }
     this.post({
       type: 'stop',
       requestedFrame: Math.floor(this.context.currentTime * this.context.sampleRate),
@@ -181,6 +206,7 @@ export class BrowserDevice implements VoiceDevice {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.disconnect();
     this.positionReply?.(undefined);
     this.positionReply = undefined;
     this.source?.disconnect();

@@ -149,6 +149,11 @@ export type AudioControl =
       sourceSamples?: number;
       wakePrefixSamples?: number;
       wakeToRenderMs?: number;
+      rtcJitterMs?: number;
+      rtcConcealedSamples?: number;
+      rtcConcealmentEvents?: number;
+      rtcPacketsLost?: number;
+      rtcCodec?: string;
     }
   | {
       type: "power";

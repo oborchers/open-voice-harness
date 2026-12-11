@@ -19,7 +19,7 @@ import type {
   SessionId,
   PlaybackProgress,
 } from '@ovh/core/contracts';
-import { outputPacket, welcomeFrame } from './relay-output';
+import { outputPacket, welcomeFrame, audiblePacket } from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
 import { summaryBrief } from './summary-context';
 import type { ConversationSummaryWorker } from './conversation-summary';
@@ -503,7 +503,8 @@ export class VoiceRelay implements AudioRelay {
   private event(event: LiveEvent): void {
     if (event.providerGen !== this.session.providerGen) return;
     if (!this.active) {
-      if (event.type === 'usage' || event.type === 'closed')
+      if (event.type === 'rtc.close_requested') this.send(JSON.stringify(event));
+      if (['usage', 'closed', 'rtc.close_requested'].includes(event.type))
         this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
       return;
     }
@@ -547,11 +548,11 @@ export class VoiceRelay implements AudioRelay {
   }
   private output(event: Extract<LiveEvent, { type: 'audio' }>): void {
     const packet = outputPacket(event, this.session);
-    const threshold = (this.options.profile.player?.outputSilenceRms ?? 0.001) * 32768;
-    const rms = Math.sqrt(
-      packet.samples.reduce((sum, sample) => sum + sample * sample, 0) / packet.samples.length,
-    );
-    if (rms > threshold) this.idle.output();
+    if (
+      !this.options.live.negotiate &&
+      audiblePacket(packet, this.options.profile.player?.outputSilenceRms ?? 0.001)
+    )
+      this.idle.output();
     this.options.store.recordEvent(this.session.id, 'playback.received', {
       segment: event.segment,
       position: event.position,

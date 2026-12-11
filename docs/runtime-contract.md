@@ -1146,13 +1146,13 @@ with a real microphone or a paid speech model.
 8. Check the effective configuration and event log. Neither must contain an
    access token, refresh token, client secret, authorization code or PKCE verifier.
 
-### WebRTC server signaling (part a)
+### WebRTC signaling and browser media
 
 `profile.live.transport` remains an open string. Omitted or `websocket` selects
 primary WebSocket. `webrtc` selects server-side WebRTC signaling and sideband
-control. The browser media device is follow-up work in DR-1126 (WebRTC-Gerät im
-Browser, Standby-Anbindung und Hörvergleich für den Sprach-Client des Open Voice
-Harness bauen). The shipped browser cannot yet complete a WebRTC conversation.
+control. The browser composes a direct RTC media device with the existing shared
+microphone, Silero detector and earcons. The authenticated control link still owns
+the lease, tools and conversation lifecycle.
 Changing a profile selects the transport for a new runtime. There is no automatic
 fallback or transport change within a session.
 
@@ -1161,7 +1161,7 @@ The existing authenticated `/v1/audio` WebSocket carries signaling:
 1. `hello` claims the existing lease and reserves a provider opening under the
    session budget, renewal interval and renewal or wake ceiling.
 2. `welcome.transport` identifies the selected transport. Every provider
-   generation emits `rtc.offer_requested`. The future browser creates a fresh
+   generation emits `rtc.offer_requested`. The browser creates a fresh
    peer, calls `addTrack` for the microphone before calling
    `createDataChannel('oai-events')`, and gathers ICE candidates and responds with one `webrtc_offer` control. It contains current
    `clientGen`, `providerGen`, `playbackEpoch` and `sdp`, at most 48,000 characters.
@@ -1185,11 +1185,17 @@ The provider data channel has empty `allowed_client_events` and
 All delegation, local tools, external envelopes, injection acknowledgments and
 usage remain on the server sideband and use the existing dispatcher.
 
-`media_output` is the additive browser observation contract for the follow-up.
+`media_output` is the browser observation contract.
 It contains the current three generations, `playing` and monotonic device
 `time` in milliseconds. `playing: false` means observed output end, not a
-message receipt or confirmed content end. This part records the observation;
-the follow-up connects it to idle/output state and actual device monitoring.
+message receipt or confirmed content end. The browser samples inbound audio
+energy every 100 ms and reports end after 600 ms of silence. VoiceIdle uses this
+observation for RTC output activity. Reflected sideband audio never establishes
+RTC output completion or wake first-output latency. Unsupported energy counters
+fail visibly. Local stop mutes immediately, advances the epoch and sends `clear`
+and an `uncertain` receipt with unknown attribution and no source cursor. Output
+is unmuted only after the old stream has been quiet for 600 ms. RTC diagnostics are emitted at most once a second plus output transitions. RTC never
+synthesizes rendered source samples from elapsed time.
 
 `rtc.disconnected` means the sideband is unavailable. The adapter blocks
 injections and standby requests. Completed tool results are held without
@@ -1216,7 +1222,7 @@ when their type and payload hash match a bounded ring of 128 events seen before
 loss. Fresh Responses events, tool requests, transcripts and injection
 acknowledgments pass through. Reflected audio without IDs is discarded within
 the window because it cannot establish fresh device activity. After the window,
-events without IDs pass through normally. The browser follow-up must supply
+events without IDs pass through normally. The browser supplies
 current output observations through `media_output`. No device timing or wake
 latency is inferred from replay or append acceptance.
 
@@ -1240,11 +1246,16 @@ minute and 15 seconds of initialization credited against running time. These
 are documented provider terms. The core budget remains wall-clock time and
 does not calculate the discounted rate or initialization billing.
 
-Fake HTTP and sideband peers test this server slice. No paid call, negotiated
-codec, acoustic timing, first-word retention, message wake, peer-only billing
-termination or owner listening comparison is verified by these tests. The
-follow-up acceptance must record those results separately using the same
-profile, voice, device and volume for both transports.
+Fake HTTP, sideband, browser peers and media statistics test the software path.
+The controller waits for both sideband readiness and the applied SDP answer,
+rejects stale signals and deduplicates standby/wake earcons. `wake.ready` observes
+`session.resumed` after a local wake request. `wake.first_output` uses device
+media observation. Browser diagnostics optionally expose `rtcCodec`,
+`rtcJitterMs`, `rtcConcealedSamples`, `rtcConcealmentEvents` and `rtcPacketsLost`.
+No acoustic timing, first-word retention, message wake, peer-only billing
+termination or owner listening preference is verified by fake tests.
+[The owner comparison](webrtc-owner-test.md) records those results separately
+using the same profile, voice, device and volume for both transports.
 
 Provider references: [WebRTC](https://developers.openai.com/api/docs/guides/voice-webrtc?api=live),
 [creation](https://developers.openai.com/api/reference/resources/live/methods/create/),

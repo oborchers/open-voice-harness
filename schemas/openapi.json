@@ -2995,6 +2995,26 @@
               "wakeToRenderMs": {
                 "type": "number",
                 "minimum": 0
+              },
+              "rtcJitterMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "rtcConcealedSamples": {
+                "type": "number",
+                "minimum": 0
+              },
+              "rtcConcealmentEvents": {
+                "type": "number",
+                "minimum": 0
+              },
+              "rtcPacketsLost": {
+                "type": "number",
+                "minimum": 0
+              },
+              "rtcCodec": {
+                "type": "string",
+                "maxLength": 128
               }
             },
             "required": [

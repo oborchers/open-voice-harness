@@ -22,6 +22,7 @@ export class VoiceClient {
   private token = 0;
   private prepared = false;
   private providerReady = false;
+  private rtcReady = false;
   private localCapture = false;
   private latencyFault = false;
   private lastSpeech: SpeechEvent | undefined;
@@ -66,6 +67,7 @@ export class VoiceClient {
         lost: () => {
           if (token !== this.token) return;
           this.socketReady = false;
+          this.device?.disconnect?.();
           this.providerReady = false;
           this.phase = 'reconnecting';
           this.reconnecting = true;
@@ -83,6 +85,11 @@ export class VoiceClient {
   }
   private createDevice(token: number): VoiceDevice {
     const device = this.ports.device({
+      control: (control) => {
+        if (token !== this.token || !this.welcome) return;
+        if (control.type === 'clear') this.welcome.playbackEpoch = control.playbackEpoch;
+        this.send(control);
+      },
       audio: (event) => {
         if (token === this.token) this.audio(event);
       },
@@ -162,6 +169,7 @@ export class VoiceClient {
       this.welcome = event;
       this.resumeToken = event.resumeToken;
       this.prepared = false;
+      this.rtcReady = false;
       await this.device!.configure(event);
       if (token !== this.token) return;
       this.prepared = true;
@@ -172,21 +180,35 @@ export class VoiceClient {
       if (this.welcome && event.providerGen !== this.welcome.providerGen) return;
       this.providerReady = true;
       this.ready();
-    } else if (event.type === 'resumed') this.power('active');
+    } else await this.liveEvent(event, token);
+  }
+  private async liveEvent(event: LiveEvent, token: number): Promise<void> {
+    if (event.providerGen !== this.welcome?.providerGen) return;
+    if (event.type === 'rtc.offer_requested') await this.offer(token);
+    else if (event.type === 'rtc.close_requested') {
+      this.rtcReady = false;
+      this.device?.disconnect?.();
+    } else if (event.type === 'paused') this.power('standby');
+    else if (event.type === 'resumed') this.power('active');
     else if (event.type === 'error') await this.finish('lost');
   }
+  private async offer(token: number): Promise<void> {
+    const generation = this.welcome?.providerGen;
+    const sdp = await this.device?.offer?.();
+    if (sdp && token === this.token && generation === this.welcome?.providerGen)
+      this.send({ type: 'webrtc_offer', ...this.generations(), sdp });
+  }
   private async connection(event: AudioSignal, token: number): Promise<void> {
+    if (event.reason === 'webrtc_answer') return this.answer(event, token);
+    if (
+      !['provider_generation', 'reconnecting'].includes(event.reason) &&
+      event.providerGen !== this.welcome?.providerGen
+    )
+      return;
     if (event.reason === 'power') {
       this.power(event.power ?? 'active');
     } else if (event.reason === 'provider_generation' && this.welcome) {
-      this.welcome.providerGen = event.providerGen;
-      this.welcome.playbackEpoch = event.playbackEpoch ?? this.welcome.playbackEpoch;
-      this.restoreActivity();
-      this.prepared = false;
-      await this.device!.configure(this.welcome);
-      if (token !== this.token) return;
-      this.prepared = true;
-      this.ready();
+      await this.generation(event, token);
     } else if (event.reason === 'reconnecting') {
       this.providerReady = false;
       this.reconnecting = true;
@@ -200,6 +222,27 @@ export class VoiceClient {
     }
   }
 
+  private async generation(event: AudioSignal, token: number): Promise<void> {
+    if (event.providerGen !== this.welcome!.providerGen) {
+      this.rtcReady = false;
+      this.providerReady = false;
+    }
+    this.welcome!.providerGen = event.providerGen;
+    this.welcome!.playbackEpoch = event.playbackEpoch ?? this.welcome!.playbackEpoch;
+    this.restoreActivity();
+    this.prepared = false;
+    await this.device!.configure(this.welcome!);
+    if (token !== this.token) return;
+    this.prepared = true;
+    this.ready();
+  }
+  private async answer(event: AudioSignal, token: number): Promise<void> {
+    if (event.providerGen !== this.welcome?.providerGen || !event.sdp) return;
+    await this.device?.answer?.(event.sdp);
+    if (token !== this.token || event.providerGen !== this.welcome?.providerGen) return;
+    this.rtcReady = true;
+    this.ready();
+  }
   private limitLine(reason: string): string | undefined {
     const keys: { [key: string]: string } = {
       limit: 'session_limit',
@@ -225,26 +268,45 @@ export class VoiceClient {
       this.ports.status(state);
       return;
     }
-    if (state === 'closed' || state === 'standby') {
-      this.localCapture = state === 'closed';
-      this.phase = 'standby';
-      this.providerReady = false;
-      this.device?.power?.(state);
-      void this.device?.play('standby').catch(() => this.finish('error'));
-    } else if (state === 'waking') {
+    if (state === 'closed' || state === 'standby') this.idlePower(state);
+    else this.activePower(state);
+    this.ports.status(state);
+  }
+  private idlePower(state: string): void {
+    if (state === 'closed') {
+      this.rtcReady = false;
+      this.device?.disconnect?.();
+    }
+    if (this.phase === 'standby' && this.localCapture === (state === 'closed')) return;
+    this.localCapture = state === 'closed';
+    this.phase = 'standby';
+    this.providerReady = false;
+    this.device?.power?.(state);
+    void this.device?.play('standby').catch(() => this.finish('error'));
+  }
+  private activePower(state: string): void {
+    if (state === 'waking') {
       if (this.phase === 'waking') return;
       this.phase = 'waking';
       this.device?.power?.('active');
       void this.device?.play('wake').catch(() => this.finish('error'));
     } else if (state === 'active') {
+      if (this.welcome?.transport === 'webrtc' && !this.rtcReady) return;
+      if (this.phase === 'standby')
+        void this.device?.play('wake').catch(() => this.finish('error'));
       this.phase = 'active';
       this.providerReady = true;
       this.device?.power?.('active');
     }
-    this.ports.status(state);
   }
   private ready(): void {
-    if (!this.prepared || !this.providerReady || !['starting', 'reconnecting'].includes(this.phase))
+    const rtc = this.welcome?.transport === 'webrtc';
+    if (
+      !this.prepared ||
+      !this.providerReady ||
+      (rtc && !this.rtcReady) ||
+      !['starting', 'reconnecting', ...(rtc ? ['waking'] : [])].includes(this.phase)
+    )
       return;
     this.phase = 'active';
     this.localCapture = false;
@@ -258,6 +320,7 @@ export class VoiceClient {
   private audio(event: WorkletEvent): void {
     if (!this.welcome) return;
     if (event.type === 'mic') {
+      if (this.welcome.transport === 'webrtc') return;
       if (
         !['active', 'waking'].includes(this.phase) &&
         !(this.phase === 'standby' && !this.localCapture)

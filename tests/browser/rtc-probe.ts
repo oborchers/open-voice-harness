@@ -1,0 +1,199 @@
+import type { AudioControl, AudioWelcome } from '@ovh/core/contracts';
+import type { DeviceState } from '../../apps/web/client/ports';
+import { RtcMedia, rtcEnvironment } from '../../apps/web/platform/rtc';
+
+const welcome: AudioWelcome = {
+  type: 'welcome',
+  clientGen: 1,
+  providerGen: 1,
+  playbackEpoch: 1,
+  transport: 'webrtc',
+  detector: { implementation: 'manual' },
+  player: {},
+  earcons: false,
+  strings: {},
+};
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const report = document.querySelector('pre')!;
+const checkpoints: string[] = [];
+function assert(value: unknown, name: string) {
+  if (!value) throw new Error(name);
+  checkpoints.push(name);
+}
+async function until(predicate: () => unknown, name: string, timeout = 2500) {
+  const end = performance.now() + timeout;
+  while (!predicate() && performance.now() < end) await wait(40);
+  assert(predicate(), name);
+}
+async function run() {
+  const context = new AudioContext();
+  const local = new RTCPeerConnection();
+  const remote = new RTCPeerConnection();
+  const element = document.createElement('audio');
+  const controls: AudioControl[] = [];
+  const states: DeviceState[] = [];
+  const order: string[] = [];
+  let errors = 0;
+  let calls = 0;
+  const localAdd = local.addTrack.bind(local);
+  local.addTrack = (...args) => {
+    order.push('track');
+    return localAdd(...args);
+  };
+  const localChannel = local.createDataChannel.bind(local);
+  local.createDataChannel = (...args) => {
+    order.push(args[0]);
+    return localChannel(...args);
+  };
+  const localOffer = local.createOffer.bind(local);
+  local.createOffer = new Proxy(localOffer, {
+    apply(target, receiver, args) {
+      order.push('offer');
+      return Reflect.apply(target, receiver, args) as unknown;
+    },
+  });
+  const localStats = local.getStats.bind(local);
+  local.getStats = (...args) => {
+    calls++;
+    return localStats(...args);
+  };
+  const media = new RtcMedia(
+    welcome,
+    {
+      control: (event) => controls.push(event),
+      state: (state) => states.push(state),
+      error: () => {
+        errors++;
+      },
+      audio: () => {},
+      speech: () => {},
+    },
+    { ...rtcEnvironment, peer: () => local, audio: () => element },
+  );
+  const latest = () => controls.filter((c) => c.type === 'media_output').at(-1)?.playing;
+  const sound = context.createOscillator();
+  const gain = context.createGain();
+  const output = context.createMediaStreamDestination();
+  sound.connect(gain).connect(output);
+  gain.gain.value = 0.3;
+  sound.start();
+  const mic = context.createOscillator();
+  const micDestination = context.createMediaStreamDestination();
+  mic.frequency.value = 200;
+  mic.connect(micDestination);
+  mic.start();
+  let remoteTrack: MediaStreamTrack | undefined;
+  let remoteChannel: RTCDataChannel | undefined;
+  remote.ontrack = ({ track }) => {
+    remoteTrack = track;
+  };
+  remote.ondatachannel = ({ channel }) => {
+    remoteChannel = channel;
+  };
+  const alarm = setTimeout(() => {
+    media.closePeer();
+    remote.close();
+    void context.close();
+  }, 14500);
+  try {
+    await context.resume();
+    const offer = await media.offer(micDestination.stream);
+    assert(
+      offer && order.join(',') === 'track,oai-events,offer',
+      'Native addTrack, data channel, offer order',
+    );
+    await remote.setRemoteDescription({ type: 'offer', sdp: offer! });
+    remote.addTrack(output.stream.getAudioTracks()[0]!, output.stream);
+    await remote.setLocalDescription(await remote.createAnswer());
+    await until(() => remote.iceGatheringState === 'complete', 'Answer ICE completed', 5000);
+    await media.answer(remote.localDescription!.sdp);
+    await until(
+      () => local.connectionState === 'connected' && remote.connectionState === 'connected',
+      'Both native peers connected',
+    );
+    await until(
+      () => remoteTrack?.kind === 'audio' && remoteChannel?.label === 'oai-events',
+      'Actual remote microphone track and data channel',
+    );
+    await until(
+      () =>
+        element.srcObject instanceof MediaStream &&
+        element.srcObject.getAudioTracks().length === 1 &&
+        !element.paused,
+      'Actual remote audio srcObject and playback',
+    );
+    await until(
+      () => states.some((s) => s.rtcCodec === 'audio/opus') && latest() === true,
+      'Real Opus counters and media_output true',
+    );
+    gain.gain.value = 0;
+    await until(() => latest() === false, 'Remote silence emits media_output false');
+    gain.gain.value = 0.3;
+    await until(() => latest() === true, 'Remote audio resumes');
+    media.stop();
+    assert(element.muted && latest() === false, 'Local stop immediately mutes and clears playing');
+    assert(
+      controls.some((c) => c.type === 'clear') &&
+        controls.some(
+          (c) =>
+            c.type === 'receipt' &&
+            c.progress.status === 'uncertain' &&
+            c.progress.playbackEpoch === 2,
+        ),
+      'Clear and uncertain stop receipt',
+    );
+    await wait(350);
+    assert(element.muted, 'Mute holds through continued remote output');
+    gain.gain.value = 0;
+    await until(() => !element.muted, 'Silence unmutes the element');
+    gain.gain.value = 0.3;
+    await until(() => latest() === true, 'Next remote output plays');
+    media.closePeer();
+    const after = calls;
+    await wait(350);
+    assert(
+      local.connectionState === 'closed' &&
+        element.paused &&
+        element.srcObject === null &&
+        calls === after,
+      'Close stops native peer, audio and stats',
+    );
+    assert(errors === 0, 'No device errors');
+    report.textContent = JSON.stringify(
+      { outcome: 'PASS', checkpoints, statsCalls: calls, lastDiagnostic: states.at(-1), controls },
+      null,
+      2,
+    );
+  } catch (error) {
+    report.textContent = JSON.stringify(
+      {
+        outcome: 'FAIL',
+        checkpoints,
+        reason: String(error),
+        states: states.slice(-2),
+        controls,
+        errors,
+        connection: local.connectionState,
+        remoteConnection: remote.connectionState,
+        muted: element.muted,
+        paused: element.paused,
+      },
+      null,
+      2,
+    );
+  } finally {
+    clearTimeout(alarm);
+    media.closePeer();
+    remote.close();
+    mic.stop();
+    sound.stop();
+    await context.close().catch(() => {});
+  }
+}
+document.querySelector('button')!.addEventListener(
+  'click',
+  () => {
+    void run();
+  },
+  { once: true },
+);

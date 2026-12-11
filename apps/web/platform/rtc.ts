@@ -1,0 +1,238 @@
+import type { AudioControl, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
+import type { DeviceEvents, DeviceState } from '../client/ports';
+import { browserScheduler } from './network';
+import type { Scheduler } from '@ovh/core/contracts';
+
+export interface RtcEnvironment {
+  peer(): RTCPeerConnection;
+  audio(): HTMLAudioElement;
+  stream(track: MediaStreamTrack): MediaStream;
+  scheduler: Scheduler;
+  now(): number;
+}
+export const rtcEnvironment: RtcEnvironment = {
+  peer: () => new RTCPeerConnection(),
+  audio: () => document.createElement('audio'),
+  stream: (track) => new MediaStream([track]),
+  scheduler: browserScheduler,
+  now: () => performance.now(),
+};
+
+/** Direct RTC media. Counters describe reception, never attributed rendered samples. */
+export class RtcMedia {
+  private peer: RTCPeerConnection | undefined;
+  private audio: HTMLAudioElement | undefined;
+  private cancel: (() => void) | undefined;
+  private cancelIce: (() => void) | undefined;
+  private previous: { energy: number; duration: number } | undefined;
+  private lastSound = 0;
+  private playing = false;
+  private stopped = false;
+  private silenceRms = 0.001;
+  private silenceMs = 600;
+  private diagnosticState: DeviceState | undefined;
+  private diagnosticAt = -Infinity;
+  constructor(
+    private welcome: AudioWelcome,
+    private readonly events: DeviceEvents,
+    private readonly environment = rtcEnvironment,
+  ) {
+    this.configure(welcome);
+  }
+  configure(welcome: AudioWelcome): void {
+    if (
+      welcome.providerGen !== this.welcome.providerGen ||
+      welcome.clientGen !== this.welcome.clientGen
+    )
+      this.closePeer();
+    this.welcome = { ...welcome };
+    this.silenceRms = welcome.player.outputSilenceRms ?? 0.001;
+    this.silenceMs = welcome.player.outputSilenceMs ?? 600;
+  }
+  private send(control: AudioControl): void {
+    this.events.control?.(control);
+  }
+  private generations() {
+    const { clientGen, providerGen, playbackEpoch } = this.welcome;
+    return { clientGen, providerGen, playbackEpoch };
+  }
+  async offer(stream: MediaStream): Promise<string | undefined> {
+    this.closePeer();
+    const peer = this.environment.peer();
+    this.peer = peer;
+    const audio = this.environment.audio();
+    this.audio = audio;
+    audio.autoplay = true;
+    audio.setAttribute('playsinline', '');
+    // Browser echo cancellation uses the same processed microphone as local Silero.
+    stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
+    peer.createDataChannel('oai-events'); // Empty allowlists. No provider commands here.
+    peer.ontrack = (event) => {
+      if (this.peer !== peer || event.track.kind !== 'audio') return;
+      audio.srcObject = event.streams[0] ?? this.environment.stream(event.track);
+      void audio.play().catch(() => {
+        if (this.peer === peer) this.events.error();
+      });
+    };
+    peer.onconnectionstatechange = () => {
+      if (this.peer === peer && peer.connectionState === 'failed') this.events.error();
+    };
+    const offer = await peer.createOffer();
+    if (this.peer !== peer) return;
+    await peer.setLocalDescription(offer);
+    if (this.peer !== peer || !(await this.ice(peer))) return;
+    const sdp = peer.localDescription?.sdp;
+    if (!sdp || sdp.length > 48000) throw new Error('Invalid WebRTC offer');
+    return sdp;
+  }
+  private ice(peer: RTCPeerConnection): Promise<boolean> {
+    if (peer.iceGatheringState === 'complete') return Promise.resolve(true);
+    return new Promise((resolve, reject) => {
+      const finish = (ready: boolean) => {
+        cancel();
+        peer.onicegatheringstatechange = null;
+        this.cancelIce = undefined;
+        resolve(ready);
+      };
+      const cancel = this.environment.scheduler.after(5000, () => {
+        cancel();
+        peer.onicegatheringstatechange = null;
+        this.cancelIce = undefined;
+        reject(new Error('WebRTC ICE gathering timed out'));
+      });
+      this.cancelIce = () => finish(false);
+      peer.onicegatheringstatechange = () => {
+        if (peer.iceGatheringState === 'complete') finish(this.peer === peer);
+      };
+    });
+  }
+  async answer(sdp: string): Promise<void> {
+    const peer = this.peer;
+    if (!peer) return;
+    await peer.setRemoteDescription({ type: 'answer', sdp });
+    if (this.peer === peer) this.schedule(peer);
+  }
+  private schedule(peer: RTCPeerConnection): void {
+    this.cancel?.();
+    this.cancel = this.environment.scheduler.after(100, () => {
+      void this.observe(peer);
+    });
+  }
+  private async observe(peer: RTCPeerConnection): Promise<void> {
+    try {
+      const stats = await peer.getStats();
+      if (peer !== this.peer) return;
+      stats.forEach((row: RTCInboundRtpStreamStats) => {
+        if (row.type === 'inbound-rtp' && row.kind === 'audio') this.sample(row, stats);
+      });
+    } catch {
+      if (peer === this.peer) this.events.error();
+    } finally {
+      if (peer === this.peer) this.schedule(peer);
+    }
+  }
+  private sample(row: RTCInboundRtpStreamStats, stats: RTCStatsReport): void {
+    const time = this.environment.now();
+    const energy = row.totalAudioEnergy;
+    const duration = row.totalSamplesDuration;
+    // Unsupported counters cannot prove silence. Fail visibly instead of sticking busy forever.
+    if (energy === undefined || duration === undefined) {
+      this.events.error();
+      return;
+    }
+    const previous = this.previous;
+    this.previous = { energy, duration };
+    const sound =
+      previous !== undefined &&
+      duration > previous.duration &&
+      (energy - previous.energy) / (duration - previous.duration) > this.silenceRms ** 2;
+    if (sound) this.lastSound = time;
+    const active = sound || (this.lastSound > 0 && time - this.lastSound < this.silenceMs);
+    if (!active && this.stopped) {
+      this.stopped = false;
+      if (this.audio) this.audio.muted = false;
+    }
+    this.diagnosticState = rtcDiagnostics(row, stats, time);
+    this.output(active && !this.stopped && this.audio?.paused === false, time);
+    this.diagnostic(false, time);
+  }
+
+  private diagnostic(force: boolean, time: number): void {
+    if (!this.diagnosticState || (!force && time - this.diagnosticAt < 1000)) return;
+    this.diagnosticAt = time;
+    this.events.state({ ...this.diagnosticState, time });
+  }
+  private output(playing: boolean, time = this.environment.now()): void {
+    if (this.playing === playing) return;
+    this.playing = playing;
+    this.send({ type: 'media_output', ...this.generations(), playing, time });
+    this.diagnostic(true, time);
+    if (!playing) this.send({ type: 'receipt', progress: this.position() });
+  }
+  position(): PlaybackProgress {
+    return {
+      ...this.generations(),
+      segment: 0,
+      received: 0,
+      rendered: 0,
+      discarded: 0,
+      missing: 0,
+      concealed: 0,
+      state: 'running',
+      status: 'uncertain',
+      evidence: {
+        attribution: 'unknown',
+        endConfirmed: false,
+        deviceKnown: false,
+        uninterrupted: false,
+      },
+    };
+  }
+  speech(): void {
+    if (this.playing) this.stop();
+  }
+  stop(): void {
+    if (!this.peer || !this.audio) return;
+    this.audio.muted = true;
+    this.stopped = true;
+    this.lastSound = this.environment.now();
+    this.welcome.playbackEpoch++;
+    this.send({ type: 'clear', ...this.generations(), rendered: 0, discarded: 0 });
+    this.output(false);
+    this.send({ type: 'receipt', progress: this.position() });
+  }
+  closePeer(): void {
+    const peer = this.peer;
+    this.peer = undefined;
+    this.cancelIce?.();
+    this.cancel?.();
+    this.cancel = undefined;
+    if (peer) {
+      peer.ontrack = peer.onconnectionstatechange = null;
+      peer.close();
+    }
+    if (this.audio) {
+      this.audio.pause();
+      this.audio.srcObject = null;
+    }
+    this.audio = undefined;
+    this.output(false);
+    this.previous = undefined;
+    this.lastSound = 0;
+    this.stopped = false;
+    this.diagnosticState = undefined;
+    this.diagnosticAt = -Infinity;
+  }
+}
+
+function rtcDiagnostics(row: RTCInboundRtpStreamStats, stats: RTCStatsReport, time: number) {
+  const codec = stats.get(row.codecId ?? '') as { mimeType?: string } | undefined;
+  return {
+    time,
+    ...(codec?.mimeType ? { rtcCodec: codec.mimeType } : {}),
+    ...(row.jitter !== undefined ? { rtcJitterMs: row.jitter * 1000 } : {}),
+    ...(row.concealedSamples !== undefined ? { rtcConcealedSamples: row.concealedSamples } : {}),
+    ...(row.concealmentEvents !== undefined ? { rtcConcealmentEvents: row.concealmentEvents } : {}),
+    ...(row.packetsLost !== undefined ? { rtcPacketsLost: Math.max(0, row.packetsLost) } : {}),
+  };
+}

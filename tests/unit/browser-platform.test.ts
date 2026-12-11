@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { rtcFixture } from './rtc-browser.test';
 import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
 import type { DeviceEnvironment } from '../../apps/web/platform/device';
 import { Earcons } from '../../apps/web/platform/earcons';
@@ -65,6 +66,7 @@ function fixture() {
     autoGainControl: true,
   };
   const track = {
+    kind: 'audio',
     onended: undefined as (() => void) | undefined,
     getSettings: () => settings,
     stop() {
@@ -591,6 +593,77 @@ test('power switches the existing detector to wake mode without another model or
   await device.close();
   expect(f.counts.released).toBe(1);
   expect(f.counts.stopped).toBe(1);
+});
+
+test('profile-selected RTC shares BrowserDevice capture with Silero and suppresses PCM ledger events', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  f.events.control = rtc.events.control;
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure({ ...welcome, transport: 'webrtc' });
+  expect(await device.offer()).toBe('offer');
+  rtc.peers[0]!.ontrack?.({ track: rtc.track, streams: [f.stream] });
+  await device.answer('answer');
+  await rtc.tick();
+  await rtc.tick(true);
+  for (let i = 0; i < 4; i++) {
+    f.emit({ type: 'vad', frame: new Float32Array(512) });
+    await settle();
+  }
+  expect(rtc.audios[0]!.muted).toBe(true);
+  expect(rtc.controls.some((c) => c.type === 'clear')).toBe(true);
+  f.emit({ type: 'mic', samples: new Int16Array(480), segment: 0, position: 0 });
+  expect(f.audio).toEqual([]);
+  device.receive({
+    header: {
+      version: 1,
+      clientGen: 1,
+      providerGen: 1,
+      playbackEpoch: 1,
+      segment: 0,
+      position: 0,
+      sampleRate: 24000,
+      samples: 1,
+    },
+    samples: new Int16Array([100]),
+  });
+  expect((await device.position())?.status).toBe('uncertain');
+  device.power('standby');
+  device.stop();
+  await device.configure({ ...welcome, transport: 'webrtc', providerGen: 2 });
+  expect(rtc.peers[0]!.closes).toBe(1);
+  await device.close();
+  expect(f.counts.stopped).toBe(1);
+  expect(rtc.time.pending).toBe(0);
+});
+
+test('pagehide ends the conversation synchronously before browser teardown', async () => {
+  const lifecycle = new EventTarget();
+  const elements: Record<string, object> = {
+    '#start': {},
+    '#stop': {},
+    '#end': {},
+    '#status': {},
+  };
+  const page = {
+    defaultView: lifecycle,
+    querySelector: (key: string) => elements[key],
+  } as unknown as Document;
+  let closes = 0;
+  mountPage(page, () => ({
+    phase: 'active',
+    start: () => Promise.resolve(),
+    stopPlayback() {},
+    finish() {
+      closes++;
+      return Promise.reject(new Error('page already closing'));
+    },
+  }));
+  lifecycle.dispatchEvent(new Event('pagehide'));
+  expect(closes).toBe(1);
+  await settle();
 });
 
 test('audio authentication failures return to sign-in while ordinary network loss stays recoverable', async () => {

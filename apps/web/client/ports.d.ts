@@ -13,6 +13,7 @@ import type { WorkletEvent } from '../audio/bridge';
 type Diagnostic = Extract<AudioControl, { type: 'diagnostic' }>;
 export type DeviceState = Omit<Diagnostic, 'type' | 'clientGen' | 'providerGen' | 'playbackEpoch'>;
 export interface DeviceEvents {
+  control?(control: AudioControl): void;
   audio(event: WorkletEvent): void;
   speech(event: SpeechEvent): void;
   state(event: DeviceState): void;
@@ -22,6 +23,9 @@ export interface VoiceDevice {
   prepare(): Promise<void>;
   configure(welcome: AudioWelcome): Promise<void>;
   receive(packet: AudioPacket): void;
+  offer?(): Promise<string | undefined>;
+  answer?(sdp: string): Promise<void>;
+  disconnect?(): void;
   position?(): Promise<PlaybackProgress | undefined>;
   say?(text: string): Promise<void>;
   power?(state: string): void;

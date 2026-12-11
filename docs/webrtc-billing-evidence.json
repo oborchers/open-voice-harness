@@ -1,0 +1,58 @@
+{
+  "testedHead": "05af83808840fe3ab49d81c02fe68b2613fb109a",
+  "probe": "single explicitly approved peer closure with detached sideband",
+  "sessionCreationAttempts": 1,
+  "model": "gpt-live-1.1",
+  "voice": "nuri",
+  "microphone": "synthetic silent track",
+  "timelineMs": {
+    "sidebandDropped": 2522,
+    "inspectionStarted": 3030,
+    "explicitCloseSent": false
+  },
+  "peerOnlyClosureObserved": true,
+  "closedObserved": true,
+  "events": [
+    {
+      "elapsedMs": 1104,
+      "type": "session.started"
+    },
+    {
+      "elapsedMs": 3067,
+      "type": "session.closed",
+      "reason": "remote_hangup",
+      "usage": {
+        "active_seconds": 15,
+        "paused_seconds": 0,
+        "seconds": 15
+      }
+    },
+    {
+      "elapsedMs": 5162,
+      "type": "sideband.closed"
+    },
+    {
+      "elapsedMs": 8656,
+      "type": "sideband.error"
+    },
+    {
+      "elapsedMs": 8656,
+      "type": "sideband.closed"
+    },
+    {
+      "elapsedMs": 8656,
+      "type": "reattach.failed"
+    }
+  ],
+  "cost": {
+    "reportedSeconds": 15,
+    "estimatedLiveUsd": 0.0125,
+    "activeUsdPerMinute": 0.05,
+    "source": "Provider usage.seconds, active-only probe; backend charges excluded"
+  },
+  "limits": [
+    "One observed session, not a general provider billing guarantee.",
+    "Cost derives from provider usage and the recorded active rate, not an invoice.",
+    "No listening preference or acoustic performance was measured."
+  ]
+}

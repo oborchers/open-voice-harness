@@ -29,6 +29,7 @@ export class VoiceIdle {
   private pending: 'now' | 'pause' | 'silent' | undefined;
   private wakeAt: number | undefined;
   private firstAudio = false;
+  private readyMeasured = false;
   private running = false;
   private unsupportedReported = false;
   private standbyRequested = false;
@@ -131,13 +132,26 @@ export class VoiceIdle {
   }
   observed(power: string): void {
     this.standbyRequested = false;
+    if (power === 'standby') {
+      this.wakeAt = undefined;
+      this.firstAudio = false;
+      this.readyMeasured = false;
+    }
     this.transition(power);
     this.options.signal(power);
-    if (power === 'active') this.activity();
+    if (power === 'active') {
+      if (this.wakeAt !== undefined && !this.firstAudio) this.recordReady();
+      this.activity();
+    }
   }
   wake(trigger: 'speech' | 'attention' = 'speech'): void {
     if (this.power !== 'closed' && this.power !== 'standby') return;
-    if (this.power === 'standby' && trigger === 'speech') return;
+    if (this.power === 'standby' && trigger === 'speech') {
+      this.wakeAt ??= this.now();
+      this.firstAudio = false;
+      this.readyMeasured = false;
+      return;
+    }
     if (
       trigger === 'attention' &&
       this.options.store.voice.connectionDelay(
@@ -154,6 +168,7 @@ export class VoiceIdle {
     };
     this.wakeAt = this.now();
     this.firstAudio = false;
+    this.readyMeasured = false;
     this.transition('waking');
     this.options.signal('waking');
     this.options.openProvider();
@@ -206,9 +221,7 @@ export class VoiceIdle {
   }
   ready(): void {
     if (this.power === 'waking') {
-      this.options.store.recordEvent(this.options.id, 'wake.ready', {
-        latencyMs: this.now() - this.wakeAt!,
-      });
+      this.recordReady();
       this.transition('active');
       this.options.signal('active');
     }
@@ -216,6 +229,13 @@ export class VoiceIdle {
     this.queue.length = this.samples = 0;
     this.activity();
     if (this.pending) this.deliver();
+  }
+  private recordReady(): void {
+    if (this.readyMeasured) return;
+    this.readyMeasured = true;
+    this.options.store.recordEvent(this.options.id, 'wake.ready', {
+      latencyMs: this.now() - this.wakeAt!,
+    });
   }
   output(): void {
     this.outputPlaying = true;
@@ -229,7 +249,8 @@ export class VoiceIdle {
   playback(control: AudioControl): void {
     if (control.type === 'media_output') {
       this.outputObserved = true;
-      if (control.playing || this.outputPlaying) this.activity();
+      if (control.playing && this.options.live.negotiate) this.output();
+      else if (control.playing || this.outputPlaying) this.activity();
       this.outputPlaying = control.playing;
     }
     if (

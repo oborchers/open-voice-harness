@@ -56,6 +56,9 @@ function fixture(withPosition = false) {
   let closes = 0;
   let stops = 0;
   let disconnected = 0;
+  let peersClosed = 0;
+  const answers: string[] = [];
+  let offer = Promise.resolve<string | undefined>('offer');
   const client = new VoiceClient({
     scheduler: time.scheduler,
     status: (state) => states.push(state),
@@ -65,6 +68,14 @@ function fixture(withPosition = false) {
       creates++;
       return {
         ...(withPosition ? { position: () => cursor } : {}),
+        offer: () => offer,
+        answer(sdp) {
+          answers.push(sdp);
+          return Promise.resolve();
+        },
+        disconnect() {
+          peersClosed++;
+        },
         say(text) {
           spoken.push(text);
           return Promise.resolve();
@@ -112,6 +123,13 @@ function fixture(withPosition = false) {
   return {
     client,
     spoken,
+    answers,
+    get peersClosed() {
+      return peersClosed;
+    },
+    deferOffer(value: Promise<string | undefined>) {
+      offer = value;
+    },
     cursor(value: Promise<PlaybackProgress | undefined>) {
       cursor = value;
     },
@@ -302,7 +320,8 @@ test('socket loss, malformed server data and congestion close resources and expo
     await f.start();
     if (reason === 'socket') f.network.closed();
     if (reason === 'malformed') f.network.data('{');
-    if (reason === 'providerError') f.network.data(JSON.stringify({ type: 'error' }));
+    if (reason === 'providerError')
+      f.network.data(JSON.stringify({ type: 'error', providerGen: 1 }));
     if (reason === 'providerClosed') f.network.data(JSON.stringify({ type: 'closed' }));
     if (reason === 'congestMic') {
       f.congest();
@@ -539,8 +558,9 @@ test('successful reconnect resets the consecutive retry budget', async () => {
 test('closed provider keeps the client and device, speech sends wake before prefix and live frames', async () => {
   const f = fixture();
   await f.start();
+  let providerGen = 1;
   const signal = (power: string) =>
-    f.network.data(JSON.stringify({ type: 'connection', reason: 'power', power, providerGen: 1 }));
+    f.network.data(JSON.stringify({ type: 'connection', reason: 'power', power, providerGen }));
   signal('closed');
   await settle();
   expect(f.client.phase).toBe('standby');
@@ -577,6 +597,7 @@ test('closed provider keeps the client and device, speech sends wake before pref
     type: 'diagnostic',
     wakeToRenderMs: 1000,
   });
+  providerGen = 2;
   signal('active');
   signal('message_wake_unsupported');
   await settle();
@@ -586,7 +607,7 @@ test('closed provider keeps the client and device, speech sends wake before pref
   signal('standby');
   f.audio.audio({ type: 'mic', samples: new Int16Array([789]), segment: 2, position: 2 });
   expect(decodeAudio(f.sent.at(-1) as Uint8Array).samples[0]).toBe(789);
-  f.network.data(JSON.stringify({ type: 'resumed', providerGen: 1, observation: 'observed' }));
+  f.network.data(JSON.stringify({ type: 'resumed', providerGen: 2, observation: 'observed' }));
   await settle();
   expect(f.client.phase).toBe('active');
   await f.client.finish();
@@ -623,4 +644,136 @@ test('hourly wake limit speaks the distinct profile reason without a connection 
   await settle();
   expect(f.spoken).toEqual(['Wake limit reached']);
   expect(f.client.phase).toBe('idle');
+});
+
+test('RTC controller signals offers, waits for media answer and sideband readiness and fences stale generations', async () => {
+  const f = fixture();
+  await f.client.start();
+  f.network.open();
+  f.network.data(JSON.stringify({ ...welcome, transport: 'webrtc' }));
+  f.network.data(JSON.stringify({ type: 'rtc.offer_requested', providerGen: 1 }));
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(f.client.phase).toBe('starting');
+  expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({
+    type: 'webrtc_offer',
+    sdp: 'offer',
+    providerGen: 1,
+  });
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'webrtc_answer', providerGen: 0, sdp: 'stale' }),
+  );
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'webrtc_answer', providerGen: 1, sdp: 'answer' }),
+  );
+  await settle();
+  expect(f.answers).toEqual(['answer']);
+  expect(f.client.phase).toBe('active');
+  const before = f.sent.length;
+  f.audio.audio({ type: 'mic', samples: new Int16Array(480), segment: 1, position: 0 });
+  expect(f.sent).toHaveLength(before);
+  f.audio.control?.({
+    type: 'clear',
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 2,
+    rendered: 0,
+    discarded: 0,
+  });
+  f.audio.speech({ speaking: false, probability: 0, time: 0, mode: 'barge-in' });
+  expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({ playbackEpoch: 2 });
+  f.network.data(JSON.stringify({ type: 'paused', providerGen: 0 }));
+  expect(f.client.phase).toBe('active');
+  f.network.data(JSON.stringify({ type: 'paused', providerGen: 1 }));
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'power', providerGen: 1, power: 'standby' }),
+  );
+  expect(f.plays.filter((p) => p === 'standby')).toHaveLength(1);
+  f.network.data(JSON.stringify({ type: 'resumed', providerGen: 1 }));
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'power', providerGen: 1, power: 'active' }),
+  );
+  expect(f.plays.filter((p) => p === 'wake')).toHaveLength(1);
+  f.network.data(JSON.stringify({ type: 'rtc.close_requested', providerGen: 1 }));
+  expect(f.peersClosed).toBe(1);
+  f.network.closed();
+  expect(f.peersClosed).toBe(2);
+  await f.client.finish();
+});
+test('RTC cancelled offer cannot send after finish or a new provider generation', async () => {
+  const f = fixture();
+  await f.start();
+  let resolve!: (value: string) => void;
+  f.deferOffer(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  f.network.data(JSON.stringify({ type: 'rtc.offer_requested', providerGen: 1 }));
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'provider_generation', providerGen: 2 }),
+  );
+  await settle();
+  const before = f.sent.length;
+  resolve('late');
+  await settle();
+  expect(f.sent).toHaveLength(before);
+  f.network.data(JSON.stringify({ type: 'rtc.offer_requested', providerGen: 2 }));
+  await f.client.finish();
+  await settle();
+  expect(f.client.phase).toBe('idle');
+});
+
+test('RTC epoch-only provider_generation preserves ready peer through urgent attention and standby resume', async () => {
+  const f = fixture();
+  await f.client.start();
+  f.network.open();
+  f.network.data(JSON.stringify({ ...welcome, transport: 'webrtc' }));
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'webrtc_answer', providerGen: 1, sdp: 'answer' }),
+  );
+  await settle();
+  expect(f.client.phase).toBe('active');
+  f.network.data(
+    JSON.stringify({
+      type: 'connection',
+      reason: 'provider_generation',
+      providerGen: 1,
+      playbackEpoch: 2,
+    }),
+  );
+  await settle();
+  f.network.data(JSON.stringify({ type: 'paused', providerGen: 1 }));
+  expect(f.client.phase).toBe('standby');
+  f.network.data(JSON.stringify({ type: 'resumed', providerGen: 1 }));
+  expect(f.client.phase).toBe('active');
+  expect(f.plays.filter((p) => p === 'wake')).toHaveLength(1);
+  expect(f.peersClosed).toBe(0);
+  expect(f.answers).toEqual(['answer']);
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'power', providerGen: 1, power: 'closed' }),
+  );
+  expect(f.peersClosed).toBe(1);
+  await f.client.finish();
+});
+test('WebSocket provider recovery accepts reconnecting for next generation before provider_generation arrives', async () => {
+  const f = fixture();
+  await f.start();
+  f.network.data(JSON.stringify({ type: 'connection', reason: 'reconnecting', providerGen: 2 }));
+  expect(f.client.phase).toBe('reconnecting');
+  expect(f.states.at(-1)).toBe('reconnecting');
+  f.network.data(
+    JSON.stringify({
+      type: 'connection',
+      reason: 'provider_generation',
+      providerGen: 2,
+      playbackEpoch: 2,
+    }),
+  );
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 2 }));
+  await settle();
+  expect(f.client.phase).toBe('active');
+  expect(f.plays.at(-1)).toBe('restored');
+  await f.client.finish();
 });
