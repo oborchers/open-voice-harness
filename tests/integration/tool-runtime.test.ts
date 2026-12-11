@@ -417,3 +417,19 @@ test('short-lived denying hooks settle in 50 rounds of concurrently closing inpu
     for (const result of results) expect(result).toMatchObject({ exitCode: 1, timedOut: false });
   }
 });
+
+test('hooks already terminated when spawn returns settle for exit codes and signals', () => {
+  for (const mode of ['exit-before-return', 'signal-before-return']) {
+    const child = Bun.spawnSync(
+      [
+        process.execPath,
+        resolve('tests/fixtures/hooks/fast-exit.mjs'),
+        resolve('packages/server/src/platform/tool-process.ts'),
+        mode,
+      ],
+      { env: commandEnvironment(), stdout: 'pipe', stderr: 'pipe' },
+    );
+    expect(new TextDecoder().decode(child.stderr)).toBe('');
+    expect(child.exitCode).toBe(0);
+  }
+});

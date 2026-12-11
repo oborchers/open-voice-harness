@@ -77,7 +77,10 @@ export class ToolProcesses {
         finish();
         reject(new Error('Command could not start'));
       });
-      child.once('exit', (code) => {
+      let exitHandled = false;
+      const exited = (code: number | null) => {
+        if (exitHandled) return;
+        exitHandled = true;
         let settled = false;
         const complete = () => {
           if (settled) return;
@@ -91,9 +94,12 @@ export class ToolProcesses {
         // Drain final stdout, but never wait indefinitely for an app's inherited pipes.
         const drainLimit = setTimeout(complete, escalation ? 150 : 50);
         child.once('close', complete);
-      });
+      };
+      child.once('exit', exited);
       // Install terminal listeners before input can make a short-lived child exit.
       child.stdin.end(input);
+      // Bun can reap a fast child before spawn returns and before listeners exist.
+      if (typeof child.exitCode === 'number' || child.signalCode) exited(child.exitCode);
     });
   }
   stop(): void {
