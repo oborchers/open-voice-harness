@@ -1,5 +1,6 @@
 import { requestJitterTarget } from './rtc-target';
 import { preferRed } from './rtc-codecs';
+import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
 import type { RtcMeter } from './rtc-meter';
 import type { AudioControl, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
@@ -15,6 +16,7 @@ export interface RtcEnvironment {
   stream(track: MediaStreamTrack): MediaStream;
   scheduler: Scheduler;
   now(): number;
+  hidden?(): boolean;
 }
 export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
   peer: () => new RTCPeerConnection(),
@@ -23,11 +25,13 @@ export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
   stream: (track) => new MediaStream([track]),
   scheduler: browserScheduler,
   now: () => performance.now(),
+  hidden: () => document.hidden,
 };
 
 /** Direct RTC media. Counters describe reception, never attributed rendered samples. */
 export class RtcMedia {
   private metrics: RtcMetrics | undefined;
+  private volume: RtcVolume | undefined;
   private peer: RTCPeerConnection | undefined;
   private audio: HTMLAudioElement | undefined;
   private cancel: (() => void) | undefined;
@@ -75,6 +79,7 @@ export class RtcMedia {
     this.metrics = new RtcMetrics(this.environment.now());
     const audio = this.environment.audio();
     this.audio = audio;
+    this.volume = new RtcVolume(audio, this.environment, this.welcome.player.ducking);
     audio.autoplay = true;
     audio.setAttribute('playsinline', '');
     // Browser echo cancellation uses the same processed microphone as local Silero.
@@ -156,13 +161,15 @@ export class RtcMedia {
       const stats = await peer.getStats();
       if (peer !== this.peer) return;
       const metrics = this.metrics?.sample(stats, this.environment.now());
-      if (metrics)
+      if (metrics) {
+        this.volume?.erle(metrics.erleDb);
         this.send({
           type: 'webrtc_stats',
           ...this.generations(),
           time: this.environment.now(),
           ...metrics,
         });
+      }
       stats.forEach((row: RTCInboundRtpStreamStats) => {
         if (row.type === 'inbound-rtp' && row.kind === 'audio') this.sample(row, stats);
       });
@@ -204,7 +211,7 @@ export class RtcMedia {
       if (time - this.quietSince >= this.silenceMs) this.resumeArmed = true;
     } else if (this.resumeArmed) {
       this.stopped = false;
-      if (this.audio) this.audio.muted = false;
+      this.volume?.resume();
     } else this.quietSince = undefined;
   }
 
@@ -239,6 +246,9 @@ export class RtcMedia {
       },
     };
   }
+  suspect(speaking: boolean): void {
+    this.volume?.suspect(speaking);
+  }
   speech(speaking = true): void {
     this.speaking = speaking;
     this.quietSince = undefined;
@@ -248,7 +258,7 @@ export class RtcMedia {
   }
   stop(reason: 'speech' | 'manual' = 'manual'): void {
     if (!this.peer || !this.audio) return;
-    this.audio.muted = true;
+    this.volume?.stop();
     this.stopped = true;
     this.quietSince = undefined;
     this.resumeArmed = false;
@@ -269,6 +279,8 @@ export class RtcMedia {
       peer.ontrack = peer.onconnectionstatechange = peer.oniceconnectionstatechange = null;
       peer.close();
     }
+    this.volume?.close();
+    this.volume = undefined;
     if (this.audio) {
       this.audio.pause();
       this.audio.srcObject = null;

@@ -58,6 +58,7 @@ test('real worklet wrapper shares capture, renders stereo, reports flush frame a
     processor.process([[new Float32Array(128)]], [output]);
     expect(output[0]).toEqual(output[1]);
     expect(output[0]![0]).toBeGreaterThan(0);
+    port.onmessage!({ data: { type: 'duck', speaking: true, time: 0 } });
     for (let frame = 128; frame < 2000; frame += 128) {
       Object.assign(globalThis, { currentFrame: frame });
       processor.process([[new Float32Array(128).fill(0.1)]], [output]);
@@ -110,7 +111,9 @@ test('real worklet wrapper shares capture, renders stereo, reports flush frame a
       type: 'stop',
       stop: { epoch: 2, requestedFrame: 1900, flushFrame: 2048, sampleRate: 24000 },
     });
-    expect(output.every((channel) => channel.every((n) => n === 0))).toBe(true);
+    expect(output[0]![0]).toBeGreaterThan(0);
+    expect(output[0]![119]).toBe(0);
+    expect(output[0]).toEqual(output[1]);
     Object.assign(globalThis, { currentFrame: 24000 });
     processor.process([], [output]);
     expect(messages.at(-1)).toMatchObject({

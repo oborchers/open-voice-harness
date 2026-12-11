@@ -1722,3 +1722,16 @@ cancellation, the fixed tool catalog and recovery evidence.
 The automated proof uses local fake model servers and synthetic voice-provider
 events. Real microphone input, Ollama inference and acoustic playback remain a
 manual acceptance step. No paid model or downloaded model is needed for the gate.
+
+### Speech-suspicion ducking
+
+`profile.player.ducking` configures output attenuation before confirmed barge-in
+for both PCM and WebRTC. The default gain is 0.25 with a 40 ms attack, 750 ms
+minimum, 300 ms tail and a 1000 ms return in 20 steps. RTC deepens attenuation
+when measured ERLE is below the configured 8 dB reference. Each suspicion onset
+adopts the latest measurement through its attack, avoiding gain jumps during
+hold and return. Missing ERLE keeps the fixed depth. The durations and ERLE reference are reference candidates,
+not acoustic acceptance measurements. Confirmed interruptions still clear
+immediately. Hidden documents mute RTC synchronously. Visible documents use
+a short local fade with an elapsed-time deadline. See [ducking](ducking.md) for profile
+fields, measurement limits and the owner listening test.

@@ -1,4 +1,5 @@
 import type { AudioPacket, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
+import { SpeechSuspicion } from '../audio/speech-suspicion';
 import { SileroDetector } from '../audio/detector';
 import type { BargeInDetector, ProbabilityModel } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
@@ -119,7 +120,12 @@ export class BrowserDevice implements VoiceDevice {
         await model.close();
         return;
       }
+      const suspicion = new SpeechSuspicion((speaking) => {
+        if (this.rtc) this.rtc.suspect(speaking);
+        else this.post({ type: 'duck', speaking, time: this.context.currentTime * 1000 });
+      });
       this.detector = new SileroDetector(model, welcome.detector, {
+        probability: (value) => suspicion.observe(value),
         speech: (event) => {
           // Record the cause before RTC emits clear, so reports can correlate the stop.
           this.events.speech(event);

@@ -126,7 +126,10 @@ test('stop flushes at next render block, emits no provider command and fences al
   const out = channels();
   const stopped = p.render(out, 128);
   expect(stopped).toMatchObject({ epoch: 1, requestedFrame: 64, flushFrame: 128 });
-  expect(out.every((channel) => channel.every((n) => n === 0))).toBe(true);
+  expect(out[0]![0]).toBeGreaterThan(0);
+  expect(out[0]![119]).toBe(0);
+  expect(out[0]!.slice(119).every((n) => n === 0)).toBe(true);
+  expect(p.playing).toBe(false);
   expect(p.progress()).toMatchObject({ rendered: 128, discarded: 4672, status: 'interrupted' });
   expect(p.receive(packet(), 10)).toBe(false);
   expect(p.receive({ ...packet(), header: { ...packet().header, clientGen: 0 } }, 10)).toBe(false);
@@ -161,7 +164,9 @@ test('asynchronous speech notification arms on the worklet render clock even wit
   const out = channels();
   const stopped = p.render(out, 2528);
   expect(stopped).toMatchObject({ epoch: 1, requestedFrame: 1200, flushFrame: 2528 });
-  expect(out.every((channel) => channel.every((sample) => sample === 0))).toBe(true);
+  expect(out[0]![0]).toBeLessThan(0.25);
+  expect(out[0]![119]).toBe(0);
+  expect(p.playing).toBe(false);
 });
 test('interruption release requires local speech end and 200 ms quiet provider audio', () => {
   const p = player();
@@ -339,4 +344,29 @@ test('quiet block trimming stops before audible content across ring wraparound a
   expect(ring.trimQuiet(239, 0.001, 240)).toBe(0);
   expect(ring.trimQuiet(240, 0.001, 240)).toBe(240);
   expect(ring.size).toBe(0);
+});
+
+test('PCM suspicion attenuates both channels without flushing and confirmed speech still fences output', () => {
+  for (const rate of [24000, 48000]) {
+    const p = player(rate);
+    p.receive(packet(24000), 0);
+    p.render(channels(128), 0);
+    p.suspect(true, 0);
+    const out = channels(128);
+    p.render(out, rate / 10);
+    expect(out[0]![0]).toBeCloseTo(0.0625);
+    expect(out[1]).toEqual(out[0]);
+    expect(p.epoch).toBe(0);
+    expect(p.metrics.discarded).toBe(0);
+    expect(p.playing).toBe(true);
+    p.suspect(false, 100);
+    p.render(out, rate * 0.8);
+    expect(out[0]![0]).toBeCloseTo(0.071875);
+    p.speech(true, 800);
+    expect(p.render(out, rate * 0.81)?.epoch).toBe(1);
+    p.render(channels(Math.ceil(rate * 0.005)), rate * 0.82);
+    p.render(out, rate * 2);
+    expect(out[0]!.every((value) => value === 0)).toBe(true);
+    expect(p.playing).toBe(false);
+  }
 });

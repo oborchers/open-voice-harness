@@ -112,7 +112,7 @@ async function run() {
     media.closePeer();
     remote.close();
     void context.close();
-  }, 14500);
+  }, 18000);
   try {
     await context.resume();
     const offer = await media.offer(micDestination.stream);
@@ -148,8 +148,30 @@ async function run() {
     await until(() => latest() === false, 'Remote silence emits media_output false');
     gain.gain.value = 0.3;
     await until(() => latest() === true, 'Remote audio resumes');
+    const epoch = media.position().playbackEpoch;
+    const clears = controls.filter((c) => c.type === 'clear').length;
+    media.suspect(true);
+    await wait(100);
+    assert(
+      element.volume > 0 && element.volume <= 0.25 && !element.muted,
+      'Suspicion ducks the actual audio element without muting',
+    );
+    assert(
+      latest() === true &&
+        media.position().playbackEpoch === epoch &&
+        controls.filter((c) => c.type === 'clear').length === clears,
+      'Suspicion keeps playing, epoch and clear count unchanged',
+    );
+    media.suspect(false);
+    await wait(400);
+    assert(element.volume < 1, 'Minimum duck duration holds');
+    await until(() => element.volume === 1, 'False alarm returns to full volume', 2000);
+    media.suspect(true);
+    await wait(100);
     media.speech();
-    assert(element.muted && latest() === false, 'Local stop immediately mutes and clears playing');
+    assert(latest() === false, 'Confirmed stop immediately clears playing');
+    await until(() => element.muted, 'Confirmed stop mutes after short local fade', 200);
+    media.suspect(false);
     assert(
       controls.some((c) => c.type === 'clear') &&
         controls.some(

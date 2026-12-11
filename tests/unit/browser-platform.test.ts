@@ -630,11 +630,13 @@ test('profile-selected RTC shares BrowserDevice capture with Silero and suppress
     f.emit({ type: 'vad', frame: new Float32Array(512) });
     await settle();
   }
+  rtc.time.advance(15);
   expect(rtc.audios[0]!.muted).toBe(true);
   expect(order.indexOf('speech')).toBeLessThan(order.indexOf('clear'));
   expect(rtc.controls.some((c) => c.type === 'clear')).toBe(true);
   for (let i = 0; i < 10; i++) await rtc.tick();
   await rtc.tick(true);
+  rtc.time.advance(15);
   expect(rtc.audios[0]!.muted).toBe(true);
   f.model.probability = () => Promise.resolve(0);
   for (let i = 0; i < 30; i++) {
@@ -785,4 +787,34 @@ test('capture release stops the track synchronously and close does not stop it t
   expect(f.counts.stopped).toBe(1);
   await device.close();
   expect(f.counts.stopped).toBe(1);
+});
+
+test('independent suspicion reaches PCM before confirmed speech, using one inference', async () => {
+  const f = fixture();
+  let value = 0.4;
+  let calls = 0;
+  f.model.probability = () => {
+    calls++;
+    return Promise.resolve(value);
+  };
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure(welcome);
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  await settle();
+  expect(f.controls.at(-1)).toEqual({ type: 'duck', speaking: true, time: 1000 });
+  expect(f.speech).toHaveLength(0);
+  value = 0.9;
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  await settle();
+  expect(f.speech.at(-1)?.speaking).toBe(true);
+  value = 0.1;
+  for (let i = 0; i < 3; i++) {
+    f.emit({ type: 'vad', frame: new Float32Array(512) });
+    await settle();
+  }
+  expect(f.controls.at(-1)).toEqual({ type: 'duck', speaking: false, time: 1000 });
+  expect(f.speech.at(-1)?.speaking).toBe(true);
+  expect(calls).toBe(5);
+  await device.close();
 });

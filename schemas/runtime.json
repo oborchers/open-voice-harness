@@ -1450,6 +1450,9 @@
           "minimum": 0,
           "maximum": 4000,
           "description": "Requested RTC receiver jitter-buffer target in milliseconds (default 100). A hint, not a cap. Null keeps browser defaults."
+        },
+        "ducking": {
+          "$ref": "#/$defs/DuckingConfig"
         }
       },
       "required": []
@@ -4442,6 +4445,58 @@
       },
       "additionalProperties": {
         "$ref": "#/$defs/AgentSessionValue"
+      }
+    },
+    "DuckingConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable speech-suspicion ducking, default true."
+        },
+        "level": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1,
+          "description": "Fixed output gain while ducked, default 0.25. RTC may attenuate further with weak measured ERLE."
+        },
+        "attackMs": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Fade to ducked gain, default 40 ms."
+        },
+        "minMs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5000,
+          "description": "Minimum duck duration, default 750 ms. Reference, not measured here."
+        },
+        "tailMs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2000,
+          "description": "Hold after suspicion ends, default 300 ms. Reference, not measured here."
+        },
+        "releaseMs": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "Return duration, default 1000 ms. Reference, not measured here."
+        },
+        "releaseSteps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Return steps, default 20. Reference, not measured here."
+        },
+        "erleDbForConfiguredDuckingDepth": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "RTC ERLE reference in dB, default 8. Below it, add up to this much attenuation. Missing ERLE uses fixed gain."
+        }
       }
     }
   },

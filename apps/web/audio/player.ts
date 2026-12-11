@@ -2,6 +2,7 @@ import type { AudioPacket, PlaybackProgress, PlayerConfig } from '@ovh/core/cont
 import { SampleRing } from './buffer';
 import { Resampler } from './resampler';
 import { PlaybackLedger } from './ledger';
+import { Ducking } from './ducking';
 import { OutputActivity } from './output-activity';
 
 export interface PlayerMetrics {
@@ -23,6 +24,7 @@ export interface LocalStop {
 }
 export class Player {
   private readonly ring: SampleRing;
+  private readonly ducking: Ducking;
   private readonly ledger = new PlaybackLedger();
   private resampler: Resampler;
   private readonly minMs: number;
@@ -70,6 +72,7 @@ export class Player {
     readonly rate: number,
     config: PlayerConfig = {},
   ) {
+    this.ducking = new Ducking(config.ducking);
     this.minMs = config.minMs ?? 60;
     this.maxMs = config.maxMs ?? 240;
     this.targetMs = config.startupMs ?? 120;
@@ -100,6 +103,7 @@ export class Player {
     this.deviceDiscarded = 0;
     this.catchingUp = false;
     this.output.reset();
+    this.ducking.reset();
     this.lastOutput = 0;
     this.fadeLeft = 0;
     this.fading = false;
@@ -146,6 +150,9 @@ export class Player {
     this.suppression = false;
     return true;
   }
+  suspect(speaking: boolean, now: number): void {
+    this.ducking.speech(speaking, now);
+  }
   speech(speaking: boolean, now: number, mode: 'barge-in' | 'wake' = 'barge-in'): void {
     this.speaking = speaking;
     if (speaking) this.quietSamples = 0;
@@ -169,8 +176,7 @@ export class Player {
     this.quietSamples = 0;
     this.audibleAt = -Infinity;
     this.epoch++;
-    this.lastOutput = 0;
-    this.fadeLeft = 0;
+    this.fadeLeft = Math.ceil(this.rate * 0.005);
     this.fading = true;
     this.catchingUp = false;
     this.output.reset();
@@ -210,7 +216,10 @@ export class Player {
       }
     }
     this.record(consumed, output.length, now);
-    this.output.render(output);
+    // Activity measures source output, before local attenuation.
+    if (!this.suppression) this.output.render(output);
+    for (let i = 0; i < output.length; i++)
+      output[i] = output[i]! * this.ducking.gain(((frame + i) / this.rate) * 1000);
     channels.slice(1).forEach((channel) => channel.set(output));
     return stop;
   }

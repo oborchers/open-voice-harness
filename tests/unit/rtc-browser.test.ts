@@ -25,10 +25,12 @@ export function rtcFixture(source?: MediaStream) {
   const controls: AudioControl[] = [];
   const states: DeviceState[] = [];
   let errors = 0;
-  let now = 100;
+  const began = Date.parse(time.clock.now());
+  const now = () => Date.parse(time.clock.now()) - began + 100;
   let energy = 0;
   let duration = 0;
   let level = 0;
+  let erle: number | undefined;
   let rejectMeter = false;
   let frozenEnergy = false;
   let metersClosed = 0;
@@ -57,6 +59,10 @@ export function rtcFixture(source?: MediaStream) {
         },
       ],
       ['codec', { type: 'codec', mimeType: 'audio/opus' }],
+      [
+        'source',
+        { id: 'source', type: 'media-source', kind: 'audio', echoReturnLossEnhancement: erle },
+      ],
       ['video', { type: 'inbound-rtp', kind: 'video' }],
     ]) as unknown as RTCStatsReport;
   }
@@ -111,6 +117,7 @@ export function rtcFixture(source?: MediaStream) {
     const audio = {
       autoplay: false,
       muted: false,
+      volume: 1,
       paused: true,
       srcObject: null as MediaStream | null,
       setAttribute(name: string, value: string) {
@@ -148,7 +155,7 @@ export function rtcFixture(source?: MediaStream) {
     },
     stream: () => stream,
     scheduler: time.scheduler,
-    now: () => now,
+    now,
   };
   const events = {
     control: (c: AudioControl): void => {
@@ -182,11 +189,13 @@ export function rtcFixture(source?: MediaStream) {
     },
     async tick(sound = false, rms = 0.1) {
       level = sound ? rms : 0;
-      now += 100;
       energy += sound && !frozenEnergy ? rms * rms * 0.1 : 0;
       duration += 0.1;
       time.advance(100);
       await settle();
+    },
+    erle(value: number | undefined) {
+      erle = value;
     },
     freezeEnergy() {
       frozenEnergy = true;
@@ -261,6 +270,9 @@ test('RTC interruption stays muted through a gap and delayed old audio while the
   await f.tick();
   await f.tick(true);
   f.rtc.speech();
+  // Stop control is immediate; only the final 15 ms fade locally.
+  expect(f.controls.find((c) => c.type === 'clear')).toBeDefined();
+  f.time.advance(15);
   expect(f.audios[0]!.muted).toBe(true);
   expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
     playbackEpoch: 2,
@@ -362,6 +374,7 @@ test('RTC platform factories use browser primitives without provider configurati
         expect(name).toBe('audio');
         return {};
       },
+      hidden: false,
     },
   });
   try {
@@ -370,6 +383,9 @@ test('RTC platform factories use browser primitives without provider configurati
     Object.assign(globalThis, { RTCRtpReceiver: {} });
     expect(rtcEnvironment.audioCodecs?.()).toEqual([]);
     expect(rtcEnvironment.audio()).toBeDefined();
+    expect(rtcEnvironment.hidden?.()).toBe(false);
+    Object.assign(document, { hidden: true });
+    expect(rtcEnvironment.hidden?.()).toBe(true);
     expect(rtcEnvironment.stream(f.track)).toBe(f.stream);
     expect(rtcEnvironment.now()).toBeGreaterThan(0);
     rtcEnvironment.scheduler.after(10000, () => {})();
@@ -493,10 +509,42 @@ test('RTC still interrupts playback during the silence hold after the last sound
   await f.tick(true);
   for (let i = 0; i < 3; i++) await f.tick();
   f.rtc.speech();
+  // Stop control is immediate; only the final 15 ms fade locally.
+  expect(f.controls.find((c) => c.type === 'clear')).toBeDefined();
+  f.time.advance(15);
   expect(f.audios[0]!.muted).toBe(true);
   expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
     reason: 'speech',
     playbackEpoch: 2,
   });
   f.rtc.closePeer();
+});
+
+test('RTC suspicion retains playback and meter activity while getStats ERLE controls duck depth', async () => {
+  const f = rtcFixture();
+  await f.open();
+  f.erle(0);
+  await f.tick(true);
+  f.rtc.suspect(true);
+  await f.tick(true);
+  expect(f.audios[0]!.volume).toBeCloseTo(0.0995268);
+  expect(f.audios[0]!.muted).toBe(false);
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+  expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(true);
+  f.rtc.suspect(false);
+  for (let i = 0; i < 18; i++) await f.tick(true);
+  expect(f.audios[0]!.volume).toBe(1);
+  expect(f.rtc.position().playbackEpoch).toBe(1);
+  f.rtc.suspect(true);
+  await f.tick(true);
+  f.rtc.speech();
+  expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(false);
+  f.time.advance(15);
+  expect(f.audios[0]!.muted).toBe(true);
+  f.rtc.suspect(false);
+  for (let i = 0; i < 20; i++) await f.tick(true);
+  expect(f.audios[0]!.muted).toBe(true);
+  expect(f.audios[0]!.volume).toBe(0);
+  f.rtc.closePeer();
+  expect(f.time.pending).toBe(0);
 });

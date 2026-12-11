@@ -127,3 +127,4 @@ export function BuiltinLimits(data: unknown): data is import('../contracts/gener
 export function AgentLiteral(data: unknown): data is import('../contracts/generated').AgentLiteral;
 export function AgentSessionValue(data: unknown): data is import('../contracts/generated').AgentSessionValue;
 export function AgentSessionMetadata(data: unknown): data is import('../contracts/generated').AgentSessionMetadata;
+export function DuckingConfig(data: unknown): data is import('../contracts/generated').DuckingConfig;

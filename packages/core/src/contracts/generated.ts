@@ -670,6 +670,45 @@ export interface PlayerConfig {
    * Requested RTC receiver jitter-buffer target in milliseconds (default 100). A hint, not a cap. Null keeps browser defaults.
    */
   rtcJitterBufferTargetMs?: number | null;
+  ducking?: DuckingConfig;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DuckingConfig".
+ */
+export interface DuckingConfig {
+  /**
+   * Enable speech-suspicion ducking, default true.
+   */
+  enabled?: boolean;
+  /**
+   * Fixed output gain while ducked, default 0.25. RTC may attenuate further with weak measured ERLE.
+   */
+  level?: number;
+  /**
+   * Fade to ducked gain, default 40 ms.
+   */
+  attackMs?: number;
+  /**
+   * Minimum duck duration, default 750 ms. Reference, not measured here.
+   */
+  minMs?: number;
+  /**
+   * Hold after suspicion ends, default 300 ms. Reference, not measured here.
+   */
+  tailMs?: number;
+  /**
+   * Return duration, default 1000 ms. Reference, not measured here.
+   */
+  releaseMs?: number;
+  /**
+   * Return steps, default 20. Reference, not measured here.
+   */
+  releaseSteps?: number;
+  /**
+   * RTC ERLE reference in dB, default 8. Below it, add up to this much attenuation. Missing ERLE uses fixed gain.
+   */
+  erleDbForConfiguredDuckingDepth?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

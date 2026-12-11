@@ -1,0 +1,123 @@
+import { expect, test } from 'bun:test';
+import { RtcVolume } from '../../apps/web/platform/rtc-volume';
+import { virtualTime } from './time';
+
+function fixture() {
+  const time = virtualTime();
+  const audio = { volume: 1, muted: false };
+  let hidden = false;
+  const clock = {
+    scheduler: time.scheduler,
+    now: () => Date.parse(time.clock.now()),
+    hidden: () => hidden,
+  };
+  const volume = new RtcVolume(audio as HTMLAudioElement, clock, {});
+  return {
+    time,
+    audio,
+    volume,
+    hide: () => {
+      hidden = true;
+    },
+  };
+}
+test('RTC volume ramps down, holds and returns without muting; stop overrides pending recovery', () => {
+  const f = fixture();
+  f.volume.suspect(true);
+  f.time.advance(20);
+  expect(f.audio.volume).toBeCloseTo(0.625);
+  f.time.advance(20);
+  expect(f.audio.volume).toBe(0.25);
+  expect(f.audio.muted).toBe(false);
+  f.volume.suspect(false);
+  f.time.advance(760);
+  expect(f.audio.volume).toBeCloseTo(0.2875);
+  f.volume.stop();
+  expect(f.audio.muted).toBe(false);
+  expect(f.audio.volume).toBeCloseTo((0.2875 * 2) / 3);
+  f.time.advance(5);
+  expect(f.audio.volume).toBeCloseTo((0.2875 * 2) / 3);
+  f.time.advance(10);
+  expect(f.audio.muted).toBe(true);
+  expect(f.audio.volume).toBe(0);
+  f.time.advance(2000);
+  expect(f.audio.muted).toBe(true);
+  expect(f.audio.volume).toBe(0);
+  f.volume.suspect(true);
+  f.volume.suspect(false);
+  expect(f.time.pending).toBe(0);
+  f.volume.resume();
+  expect(f.audio).toEqual({ volume: 1, muted: false });
+  f.volume.close();
+});
+test('RTC reads ERLE for duck depth and cancels all timers on close', () => {
+  const f = fixture();
+  f.volume.erle(0);
+  f.volume.suspect(true);
+  f.time.advance(40);
+  expect(f.audio.volume).toBeCloseTo(0.0995268);
+  f.volume.erle(undefined);
+  f.time.advance(10);
+  expect(f.audio.volume).toBeCloseTo(0.0995268);
+  f.volume.suspect(false);
+  f.volume.suspect(true);
+  f.time.advance(20);
+  expect(f.audio.volume).toBeCloseTo((0.0995268 + 0.25) / 2);
+  f.time.advance(20);
+  expect(f.audio.volume).toBeCloseTo(0.25);
+  f.volume.suspect(false);
+  f.time.advance(1800);
+  expect(f.audio.volume).toBe(1);
+  expect(f.time.pending).toBe(0);
+  f.volume.suspect(true);
+  f.time.advance(20);
+  f.volume.close();
+  const before = f.audio.volume;
+  f.time.advance(1000);
+  expect(f.audio.volume).toBe(before);
+  expect(f.time.pending).toBe(0);
+});
+
+test('hidden RTC stops mute synchronously without a timer', () => {
+  const f = fixture();
+  f.volume.suspect(true);
+  f.time.advance(20);
+  f.hide();
+  f.volume.stop();
+  expect(f.audio.muted).toBe(true);
+  expect(f.audio.volume).toBe(0);
+  expect(f.time.pending).toBe(0);
+});
+test('throttled RTC stop mutes on its first overdue callback instead of waiting three callbacks', () => {
+  let now = 0;
+  let pending: (() => void) | undefined;
+  const audio = { volume: 0.6, muted: false };
+  const volume = new RtcVolume(
+    audio as HTMLAudioElement,
+    {
+      now: () => now,
+      hidden: () => false,
+      scheduler: {
+        after(_ms, work) {
+          pending = work;
+          return () => {
+            pending = undefined;
+          };
+        },
+      },
+    },
+    {},
+  );
+  audio.volume = 0.6;
+  volume.stop();
+  expect(audio.volume).toBeCloseTo(0.4);
+  expect(audio.muted).toBe(false);
+  now = 1000;
+  const callback = pending!;
+  pending = undefined;
+  callback();
+  expect(audio.muted).toBe(true);
+  expect(audio.volume).toBe(0);
+  expect(pending).toBeUndefined();
+  volume.close();
+});

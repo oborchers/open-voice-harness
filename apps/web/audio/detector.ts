@@ -35,6 +35,7 @@ export class SileroDetector implements BargeInDetector {
     config: DetectorConfig,
     private readonly events: {
       speech: (event: SpeechEvent) => void;
+      probability?: (value: number) => void;
       error: () => void;
       now: () => number;
     },
@@ -64,7 +65,10 @@ export class SileroDetector implements BargeInDetector {
       while (this.queue.length && !this.closed) {
         const frame = this.queue.shift()!;
         const probability = await this.model.probability(frame);
-        if (!this.closed) this.observe(probability);
+        if (!this.closed) {
+          this.events.probability?.(probability);
+          this.observe(probability);
+        }
       }
     } catch {
       if (!this.closed) this.events.error();
