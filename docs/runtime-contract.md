@@ -1428,10 +1428,79 @@ visibility is not established.
 contract values and do not activate an engine in this increment.
 `profile.credentials` contains `{store, name}` references only. The existing
 `api_key_env` field now validates an environment-variable name and rejects
-key-like strings. General secret resolution remains future work.
+key-like strings. Provider reference resolution is described below under Provider secret references.
 
 The platform AST guardrail rejects operating-system constructs outside
 `packages/server/src/platform`. Its counted baseline is zero and cannot grow.
 HTTP routes remain permitted; stale allowlist entries fail. These checks do not prove Windows
 execution. Journal relocation and effect-bypass enforcement remain follow-up
 work in DR-1169 (Effekt-Tor aus dem Werkzeug-Dispatcher in den Kern verschieben).
+
+## Provider secret references
+
+Profiles hold references, never credential values:
+
+```toml
+[profile]
+api_key = "secret:openai"
+secret_store = "bun"
+```
+
+`secret_store` is an open selector resolved through a registry. Built-ins are
+`bun` (the default), `file`, `env` and `op`. There is no fallback chain.
+Unknown selectors fail with `SecretStoreError`, naming the adapter. Under Linux,
+startup checks only D-Bus configuration. Missing libsecret, a missing or locked
+Secret Service, and an unreachable store fail on first use with
+`Credential unavailable: <reference>`. Bun.secrets never falls back to process
+memory. Native service availability is not established by the startup check.
+
+`api_key` takes precedence over `credentials.api_key`, which takes precedence
+over the legacy `api_key_env`. If none is set, `OPENAI_API_KEY` remains the
+environment reference. `api_key = "env:OPENAI_API_KEY"` explicitly selects an
+environment variable. `credentials.api_key = { store = "file", name = "openai" }`
+selects that store directly. Local models may use `base_url` without a
+credential; a transport must only resolve a credential when it needs one.
+This increment does not add a local model transport.
+
+The native keyring reserve is deliberately deferred. Bun.secrets already
+covers macOS, Linux and Windows. An additional native binary per platform
+needs separate distribution, license and smoke-test evidence. The open registry
+allows that adapter to be added when needed. The settings page is separate work.
+
+### Set a credential
+
+Select the store in your profile, then run:
+
+```sh
+ovh secrets set openai --profile default
+```
+
+Terminal input is hidden. Interrupting restores the previous terminal mode.
+Values as command arguments are rejected. For a pipe, explicitly pass `--stdin`.
+`--stdin` rejects a terminal, because terminal input could be visible.
+A single trailing LF or CRLF is removed. Empty values are rejected.
+No command prints the stored value. The environment adapter is read-only.
+
+The file adapter must be selected explicitly, also on Linux. It stores one
+plaintext file per name under `<OVH home>/secrets`, with mode `0600` in a `0700`
+directory. Writes replace atomically. Reads reject wrong owners, loose modes
+and symlinks. Windows ACL support is an explicit unsupported stub, so the file
+adapter fails there. Choose Bun.secrets on Windows.
+
+For `op`, the name is `vault/item/field`, using identifiers or vault/item names.
+Spaces and hyphens are accepted, for example `My-Vault/Voice Key/password`. Reads call
+`op read op://vault/item/field`. Writes edit an existing field through a JSON
+stdin template, never argv. Create the item and field in 1Password first.
+The `op item get` to JSON stdin `op item edit` flow is assumed from CLI help and
+tested against a fake executable. It has not been verified against a real
+1Password item. The CLI inherits only a minimal environment plus explicit `OP_ACCOUNT`,
+`OP_SERVICE_ACCOUNT_TOKEN`, `OP_CONNECT_HOST` and `OP_CONNECT_TOKEN`. Standard
+error and command output from writes never enter logs or events. Credentials
+remain owned by the configured store. OVH does not copy an agent's login.
+
+Resolution happens lazily inside server transports. Effective configuration,
+events and OpenAPI contain references only. Provider socket, WebRTC and summary
+transports receive a resolver, without adding values to the profile or child
+environment. Claude Code and Codex retain their own authentication. Native-store
+tests use injected backends and an `ovh-test-` service namespace. The default
+service is rejected when `NODE_ENV=test`.

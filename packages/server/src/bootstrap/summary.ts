@@ -29,6 +29,7 @@ export function conversationSummary(
   id: SessionId,
   profile: RuntimeConfig['profile'],
   transport?: SummaryTransport,
+  key?: () => Promise<string>,
 ): ConversationSummaryWorker | undefined {
   validateSummaryProfile(profile);
   const config = profile.summary;
@@ -38,7 +39,7 @@ export function conversationSummary(
     config.adapter === 'fake'
       ? new FakeSummarizer()
       : new ResponsesSummarizer({
-          transport: transport ?? summaryTransport(profile.api_key_env ?? 'OPENAI_API_KEY'),
+          transport: transport ?? summaryTransport(key ?? profile.api_key_env ?? 'OPENAI_API_KEY'),
           instructions: profileText(summaryInstructions),
           model,
           inputUsdPerMillion: config.inputUsdPerMillion ?? summaryDefaults.inputUsdPerMillion,

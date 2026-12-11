@@ -1696,6 +1696,19 @@
                 "additionalProperties": {
                   "$ref": "#/components/schemas/SecretReference"
                 }
+              },
+              "api_key": {
+                "type": "string",
+                "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$"
+              },
+              "secret_store": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "base_url": {
+                "type": "string",
+                "format": "uri",
+                "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
               }
             },
             "required": []
@@ -2046,6 +2059,19 @@
                 "additionalProperties": {
                   "$ref": "#/components/schemas/SecretReference"
                 }
+              },
+              "api_key": {
+                "type": "string",
+                "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$"
+              },
+              "secret_store": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "base_url": {
+                "type": "string",
+                "format": "uri",
+                "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
               }
             },
             "required": [
@@ -5617,7 +5643,7 @@
           },
           "name": {
             "type": "string",
-            "pattern": "^[A-Za-z_][A-Za-z0-9_./]*$",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_./ -]*$",
             "not": {
               "pattern": "^(sk_|sk-|ghp_|github_pat_)"
             }

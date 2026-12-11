@@ -110,8 +110,8 @@ test('CLI parses all start options and supports trust and token commands', () =>
   const config = options();
   const output = spyOn(console, 'log').mockImplementation(() => {});
   try {
-    main(['trust', '--home', config.home]);
-    main(['token', 'create', 'test', '--home', config.home]);
+    void main(['trust', '--home', config.home]);
+    void main(['token', 'create', 'test', '--home', config.home]);
     expect(output.mock.calls).toHaveLength(2);
     expect(String(output.mock.calls[1]?.[0]).length).toBeGreaterThan(32);
   } finally {
@@ -133,7 +133,7 @@ test('CLI starts in the working folder and releases the listener on shutdown', (
     throw new Error('test exit');
   });
   try {
-    main(['--port', '0', '--home', config.home]);
+    void main(['--port', '0', '--home', config.home]);
     expect(String(output.mock.calls[0]?.[0])).toContain('http://127.0.0.1:');
     expect(callbacks).toHaveLength(2);
     expect(() => callbacks[0]!()).toThrow('test exit');

@@ -4,8 +4,8 @@ import type {
   LiveSocketEvents,
   WebRtcProvider,
 } from '@ovh/core/contracts';
-import { environment } from './runtime';
-import { liveSessionEndpoint, providerSockets, scheduler } from './provider';
+import type { CredentialSource } from './provider';
+import { liveSessionEndpoint, providerSockets, scheduler, providerKey } from './provider';
 
 interface Created {
   session?: { id?: unknown; expires_at?: number };
@@ -13,14 +13,14 @@ interface Created {
 }
 /** The API key and full session configuration remain on the trusted server. */
 export function providerWebRtc(
-  apiKeyEnv: string,
+  apiKeyEnv: CredentialSource,
   session: (input: LiveConnect) => object,
   endpoint = liveSessionEndpoint.replace(/^ws/, 'http'),
 ): WebRtcProvider {
   return {
     async create(input, offer) {
       validateOffer(offer);
-      const key = environment(apiKeyEnv);
+      const key = await providerKey(apiKeyEnv);
       if (!key) throw new Error('Configured Live API key environment variable is missing');
       const response = await fetch(endpoint, {
         method: 'POST',

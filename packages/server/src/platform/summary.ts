@@ -1,16 +1,19 @@
 import type { SummaryTransport } from '@ovh/core/contracts';
 import { liveSessionEndpoint } from './provider';
-import { environment } from './runtime';
+import { providerKey } from './provider';
+import type { CredentialSource } from './provider';
 
 /** Existing environment credential ownership stays in the runtime boundary. */
 export function summaryTransport(
-  apiKeyEnv: string,
+  apiKeyEnv: CredentialSource,
   endpoint = liveSessionEndpoint.replace(/^ws/, 'http').replace('/live/sessions', '/responses'),
 ): SummaryTransport {
   return {
     async send(body, signal) {
       if (signal.aborted) throw notSent('Summary request aborted before sending');
-      const key = environment(apiKeyEnv);
+      const key = await providerKey(apiKeyEnv).catch(() => {
+        throw notSent('Configured summary API key reference is missing');
+      });
       if (!key) throw notSent('Configured summary API key environment variable is missing');
       const response = await fetch(endpoint, {
         method: 'POST',

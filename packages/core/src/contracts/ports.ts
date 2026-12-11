@@ -190,3 +190,9 @@ export interface ConversationSummarizer {
 export interface SummaryTransport {
   send(body: string, signal: AbortSignal): Promise<unknown>;
 }
+
+/** Values cross this port only in server memory, never wire configuration or events. */
+export interface SecretStore {
+  get(name: string): Promise<string | undefined>;
+  set(name: string, value: string): Promise<void>;
+}

@@ -22,6 +22,7 @@ export function liveAdapter(
   config: RuntimeConfig,
   sockets?: LiveSocketFactory,
   rtc?: WebRtcProvider,
+  key?: () => Promise<string>,
 ): LiveAdapter {
   const profile = config.profile;
   const name = profile.live?.adapter ?? profile.adapter;
@@ -31,24 +32,25 @@ export function liveAdapter(
     throw new Error('Unknown audio transport');
   if (!profile.model || !profile.voice || !profile.backend_model || !profile.prompt)
     throw new Error('Live profile requires model, voice, backend_model and prompt');
-  return configuredLive(profile, sockets, rtc);
+  return configuredLive(profile, sockets, rtc, key);
 }
 function configuredLive(
   profile: RuntimeConfig['profile'],
   sockets?: LiveSocketFactory,
   rtc?: WebRtcProvider,
+  key?: () => Promise<string>,
 ): LiveAdapter {
   if ((profile.live?.transport ?? 'webrtc') === 'webrtc') {
     webRtcIdleTimeout(profile.idle);
     return new GptWebRtc(
-      rtc ?? providerWebRtc(profile.api_key_env ?? 'OPENAI_API_KEY', webRtcSession),
+      rtc ?? providerWebRtc(key ?? profile.api_key_env ?? 'OPENAI_API_KEY', webRtcSession),
       scheduler,
       digest,
       (profile.recovery?.renewalMinSeconds ?? 5) * 1000,
     );
   }
   return new GptLive(
-    sockets ?? providerSockets(profile.api_key_env ?? 'OPENAI_API_KEY'),
+    sockets ?? providerSockets(key ?? profile.api_key_env ?? 'OPENAI_API_KEY'),
     scheduler,
   );
 }
@@ -62,6 +64,7 @@ export function voiceRelay(
     hostedTools: HostedTool[];
     prompt?: string;
     attention?: AttentionSignal;
+    key?: () => Promise<string>;
   },
 ) {
   return new VoiceRelay({
@@ -73,7 +76,7 @@ export function voiceRelay(
     scheduler,
     digest,
     token: newToken,
-    summary: conversationSummary(store, sessionId, config.profile),
+    summary: conversationSummary(store, sessionId, config.profile, undefined, tools.key),
     ...(tools.attention ? { attention: tools.attention } : {}),
     input: () => ({
       instructions: profileText(

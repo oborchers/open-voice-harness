@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { start, createToken, trust, report, formatReport } from '@ovh/server';
+import { start, createToken, trust, setSecret, report, formatReport } from '@ovh/server';
 import type { LaunchOptions } from '@ovh/server';
 
 export function argumentsFor(args: string[], cwd: string): LaunchOptions {
@@ -46,9 +46,11 @@ function printReport(args: string[], cwd: string): void {
   console.log(json ? JSON.stringify(result) : formatReport(result));
   if (result.status === 'FAIL') process.exitCode = 1;
 }
-export function main(args = process.argv.slice(2)): void {
+export function main(args = process.argv.slice(2)): void | Promise<void> {
   const command = args[0];
-  if (command === 'report') {
+  if (command === 'secrets') {
+    return secretCommand(args);
+  } else if (command === 'report') {
     printReport(args.slice(1), process.cwd());
   } else if (command === 'trust') {
     trust(argumentsFor(args.slice(1), process.cwd()));
@@ -72,9 +74,34 @@ export function main(args = process.argv.slice(2)): void {
 /* istanbul ignore if */
 if (import.meta.main) {
   try {
-    main();
+    await main();
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Startup failed');
     process.exitCode = 1;
   }
+}
+
+function secretCommand(args: string[]): Promise<void> {
+  const name = args[2];
+  if (args[1] !== 'set' || !name || name.startsWith('--'))
+    throw new Error('Usage: ovh secrets set <name> [--stdin] [options]');
+  const rest = args.slice(3);
+  for (let i = 0; i < rest.length; i++) {
+    const flag = rest[i];
+    if (flag === '--stdin') continue;
+    if (!['--home', '--profile', '--host', '--port'].includes(flag ?? ''))
+      throw new Error('Secret values are accepted only from terminal input or --stdin');
+    if (!rest[++i]) throw new Error('Missing secret command option value');
+  }
+  const stdin = rest.includes('--stdin');
+  return setSecret(
+    argumentsFor(
+      rest.filter((arg) => arg !== '--stdin'),
+      process.cwd(),
+    ),
+    name,
+    stdin,
+  ).then(() => {
+    console.log('Secret stored.');
+  });
 }

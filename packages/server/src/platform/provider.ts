@@ -10,10 +10,23 @@ export const scheduler: Scheduler = {
 };
 /** Credentials stay in the platform. Live only receives its socket port. */
 export const liveSessionEndpoint = 'wss://api.openai.com/v1/live/sessions';
-export function providerSockets(apiKeyEnv: string, url = liveSessionEndpoint): LiveSocketFactory {
+export type CredentialSource = string | (() => Promise<string>);
+export async function providerKey(source: CredentialSource): Promise<string> {
+  const key = typeof source === 'string' ? environment(source) : await source();
+  if (!key) throw new Error('Configured API key reference is missing');
+  return key;
+}
+export function providerSockets(
+  apiKeyEnv: CredentialSource,
+  url = liveSessionEndpoint,
+): LiveSocketFactory {
+  if (typeof apiKeyEnv !== 'string') return deferredSockets(apiKeyEnv, url);
+  return socketsWithKey(() => environment(apiKeyEnv), url);
+}
+function socketsWithKey(keyFor: () => string | undefined, url: string): LiveSocketFactory {
   return {
     open(events) {
-      const key = environment(apiKeyEnv);
+      const key = keyFor();
       if (!key) throw new Error('Configured Live API key environment variable is missing');
       // lib.dom's overload hides Bun's header option. Keep that runtime bridge here.
       const Socket = WebSocket as unknown as {
@@ -42,6 +55,29 @@ export function providerSockets(apiKeyEnv: string, url = liveSessionEndpoint): L
           }
           // session.close was sent first. Give the API time to return usage.
           cancelClose = scheduler.after(1500, () => ws.close());
+        },
+      };
+    },
+  };
+}
+
+function deferredSockets(key: () => Promise<string>, url: string): LiveSocketFactory {
+  return {
+    open(events) {
+      let socket: import('@ovh/core/contracts').LiveSocket | undefined;
+      let closed = false;
+      void key()
+        .then((value) => {
+          if (!closed) socket = socketsWithKey(() => value, url).open(events);
+        })
+        .catch(() => {
+          if (!closed) events.error();
+        });
+      return {
+        send: (data) => socket?.send(data) ?? false,
+        close() {
+          closed = true;
+          socket?.close();
         },
       };
     },

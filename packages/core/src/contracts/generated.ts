@@ -516,6 +516,9 @@ export interface ConfigLayer {
     credentials?: {
       [k: string]: SecretReference;
     };
+    api_key?: string;
+    secret_store?: string;
+    base_url?: string;
   };
 }
 /**
@@ -764,6 +767,9 @@ export interface RuntimeConfig {
     credentials?: {
       [k: string]: SecretReference;
     };
+    api_key?: string;
+    secret_store?: string;
+    base_url?: string;
   };
 }
 /**

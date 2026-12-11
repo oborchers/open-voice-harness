@@ -1,6 +1,8 @@
 import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import type { EffectGate } from '@ovh/core';
 import type { LiveSocketFactory, SearchBackend, WebRtcProvider } from '@ovh/core/contracts';
+import { profileSecrets } from './secrets';
+import type { SecretOptions } from '../platform/secrets';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import openapi from '../../../../schemas/openapi.json';
@@ -25,14 +27,14 @@ interface RuntimePorts {
   webRtc?: WebRtcProvider;
   searchBackends?: ReadonlyMap<string, SearchBackend>;
   agents?: AgentPorts;
+  secrets?: Omit<SecretOptions, 'home'>;
 }
 export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
-  const loaded = configuration(options);
-  bindPolicy(loaded.config.values);
-  const login = browserLogin(loaded.config.values);
-  const live = liveAdapter(loaded.config.values, ports.liveSockets, ports.webRtc);
+  const loaded = secureConfiguration(options);
+  const secrets = launchSecrets(loaded, ports.secrets);
+  const live = liveAdapter(loaded.config.values, ports.liveSockets, ports.webRtc, secrets.key);
   const { store, tokens, browserSessions, session } = runtimeState(loaded, options.fresh);
-  const browserAuth = login(browserSessions);
+  const browserAuth = browserLogin(loaded.config.values)(browserSessions);
   const services = toolServices(store, session.id, loaded, ports.searchBackends);
   const agentControl = agentRuntime({
     store,
@@ -53,6 +55,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
   });
   const audio = voiceRelay(store, session.id, loaded.config.values, live, {
     ...services.voiceTools,
+    key: secrets.key,
     attention: agentControl.attention,
   });
   const { host, port } = loaded.config.values.server;
@@ -149,4 +152,14 @@ function agentAdapters(
 function stopTools(services: ReturnType<typeof toolServices>, gate: EffectGate): void {
   gate.cancel();
   services.runtime.stop();
+}
+
+function secureConfiguration(options: LaunchOptions) {
+  const loaded = configuration(options);
+  bindPolicy(loaded.config.values);
+  return loaded;
+}
+
+function launchSecrets(loaded: ReturnType<typeof configuration>, options: RuntimePorts['secrets']) {
+  return profileSecrets(loaded.config.values.profile, { home: loaded.home, ...options });
 }

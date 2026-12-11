@@ -143,9 +143,10 @@ sequence and interruption during a pending hook without an effect.
 
 `profile.api_key_env` is an environment-variable name, checked with a schema
 pattern. `profile.credentials` maps logical names to `{store, name}` references.
-Both fields reject key-like values in the named negative fixtures. New credential
-references are contract metadata; no new secret resolver is installed. Existing
-runtime credentials keep their owning stores. Raw values do not belong in
+Both fields reject key-like values in the named negative fixtures. The server resolves provider references lazily through the `SecretStore` port.
+`profile.api_key` accepts `secret:<name>` or `env:<name>`, and `secret_store` selects
+an open adapter. See [provider secret references](runtime-contract.md#provider-secret-references).
+Existing runtime credentials keep their owning stores. Raw values do not belong in
 profiles or effective configuration.
 
 `platform/boundary` checks the AST of `packages/*/src/**/*.ts`, excluding

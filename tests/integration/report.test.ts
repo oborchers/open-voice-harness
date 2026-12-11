@@ -36,8 +36,8 @@ test('report command selects latest folder session or explicit ID, works offline
     const before = readFileSync(path);
     const output = spyOn(console, 'log').mockImplementation(() => {});
     try {
-      main(['report', 'latest', '--home', home, '--json']);
-      main(['report', 'old', '--home', home]);
+      void main(['report', 'latest', '--home', home, '--json']);
+      void main(['report', 'old', '--home', home]);
       expect(process.exitCode).toBe(1);
     } finally {
       output.mockRestore();
@@ -82,7 +82,7 @@ test('report command selects latest folder session or explicit ID, works offline
     );
     const outputDated = spyOn(console, 'log').mockImplementation(() => {});
     try {
-      main(['report', 'latest', '--home', home, '--as-of', asOf]);
+      void main(['report', 'latest', '--home', home, '--as-of', asOf]);
     } finally {
       outputDated.mockRestore();
     }
