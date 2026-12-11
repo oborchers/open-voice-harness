@@ -311,3 +311,43 @@ The real-process recovery test kills the server after a counted effect and befor
 its result commit, reopens SQLite and proves that neither submission nor effect
 repeats. A second checkpoint covers completed effects. A real subprocess test
 also checks provider renewal independently of task cancellation.
+
+## Confirmed task starts
+
+Submission acknowledges durable acceptance immediately with `startState: starting`.
+The task remains `starting` until the backend returns its acceptance. Only
+`startState: confirmed` with a nonblank `backendSessionId` permits `running`.
+The reference is stored in task data with the backend generation. Start success
+never creates a separate spoken notification. Failure uses the profile's
+`agent_start_failed` text through the existing pause-priority back channel.
+
+| Backend                                             | Confirmation                                                                   | Missing evidence and deadline                                                                                                                                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ACP (Claude, Codex or generic)                      | `session/new` returns a valid ID and the task prompt is submitted using it     | No ID or invalid ID means failed start, no prompt and no success notification. The whole start path has a 30-second default deadline.                                                                              |
+| External MCP, including the example session mapping | `submit` returns `accepted` plus `sessionId` equal to the attached reference   | Bare `accepted` stays `accepted`, never `running`. It is opaque, unconfirmed acceptance and stays quiet. Failed submit, an invalid supplied ID or no acceptance by the deadline yields unknown plus a start error. |
+| Built-in loop                                       | The local loop registers the task and returns its task ID as the run reference | No native session is claimed. A rejected submission cannot confirm a start.                                                                                                                                        |
+| Fake                                                | Explicit deterministic run reference                                           | No real execution is claimed.                                                                                                                                                                                      |
+
+`startTimeoutMs` configures the whole confirmation deadline, default 30 seconds.
+Adapter operation deadlines still apply. An expired pre-submit start becomes
+`failed`; a possibly delivered submission becomes `unknown`. A late response
+cannot promote the expired start. No automatic retry occurs. Accepted legacy,
+starting and running tasks still recover to `unknown` after a server restart.
+Terminal outcomes remain durable, under the existing recovery matrix.
+
+The external-session profile is a mapping example for a user-provided MCP wrapper. No
+executable session-control wrapper ships in this repository. A configured name alone
+is not remote session evidence. Existing wrappers returning only `accepted`
+therefore retain opaque, unconfirmed acceptance without a false failure alarm.
+
+ACP v1 creates the conversation with `session/new`, before `session/prompt`:
+[session setup](https://agentclientprotocol.com/protocol/v1/session-setup#creating-a-session).
+Codex ACP 2.13.0 and 2.14.0 both await native `thread/start` and return
+`response.thread.id`, so the native ID exists before the first prompt:
+[2.13.0 source](https://github.com/agentclientprotocol/codex-acp/blob/71ac83e8f1cef0ebf2d9d4187c534c8005ac2dd2/src/CodexAcpClient.ts#L1020-L1047),
+[2.14.0 source](https://github.com/agentclientprotocol/codex-acp/blob/4cbb1beb6f8daf675c4b79fb79123994db70b593/src/CodexAcpClient.ts#L1083-L1110).
+Claude ACP 0.117.1 allocates the ID in the adapter, passes it as the native SDK
+session ID and awaits native initialization before replying:
+[Claude source](https://github.com/agentclientprotocol/claude-agent-acp/blob/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78/src/v1/acp-agent.ts#L11269-L11325).
+This establishes session readiness, not a first model response, persisted
+transcript, successful task outcome or heard speech. No paid probe is required.

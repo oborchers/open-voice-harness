@@ -689,13 +689,22 @@ with a one-second kill fallback. An abrupt kill of OVH itself can leave an
 orphaned backend process. An adapter that exits on its own still receives
 process-group cleanup. `operationTimeoutMs` is a wall-clock limit for the entire
 prompt, including time spent waiting for user answers. The default is 15 minutes.
-`startTimeoutMs` bounds each startup RPC. Exceeding an operation deadline yields
+`startTimeoutMs` bounds each startup RPC and the complete task-start confirmation path (default 30 seconds). Exceeding an operation deadline yields
 `unknown`, never an automatic retry.
 
 Agent tools register through the tools increment's single tool dispatch path:
 `agent_list`, `agent_start`, `agent_submit`, `agent_status`, `agent_result`,
 `agent_cancel`, `agent_steer` and `request_answer`. Submission returns an
-`accepted` task ID before execution. Status and results come from records and
+`accepted` task ID with `startState: starting` before execution. The durable task
+state is `starting`. Acceptance alone must be described as starting, never running.
+Only backend acceptance with `startState: confirmed` and a nonblank
+`backendSessionId` permits `running`. ACP uses the ID returned by `session/new`,
+then submits the prompt. The built-in loop uses its locally registered task ID
+as its run reference, without claiming a native process session.
+Confirmed starts remain silent and can be queried through `agent_status`.
+A failed start sets `startError` from `profile.strings.agent_start_failed` and
+uses the existing pause-priority back channel. No separate successful-start
+notification is spoken. Status and results come from records and
 backend observations. Cancellation is only `requested` until ACP reports a
 cancelled turn. A lost connection becomes `unknown`. A later explicit submission starts a fresh
 agent. Delayed reads and progress cannot overwrite waiting input, cancellation or
@@ -755,6 +764,16 @@ answer = "mcp__sessions__answer"
 Fixed arguments are `session` plus `taskId`, `prompt`, `idempotencyKey` for
 submission, `taskId` for status/result/cancel, `taskId` and `prompt` for steering,
 and `answer` for request answers. Submission returns `{ "state": "accepted" }`.
+An optional `sessionId` must be a nonblank string equal to the attached
+`sessionRef`. That response confirms the session. Without it, acceptance remains
+`accepted` with `startState: unconfirmed`, under the backend's `opaque` guarantee.
+It produces no start error or success notification. Progress or a status of
+`running` alone cannot promote that unconfirmed task to `running` in core.
+A failed submit, invalid supplied ID or timeout before any acceptance produces
+`unknown` and a start-error notification, because remote effects may have occurred.
+Late replies cannot establish a successful start after its deadline. No submit
+is automatically repeated. The repository includes an example mapping, not an
+executable Herdr wrapper. A user-provided wrapper may return its verified ID.
 Status returns a canonical `state`. Result returns `output`. Invalid responses
 or timeouts produce `unknown`. No mapping expression language is evaluated.
 `examples/herdr/profile.toml` illustrates an application-specific mapping to a

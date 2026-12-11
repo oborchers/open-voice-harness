@@ -64,7 +64,7 @@ export function agentRuntime(ports: {
   });
   const delivery = new MessageDelivery(messages);
   attention.bindDelivery(delivery);
-  const agents = new AgentTasks({ store, sessionId, clock, ids: identity, inputs, attention });
+  const agents = taskService(ports, inputs, attention);
   const processes =
     ports.adapters.processes ??
     new AgentProcesses({
@@ -157,7 +157,7 @@ function registerBackends({
       config.minimum_effect_guarantee ?? ports.config.profile.minimum_effect_guarantee,
     );
     if (instance.receive) externals.set(name, instance);
-    agents.register(name, id, instance.backend, instance.connect);
+    agents.register(name, id, instance.backend, instance.connect, config.startTimeoutMs);
   }
 }
 
@@ -187,4 +187,21 @@ function attentionIdentity(store: Store, record: import('@ovh/core/contracts').R
   const value = data(record.data);
   const source = value['originId'] ?? askMessageForRequest(store, record);
   return typeof source === 'string' ? source : record.id;
+}
+
+function taskService(
+  ports: Parameters<typeof agentRuntime>[0],
+  inputs: PendingInputs,
+  attention: StateAttention,
+) {
+  return new AgentTasks({
+    store: ports.store,
+    sessionId: ports.sessionId,
+    clock,
+    ids: identity,
+    inputs,
+    attention,
+    scheduler,
+    startFailure: ports.config.profile.strings['agent_start_failed'] ?? '',
+  });
 }

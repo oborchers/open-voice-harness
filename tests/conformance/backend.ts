@@ -20,7 +20,8 @@ export function backendConformance(name: string, create: () => BackendProbe): vo
     try {
       await probe.connect();
       const first = await probe.backend.submit(probe.submission);
-      expect(first).toEqual({ taskId: probe.submission.taskId, state: 'accepted' });
+      expect(first).toMatchObject({ taskId: probe.submission.taskId, state: 'accepted' });
+      if (first.startState === 'confirmed') expect(first.backendSessionId?.trim()).toBeTruthy();
       expect(await probe.backend.submit(probe.submission)).toEqual(first);
       expect(probe.submissions()).toBe(1);
       expect(await probe.backend.cancel(first.taskId)).toBe('requested');

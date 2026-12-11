@@ -8,3 +8,9 @@ GET /v1/config/effective removed the enum constraint from the `values/auth/mode`
 # The requested two-hour provider budget raises the effective-config response
 # maximum. Allow only this exact property, operation, status and numeric change.
 GET /v1/config/effective the `values/profile/max_session_seconds` response property's max was increased from `3600.00` to `7200.00` for the response status `200`
+# DR-1138 (Delegation an Agenten im Open Voice Harness erst nach bestätigter Sitzungs-ID als gestartet melden).
+# Approved before the first release, with no published clients. Task start
+# confirmation adds starting to the session snapshot's task state. Allow only
+# this enum addition at these two operations, property and response status.
+GET /v1/session added the new `starting` enum value to the `tasks/items/state` response property for the response status `200`
+POST /v1/session added the new `starting` enum value to the `tasks/items/state` response property for the response status `200`

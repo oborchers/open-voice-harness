@@ -52,7 +52,7 @@ export class ExternalAgent implements AgentBackend {
     return Promise.reject(new Error('External session must be attached'));
   }
   attach(agentId: AgentId, reference: string): Promise<void> {
-    if (agentId !== this.ports.agentId || !reference)
+    if (agentId !== this.ports.agentId || !reference.trim())
       return Promise.reject(new Error('Unknown external session'));
     this.close();
     this.reference = reference;
@@ -92,7 +92,12 @@ export class ExternalAgent implements AgentBackend {
       return prior.value;
     }
     // Record before the network effect. An uncertain submit is never repeated automatically.
-    const value: AgentAcceptance = { state: 'accepted', taskId: input.taskId };
+    const value: AgentAcceptance = {
+      state: 'accepted',
+      taskId: input.taskId,
+      startState: 'starting',
+    };
+    const generation = this.backendGen;
     this.keys.set(input.idempotencyKey, { fingerprint, value });
     this.tasks.set(input.taskId, { taskId: input.taskId, state: 'accepted', output: '' });
     try {
@@ -104,12 +109,21 @@ export class ExternalAgent implements AgentBackend {
         }),
       );
       if (result['state'] !== 'accepted') throw new Error('Unexpected submit response');
+      if (generation !== this.backendGen) return value;
+      const sessionId = result['sessionId'];
+      if (
+        sessionId !== undefined &&
+        (typeof sessionId !== 'string' || !sessionId.trim() || sessionId !== this.reference)
+      )
+        throw new Error('Unexpected external session');
+      value.startState = sessionId === undefined ? 'unconfirmed' : 'confirmed';
+      if (typeof sessionId === 'string') value.backendSessionId = sessionId;
     } catch {
       this.accept({
         type: 'lost',
         agentId: input.agentId,
         taskId: input.taskId,
-        backendGen: this.backendGen,
+        backendGen: generation,
       });
     }
     return value;
@@ -214,6 +228,7 @@ function knownState(value: unknown): value is AgentStatus {
     typeof value === 'string' &&
     [
       'accepted',
+      'starting',
       'running',
       'waiting_input',
       'cancel_requested',

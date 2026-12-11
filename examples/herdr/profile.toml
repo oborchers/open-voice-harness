@@ -1,4 +1,6 @@
 # Example only. Configure your own MCP wrapper around Herdr to expose these tools.
+# A submit reply may return accepted plus sessionId equal to sessionRef.
+# Bare accepted remains opaque and unconfirmed, without a start announcement.
 # No Herdr server or workflow is included. Each tool uses the fixed arguments
 # documented in docs/runtime-contract.md. No real session is selected here.
 config_version = 1

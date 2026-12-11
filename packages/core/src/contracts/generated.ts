@@ -110,7 +110,15 @@ export type TaskText = string & {readonly __taskBrand: unique symbol};
  * via the `definition` "AgentStatus".
  */
 export type AgentStatus =
-  "accepted" | "running" | "waiting_input" | "cancel_requested" | "completed" | "failed" | "cancelled" | "unknown";
+  | "accepted"
+  | "starting"
+  | "running"
+  | "waiting_input"
+  | "cancel_requested"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "unknown";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AudioControl".
@@ -449,7 +457,15 @@ export interface Task {
   id: TaskId;
   sessionId: SessionId;
   state:
-    "accepted" | "running" | "waiting_input" | "cancel_requested" | "completed" | "failed" | "cancelled" | "unknown";
+    | "accepted"
+    | "starting"
+    | "running"
+    | "waiting_input"
+    | "cancel_requested"
+    | "completed"
+    | "failed"
+    | "cancelled"
+    | "unknown";
   data: JsonValue;
   conversationId?: ConversationId;
 }
@@ -1249,6 +1265,8 @@ export interface AgentSubmission {
 export interface AgentAcceptance {
   state: "accepted";
   taskId: TaskId;
+  startState?: "starting" | "confirmed" | "unconfirmed";
+  backendSessionId?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -24,7 +24,11 @@ for (const prefix of ['sessions__', 'mcp__sessions__']) {
     await app.agents.start('existing');
     const sent = new Promise<void>((resolve) => {
       const off = app.store.subscribe((event) => {
-        if (event.type === 'tool.succeeded' && JSON.stringify(event.data).includes('mcp_call')) {
+        if (
+          event.type === 'record.changed' &&
+          (event.data as { id?: string; state?: string }).id?.startsWith('task_') &&
+          (event.data as { state?: string }).state === 'accepted'
+        ) {
           off();
           resolve();
         }

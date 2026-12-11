@@ -53,7 +53,7 @@ export class FakeAgent implements AgentBackend {
     const taskId = this.keys.get(input.idempotencyKey) ?? input.taskId;
     this.tasks.set(taskId, this.tasks.get(taskId) ?? 'accepted');
     this.keys.set(input.idempotencyKey, taskId);
-    return { state: 'accepted', taskId };
+    return { state: 'accepted', taskId, startState: 'confirmed', backendSessionId: taskId };
   }
   status(taskId: TaskId): AgentStatus {
     return this.tasks.get(taskId) ?? 'unknown';

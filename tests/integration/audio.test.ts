@@ -512,7 +512,6 @@ test('agent completion wakes a closed provider through the shared signal and inj
                   backendGen: backend.backendGen,
                   output: 'Synthetic agent completed its task.',
                 });
-              resolveSubmitted();
               return accepted;
             };
             return { backend, connect: () => Promise.resolve() };
@@ -540,6 +539,15 @@ test('agent completion wakes a closed provider through the shared signal and inj
         };
       },
     },
+  });
+  runtime.store.subscribe((event) => {
+    const record = event.data as { id?: string; state?: string };
+    if (
+      event.type === 'record.changed' &&
+      record.id?.startsWith('task_') &&
+      record.state === 'running'
+    )
+      resolveSubmitted();
   });
   cleanup.push(() => runtime.close());
   const client = browser(runtime.url);

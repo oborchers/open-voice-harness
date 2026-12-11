@@ -125,6 +125,7 @@
           "type": "string",
           "enum": [
             "accepted",
+            "starting",
             "running",
             "waiting_input",
             "cancel_requested",
@@ -1262,6 +1263,14 @@
         },
         "taskId": {
           "$ref": "#/$defs/TaskId"
+        },
+        "startState": {
+          "enum": ["starting", "confirmed", "unconfirmed"]
+        },
+        "backendSessionId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         }
       },
       "required": ["state", "taskId"]
@@ -1270,6 +1279,7 @@
       "type": "string",
       "enum": [
         "accepted",
+        "starting",
         "running",
         "waiting_input",
         "cancel_requested",
@@ -4684,7 +4694,7 @@
     },
     "agent_submit": {
       "input": "AgentSubmitInput",
-      "description": "Assign work. Acceptance is not execution or completion; report observed task state."
+      "description": "Assign work. The initial startState is starting. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion."
     },
     "agent_status": {
       "input": "AgentTaskInput",

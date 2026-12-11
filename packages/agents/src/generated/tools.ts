@@ -19,7 +19,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_submit',
     description:
-      'Assign work. Acceptance is not execution or completion; report observed task state.',
+      'Assign work. The initial startState is starting. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion.',
     parameters: {
       type: 'object',
       additionalProperties: false,

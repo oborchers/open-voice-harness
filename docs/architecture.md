@@ -133,7 +133,7 @@ IDs are a prefix plus a ULID, in code branded types. Backend IDs are attributes 
 | `ses_` session, one conversation of one folder | `created`, `live`, `client_away`, `detached`, `ended` |
 | `turn_` turn with one origin; `item_` completed content in it | `open`, `completed`, `interrupted` |
 | `call_` tool call, stored once | `requested`, `running`, `succeeded`, `failed`, `cancelled`, `denied`, `unknown` |
-| `task_` work handed to an agent `agt_` | `accepted`, `running`, `waiting_input`, `cancel_requested`, `completed`, `failed`, `cancelled`, `unknown` |
+| `task_` work handed to an agent `agt_` | `accepted`, `starting`, `running`, `waiting_input`, `cancel_requested`, `completed`, `failed`, `cancelled`, `unknown` |
 | `msg_` back-channel message (`notify` or `ask`), with delivery attempts `att_` | `queued`, `heard`, `context_accepted`, `answered`, `uncertain`, `superseded`, `withdrawn`, `expired` |
 | `req_` backend request, kind `permission` or `input` | `open`, `resolved`, `resolved_elsewhere`, `expired` |
 

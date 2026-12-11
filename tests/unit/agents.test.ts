@@ -25,8 +25,18 @@ test('ACP start negotiates capabilities, preserves task identity and completes r
     inputRequests: true,
     recovery: 'lost',
   });
-  expect(s.backend.submit(submission)).toEqual({ state: 'accepted', taskId });
-  expect(s.backend.submit(submission)).toEqual({ state: 'accepted', taskId });
+  expect(s.backend.submit(submission)).toEqual({
+    state: 'accepted',
+    taskId,
+    startState: 'confirmed',
+    backendSessionId: 'backend-session',
+  });
+  expect(s.backend.submit(submission)).toEqual({
+    state: 'accepted',
+    taskId,
+    startState: 'confirmed',
+    backendSessionId: 'backend-session',
+  });
   expect(() => s.backend.submit({ ...submission, prompt: taskText('changed') })).toThrow(
     'conflict',
   );
@@ -256,7 +266,11 @@ test('external session maps configured MCP operations and preserves identity, an
   expect(s.backend.listAgents()).toEqual([agentId]);
   const stop = s.backend.subscribe(() => {});
   stop();
-  expect(await s.backend.submit(submission)).toEqual({ state: 'accepted', taskId });
+  expect(await s.backend.submit(submission)).toEqual({
+    state: 'accepted',
+    taskId,
+    startState: 'unconfirmed',
+  });
   await s.backend.submit(submission);
   expect(s.calls.length).toBe(1);
   expect(s.calls[0]).toMatchObject({

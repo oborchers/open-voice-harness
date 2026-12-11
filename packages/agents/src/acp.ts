@@ -129,7 +129,7 @@ export class AcpAgent implements AgentBackend {
         ),
       );
       this.session = text(created['sessionId']);
-      if (!this.session) throw new Error('ACP session missing');
+      if (!this.session.trim()) throw new Error('ACP session missing');
     } catch (error) {
       this.close();
       throw error;
@@ -153,7 +153,12 @@ export class AcpAgent implements AgentBackend {
     this.active = input.taskId;
     this.requests.begin(this.session, input.taskId, this.backendGen, this.requestTimeout);
     this.tasks.set(input.taskId, { taskId: input.taskId, state: 'running', output: '' });
-    const acceptance: AgentAcceptance = { state: 'accepted', taskId: input.taskId };
+    const acceptance: AgentAcceptance = {
+      state: 'accepted',
+      taskId: input.taskId,
+      startState: 'confirmed',
+      backendSessionId: this.session,
+    };
     this.keys.set(input.idempotencyKey, { fingerprint, acceptance });
     const generation = this.backendGen;
     void this.rpc

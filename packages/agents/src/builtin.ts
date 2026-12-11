@@ -67,7 +67,7 @@ export class BuiltinAgent implements AgentBackend {
     const prior = this.keys.get(input.idempotencyKey);
     if (prior) {
       if (prior.fingerprint !== fingerprint) throw new Error('Idempotency conflict');
-      return { state: 'accepted', taskId: prior.input.taskId };
+      return this.acceptance(prior.input.taskId);
     }
     if ([...this.tasks.values()].some((task) => !task.done))
       throw new Error('Builtin concurrency limit');
@@ -92,7 +92,10 @@ export class BuiltinAgent implements AgentBackend {
       () => abortLoop(this.ports, run, 'task_timeout'),
     );
     void this.work(run, tools);
-    return { state: 'accepted', taskId: input.taskId };
+    return this.acceptance(input.taskId);
+  }
+  private acceptance(taskId: TaskId): AgentAcceptance {
+    return { state: 'accepted', taskId, startState: 'confirmed', backendSessionId: taskId };
   }
   status(taskId: TaskId) {
     return this.result(taskId).state;

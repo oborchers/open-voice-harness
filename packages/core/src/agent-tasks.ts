@@ -17,6 +17,7 @@ import type {
   Task,
   TaskId,
   Request,
+  Scheduler,
 } from './contracts';
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
@@ -28,11 +29,13 @@ type Target = {
   connect: () => Promise<void>;
   connection?: Promise<void>;
   ready: boolean;
+  startTimeoutMs: number;
   unsubscribe: () => void;
 };
 export class AgentTasks {
   private readonly targets = new Map<string, Target>();
   private closed = false;
+  private readonly starts = new Map<TaskId, () => void>();
   constructor(
     private readonly ports: {
       store: Store;
@@ -41,12 +44,16 @@ export class AgentTasks {
       ids: Identity;
       inputs: PendingInputs;
       attention: AttentionSignal;
+      scheduler: Scheduler;
+      startFailure: string;
     },
   ) {
     for (const record of ports.store.records(ports.sessionId)) {
       if (
         record.id.startsWith('task_') &&
-        ['accepted', 'running', 'waiting_input', 'cancel_requested'].includes(record.state)
+        ['accepted', 'starting', 'running', 'waiting_input', 'cancel_requested'].includes(
+          record.state,
+        )
       )
         ports.store.putRecord({
           ...record,
@@ -61,13 +68,20 @@ export class AgentTasks {
         ports.store.putRecord({ ...record, state: 'expired' } as Request);
     }
   }
-  register(name: string, id: AgentId, backend: AgentBackend, connect: () => Promise<void>): void {
+  register(
+    name: string,
+    id: AgentId,
+    backend: AgentBackend,
+    connect: () => Promise<void>,
+    startTimeoutMs = 30_000,
+  ): void {
     if (this.targets.has(name)) throw new Error('Duplicate agent name');
     const target: Target = {
       id,
       backend,
       connect,
       ready: false,
+      startTimeoutMs,
       unsubscribe: backend.subscribe((event) => this.event(target, event)),
     };
     this.targets.set(name, target);
@@ -104,7 +118,7 @@ export class AgentTasks {
       () => {
         created = true;
         const taskId = parseId('task', this.ports.ids.next('task'));
-        this.write(taskId, 'accepted', {
+        this.write(taskId, 'starting', {
           agentId: target.id,
           agent: name,
           title: taskTitle(undefined, name),
@@ -112,7 +126,7 @@ export class AgentTasks {
           output: '',
           noticePending: false,
         });
-        return { state: 'accepted', taskId } as const;
+        return { state: 'accepted', taskId, startState: 'starting' } as const;
       },
     );
     if (created) void this.run(target, name, accepted.taskId, prompt, key);
@@ -125,19 +139,27 @@ export class AgentTasks {
     prompt: TaskText,
     key: string,
   ): Promise<void> {
+    let submitted = false,
+      expired = false;
+    const stop = this.ports.scheduler.after(target.startTimeoutMs, () => {
+      expired = true;
+      this.starts.delete(taskId);
+      if (!this.closed && !terminal(this.task(taskId).state))
+        this.startFailed(taskId, submitted ? 'unknown' : 'failed');
+    });
+    this.starts.set(taskId, stop);
     try {
       await this.start(name);
-      if (this.closed) return;
+      if (this.closed || expired) return;
       if (this.task(taskId).state === 'cancel_requested') {
         this.write(taskId, 'cancelled', data(this.task(taskId).data));
         this.ports.attention.ready('pause');
         return;
       }
-      this.write(taskId, 'running', {
-        ...data(this.task(taskId).data),
-        backendGen: target.backend.backendGen,
-      });
-      await target.backend.submit({
+      const generation = target.backend.backendGen;
+      this.write(taskId, 'starting', { ...data(this.task(taskId).data), backendGen: generation });
+      submitted = true;
+      const acceptance = await target.backend.submit({
         agentId: target.id,
         taskId,
         sessionId: this.ports.sessionId,
@@ -146,13 +168,53 @@ export class AgentTasks {
         conversationId: conversationId(this.ports.sessionId),
         idempotencyKey: key,
       });
+      if (this.closed || expired) return;
+      this.confirmSubmission(target, generation, taskId, acceptance);
     } catch {
-      if (!this.closed) {
-        this.write(taskId, 'failed', { ...data(this.task(taskId).data), noticePending: true });
-        this.ports.attention.ready('pause');
-      }
+      if (!this.closed && !expired && !terminal(this.task(taskId).state))
+        this.startFailed(taskId, submitted ? 'unknown' : 'failed');
+    } finally {
+      stop();
+      this.starts.delete(taskId);
     }
   }
+  private confirmSubmission(
+    target: Target,
+    generation: number,
+    taskId: TaskId,
+    acceptance: AgentAcceptance,
+  ): void {
+    if (generation !== target.backend.backendGen) {
+      if (!terminal(this.task(taskId).state) && this.task(taskId).state !== 'unknown')
+        this.startFailed(taskId, 'unknown');
+      return;
+    }
+    this.confirm(taskId, acceptance);
+  }
+  private confirm(taskId: TaskId, acceptance: AgentAcceptance): void {
+    const task = this.task(taskId);
+    if (terminal(task.state) || task.state === 'unknown') return;
+    if (acceptance.taskId !== taskId) throw new Error('Unexpected accepted task');
+    const reference = acceptance.backendSessionId;
+    const confirmed = acceptance.startState === 'confirmed' && !!reference?.trim();
+    if (!confirmed && acceptance.startState !== 'unconfirmed')
+      throw new Error('Start confirmation missing');
+    this.write(taskId, protectedState(task.state, confirmed ? 'running' : 'accepted'), {
+      ...data(task.data),
+      startState: confirmed ? 'confirmed' : 'unconfirmed',
+      ...(confirmed ? { backendSessionId: reference! } : {}),
+    });
+  }
+  private startFailed(taskId: TaskId, state: 'failed' | 'unknown'): void {
+    this.write(taskId, state, {
+      ...data(this.task(taskId).data),
+      startError: this.ports.startFailure,
+      noticePending: true,
+    });
+    this.ports.inputs.expireTask(taskId);
+    this.ports.attention.ready('pause');
+  }
+
   result(taskId: TaskId): AgentResult {
     const task = this.task(taskId);
     return { taskId, state: task.state, output: asText(data(task.data)['output']) };
@@ -160,14 +222,14 @@ export class AgentTasks {
   async fetchResult(taskId: TaskId): Promise<AgentResult> {
     const task = this.task(taskId),
       target = this.forTask(task);
-    if (['accepted', 'failed', 'cancelled'].includes(task.state)) return this.result(taskId);
+    if (['starting', 'failed', 'cancelled'].includes(task.state)) return this.result(taskId);
     const result = await target.backend.result(taskId);
     return this.refresh(task, result);
   }
   async status(taskId: TaskId): Promise<AgentResult> {
     const task = this.task(taskId),
       target = this.forTask(task);
-    if (['accepted', 'completed', 'failed', 'cancelled'].includes(task.state))
+    if (['starting', 'completed', 'failed', 'cancelled'].includes(task.state))
       return this.result(taskId);
     const state = await target.backend.status(taskId);
     const result = await target.backend.result(taskId);
@@ -185,7 +247,7 @@ export class AgentTasks {
     const current = this.task(before.id);
     // Backend reads may finish after a progress/completion/loss event. Keep the newer record.
     if (JSON.stringify(current) !== JSON.stringify(before)) return this.result(before.id);
-    const state = protectedState(current.state, result.state);
+    const state = protectedState(current.state, observedState(current, result.state));
     this.write(before.id, state, { ...data(current.data), output: result.output });
     if (terminal(state)) this.ports.inputs.expireTask(before.id);
     return this.result(before.id);
@@ -224,12 +286,13 @@ export class AgentTasks {
       this.cancelLateRequest(target, event);
       return;
     }
-    const state = protectedState(task.state, eventState(event));
+    const state = protectedState(task.state, observedState(task, eventState(event)));
     // Completed/cancelled is taken from the backend's observed result, never from cancel_requested.
     const finalState = state;
     this.write(event.taskId, finalState, {
       ...prior,
       output: event.output ?? prior['output'] ?? '',
+      ...(startLoss(task, event) ? { startError: this.ports.startFailure } : {}),
       noticePending: event.type !== 'progress' && event.type !== 'request',
     });
     if (event.type === 'request' && event.request) {
@@ -254,7 +317,11 @@ export class AgentTasks {
         current.state === 'waiting_input' &&
         !this.ports.inputs.list().some((pending) => pending.taskId === event.taskId)
       )
-        this.write(event.taskId, 'running', data(current.data));
+        this.write(
+          event.taskId,
+          data(current.data)['backendSessionId'] ? 'running' : 'accepted',
+          data(current.data),
+        );
     });
   }
   private cancelLateRequest(target: Target, event: AgentEvent): void {
@@ -290,6 +357,8 @@ export class AgentTasks {
     this.ports.store.putRecord({ id, sessionId: this.ports.sessionId, state, data: value });
   }
   close(): void {
+    this.starts.forEach((stop) => stop());
+    this.starts.clear();
     for (const target of this.targets.values()) {
       this.disconnect(target);
       target.backend.close();
@@ -322,6 +391,16 @@ function terminal(state: Task['state']): boolean {
 function protectedState(current: Task['state'], observed: Task['state']): Task['state'] {
   if (terminal(observed) || observed === 'unknown') return observed;
   if (current === 'cancel_requested') return current;
-  if (current === 'waiting_input' && observed === 'running') return current;
+  if (current === 'waiting_input' && ['accepted', 'starting', 'running'].includes(observed))
+    return current;
   return observed;
+}
+
+function observedState(task: Task, observed: Task['state']): Task['state'] {
+  if (observed !== 'running' || data(task.data)['backendSessionId']) return observed;
+  return task.state === 'running' ? 'accepted' : task.state;
+}
+
+function startLoss(task: Task, event: AgentEvent): boolean {
+  return event.type === 'lost' && task.state === 'starting';
 }

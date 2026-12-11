@@ -354,17 +354,24 @@ test('the optional MCP client port discovers a configured server before its firs
         },
         invoke: (name) => {
           order.push(name);
-          invoked();
           return Promise.resolve({ state: 'accepted' });
         },
       },
     },
   });
+  runtime.store.subscribe((event) => {
+    if (
+      event.type === 'record.changed' &&
+      (event.data as { id?: string; state?: string }).id?.startsWith('task_') &&
+      (event.data as { state?: string }).state === 'accepted'
+    )
+      invoked();
+  });
   try {
     const task = runtime.agents.submit('worker', taskText('Run tests'), 'one');
     await ready;
     expect(order).toEqual(['discover:sessions', 'mcp__sessions__submit']);
-    expect(runtime.agents.result(task.taskId).state).toBe('running');
+    expect(runtime.agents.result(task.taskId).state).toBe('accepted');
   } finally {
     runtime.close();
     rmSync(options.cwd, { recursive: true, force: true });

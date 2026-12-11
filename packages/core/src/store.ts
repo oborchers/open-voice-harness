@@ -260,9 +260,14 @@ export class Store {
         tasks: records.filter(
           (r): r is Snapshot['tasks'][number] =>
             r.id.startsWith('task_') &&
-            ['accepted', 'running', 'waiting_input', 'cancel_requested', 'unknown'].includes(
-              r.state,
-            ),
+            [
+              'accepted',
+              'starting',
+              'running',
+              'waiting_input',
+              'cancel_requested',
+              'unknown',
+            ].includes(r.state),
         ),
         requests: records.filter(
           (r): r is Snapshot['requests'][number] => r.id.startsWith('req_') && r.state === 'open',

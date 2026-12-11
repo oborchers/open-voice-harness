@@ -1,12 +1,27 @@
 import { expect, test } from 'bun:test';
-import { AgentTasks, PendingInputs, StateAttention, taskText } from '@ovh/core';
+import {
+  AgentTasks,
+  PendingInputs,
+  StateAttention,
+  taskText,
+  Messages,
+  MessageDelivery,
+} from '@ovh/core';
 import { registerAgentTools } from '@ovh/agents';
-import type { JsonValue, LiveTool, RequestAnswer, AgentBackend } from '@ovh/core/contracts';
+import type {
+  JsonValue,
+  LiveTool,
+  RequestAnswer,
+  AgentBackend,
+  AgentAcceptance,
+  Scheduler,
+} from '@ovh/core/contracts';
 import { parseId } from '@ovh/core/contracts';
 import { harness, clock } from './helpers';
+import { virtualTime } from './time';
 import { scriptedAgent, agentId, flush } from './agent-helper';
 
-function setup(backend?: AgentBackend, connect?: () => Promise<void>) {
+function setup(backend?: AgentBackend, connect?: () => Promise<void>, scheduler?: Scheduler) {
   const h = harness();
   const session = h.store.resume('/task-test');
   const script = scriptedAgent();
@@ -27,6 +42,8 @@ function setup(backend?: AgentBackend, connect?: () => Promise<void>) {
     ids: h.ids,
     inputs,
     attention,
+    scheduler: scheduler ?? script.timer.scheduler,
+    startFailure: 'The start could not be confirmed.',
   });
   agents.register(
     'worker',
@@ -149,6 +166,8 @@ test('agent loss expires pending input, rejects stale generation and startup can
     ids: s.ids,
     inputs: s.inputs,
     attention: s.attention,
+    scheduler: s.script.timer.scheduler,
+    startFailure: 'The start could not be confirmed.',
   });
   expect(s.store.record(task)?.state).toBe('unknown');
   expect(s.store.record(requestId)?.state).toBe('expired');
@@ -313,8 +332,8 @@ test('status and result retain acceptance while connecting and terminal facts re
   });
   const s = setup(undefined, () => connecting);
   const accepted = s.agents.submit('worker', taskText('Run tests'), 'one');
-  expect((await s.agents.status(accepted.taskId)).state).toBe('accepted');
-  expect((await s.agents.fetchResult(accepted.taskId)).state).toBe('accepted');
+  expect((await s.agents.status(accepted.taskId)).state).toBe('starting');
+  expect((await s.agents.fetchResult(accepted.taskId)).state).toBe('starting');
   s.agents.close();
   release();
   await flush();
@@ -488,6 +507,7 @@ test('pending input and requested cancellation survive reads and late events, an
   expect(s.agents.result(accepted.taskId)).toMatchObject({ state: 'cancelled', output: 'Stopped' });
   const second = s.agents.submit('worker', taskText('Another task'), 'second');
   await flush();
+  await flush();
   const lastRequest = {
     ...request,
     taskId: second.taskId,
@@ -547,8 +567,276 @@ test('an agent permission with external details.messageId still expires on runti
     ids: s.ids,
     inputs: s.inputs,
     attention: s.attention,
+    scheduler: s.script.timer.scheduler,
+    startFailure: 'The start could not be confirmed.',
   });
   expect(s.store.record(request.requestId)?.state).toBe('expired');
   restored.close();
   s.close();
+});
+
+function startDelivery(s: ReturnType<typeof setup>) {
+  const messages = new Messages({
+    store: s.store,
+    sessionId: s.session.id,
+    clock,
+    ids: s.ids,
+    scheduler: s.script.timer.scheduler,
+    inputs: s.inputs,
+    attention: s.attention,
+  });
+  const delivery = new MessageDelivery(messages);
+  s.attention.bindDelivery(delivery);
+  return {
+    messages,
+    delivery,
+    close: () => {
+      delivery.close();
+      messages.close();
+      s.close();
+    },
+  };
+}
+
+test('confirmed ACP start stores the actual session reference and produces no separate spoken success', async () => {
+  const s = setup(),
+    d = startDelivery(s);
+  const accepted = s.agents.submit('worker', taskText('Run tests'), 'start');
+  expect(accepted.startState).toBe('starting');
+  expect(s.agents.result(accepted.taskId).state).toBe('starting');
+  expect(s.store.snapshot(s.session.id).tasks[0]?.state).toBe('starting');
+  expect(d.delivery.take('pause')).toBeUndefined();
+  for (let pass = 0; pass < 5; pass++) await flush();
+  expect(s.agents.result(accepted.taskId).state).toBe('running');
+  expect(s.store.record(accepted.taskId)?.data).toMatchObject({
+    backendSessionId: 'backend-session',
+    startState: 'confirmed',
+    noticePending: false,
+  });
+  expect(s.signals).toEqual([]);
+  expect(d.delivery.take('pause')).toBeUndefined();
+  d.close();
+});
+
+test('invalid ACP session IDs never dispatch a prompt or create a start success, and announce the failure', async () => {
+  for (const created of [
+    {},
+    { sessionId: '' },
+    { sessionId: ' \t\n' },
+    { sessionId: 7 },
+    { sessionId: null },
+  ]) {
+    const script = scriptedAgent({ created });
+    const s = setup(script.backend, () =>
+        script.backend.startAgent({
+          agentId,
+          cwd: '/test',
+          command: 'fake',
+          args: [],
+          rules: [],
+          skills: [],
+          mcpServers: [],
+        }),
+      ),
+      d = startDelivery(s);
+    const accepted = s.agents.submit('worker', taskText('Run tests'), 'bad-id');
+    for (let pass = 0; pass < 8; pass++) await flush();
+    expect(s.agents.result(accepted.taskId).state).toBe('failed');
+    expect(script.channels[0]!.sent.some((call) => call['method'] === 'session/prompt')).toBe(
+      false,
+    );
+    expect(script.channels[0]!.closed).toBe(true);
+    expect(d.delivery.take('pause')?.envelope.text).toContain('The start could not be confirmed.');
+    expect(s.store.record(accepted.taskId)?.data).not.toHaveProperty('backendSessionId');
+    d.close();
+  }
+});
+
+test('a silent session/new times out without success and a late ID never dispatches that task', async () => {
+  const script = scriptedAgent({ silentNew: true });
+  const s = setup(script.backend, () =>
+      script.backend.startAgent({
+        agentId,
+        cwd: '/test',
+        command: 'fake',
+        args: [],
+        rules: [],
+        skills: [],
+        mcpServers: [],
+      }),
+    ),
+    d = startDelivery(s);
+  const accepted = s.agents.submit('worker', taskText('Run tests'), 'silent');
+  for (let pass = 0; pass < 5; pass++) await flush();
+  expect(script.channels[0]!.sent.at(-1)?.['method']).toBe('session/new');
+  expect(s.agents.result(accepted.taskId).state).toBe('starting');
+  s.script.timer.fire();
+  expect(s.agents.result(accepted.taskId).state).toBe('failed');
+  expect(d.delivery.take('pause')?.envelope.text).toContain('The start could not be confirmed.');
+  const request = script.channels[0]!.sent.at(-1)!;
+  script.receive({ id: request['id'], result: { sessionId: 'late-session' } });
+  for (let pass = 0; pass < 5; pass++) await flush();
+  expect(s.agents.result(accepted.taskId).state).toBe('failed');
+  expect(script.channels[0]!.sent.some((call) => call['method'] === 'session/prompt')).toBe(false);
+  d.close();
+});
+
+test('external acceptance without an ID stays unconfirmed and quiet, even when status claims running', async () => {
+  const { ExternalAgent } = await import('@ovh/agents');
+  let calls = 0;
+  const backend = new ExternalAgent({
+    agentId,
+    scheduler: { after: () => () => {} },
+    operations: { submit: 'submit', status: 'status', result: 'result' },
+    call: {
+      invoke: (name) => {
+        calls++;
+        return Promise.resolve({ state: name === 'submit' ? 'accepted' : 'running', output: '' });
+      },
+    },
+  });
+  const s = setup(backend, () => backend.attach(agentId, 'external')),
+    d = startDelivery(s);
+  const accepted = s.agents.submit('worker', taskText('Run tests'), 'opaque');
+  for (let pass = 0; pass < 5; pass++) await flush();
+  expect(s.agents.result(accepted.taskId).state).toBe('accepted');
+  expect((await s.agents.status(accepted.taskId)).state).toBe('accepted');
+  backend.accept({ type: 'progress', agentId, taskId: accepted.taskId, backendGen: 1 });
+  expect(s.agents.result(accepted.taskId).state).toBe('accepted');
+  s.script.timer.fire();
+  expect(d.delivery.take('pause')).toBeUndefined();
+  expect(s.signals).toEqual([]);
+  expect(s.store.record(accepted.taskId)?.data).toMatchObject({ startState: 'unconfirmed' });
+  s.agents.submit('worker', taskText('Run tests'), 'opaque');
+  expect(calls).toBe(3);
+  d.close();
+});
+
+test('external session confirmation requires the attached ID, with failure only for invalid replies or missing acceptance', async () => {
+  const { ExternalAgent } = await import('@ovh/agents');
+  for (const mode of ['confirmed', 'wrong', 'blank', 'invalid', 'timeout', 'error'] as const) {
+    let resolve: (value: JsonValue) => void = () => {};
+    const backend = new ExternalAgent({
+      agentId,
+      scheduler: { after: () => () => {} },
+      operations: { submit: 'submit' },
+      call: {
+        invoke: () =>
+          mode === 'timeout'
+            ? new Promise<JsonValue>((done) => {
+                resolve = done;
+              })
+            : mode === 'error'
+              ? Promise.reject(new Error('submit failed'))
+              : Promise.resolve({
+                  state: 'accepted',
+                  sessionId:
+                    mode === 'confirmed'
+                      ? 'external'
+                      : mode === 'wrong'
+                        ? 'other'
+                        : mode === 'blank'
+                          ? ' '
+                          : 7,
+                }),
+      },
+    });
+    const s = setup(backend, () => backend.attach(agentId, 'external')),
+      d = startDelivery(s);
+    const accepted = s.agents.submit('worker', taskText('Run tests'), 'external');
+    for (let pass = 0; pass < 5; pass++) await flush();
+    if (mode === 'timeout') {
+      expect(s.agents.result(accepted.taskId).state).toBe('starting');
+      s.script.timer.fire();
+      resolve({ state: 'accepted', sessionId: 'external' });
+      for (let pass = 0; pass < 5; pass++) await flush();
+    }
+    expect(s.agents.result(accepted.taskId).state).toBe(
+      mode === 'confirmed' ? 'running' : 'unknown',
+    );
+    const item = d.delivery.take('pause');
+    if (mode === 'confirmed') {
+      expect(item).toBeUndefined();
+      expect(s.store.record(accepted.taskId)?.data).toMatchObject({ backendSessionId: 'external' });
+    } else expect(item?.envelope.text).toContain('The start could not be confirmed.');
+    d.close();
+  }
+});
+
+test('the complete confirmation path has a 30-second default deadline and restart never retries a starting task', () => {
+  const time = virtualTime();
+  const s = setup(undefined, () => new Promise(() => {}), time.scheduler);
+  const accepted = s.agents.submit('worker', taskText('Run tests'), 'deadline');
+  time.advance(29_999);
+  expect(s.agents.result(accepted.taskId).state).toBe('starting');
+  time.advance(1);
+  expect(s.agents.result(accepted.taskId).state).toBe('failed');
+  expect(s.signals).toEqual(['pause']);
+  s.close();
+  expect(time.pending).toBe(0);
+
+  const recovery = setup(undefined, () => new Promise(() => {}));
+  const original = recovery.agents.submit('worker', taskText('Run tests'), 'restart');
+  recovery.agents.close();
+  const restored = new AgentTasks({
+    store: recovery.store,
+    sessionId: recovery.session.id,
+    clock,
+    ids: recovery.ids,
+    inputs: recovery.inputs,
+    attention: recovery.attention,
+    scheduler: recovery.script.timer.scheduler,
+    startFailure: 'The start could not be confirmed.',
+  });
+  expect(restored.result(original.taskId).state).toBe('unknown');
+  expect(recovery.script.channels).toEqual([]);
+  restored.close();
+  recovery.close();
+});
+
+test('a backend generation change during pending submit ends starting as unknown and announces failure once', async () => {
+  const { FakeAgent } = await import('@ovh/agents');
+  const fake = new FakeAgent(agentId);
+  let generation = 1;
+  let resolve: (value: AgentAcceptance) => void = () => {};
+  const backend: AgentBackend = {
+    get backendGen() {
+      return generation;
+    },
+    capabilities: fake.capabilities,
+    listAgents: () => fake.listAgents(),
+    startAgent: (input) => fake.startAgent(input),
+    attach: (id, ref) => fake.attach(id, ref),
+    subscribe: (listener) => fake.subscribe(listener),
+    submit: () =>
+      new Promise<AgentAcceptance>((done) => {
+        resolve = done;
+      }),
+    status: (id) => fake.status(id),
+    result: (id) => fake.result(id),
+    cancel: (id) => fake.cancel(id),
+    steer: (id, prompt) => fake.steer(id, prompt),
+    answerRequest: (answer) => fake.answerRequest(answer),
+    close: () => fake.close(),
+  };
+  const s = setup(backend, () => Promise.resolve()),
+    d = startDelivery(s);
+  const accepted = s.agents.submit('worker', taskText('Run tests'), 'generation');
+  for (let pass = 0; pass < 5; pass++) await flush();
+  expect(s.agents.result(accepted.taskId).state).toBe('starting');
+  generation++;
+  resolve({
+    taskId: accepted.taskId,
+    state: 'accepted',
+    startState: 'confirmed',
+    backendSessionId: 'old-session',
+  });
+  for (let pass = 0; pass < 5; pass++) await flush();
+  expect(s.agents.result(accepted.taskId).state).toBe('unknown');
+  expect(s.signals).toEqual(['pause']);
+  expect(s.script.timer.jobs.size).toBe(0);
+  expect(d.delivery.take('pause')?.envelope.text).toContain('The start could not be confirmed.');
+  expect(s.store.record(accepted.taskId)?.data).not.toHaveProperty('backendSessionId');
+  d.close();
+  expect(s.script.timer.jobs.size).toBe(0);
 });

@@ -1095,6 +1095,7 @@
             "type": "string",
             "enum": [
               "accepted",
+              "starting",
               "running",
               "waiting_input",
               "cancel_requested",
@@ -2426,6 +2427,18 @@
           },
           "taskId": {
             "$ref": "#/components/schemas/TaskId"
+          },
+          "startState": {
+            "enum": [
+              "starting",
+              "confirmed",
+              "unconfirmed"
+            ]
+          },
+          "backendSessionId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
           }
         },
         "required": [
@@ -2437,6 +2450,7 @@
         "type": "string",
         "enum": [
           "accepted",
+          "starting",
           "running",
           "waiting_input",
           "cancel_requested",

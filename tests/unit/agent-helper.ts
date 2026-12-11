@@ -51,7 +51,7 @@ export function timers() {
   };
 }
 export function scriptedAgent(
-  options: { init?: JsonValue; created?: JsonValue; silent?: boolean } = {},
+  options: { init?: JsonValue; created?: JsonValue; silent?: boolean; silentNew?: boolean } = {},
 ) {
   const timer = timers();
   const channels: {
@@ -89,7 +89,7 @@ export function scriptedAgent(
                   }),
                 ),
               );
-            if (value['method'] === 'session/new')
+            if (value['method'] === 'session/new' && !options.silentNew)
               queueMicrotask(() =>
                 events.line(
                   JSON.stringify({
