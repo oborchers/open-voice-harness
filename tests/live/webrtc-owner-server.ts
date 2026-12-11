@@ -11,7 +11,7 @@ const probes = ['websocket', 'webrtc'].map((transport) => {
   const home = join(root, transport);
   mkdirSync(home);
   const profile = base
-    .replace('max_session_seconds = 300', 'max_session_seconds = 90')
+    .replace('max_session_seconds = 7200', 'max_session_seconds = 90')
     .replace('transport = "webrtc"', `transport = "${transport}"`)
     .replace('closeAfterSeconds = 15', 'standbyAfterSeconds = 5\ncloseAfterSeconds = 60')
     .replace('maxRenewals = 12', 'maxRenewals = 0');

@@ -106,6 +106,10 @@ export class VoiceRelay implements AudioRelay {
         this.welcomeTokenless();
       },
       closeProvider: () => this.closeProvider('idle_policy'),
+      endSession: () => {
+        this.signal('silence_timeout');
+        this.finish('silence_timeout');
+      },
       openProvider: () => this.openProvider(true, undefined, true),
       signal: (power) =>
         this.send(
@@ -373,7 +377,7 @@ export class VoiceRelay implements AudioRelay {
     this.closeProvider('renewal');
     this.buffer.clear();
     const spent = this.options.store.voice.budget(this.session.id, false);
-    const remaining = (this.options.profile.max_session_seconds ?? 300) * 1000 - spent;
+    const remaining = (this.options.profile.max_session_seconds ?? 7200) * 1000 - spent;
     if (remaining <= 0) {
       this.limit();
       return;

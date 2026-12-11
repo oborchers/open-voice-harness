@@ -133,7 +133,7 @@ export class ReportChecks {
         e,
         `No idle closure recorded after ${quiet.toFixed(1)} seconds without observed activity.${qualifier}`,
       );
-    if (idle && this.paid && quiet > this.t.inactiveProviderSeconds)
+    if (idle && this.policy.idleEnabled && this.paid && quiet > this.t.inactiveProviderSeconds)
       this.flag(
         'inactive_open_provider',
         e,

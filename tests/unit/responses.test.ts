@@ -155,3 +155,23 @@ test('overlapping continuations replace the first deadline and expire only the l
   responses.close();
   store.close();
 });
+
+test('hosted calls remain pending without response.created and clear on item completion, response failure or close', () => {
+  for (const type of ['web_search_call', 'file_search_call', 'code_interpreter_call']) {
+    const responses = new Responses(
+      () => {},
+      () => {},
+    );
+    const item = { id: 'hosted', type };
+    responses.event({ type: 'response.output_item.added', response_id: 'r', item }, 'd');
+    expect(responses.pending).toBe(true);
+    responses.event({ type: 'response.output_item.done', response_id: 'r', item }, 'd');
+    expect(responses.pending).toBe(false);
+    responses.event({ type: 'response.output_item.added', response_id: 'r', item }, 'd');
+    responses.event({ type: 'response.failed', response: { id: 'r' } }, 'd');
+    expect(responses.pending).toBe(false);
+    responses.event({ type: 'response.output_item.added', response_id: 'r', item }, 'd');
+    responses.close();
+    expect(responses.pending).toBe(false);
+  }
+});

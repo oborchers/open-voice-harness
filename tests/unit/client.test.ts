@@ -882,3 +882,16 @@ test('only fresh provider user evidence reaches RTC recovery', async () => {
   expect(f.confirmations).toBe(2);
   await f.client.finish();
 });
+
+test('silence safety closure ends capture with one end tone and never reconnects', async () => {
+  const f = fixture(false, true);
+  await f.start();
+  f.network.data(JSON.stringify({ type: 'connection', reason: 'silence_timeout', providerGen: 1 }));
+  await settle();
+  expect(f.client.phase).toBe('idle');
+  expect(f.captureStops).toBe(1);
+  expect(f.plays).toEqual(['ready', 'standby']);
+  expect(f.states.at(-1)).toBe('silence_timeout');
+  f.time.advance(30000);
+  expect(f.counts.creates).toBe(1);
+});

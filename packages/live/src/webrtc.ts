@@ -266,7 +266,7 @@ export function webRtcSession(input: LiveConnect): object {
     ...session,
     audio: { output: { voice: input.voice } },
     client: { data_channel: { allowed_client_events: [], allowed_server_events: [] } },
-    ...(input.idle?.policy === 'active' ? {} : { idle_timeout_s: timeout }),
+    ...((input.idle?.policy ?? 'active') === 'active' ? {} : { idle_timeout_s: timeout }),
     wake_policy: { type: 'speech', vad_threshold: 0.5 },
   };
 }

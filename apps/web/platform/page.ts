@@ -22,6 +22,7 @@ export function mountPage(page: Document, factory = clientFor): void {
   const status = page.querySelector<HTMLElement>('#status')!;
   const client = factory((text) => {
     const messages: Record<string, string> = {
+      silence_timeout: 'Conversation ended after a long silence. Start again to continue.',
       client_outdated: 'Browser client outdated. Reload this page before starting again.',
       connection_failed: 'Connection failed after 3 retries. Check the connection and start again.',
       provider_unavailable:

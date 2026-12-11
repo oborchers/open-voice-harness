@@ -308,7 +308,13 @@ These are proposed additive port details for the voice-client stage. Coordinate 
 
 #### GPT-Live profile recommendation and evidence
 
-**Recommendation.** Keep WebSocket for the first client and close the provider after 15 seconds of idle time. Reopen on local speech or a spoken-priority message. This uses the tested transport and avoids billing whole agent pauses as active time. Recommend a combined policy if the owner selects WebRTC: speech-wake standby after 5 seconds, then close after 60 seconds of total idle time. Short pauses retain context cheaply; long pauses stop Live duration charges. All thresholds and the choice of policy belong in the profile. These are proposed settings for PR 3, not new configuration schema keys for the parallel runtime-contract work.
+**Current default.** Conversations use `active`, with no standby, a configurable
+600-second silence safety limit and a 7200-second cumulative provider budget.
+The earlier cost-saving recommendation below describes the optional `auto`
+policy. See [the runtime contract](runtime-contract.md#browser-voice-client) for
+current settings.
+
+**Earlier recommendation.** Keep WebSocket for the first client and close the provider after 15 seconds of idle time. Reopen on local speech or a spoken-priority message. This uses the tested transport and avoids billing whole agent pauses as active time. Recommend a combined policy if the owner selects WebRTC: speech-wake standby after 5 seconds, then close after 60 seconds of total idle time. Short pauses retain context cheaply; long pauses stop Live duration charges. All thresholds and the choice of policy belong in the profile. These are proposed settings for PR 3, not new configuration schema keys for the parallel runtime-contract work.
 
 | State or condition | Billing and OVH behavior |
 |---|---|

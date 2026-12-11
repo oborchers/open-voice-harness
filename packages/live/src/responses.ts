@@ -4,12 +4,14 @@ import { object, text } from './protocol';
 /** Deduplicate calls and continue only after the whole response has its results. */
 export class Responses {
   private readonly active = new Set<string>();
+  private readonly hosted = new Map<string, string>();
   private awaitingContinuation = false;
   private cancelContinuation: (() => void) | undefined;
   get pending(): boolean {
     return (
       this.awaitingContinuation ||
       this.active.size > 0 ||
+      this.hosted.size > 0 ||
       [...this.calls.values()].some((call) => !call.done)
     );
   }
@@ -42,6 +44,7 @@ export class Responses {
       text(response['id']) ||
       this.delegations.get(delegationId) ||
       '';
+    this.hostedEvent(event, responseId);
     if (event['type'] === 'response.output_item.done' && item['type'] === 'function_call') {
       const callId = text(item['call_id']);
       if (!callId || !responseId || this.calls.has(callId)) return;
@@ -69,12 +72,23 @@ export class Responses {
         'response.cancelled',
         'response.incomplete',
       ].includes(text(event['type']))
-    )
+    ) {
       this.active.delete(responseId);
+      this.clearHosted(responseId);
+    }
     if (event['type'] === 'response.completed') {
       this.complete.add(responseId);
       this.continue(responseId);
     }
+  }
+  private hostedEvent(event: { [key: string]: unknown }, responseId: string): void {
+    const item = object(event['item']);
+    if (event['type'] === 'response.output_item.added' && text(item['type']).endsWith('_call'))
+      this.hosted.set(text(item['id']), responseId);
+    if (event['type'] === 'response.output_item.done') this.hosted.delete(text(item['id']));
+  }
+  private clearHosted(responseId: string): void {
+    for (const [id, owner] of this.hosted) if (owner === responseId) this.hosted.delete(id);
   }
   result(callId: string, envelope: ExternalEnvelope): void {
     const call = this.calls.get(callId);
@@ -94,6 +108,9 @@ export class Responses {
     this.cancelContinuation?.();
     this.cancelContinuation = undefined;
     this.awaitingContinuation = false;
+    this.active.clear();
+    this.hosted.clear();
+    this.calls.clear();
   }
   private continue(responseId: string): void {
     const calls = [...this.calls.values()].filter((call) => call.responseId === responseId);

@@ -46,7 +46,7 @@ mkdirSync(join(home, 'profiles/german'), { recursive: true });
 writeFileSync(
   join(home, 'profiles/german/profile.toml'),
   (await Bun.file('examples/german/profile.toml').text()).replace(
-    'max_session_seconds = 300',
+    'max_session_seconds = 7200',
     'max_session_seconds = 45',
   ),
 );

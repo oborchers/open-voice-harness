@@ -9,7 +9,8 @@ import faulty from '../fixtures/report/faulty.json';
 import healthy from '../fixtures/report/healthy.json';
 import interrupted from '../fixtures/report/interrupted.json';
 
-const profile = effectiveConfig([], false).values.profile;
+const defaults = effectiveConfig([], false).values.profile;
+const profile = { ...defaults, idle: { ...defaults.idle, policy: 'auto' } };
 function event(type: string, seconds = 0, data: JsonValue = {}, providerGen = 1): Event {
   return parseEvent({
     schemaVersion: 1,
@@ -478,4 +479,18 @@ test('a new stop reports the previous unconfirmed stop without prematurely count
     report.findings.filter((f) => f.check === 'stop_without_user_transcript').map((f) => f.seq),
   ).toEqual([1021]);
   expect(report.information).toEqual([]);
+});
+
+test('default active silence and its safety closure are expected, including profiles without idle settings', () => {
+  const events = [
+    ...start(),
+    event('playback.media_output', 30, { playing: false }),
+    event('provider.close_requested', 600, { reason: 'silence_timeout' }),
+    event('live.closed', 600, { reason: 'silence_timeout' }),
+  ];
+  for (const idle of [undefined, defaults.idle]) {
+    const { idle: omitted, ...base } = defaults;
+    void omitted;
+    expect(sessionReport(events, { ...base, ...(idle ? { idle } : {}) }).status).toBe('PASS');
+  }
 });

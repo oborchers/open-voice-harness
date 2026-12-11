@@ -414,7 +414,15 @@ export type MessagePriority = "now" | "pause" | "silent";
  * via the `definition` "ProviderCloseReason".
  */
 export type ProviderCloseReason =
-  "user_ended" | "idle_policy" | "time_limit" | "error" | "renewal" | "client_away" | "shutdown" | "client_replaced";
+  | "user_ended"
+  | "idle_policy"
+  | "time_limit"
+  | "error"
+  | "renewal"
+  | "client_away"
+  | "shutdown"
+  | "client_replaced"
+  | "silence_timeout";
 
 export interface RuntimeContracts {
   [k: string]: unknown;
@@ -783,6 +791,10 @@ export interface IdleConfig {
   maxWakesPerHour?: number;
   wakeMinSeconds?: number;
   continuationTimeoutSeconds?: number;
+  /**
+   * End an active-policy conversation after this many quiet seconds (default 600).
+   */
+  safetyCloseAfterSeconds?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

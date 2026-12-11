@@ -2,7 +2,8 @@ import type { ConfigLayer, EffectiveConfig } from './contracts';
 import { parseConfig, parseRuntimeConfig } from './validation';
 
 export const idleDefaults = {
-  policy: 'auto',
+  policy: 'active',
+  safetyCloseAfterSeconds: 600,
   closeAfterSeconds: 15,
   standbyAfterSeconds: 5,
   awayAfterSeconds: 5,
@@ -44,6 +45,7 @@ const defaults: ConfigLayer = {
     idle: idleDefaults,
     report: reportDefaults,
     budget: 4000,
+    max_session_seconds: 7200,
     language: 'en',
     strings: {
       history_boundary:

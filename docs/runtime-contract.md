@@ -227,7 +227,7 @@ the playback epoch. A valid short resume retains the epoch and provider, and
 stamps replay with the new client generation. These tokens do not replace the
 existing HTTP/socket authentication or Host/Origin checks.
 
-`max_session_seconds` defaults to 300 and limits cumulative provider-open time,
+`max_session_seconds` defaults to 7200 and limits cumulative provider-open time,
 including grace and all renewals. SQLite retains the budget through a restart.
 Ordinary receipts and transcripts checkpoint active time. Startup clears an
 abandoned open interval without counting server downtime. Its uncheckpointed
@@ -262,8 +262,18 @@ describes expiry and optional context usage. No exact engine-switch event is
 assumed.
 
 Connected silence counts as provider-open time until the idle policy closes the
-provider. `profile.idle.policy` is an open selector (`auto`, the default, or
-`active`). `closeAfterSeconds` defaults to 15 and `awayAfterSeconds` to 5.
+provider. `profile.idle.policy` is an open selector (`active`, the default, or
+`auto`). The default keeps inference connected without standby or a pause tone.
+`active` ends the conversation after `safetyCloseAfterSeconds` of silence
+(default 600 seconds), with an end tone and the `silence_timeout` close reason.
+Speech, playback and pending provider work restart this quiet interval.
+In `active`, accepted, running and waiting-for-input agent tasks also hold the
+conversation open. Attention announcements remain deliverable during this wait. This
+closure ends the conversation rather than arming speech wake. The independent
+provider-time budget (`max_session_seconds`, default 7200) remains configurable
+as a cost limit. The two-hour default follows the reference application session
+quota of about two hours (reference, not measured here).
+Choose `auto` explicitly to use the shorter cost-saving standby and close policy. `closeAfterSeconds` defaults to 15 and `awayAfterSeconds` to 5.
 `standbyAfterSeconds` defaults to 5 for adapters with an explicit supported
 operation and speech wake. Observed pause/resume events confirm that transition.
 `activeMaxPerMinute` defaults to 0 and keeps a declared free active path. A
@@ -273,7 +283,11 @@ provider active because it cannot detect speech while closed.
 
 The core `IdlePolicy` reads declared `idleCapabilities`. Unknown standby support
 never becomes assumed savings. Immediate Responses inference and local tool
-continuations prevent closure. Independent agents continue while Live is closed.
+continuations, hosted tool calls and open provider responses prevent local standby
+and closure. With `auto`, the WebRTC provider can still pause autonomously during
+silent hosted work because its creation-time timeout cannot be changed through
+the established adapter contract. Pending work still prevents local closure and
+provider recreation after that pause. Independent agents continue while Live is closed.
 User VAD activity and non-silent provider output reset the quiet interval.
 The WebSocket player reports rendered output through the existing `media_output`
 control. A nonempty queue can contain continuous provider silence, so queue depth
@@ -1351,14 +1365,19 @@ session even after a long stable interval; the retry allowance does not reset.
 `idle.standbyAfterSeconds` configures `idle_timeout_s`, an integer from 5 to 60
 and strictly below `idle.closeAfterSeconds`. The default is five seconds. Invalid settings fail during adapter selection,
 before the relay reserves an opening, and are checked again at connect.
-Standby remains enabled by default to save provider costs. Set
-`policy = "active"` under `[profile.idle]` to disable standby and omit the timeout.
+The default `policy = "active"` omits this timeout and disables standby. Set
+`policy = "auto"` under `[profile.idle]` to opt into cost-saving standby.
 Speech wake keeps the microphone active. `power("standby")` confirms configuration, sends no invented command,
 and waits for `session.paused` to observe standby. `session.resumed` observes
 active inference. A tool result during standby is delivered without claiming
 that it wakes the provider. Message wake remains `unverified`; the existing
 idle policy selects close/reopen for spoken attention.
 
+A silent connected minute under `active` has the same reference rate as an active
+minute, USD 0.05, excluding backend and tool charges. This is a documented
+reference tariff, not a measurement of a silent minute. One connected hour
+under `active` costs about USD 2.40 to USD 3 at reference rates of USD 0.04 to
+USD 0.05 per minute, excluding backend and tool charges.
 The capability record declares USD 0.05 per active minute, USD 0.02 per standby
 minute and 15 seconds of initialization credited against running time. These
 are documented provider terms. The core budget remains wall-clock time and
@@ -1456,14 +1475,16 @@ backlog avoids flagging a temporary arrival burst. Idle checks use the profile's
 `idle.closeAfterSeconds` plus five seconds for diagnostics and policy scheduling.
 Two seconds for ready and three seconds for first output expose noticeable wake
 delay. One second correlates a stop with detector speech despite event delivery
-delay. Thirty seconds flags a longer unproductive provider interval. These are
+delay. In `auto`, thirty seconds flags a longer unproductive provider interval.
+Expected silence under `active` and its `silence_timeout` closure are not idle
+errors. These are
 diagnostic thresholds, not acoustic or billing guarantees. The current effective
 profile is used when analysing historical logs, and appears in the report.
 
 `microphone.state` records on/off/paused with a reason from device diagnostics.
 The browser reports track mute/unmute/end and AudioContext changes. End stops the microphone tracks synchronously, then reports capture off before
 closing the control link. Provider closure additionally
-records `provider.close_requested` with `user_ended`, `idle_policy`, `time_limit`,
+records `provider.close_requested` with `user_ended`, `idle_policy`, `silence_timeout`, `time_limit`,
 `error`, `renewal`, `client_away`, `client_replaced` or `shutdown`. `provider.opened`
 records the declared active USD rate. The request event preserves the cause even
 when an adapter only emits a generic close observation.

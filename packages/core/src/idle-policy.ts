@@ -17,9 +17,12 @@ export class IdlePolicy {
     standby: boolean;
     canStandby: boolean;
     canDetect: boolean;
-  }): 'active' | 'standby' | 'closed' {
+  }): 'active' | 'standby' | 'closed' | 'timeout' {
     const c = this.capabilities;
-    if (!c || input.busy) return 'active';
+    if (input.busy) return 'active';
+    if (this.profile.policy === 'active')
+      return input.quietSeconds >= this.profile.safetyCloseAfterSeconds ? 'timeout' : 'active';
+    if (!c) return 'active';
     if (this.cheapActive()) return 'active';
     const threshold = input.away ? this.profile.awayAfterSeconds : this.profile.closeAfterSeconds;
     if (input.quietSeconds >= threshold && (input.away || input.canDetect) && this.canReopen())
@@ -34,7 +37,6 @@ export class IdlePolicy {
     return 'active';
   }
   private cheapActive(): boolean {
-    if (this.profile.policy === 'active') return true;
     const price = this.capabilities!.activeBilling.perMinute;
     return price !== null && price <= this.profile.activeMaxPerMinute;
   }

@@ -232,7 +232,9 @@ test('real signaling creates one server-authorized session, attaches before answ
 test('fresh example profile signals over WebRTC and one profile line selects WebSocket', async () => {
   const config = effectiveConfig([{ name: 'example', value: Bun.TOML.parse(example) }], false);
   expect(liveAdapter(config.values)).toBeInstanceOf(GptWebRtc);
-  expect(config.values.profile.idle?.policy).toBe('auto');
+  expect(config.values.profile.idle?.policy).toBe('active');
+  expect(config.values.profile.max_session_seconds).toBe(7200);
+  expect(config.values.profile.idle?.safetyCloseAfterSeconds).toBe(600);
   expect(config.values.profile.idle?.standbyAfterSeconds).toBe(5);
   const p = peer();
   const app = start(options('', example), { webRtc: p.provider });
@@ -252,7 +254,8 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   });
   await b.until('ready');
   await b.until('connection', 'webrtc_answer');
-  expect(p.requests[0]!.body).toMatchObject({ session: { idle_timeout_s: 5 } });
+  expect(p.requests[0]!.body).toHaveProperty('session');
+  expect((p.requests[0]!.body as { session: object }).session).not.toHaveProperty('idle_timeout_s');
   b.send({ type: 'finish' });
   await b.closed;
   await p.finalized;

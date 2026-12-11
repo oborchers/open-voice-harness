@@ -5,7 +5,11 @@ import { Player } from '../../apps/web/audio/player';
 import { fixture } from './relay.test';
 
 test('continuous 100 ms provider PCM drains a stall backlog, closes on quiet output and wakes', () => {
-  const f = fixture({ idle: { closeAfterSeconds: 15 } }, undefined, gptLiveCapabilities);
+  const f = fixture(
+    { idle: { policy: 'auto', closeAfterSeconds: 15 } },
+    undefined,
+    gptLiveCapabilities,
+  );
   const c = f.client();
   f.hello(c);
   const player = new Player(24000);

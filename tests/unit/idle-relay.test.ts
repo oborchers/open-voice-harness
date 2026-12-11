@@ -5,6 +5,7 @@ import { encodeAudio, parseId } from '@ovh/core/contracts';
 import type { LiveConnect } from '@ovh/core/contracts';
 import type { AttentionSignal } from '@ovh/core/contracts';
 import { fixture } from './relay.test';
+import { Responses } from '../../packages/live/src/responses';
 import { startup } from '../../packages/live/src/protocol';
 
 function attention() {
@@ -32,7 +33,7 @@ const profile = {
     attention: 'Summarize {count} updates.',
     history_boundary: 'Wait for new user input or a back-channel message.',
   },
-  idle: { closeAfterSeconds: 2, awayAfterSeconds: 1, wakeMinSeconds: 1 },
+  idle: { policy: 'auto', closeAfterSeconds: 2, awayAfterSeconds: 1, wakeMinSeconds: 1 },
   recovery: { renewalMinSeconds: 1 },
 };
 function idleFixture(signal?: AttentionSignal) {
@@ -286,7 +287,7 @@ test('supported standby waits for observation and message wake chooses declared 
     const f = fixture(
       {
         strings: { attention: 'Updates {count}' },
-        idle: { closeAfterSeconds: 60, wakeMinSeconds: 1 },
+        idle: { policy: 'auto', closeAfterSeconds: 60, wakeMinSeconds: 1 },
       },
       signal,
       {
@@ -538,6 +539,146 @@ test('probe PCM needs explicit speech activity to prevent idle closure while inp
       f.time.advance(500);
     }
     expect(f.live.accepts(1)).toBe(reportActivity);
+    f.done();
+  }
+});
+
+test('default stays active after 30 seconds and ends the conversation at the 600-second safety limit', () => {
+  const f = fixture({}, undefined, gptLiveCapabilities);
+  const c = f.client();
+  f.hello(c);
+  f.time.advance(30000);
+  expect(f.live.accepts(1)).toBe(true);
+  expect(c.controls().some((event) => event.reason === 'power')).toBe(false);
+  f.time.advance(569750);
+  expect(c.closes).toBe(0);
+  f.time.advance(250);
+  expect(c.closes).toBe(1);
+  expect(c.controls().at(-1)).toMatchObject({ reason: 'silence_timeout' });
+  expect(
+    f.store.events(0).find((event) => event.type === 'provider.close_requested')?.data,
+  ).toMatchObject({ reason: 'silence_timeout' });
+  f.done();
+});
+
+test('active safety limit is configurable and waits for a full quiet interval after provider work', () => {
+  const f = fixture({ idle: { safetyCloseAfterSeconds: 2 } }, undefined, gptLiveCapabilities);
+  const c = f.client();
+  let busy = true;
+  Object.defineProperty(f.live, 'immediateWork', { get: () => busy });
+  f.hello(c);
+  f.time.advance(5000);
+  expect(c.closes).toBe(0);
+  busy = false;
+  f.time.advance(1750);
+  expect(c.closes).toBe(0);
+  f.time.advance(250);
+  expect(c.closes).toBe(1);
+  f.done();
+});
+
+test('auto holds standby and closure during hosted tools and the remaining open response', () => {
+  const caps = {
+    ...gptLiveCapabilities,
+    idleCapabilities: {
+      ...gptLiveCapabilities.idleCapabilities!,
+      standby: 'supported' as const,
+      speechWake: 'supported' as const,
+    },
+  };
+  const f = fixture(
+    { idle: { policy: 'auto', standbyAfterSeconds: 1, closeAfterSeconds: 2 } },
+    undefined,
+    caps,
+  );
+  const responses = new Responses(
+    () => {},
+    () => {},
+  );
+  Object.defineProperty(f.live, 'immediateWork', { get: () => responses.pending });
+  let pauses = 0;
+  Object.defineProperty(f.live, 'power', {
+    value: () => {
+      pauses++;
+      return true;
+    },
+  });
+  const c = f.client();
+  f.hello(c);
+  responses.event({ type: 'response.created', response: { id: 'r' } }, 'd');
+  responses.event(
+    {
+      type: 'response.output_item.added',
+      response_id: 'r',
+      item: { id: 'search', type: 'web_search_call' },
+    },
+    'd',
+  );
+  f.time.advance(30000);
+  expect(pauses).toBe(0);
+  expect(f.live.accepts(1)).toBe(true);
+  // An autonomous provider pause cannot cause local closure or recreation while work is pending.
+  f.emit({ type: 'paused', providerGen: 1, observation: 'observed' });
+  responses.event(
+    {
+      type: 'response.output_item.done',
+      response_id: 'r',
+      item: { id: 'search', type: 'web_search_call' },
+    },
+    'd',
+  );
+  f.time.advance(30000);
+  expect(f.live.accepts(1)).toBe(true);
+  expect(f.inputs).toHaveLength(1);
+  responses.event({ type: 'response.completed', response: { id: 'r' } }, 'd');
+  f.time.advance(2000);
+  expect(f.live.accepts(1)).toBe(false);
+  f.done();
+});
+
+test('default provider budget permits continuous work for two hours and then ends it', () => {
+  const f = fixture({}, undefined, gptLiveCapabilities);
+  const c = f.client();
+  Object.defineProperty(f.live, 'immediateWork', { value: true });
+  f.hello(c);
+  for (let minute = 0; minute < 119; minute++) f.time.advance(60000);
+  f.time.advance(59999);
+  expect(c.closes).toBe(0);
+  f.time.advance(1);
+  expect(c.closes).toBe(1);
+  expect(c.controls().at(-1)).toMatchObject({ reason: 'limit' });
+  f.done();
+});
+
+test('active waits for delegated work beyond ten minutes while allowing spoken attention, auto still closes', () => {
+  for (const policy of ['active', 'auto']) {
+    const signal = attention();
+    const f = fixture({ idle: { policy, closeAfterSeconds: 2 } }, signal, gptLiveCapabilities);
+    const c = f.client();
+    f.hello(c);
+    const task = {
+      id: parseId('task', 'task_00000000000000000000000001'),
+      sessionId: f.state().id,
+      data: {},
+    };
+    for (const state of ['accepted', 'running', 'waiting_input'] as const) {
+      f.store.putRecord({ ...task, state });
+      f.time.advance(601000);
+      if (policy === 'active') expect(c.closes).toBe(0);
+      else expect(f.live.accepts(1)).toBe(false);
+    }
+    if (policy === 'active') {
+      signal.ready('pause');
+      expect(f.injected.some((entry) => entry.mode === 'spoken')).toBe(true);
+      f.store.putRecord({ ...task, state: 'completed' });
+      signal.ready('pause');
+      f.time.advance(500);
+      expect(f.injected.filter((entry) => entry.mode === 'spoken')).toHaveLength(2);
+      f.time.advance(599500);
+      expect(c.closes).toBe(0);
+      f.time.advance(500);
+      expect(c.controls().at(-1)).toMatchObject({ reason: 'silence_timeout' });
+    }
     f.done();
   }
 });

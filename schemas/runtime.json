@@ -534,7 +534,7 @@
             "max_session_seconds": {
               "type": "integer",
               "minimum": 15,
-              "maximum": 3600
+              "maximum": 7200
             },
             "live": {
               "type": "object",
@@ -861,7 +861,7 @@
             "max_session_seconds": {
               "type": "integer",
               "minimum": 15,
-              "maximum": 3600
+              "maximum": 7200
             },
             "live": {
               "type": "object",
@@ -3045,6 +3045,12 @@
           "type": "number",
           "minimum": 1,
           "maximum": 3600
+        },
+        "safetyCloseAfterSeconds": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "End an active-policy conversation after this many quiet seconds (default 600)."
         }
       },
       "required": []
@@ -4096,7 +4102,8 @@
         "renewal",
         "client_away",
         "shutdown",
-        "client_replaced"
+        "client_replaced",
+        "silence_timeout"
       ]
     },
     "ConversationId": {

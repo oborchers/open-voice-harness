@@ -22,6 +22,7 @@ export class VoiceIdle {
   private cancel: (() => void) | undefined;
   private readonly unsubscribe: (() => void) | undefined;
   private lastActivity: number;
+  private lastAgentActivity = 0;
   private speaking = false;
   private outputPlaying = false;
   private outputObserved = false;
@@ -47,6 +48,7 @@ export class VoiceIdle {
       attention?: AttentionSignal;
       state(): { ready: boolean; active: boolean; away: boolean; started: boolean };
       closeProvider(): void;
+      endSession(): void;
       openProvider(): void;
       signal(power: string): void;
       stopPlayback?(): void;
@@ -100,6 +102,32 @@ export class VoiceIdle {
         .some((call) => ['requested', 'running'].includes(call.state))
     );
   }
+  private agentWorking(): boolean {
+    return (
+      this.settings.policy === 'active' &&
+      this.options.store
+        .records(this.options.id)
+        .some(
+          (record) =>
+            record.id.startsWith('task_') &&
+            ['accepted', 'running', 'waiting_input'].includes(record.state),
+        )
+    );
+  }
+  private decision(away: boolean) {
+    const busy = this.busy();
+    if (busy) this.activity();
+    const agentWorking = this.agentWorking();
+    if (agentWorking) this.lastAgentActivity = this.now();
+    return this.policy.decide({
+      quietSeconds: (this.now() - Math.max(this.lastActivity, this.lastAgentActivity)) / 1000,
+      busy: busy || agentWorking,
+      away,
+      standby: this.power === 'standby' || this.standbyRequested,
+      canStandby: this.options.live.power !== undefined,
+      canDetect: (this.options.profile.detector?.implementation ?? 'silero') !== 'manual',
+    });
+  }
   private tick(): void {
     if (this.injecting) return;
     const o = this.options,
@@ -107,15 +135,11 @@ export class VoiceIdle {
     if (!state.started && !state.away) return;
     this.deliverAtPause(state.away);
     if (!state.ready || this.power === 'closed' || this.power === 'waking') return;
-    const decision = this.policy.decide({
-      quietSeconds: (this.now() - this.lastActivity) / 1000,
-      busy: this.busy(),
-      away: state.away,
-      standby: this.power === 'standby' || this.standbyRequested,
-      canStandby: o.live.power !== undefined,
-      canDetect: (o.profile.detector?.implementation ?? 'silero') !== 'manual',
-    });
-    if (decision === 'closed') {
+    const decision = this.decision(state.away);
+    if (decision === 'timeout') {
+      this.transition('timeout');
+      o.endSession();
+    } else if (decision === 'closed') {
       this.transition('closed');
       o.closeProvider();
       o.signal('closed');

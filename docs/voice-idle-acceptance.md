@@ -1,6 +1,10 @@
 # Idle and wake acceptance
 
-The automated gate runs without paid services. It checks capability and profile
+The automated gate runs without paid services. Virtual-clock tests prove the
+default stays active after 30 seconds, ends after 600 quiet seconds, honors a
+custom safety duration and permits ongoing work until the two-hour budget.
+The controller test proves safety closure stops capture and plays an end tone.
+It also checks capability and profile
 decisions, speech/output/immediate-work guards, earlier closure while detached,
 onset sample order across delayed connection, measured queue overflow, attention
 priorities, speech-only standby limitations and the shared provider-time budget. Hourly wake limits are separate from
@@ -21,6 +25,9 @@ provider recognizes the first word, or measure acoustic latency.
 
 Use the existing launch recipe in
 `experiments/feasibility-gate/OWNER-TEST.md` and the German example profile.
+The example now defaults to `active`. First confirm 30 seconds of silence
+produce no standby tone. For the cost-saving wake tests below, explicitly set
+`policy = "auto"` under `[profile.idle]`.
 Use a foreground laptop first. Keep each session short and always press End.
 
 1. Press Start and ask a short question. Stop speaking after its answer.

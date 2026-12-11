@@ -21,7 +21,7 @@ export function sessionReport(
   const thresholds = { ...reportDefaults, ...profile.report };
   const checks = new ReportChecks(thresholds, {
     closeAfterSeconds: profile.idle?.closeAfterSeconds ?? idleDefaults.closeAfterSeconds,
-    idleEnabled: profile.idle?.policy !== 'active',
+    idleEnabled: idleEnabled(profile),
   });
   const correlatedStops = speechCorrelatedStops(events);
   for (const event of events) checks.event(event, correlatedStops.has(event.seq));
@@ -51,3 +51,7 @@ export function sessionReport(
   };
 }
 export type SessionReport = ReturnType<typeof sessionReport>;
+
+function idleEnabled(profile: RuntimeConfig['profile']): boolean {
+  return (profile.idle?.policy ?? idleDefaults.policy) !== 'active';
+}

@@ -192,7 +192,13 @@ test('RTC provider failures require a new budgeted offer and stop at the durable
 });
 test('RTC idle wake requests a new offer and enforces the separate hourly wake ceiling', async () => {
   const f = fixture({
-    idle: { standbyAfterSeconds: 5, closeAfterSeconds: 6, wakeMinSeconds: 1, maxWakesPerHour: 1 },
+    idle: {
+      policy: 'auto',
+      standbyAfterSeconds: 5,
+      closeAfterSeconds: 6,
+      wakeMinSeconds: 1,
+      maxWakesPerHour: 1,
+    },
   });
   const c = f.client();
   c.hello();
@@ -318,7 +324,7 @@ test('WebRTC durable attention receives relay receipts and finishes uncertain wi
 });
 
 test('RTC device output end releases idle and standby speech wake measures device first output, never sideband reflection', async () => {
-  const f = fixture({ idle: { standbyAfterSeconds: 5, closeAfterSeconds: 8 } });
+  const f = fixture({ idle: { policy: 'auto', standbyAfterSeconds: 5, closeAfterSeconds: 8 } });
   const c = f.client();
   c.hello();
   c.offer();
@@ -358,7 +364,7 @@ test('RTC device output end releases idle and standby speech wake measures devic
 });
 
 test('RTC idle provider closure delivers close_requested before closed power to the actual relay client', async () => {
-  const f = fixture({ idle: { standbyAfterSeconds: 5, closeAfterSeconds: 6 } });
+  const f = fixture({ idle: { policy: 'auto', standbyAfterSeconds: 5, closeAfterSeconds: 6 } });
   const c = f.client();
   c.hello();
   c.offer();
@@ -377,7 +383,7 @@ test('RTC idle provider closure delivers close_requested before closed power to 
 });
 
 test('RTC remote-stream observations feed the new idle policy without queue or repeated silence keeping it open', async () => {
-  const f = fixture({ idle: { standbyAfterSeconds: 5, closeAfterSeconds: 6 } });
+  const f = fixture({ idle: { policy: 'auto', standbyAfterSeconds: 5, closeAfterSeconds: 6 } });
   const c = f.client();
   c.hello();
   c.offer();

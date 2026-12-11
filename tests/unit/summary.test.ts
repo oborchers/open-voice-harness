@@ -63,7 +63,11 @@ test('one synthetic hour retains early decisions through renewal, pressure, wake
     return summarize(input, signal);
   };
   const f = fixture(
-    { max_session_seconds: 3600, idle: { policy: 'active' }, summary: { adapter: 'fake' } },
+    {
+      max_session_seconds: 3600,
+      idle: { policy: 'active', safetyCloseAfterSeconds: 3600 },
+      summary: { adapter: 'fake' },
+    },
     undefined,
     undefined,
     model,
@@ -438,7 +442,10 @@ test('Responses mapping has no tools and validates completion and token accounti
 test('idle close restores exactly one summary on wake, standby does not inject it', async () => {
   const { gptLiveCapabilities } = await import('@ovh/live');
   const f = fixture(
-    { idle: { closeAfterSeconds: 10, awayAfterSeconds: 1 }, recovery: { renewalMinSeconds: 1 } },
+    {
+      idle: { policy: 'auto', closeAfterSeconds: 10, awayAfterSeconds: 1 },
+      recovery: { renewalMinSeconds: 1 },
+    },
     undefined,
     gptLiveCapabilities,
     new FakeSummarizer(),

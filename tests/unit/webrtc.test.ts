@@ -294,7 +294,7 @@ test('session creation retains profile authority and exposes no frontend command
     ...input,
     history: [{ role: 'user', text: 'Old request' }],
     historyBoundary: profileText('Wait for a new request.'),
-    idle: { standbyAfterSeconds: 5, closeAfterSeconds: 60 },
+    idle: { policy: 'auto', standbyAfterSeconds: 5, closeAfterSeconds: 60 },
   }) as {
     idle_timeout_s?: number;
     client: object;
@@ -317,6 +317,7 @@ test('session creation retains profile authority and exposes no frontend command
     wake_policy: { type: 'speech', vad_threshold: 0.5 },
     client: { data_channel: { allowed_client_events: [], allowed_server_events: [] } },
   });
+  expect(webRtcSession(input)).not.toHaveProperty('idle_timeout_s');
   expect(webRtcSession({ ...input, idle: { policy: 'active' } })).not.toHaveProperty(
     'idle_timeout_s',
   );
