@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
+import { providerSockets } from '../../packages/server/src/platform/provider';
+import { observeProviderClose } from './provider-close';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
 import type { AgentProcess, JsonValue } from '@ovh/core/contracts';
 import type { AudioWelcome, LiveEvent } from '@ovh/core/contracts';
@@ -117,7 +119,11 @@ const constrained: AgentProcess = {
     };
   },
 };
-const runtime = start({ cwd, home, port: 0 }, { agents: { processes: constrained } });
+const providerClose = observeProviderClose(providerSockets('OPENAI_API_KEY'));
+const runtime = start(
+  { cwd, home, port: 0 },
+  { agents: { processes: constrained }, liveSockets: providerClose.sockets },
+);
 let taskCompleted = false;
 let agentOutput = '';
 let completionAudioBaseline = 0;
@@ -146,10 +152,6 @@ const finished = new Promise<string>((resolve) => {
     resolve(reason);
   };
 });
-let confirmUsage!: () => void;
-const usageDone = new Promise<void>((resolve) => {
-  confirmUsage = resolve;
-});
 let usageObserved = false;
 let billedSeconds: number | null = null;
 let readyAt: number | null = null;
@@ -165,7 +167,6 @@ const unsubscribe = runtime.live.subscribe((event) => {
   if (event.type === 'usage') {
     usageObserved = true;
     billedSeconds = event.seconds;
-    confirmUsage();
   }
   if (event.type === 'transcript') {
     if (event.role === 'assistant') transcript += event.text;
@@ -295,13 +296,13 @@ try {
   socket.close();
   let releaseWait: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    usageDone,
+    providerClose.done,
     new Promise<void>((resolve) => {
       releaseWait = setTimeout(resolve, 2500);
     }),
   ]);
   clearTimeout(releaseWait);
-  const success = reason === 'answer_observed' && usageObserved && !errors.length;
+  const success = reason === 'answer_observed' && providerClose.acknowledged && !errors.length;
   const report = {
     success,
     reason,
@@ -323,7 +324,8 @@ try {
       firstOutputAt !== null && lastVoicedInputAt !== null
         ? firstOutputAt - lastVoicedInputAt
         : null,
-    providerClosedAcknowledged: usageObserved,
+    providerClosedAcknowledged: providerClose.acknowledged,
+    usageObserved,
     billedLiveSeconds: billedSeconds,
     estimatedLiveUsd: billedSeconds === null ? null : (billedSeconds * 0.05) / 60,
     actualAgentModel,

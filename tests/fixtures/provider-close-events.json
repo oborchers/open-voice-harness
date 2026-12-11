@@ -1,0 +1,6 @@
+[
+  { "type": "session.created", "session": { "id": "offline-probe" } },
+  { "type": "session.usage.updated", "usage": { "seconds": 1.25 } },
+  { "type": "session.usage.updated", "usage": { "seconds": 2.5 } },
+  { "type": "session.closed", "reason": "client_requested", "usage": { "seconds": 3 } }
+]
