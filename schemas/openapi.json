@@ -2206,6 +2206,9 @@
           },
           "summaryBrief": {
             "$ref": "#/components/schemas/ExternalEnvelope"
+          },
+          "historyBoundary": {
+            "$ref": "#/components/schemas/ProfileText"
           }
         },
         "required": [

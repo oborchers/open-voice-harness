@@ -835,6 +835,7 @@ export interface LiveConnect {
   hostedTools?: HostedTool[];
   idle?: IdleConfig;
   summaryBrief?: ExternalEnvelope;
+  historyBoundary?: ProfileText;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

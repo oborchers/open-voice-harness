@@ -165,6 +165,18 @@ Only the state brief defines task, request and message state. Explicit
 retained. It resets the provider time budget, not the OVH conversation. A fresh
 OVH session (`--new`) has separate history, journal and summary.
 
+When history exists, every new provider connection adds one final developer
+message from `profile.strings.history_boundary`. It marks the restored conversation
+turns as past context and keeps the state brief current. It tells the model to
+wait for new user input or a back-channel message. The order is state brief, optional summary, separate user/assistant
+history, then this boundary. Explicit recovery announcements and queued message
+delivery still use their existing injection paths. Empty history adds no boundary.
+Assistant history retains the generated text unchanged. The developer boundary
+notes that earlier assistant responses may not have been fully heard. This keeps
+playback uncertainty outside the assistant speech text. Generated text does not
+prove the user heard it. The template has a neutral English default and a German
+override in the example profile.
+
 See [the reproducible cost estimate](conversation-summary.md) for the synthetic
 hour, published rates, limits of that evidence and a bounded paid-probe proposal.
 
@@ -235,8 +247,9 @@ a connection failure. A rapid expiry loop ends with a local spoken
 `provider_limit` announcement. Both counters survive a server restart. Every new connection
 increments `providerGen` and restores separate user and assistant history plus
 an external state envelope containing tasks, requests, pending messages and time.
-Unattributed assistant output restores a conservative uncertainty note, not a
-claim that generated text was heard. Tools and request answers are not replayed.
+Generated assistant text is retained. The final developer boundary marks playback
+as uncertain without claiming that the user heard the text. Tools and request
+answers are not replayed.
 Returned `expires_at` and `expired` renew the provider within the same budget.
 Optional context usage at or above 90 percent refreshes the state brief only;
 it does not identify or force an engine switch. Periodic checks use `recovery.refreshIntervalSeconds` (default 60). They inject

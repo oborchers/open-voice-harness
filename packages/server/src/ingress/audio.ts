@@ -1,4 +1,4 @@
-import { idleDefaults, parseAudioControl } from '@ovh/core';
+import { idleDefaults, parseAudioControl, profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
@@ -355,7 +355,11 @@ export class VoiceRelay implements AudioRelay {
       this.session.id,
       this.options.profile.strings['summary_context'] ?? '',
     );
-    return summary ? { summaryBrief: summary } : {};
+    return {
+      history: this.options.store.voice.history(this.session.id),
+      historyBoundary: profileText(this.options.profile.strings['history_boundary'] ?? ''),
+      ...(summary ? { summaryBrief: summary } : {}),
+    };
   }
   private canResume(
     control: Extract<AudioControl, { type: 'hello' }>,
@@ -414,7 +418,6 @@ export class VoiceRelay implements AudioRelay {
         ...this.options.input(),
         providerGen: this.session.providerGen,
         ...(this.options.profile.idle ? { idle: this.options.profile.idle } : {}),
-        history: this.options.store.voice.history(this.session.id),
         stateBrief: voiceContext(this.options.store, this.session.id),
         ...this.restoration(),
       });

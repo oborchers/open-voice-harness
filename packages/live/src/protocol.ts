@@ -37,6 +37,15 @@ export function startup(input: LiveConnect): object {
             { type: item.role === 'assistant' ? 'output_text' : 'input_text', text: item.text },
           ],
         })),
+        ...(input.history.length && input.historyBoundary
+          ? [
+              {
+                type: 'message',
+                role: 'developer',
+                content: [{ type: 'input_text', text: input.historyBoundary }],
+              },
+            ]
+          : []),
       ],
       delegation: {
         type: 'responses',

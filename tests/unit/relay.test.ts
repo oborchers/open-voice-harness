@@ -55,11 +55,13 @@ export function fixture(
     lease: new LastClient(),
     profile: {
       ...effectiveConfig([], false).values.profile,
+      ...profile,
       strings: {
+        ...effectiveConfig([], false).values.profile.strings,
         resume_gap: 'Gap {seconds} messages {messages}',
         resume_brief: 'Back {seconds} tasks {tasks} requests {requests}',
+        ...profile.strings,
       },
-      ...profile,
     },
     input: () => ({ instructions: profileText('test'), history: [], providerGen: 0 }),
     scheduler: time.scheduler,
@@ -345,7 +347,10 @@ test('expiry and closed restore roles and external state; no fabricated rollover
     { role: 'user', text: 'Question' },
     { role: 'assistant' },
   ]);
-  expect(JSON.stringify(f.inputs[1])).not.toContain('Unheard generated answer');
+  expect(f.inputs[1]!.history[1]!.text).toBe('Unheard generated answer');
+  expect(f.inputs[1]!.historyBoundary).toBe(
+    profileText(effectiveConfig([], false).values.profile.strings['history_boundary']!),
+  );
   expect(f.inputs[1]!.stateBrief).toMatchObject({ source: 'runtime', kind: 'state' });
   f.emit({ type: 'closed', providerGen: 2, reason: 'expired' });
   f.time.advance(5000);

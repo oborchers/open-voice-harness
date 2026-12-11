@@ -298,7 +298,7 @@ test('example profile proves every core seam in a real process with empty HOME a
     { role: 'user', text: 'Hello offline' },
     {
       role: 'assistant',
-      text: '[Prior assistant output has uncertain playback; do not assume it was heard.]',
+      text: 'Hello from the fake adapter',
     },
   ]);
   await call(child, 'write', { path: 'allowed.txt', text: 'portable effect' });

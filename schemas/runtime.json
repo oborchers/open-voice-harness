@@ -1076,6 +1076,9 @@
         },
         "summaryBrief": {
           "$ref": "#/$defs/ExternalEnvelope"
+        },
+        "historyBoundary": {
+          "$ref": "#/$defs/ProfileText"
         }
       },
       "required": ["instructions", "history", "providerGen"]

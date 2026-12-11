@@ -122,13 +122,6 @@ export class VoiceState {
     this.write(id, data);
   }
   history(id: SessionId): HistoryItem[] {
-    return this.read(id).history.map((item) =>
-      item.role === 'assistant'
-        ? {
-            role: 'assistant',
-            text: '[Prior assistant output has uncertain playback; do not assume it was heard.]',
-          }
-        : item,
-    );
+    return this.read(id).history;
   }
 }

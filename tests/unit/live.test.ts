@@ -6,8 +6,11 @@ import type {
   LiveEvent,
   LiveSocketEvents,
   AudioPacket,
+  HistoryItem,
 } from '@ovh/core/contracts';
-import { externalEnvelope, profileText } from '@ovh/core';
+import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
+import { VoiceRelay } from '../../packages/server/src/ingress/audio';
+import { LastClient } from '../../packages/server/src/ingress/lease';
 import { virtualTime } from './time';
 import { harness } from './helpers';
 
@@ -83,6 +86,90 @@ function envelope() {
   store.close();
   return value;
 }
+for (const ending of ['assistant', 'user'] as const) {
+  test(`End then Start restores ${ending}-ended history without requesting speech`, () => {
+    const time = virtualTime();
+    const { store } = harness(undefined, time.clock);
+    const id = store.resume('/test').id;
+    const script = scripted();
+    const profile = effectiveConfig([], false).values.profile;
+    const relay = new VoiceRelay({
+      store,
+      sessionId: id,
+      live: script.live,
+      lease: new LastClient(),
+      profile,
+      input: () => input,
+      scheduler: time.scheduler,
+      digest: { hash: (text) => text },
+      token: () => 'test-token',
+    });
+    const begin = () => {
+      const link = { send: () => true, close() {} };
+      relay.attach(link);
+      relay.receive(link, JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+      const socket = script.connections.at(-1)!;
+      socket.events.open();
+      script.receive({ type: 'session.started', session: {} });
+      return { link, socket };
+    };
+    const history: HistoryItem[] = [
+      { role: 'user', text: 'I feel well.' },
+      { role: 'assistant', text: 'Glad to hear it.' },
+      ...(ending === 'user' ? [{ role: 'user' as const, text: 'What is happening now?' }] : []),
+    ];
+    try {
+      const first = begin();
+      for (const item of history)
+        script.receive({
+          type:
+            item.role === 'user'
+              ? 'session.input_transcript.delta'
+              : 'session.output_transcript.delta',
+          delta: item.text,
+        });
+      relay.receive(first.link, JSON.stringify({ type: 'finish' }));
+      const observed = script.events.length;
+      const restarted = begin();
+      const start = restarted.socket.sent[0] as {
+        session: {
+          input: { type: string; role: string; content: { type: string; text: string }[] }[];
+        };
+      };
+      const messages = start.session.input;
+      expect(messages.map((item) => item.role)).toEqual([
+        'developer',
+        ...history.map((item) => item.role),
+        'developer',
+      ]);
+      expect(messages.at(-1)).toEqual({
+        type: 'message',
+        role: 'developer',
+        content: [{ type: 'input_text', text: profile.strings['history_boundary']! }],
+      });
+      expect(messages.at(-1)!.content[0]!.text).toContain(
+        'The state brief above remains current and authoritative for tasks, requests and messages.',
+      );
+      expect(messages.at(-1)!.content[0]!.text).toContain(
+        'Earlier assistant responses may not have been fully heard.',
+      );
+      expect(messages[2]).toMatchObject({
+        role: 'assistant',
+        content: [{ text: 'Glad to hear it.' }],
+      });
+      expect(restarted.socket.sent).toHaveLength(1);
+      expect(
+        script.events
+          .slice(observed)
+          .filter((event) => ['audio', 'transcript'].includes(event.type)),
+      ).toEqual([]);
+      relay.receive(restarted.link, JSON.stringify({ type: 'finish' }));
+    } finally {
+      relay.close();
+      store.close();
+    }
+  });
+}
 for (const kind of ['fake', 'gpt-live']) {
   test(`shared LiveAdapter port contract: ${kind} waits for ready and fences audio`, () => {
     const script = scripted();
@@ -156,6 +243,13 @@ test('GPT-Live preserves startup roles and separates state context from speech h
       history: Array.from({ length: 129 }, () => ({ role: 'user', text: 'x' })),
     }),
   ).toThrow('128');
+  s.live.close();
+});
+test('empty startup history adds no resumption boundary', () => {
+  const s = scripted();
+  s.live.connect({ ...input, historyBoundary: profileText('Wait for new input.') });
+  s.connections[0]!.events.open();
+  expect(s.connections[0]!.sent[0]).toMatchObject({ session: { input: [] } });
   s.live.close();
 });
 test('audio and transcript observations retain uncertainty, reject malformed audio and stale sockets', () => {

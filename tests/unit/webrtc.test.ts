@@ -292,6 +292,8 @@ test('late creations and attachments cannot replace a closed generation', async 
 test('session creation retains profile authority and exposes no frontend command capability', () => {
   const session = webRtcSession({
     ...input,
+    history: [{ role: 'user', text: 'Old request' }],
+    historyBoundary: profileText('Wait for a new request.'),
     idle: { standbyAfterSeconds: 5, closeAfterSeconds: 60 },
   }) as {
     idle_timeout_s?: number;
@@ -302,6 +304,14 @@ test('session creation retains profile authority and exposes no frontend command
   };
   expect(session).toMatchObject({
     instructions: 'Server prompt',
+    input: [
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Old request' }] },
+      {
+        type: 'message',
+        role: 'developer',
+        content: [{ type: 'input_text', text: 'Wait for a new request.' }],
+      },
+    ],
     idle_timeout_s: 5,
     audio: { output: { voice: 'nuri' } },
     wake_policy: { type: 'speech', vad_threshold: 0.5 },

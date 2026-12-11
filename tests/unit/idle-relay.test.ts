@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test';
+import { profileText } from '@ovh/core';
 import { gptLiveCapabilities } from '@ovh/live';
 import { encodeAudio, parseId } from '@ovh/core/contracts';
 import type { LiveConnect } from '@ovh/core/contracts';
 import type { AttentionSignal } from '@ovh/core/contracts';
 import { fixture } from './relay.test';
+import { startup } from '../../packages/live/src/protocol';
 
 function attention() {
   const listeners = new Set<Parameters<AttentionSignal['subscribe']>[0]>();
@@ -26,7 +28,10 @@ function attention() {
   };
 }
 const profile = {
-  strings: { attention: 'Summarize {count} updates.' },
+  strings: {
+    attention: 'Summarize {count} updates.',
+    history_boundary: 'Wait for new user input or a back-channel message.',
+  },
   idle: { closeAfterSeconds: 2, awayAfterSeconds: 1, wakeMinSeconds: 1 },
   recovery: { renewalMinSeconds: 1 },
 };
@@ -51,6 +56,7 @@ function power(
 test('idle closes only the provider, speech wakes within the original cumulative budget', () => {
   const f = fixture({ ...profile, max_session_seconds: 3 }, undefined, gptLiveCapabilities);
   const c = f.client();
+  f.store.voice.transcript(f.state().id, 'user', 'Old question');
   f.hello(c);
   f.time.advance(2000);
   expect(f.live.accepts(1)).toBe(false);
@@ -59,6 +65,14 @@ test('idle closes only the provider, speech wakes within the original cumulative
   power(f, c);
   expect(f.inputs).toHaveLength(2);
   expect(f.inputs[1]!.stateBrief).toBeDefined();
+  expect(f.inputs[1]!.historyBoundary).toBe(profileText(profile.strings.history_boundary));
+  const wire = startup(f.inputs[1]!) as {
+    session: { input: { role: string; content: { text: string }[] }[] };
+  };
+  expect(wire.session.input.at(-1)).toMatchObject({
+    role: 'developer',
+    content: [{ text: profile.strings.history_boundary }],
+  });
   expect(c.controls().some((event) => (event as { power?: string }).power === 'waking')).toBe(true);
   f.time.advance(1000);
   expect(c.controls().at(-1)).toMatchObject({ reason: 'limit' });
@@ -373,7 +387,9 @@ test('fresh relay restores pending attention from durable state without a new re
   signal.ready('pause');
   const f = idleFixture(signal);
   const c = f.client();
+  f.store.voice.transcript(f.state().id, 'user', 'Old unanswered question');
   f.hello(c);
+  expect(f.inputs[0]!.historyBoundary).toBe(profileText(profile.strings.history_boundary));
   expect(f.injected.some((item) => item.mode === 'spoken')).toBe(true);
   expect(f.injected.some((item) => JSON.stringify(item.text).includes('Agent finished'))).toBe(
     true,
