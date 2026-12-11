@@ -1,0 +1,524 @@
+import { expect, test } from 'bun:test';
+import { AgentTasks, PendingInputs, StateAttention, profileText } from '@ovh/core';
+import { registerAgentTools } from '@ovh/agents';
+import type { JsonValue, LiveTool, RequestAnswer, AgentBackend } from '@ovh/core/contracts';
+import { parseId } from '@ovh/core/contracts';
+import { harness, clock } from './helpers';
+import { scriptedAgent, agentId, flush } from './agent-helper';
+
+function setup(backend?: AgentBackend, connect?: () => Promise<void>) {
+  const h = harness();
+  const session = h.store.resume('/task-test');
+  const script = scriptedAgent();
+  const signals: string[] = [];
+  const attention = new StateAttention(() => ({ count: 0, summary: '' }));
+  attention.subscribe((p) => signals.push(p));
+  const inputs = new PendingInputs({
+    store: h.store,
+    sessionId: session.id,
+    clock,
+    scheduler: script.timer.scheduler,
+    attention,
+  });
+  const agents = new AgentTasks({
+    store: h.store,
+    sessionId: session.id,
+    clock,
+    ids: h.ids,
+    inputs,
+    attention,
+  });
+  agents.register(
+    'worker',
+    agentId,
+    backend ?? script.backend,
+    connect ??
+      (() =>
+        script.backend.startAgent({
+          agentId,
+          cwd: '/test',
+          command: 'fake',
+          args: [],
+          rules: [],
+          skills: [],
+          mcpServers: [],
+        })),
+  );
+  return {
+    ...h,
+    session,
+    script,
+    signals,
+    attention,
+    inputs,
+    agents,
+    close: () => {
+      agents.close();
+      inputs.close();
+      h.store.close();
+    },
+  };
+}
+async function running(s: ReturnType<typeof setup>) {
+  await s.agents.start('worker');
+  const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+  await flush();
+  return accepted;
+}
+test('agent service durably accepts before dispatch, deduplicates, announces completion and retains output', async () => {
+  const s = setup();
+  expect(s.agents.list()).toMatchObject([{ name: 'worker' }]);
+  const accepted = await running(s);
+  expect(s.agents.result(accepted.taskId).state).toBe('running');
+  expect(s.agents.submit('worker', profileText('Run tests'), 'one')).toEqual(accepted);
+  expect(() => s.agents.submit('worker', profileText('different'), 'one')).toThrow('different');
+  expect(() => s.agents.submit('missing', profileText('Run tests'), 'two')).toThrow('Unknown');
+  expect(() =>
+    s.agents.register('worker', agentId, s.script.backend, () => Promise.resolve()),
+  ).toThrow('Duplicate');
+  s.script.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'Passed' } });
+  expect((await s.agents.status(accepted.taskId)).output).toBe('Passed');
+  expect(s.agents.steer(accepted.taskId, profileText('new'))).rejects.toThrow('unavailable');
+  await s.script.finish();
+  expect(s.agents.result(accepted.taskId)).toMatchObject({ state: 'completed', output: 'Passed' });
+  expect(s.signals).toEqual(['pause']);
+  expect(await s.agents.cancel(accepted.taskId)).toBe('requested');
+  expect(() => s.agents.result(parseId('task', 'task_' + '9'.repeat(26)))).toThrow('Unknown');
+  const foreign = s.store.create('/other');
+  const foreignTask = parseId('task', s.ids.next('task'));
+  s.store.putRecord({ id: foreignTask, sessionId: foreign.id, state: 'completed', data: {} });
+  expect(() => s.agents.result(foreignTask)).toThrow('Unknown');
+  s.close();
+});
+test('agent service shares pending permission path and validates stored option before backend forwarding', async () => {
+  const s = setup();
+  const { taskId } = await running(s);
+  s.script.request('session/request_permission', {
+    toolCall: { toolCallId: 'tool', title: 'Run tests' },
+    options: [
+      { optionId: 'allow', name: 'Allow once', kind: 'allow_once' },
+      { optionId: 'reject', name: 'Reject once', kind: 'reject_once' },
+    ],
+  });
+  expect(s.agents.result(taskId).state).toBe('waiting_input');
+  const input = s.inputs.list()[0]!;
+  expect(
+    s.inputs.answer({ requestId: input.requestId, outcome: 'answered', optionId: 'not-real' }),
+  ).rejects.toThrow('Unknown option');
+  await s.inputs.answer({ requestId: input.requestId, outcome: 'declined' });
+  expect(s.script.channels[0]!.sent.at(-1)).toMatchObject({
+    result: { outcome: { outcome: 'selected', optionId: 'reject' } },
+  });
+  expect(s.agents.result(taskId).state).toBe('running');
+  await s.agents.cancel(taskId);
+  expect(s.agents.result(taskId).state).toBe('cancel_requested');
+  await s.script.finish('cancelled');
+  expect(s.agents.result(taskId).state).toBe('cancelled');
+  s.close();
+});
+test('agent loss expires pending input, rejects stale generation and startup cannot leave phantom running tasks', async () => {
+  const s = setup();
+  const { taskId } = await running(s);
+  s.script.request('elicitation/create', {
+    mode: 'form',
+    message: 'Question',
+    requestedSchema: { type: 'object', properties: {} },
+  });
+  s.script.channels[0]!.events.lost();
+  await flush();
+  expect(s.agents.result(taskId).state).toBe('unknown');
+  expect(s.inputs.list()).toEqual([]);
+  const requestId = parseId('req', s.ids.next('req'));
+  s.store.putRecord({
+    id: requestId,
+    sessionId: s.session.id,
+    kind: 'input',
+    state: 'open',
+    data: {},
+  });
+  const task = parseId('task', s.ids.next('task'));
+  s.store.putRecord({ id: task, sessionId: s.session.id, state: 'running', data: 'legacy' });
+  const again = new AgentTasks({
+    store: s.store,
+    sessionId: s.session.id,
+    clock,
+    ids: s.ids,
+    inputs: s.inputs,
+    attention: s.attention,
+  });
+  expect(s.store.record(task)?.state).toBe('unknown');
+  expect(s.store.record(requestId)?.state).toBe('expired');
+  expect(s.store.records(s.session.id).length).toBeGreaterThan(0);
+  again.close();
+  s.close();
+});
+test('failed startup is reported once and retry can start later without repeating an uncertain task', async () => {
+  const s = setup(undefined, () => Promise.reject(new Error('no executable')));
+  const accepted = s.agents.submit('worker', profileText('test'), 'one');
+  await flush();
+  await flush();
+  expect(s.agents.result(accepted.taskId).state).toBe('failed');
+  expect(s.signals).toEqual(['pause']);
+  const started = s.agents.start('worker');
+  expect(started).rejects.toThrow('no executable');
+  s.close();
+});
+test('agent tool definitions register without a second dispatcher and forward exact answer fields', async () => {
+  const s = setup();
+  const tools = new Map<
+    string,
+    { definition: LiveTool; handler: (input: JsonValue) => Promise<JsonValue> }
+  >();
+  const answers: RequestAnswer[] = [];
+  registerAgentTools({
+    registry: {
+      register: (definition, handler) => {
+        tools.set(definition.name, { definition, handler });
+      },
+    },
+    agents: s.agents,
+    prompt: profileText,
+    answer: (value) => {
+      answers.push(value);
+      return Promise.resolve(value);
+    },
+  });
+  const call = (name: string, args: JsonValue = {}) => tools.get(name)!.handler(args);
+  expect(tools.size).toBe(8);
+  expect(await call('agent_list')).toMatchObject([{ name: 'worker' }]);
+  await call('agent_start', { agent: 'worker' });
+  const accepted = (await call('agent_submit', {
+    agent: 'worker',
+    prompt: 'Run tests',
+    idempotency_key: 'one',
+  })) as { taskId: string };
+  await flush();
+  await call('agent_status', { task_id: accepted.taskId });
+  await call('agent_result', { task_id: accepted.taskId });
+  expect(call('agent_steer', { task_id: accepted.taskId, prompt: 'new' })).rejects.toThrow();
+  await call('agent_cancel', { task_id: accepted.taskId });
+  const requestId = parseId('req', s.ids.next('req'));
+  await call('request_answer', {
+    request_id: requestId,
+    outcome: 'answered',
+    option_id: 'exact',
+    text: 'words',
+    content_json: JSON.stringify({ target: 'unit' }),
+  });
+  await call('request_answer', {
+    request_id: requestId,
+    outcome: 'declined',
+    option_id: null,
+    text: null,
+    content_json: null,
+  });
+  expect(answers[0]).toEqual({
+    requestId,
+    outcome: 'answered',
+    optionId: 'exact',
+    text: 'words',
+    content: { target: 'unit' },
+  });
+  expect(call('request_answer', { request_id: requestId, outcome: 'guessed' })).rejects.toThrow(
+    'Invalid',
+  );
+  expect(() => call('agent_cancel', null)).toThrow();
+  s.close();
+});
+
+test('service fences stale events, handles backend failure, steering and uncertain cancellation', async () => {
+  let listener: (event: import('@ovh/core/contracts').AgentEvent) => void = () => {};
+  const backend: AgentBackend = {
+    backendGen: 1,
+    capabilities: {
+      steer: true,
+      cancel: true,
+      permissions: true,
+      inputRequests: true,
+      recovery: 'lost',
+      protocolRevision: 'test',
+    },
+    listAgents: () => [agentId],
+    startAgent: () => Promise.resolve(),
+    attach: () => Promise.resolve(),
+    subscribe: (value) => {
+      listener = value;
+      return () => {};
+    },
+    submit: () =>
+      Promise.resolve({ state: 'accepted', taskId: parseId('task', 'task_' + '1'.repeat(26)) }),
+    status: () => 'running',
+    result: (taskId) => ({ taskId, state: 'running', output: 'verified' }),
+    cancel: () => Promise.reject(new Error('timeout')),
+    steer: () => Promise.resolve(),
+    answerRequest: () => Promise.resolve(),
+    close: () => {},
+  };
+  const s = setup(backend, () => Promise.resolve());
+  await s.agents.start('worker');
+  const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+  await flush();
+  await s.agents.fetchResult(accepted.taskId);
+  await s.agents.steer(accepted.taskId, profileText('new'));
+  const event = { type: 'progress' as const, agentId, taskId: accepted.taskId, backendGen: 1 };
+  listener({ ...event, backendGen: 0 });
+  listener({ ...event, agentId: parseId('agt', 'agt_' + '7'.repeat(26)) });
+  // Valid backend but a task from another backend is also ignored.
+  const other = parseId('task', s.ids.next('task'));
+  s.store.putRecord({
+    id: other,
+    sessionId: s.session.id,
+    state: 'running',
+    data: { agentId: 'other' },
+  });
+  listener({ ...event, taskId: other });
+  listener(event);
+  await s.agents.cancel(accepted.taskId);
+  expect(s.agents.result(accepted.taskId).state).toBe('unknown');
+  listener({ ...event, type: 'failed' });
+  expect(s.agents.result(accepted.taskId).state).toBe('failed');
+  s.agents.close();
+  listener(event);
+  s.inputs.close();
+  s.store.close();
+});
+test('closing during connect prevents dispatch and cancellation before dispatch prevents execution', async () => {
+  for (const action of ['close', 'cancel']) {
+    let release: () => void = () => {};
+    const connecting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const s = setup(undefined, () => connecting);
+    const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+    if (action === 'close') s.agents.close();
+    else await s.agents.cancel(accepted.taskId);
+    release();
+    await flush();
+    await flush();
+    expect(s.script.channels).toEqual([]);
+    if (action === 'cancel') expect(s.agents.result(accepted.taskId).state).toBe('cancelled');
+    s.inputs.close();
+    s.store.close();
+  }
+});
+
+test('status and result retain acceptance while connecting and terminal facts remain stable', async () => {
+  let release: () => void = () => {};
+  const connecting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const s = setup(undefined, () => connecting);
+  const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+  expect((await s.agents.status(accepted.taskId)).state).toBe('accepted');
+  expect((await s.agents.fetchResult(accepted.taskId)).state).toBe('accepted');
+  s.agents.close();
+  release();
+  await flush();
+  s.inputs.close();
+  s.store.close();
+  const done = setup();
+  const task = await running(done);
+  await done.script.finish();
+  expect((await done.agents.status(task.taskId)).state).toBe('completed');
+  done.close();
+});
+
+function delayedReads() {
+  const script = scriptedAgent();
+  let release: (state: import('@ovh/core/contracts').AgentStatus) => void = () => {};
+  const status = new Promise<import('@ovh/core/contracts').AgentStatus>((resolve) => {
+    release = resolve;
+  });
+  let resultWait: Promise<import('@ovh/core/contracts').AgentResult> | undefined;
+  const backend: AgentBackend = {
+    get backendGen() {
+      return script.backend.backendGen;
+    },
+    capabilities: script.backend.capabilities,
+    listAgents: () => script.backend.listAgents(),
+    startAgent: (input) => script.backend.startAgent(input),
+    attach: (id, ref) => script.backend.attach(id, ref),
+    subscribe: (listener) => script.backend.subscribe(listener),
+    submit: (input) => script.backend.submit(input),
+    status: () => status,
+    result: (id) => resultWait ?? script.backend.result(id),
+    cancel: (id) => script.backend.cancel(id),
+    steer: (id, prompt) => script.backend.steer(id, prompt),
+    answerRequest: (answer) => script.backend.answerRequest(answer),
+    close: () => script.backend.close(),
+  };
+  const service = setup(backend, () =>
+    script.backend.startAgent({
+      agentId,
+      cwd: '/test',
+      command: 'fake',
+      args: [],
+      rules: [],
+      skills: [],
+      mcpServers: [],
+    }),
+  );
+  return {
+    script,
+    service,
+    release,
+    delayResult: (wait: Promise<import('@ovh/core/contracts').AgentResult>) => {
+      resultWait = wait;
+    },
+  };
+}
+test('a status response cannot overwrite completion or loss received while that read was pending', async () => {
+  for (const action of ['complete', 'close']) {
+    const { script, service: s, release } = delayedReads();
+    await s.agents.start('worker');
+    const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+    await flush();
+    const reading = s.agents.status(accepted.taskId);
+    script.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'Final result' } });
+    if (action === 'complete') await script.finish();
+    else s.close();
+    release('running');
+    expect((await reading).state).toBe(action === 'complete' ? 'completed' : 'unknown');
+    if (action === 'complete') {
+      expect(s.agents.result(accepted.taskId).output).toBe('Final result');
+      s.close();
+    }
+  }
+});
+test('late result reads preserve an observed completion when the runtime closes', async () => {
+  const { script, service: s, delayResult } = delayedReads();
+  await s.agents.start('worker');
+  const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+  await flush();
+  script.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'Final result' } });
+  await script.finish();
+  let release: (result: import('@ovh/core/contracts').AgentResult) => void = () => {};
+  delayResult(
+    new Promise((resolve) => {
+      release = resolve;
+    }),
+  );
+  const reading = s.agents.fetchResult(accepted.taskId);
+  s.close();
+  release({ taskId: accepted.taskId, state: 'running', output: 'stale' });
+  expect(await reading).toMatchObject({ state: 'completed', output: 'Final result' });
+});
+
+test('an explicit new submission restarts an agent after active or idle process loss', async () => {
+  for (const phase of ['active', 'idle']) {
+    const s = setup();
+    const first = await running(s);
+    if (phase === 'idle') await s.script.finish();
+    s.script.channels[0]!.events.lost();
+    await flush();
+    const second = s.agents.submit('worker', profileText('A new task'), 'fresh');
+    await flush();
+    expect(s.script.channels.length).toBe(2);
+    await s.agents.start('worker');
+    await flush();
+    expect(s.agents.result(first.taskId).state).toBe(phase === 'active' ? 'unknown' : 'completed');
+    expect(s.agents.result(second.taskId).state).toBe('running');
+    expect(first.taskId).not.toBe(second.taskId);
+    s.close();
+  }
+});
+test('pending input and requested cancellation survive reads and late events, and terminal state is final', async () => {
+  const { ExternalAgent } = await import('@ovh/agents');
+  const answers: JsonValue[] = [];
+  let observed = 'running';
+  const backend = new ExternalAgent({
+    agentId,
+    scheduler: { after: () => () => {} },
+    operations: {
+      submit: 'submit',
+      status: 'status',
+      result: 'result',
+      cancel: 'cancel',
+      answer: 'answer',
+    },
+    call: {
+      invoke: (name, input) => {
+        if (name === 'answer') answers.push(input);
+        return Promise.resolve({ state: name === 'submit' ? 'accepted' : observed, output: '' });
+      },
+    },
+  });
+  const s = setup(backend, () => backend.attach(agentId, 'external'));
+  await s.agents.start('worker');
+  const accepted = s.agents.submit('worker', profileText('Run tests'), 'one');
+  await flush();
+  const requestId = parseId('req', s.ids.next('req'));
+  const request = {
+    requestId,
+    source: 'external',
+    correlationId: 'question',
+    kind: 'input' as const,
+    question: 'Which tests?',
+    options: [],
+    details: {},
+    expiresAt: '2026-12-10T12:05:00Z',
+    taskId: accepted.taskId,
+    backendGen: 1,
+  };
+  const event = { agentId, taskId: accepted.taskId, backendGen: 1 };
+  backend.accept({ ...event, type: 'request', request });
+  expect((await s.agents.status(accepted.taskId)).state).toBe('waiting_input');
+  expect((await s.agents.fetchResult(accepted.taskId)).state).toBe('waiting_input');
+  await s.agents.cancel(accepted.taskId);
+  expect(s.inputs.list()).toEqual([]);
+  expect(s.inputs.answer({ requestId, outcome: 'answered', text: 'unit' })).rejects.toThrow(
+    'expired',
+  );
+  backend.accept({ ...event, type: 'progress', output: 'late' });
+  expect(s.agents.result(accepted.taskId).state).toBe('cancel_requested');
+  const late = { ...request, requestId: parseId('req', s.ids.next('req')) };
+  backend.accept({ ...event, type: 'request', request: late });
+  await flush();
+  expect(s.agents.result(accepted.taskId).state).toBe('cancel_requested');
+  expect(s.inputs.list()).toEqual([]);
+  expect(answers).toHaveLength(1);
+  expect((await s.agents.status(accepted.taskId)).state).toBe('cancel_requested');
+  backend.accept({ ...event, type: 'completed', state: 'cancelled', output: 'Stopped' });
+  for (const type of ['progress', 'request', 'lost'] as const)
+    backend.accept({ ...event, type, request: late, output: 'stale' });
+  expect(s.agents.result(accepted.taskId)).toMatchObject({ state: 'cancelled', output: 'Stopped' });
+  const second = s.agents.submit('worker', profileText('Another task'), 'second');
+  await flush();
+  const lastRequest = {
+    ...request,
+    taskId: second.taskId,
+    requestId: parseId('req', s.ids.next('req')),
+  };
+  backend.accept({ ...event, taskId: second.taskId, type: 'request', request: lastRequest });
+  observed = 'completed';
+  expect((await s.agents.status(second.taskId)).state).toBe('completed');
+  expect(s.inputs.list()).toEqual([]);
+  s.close();
+});
+
+test('answering one of several backend permissions keeps the remaining input pending', async () => {
+  const s = setup();
+  const { taskId } = await running(s);
+  const options = [{ optionId: 'allow', name: 'Allow once', kind: 'allow_once' }];
+  for (const id of [901, 902])
+    s.script.request(
+      'session/request_permission',
+      { toolCall: { title: 'Run tests' }, options },
+      id,
+    );
+  const requests = s.inputs.list();
+  await s.inputs.answer({
+    requestId: requests[0]!.requestId,
+    outcome: 'answered',
+    optionId: 'allow',
+  });
+  expect(s.agents.result(taskId).state).toBe('waiting_input');
+  expect(s.script.backend.status(taskId)).toBe('waiting_input');
+  await s.inputs.answer({
+    requestId: requests[1]!.requestId,
+    outcome: 'answered',
+    optionId: 'allow',
+  });
+  expect(s.agents.result(taskId).state).toBe('running');
+  s.close();
+});

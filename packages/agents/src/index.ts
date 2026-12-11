@@ -4,10 +4,16 @@ import type {
   AgentSubmission,
   AgentAcceptance,
   AgentStatus,
+  AgentLaunch,
+  AgentResult,
+  AgentEvent,
+  RequestAnswer,
+  ProfileText,
   TaskId,
 } from '@ovh/core/contracts';
 
 export class FakeAgent implements AgentBackend {
+  readonly backendGen = 1;
   readonly capabilities = {
     steer: false,
     cancel: true,
@@ -19,6 +25,24 @@ export class FakeAgent implements AgentBackend {
   private readonly tasks = new Map<TaskId, 'accepted' | 'cancel_requested'>();
   private readonly keys = new Map<string, TaskId>();
   constructor(private readonly agent: AgentId) {}
+  startAgent(_input: AgentLaunch): Promise<void> {
+    return Promise.resolve();
+  }
+  attach(_agentId: AgentId, _reference: string): Promise<void> {
+    return Promise.resolve();
+  }
+  subscribe(_listener: (event: AgentEvent) => void): () => void {
+    return () => {};
+  }
+  steer(_taskId: TaskId, _prompt: ProfileText): Promise<void> {
+    return Promise.reject(new Error('Steering unavailable'));
+  }
+  result(taskId: TaskId): AgentResult {
+    return { taskId, state: this.status(taskId), output: '' };
+  }
+  answerRequest(_answer: RequestAnswer): Promise<void> {
+    return Promise.reject(new Error('No request'));
+  }
   listAgents(): AgentId[] {
     return [this.agent];
   }
@@ -41,3 +65,11 @@ export class FakeAgent implements AgentBackend {
     this.keys.clear();
   }
 }
+
+export { AcpAgent, codexAcpVersion } from './acp';
+export { ExternalAgent } from './external';
+export { registerAgentTools } from './tools';
+export type { AgentToolService } from './tools';
+
+export { discoveringMcp } from './discovery';
+export type { DiscoverableMcp } from './discovery';

@@ -1,4 +1,5 @@
 import { artifact } from './artifacts';
+import { format, resolveConfig } from 'prettier';
 import type { JSONSchema4 } from 'json-schema';
 import { compile } from 'json-schema-to-typescript';
 import Ajv from 'ajv';
@@ -16,6 +17,7 @@ const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & 
   $id: string;
   $defs: Record<string, JSONSchema4>;
   'x-builtins': Record<string, { input: string; description: string }>;
+  'x-agent-tools': Record<string, { input: string; description: string }>;
   'x-routes': Record<string, Record<string, Route>>;
   'x-audio-framing': Record<string, string | number>;
 };
@@ -46,6 +48,23 @@ await output(
       })),
     ) +
     ';\n',
+);
+const agentDefinitions = Object.entries(schema['x-agent-tools']).map(([name, entry]) => ({
+  name,
+  description: entry.description,
+  parameters: schema.$defs[entry.input],
+}));
+await output(
+  'packages/agents/src/generated/tools.ts',
+  await format(
+    "/* Generated from schemas/runtime.json. Do not edit. */\nimport type { LiveTool } from '@ovh/core/contracts';\nexport const agentDefinitions: LiveTool[] = " +
+      JSON.stringify(agentDefinitions) +
+      ';\n',
+    {
+      ...(await resolveConfig('packages/agents/src/generated/tools.ts')),
+      filepath: 'packages/agents/src/generated/tools.ts',
+    },
+  ),
 );
 const ids = Object.entries(schema.$defs).filter(([name]) => name.endsWith('Id'));
 const idFields = ids.map(([name, value]) => {

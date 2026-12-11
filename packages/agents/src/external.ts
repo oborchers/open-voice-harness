@@ -1,0 +1,224 @@
+import type {
+  AgentBackend,
+  McpCall,
+  AgentId,
+  AgentLaunch,
+  AgentSubmission,
+  AgentAcceptance,
+  AgentResult,
+  AgentEvent,
+  AgentStatus,
+  JsonValue,
+  ProfileText,
+  RequestAnswer,
+  TaskId,
+  Scheduler,
+} from '@ovh/core/contracts';
+import { object, text } from './rpc';
+
+/** Each operation maps to one configured MCP tool. Arguments are fixed, not a workflow language. */
+export class ExternalAgent implements AgentBackend {
+  readonly capabilities;
+  backendGen = 0;
+  private reference = '';
+  private readonly tasks = new Map<TaskId, AgentResult>();
+  private readonly keys = new Map<string, { fingerprint: string; value: AgentAcceptance }>();
+  private readonly listeners = new Set<(event: AgentEvent) => void>();
+  constructor(
+    private readonly ports: {
+      agentId: AgentId;
+      call: McpCall;
+      operations: { [key: string]: string };
+      scheduler: Scheduler;
+      timeoutMs?: number;
+    },
+  ) {
+    const ops = ports.operations;
+    this.capabilities = {
+      steer: !!ops['steer'],
+      cancel: !!ops['cancel'],
+      permissions: !!ops['answer'],
+      inputRequests: !!ops['answer'],
+      recovery: 'reattach',
+      protocolRevision: 'ovh.mcp-mapping.v1',
+    } as const;
+  }
+  listAgents(): AgentId[] {
+    return this.reference ? [this.ports.agentId] : [];
+  }
+  startAgent(_input: AgentLaunch): Promise<void> {
+    return Promise.reject(new Error('External session must be attached'));
+  }
+  attach(agentId: AgentId, reference: string): Promise<void> {
+    if (agentId !== this.ports.agentId || !reference)
+      return Promise.reject(new Error('Unknown external session'));
+    this.close();
+    this.reference = reference;
+    this.backendGen++;
+    return Promise.resolve();
+  }
+  subscribe(listener: (event: AgentEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  private invoke(operation: string, args: { [key: string]: JsonValue }): Promise<JsonValue> {
+    const name = this.ports.operations[operation];
+    if (!name || !this.reference)
+      return Promise.reject(new Error('External operation unavailable'));
+    return new Promise((resolve, reject) => {
+      const cancel = this.ports.scheduler.after(this.ports.timeoutMs ?? 30_000, () =>
+        reject(new Error('External operation timed out')),
+      );
+      void this.ports.call.invoke(name, { session: this.reference, ...args }).then(
+        (value) => {
+          cancel();
+          resolve(value);
+        },
+        (error: unknown) => {
+          cancel();
+          reject(error instanceof Error ? error : new Error('External operation failed'));
+        },
+      );
+    });
+  }
+  async submit(input: AgentSubmission): Promise<AgentAcceptance> {
+    if (input.agentId !== this.ports.agentId) throw new Error('Unknown agent');
+    const fingerprint = JSON.stringify([input.agentId, input.sessionId, input.prompt]);
+    const prior = this.keys.get(input.idempotencyKey);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) throw new Error('Idempotency conflict');
+      return prior.value;
+    }
+    // Record before the network effect. An uncertain submit is never repeated automatically.
+    const value: AgentAcceptance = { state: 'accepted', taskId: input.taskId };
+    this.keys.set(input.idempotencyKey, { fingerprint, value });
+    this.tasks.set(input.taskId, { taskId: input.taskId, state: 'accepted', output: '' });
+    try {
+      const result = object(
+        await this.invoke('submit', {
+          taskId: input.taskId,
+          prompt: input.prompt,
+          idempotencyKey: input.idempotencyKey,
+        }),
+      );
+      if (result['state'] !== 'accepted') throw new Error('Unexpected submit response');
+    } catch {
+      this.accept({
+        type: 'lost',
+        agentId: input.agentId,
+        taskId: input.taskId,
+        backendGen: this.backendGen,
+      });
+    }
+    return value;
+  }
+  async status(taskId: TaskId): Promise<AgentStatus> {
+    const cached = this.cached(taskId);
+    if (!this.reference && ['completed', 'failed', 'cancelled'].includes(cached.state))
+      return cached.state;
+    try {
+      const status = text(object(await this.invoke('status', { taskId }))['state']);
+      if (knownState(status)) {
+        const state = status;
+        this.tasks.set(taskId, { ...this.cached(taskId), state });
+        return state;
+      }
+    } catch {
+      /* Missing session or lost response leaves the outcome unknown. */
+    }
+    this.accept({ type: 'lost', agentId: this.ports.agentId, taskId, backendGen: this.backendGen });
+    return 'unknown';
+  }
+  private cached(taskId: TaskId): AgentResult {
+    return this.tasks.get(taskId) ?? { taskId, state: 'unknown', output: '' };
+  }
+  async result(taskId: TaskId): Promise<AgentResult> {
+    if (!this.reference || !this.tasks.has(taskId)) return this.cached(taskId);
+    try {
+      const value = object(await this.invoke('result', { taskId }));
+      if (typeof value['output'] !== 'string') throw new Error('Unexpected result');
+      const state = value['state'];
+      if (state !== undefined && !knownState(state)) throw new Error('Unexpected result state');
+      const result = {
+        ...this.cached(taskId),
+        ...(knownState(state) ? { state } : {}),
+        output: value['output'],
+      };
+      this.tasks.set(taskId, result);
+      return result;
+    } catch {
+      this.accept({
+        type: 'lost',
+        agentId: this.ports.agentId,
+        taskId,
+        backendGen: this.backendGen,
+      });
+      return this.cached(taskId);
+    }
+  }
+  async cancel(taskId: TaskId): Promise<'requested'> {
+    await this.invoke('cancel', { taskId });
+    const task = this.tasks.get(taskId);
+    if (task && !['completed', 'failed', 'cancelled'].includes(task.state))
+      task.state = 'cancel_requested';
+    return 'requested';
+  }
+  async steer(taskId: TaskId, prompt: ProfileText): Promise<void> {
+    await this.invoke('steer', { taskId, prompt });
+  }
+  async answerRequest(answer: RequestAnswer): Promise<void> {
+    await this.invoke('answer', { answer: { ...answer } });
+  }
+  /** Authenticated notify ingress supplies events with the generation established by attach. */
+  accept(event: AgentEvent): void {
+    if (
+      event.agentId !== this.ports.agentId ||
+      event.backendGen !== this.backendGen ||
+      !this.tasks.has(event.taskId)
+    )
+      return;
+    const task = this.cached(event.taskId);
+    if (['completed', 'failed', 'cancelled'].includes(task.state)) return;
+    const previous = task.state;
+    task.state =
+      event.type === 'lost'
+        ? 'unknown'
+        : event.type === 'request'
+          ? 'waiting_input'
+          : event.type === 'progress'
+            ? 'running'
+            : (event.state ?? event.type);
+    if (previous === 'cancel_requested' && (event.type === 'progress' || event.type === 'request'))
+      task.state = previous;
+    if (event.output !== undefined) task.output = event.output;
+    this.listeners.forEach((listener) => listener(event));
+  }
+  close(): void {
+    for (const [taskId, task] of this.tasks) {
+      if (['completed', 'failed', 'cancelled'].includes(task.state)) continue;
+      this.accept({
+        type: 'lost',
+        agentId: this.ports.agentId,
+        taskId,
+        backendGen: this.backendGen,
+      });
+    }
+    this.reference = '';
+  }
+}
+
+function knownState(value: unknown): value is AgentStatus {
+  return (
+    typeof value === 'string' &&
+    [
+      'accepted',
+      'running',
+      'waiting_input',
+      'cancel_requested',
+      'completed',
+      'failed',
+      'cancelled',
+      'unknown',
+    ].includes(value)
+  );
+}

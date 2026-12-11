@@ -1,6 +1,12 @@
-import { Conflict, CursorExpired, parseConnection } from '@ovh/core';
+import {
+  Conflict,
+  CursorExpired,
+  parseConnection,
+  parseAgentEvent,
+  parseUserRequestAnswer,
+} from '@ovh/core';
 import type { Store, Tokens } from '@ovh/core';
-import type { EffectiveConfig, SessionId } from '@ovh/core/contracts';
+import type { EffectiveConfig, SessionId, AgentEvent, RequestAnswer } from '@ovh/core/contracts';
 import { checkWebBoundary } from './security';
 import { eventStream } from './events';
 
@@ -11,6 +17,8 @@ export interface ApiOptions {
   sessionId: SessionId;
   origins: Set<string>;
   openapi: object;
+  agentEvents?: (event: AgentEvent, sender: string) => void;
+  requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
   assets?: (request: Request) => Promise<Response | undefined>;
 }
 const json = (value: unknown, status = 200) => Response.json(value, { status });
@@ -76,6 +84,25 @@ export function api(options: ApiOptions): (request: Request) => Promise<Response
             () => options.store.connect(session, input.kind),
           ),
         );
+      }
+      case 'POST /v1/agents/events': {
+        if (!options.agentEvents) throw new Error('Agent ingress unavailable');
+        const event = parseAgentEvent(await request.json());
+        return json(
+          options.store.mutate(
+            `${sender}:agent-event:${session}`,
+            key,
+            JSON.stringify(event),
+            () => {
+              options.agentEvents!(event, sender);
+              return { accepted: true };
+            },
+          ),
+        );
+      }
+      case 'POST /v1/requests/answer': {
+        if (!options.requestAnswer) throw new Error('Request answers unavailable');
+        return json(await options.requestAnswer(parseUserRequestAnswer(await request.json())));
       }
       case 'GET /v1/events':
         return eventStream(options.store, cursor(request, url), request.signal);

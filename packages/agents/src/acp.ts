@@ -1,0 +1,249 @@
+import type {
+  AgentBackend,
+  AgentId,
+  AgentSubmission,
+  AgentAcceptance,
+  AgentLaunch,
+  AgentResult,
+  AgentEvent,
+  AgentProcess,
+  Clock,
+  Identity,
+  JsonValue,
+  ProfileText,
+  RequestAnswer,
+  TaskId,
+  Scheduler,
+} from '@ovh/core/contracts';
+import { AgentRpc, object, text } from './rpc';
+import { AcpRequests } from './requests';
+
+export const codexAcpVersion = '2.13.0';
+export class AcpAgent implements AgentBackend {
+  private connectionToken = 0;
+  readonly capabilities = {
+    steer: false,
+    cancel: true,
+    permissions: true,
+    inputRequests: true,
+    recovery: 'lost',
+    protocolRevision: 'acp.v1',
+  } as const;
+  backendGen = 0;
+  private session = '';
+  private startTimeout = 30_000;
+  private operationTimeout = 900_000;
+  private requestTimeout = 300_000;
+  private active: TaskId | undefined;
+  private readonly tasks = new Map<TaskId, AgentResult>();
+  private readonly keys = new Map<string, { fingerprint: string; acceptance: AgentAcceptance }>();
+  private readonly listeners = new Set<(event: AgentEvent) => void>();
+  private readonly rpc: AgentRpc;
+  private readonly requests: AcpRequests;
+  constructor(
+    private readonly ports: {
+      agentId: AgentId;
+      process: AgentProcess;
+      clock: Clock;
+      ids: Identity;
+      scheduler: Scheduler;
+    },
+  ) {
+    this.rpc = new AgentRpc(
+      (method, params, id) => this.incoming(method, params, id),
+      ports.scheduler,
+    );
+    this.requests = new AcpRequests({
+      rpc: this.rpc,
+      clock: ports.clock,
+      ids: ports.ids,
+      emit: (request) => {
+        if (this.active) {
+          const task = this.result(this.active);
+          if (task.state !== 'cancel_requested') task.state = 'waiting_input';
+          this.emit({ type: 'request', taskId: this.active, request });
+        }
+      },
+    });
+  }
+  listAgents(): AgentId[] {
+    return this.session ? [this.ports.agentId] : [];
+  }
+  subscribe(listener: (event: AgentEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  async startAgent(input: AgentLaunch): Promise<void> {
+    if (input.agentId !== this.ports.agentId) throw new Error('Unknown agent');
+    this.close();
+    this.startTimeout = input.startTimeoutMs ?? 30_000;
+    this.operationTimeout = input.operationTimeoutMs ?? 900_000;
+    this.requestTimeout = input.requestTimeoutMs ?? 300_000;
+    this.backendGen++;
+    const token = ++this.connectionToken;
+    const channel = await this.ports.process.open(input, {
+      line: (line) => {
+        if (token === this.connectionToken) {
+          try {
+            this.rpc.receive(line);
+          } catch {
+            this.lost();
+          }
+        }
+      },
+      lost: () => {
+        if (token === this.connectionToken) this.lost();
+      },
+    });
+    if (token !== this.connectionToken) {
+      channel.close();
+      throw new Error('ACP start cancelled');
+    }
+    this.rpc.connect(channel);
+    try {
+      const init = object(
+        await this.rpc.request(
+          'initialize',
+          {
+            protocolVersion: 1,
+            clientCapabilities: { elicitation: { form: {} } },
+            clientInfo: { name: 'ovh', version: '0.1' },
+          },
+          this.startTimeout,
+        ),
+      );
+      if (init['protocolVersion'] !== 1) throw new Error('Unsupported ACP revision');
+      if (object(init['agentInfo'])['version'] !== codexAcpVersion)
+        throw new Error('Unsupported Codex ACP adapter version');
+      const created = object(
+        await this.rpc.request(
+          'session/new',
+          { cwd: input.cwd, mcpServers: input.mcpServers },
+          this.startTimeout,
+        ),
+      );
+      this.session = text(created['sessionId']);
+      if (!this.session) throw new Error('ACP session missing');
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+  attach(_agentId: AgentId, _reference: string): Promise<void> {
+    return Promise.reject(new Error('ACP reattachment unavailable'));
+  }
+  steer(_taskId: TaskId, _prompt: ProfileText): Promise<void> {
+    return Promise.reject(new Error('ACP steering unavailable'));
+  }
+  submit(input: AgentSubmission): AgentAcceptance {
+    if (input.agentId !== this.ports.agentId || !this.session) throw new Error('Agent unavailable');
+    const fingerprint = JSON.stringify([input.agentId, input.sessionId, input.prompt]);
+    const prior = this.keys.get(input.idempotencyKey);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) throw new Error('Idempotency conflict');
+      return prior.acceptance;
+    }
+    if (this.active) throw new Error('Agent busy');
+    this.active = input.taskId;
+    this.requests.begin(this.session, input.taskId, this.backendGen, this.requestTimeout);
+    this.tasks.set(input.taskId, { taskId: input.taskId, state: 'running', output: '' });
+    const acceptance: AgentAcceptance = { state: 'accepted', taskId: input.taskId };
+    this.keys.set(input.idempotencyKey, { fingerprint, acceptance });
+    const generation = this.backendGen;
+    void this.rpc
+      .request(
+        'session/prompt',
+        { sessionId: this.session, prompt: [{ type: 'text', text: input.prompt }] },
+        this.operationTimeout,
+      )
+      .then(
+        (result) => {
+          if (generation === this.backendGen)
+            this.finish(input.taskId, text(object(result)['stopReason']));
+        },
+        () => {
+          if (generation === this.backendGen && this.active) this.lost();
+        },
+      );
+    return acceptance;
+  }
+  status(taskId: TaskId) {
+    return this.tasks.get(taskId)?.state ?? 'unknown';
+  }
+  result(taskId: TaskId): AgentResult {
+    return this.tasks.get(taskId) ?? { taskId, state: 'unknown', output: '' };
+  }
+  cancel(taskId: TaskId): 'requested' {
+    if (this.active === taskId) {
+      this.tasks.set(taskId, { ...this.result(taskId), state: 'cancel_requested' });
+      this.requests.cancel();
+      this.rpc.notify('session/cancel', { sessionId: this.session });
+    }
+    return 'requested';
+  }
+  async answerRequest(answer: RequestAnswer): Promise<void> {
+    await this.requests.answer(answer);
+    if (this.active && !this.requests.waiting) {
+      const task = this.result(this.active);
+      if (task.state === 'waiting_input') task.state = 'running';
+    }
+  }
+  private incoming(method: string, params: JsonValue, id?: JsonValue): void {
+    const value = object(params);
+    if (value['sessionId'] !== this.session) {
+      if (id !== undefined) this.rpc.unsupported(id);
+      return;
+    }
+    if (method === 'session/update') {
+      const update = object(value['update']);
+      this.requests.update(update);
+      if (this.active && update['sessionUpdate'] === 'agent_message_chunk') {
+        const task = this.result(this.active);
+        task.output += text(object(update['content'])['text']);
+        this.emit({ type: 'progress', taskId: this.active, output: task.output });
+      }
+    } else if (id !== undefined) this.requests.receive(method, value, id);
+  }
+  private finish(taskId: TaskId, reason: string): void {
+    if (this.active !== taskId) return;
+    const task = this.result(taskId);
+    task.state =
+      reason === 'cancelled' ? 'cancelled' : reason === 'end_turn' ? 'completed' : 'failed';
+    this.active = undefined;
+    this.requests.cancel();
+    this.emit({
+      type: task.state === 'failed' ? 'failed' : 'completed',
+      taskId,
+      state: task.state,
+      output: task.output,
+    });
+  }
+  private emit(event: Omit<AgentEvent, 'agentId' | 'backendGen'>): void {
+    this.listeners.forEach((listener) =>
+      listener({ ...event, agentId: this.ports.agentId, backendGen: this.backendGen }),
+    );
+  }
+  private lost(): void {
+    this.connectionToken++;
+    const taskId = this.active;
+    this.active = undefined;
+    this.session = '';
+    this.requests.close();
+    if (taskId) {
+      this.tasks.set(taskId, { ...this.result(taskId), state: 'unknown' });
+      this.emit({ type: 'lost', taskId });
+    }
+    this.rpc.close();
+  }
+  close(): void {
+    if (this.active && this.session) {
+      try {
+        this.requests.cancel();
+        this.rpc.notify('session/cancel', { sessionId: this.session });
+      } catch {
+        /* Already lost. */
+      }
+    }
+    this.lost();
+  }
+}

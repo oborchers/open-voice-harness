@@ -22,7 +22,8 @@
     "build": "bun build apps/cli/index.ts --target=bun --outdir=dist && bun build apps/web/client.ts apps/web/worklet.ts --target=browser --metafile=dist/web/meta.json --outdir=dist/web && bun scripts/web-build.ts",
     "prepare": "git config core.hooksPath .githooks",
     "test:browser-server": "bun tests/browser/voice-server.ts",
-    "test:live": "bun tests/live/voice-probe.ts"
+    "test:live": "bun tests/live/voice-probe.ts",
+    "test:agent-live": "bun tests/live/agent-probe.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

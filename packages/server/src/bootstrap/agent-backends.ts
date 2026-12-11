@@ -1,0 +1,94 @@
+import { AcpAgent, ExternalAgent } from '@ovh/agents';
+import type {
+  AgentBackend,
+  McpCall,
+  AgentEvent,
+  AgentId,
+  AgentProcess,
+  AgentProfile,
+} from '@ovh/core/contracts';
+import { clock, identity, absolute } from '../platform/runtime';
+import { scheduler } from '../platform/provider';
+import { sourceServers } from '../platform/agent-sources';
+import type { AgentSources } from '../platform/agent-sources';
+
+export interface AgentBackendInstance {
+  backend: AgentBackend;
+  connect: () => Promise<void>;
+  receive?: (event: AgentEvent) => void;
+}
+interface AgentBackendContext {
+  id: AgentId;
+  config: AgentProfile;
+  cwd: string;
+  sources?: AgentSources;
+}
+export type AgentBackendFactory = (context: AgentBackendContext) => AgentBackendInstance;
+
+export function agentBackends(ports: {
+  processes: AgentProcess;
+  mcp?: McpCall;
+  backends?: ReadonlyMap<string, AgentBackendFactory>;
+}): ReadonlyMap<string, AgentBackendFactory> {
+  const registry = new Map<string, AgentBackendFactory>([
+    [
+      'codex-acp',
+      ({ id, config, cwd, sources }) => {
+        if (!config.command) throw new Error('ACP agent requires command');
+        const backend = new AcpAgent({
+          agentId: id,
+          process: ports.processes,
+          clock,
+          ids: identity,
+          scheduler,
+        });
+        return {
+          backend,
+          connect: () =>
+            backend.startAgent({
+              agentId: id,
+              cwd: absolute(config.cwd ?? '.', cwd),
+              command: config.command!,
+              args: config.args ?? [],
+              ...selectedSources(config, sources),
+              startTimeoutMs: config.startTimeoutMs ?? 30_000,
+              requestTimeoutMs: config.requestTimeoutMs ?? 300_000,
+              operationTimeoutMs: config.operationTimeoutMs ?? 900_000,
+            }),
+        };
+      },
+    ],
+    [
+      'external-mcp',
+      ({ id, config }) => {
+        if (!ports.mcp || !config.sessionRef)
+          throw new Error('External agent requires MCP and sessionRef');
+        const backend = new ExternalAgent({
+          agentId: id,
+          call: ports.mcp,
+          operations: config.operations ?? {},
+          scheduler,
+          timeoutMs: config.operationTimeoutMs ?? 30_000,
+        });
+        return {
+          backend,
+          connect: () => backend.attach(id, config.sessionRef!),
+          receive: (event) => backend.accept(event),
+        };
+      },
+    ],
+  ]);
+  for (const [name, factory] of ports.backends ?? []) registry.set(name, factory);
+  return registry;
+}
+
+function selectedSources(config: AgentProfile, sources: AgentSources | undefined) {
+  return {
+    rules: config.rules ?? sources?.instructions.map((rule) => rule.path) ?? [],
+    ...(config.rules === undefined && sources
+      ? { ruleText: sources.instructions.map((rule) => rule.text).join('\n\n') }
+      : {}),
+    skills: config.skills ?? sources?.skills.map((skill) => skill.path) ?? [],
+    mcpServers: config.mcpServers ?? sourceServers(sources?.mcpServers ?? []),
+  };
+}

@@ -1,0 +1,123 @@
+import { expect, test } from 'bun:test';
+import { sourceServers } from '../../packages/server/src/platform/agent-sources';
+import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
+import { parseId } from '@ovh/core/contracts';
+import { resolve } from 'node:path';
+
+test('selected MCP declarations keep named environment credentials inside the consuming runtime', () => {
+  process.env['OVH_SOURCE_TEST'] = 'synthetic-test-value';
+  try {
+    expect(
+      sourceServers([
+        {
+          name: 'stdio',
+          config: { transport: 'stdio', command: 'tool', env_vars: ['OVH_SOURCE_TEST'] },
+        },
+        {
+          name: 'http',
+          config: {
+            transport: 'http',
+            url: 'http://localhost',
+            bearer_token_env_var: 'OVH_SOURCE_TEST',
+          },
+        },
+      ]),
+    ).toEqual([
+      {
+        name: 'stdio',
+        command: 'tool',
+        args: [],
+        env: [{ name: 'OVH_SOURCE_TEST', value: 'synthetic-test-value' }],
+      },
+      {
+        type: 'http',
+        name: 'http',
+        url: 'http://localhost',
+        headers: [{ name: 'Authorization', value: 'Bearer synthetic-test-value' }],
+      },
+    ]);
+    expect(
+      sourceServers([
+        { name: 'stdio', config: { transport: 'stdio', command: 'tool', args: ['--test'] } },
+        { name: 'http', config: { transport: 'http', url: 'http://localhost' } },
+      ]),
+    ).toMatchObject([{ env: [] }, { headers: [] }]);
+  } finally {
+    delete process.env['OVH_SOURCE_TEST'];
+  }
+  for (const config of [
+    { transport: 'stdio', command: 'tool', env_vars: ['OVH_NO_SUCH_SOURCE_VAR'] },
+    { transport: 'http', url: 'http://localhost', bearer_token_env_var: 'OVH_NO_SUCH_SOURCE_VAR' },
+    { transport: 'stdio' },
+    { transport: 'http' },
+    { transport: 'missing' },
+    { transport: 'stdio', command: 'tool', enabled_tools: ['a'] },
+    { transport: 'stdio', command: 'tool', disabled_tools: ['a'] },
+  ])
+    expect(() => sourceServers([{ name: 'test', config }])).toThrow();
+});
+test('resolved rule text and selected skill path become process-local Codex launch configuration', async () => {
+  const processes = new AgentProcesses();
+  let finish: (line: string) => void = () => {};
+  const line = new Promise<string>((resolveLine) => {
+    finish = resolveLine;
+  });
+  const channel = await processes.open(
+    {
+      agentId: parseId('agt', 'agt_' + '8'.repeat(26)),
+      cwd: process.cwd(),
+      command: process.execPath,
+      args: ['-e', 'console.log(process.env.CODEX_CONFIG)'],
+      rules: [],
+      ruleText: 'resolved text',
+      skills: [resolve('tests/fixtures')],
+      mcpServers: [],
+    },
+    { line: finish, lost: () => {} },
+  );
+  expect(JSON.parse(await line)).toMatchObject({
+    developer_instructions: 'resolved text',
+    skills: { config: [{ path: resolve('tests/fixtures'), enabled: true }] },
+  });
+  channel.close();
+  processes.close();
+});
+
+test('owned agent children inherit login paths but never unrelated server secrets', async () => {
+  const processes = new AgentProcesses();
+  let finish: (line: string) => void = () => {};
+  const line = new Promise<string>((resolveLine) => {
+    finish = resolveLine;
+  });
+  const previous = process.env['CODEX_HOME'];
+  process.env['CODEX_HOME'] = '/tmp/disposable-native-home';
+  process.env['OVH_UNRELATED_SERVER_SECRET'] = 'synthetic-server-value';
+  try {
+    const child = await processes.open(
+      {
+        agentId: parseId('agt', 'agt_' + '8'.repeat(26)),
+        cwd: process.cwd(),
+        command: process.execPath,
+        args: [
+          '-e',
+          'console.log(JSON.stringify({secretPresent:Object.hasOwn(process.env,"OVH_UNRELATED_SERVER_SECRET"),loginHome:process.env.CODEX_HOME,homePresent:!!process.env.HOME}))',
+        ],
+        rules: [],
+        skills: [],
+        mcpServers: [],
+      },
+      { line: finish, lost: () => {} },
+    );
+    expect(JSON.parse(await line)).toEqual({
+      secretPresent: false,
+      loginHome: '/tmp/disposable-native-home',
+      homePresent: true,
+    });
+    child.close();
+  } finally {
+    processes.close();
+    delete process.env['OVH_UNRELATED_SERVER_SECRET'];
+    if (previous === undefined) delete process.env['CODEX_HOME'];
+    else process.env['CODEX_HOME'] = previous;
+  }
+});

@@ -15,4 +15,14 @@ export {
   parseAudioControl,
 } from './validation';
 
+export { PendingInputs, StateAttention } from './pending-input';
+export { parsePendingInput, parseRequestAnswer, parseAgentEvent } from './validation';
+
+export { AgentTasks } from './agent-tasks';
+
 export { ToolCalls } from './tool-calls';
+
+export { boundedText } from './agent-presentation';
+export type { PresentationOptions } from './agent-presentation';
+
+export { parseUserRequestAnswer } from './validation';

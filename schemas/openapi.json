@@ -512,6 +512,191 @@
           }
         }
       }
+    },
+    "/v1/agents/events": {
+      "post": {
+        "operationId": "post__v1_agents_events",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentEventAck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/requests/answer": {
+      "post": {
+        "operationId": "post__v1_requests_answer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserRequestAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1139,8 +1324,11 @@
                   "adapter"
                 ]
               },
-              "recovery": {
-                "$ref": "#/components/schemas/RecoveryConfig"
+              "agents": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/AgentProfile"
+                }
               },
               "tools": {
                 "type": "object",
@@ -1189,6 +1377,21 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "agent_presentation": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "max_chars": {
+                    "type": "integer",
+                    "minimum": 128,
+                    "maximum": 8000
+                  }
+                },
+                "required": []
+              },
+              "recovery": {
+                "$ref": "#/components/schemas/RecoveryConfig"
               },
               "sources": {
                 "$ref": "#/components/schemas/SourceConfig"
@@ -1439,8 +1642,11 @@
                   "adapter"
                 ]
               },
-              "recovery": {
-                "$ref": "#/components/schemas/RecoveryConfig"
+              "agents": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/AgentProfile"
+                }
               },
               "tools": {
                 "type": "object",
@@ -1489,6 +1695,21 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "agent_presentation": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "max_chars": {
+                    "type": "integer",
+                    "minimum": 128,
+                    "maximum": 8000
+                  }
+                },
+                "required": []
+              },
+              "recovery": {
+                "$ref": "#/components/schemas/RecoveryConfig"
               },
               "sources": {
                 "$ref": "#/components/schemas/SourceConfig"
@@ -1787,7 +2008,12 @@
         "type": "string",
         "enum": [
           "accepted",
+          "running",
+          "waiting_input",
           "cancel_requested",
+          "completed",
+          "failed",
+          "cancelled",
           "unknown"
         ]
       },
@@ -2795,72 +3021,317 @@
           "strings"
         ]
       },
-      "AudioSignal": {
+      "AgentOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "AgentLaunch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agentId": {
+            "$ref": "#/components/schemas/AgentId"
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mcpServers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JsonValue"
+            }
+          },
+          "startTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 120000
+          },
+          "requestTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 3600000
+          },
+          "operationTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 3600000
+          },
+          "ruleText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentId",
+          "cwd",
+          "command",
+          "args",
+          "rules",
+          "skills",
+          "mcpServers"
+        ]
+      },
+      "AgentResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "taskId": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AgentStatus"
+          },
+          "output": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId",
+          "state",
+          "output"
+        ]
+      },
+      "PendingInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "source": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "permission",
+              "input"
+            ]
+          },
+          "question": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentOption"
+            }
+          },
+          "details": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "backendGen": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/InputPresentation"
+          }
+        },
+        "required": [
+          "requestId",
+          "source",
+          "correlationId",
+          "kind",
+          "question",
+          "options",
+          "details",
+          "expiresAt"
+        ]
+      },
+      "RequestAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "outcome": {
+            "enum": [
+              "answered",
+              "declined",
+              "timeout"
+            ]
+          },
+          "optionId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "required": [
+          "requestId",
+          "outcome"
+        ]
+      },
+      "AgentEvent": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "type": {
-            "const": "connection"
+            "enum": [
+              "progress",
+              "request",
+              "completed",
+              "failed",
+              "lost"
+            ]
           },
-          "reason": {
+          "agentId": {
+            "$ref": "#/components/schemas/AgentId"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "backendGen": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "output": {
             "type": "string"
           },
-          "providerGen": {
-            "type": "integer",
-            "minimum": 0
+          "request": {
+            "$ref": "#/components/schemas/PendingInput"
           },
-          "playbackEpoch": {
-            "type": "integer",
-            "minimum": 0
+          "state": {
+            "$ref": "#/components/schemas/AgentStatus"
           }
         },
         "required": [
           "type",
-          "reason",
-          "providerGen"
+          "agentId",
+          "taskId",
+          "backendGen"
         ]
       },
-      "RecoveryConfig": {
+      "AgentProfile": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "bufferSeconds": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 3600
+          "backend": {
+            "type": "string"
           },
-          "briefAfterSeconds": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 3600
+          "command": {
+            "type": "string"
           },
-          "graceSeconds": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 3600
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
-          "renewalMinSeconds": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 3600
+          "cwd": {
+            "type": "string"
           },
-          "maxRenewals": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mcpServers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JsonValue"
+            }
+          },
+          "sessionRef": {
+            "type": "string"
+          },
+          "operations": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "startTimeoutMs": {
             "type": "integer",
-            "minimum": 0,
-            "maximum": 100
+            "minimum": 100,
+            "maximum": 120000
           },
-          "refreshIntervalSeconds": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 3600
+          "requestTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 3600000
           },
-          "contextRefreshRatio": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
+          "operationTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 3600000
+          },
+          "sender": {
+            "type": "string"
           }
         },
-        "required": []
+        "required": [
+          "backend"
+        ]
+      },
+      "AgentEventAck": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted"
+        ]
       },
       "McpServerConfig": {
         "type": "object",
@@ -3268,6 +3739,235 @@
           "arguments",
           "workingFolder"
         ]
+      },
+      "InputPresentation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "questionRemaining": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "detailsRemaining": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "question",
+          "details",
+          "questionRemaining",
+          "detailsRemaining"
+        ]
+      },
+      "UserRequestAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "outcome": {
+            "enum": [
+              "answered",
+              "declined"
+            ]
+          },
+          "optionId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "required": [
+          "requestId",
+          "outcome"
+        ]
+      },
+      "AgentListInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "AgentStartInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent"
+        ]
+      },
+      "AgentSubmitInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "prompt",
+          "idempotency_key"
+        ]
+      },
+      "AgentTaskInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id"
+        ]
+      },
+      "AgentSteerInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "task_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "prompt"
+        ]
+      },
+      "RequestAnswerToolInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "answered",
+              "declined"
+            ]
+          },
+          "option_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content_json": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "JSON object matching the pending form schema, or null."
+          }
+        },
+        "required": [
+          "request_id",
+          "outcome",
+          "option_id",
+          "text",
+          "content_json"
+        ]
+      },
+      "AudioSignal": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "connection"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "providerGen": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "playbackEpoch": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "type",
+          "reason",
+          "providerGen"
+        ]
+      },
+      "RecoveryConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bufferSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "briefAfterSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "graceSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "renewalMinSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "maxRenewals": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "refreshIntervalSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "contextRefreshRatio": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": []
       },
       "SourceConfig": {
         "type": "object",

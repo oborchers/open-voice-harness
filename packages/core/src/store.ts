@@ -230,6 +230,15 @@ export class Store {
         .get() as { seq: number }
     ).seq;
   }
+  record(id: string): StateRecord | undefined {
+    const row = this.db.query('SELECT value FROM records WHERE id=?').get(id) as Row | null;
+    return row ? parseRecord(JSON.parse(row.value)) : undefined;
+  }
+  records(id: SessionId): StateRecord[] {
+    return (this.db.query('SELECT value FROM records WHERE session_id=?').all(id) as Row[]).map(
+      (row) => parseRecord(JSON.parse(row.value)),
+    );
+  }
   snapshot(id: SessionId): Snapshot {
     return this.db.transaction(() => {
       const session = this.readSession(id);

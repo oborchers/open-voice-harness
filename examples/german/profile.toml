@@ -39,6 +39,7 @@ maxMs = 240
 backlogMs = 500
 
 [profile.strings]
+agent_truncated = "gekürzt, {remaining} weitere Zeichen"
 ready = "Bereit zum Sprechen."
 resume_gap = "Die Verbindung war {seconds} Sekunden weg. {messages} Meldungen warten."
 resume_brief = "Wir sind nach {seconds} Sekunden wieder verbunden. Fasse den aktuellen Zustand kurz zusammen. {tasks} Aufgaben, {requests} Rückfragen und {messages} Meldungen sind offen."

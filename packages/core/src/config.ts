@@ -12,6 +12,7 @@ const defaults: ConfigLayer = {
     budget: 4000,
     language: 'en',
     strings: {
+      agent_truncated: 'truncated, {remaining} more characters',
       resume_gap: 'The connection was lost for {seconds} seconds. {messages} messages are waiting.',
       resume_brief:
         'We are connected again after {seconds} seconds. Summarize the current state briefly. There are {tasks} open tasks, {requests} questions and {messages} messages.',

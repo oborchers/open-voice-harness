@@ -1,7 +1,5 @@
 import { Store, Tokens } from '@ovh/core';
-import { parseId } from '@ovh/core/contracts';
 import type { LiveSocketFactory, SearchBackend } from '@ovh/core/contracts';
-import { FakeAgent } from '@ovh/agents';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import openapi from '../../../../schemas/openapi.json';
@@ -14,6 +12,8 @@ import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
 import { liveAdapter, voiceRelay } from './voice';
 import { webAsset } from '../platform/assets';
+import { agentRuntime } from './agents';
+import type { AgentPorts } from './agents';
 
 export { trust, configuration } from './configuration';
 export type { LaunchOptions } from './configuration';
@@ -22,26 +22,22 @@ export function start(
   ports: {
     liveSockets?: LiveSocketFactory;
     searchBackends?: ReadonlyMap<string, SearchBackend>;
+    agents?: AgentPorts;
   } = {},
 ) {
   const loaded = configuration(options);
   bindPolicy(loaded.config.values);
   const live = liveAdapter(loaded.config.values, ports.liveSockets);
-  const db = openDatabase(loaded.statePath);
-  const store = new Store(db, clock, identity);
-  const tokens = new Tokens(db, digest);
-  const auth = loaded.config.values.auth;
-  const token = auth?.token_env ? environment(auth.token_env) : undefined;
-  if (auth?.token_env && !token) {
-    store.close();
-    throw new Error('Configured token environment variable is missing');
-  }
-  if (token) tokens.register(token, 'configured');
-  const session = store.resume(loaded.cwd, options.fresh);
-  store.voice.recover(session.id);
-  store.prune();
+  const { store, tokens, session } = runtimeState(loaded, options.fresh);
   const services = toolServices(store, session.id, loaded, ports.searchBackends);
   const { tools } = services;
+  const agentControl = agentRuntime({
+    store,
+    sessionId: session.id,
+    config: loaded.config.values,
+    cwd: loaded.cwd,
+    adapters: { registry: tools, sources: services.sources, ...ports.agents },
+  });
   const dispatcher = new ToolDispatcher({
     store,
     sessionId: session.id,
@@ -55,7 +51,6 @@ export function start(
     },
   });
   const audio = voiceRelay(store, session.id, loaded.config.values, live, services.voiceTools);
-  const agent = new FakeAgent(parseId('agt', identity.next('agt')));
   const host = loaded.config.values.server.host;
   const port = loaded.config.values.server.port;
   const origins = new Set<string>();
@@ -67,6 +62,8 @@ export function start(
     origins,
     openapi,
     assets: webAsset,
+    agentEvents: agentControl.event,
+    requestAnswer: agentControl.inputs.answer.bind(agentControl.inputs),
   };
   const handler = api(apiOptions);
   const listener = listen(host, port, handler, {
@@ -76,20 +73,23 @@ export function start(
   allowedOrigins(host, listener.port!, loaded.config.values.server?.public_url).forEach((origin) =>
     origins.add(origin),
   );
+  let closed = false;
   return {
     url: listener.url.toString(),
     store,
     live,
-    agent,
     tools,
     sources: services.sources,
     config: loaded.config,
+    ...agentControl,
     close() {
+      if (closed) return;
+      closed = true;
       void listener.stop(true);
       dispatcher.close();
       audio.close();
       live.close();
-      agent.close();
+      agentControl.close();
       store.close();
     },
   };
@@ -105,4 +105,21 @@ export function createToken(options: LaunchOptions, sender: string): string {
   } finally {
     store.close();
   }
+}
+
+function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean) {
+  const db = openDatabase(loaded.statePath);
+  const store = new Store(db, clock, identity);
+  const tokens = new Tokens(db, digest);
+  const auth = loaded.config.values.auth;
+  const token = auth?.token_env ? environment(auth.token_env) : undefined;
+  if (auth?.token_env && !token) {
+    store.close();
+    throw new Error('Configured token environment variable is missing');
+  }
+  if (token) tokens.register(token, 'configured');
+  const session = store.resume(loaded.cwd, fresh);
+  store.voice.recover(session.id);
+  store.prune();
+  return { store, tokens, session };
 }

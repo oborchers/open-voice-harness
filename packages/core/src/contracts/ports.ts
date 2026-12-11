@@ -10,6 +10,11 @@ import type {
   AgentSubmission,
   AgentAcceptance,
   AgentStatus,
+  AgentLaunch,
+  AgentResult,
+  AgentEvent,
+  RequestAnswer,
+  PendingInput,
   AudioHeader,
   LiveEvent,
   PlaybackProgress,
@@ -90,13 +95,43 @@ export interface Scheduler {
   after(milliseconds: number, work: () => void): () => void;
 }
 export interface AgentBackend {
+  readonly backendGen: number;
   readonly capabilities: AgentCapabilities;
   listAgents(): AgentId[];
-  submit(input: AgentSubmission): AgentAcceptance;
-  status(taskId: TaskId): AgentStatus;
-  cancel(taskId: TaskId): 'requested';
+  startAgent(input: AgentLaunch): Promise<void>;
+  attach(agentId: AgentId, reference: string): Promise<void>;
+  subscribe(listener: (event: AgentEvent) => void): () => void;
+  steer(taskId: TaskId, prompt: ProfileText): Promise<void>;
+  result(taskId: TaskId): AgentResult | Promise<AgentResult>;
+  answerRequest(answer: RequestAnswer): Promise<void>;
+  submit(input: AgentSubmission): AgentAcceptance | Promise<AgentAcceptance>;
+  status(taskId: TaskId): AgentStatus | Promise<AgentStatus>;
+  cancel(taskId: TaskId): 'requested' | Promise<'requested'>;
   close(): void;
 }
 export interface ToolInvoker {
   invoke(name: string, input: JsonValue): ExternalEnvelope;
+}
+
+/** JSON lines only. Runtime owns processes, environment and stream I/O. */
+export interface AgentChannel {
+  send(line: string): void;
+  close(): void;
+}
+export interface AgentChannelEvents {
+  line(line: string): void;
+  lost(): void;
+}
+export interface AgentProcess {
+  open(launch: AgentLaunch, events: AgentChannelEvents): Promise<AgentChannel>;
+}
+export interface PendingInputPort {
+  add(input: PendingInput, answer: (value: RequestAnswer) => Promise<void>): void;
+}
+
+/** Durable state remains in tasks/requests. This port signals readiness, not delivery. */
+export interface AttentionSignal {
+  ready(priority: 'now' | 'pause' | 'silent'): void;
+  snapshot(): { count: number; summary: string };
+  subscribe(listener: (priority: 'now' | 'pause' | 'silent') => void): () => void;
 }

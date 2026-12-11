@@ -1,0 +1,18 @@
+# Example only. Configure your own MCP wrapper around Herdr to expose these tools.
+# No Herdr server or workflow is included. Each tool uses the fixed arguments
+# documented in docs/runtime-contract.md. No real session is selected here.
+config_version = 1
+
+[profile.agents.existing]
+backend = "external-mcp"
+sessionRef = "example-agent"
+sender = "example-sender"
+operationTimeoutMs = 30000
+
+[profile.agents.existing.operations]
+submit = "mcp__herdr__submit"
+status = "mcp__herdr__status"
+result = "mcp__herdr__result"
+cancel = "mcp__herdr__cancel"
+steer = "mcp__herdr__steer"
+answer = "mcp__herdr__answer"

@@ -9,6 +9,10 @@ import type {
   Record,
   Session,
   AudioControl,
+  PendingInput,
+  RequestAnswer,
+  UserRequestAnswer,
+  AgentEvent,
 } from './contracts';
 
 function assertValid<T>(
@@ -36,5 +40,15 @@ export const parseRuntimeConfig = (value: unknown): RuntimeConfig =>
 export const parseAudioControl = (value: unknown): AudioControl =>
   assertValid(validators.AudioControl, value, 'audio control');
 
+export const parsePendingInput = (value: unknown): PendingInput =>
+  assertValid(validators.PendingInput, value, 'pending input');
+export const parseRequestAnswer = (value: unknown): RequestAnswer =>
+  assertValid(validators.RequestAnswer, value, 'request answer');
+export const parseAgentEvent = (value: unknown): AgentEvent =>
+  assertValid(validators.AgentEvent, value, 'agent event');
+
 export const parseHooks = (value: unknown): HooksLayer =>
   assertValid(validators.HooksLayer, value, 'hooks');
+
+export const parseUserRequestAnswer = (value: unknown): UserRequestAnswer =>
+  assertValid(validators.UserRequestAnswer, value, 'user request answer');

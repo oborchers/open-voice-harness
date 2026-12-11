@@ -300,6 +300,134 @@ statements and 90% branches, config/tools 90% and 85%, adapters/API 85% and 80%.
 Generated validators and type-only contracts are excluded by named paths.
 Istanbul records branch coverage while running entirely on Bun.
 
+## Agent control
+
+`profile.agents` names backend configurations. Selectors are open strings. This
+increment installs `codex-acp` and `external-mcp`. Unknown selectors fail before
+starting a process. The bootstrap accepts additional backend factories through a
+runtime registry. Agents start lazily, independently of the voice connection.
+
+```toml
+[profile.agents.codex]
+backend = "codex-acp"
+command = "/path/to/codex-acp"
+args = []
+rules = ["selected-rules.md"]
+skills = [".agents/skills/test-helper/SKILL.md"]
+startTimeoutMs = 30000
+requestTimeoutMs = 300000
+operationTimeoutMs = 900000
+```
+
+Install the optional executable separately with
+`bun add --exact @agentclientprotocol/codex-acp@2.13.0` in a tooling directory.
+OVH checks ACP v1 and the adapter's advertised version. This is an external
+executable, not a production dependency of OVH. Its existing CLI login stays in
+its owning credential store. No login, permission bypass or credential import
+is performed by OVH.
+
+The process inherits an allowlist of login and runtime paths (including `HOME`
+and `CODEX_HOME`), locale and temporary-directory settings. Server API keys and
+OVH tokens are excluded. MCP environment values are passed only in their declared
+server configuration.
+
+The working folder defaults to the harness folder. Explicit rule files become
+Codex developer instructions. Selected skill paths become Codex skill settings.
+The adapter receives profile MCP declarations in ACP `session/new`. When provided, read-only `ResolvedSources` supplies selected rule text, skill
+paths and MCP servers. Explicit per-agent selections override those defaults. No
+project files are overwritten. Selected stdio and HTTP MCP sources preserve named
+environment variables. Unsupported declarations and tool filters fail instead
+of silently broadening access. Processes have bounded startup and task deadlines, a
+limit of two simultaneous processes, bounded stderr and JSON-line framing.
+Shutdown sends cancellation, closes stdin and terminates the process group,
+with a one-second kill fallback. An abrupt kill of OVH itself can leave an
+orphaned backend process. An adapter that exits on its own still receives
+process-group cleanup. `operationTimeoutMs` is a wall-clock limit for the entire
+prompt, including time spent waiting for user answers. The default is 15 minutes.
+`startTimeoutMs` bounds each startup RPC. Exceeding an operation deadline yields
+`unknown`, never an automatic retry.
+
+Agent tools register through the tools increment's single dispatcher:
+`agent_list`, `agent_start`, `agent_submit`, `agent_status`, `agent_result`,
+`agent_cancel`, `agent_steer` and `request_answer`. Submission returns an
+`accepted` task ID before execution. Status and results come from records and
+backend observations. Cancellation is only `requested` until ACP reports a
+cancelled turn. A lost connection becomes `unknown`. A later explicit submission starts a fresh
+agent. Delayed reads and progress cannot overwrite waiting input, cancellation or
+terminal task facts. Backend refusal and output-limit stops are failures. A repeated submission key
+returns its original task and never automatically repeats an uncertain effect.
+
+`PendingInputs` is the shared port for ACP and MCP questions. It stores source,
+correlation, question, complete action details, original option IDs, labels,
+kinds and expiry. Form questions retain their schema. `request_answer` accepts
+an exact `option_id` or a JSON object in `content_json` for forms. This string
+keeps its tool schema compatible with strict Responses tools. It rejects invented options.
+Decline chooses the backend's `reject_once` option. It never silently chooses
+`reject_always`. Cancellation expires pending input and answers open backend
+permissions with `cancelled`; late requests receive cancellation too. Timeout
+returns backend cancellation. An answer is committed
+once before forwarding. A lost forwarding response records uncertainty and
+never repeats that effect automatically. A failed forward stores
+`forward_failed: true`, and duplicate or concurrent answers return that failure
+rather than success. This is backend pass-through, with no OVH approval policy.
+
+`profile.agent_presentation.max_chars` defaults to 1,000 characters for question,
+details and attention-summary presentation. `profile.strings.agent_truncated`
+supplies the visible truncation notice with `{remaining}`. The German profile
+uses "gekürzt, {remaining} weitere Zeichen". Canonical questions, complete action
+details and genuine option labels remain in the Store. Presentation never
+changes an option ID.
+
+`POST /v1/requests/answer` exposes the same answer operation for scripted clients.
+It accepts canonical `RequestAnswer` fields (`requestId`, `outcome`, optional
+`optionId`, `text`, `content`). REST accepts `answered` and `declined` only;
+`timeout` belongs to the runtime. Repeating a resolved answer returns the first
+answer. A restart expires open requests and marks disconnected running tasks
+`unknown`. It does not repeat them.
+
+External sessions use an injected `McpCall` port. If the client also supplies
+`discover(server)`, OVH discovers each server before its first invocation and
+shares concurrent discovery. Failed discovery never invokes the tool. A later
+explicit task can retry discovery after login. The MCP client owns catalog and
+authentication behavior. Qualified names use `mcp__server__tool`; configured
+server names disambiguate names containing separators. An operation maps to one
+tool:
+
+```toml
+[profile.agents.session]
+backend = "external-mcp"
+sessionRef = "configured-session"
+sender = "session-sender"
+
+[profile.agents.session.operations]
+submit = "mcp__sessions__submit"
+status = "mcp__sessions__status"
+result = "mcp__sessions__result"
+cancel = "mcp__sessions__cancel"
+answer = "mcp__sessions__answer"
+```
+
+Fixed arguments are `session` plus `taskId`, `prompt`, `idempotencyKey` for
+submission, `taskId` for status/result/cancel, `taskId` and `prompt` for steering,
+and `answer` for request answers. Submission returns `{ "state": "accepted" }`.
+Status returns a canonical `state`. Result returns `output`. Invalid responses
+or timeouts produce `unknown`. No mapping expression language is evaluated.
+`examples/herdr/profile.toml` illustrates an application-specific mapping to a
+user-provided MCP wrapper, without bundling or controlling any real session.
+`POST /v1/agents/events` accepts canonical `AgentEvent` with `Idempotency-Key`.
+The bearer sender must match the configured sender. On unauthenticated loopback,
+configure sender `local`; this is a convention, not authenticated identity.
+Agent ID, task ID and backend generation fence foreign or stale events.
+
+The bootstrap exposes `agents`, `inputs` and `attention`. It registers agent
+functions in the shared tool service and passes its read-only `ResolvedSources`
+to agent factories. External session control accepts the shared `McpCall` port
+until the separate MCP client is installed. There is one Live dispatcher. `AttentionSignal` signals readiness and
+reads its count/summary from durable task and request records. Actual spoken
+notification delivery and provider waking belong to the pause-policy increment;
+readiness does not claim that speech was heard. See [agent acceptance](agent-acceptance.md)
+for the real backend evidence and the remaining integration boundary.
+
 ## Tool service (4a)
 
 The Responses backend receives local `bash`, `read`, `write`, `edit`, `glob`,
