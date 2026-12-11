@@ -7,11 +7,12 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@ovh/agents": "workspace:*",
     "@ovh/core": "workspace:*",
     "@ovh/live": "workspace:*",
-    "@ovh/agents": "workspace:*",
     "@ovh/tools": "workspace:*",
     "smol-toml": "1.9.1",
-    "ulid": "3.0.2"
+    "ulid": "3.0.2",
+    "yaml": "2.9.1"
   }
 }

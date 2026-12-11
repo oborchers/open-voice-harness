@@ -22,6 +22,7 @@ export function resolveSources(
   const servers = new Map<string, ResolvedSources['mcpServers'][number]>();
   for (const layer of layers.filter((layer) => layer.trusted)) {
     for (const rule of layer.sources.instructions.filter((rule) => rule.trusted)) {
+      rules.delete(rule.path);
       rules.set(rule.path, rule);
       result.origins[`instructions.${rule.path}`] = layer.name;
     }

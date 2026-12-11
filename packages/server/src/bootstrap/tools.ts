@@ -1,10 +1,19 @@
 import { externalEnvelope, parseHooks } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import type { EffectiveConfig, SessionId, SearchBackend, PreToolInput } from '@ovh/core/contracts';
-import { Tools, builtins, resolveSources } from '@ovh/tools';
+import type {
+  EffectiveConfig,
+  SessionId,
+  SearchBackend,
+  PreToolInput,
+  ToolBoundary,
+  ResolvedSources,
+} from '@ovh/core/contracts';
+import { Tools, builtins, skillTools } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { clock, identity, readLayer } from '../platform/runtime';
 import { ToolRuntime } from '../platform/tool-runtime';
+import { loadSources } from './sources';
+import { sourceFile, skillResource } from '../platform/source-files';
 import { preTool } from '../platform/tool-process';
 
 const searchBackends: ReadonlyMap<string, SearchBackend> = new Map([
@@ -39,6 +48,54 @@ function hookLayers(loaded: { cwd: string; home: string; config: EffectiveConfig
     });
   return layers;
 }
+function toolBoundary(
+  store: Store,
+  sessionId: SessionId,
+  runtime: ToolRuntime,
+  sources: ResolvedSources,
+  cwd: string,
+): ToolBoundary {
+  return {
+    envelope: (input) => externalEnvelope(store, sessionId, input),
+    now: () => clock.now(),
+    next: () => identity.next('call'),
+    event: (type, data) => store.recordEvent(sessionId, type, data),
+    before: async (callId, name, input, source) => {
+      const decision = await preTool(
+        sources.hooks,
+        runtime.processes,
+        {
+          schema: 1,
+          callId,
+          sessionId,
+          toolName: name,
+          qualifiedName: name,
+          source,
+          arguments: input,
+          workingFolder: cwd,
+        } satisfies PreToolInput,
+        (source, value) => {
+          externalEnvelope(store, sessionId, {
+            id: callId,
+            source,
+            kind: 'hook_result',
+            time: clock.now(),
+            text: JSON.stringify(value),
+          });
+        },
+      );
+      if (!decision.allowed || decision.reason)
+        externalEnvelope(store, sessionId, {
+          id: callId,
+          source: decision.source,
+          kind: 'hook_result',
+          time: clock.now(),
+          text: JSON.stringify(decision),
+        });
+      return decision;
+    },
+  };
+}
 export function toolServices(
   store: Store,
   sessionId: SessionId,
@@ -48,55 +105,36 @@ export function toolServices(
   const { config, cwd } = loaded;
   const profile = config.values.profile;
   const layers = hookLayers(loaded);
-  const sources = resolveSources(layers, profile);
+  const { sources, prompt } = loadSources(loaded, layers);
+  for (const message of sources.diagnostics ?? [])
+    store.recordEvent(sessionId, 'sources.diagnostic', { message });
   const runtime = new ToolRuntime(cwd, profile);
   const tools = new Tools(
-    {
-      envelope: (input) => externalEnvelope(store, sessionId, input),
-      now: () => clock.now(),
-      next: () => identity.next('call'),
-      event: (type, data) => store.recordEvent(sessionId, type, data),
-      before: async (callId, name, input, source) => {
-        const decision = await preTool(
-          sources.hooks,
-          runtime.processes,
-          {
-            schema: 1,
-            callId,
-            sessionId,
-            toolName: name,
-            qualifiedName: name,
-            source,
-            arguments: input,
-            workingFolder: cwd,
-          } satisfies PreToolInput,
-          (source, value) => {
-            externalEnvelope(store, sessionId, {
-              id: callId,
-              source,
-              kind: 'hook_result',
-              time: clock.now(),
-              text: JSON.stringify(value),
-            });
-          },
-        );
-        if (!decision.allowed || decision.reason)
-          externalEnvelope(store, sessionId, {
-            id: callId,
-            source: decision.source,
-            kind: 'hook_result',
-            time: clock.now(),
-            text: JSON.stringify(decision),
-          });
-        return decision;
-      },
-    },
+    toolBoundary(store, sessionId, runtime, sources, cwd),
     profile.tools?.enabled,
   );
   builtins(tools, profile, (name, input) => runtime.execute(name, input));
+  skillTools(tools, sources, {
+    catalogBytes: profile.sources?.catalog_bytes ?? 8192,
+    load: (skill, resource) => {
+      const path = skillResource(skill.path, resource ?? 'SKILL.md');
+      return Promise.resolve({
+        path,
+        ...sourceFile(path, profile.sources?.skill_bytes ?? 20000),
+        trusted: resource === null && skill.trusted === true,
+      });
+    },
+  });
   const install = backends.get(profile.tools?.search_backend ?? 'openai-hosted');
   if (!install) throw new Error('Unknown search backend');
   const hostedTools =
     !profile.tools?.enabled || profile.tools.enabled.includes('web_search') ? install(tools) : [];
-  return { tools, sources, runtime, hostedTools };
+  return {
+    tools,
+    sources,
+    runtime,
+    hostedTools,
+    prompt,
+    voiceTools: { definitions: () => tools.definitions(), hostedTools, prompt },
+  };
 }

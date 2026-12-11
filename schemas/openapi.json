@@ -1190,6 +1190,9 @@
                   "type": "string"
                 }
               },
+              "sources": {
+                "$ref": "#/components/schemas/SourceConfig"
+              },
               "language": {
                 "type": "string",
                 "minLength": 1
@@ -1486,6 +1489,9 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "sources": {
+                "$ref": "#/components/schemas/SourceConfig"
               },
               "language": {
                 "type": "string",
@@ -2961,6 +2967,9 @@
           },
           "trusted": {
             "type": "boolean"
+          },
+          "truncated": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2985,6 +2994,12 @@
           },
           "source": {
             "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "trusted": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -3045,6 +3060,12 @@
           "origins": {
             "type": "object",
             "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
               "type": "string"
             }
           }
@@ -3247,6 +3268,51 @@
           "arguments",
           "workingFolder"
         ]
+      },
+      "SourceConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instruction_paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "skill_paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "rule_file_bytes": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 1048576,
+            "default": 32768
+          },
+          "rule_total_bytes": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 1048576,
+            "default": 65536
+          },
+          "catalog_bytes": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 1048576,
+            "default": 8192
+          },
+          "skill_bytes": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 1048576,
+            "default": 20000
+          }
+        },
+        "required": []
       }
     }
   }

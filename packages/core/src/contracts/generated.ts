@@ -399,6 +399,7 @@ export interface ConfigLayer {
     };
     skills?: string[];
     mcp_servers?: string[];
+    sources?: SourceConfig;
     language?: string;
   };
 }
@@ -435,6 +436,18 @@ export interface RecoveryConfig {
   maxRenewals?: number;
   refreshIntervalSeconds?: number;
   contextRefreshRatio?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SourceConfig".
+ */
+export interface SourceConfig {
+  instruction_paths?: string[];
+  skill_paths?: string[];
+  rule_file_bytes?: number;
+  rule_total_bytes?: number;
+  catalog_bytes?: number;
+  skill_bytes?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -508,6 +521,7 @@ export interface RuntimeConfig {
     };
     mcp_servers?: string[];
     skills?: string[];
+    sources?: SourceConfig;
     language?: string;
   };
 }
@@ -760,6 +774,7 @@ export interface RuleSource {
   text: string;
   source: string;
   trusted: boolean;
+  truncated?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -770,6 +785,8 @@ export interface SkillSource {
   description: string;
   path: string;
   source: string;
+  truncated?: boolean;
+  trusted?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -792,6 +809,7 @@ export interface ResolvedSources {
   origins: {
     [k: string]: string;
   };
+  diagnostics?: string[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

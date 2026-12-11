@@ -64,3 +64,4 @@ export function GlobInput(data: unknown): data is import('../contracts/generated
 export function GrepInput(data: unknown): data is import('../contracts/generated').GrepInput;
 export function WebFetchInput(data: unknown): data is import('../contracts/generated').WebFetchInput;
 export function PreToolInput(data: unknown): data is import('../contracts/generated').PreToolInput;
+export function SourceConfig(data: unknown): data is import('../contracts/generated').SourceConfig;

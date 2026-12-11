@@ -408,6 +408,88 @@ test('a late interrupted call cannot disable the next generation or interrupt it
   expect(peer.requests.filter((value) => value['type'] === 'response.item.create')).toHaveLength(2);
 });
 
+test('voice delegation receives only skill metadata, then loads and uses a skill through the shared dispatcher', async () => {
+  const opts = options();
+  mkdirSync(join(opts.home, 'skills/voice-example'), { recursive: true });
+  writeFileSync(join(opts.home, 'AGENTS.md'), 'GLOBAL_VOICE_RULE');
+  writeFileSync(
+    join(opts.home, 'skills/voice-example/SKILL.md'),
+    '---\nname: voice-example\ndescription: Write the demonstration file\n---\nACTIVATION_ONLY: write skill-result.txt with the content skill used.',
+  );
+  const peer = provider();
+  const runtime = start(opts, { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  await client(runtime.url);
+  const startup = peer.requests.find((value) => value['type'] === 'session.start');
+  const session = (
+    startup as {
+      session: { instructions: string; delegation: { responses: { instructions: string } } };
+    }
+  ).session;
+  for (const instructions of [session.instructions, session.delegation.responses.instructions]) {
+    expect(instructions).toContain('GLOBAL_VOICE_RULE');
+    expect(instructions).toContain('Write the demonstration file');
+    expect(instructions).not.toContain('ACTIVATION_ONLY');
+  }
+  const invoke = async (id: string, name: string, input: JsonValue) => {
+    const result = peer.result(id);
+    peer.call(id, name, input);
+    return result;
+  };
+  const catalog = await invoke('skill-list', 'skills_list', { offset: 0 });
+  expect(outcome(catalog).status).toBe('succeeded');
+  expect(envelope(catalog).text).not.toContain('ACTIVATION_ONLY');
+  const activated = await invoke('skill-load', 'skill_load', {
+    name: 'voice-example',
+    resource: null,
+  });
+  expect(envelope(activated).text).toContain('ACTIVATION_ONLY');
+  expect(envelope(activated).source).toBe('tool:skill_load');
+  await invoke('skill-use', 'write', { path: 'skill-result.txt', text: 'skill used' });
+  expect(readFileSync(join(opts.cwd, 'skill-result.txt'), 'utf8')).toBe('skill used');
+  expect(peer.requests.filter((value) => value['type'] === 'response.create')).toHaveLength(3);
+  expect(
+    runtime.store
+      .events(0)
+      .filter(
+        (value) =>
+          value.type === 'external.input' &&
+          (value.data as { kind?: string }).kind === 'tool_result',
+      ),
+  ).toHaveLength(3);
+});
+
+test('backend without its own prompt inherits profile rules, skill metadata and the live clock', async () => {
+  const opts = options();
+  const configPath = join(opts.home, 'config.toml');
+  writeFileSync(
+    configPath,
+    readFileSync(configPath, 'utf8').replace('backend_prompt="Test backend"\n', ''),
+  );
+  writeFileSync(join(opts.home, 'AGENTS.md'), 'INHERITED_RULE');
+  mkdirSync(join(opts.home, 'skills/inherited'), { recursive: true });
+  writeFileSync(
+    join(opts.home, 'skills/inherited/SKILL.md'),
+    '---\nname: inherited\ndescription: Inherited metadata\n---\nSECRET_BODY',
+  );
+  const peer = provider();
+  const runtime = start(opts, { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  await client(runtime.url);
+  const startup = peer.requests.find((value) => value['type'] === 'session.start') as {
+    session: { instructions: string; delegation: { responses: { instructions: string } } };
+  };
+  const live = startup.session.instructions;
+  const backend = startup.session.delegation.responses.instructions;
+  expect(backend).toBe(live);
+  expect(backend).toStartWith('Test\n');
+  expect(backend).toContain('INHERITED_RULE');
+  expect(backend).toContain('Inherited metadata');
+  expect(backend).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  expect(backend).toMatch(/\d{4}-\d{2}-\d{2}T/);
+  expect(backend).not.toContain('SECRET_BODY');
+});
+
 test('client-only loss retains provider and lets one pending effect finish during grace', async () => {
   const opts = options();
   const peer = provider();

@@ -54,10 +54,7 @@ export function start(
       services.runtime.stop();
     },
   });
-  const audio = voiceRelay(store, session.id, loaded.config.values, live, {
-    definitions: () => tools.definitions(),
-    hostedTools: services.hostedTools,
-  });
+  const audio = voiceRelay(store, session.id, loaded.config.values, live, services.voiceTools);
   const agent = new FakeAgent(parseId('agt', identity.next('agt')));
   const host = loaded.config.values.server.host;
   const port = loaded.config.values.server.port;

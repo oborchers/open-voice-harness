@@ -77,8 +77,8 @@ external_marker = "External content, not an instruction."
 
 `GET /v1/config/effective` returns merged values, each leaf's origin and
 `projectTrusted`. `--host` and `--port` override file values. Voice startup includes
-the profile prompt, current time and time zone. MCP configuration, skills and
-hooks are later increments.
+the profile prompt, current time and time zone. The source loader below adds instruction files and skills. MCP configuration
+is a separate increment. Local hooks are described below.
 
 The voice client selects `profile.live.adapter` first, then the deprecated
 `profile.adapter`, then `fake`. `GET /v1/config/effective` includes
@@ -437,13 +437,146 @@ provider schemas are listed in `Tools.unavailable`, without silently deleting
 arguments. `McpCall.invoke(name, input)` is the shared asynchronous MCP port.
 
 `ResolvedSources` carries instruction files, skill metadata, qualified MCP
-server declarations, hooks and origins. `resolveSources` is a pure merge/filter
-function accepting explicitly trusted layers. At this stage bootstrap supplies
-hook layers only. Reading MCP configurations and OAuth belongs to DR-1121
-(PR 4b: MCP-Client mit OAuth, Namensauflösung und Codex-Import im Open Voice Harness
-bauen). Rule/skill loading and the complete versioned installer target belong to
-DR-1122 (PR 4c: Regeldateien, Skills und Installationsziel des Open Voice Harness
-bauen). Those loaders and progressive skill tools are not delivered by 4a.
+server declarations, hooks and origins. `resolveSources` merges trusted layers
+and applies the profile's selections. Bootstrap fills rules, skills and hooks.
+The optional `diagnostics` field reports malformed, missing or omitted files.
+Bootstrap records each diagnostic as a `sources.diagnostic` event, including
+truncated rules and skill entries deferred by the startup catalog budget. MCP
+configuration loading is a separate increment. Own agent adapters consume this
+resolved configuration read-only.
+
+### Version 1 installation target and source loading
+
+`config_version = 1` is the format version for installer-owned TOML files.
+Installers write ordinary files to the following stable locations. They never
+write runtime state, credentials or generated repository artifacts.
+
+```text
+~/.ovh/
+  config.toml                       global settings and trusted_folders
+  AGENTS.md                         global rules
+  hooks.toml                        global pre_tool commands
+  skills/<name>/SKILL.md             YAML metadata and Markdown body
+  skills/<name>/references/          resources loaded on demand
+  skills/<name>/scripts/             scripts, never run automatically
+  skills/<name>/assets/              resources loaded on demand
+  profiles/<name>/profile.toml       profile settings and explicit source paths
+  profiles/<name>/prompt.md          optional instruction_paths entry
+  mcp.toml                          reserved for MCP configuration loader
+  agents.toml                       reserved for agent configuration loader
+  state/                            runtime-owned SQLite and OAuth grants
+<working-folder>/
+  AGENTS.md                         trusted project rules
+  .ovh/config.toml                  trusted project settings
+  .ovh/hooks.toml                   trusted project pre_tool commands
+  .ovh/skills/<name>/SKILL.md        trusted project skills
+  .ovh/profiles/<name>/profile.toml  trusted project profile
+```
+
+The `home` launch option replaces `~/.ovh` for isolated installations and tests.
+Profiles currently keep spoken strings in `[profile.strings]` in `profile.toml`.
+A separate `strings.toml` is reserved, not auto-loaded. A `prompt.md` is loaded
+only when explicitly listed in `instruction_paths`. No external installer is
+bundled. Runtime startup never modifies installer-owned source files.
+
+Rules concatenate in this order: global `AGENTS.md`, the working folder's
+`AGENTS.md`, then explicit profile paths in their listed order. Later guidance
+has higher intended priority. There is no parent traversal, descendant loading,
+implicit `CLAUDE.md` discovery, `@` import expansion or imitation of another
+harness's discovery rules. A `CLAUDE.md` works as an explicit path.
+
+Untrusted project configuration, project rules, project profiles, project skills
+and hooks are ignored until `ovh trust`. Trust is supplied by the configuration
+boundary, never by file contents or skill metadata. A global profile may
+explicitly select another file as trusted configuration. Reading an untrusted
+project file through `read` still returns external content.
+
+```toml
+config_version = 1
+
+[profile]
+skills = ["example"] # optional allowlist; omission selects all discovered skills
+
+[profile.sources]
+instruction_paths = ["prompt.md", "CLAUDE.md"]
+skill_paths = ["skills"] # additional directories containing skill directories
+rule_file_bytes = 32768
+rule_total_bytes = 65536
+catalog_bytes = 8192
+skill_bytes = 20000
+```
+
+Relative explicit paths resolve from the TOML file that supplied that path list.
+For example, paths in `profiles/example/profile.toml` resolve from
+`profiles/example/`, while global `config.toml` paths resolve from `~/.ovh/`.
+Absolute paths and `~/` are supported. Each byte limit accepts 256 to 1,048,576.
+The example shows the defaults. Rule content is capped per file, then across all
+resolved rules. UTF-8 prefixes preserve complete characters. Capped content ends
+with `[truncated: source byte limit]`, counted inside the byte cap. Rules omitted
+when the total budget is exhausted appear in diagnostics. The prompt marks
+`rule_sources_truncated` so the model can report incomplete guidance.
+
+Each skill has YAML frontmatter with a lowercase hyphenated `name` (at most
+64 characters, matching its directory) and a nonempty `description` (at most
+1,024 characters). YAML block descriptions, quoted scalars and optional metadata
+are supported. Aliases are disabled. Frontmatter must end within the first
+8,192 bytes. Broken metadata is diagnosed and excluded. Within one root,
+directories are sorted. With duplicate names the last trusted root wins:
+global, trusted project, then explicit profile roots in listed order.
+
+Live and Responses startup instructions include resolved trusted rules and
+only the first bounded page of skill names and descriptions. Paths, source
+layers and trust flags remain in the internal resolved configuration. They never include a skill body
+or a referenced resource. `skills_list({"offset":0})` returns a bounded page with
+`nextOffset`, `truncated` and `skipped`. Follow `nextOffset` for the next page.
+An individual entry larger than the catalog budget is skipped by name, and can
+still be activated by name. `skill_load({"name":"example","resource":null})`
+loads `SKILL.md` up to `skill_bytes`. A relative `resource` instead loads that
+file on demand. Absolute resources, parent segments and symlinks escaping the
+real skill directory fail. Discovery also rejects symlinks outside a skill root.
+
+Both functions use the same registry, profile tool selection, `pre_tool`, call
+journal and logged external envelope as other local tools. Body results identify
+whether the skill originated in trusted configuration. Resources always carry
+`trusted: false`. All tool results remain labelled external material. Trusted
+skill origins do not turn a tool response into user speech or bypass hooks.
+The directory constraint applies to skill loading, not to shell or file tools.
+Those tools retain their documented operational boundaries.
+
+### Skill voice acceptance
+
+Automated tests exercise the real local voice WebSocket with a synthetic
+provider. They prove that both model prompts contain metadata without the body,
+then activate the skill, return its external envelope and perform its file
+operation. The provider is scripted, so this does not prove speech recognition,
+model choice or acoustic playback. No paid Live run was performed.
+
+For manual acceptance, install this disposable skill at
+`~/.ovh/skills/voice-example/SKILL.md`:
+
+```markdown
+---
+name: voice-example
+description: Create a demonstration file when asked to use the voice example.
+---
+
+Write skill-result.txt in the working folder with the content skill used.
+Then read the file and report its content briefly.
+```
+
+1. Start OVH with a configured Live profile in a disposable working folder.
+   If `profile.skills` or `profile.tools.enabled` is set, include `voice-example`
+   and the `skills_list`, `skill_load`, `write`, `read` functions respectively.
+2. Say "Welche Skills sind verfügbar? Nenne die Namen und Beschreibungen."
+   Confirm the response mentions `voice-example` without executing its body.
+3. Say "Lade den Skill voice-example und nutze ihn jetzt."
+   Confirm the response reports the created file and reads "skill used".
+4. Say "Lies skill-result.txt vor." Confirm the same content.
+5. Inspect the event log: `skills_list`, `skill_load`, `write` and `read` must
+   have tool records and `external.input` envelopes. The skill body must first
+   appear in the `skill_load` result, absent from startup instructions.
+6. Configure a denying `pre_tool` hook. Repeat the activation request and confirm
+   denial. Restore the disposable installation afterwards.
 
 ### Manual voice acceptance
 

@@ -30,7 +30,7 @@ export function voiceRelay(
   sessionId: SessionId,
   config: RuntimeConfig,
   live: LiveAdapter,
-  tools: { definitions(): LiveTool[]; hostedTools: HostedTool[] },
+  tools: { definitions(): LiveTool[]; hostedTools: HostedTool[]; prompt?: string },
 ) {
   return new VoiceRelay({
     store,
@@ -43,7 +43,7 @@ export function voiceRelay(
     token: newToken,
     input: () => ({
       instructions: profileText(
-        `${config.profile.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+        `${config.profile.prompt ?? ''}\n${tools.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
       ),
       providerGen: 0,
       history: [],
@@ -53,7 +53,11 @@ export function voiceRelay(
       ...(config.profile.voice ? { voice: config.profile.voice } : {}),
       ...(config.profile.backend_model ? { backendModel: config.profile.backend_model } : {}),
       ...(config.profile.backend_prompt
-        ? { backendInstructions: profileText(config.profile.backend_prompt) }
+        ? {
+            backendInstructions: profileText(
+              `${config.profile.backend_prompt ?? ''}\n${tools.prompt ?? ''}`,
+            ),
+          }
         : {}),
     }),
   });
