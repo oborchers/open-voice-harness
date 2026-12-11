@@ -126,3 +126,35 @@ reviewed YAML files into `.github/workflows/`, validate with `actionlint`, and
 check runner availability and the first measured check duration. Creating tags,
 releasing artifacts, setting up a tap and changing repository settings each
 remain separate actions requiring approval.
+
+## Start one server
+
+Run `ovh` from an extracted installation, or `bun run ovh` in a developer checkout
+(after `bun install --frozen-lockfile` and `bun run build`). Both start the server
+and serve the web interface, verify the matching web build and print its URL.
+Use `ovh --open` or `bun run ovh --open` to open the browser too. Without `--open`,
+startup works on headless machines. If browser launch fails, open the printed URL
+manually. Existing options such as `--home`, `--profile` and `--port` still apply.
+
+Each canonical home owns one `server.lock`, containing the process ID, actual
+port and listener address. A second start, including through a directory symlink,
+exits with an error and the existing address before opening the database. With
+`--open` it also opens that existing server. Different homes can run independently
+with different ports. Do not configure separate homes to share a database.
+
+Normal shutdown releases the lock. After a crash or SIGKILL, the next start
+reclaims a dead owner's lock. CLI startup also probes the recorded loopback
+listener with a one-second timeout and an instance identity to detect a reused
+process ID or a foreign service. A timeout preserves ownership. Only a refused
+connection or a response without the matching instance identity permits recovery. A server still starting without a published
+address stays protected. A listener bound only to a non-loopback address stays
+protected while its process exists. The synchronous library `start` checks process
+liveness conservatively; the asynchronous `launch` adds the loopback probe.
+Network filesystems shared between hosts are outside this lock's scope.
+
+The home lock protects server ownership of state. Separately, each session allows
+one active browser audio client. A newer browser replaces the previous audio
+client with `client_replaced`. Opening an existing server does not start another
+server and does not change this browser takeover rule. Platform browser launch
+supports macOS, Linux and Windows; the shipped archives currently cover macOS and
+Linux only.

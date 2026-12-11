@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { start, createToken, trust, setSecret, report, formatReport } from '@ovh/server';
+import { launch, createToken, trust, setSecret, report, formatReport } from '@ovh/server';
 import type { LaunchOptions } from '@ovh/server';
 
 export function argumentsFor(args: string[], cwd: string): LaunchOptions {
@@ -60,14 +60,22 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
     if (!sender || sender.startsWith('--')) throw new Error('Usage: ovh token create <sender>');
     console.log(createToken(argumentsFor(args.slice(3), process.cwd()), sender));
   } else {
-    const runtime = start(argumentsFor(args, process.cwd()));
-    console.log(runtime.config.values.server.public_url ?? runtime.url);
-    const stop = () => {
-      runtime.close();
-      process.exit(0);
-    };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
+    return launch(
+      argumentsFor(
+        args.filter((arg) => arg !== '--open'),
+        process.cwd(),
+      ),
+      args.includes('--open'),
+    ).then(async ({ runtime, open }) => {
+      console.log(runtime.config.values.server.public_url ?? runtime.url);
+      const stop = () => {
+        runtime.close();
+        process.exit(0);
+      };
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+      await open();
+    });
   }
 }
 // Process entry glue is covered by the subprocess smoke test.

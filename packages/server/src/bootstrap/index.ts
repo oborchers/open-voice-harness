@@ -1,3 +1,5 @@
+import { serverLock } from '../platform/server-lock';
+import { globalFolder } from '../platform/runtime';
 import { assertWebBuild } from '../platform/web-build';
 import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import type { EffectGate } from '@ovh/core';
@@ -33,6 +35,20 @@ interface RuntimePorts {
   secrets?: Omit<SecretOptions, 'home'>;
 }
 export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
+  assertWebBuild();
+  const lock = serverLock(options.home ?? globalFolder());
+  try {
+    return startLocked({ ...options, home: lock.home }, ports, lock);
+  } catch (error) {
+    lock.release();
+    throw error;
+  }
+}
+function startLocked(
+  options: LaunchOptions,
+  ports: RuntimePorts,
+  lock: ReturnType<typeof serverLock>,
+) {
   const loaded = secureConfiguration(options);
   const secrets = launchSecrets(loaded, ports.secrets);
   const live = liveAdapter(loaded.config.values, ports.liveSockets, ports.webRtc, secrets.key);
@@ -80,13 +96,18 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     requestAnswer: agentControl.inputs.answer.bind(agentControl.inputs),
     messages: agentControl.messages,
   };
-  const listener = listen(host, port, api(apiOptions), {
+  const listener = listen(host, port, lock.handler(api(apiOptions)), {
     relay: audio,
     authorize: (request) => rejection(request, apiOptions),
     ...browserWatch(browserAuth, tokens),
   });
   browserOrigins(loaded.config.values, listener.port!).forEach((origin) => origins.add(origin));
-  let closed = false;
+  const close = closeRuntime(
+    [browserAuth, mcp, dispatcher, audio, live, agentControl, tools, services.mcp, store],
+    listener,
+    lock,
+  );
+  publishListener(lock, listener.url.toString(), close);
   return {
     url: listener.url.toString(),
     store,
@@ -96,20 +117,36 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     mcp: services.mcp,
     config: loaded.config,
     ...agentControl,
-    close() {
-      if (closed) return;
-      closed = true;
-      browserAuth?.close();
+    close,
+  };
+}
+function publishListener(
+  lock: ReturnType<typeof serverLock>,
+  url: string,
+  close: () => void,
+): void {
+  try {
+    lock.publish(url);
+  } catch (error) {
+    close();
+    throw error;
+  }
+}
+function closeRuntime(
+  resources: ({ close(): void } | undefined)[],
+  listener: { stop(force: boolean): Promise<void> },
+  lock: { release(): void },
+): () => void {
+  let closed = false;
+  return () => {
+    if (closed) return;
+    closed = true;
+    try {
       void listener.stop(true);
-      mcp.close();
-      dispatcher.close();
-      audio.close();
-      live.close();
-      agentControl.close();
-      tools.close();
-      services.mcp.close();
-      store.close();
-    },
+      for (const resource of resources) resource?.close();
+    } finally {
+      lock.release();
+    }
   };
 }
 export function createToken(options: LaunchOptions, sender: string): string {

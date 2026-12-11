@@ -119,7 +119,7 @@ test('CLI parses all start options and supports trust and token commands', () =>
   }
 });
 
-test('CLI starts in the working folder and releases the listener on shutdown', () => {
+test('CLI starts in the working folder and releases the listener on shutdown', async () => {
   const config = options();
   const callbacks: (() => void)[] = [];
   const output = spyOn(console, 'log').mockImplementation(() => {});
@@ -133,7 +133,7 @@ test('CLI starts in the working folder and releases the listener on shutdown', (
     throw new Error('test exit');
   });
   try {
-    void main(['--port', '0', '--home', config.home]);
+    await main(['--port', '0', '--home', config.home]);
     expect(String(output.mock.calls[0]?.[0])).toContain('http://127.0.0.1:');
     expect(callbacks).toHaveLength(2);
     expect(() => callbacks[0]!()).toThrow('test exit');

@@ -28,7 +28,7 @@ export async function smokeExecutable(executable: string): Promise<void> {
   await Bun.write(join(home, 'config.toml'), 'config_version=1\n[profile]\nadapter="fake"\n');
   let session: string | undefined;
   try {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const child = Bun.spawn([resolve(executable), '--home', home, '--port', '0'], {
         cwd,
         // No provider credentials, browser environment, Bun installation or external executable.
@@ -69,8 +69,20 @@ export async function smokeExecutable(executable: string): Promise<void> {
             `Changed shipped asset: ${asset}`,
           );
         }
-        child.kill('SIGTERM');
-        assert((await child.exited) === 0, 'Compiled process did not shut down cleanly');
+        const duplicate = Bun.spawn([resolve(executable), '--home', home, '--port', '0'], {
+          cwd,
+          env: { PATH: '/nonexistent', HOME: root },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        });
+        assert((await duplicate.exited) === 1, 'Compiled duplicate was not rejected');
+        assert(
+          (await new Response(duplicate.stderr).text()).includes(url),
+          'Duplicate address missing',
+        );
+        child.kill(attempt === 1 ? 'SIGKILL' : 'SIGTERM');
+        const exit = await child.exited;
+        assert(attempt === 1 ? exit !== 0 : exit === 0, 'Compiled shutdown signal failed');
         assert(
           (statSync(join(home, 'state/runtime.sqlite')).mode & 0o777) === 0o600,
           'State permissions',
