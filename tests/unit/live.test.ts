@@ -8,6 +8,7 @@ import type {
   AudioPacket,
 } from '@ovh/core/contracts';
 import { externalEnvelope, profileText } from '@ovh/core';
+import { virtualTime } from './time';
 import { harness } from './helpers';
 
 const input: LiveConnect = {
@@ -319,4 +320,59 @@ test('tool result generations reject stale submissions on both adapters', () => 
   fake.connect(input);
   fake.submitToolResult('old', envelope(), 0);
   expect(fake.received).toEqual([]);
+});
+
+test('adapter exposes pending backend inference to the portable idle policy', () => {
+  const s = scripted();
+  expect(s.live.immediateWork).toBe(false);
+  s.start();
+  s.receive({
+    type: 'response.event',
+    delegation_id: 'd',
+    event: { type: 'response.created', response: { id: 'r' } },
+  });
+  expect(s.live.immediateWork).toBe(true);
+  s.receive({
+    type: 'response.event',
+    delegation_id: 'd',
+    event: { type: 'response.completed', response: { id: 'r' } },
+  });
+  expect(s.live.immediateWork).toBe(false);
+  s.live.close();
+});
+
+test('adapter bounds a provider continuation that never receives response.created', () => {
+  const time = virtualTime();
+  let wire!: LiveSocketEvents;
+  const live = new GptLive(
+    {
+      open(events) {
+        wire = events;
+        return { send: () => true, close() {} };
+      },
+    },
+    time.scheduler,
+  );
+  const observations: LiveEvent[] = [];
+  live.subscribe((event) => observations.push(event));
+  live.connect({ ...input, idle: { continuationTimeoutSeconds: 2 } });
+  wire.open();
+  wire.message(JSON.stringify({ type: 'session.started', session: {} }));
+  for (const event of [
+    { type: 'response.created', response: { id: 'r' } },
+    {
+      type: 'response.output_item.done',
+      response_id: 'r',
+      item: { type: 'function_call', call_id: 'c', name: 'test', arguments: '{}' },
+    },
+    { type: 'response.completed', response: { id: 'r' } },
+  ])
+    wire.message(JSON.stringify({ type: 'response.event', delegation_id: 'd', event }));
+  live.submitToolResult('c', envelope());
+  expect(live.immediateWork).toBe(true);
+  time.advance(2000);
+  expect(live.immediateWork).toBe(false);
+  expect(observations.at(-1)).toMatchObject({ type: 'error', code: 'continuation_timeout' });
+  live.close();
+  expect(time.pending).toBe(0);
 });

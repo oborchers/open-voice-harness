@@ -2,6 +2,7 @@ import { profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   LiveAdapter,
+  AttentionSignal,
   LiveSocketFactory,
   RuntimeConfig,
   SessionId,
@@ -23,14 +24,22 @@ export function liveAdapter(config: RuntimeConfig, sockets?: LiveSocketFactory):
     throw new Error('Unknown audio transport');
   if (!profile.model || !profile.voice || !profile.backend_model || !profile.prompt)
     throw new Error('Live profile requires model, voice, backend_model and prompt');
-  return new GptLive(sockets ?? providerSockets(profile.api_key_env ?? 'OPENAI_API_KEY'));
+  return new GptLive(
+    sockets ?? providerSockets(profile.api_key_env ?? 'OPENAI_API_KEY'),
+    scheduler,
+  );
 }
 export function voiceRelay(
   store: Store,
   sessionId: SessionId,
   config: RuntimeConfig,
   live: LiveAdapter,
-  tools: { definitions(): LiveTool[]; hostedTools: HostedTool[]; prompt?: string },
+  tools: {
+    definitions(): LiveTool[];
+    hostedTools: HostedTool[];
+    prompt?: string;
+    attention?: AttentionSignal;
+  },
 ) {
   return new VoiceRelay({
     store,
@@ -41,6 +50,7 @@ export function voiceRelay(
     scheduler,
     digest,
     token: newToken,
+    ...(tools.attention ? { attention: tools.attention } : {}),
     input: () => ({
       instructions: profileText(
         `${config.profile.prompt ?? ''}\n${tools.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,

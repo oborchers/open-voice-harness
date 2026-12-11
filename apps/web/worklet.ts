@@ -15,6 +15,8 @@ class VoiceAudio extends AudioWorkletProcessor {
   private segment = 0;
   private lastProgress = 0;
   private configured = false;
+  private streaming = true;
+  private wakeFrame: number | undefined;
   constructor() {
     super();
     this.port.onmessage = ({ data }: MessageEvent<WorkletControl>) => this.control(data);
@@ -43,6 +45,26 @@ class VoiceAudio extends AudioWorkletProcessor {
       case 'position':
         this.post({ type: 'position', progress: this.player.progress() });
         break;
+      case 'power':
+        if (control.state === 'closed') {
+          this.streaming = false;
+          this.micRing.clear();
+        } else if (!this.streaming) {
+          this.streaming = true;
+          const samples = Int16Array.from(this.prefix.snapshot(), (sample) =>
+            Math.max(-32768, Math.min(32767, Math.round(sample * 32768))),
+          );
+          this.post({ type: 'mic', samples, segment: this.segment++, position: this.position });
+          this.position += samples.length;
+          this.wakeFrame = currentFrame;
+          this.post({
+            type: 'wake',
+            frame: currentFrame,
+            rate: sampleRate,
+            prefixSamples: samples.length,
+          });
+        }
+        break;
       case 'prefix':
         this.post({ type: 'prefix', samples: this.prefix.snapshot() });
         break;
@@ -53,6 +75,7 @@ class VoiceAudio extends AudioWorkletProcessor {
     const channels = outputs[0] ?? [];
     if (input) this.microphone(input);
     const stop = this.player.render(channels, currentFrame);
+    this.wakeRendered(channels);
     if (stop) this.post({ type: 'stop', stop });
     if (this.configured && currentFrame - this.lastProgress >= sampleRate) {
       this.lastProgress = currentFrame;
@@ -69,10 +92,24 @@ class VoiceAudio extends AudioWorkletProcessor {
     }
     return true;
   }
+  private wakeRendered(channels: Float32Array[]): void {
+    if (
+      this.wakeFrame === undefined ||
+      !channels.some((channel) => channel.some((sample) => Math.abs(sample) > 0.005))
+    )
+      return;
+    this.post({
+      type: 'wake',
+      frame: currentFrame,
+      rate: sampleRate,
+      toRenderMs: ((currentFrame - this.wakeFrame) / sampleRate) * 1000,
+    });
+    this.wakeFrame = undefined;
+  }
   private microphone(input: Float32Array): void {
     const pcm = this.capture.convert(input);
     this.prefix.append(pcm);
-    this.micRing.push(pcm);
+    if (this.streaming) this.micRing.push(pcm);
     this.vadRing.push(this.vad.convert(input));
     while (this.micRing.size >= 480) {
       const samples = Int16Array.from({ length: 480 }, () =>

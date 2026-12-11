@@ -18,6 +18,7 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     expect(first.store.voice.connectionDelay(id, 5000)).toBe(0);
     expect(first.store.voice.reserveProvider(id, 1)).toBe(true);
     expect(first.store.voice.connectionDelay(id, 5000)).toBe(5000);
+    expect(first.store.voice.reserveIdleProvider(id, 1)).toBe(true);
     first.store.voice.transcript(id, 'user', 'Question');
     first.store.voice.transcript(id, 'assistant', 'Uncertain generated output');
     first.store.voice.budget(id, true);
@@ -33,6 +34,7 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     const second = harness(database(path), time.clock);
     second.store.voice.recover(id);
     expect(second.store.voice.budget(id, false)).toBe(5000);
+    expect(second.store.voice.reserveIdleProvider(id, 1)).toBe(false);
     expect(second.store.voice.history(id)).toMatchObject([
       { role: 'user', text: 'Question' },
       { role: 'assistant' },
@@ -60,6 +62,9 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     second.store.claimVoice(id, 3, { token: 'restart', newStart: true }, digest);
     expect(second.store.voice.connectionDelay(id, 5000)).toBe(0);
     expect(second.store.voice.budget(id, false)).toBe(0);
+    expect(second.store.voice.reserveIdleProvider(id, 1)).toBe(false);
+    time.advance(3600000);
+    expect(second.store.voice.reserveIdleProvider(id, 1)).toBe(true);
     second.store.close();
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -147,6 +147,15 @@ export type AudioControl =
       sourceSegment?: number;
       sourcePosition?: number;
       sourceSamples?: number;
+      wakePrefixSamples?: number;
+      wakeToRenderMs?: number;
+    }
+  | {
+      type: "power";
+      state: string;
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -388,9 +397,7 @@ export interface ConfigLayer {
       adapter: string;
       transport?: string;
     };
-    agents?: {
-      [k: string]: AgentProfile;
-    };
+    recovery?: RecoveryConfig;
     tools?: {
       enabled?: string[];
       files?: {
@@ -402,12 +409,15 @@ export interface ConfigLayer {
     };
     skills?: string[];
     mcp_servers?: string[];
+    sources?: SourceConfig;
+    language?: string;
+    idle?: IdleConfig;
+    agents?: {
+      [k: string]: AgentProfile;
+    };
     agent_presentation?: {
       max_chars?: number;
     };
-    recovery?: RecoveryConfig;
-    sources?: SourceConfig;
-    language?: string;
   };
 }
 /**
@@ -433,27 +443,6 @@ export interface PlayerConfig {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentProfile".
- */
-export interface AgentProfile {
-  backend: string;
-  command?: string;
-  args?: string[];
-  cwd?: string;
-  rules?: string[];
-  skills?: string[];
-  mcpServers?: JsonValue[];
-  sessionRef?: string;
-  operations?: {
-    [k: string]: string;
-  };
-  startTimeoutMs?: number;
-  requestTimeoutMs?: number;
-  operationTimeoutMs?: number;
-  sender?: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "RecoveryConfig".
  */
 export interface RecoveryConfig {
@@ -476,6 +465,42 @@ export interface SourceConfig {
   rule_total_bytes?: number;
   catalog_bytes?: number;
   skill_bytes?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "IdleConfig".
+ */
+export interface IdleConfig {
+  policy?: string;
+  closeAfterSeconds?: number;
+  standbyAfterSeconds?: number;
+  awayAfterSeconds?: number;
+  activeMaxPerMinute?: number;
+  inputBufferSeconds?: number;
+  maxWakesPerHour?: number;
+  wakeMinSeconds?: number;
+  continuationTimeoutSeconds?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentProfile".
+ */
+export interface AgentProfile {
+  backend: string;
+  command?: string;
+  args?: string[];
+  cwd?: string;
+  rules?: string[];
+  skills?: string[];
+  mcpServers?: JsonValue[];
+  sessionRef?: string;
+  operations?: {
+    [k: string]: string;
+  };
+  startTimeoutMs?: number;
+  requestTimeoutMs?: number;
+  operationTimeoutMs?: number;
+  sender?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -537,9 +562,7 @@ export interface RuntimeConfig {
       adapter: string;
       transport?: string;
     };
-    agents?: {
-      [k: string]: AgentProfile;
-    };
+    recovery?: RecoveryConfig;
     tools?: {
       enabled?: string[];
       files?: {
@@ -551,12 +574,15 @@ export interface RuntimeConfig {
     };
     mcp_servers?: string[];
     skills?: string[];
+    sources?: SourceConfig;
+    language?: string;
+    idle?: IdleConfig;
+    agents?: {
+      [k: string]: AgentProfile;
+    };
     agent_presentation?: {
       max_chars?: number;
     };
-    recovery?: RecoveryConfig;
-    sources?: SourceConfig;
-    language?: string;
   };
 }
 /**
@@ -644,6 +670,7 @@ export interface LiveConnect {
   tools?: LiveTool[];
   stateBrief?: ProfileText | ExternalEnvelope;
   hostedTools?: HostedTool[];
+  idle?: IdleConfig;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -758,96 +785,14 @@ export interface AudioWelcome {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentOption".
+ * via the `definition` "AudioSignal".
  */
-export interface AgentOption {
-  id: string;
-  label: string;
-  kind?: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentLaunch".
- */
-export interface AgentLaunch {
-  agentId: AgentId;
-  cwd: string;
-  command: string;
-  args: string[];
-  rules: string[];
-  skills: string[];
-  mcpServers: JsonValue[];
-  startTimeoutMs?: number;
-  requestTimeoutMs?: number;
-  operationTimeoutMs?: number;
-  ruleText?: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentResult".
- */
-export interface AgentResult {
-  taskId: TaskId;
-  state: AgentStatus;
-  output: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "PendingInput".
- */
-export interface PendingInput {
-  requestId: RequestId;
-  source: string;
-  correlationId: string;
-  kind: "permission" | "input";
-  question: string;
-  options: AgentOption[];
-  details: JsonValue;
-  expiresAt: string;
-  taskId?: TaskId;
-  backendGen?: number;
-  presentation?: InputPresentation;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "InputPresentation".
- */
-export interface InputPresentation {
-  question: string;
-  details: string;
-  questionRemaining: number;
-  detailsRemaining: number;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "RequestAnswer".
- */
-export interface RequestAnswer {
-  requestId: RequestId;
-  outcome: "answered" | "declined" | "timeout";
-  optionId?: string;
-  text?: string;
-  content?: JsonValue;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentEvent".
- */
-export interface AgentEvent {
-  type: "progress" | "request" | "completed" | "failed" | "lost";
-  agentId: AgentId;
-  taskId: TaskId;
-  backendGen: number;
-  output?: string;
-  request?: PendingInput;
-  state?: AgentStatus;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentEventAck".
- */
-export interface AgentEventAck {
-  accepted: boolean;
+export interface AudioSignal {
+  type: "connection";
+  reason: string;
+  providerGen: number;
+  playbackEpoch?: number;
+  power?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1010,6 +955,99 @@ export interface PreToolInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentOption".
+ */
+export interface AgentOption {
+  id: string;
+  label: string;
+  kind?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentLaunch".
+ */
+export interface AgentLaunch {
+  agentId: AgentId;
+  cwd: string;
+  command: string;
+  args: string[];
+  rules: string[];
+  skills: string[];
+  mcpServers: JsonValue[];
+  startTimeoutMs?: number;
+  requestTimeoutMs?: number;
+  operationTimeoutMs?: number;
+  ruleText?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentResult".
+ */
+export interface AgentResult {
+  taskId: TaskId;
+  state: AgentStatus;
+  output: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "PendingInput".
+ */
+export interface PendingInput {
+  requestId: RequestId;
+  source: string;
+  correlationId: string;
+  kind: "permission" | "input";
+  question: string;
+  options: AgentOption[];
+  details: JsonValue;
+  expiresAt: string;
+  taskId?: TaskId;
+  backendGen?: number;
+  presentation?: InputPresentation;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InputPresentation".
+ */
+export interface InputPresentation {
+  question: string;
+  details: string;
+  questionRemaining: number;
+  detailsRemaining: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RequestAnswer".
+ */
+export interface RequestAnswer {
+  requestId: RequestId;
+  outcome: "answered" | "declined" | "timeout";
+  optionId?: string;
+  text?: string;
+  content?: JsonValue;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentEvent".
+ */
+export interface AgentEvent {
+  type: "progress" | "request" | "completed" | "failed" | "lost";
+  agentId: AgentId;
+  taskId: TaskId;
+  backendGen: number;
+  output?: string;
+  request?: PendingInput;
+  state?: AgentStatus;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentEventAck".
+ */
+export interface AgentEventAck {
+  accepted: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "UserRequestAnswer".
  */
 export interface UserRequestAnswer {
@@ -1068,14 +1106,4 @@ export interface RequestAnswerToolInput {
    * JSON object matching the pending form schema, or null.
    */
   content_json: string | null;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AudioSignal".
- */
-export interface AudioSignal {
-  type: "connection";
-  reason: string;
-  providerGen: number;
-  playbackEpoch?: number;
 }

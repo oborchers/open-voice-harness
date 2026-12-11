@@ -38,8 +38,11 @@ export function resumeLine(store: Store, id: SessionId, template: string, gap: n
 }
 
 /** Provider append limits apply to encoded bytes, including external metadata. */
-export function stateUpdates(store: Store, id: SessionId): ExternalEnvelope[] {
-  const context = voiceContext(store, id);
+export function stateUpdates(
+  store: Store,
+  id: SessionId,
+  context = voiceContext(store, id),
+): ExternalEnvelope[] {
   const chunks: string[] = [];
   let chunk = '';
   for (const character of context.text) {

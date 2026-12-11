@@ -1,6 +1,18 @@
 import type { ConfigLayer, EffectiveConfig } from './contracts';
 import { parseConfig, parseRuntimeConfig } from './validation';
 
+export const idleDefaults = {
+  policy: 'auto',
+  closeAfterSeconds: 15,
+  standbyAfterSeconds: 5,
+  awayAfterSeconds: 5,
+  activeMaxPerMinute: 0,
+  inputBufferSeconds: 5,
+  maxWakesPerHour: 60,
+  wakeMinSeconds: 15,
+  continuationTimeoutSeconds: 30,
+};
+
 const defaults: ConfigLayer = {
   config_version: 1,
   default_profile: 'default',
@@ -9,15 +21,19 @@ const defaults: ConfigLayer = {
   auth: { mode: 'none' },
   profile: {
     adapter: 'fake',
+    idle: idleDefaults,
     budget: 4000,
     language: 'en',
     strings: {
+      attention:
+        'There are {count} updates. Summarize the pending updates from the attention context.',
       agent_truncated: 'truncated, {remaining} more characters',
       resume_gap: 'The connection was lost for {seconds} seconds. {messages} messages are waiting.',
       resume_brief:
         'We are connected again after {seconds} seconds. Summarize the current state briefly. There are {tasks} open tasks, {requests} questions and {messages} messages.',
       session_limit:
         'The voice session has reached its time limit. Start a new session to continue.',
+      wake_limit: 'The voice wake limit for this hour has been reached. Try again later.',
       provider_limit:
         'The provider could not maintain a stable connection. Start a new session to try again.',
     },

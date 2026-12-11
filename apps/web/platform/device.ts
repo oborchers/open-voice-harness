@@ -145,6 +145,10 @@ export class BrowserDevice implements VoiceDevice {
       speechSynthesis.speak(speech);
     });
   }
+  power(state: string): void {
+    this.detector?.setMode(state === 'closed' || state === 'standby' ? 'wake' : 'barge-in');
+    this.post({ type: 'power', state });
+  }
   stop(): void {
     this.post({
       type: 'stop',

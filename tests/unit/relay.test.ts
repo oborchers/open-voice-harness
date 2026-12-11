@@ -9,7 +9,9 @@ import type {
   PlaybackProgress,
   LiveConnect,
   RuntimeConfig,
+  LiveCapabilities,
 } from '@ovh/core/contracts';
+import type { AttentionSignal } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
 import { LastClient } from '../../packages/server/src/ingress/lease';
@@ -19,11 +21,16 @@ import { harness } from './helpers';
 import { virtualTime } from './time';
 
 export const digest = { hash: (text: string) => createHash('sha256').update(text).digest('hex') };
-function fixture(profile: Partial<RuntimeConfig['profile']> = {}) {
+export function fixture(
+  profile: Partial<RuntimeConfig['profile']> = {},
+  attention?: AttentionSignal,
+  capabilities?: LiveCapabilities,
+) {
   const time = virtualTime();
   const { store } = harness(undefined, time.clock);
   const session = store.resume('/test');
   const live = new FakeLive();
+  if (capabilities) Object.defineProperty(live, 'capabilities', { value: capabilities });
   let emit!: (event: LiveEvent) => void;
   const subscribe = live.subscribe.bind(live);
   live.subscribe = (listener) => {
@@ -54,6 +61,7 @@ function fixture(profile: Partial<RuntimeConfig['profile']> = {}) {
     scheduler: time.scheduler,
     digest,
     token: () => `resume-${++tokens}`,
+    ...(attention ? { attention } : {}),
   });
   const injected: { text: unknown; mode: string }[] = [];
   live.inject = (text, mode) => {

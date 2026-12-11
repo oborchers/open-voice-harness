@@ -1,0 +1,444 @@
+import { expect, test } from 'bun:test';
+import { gptLiveCapabilities } from '@ovh/live';
+import { encodeAudio, parseId } from '@ovh/core/contracts';
+import type { LiveConnect } from '@ovh/core/contracts';
+import type { AttentionSignal } from '@ovh/core/contracts';
+import { fixture } from './relay.test';
+
+function attention() {
+  const listeners = new Set<Parameters<AttentionSignal['subscribe']>[0]>();
+  let count = 0;
+  return {
+    ready(priority: 'now' | 'pause' | 'silent') {
+      count++;
+      listeners.forEach((listener) => listener(priority));
+    },
+    snapshot: () => ({ count, summary: 'Agent finished, result available.' }),
+    subscribe(listener: Parameters<AttentionSignal['subscribe']>[0]) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    get listeners() {
+      return listeners.size;
+    },
+  };
+}
+const profile = {
+  strings: { attention: 'Summarize {count} updates.' },
+  idle: { closeAfterSeconds: 2, awayAfterSeconds: 1, wakeMinSeconds: 1 },
+  recovery: { renewalMinSeconds: 1 },
+};
+function idleFixture(signal?: AttentionSignal) {
+  return fixture(profile, signal, gptLiveCapabilities);
+}
+function power(
+  f: ReturnType<typeof idleFixture>,
+  c: ReturnType<ReturnType<typeof idleFixture>['client']>,
+) {
+  f.relay.receive(
+    c.link,
+    JSON.stringify({
+      type: 'power',
+      state: 'wake',
+      clientGen: f.state().clientGen,
+      providerGen: f.state().providerGen,
+      playbackEpoch: f.state().playbackEpoch,
+    }),
+  );
+}
+test('idle closes only the provider, speech wakes within the original cumulative budget', () => {
+  const f = fixture({ ...profile, max_session_seconds: 3 }, undefined, gptLiveCapabilities);
+  const c = f.client();
+  f.hello(c);
+  f.time.advance(2000);
+  expect(f.live.accepts(1)).toBe(false);
+  expect(c.closes).toBe(0);
+  expect(c.controls().at(-1)).toMatchObject({ reason: 'power', power: 'closed' });
+  power(f, c);
+  expect(f.inputs).toHaveLength(2);
+  expect(f.inputs[1]!.stateBrief).toBeDefined();
+  expect(c.controls().some((event) => (event as { power?: string }).power === 'waking')).toBe(true);
+  f.time.advance(1000);
+  expect(c.controls().at(-1)).toMatchObject({ reason: 'limit' });
+  expect(c.closes).toBe(1);
+  f.done();
+});
+test('wake queues onset once before live PCM, fences stale clients and measures overflow', () => {
+  const f = idleFixture();
+  const c = f.client();
+  f.hello(c);
+  f.time.advance(2000);
+  const connect = f.live.connect.bind(f.live);
+  let opening!: LiveConnect;
+  f.live.connect = (input) => {
+    opening = input;
+  };
+  power(f, c);
+  power(f, c);
+  const onset = f.pcm();
+  onset.samples = new Int16Array([1111, 2222]);
+  onset.header.providerGen = 1;
+  onset.header.playbackEpoch = 1;
+  f.relay.receive(c.link, encodeAudio(onset));
+  const next = f.pcm(2);
+  next.samples = new Int16Array([3333, 4444]);
+  f.relay.receive(c.link, encodeAudio(next));
+  // Binary packet size is bounded by the protocol; use many valid packets instead.
+  for (let i = 0; i < 260; i++) {
+    const packet = f.pcm();
+    packet.samples = new Int16Array(480);
+    packet.header.samples = 480;
+    f.relay.receive(c.link, encodeAudio(packet));
+  }
+  expect(f.live.audio).toEqual([]);
+  expect(f.store.events(0).some((event) => event.type === 'wake.input_overflow')).toBe(true);
+  connect(opening);
+  expect(f.live.audio.slice(0, 2).map((packet) => [...packet.samples])).toEqual([
+    [1111, 2222],
+    [3333, 4444],
+  ]);
+  const late = { ...onset, samples: new Int16Array([5555, 6666]) };
+  f.relay.receive(c.link, encodeAudio(late));
+  expect([...f.live.audio.at(-1)!.samples]).toEqual([5555, 6666]);
+  const tail = f.pcm(4);
+  f.relay.receive(c.link, encodeAudio(tail));
+  expect(f.live.audio.at(-1)).toEqual(tail);
+  f.relay.receive(c.link, encodeAudio(late));
+  expect(f.live.audio.at(-1)).toEqual(tail);
+  expect(f.store.events(0).filter((event) => event.type === 'wake.ready')).toHaveLength(1);
+  f.output();
+  // A non-silent first output records the software latency, without claiming acoustic timing.
+  f.emit({
+    type: 'audio',
+    providerGen: opening.providerGen,
+    segment: 1,
+    position: 0,
+    audio: '6APoAw==',
+    attribution: 'unknown',
+  });
+  expect(f.store.events(0).filter((event) => event.type === 'wake.first_output')).toHaveLength(1);
+  expect(JSON.stringify(f.store.events(0))).not.toContain('1111');
+  f.done();
+});
+test('speech, output and immediate work prevent idle, settled detached provider closes earlier than grace', () => {
+  const f = idleFixture();
+  const c = f.client();
+  f.hello(c);
+  const activity = (speaking: boolean) =>
+    f.relay.receive(
+      c.link,
+      JSON.stringify({
+        type: 'activity',
+        clientGen: f.state().clientGen,
+        providerGen: f.state().providerGen,
+        playbackEpoch: f.state().playbackEpoch,
+        time: 0,
+        probability: 1,
+        speaking,
+      }),
+    );
+  activity(true);
+  f.time.advance(4000);
+  expect(f.live.accepts(1)).toBe(true);
+  activity(false);
+  f.time.advance(1000);
+  f.emit({
+    type: 'audio',
+    providerGen: 1,
+    segment: 1,
+    position: 0,
+    audio: '6APoAw==',
+    attribution: 'unknown',
+  });
+  f.time.advance(1000);
+  expect(f.live.accepts(1)).toBe(true);
+  Object.defineProperty(f.live, 'immediateWork', { value: true, configurable: true });
+  f.time.advance(4000);
+  expect(f.live.accepts(1)).toBe(true);
+  Object.defineProperty(f.live, 'immediateWork', { value: false });
+  const call = {
+    id: parseId('call', 'call_00000000000000000000000001'),
+    sessionId: f.state().id,
+    state: 'running' as const,
+    data: {},
+  };
+  f.store.putRecord(call);
+  f.time.advance(4000);
+  expect(f.live.accepts(1)).toBe(true);
+  f.store.putRecord({ ...call, state: 'succeeded' });
+  f.relay.detach(c.link);
+  f.time.advance(1000);
+  expect(f.live.accepts(1)).toBe(false);
+  f.done();
+});
+test('spoken attention wakes and injects state, silent waits, pause waits for user silence', () => {
+  for (const priority of ['now', 'pause'] as const) {
+    const signal = attention();
+    const f = idleFixture(signal);
+    const c = f.client();
+    f.hello(c);
+    f.time.advance(2000);
+    signal.ready('silent');
+    expect(f.inputs).toHaveLength(1);
+    signal.ready(priority);
+    expect(f.inputs).toHaveLength(2);
+    expect(
+      f.injected.some(
+        (item) => item.mode === 'silent' && JSON.stringify(item.text).includes('Agent finished'),
+      ),
+    ).toBe(true);
+    expect(f.injected.some((item) => item.mode === 'spoken')).toBe(true);
+    f.done();
+    expect(signal.listeners).toBe(0);
+  }
+  const signal = attention();
+  const f = idleFixture(signal);
+  const c = f.client();
+  f.hello(c);
+  f.relay.receive(
+    c.link,
+    JSON.stringify({
+      type: 'activity',
+      clientGen: 1,
+      providerGen: 1,
+      playbackEpoch: 1,
+      time: 0,
+      probability: 1,
+      speaking: true,
+    }),
+  );
+  signal.ready('pause');
+  f.time.advance(1000);
+  expect(f.injected).toEqual([]);
+  f.relay.receive(
+    c.link,
+    JSON.stringify({
+      type: 'activity',
+      clientGen: 1,
+      providerGen: 1,
+      playbackEpoch: 1,
+      time: 0,
+      probability: 0,
+      speaking: false,
+    }),
+  );
+  f.time.advance(500);
+  expect(f.injected.some((item) => item.mode === 'spoken')).toBe(true);
+  signal.ready('silent');
+  power(f, c); // duplicate wake while active has no effect
+  f.done();
+});
+test('speech-only standby leaves attention queued and reports unsupported message wake', () => {
+  const signal = attention();
+  const caps = {
+    ...gptLiveCapabilities,
+    idleCapabilities: {
+      ...gptLiveCapabilities.idleCapabilities!,
+      standby: 'supported' as const,
+      speechWake: 'supported' as const,
+      reopen: 'unsupported' as const,
+    },
+  };
+  const f = fixture({}, signal, caps);
+  const c = f.client();
+  f.hello(c);
+  f.emit({ type: 'paused', providerGen: 1, observation: 'observed' });
+  signal.ready('pause');
+  f.time.advance(500);
+  expect(f.inputs).toHaveLength(1);
+  expect(f.injected).toEqual([]);
+  expect(c.controls().at(-1)).toMatchObject({ power: 'message_wake_unsupported' });
+  expect(signal.snapshot().count).toBe(1);
+  f.time.advance(1000);
+  expect(
+    c
+      .controls()
+      .filter((event) => (event as { power?: string }).power === 'message_wake_unsupported'),
+  ).toHaveLength(1);
+  power(f, c);
+  expect(f.inputs).toHaveLength(1);
+  f.emit({ type: 'resumed', providerGen: 1, observation: 'observed' });
+  f.time.advance(500);
+  expect(f.injected.length).toBeGreaterThan(0);
+  f.done();
+});
+
+test('supported standby waits for observation and message wake chooses declared injection or reopen', () => {
+  for (const messageWake of ['supported', 'unverified'] as const) {
+    const signal = attention();
+    const f = fixture(
+      {
+        strings: { attention: 'Updates {count}' },
+        idle: { closeAfterSeconds: 60, wakeMinSeconds: 1 },
+      },
+      signal,
+      {
+        ...gptLiveCapabilities,
+        idleCapabilities: {
+          ...gptLiveCapabilities.idleCapabilities!,
+          standby: 'supported',
+          speechWake: 'supported',
+          messageWake,
+        },
+      },
+    );
+    let requests = 0;
+    Object.defineProperty(f.live, 'power', {
+      value: (state: string) => {
+        expect(state).toBe('standby');
+        requests++;
+        return true;
+      },
+    });
+    const c = f.client();
+    f.hello(c);
+    f.time.advance(5500);
+    expect(requests).toBe(1);
+    expect(c.controls().some((event) => (event as { power?: string }).power === 'standby')).toBe(
+      false,
+    );
+    f.emit({ type: 'paused', providerGen: 1, observation: 'observed' });
+    signal.ready('now');
+    expect(f.inputs).toHaveLength(messageWake === 'supported' ? 1 : 2);
+    expect(f.injected.some((item) => item.mode === 'spoken')).toBe(true);
+    f.done();
+  }
+});
+test('return after early idle closure resets local policy, and delayed wake can be finished without timer leaks', () => {
+  const f = idleFixture();
+  const a = f.client();
+  f.hello(a);
+  f.relay.detach(a.link);
+  f.time.advance(1000);
+  expect(f.live.accepts(1)).toBe(false);
+  const b = f.client();
+  f.hello(b);
+  f.time.advance(2000);
+  expect(f.live.accepts(2)).toBe(false);
+  f.live.connect = () => {};
+  power(f, b);
+  const wrong = f.pcm();
+  wrong.header.clientGen--;
+  f.relay.receive(b.link, encodeAudio(wrong));
+  f.done();
+});
+
+test('pause attention waits for rendered queue drain rather than an output packet gap', () => {
+  const signal = attention();
+  const f = idleFixture(signal);
+  const c = f.client();
+  f.hello(c);
+  f.emit({
+    type: 'audio',
+    providerGen: 1,
+    segment: 0,
+    position: 0,
+    audio: '6APoAw==',
+    attribution: 'unknown',
+  });
+  signal.ready('pause');
+  f.time.advance(3000);
+  expect(f.injected).toEqual([]);
+  expect(f.live.accepts(1)).toBe(true);
+  const queue = (queueSamples: number, playbackEpoch = 1) =>
+    f.relay.receive(
+      c.link,
+      JSON.stringify({
+        type: 'diagnostic',
+        clientGen: 1,
+        providerGen: 1,
+        time: 0,
+        queueSamples,
+        playbackEpoch,
+      }),
+    );
+  queue(480);
+  f.time.advance(500);
+  expect(f.injected).toEqual([]);
+  queue(0, 0);
+  f.time.advance(500);
+  expect(f.injected).toEqual([]);
+  queue(0);
+  f.time.advance(500);
+  expect(f.injected.some((item) => item.mode === 'spoken')).toBe(true);
+  f.done();
+});
+
+test('fresh relay restores pending attention from durable state without a new readiness event', () => {
+  const signal = attention();
+  signal.ready('pause');
+  const f = idleFixture(signal);
+  const c = f.client();
+  f.hello(c);
+  expect(f.injected.some((item) => item.mode === 'spoken')).toBe(true);
+  expect(f.injected.some((item) => JSON.stringify(item.text).includes('Agent finished'))).toBe(
+    true,
+  );
+  f.done();
+});
+test('detaching during speech clears the idle speech guard', () => {
+  const f = idleFixture();
+  const c = f.client();
+  f.hello(c);
+  f.relay.receive(
+    c.link,
+    JSON.stringify({
+      type: 'activity',
+      clientGen: 1,
+      providerGen: 1,
+      playbackEpoch: 1,
+      speaking: true,
+      probability: 1,
+      time: 0,
+    }),
+  );
+  f.relay.detach(c.link);
+  f.time.advance(1000);
+  expect(f.live.accepts(1)).toBe(false);
+  f.done();
+});
+test('legitimate idle wakes have a separate hourly limit and do not consume failure renewals', () => {
+  const f = fixture(
+    {
+      ...profile,
+      idle: { ...profile.idle, maxWakesPerHour: 3 },
+      recovery: { renewalMinSeconds: 1, maxRenewals: 0 },
+    },
+    undefined,
+    gptLiveCapabilities,
+  );
+  const c = f.client();
+  f.hello(c);
+  for (let i = 0; i < 3; i++) {
+    f.time.advance(2000);
+    power(f, c);
+    expect(c.closes).toBe(0);
+  }
+  expect(f.inputs).toHaveLength(4);
+  f.time.advance(2000);
+  power(f, c);
+  expect(c.controls().at(-1)).toMatchObject({ reason: 'wake_limit' });
+  expect(c.closes).toBe(1);
+  f.done();
+});
+test('attention wake debounce retains a pending announcement until the configured interval', () => {
+  const signal = attention();
+  const f = fixture(
+    { ...profile, idle: { ...profile.idle, wakeMinSeconds: 5 } },
+    signal,
+    gptLiveCapabilities,
+  );
+  const c = f.client();
+  f.hello(c);
+  f.time.advance(2000);
+  signal.ready('now');
+  expect(f.inputs).toHaveLength(1);
+  f.time.advance(2750);
+  expect(f.inputs).toHaveLength(1);
+  f.time.advance(250);
+  expect(f.inputs).toHaveLength(2);
+  expect(f.injected.some((item) => item.mode === 'spoken')).toBe(true);
+  f.done();
+});

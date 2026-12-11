@@ -17,7 +17,11 @@ const welcome: AudioWelcome = {
   detector: { implementation: 'manual' },
   player: {},
   earcons: true,
-  strings: { ready: 'profile-ready', session_limit: 'Limit reached' },
+  strings: {
+    ready: 'profile-ready',
+    session_limit: 'Limit reached',
+    wake_limit: 'Wake limit reached',
+  },
   resumeToken: 'resume-token',
 };
 const progress: PlaybackProgress = {
@@ -46,6 +50,7 @@ function fixture(withPosition = false) {
   const sent: (string | Uint8Array)[] = [];
   const states: string[] = [];
   const plays: string[] = [];
+  const powers: string[] = [];
   const packets: AudioPacket[] = [];
   let creates = 0;
   let closes = 0;
@@ -72,6 +77,9 @@ function fixture(withPosition = false) {
         },
         receive(packet) {
           packets.push(packet);
+        },
+        power(state) {
+          powers.push(state);
         },
         stop() {
           stops++;
@@ -111,6 +119,7 @@ function fixture(withPosition = false) {
     sent,
     states,
     plays,
+    powers,
     packets,
     get audio() {
       return audio;
@@ -494,4 +503,93 @@ test('successful reconnect resets the consecutive retry budget', async () => {
     expect(f.client.phase).toBe('active');
   }
   await f.client.finish();
+});
+
+test('closed provider keeps the client and device, speech sends wake before prefix and live frames', async () => {
+  const f = fixture();
+  await f.start();
+  const signal = (power: string) =>
+    f.network.data(JSON.stringify({ type: 'connection', reason: 'power', power, providerGen: 1 }));
+  signal('closed');
+  await settle();
+  expect(f.client.phase).toBe('standby');
+  expect(f.powers).toEqual(['active', 'closed']);
+  const before = f.sent.length;
+  f.audio.audio({ type: 'mic', samples: new Int16Array([1]), segment: 0, position: 0 });
+  expect(f.sent).toHaveLength(before);
+  f.audio.speech({ speaking: true, mode: 'wake', probability: 1, time: 0 });
+  expect(JSON.parse(f.sent.at(-2) as string)).toMatchObject({ type: 'power', state: 'wake' });
+  signal('waking');
+  f.network.data(
+    JSON.stringify({
+      type: 'connection',
+      reason: 'provider_generation',
+      providerGen: 2,
+      playbackEpoch: 2,
+    }),
+  );
+  expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({
+    type: 'activity',
+    speaking: true,
+    providerGen: 2,
+    playbackEpoch: 2,
+  });
+  f.audio.audio({ type: 'mic', samples: new Int16Array([123, 456]), segment: 1, position: 0 });
+  expect(decodeAudio(f.sent.at(-1) as Uint8Array).samples).toEqual(new Int16Array([123, 456]));
+  expect(f.powers).toEqual(['active', 'closed', 'active']);
+  expect(f.plays).toEqual(['ready', 'standby', 'wake']);
+  f.network.data(JSON.stringify({ type: 'connection', reason: 'reconnecting', providerGen: 1 }));
+  expect(f.client.phase).toBe('waking');
+  f.audio.audio({ type: 'wake', frame: 24000, rate: 24000, prefixSamples: 18000 });
+  f.audio.audio({ type: 'wake', frame: 48000, rate: 24000, toRenderMs: 1000 });
+  expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({
+    type: 'diagnostic',
+    wakeToRenderMs: 1000,
+  });
+  signal('active');
+  signal('message_wake_unsupported');
+  await settle();
+  expect(f.client.phase).toBe('active');
+  expect(f.counts.creates).toBe(1);
+  expect(f.counts.closes).toBe(0);
+  signal('standby');
+  f.audio.audio({ type: 'mic', samples: new Int16Array([789]), segment: 2, position: 2 });
+  expect(decodeAudio(f.sent.at(-1) as Uint8Array).samples[0]).toBe(789);
+  f.network.data(JSON.stringify({ type: 'resumed', providerGen: 1, observation: 'observed' }));
+  await settle();
+  expect(f.client.phase).toBe('active');
+  await f.client.finish();
+});
+
+test('closed capture and wake detector return to active after socket reconnect readiness', async () => {
+  const f = fixture();
+  await f.start();
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'power', power: 'closed', providerGen: 1 }),
+  );
+  await settle();
+  expect(f.powers.at(-1)).toBe('closed');
+  f.network.closed();
+  f.time.advance(250);
+  f.network.open();
+  f.network.data(JSON.stringify({ ...welcome, clientGen: 2, providerGen: 2, playbackEpoch: 2 }));
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 2 }));
+  await settle();
+  expect(f.client.phase).toBe('active');
+  expect(f.powers.at(-1)).toBe('active');
+  f.audio.audio({ type: 'mic', samples: new Int16Array([777]), segment: 0, position: 0 });
+  expect(decodeAudio(f.sent.at(-1) as Uint8Array)).toMatchObject({
+    header: { clientGen: 2, providerGen: 2 },
+    samples: new Int16Array([777]),
+  });
+  await f.client.finish();
+});
+
+test('hourly wake limit speaks the distinct profile reason without a connection failure claim', async () => {
+  const f = fixture();
+  await f.start();
+  f.network.data(JSON.stringify({ type: 'connection', reason: 'wake_limit', providerGen: 1 }));
+  await settle();
+  expect(f.spoken).toEqual(['Wake limit reached']);
+  expect(f.client.phase).toBe('idle');
 });

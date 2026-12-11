@@ -1,8 +1,9 @@
-import { parseAudioControl } from '@ovh/core';
+import { idleDefaults, parseAudioControl } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
   AudioControl,
+  AttentionSignal,
   AudioPacket,
   AudioRelay,
   AudioSignal,
@@ -21,6 +22,7 @@ import { outputPacket, welcomeFrame } from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
 import { VoiceRefresh } from './voice-refresh';
 import { resumeLine, voiceContext } from './voice-context';
+import { VoiceIdle } from './voice-idle';
 
 export interface RelayOptions {
   store: Store;
@@ -32,9 +34,11 @@ export interface RelayOptions {
   scheduler: Scheduler;
   digest: Digest;
   token: () => string;
+  attention?: AttentionSignal;
 }
 export class VoiceRelay implements AudioRelay {
   private session: Session;
+  private readonly idle: VoiceIdle;
   private started = false;
   private active = false;
   private ready = false;
@@ -66,6 +70,31 @@ export class VoiceRelay implements AudioRelay {
       profile: options.profile,
     });
     this.session = options.store.snapshot(options.sessionId).session;
+    this.idle = new VoiceIdle({
+      store: options.store,
+      id: options.sessionId,
+      live: options.live,
+      profile: options.profile,
+      scheduler: options.scheduler,
+      ...(options.attention ? { attention: options.attention } : {}),
+      state: () => ({
+        ready: this.ready,
+        active: this.active,
+        away: this.awayAt !== undefined,
+        started: this.started,
+      }),
+      closeProvider: () => this.closeProvider(),
+      openProvider: () => this.openProvider(true, undefined, true),
+      signal: (power) =>
+        this.send(
+          JSON.stringify({
+            type: 'connection',
+            reason: 'power',
+            power,
+            providerGen: this.session.providerGen,
+          }),
+        ),
+    });
     const r = options.profile.recovery;
     if (
       (r?.bufferSeconds ?? 5) > (r?.briefAfterSeconds ?? 60) ||
@@ -81,6 +110,7 @@ export class VoiceRelay implements AudioRelay {
     this.pending.delete(link);
     if (!this.options.lease.detach(link) || this.stopped) return;
     this.started = false;
+    this.idle.activity(false);
     this.awayAt = this.now();
     this.awayProviderGen = this.session.providerGen;
     this.options.store.voice.away(this.session.id);
@@ -124,6 +154,7 @@ export class VoiceRelay implements AudioRelay {
       else if (this.started && link === this.options.lease.current) {
         const frame = decodeAudio(data);
         const { clientGen, providerGen, playbackEpoch } = frame.header;
+        if (this.idle.input(frame)) return;
         if (
           this.ready &&
           this.options.store.accepts(this.session.id, { clientGen, providerGen, playbackEpoch })
@@ -162,20 +193,34 @@ export class VoiceRelay implements AudioRelay {
       })
     )
       return;
+    if (this.powerControl(control)) return;
     if (control.type === 'clear') {
       if (control.playbackEpoch <= this.session.playbackEpoch) return;
       if (control.playbackEpoch !== this.session.playbackEpoch + 1)
         throw new Error('Invalid epoch');
       this.session = this.options.store.connect(this.session.id, 'playback');
       this.interrupt();
-      this.options.store.recordEvent(this.session.id, 'playback.clear', control);
+      this.recordControl(control);
     } else if (g.playbackEpoch === this.session.playbackEpoch) {
-      this.options.store.recordEvent(this.session.id, `playback.${control.type}`, control);
+      this.recordControl(control);
       if (control.type === 'receipt') {
         this.options.live.reportPlayed(control.progress);
         if (this.active) this.options.store.voice.budget(this.session.id, true);
       }
     }
+  }
+  private powerControl(control: AudioControl): boolean {
+    if (control.type === 'power') {
+      if (control.state === 'wake' && control.playbackEpoch === this.session.playbackEpoch)
+        this.idle.wake();
+      return true;
+    }
+    return false;
+  }
+  private recordControl(control: AudioControl): void {
+    if (control.type === 'activity') this.idle.activity(control.speaking);
+    this.idle.playback(control);
+    this.options.store.recordEvent(this.session.id, `playback.${control.type}`, control);
   }
   private hello(control: Extract<AudioControl, { type: 'hello' }>, link: ClientLink): void {
     const expected = this.pending.get(link);
@@ -217,6 +262,8 @@ export class VoiceRelay implements AudioRelay {
     this.session = claim.session;
     this.stopped = false;
     this.started = true;
+    const idleClosed = this.idle.power === 'closed';
+    this.idle.start();
     this.cancelGrace?.();
     this.cancelBuffer?.();
     const short = this.canResume(control, claim);
@@ -230,7 +277,8 @@ export class VoiceRelay implements AudioRelay {
         ? this.options.profile.strings[claim.gap >= threshold ? 'resume_brief' : 'resume_gap']
         : undefined;
     this.awayAt = undefined;
-    if (!this.active) this.openProvider(false, () => this.welcome(token, claim.resumed));
+    if (!this.active)
+      this.openProvider(false, () => this.welcome(token, claim.resumed), idleClosed);
     else {
       this.welcome(token, claim.resumed);
       if (this.ready) {
@@ -257,7 +305,7 @@ export class VoiceRelay implements AudioRelay {
     this.send(JSON.stringify(welcomeFrame(this.session, this.options.profile, token, resumed)));
   }
 
-  private openProvider(update: boolean, before?: () => void): void {
+  private openProvider(update: boolean, before?: () => void, idleWake = false): void {
     this.closeProvider();
     this.buffer.clear();
     const spent = this.options.store.voice.budget(this.session.id, false);
@@ -274,12 +322,12 @@ export class VoiceRelay implements AudioRelay {
     );
     if (delay > 0) {
       this.cancelRetry = this.options.scheduler.after(delay, () =>
-        this.openProvider(update, before),
+        this.openProvider(update, before, idleWake),
       );
       return;
     }
-    if (!this.options.store.voice.reserveProvider(this.session.id, recovery?.maxRenewals ?? 12)) {
-      this.limit('provider_limit');
+    if (!this.reserveProvider(idleWake)) {
+      this.limit(idleWake ? 'wake_limit' : 'provider_limit');
       return;
     }
     this.session = this.options.store.connect(this.session.id, 'provider');
@@ -297,12 +345,22 @@ export class VoiceRelay implements AudioRelay {
       this.options.live.connect({
         ...this.options.input(),
         providerGen: this.session.providerGen,
+        ...(this.options.profile.idle ? { idle: this.options.profile.idle } : {}),
         history: this.options.store.voice.history(this.session.id),
         stateBrief: voiceContext(this.options.store, this.session.id),
       });
     } catch {
       this.retry();
     }
+  }
+  private reserveProvider(idleWake: boolean): boolean {
+    const { store, profile } = this.options;
+    return idleWake
+      ? store.voice.reserveIdleProvider(
+          this.session.id,
+          profile.idle?.maxWakesPerHour ?? idleDefaults.maxWakesPerHour,
+        )
+      : store.voice.reserveProvider(this.session.id, profile.recovery?.maxRenewals ?? 12);
   }
   private welcomeTokenless(): void {
     // Provider replacement changes generations without rotating client ownership.
@@ -388,8 +446,11 @@ export class VoiceRelay implements AudioRelay {
     }
     this.send(JSON.stringify(event));
     if (event.type === 'usage') this.context.pressure(event.contextUsageRatio);
+    if (event.type === 'paused') this.idle.observed('standby');
+    if (event.type === 'resumed') this.idle.observed('active');
     if (event.type === 'ready') {
       this.ready = true;
+      this.idle.ready();
       this.cancelExpiry?.();
       if (event.expiresAt !== undefined) {
         const delay = event.expiresAt * 1000 - this.now();
@@ -404,6 +465,7 @@ export class VoiceRelay implements AudioRelay {
   }
   private output(event: Extract<LiveEvent, { type: 'audio' }>): void {
     const packet = outputPacket(event, this.session);
+    if (packet.samples.some((sample) => Math.abs(sample) > 164)) this.idle.output();
     this.options.store.recordEvent(this.session.id, 'playback.received', {
       segment: event.segment,
       position: event.position,
@@ -425,6 +487,7 @@ export class VoiceRelay implements AudioRelay {
   }
   private finish(): void {
     this.stopped = true;
+    this.idle.close();
     this.started = false;
     this.closeProvider();
     this.cancelGrace?.();
@@ -444,5 +507,6 @@ export class VoiceRelay implements AudioRelay {
     for (const link of this.pending.keys()) link.close();
     this.pending.clear();
     this.unsubscribe();
+    this.idle.dispose();
   }
 }

@@ -569,3 +569,26 @@ test('hard-budget announcement uses the supplied profile text with local speech'
     }
   }
 });
+
+test('power switches the existing detector to wake mode without another model or microphone', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure(welcome);
+  device.power('closed');
+  for (let i = 0; i < 4; i++) {
+    f.emit({ type: 'vad', frame: new Float32Array(512) });
+    await settle();
+  }
+  expect(f.speech.some((event) => event.mode === 'wake' && event.speaking)).toBe(true);
+  device.power('active');
+  device.power('standby');
+  expect(f.controls.filter((control) => control.type === 'power')).toEqual([
+    { type: 'power', state: 'closed' },
+    { type: 'power', state: 'active' },
+    { type: 'power', state: 'standby' },
+  ]);
+  await device.close();
+  expect(f.counts.released).toBe(1);
+  expect(f.counts.stopped).toBe(1);
+});

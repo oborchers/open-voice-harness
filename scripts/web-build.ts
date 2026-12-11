@@ -51,8 +51,8 @@ function tone(frequencies: number[]): Uint8Array {
   }
   return bytes;
 }
-export async function stockEarcons(): Promise<void> {
-  mkdirSync('dist/web/earcons', { recursive: true });
+export async function stockEarcons(root = 'dist/web'): Promise<void> {
+  mkdirSync(`${root}/earcons`, { recursive: true });
   for (const [name, frequencies] of Object.entries({
     ready: [660, 880],
     lost: [440, 220],
@@ -60,7 +60,7 @@ export async function stockEarcons(): Promise<void> {
     standby: [440],
     wake: [880],
   }))
-    await Bun.write(`dist/web/earcons/${name}.wav`, tone(frequencies));
+    await Bun.write(`${root}/earcons/${name}.wav`, tone(frequencies));
 }
 if (import.meta.main) {
   await voiceAssets();

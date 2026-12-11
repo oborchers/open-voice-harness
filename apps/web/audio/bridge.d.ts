@@ -8,9 +8,11 @@ export type WorkletControl =
   | { type: 'packet'; packet: AudioPacket; time: number }
   | { type: 'speech'; event: SpeechEvent }
   | { type: 'stop'; requestedFrame: number }
+  | { type: 'power'; state: string }
   | { type: 'prefix' }
   | { type: 'position' };
 export type WorkletEvent =
+  | { type: 'wake'; frame: number; rate: number; prefixSamples?: number; toRenderMs?: number }
   | { type: 'mic'; samples: Int16Array; segment: number; position: number }
   | { type: 'vad'; frame: Float32Array }
   | {

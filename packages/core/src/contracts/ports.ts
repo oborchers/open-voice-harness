@@ -44,6 +44,7 @@ export interface Digest {
 
 export interface LiveAdapter {
   readonly capabilities: LiveCapabilities;
+  readonly immediateWork?: boolean;
   connect(input: LiveConnect): void;
   inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): void;
   sendAudio(frame: AudioPacket): boolean;
@@ -51,6 +52,7 @@ export interface LiveAdapter {
   reportPlayed(progress: PlaybackProgress): void;
   submitToolResult(callId: string, envelope: ExternalEnvelope, providerGen?: number): void;
   cancelResponse(): void;
+  power?(state: string): boolean;
   close(): void;
 }
 export interface AudioPacket {

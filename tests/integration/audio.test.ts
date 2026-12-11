@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { connect } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { start } from '@ovh/server';
+import { FakeAgent } from '@ovh/agents';
+import { profileText } from '@ovh/core';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
-import type { AudioWelcome, AudioPacket } from '@ovh/core/contracts';
+import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts';
 import { providerSockets, scheduler } from '../../packages/server/src/platform/provider';
 import { listen } from '../../packages/server/src/platform/listener';
 
@@ -334,3 +336,222 @@ test('real socket resumes with a rotated token and same provider, while old-gene
   await b.closed;
   expect(runtime.store.events(0).some((event) => event.type === 'playback.receipt')).toBe(false);
 });
+
+test('real client socket survives idle closure and delivers the local onset once before live PCM after delayed provider ready', async () => {
+  const launch = options(true);
+  writeFileSync(
+    join(launch.home, 'config.toml'),
+    'config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.idle]\ncloseAfterSeconds=1\ninputBufferSeconds=1\n[profile.recovery]\nrenewalMinSeconds=1\n',
+  );
+  const audio: string[] = [];
+  let connections = 0;
+  let makeReady!: () => void;
+  let resolveLive!: () => void;
+  const liveFrame = new Promise<void>((resolve) => {
+    resolveLive = resolve;
+  });
+  const runtime = start(launch, {
+    liveSockets: {
+      open(events) {
+        connections++;
+        queueMicrotask(() => events.open());
+        return {
+          send(raw) {
+            const event = JSON.parse(raw) as { type: string; audio?: string };
+            if (event.type === 'session.start') {
+              const ready = () =>
+                events.message(JSON.stringify({ type: 'session.started', session: {} }));
+              if (connections === 1) ready();
+              else makeReady = ready;
+            }
+            if (event.type === 'session.input_audio.append') {
+              audio.push(event.audio!);
+              if (audio.length === 3) resolveLive();
+            }
+            return true;
+          },
+          close() {},
+        };
+      },
+    },
+  });
+  cleanup.push(() => runtime.close());
+  const client = browser(runtime.url);
+  await client.opened;
+  client.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+  const welcome = (await client.next()) as AudioWelcome;
+  expect(await client.next()).toMatchObject({ type: 'ready' });
+  expect(await client.next()).toMatchObject({ reason: 'power', power: 'closed' });
+  expect(client.socket.readyState).toBe(WebSocket.OPEN);
+  const generations = {
+    clientGen: welcome.clientGen,
+    providerGen: welcome.providerGen,
+    playbackEpoch: welcome.playbackEpoch,
+  };
+  const packet = (samples: number[], position: number): AudioPacket => ({
+    header: {
+      version: 1,
+      ...generations,
+      segment: position,
+      position,
+      sampleRate: 24000,
+      samples: samples.length,
+    },
+    samples: new Int16Array(samples),
+  });
+  client.socket.send(JSON.stringify({ type: 'power', state: 'wake', ...generations }));
+  client.socket.send(encodeAudio(packet([1111, 2222], 0)));
+  client.socket.send(encodeAudio(packet([3333, 4444], 2)));
+  expect(await client.next()).toMatchObject({ power: 'waking' });
+  expect(await client.next()).toMatchObject({ reason: 'reconnecting' });
+  const changed = (await client.next()) as { providerGen: number; playbackEpoch: number };
+  expect(changed).toMatchObject({ reason: 'provider_generation' });
+  generations.providerGen = changed.providerGen;
+  generations.playbackEpoch = changed.playbackEpoch;
+  let unsubscribe = () => {};
+  const drainedInput = new Promise<void>((resolve) => {
+    unsubscribe = runtime.store.subscribe((event) => {
+      if (event.type === 'playback.diagnostic') {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
+  cleanup.push(() => unsubscribe());
+  client.socket.send(
+    JSON.stringify({ type: 'diagnostic', ...generations, time: 0, queueSamples: 0 }),
+  );
+  await drainedInput;
+  expect(audio).toEqual([]);
+  expect(connections).toBe(2);
+  makeReady();
+  expect(await client.next()).toMatchObject({ type: 'ready' });
+  expect(await client.next()).toMatchObject({ power: 'active' });
+  client.socket.send(encodeAudio(packet([5555, 6666], 4)));
+  await liveFrame;
+  expect(
+    audio.map((value) => {
+      const bytes = Buffer.from(value, 'base64');
+      return Array.from({ length: bytes.length / 2 }, (_, index) => bytes.readInt16LE(index * 2));
+    }),
+  ).toEqual([
+    [1111, 2222],
+    [3333, 4444],
+    [5555, 6666],
+  ]);
+  expect(runtime.store.events(0).filter((event) => event.type === 'wake.ready')).toHaveLength(1);
+  client.socket.send(JSON.stringify({ type: 'finish' }));
+  await client.closed;
+}, 10000);
+
+test('agent completion wakes a closed provider through the shared signal and injects its real durable state', async () => {
+  const launch = options(true);
+  writeFileSync(
+    join(launch.home, 'config.toml'),
+    'config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.idle]\ncloseAfterSeconds=1\nwakeMinSeconds=0\n[profile.recovery]\nrenewalMinSeconds=1\n[profile.agents.worker]\nbackend="synthetic-completion"\n',
+  );
+  let connections = 0;
+  let complete!: () => void;
+  let resolveSubmitted!: () => void;
+  const submitted = new Promise<void>((resolve) => {
+    resolveSubmitted = resolve;
+  });
+  let resolveAnnounced!: () => void;
+  const announced = new Promise<void>((resolve) => {
+    resolveAnnounced = resolve;
+  });
+  const context: string[] = [];
+  const commentary: string[] = [];
+  const runtime = start(launch, {
+    agents: {
+      backends: new Map([
+        [
+          'synthetic-completion',
+          ({ id }) => {
+            const backend = new FakeAgent(id);
+            let listener!: (event: AgentEvent) => void;
+            backend.subscribe = (value) => {
+              listener = value;
+              return () => {};
+            };
+            const submit = backend.submit.bind(backend);
+            backend.submit = (input) => {
+              const accepted = submit(input);
+              complete = () =>
+                listener({
+                  type: 'completed',
+                  agentId: id,
+                  taskId: input.taskId,
+                  backendGen: backend.backendGen,
+                  output: 'Synthetic agent completed its task.',
+                });
+              resolveSubmitted();
+              return accepted;
+            };
+            return { backend, connect: () => Promise.resolve() };
+          },
+        ],
+      ]),
+    },
+    liveSockets: {
+      open(events) {
+        connections++;
+        queueMicrotask(() => events.open());
+        return {
+          send(raw) {
+            const event = JSON.parse(raw) as { type: string; content?: string };
+            if (event.type === 'session.start')
+              events.message(JSON.stringify({ type: 'session.started', session: {} }));
+            if (event.type === 'session.thinking.append') context.push(event.content!);
+            if (event.type === 'session.commentary.append') {
+              commentary.push(event.content!);
+              resolveAnnounced();
+            }
+            return true;
+          },
+          close() {},
+        };
+      },
+    },
+  });
+  cleanup.push(() => runtime.close());
+  const client = browser(runtime.url);
+  await client.opened;
+  client.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+  await client.next();
+  expect(await client.next()).toMatchObject({ type: 'ready' });
+  const accepted = runtime.agents.submit(
+    'worker',
+    profileText('Run a synthetic task.'),
+    'wake-completion',
+  );
+  await submitted;
+  expect(runtime.agents.result(accepted.taskId).state).toBe('running');
+  expect(await client.next()).toMatchObject({ power: 'closed' });
+  expect(connections).toBe(1);
+  expect(client.socket.readyState).toBe(WebSocket.OPEN);
+  complete();
+  expect(await client.next()).toMatchObject({ power: 'waking' });
+  await announced;
+  expect(connections).toBe(2);
+  expect(runtime.agents.result(accepted.taskId)).toMatchObject({
+    state: 'completed',
+    output: 'Synthetic agent completed its task.',
+  });
+  expect(runtime.attention.snapshot().count).toBe(1);
+  const state = context
+    .map((content) =>
+      (JSON.parse(content) as { external: { text: string } }).external.text.replace(
+        /^\d+\/\d+: /,
+        '',
+      ),
+    )
+    .join('');
+  expect(state).toContain('Synthetic agent completed its task.');
+  expect(state).toContain(accepted.taskId);
+  expect(commentary).toEqual([
+    runtime.config.values.profile.strings['attention']!.replaceAll('{count}', '1'),
+  ]);
+  client.socket.send(JSON.stringify({ type: 'finish' }));
+  await client.closed;
+}, 10000);

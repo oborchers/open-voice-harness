@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { stockEarcons } from '../../scripts/web-build';
 import { webAsset } from '../../packages/server/src/platform/assets';
 
 test('static surface serves exact local bytes and refuses arbitrary paths or missing builds', async () => {
@@ -36,6 +37,26 @@ test('static surface serves exact local bytes and refuses arbitrary paths or mis
     expect(await webAsset(request('/', 'POST'), root)).toBeUndefined();
     const normal = await webAsset(request('/ASSET-LICENSES.txt'));
     expect(normal?.status === 200 || normal?.status === 503).toBe(true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('versioned stock tone generator delivers distinct standby and wake WAVs through the static route', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-earcons-'));
+  try {
+    await stockEarcons(root);
+    const tones: Uint8Array[] = [];
+    for (const name of ['standby', 'wake']) {
+      const response = await webAsset(new Request(`http://localhost/earcons/${name}.wav`), root);
+      expect(response?.status).toBe(200);
+      const bytes = new Uint8Array(await response!.arrayBuffer());
+      expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe('RIFF');
+      expect(new TextDecoder().decode(bytes.subarray(8, 12))).toBe('WAVE');
+      expect(new DataView(bytes.buffer).getUint32(24, true)).toBe(24000);
+      tones.push(bytes);
+    }
+    expect(tones[0]).not.toEqual(tones[1]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -1324,11 +1324,8 @@
                   "adapter"
                 ]
               },
-              "agents": {
-                "type": "object",
-                "additionalProperties": {
-                  "$ref": "#/components/schemas/AgentProfile"
-                }
+              "recovery": {
+                "$ref": "#/components/schemas/RecoveryConfig"
               },
               "tools": {
                 "type": "object",
@@ -1378,6 +1375,22 @@
                   "type": "string"
                 }
               },
+              "sources": {
+                "$ref": "#/components/schemas/SourceConfig"
+              },
+              "language": {
+                "type": "string",
+                "minLength": 1
+              },
+              "idle": {
+                "$ref": "#/components/schemas/IdleConfig"
+              },
+              "agents": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/AgentProfile"
+                }
+              },
               "agent_presentation": {
                 "type": "object",
                 "additionalProperties": false,
@@ -1389,16 +1402,6 @@
                   }
                 },
                 "required": []
-              },
-              "recovery": {
-                "$ref": "#/components/schemas/RecoveryConfig"
-              },
-              "sources": {
-                "$ref": "#/components/schemas/SourceConfig"
-              },
-              "language": {
-                "type": "string",
-                "minLength": 1
               }
             },
             "required": []
@@ -1642,11 +1645,8 @@
                   "adapter"
                 ]
               },
-              "agents": {
-                "type": "object",
-                "additionalProperties": {
-                  "$ref": "#/components/schemas/AgentProfile"
-                }
+              "recovery": {
+                "$ref": "#/components/schemas/RecoveryConfig"
               },
               "tools": {
                 "type": "object",
@@ -1696,6 +1696,22 @@
                   "type": "string"
                 }
               },
+              "sources": {
+                "$ref": "#/components/schemas/SourceConfig"
+              },
+              "language": {
+                "type": "string",
+                "minLength": 1
+              },
+              "idle": {
+                "$ref": "#/components/schemas/IdleConfig"
+              },
+              "agents": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/AgentProfile"
+                }
+              },
               "agent_presentation": {
                 "type": "object",
                 "additionalProperties": false,
@@ -1707,16 +1723,6 @@
                   }
                 },
                 "required": []
-              },
-              "recovery": {
-                "$ref": "#/components/schemas/RecoveryConfig"
-              },
-              "sources": {
-                "$ref": "#/components/schemas/SourceConfig"
-              },
-              "language": {
-                "type": "string",
-                "minLength": 1
               }
             },
             "required": [
@@ -1915,6 +1921,9 @@
             "items": {
               "$ref": "#/components/schemas/HostedTool"
             }
+          },
+          "idle": {
+            "$ref": "#/components/schemas/IdleConfig"
           }
         },
         "required": [
@@ -2638,6 +2647,14 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "wakePrefixSamples": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "wakeToRenderMs": {
+                "type": "number",
+                "minimum": 0
               }
             },
             "required": [
@@ -2646,6 +2663,37 @@
               "providerGen",
               "playbackEpoch",
               "time"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "power"
+              },
+              "state": {
+                "type": "string"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "type",
+              "state",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch"
             ]
           }
         ]
@@ -3021,317 +3069,75 @@
           "strings"
         ]
       },
-      "AgentOption": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label"
-        ]
-      },
-      "AgentLaunch": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "agentId": {
-            "$ref": "#/components/schemas/AgentId"
-          },
-          "cwd": {
-            "type": "string"
-          },
-          "command": {
-            "type": "string"
-          },
-          "args": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "rules": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "skills": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "mcpServers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JsonValue"
-            }
-          },
-          "startTimeoutMs": {
-            "type": "integer",
-            "minimum": 100,
-            "maximum": 120000
-          },
-          "requestTimeoutMs": {
-            "type": "integer",
-            "minimum": 100,
-            "maximum": 3600000
-          },
-          "operationTimeoutMs": {
-            "type": "integer",
-            "minimum": 100,
-            "maximum": 3600000
-          },
-          "ruleText": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "agentId",
-          "cwd",
-          "command",
-          "args",
-          "rules",
-          "skills",
-          "mcpServers"
-        ]
-      },
-      "AgentResult": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "taskId": {
-            "$ref": "#/components/schemas/TaskId"
-          },
-          "state": {
-            "$ref": "#/components/schemas/AgentStatus"
-          },
-          "output": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "taskId",
-          "state",
-          "output"
-        ]
-      },
-      "PendingInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "requestId": {
-            "$ref": "#/components/schemas/RequestId"
-          },
-          "source": {
-            "type": "string"
-          },
-          "correlationId": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "permission",
-              "input"
-            ]
-          },
-          "question": {
-            "type": "string"
-          },
-          "options": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AgentOption"
-            }
-          },
-          "details": {
-            "$ref": "#/components/schemas/JsonValue"
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "taskId": {
-            "$ref": "#/components/schemas/TaskId"
-          },
-          "backendGen": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "presentation": {
-            "$ref": "#/components/schemas/InputPresentation"
-          }
-        },
-        "required": [
-          "requestId",
-          "source",
-          "correlationId",
-          "kind",
-          "question",
-          "options",
-          "details",
-          "expiresAt"
-        ]
-      },
-      "RequestAnswer": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "requestId": {
-            "$ref": "#/components/schemas/RequestId"
-          },
-          "outcome": {
-            "enum": [
-              "answered",
-              "declined",
-              "timeout"
-            ]
-          },
-          "optionId": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "content": {
-            "$ref": "#/components/schemas/JsonValue"
-          }
-        },
-        "required": [
-          "requestId",
-          "outcome"
-        ]
-      },
-      "AgentEvent": {
+      "AudioSignal": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "type": {
-            "enum": [
-              "progress",
-              "request",
-              "completed",
-              "failed",
-              "lost"
-            ]
+            "const": "connection"
           },
-          "agentId": {
-            "$ref": "#/components/schemas/AgentId"
+          "reason": {
+            "type": "string"
           },
-          "taskId": {
-            "$ref": "#/components/schemas/TaskId"
-          },
-          "backendGen": {
+          "providerGen": {
             "type": "integer",
             "minimum": 0
           },
-          "output": {
+          "playbackEpoch": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "power": {
             "type": "string"
-          },
-          "request": {
-            "$ref": "#/components/schemas/PendingInput"
-          },
-          "state": {
-            "$ref": "#/components/schemas/AgentStatus"
           }
         },
         "required": [
           "type",
-          "agentId",
-          "taskId",
-          "backendGen"
+          "reason",
+          "providerGen"
         ]
       },
-      "AgentProfile": {
+      "RecoveryConfig": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "backend": {
-            "type": "string"
+          "bufferSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
           },
-          "command": {
-            "type": "string"
+          "briefAfterSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
           },
-          "args": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "graceSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
           },
-          "cwd": {
-            "type": "string"
+          "renewalMinSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
           },
-          "rules": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "skills": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "mcpServers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JsonValue"
-            }
-          },
-          "sessionRef": {
-            "type": "string"
-          },
-          "operations": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "startTimeoutMs": {
+          "maxRenewals": {
             "type": "integer",
-            "minimum": 100,
-            "maximum": 120000
+            "minimum": 0,
+            "maximum": 100
           },
-          "requestTimeoutMs": {
-            "type": "integer",
-            "minimum": 100,
-            "maximum": 3600000
+          "refreshIntervalSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
           },
-          "operationTimeoutMs": {
-            "type": "integer",
-            "minimum": 100,
-            "maximum": 3600000
-          },
-          "sender": {
-            "type": "string"
+          "contextRefreshRatio": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
           }
         },
-        "required": [
-          "backend"
-        ]
-      },
-      "AgentEventAck": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "accepted": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "accepted"
-        ]
+        "required": []
       },
       "McpServerConfig": {
         "type": "object",
@@ -3740,6 +3546,412 @@
           "workingFolder"
         ]
       },
+      "SourceConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instruction_paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "skill_paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "rule_file_bytes": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 1048576,
+            "default": 32768
+          },
+          "rule_total_bytes": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 1048576,
+            "default": 65536
+          },
+          "catalog_bytes": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 1048576,
+            "default": 8192
+          },
+          "skill_bytes": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 1048576,
+            "default": 20000
+          }
+        },
+        "required": []
+      },
+      "IdleConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "policy": {
+            "type": "string"
+          },
+          "closeAfterSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "standbyAfterSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "awayAfterSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "activeMaxPerMinute": {
+            "type": "number",
+            "minimum": 0
+          },
+          "inputBufferSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "maxWakesPerHour": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "wakeMinSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "continuationTimeoutSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
+          }
+        },
+        "required": []
+      },
+      "AgentOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "AgentLaunch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agentId": {
+            "$ref": "#/components/schemas/AgentId"
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mcpServers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JsonValue"
+            }
+          },
+          "startTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 120000
+          },
+          "requestTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 3600000
+          },
+          "operationTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 3600000
+          },
+          "ruleText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentId",
+          "cwd",
+          "command",
+          "args",
+          "rules",
+          "skills",
+          "mcpServers"
+        ]
+      },
+      "AgentResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "taskId": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AgentStatus"
+          },
+          "output": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId",
+          "state",
+          "output"
+        ]
+      },
+      "PendingInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "source": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "permission",
+              "input"
+            ]
+          },
+          "question": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentOption"
+            }
+          },
+          "details": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "backendGen": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/InputPresentation"
+          }
+        },
+        "required": [
+          "requestId",
+          "source",
+          "correlationId",
+          "kind",
+          "question",
+          "options",
+          "details",
+          "expiresAt"
+        ]
+      },
+      "RequestAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "outcome": {
+            "enum": [
+              "answered",
+              "declined",
+              "timeout"
+            ]
+          },
+          "optionId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "required": [
+          "requestId",
+          "outcome"
+        ]
+      },
+      "AgentEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "progress",
+              "request",
+              "completed",
+              "failed",
+              "lost"
+            ]
+          },
+          "agentId": {
+            "$ref": "#/components/schemas/AgentId"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "backendGen": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "output": {
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/PendingInput"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AgentStatus"
+          }
+        },
+        "required": [
+          "type",
+          "agentId",
+          "taskId",
+          "backendGen"
+        ]
+      },
+      "AgentProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mcpServers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JsonValue"
+            }
+          },
+          "sessionRef": {
+            "type": "string"
+          },
+          "operations": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "startTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 120000
+          },
+          "requestTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 3600000
+          },
+          "operationTimeoutMs": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 3600000
+          },
+          "sender": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend"
+        ]
+      },
+      "AgentEventAck": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted"
+        ]
+      },
       "InputPresentation": {
         "type": "object",
         "additionalProperties": false,
@@ -3901,118 +4113,6 @@
           "text",
           "content_json"
         ]
-      },
-      "AudioSignal": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "const": "connection"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "providerGen": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "playbackEpoch": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "type",
-          "reason",
-          "providerGen"
-        ]
-      },
-      "RecoveryConfig": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "bufferSeconds": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 3600
-          },
-          "briefAfterSeconds": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 3600
-          },
-          "graceSeconds": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 3600
-          },
-          "renewalMinSeconds": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 3600
-          },
-          "maxRenewals": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 100
-          },
-          "refreshIntervalSeconds": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 3600
-          },
-          "contextRefreshRatio": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
-          }
-        },
-        "required": []
-      },
-      "SourceConfig": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "instruction_paths": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "skill_paths": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "rule_file_bytes": {
-            "type": "integer",
-            "minimum": 256,
-            "maximum": 1048576,
-            "default": 32768
-          },
-          "rule_total_bytes": {
-            "type": "integer",
-            "minimum": 256,
-            "maximum": 1048576,
-            "default": 65536
-          },
-          "catalog_bytes": {
-            "type": "integer",
-            "minimum": 256,
-            "maximum": 1048576,
-            "default": 8192
-          },
-          "skill_bytes": {
-            "type": "integer",
-            "minimum": 256,
-            "maximum": 1048576,
-            "default": 20000
-          }
-        },
-        "required": []
       }
     }
   }

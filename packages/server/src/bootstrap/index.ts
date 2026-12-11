@@ -50,7 +50,10 @@ export function start(
       services.runtime.stop();
     },
   });
-  const audio = voiceRelay(store, session.id, loaded.config.values, live, services.voiceTools);
+  const audio = voiceRelay(store, session.id, loaded.config.values, live, {
+    ...services.voiceTools,
+    attention: agentControl.attention,
+  });
   const host = loaded.config.values.server.host;
   const port = loaded.config.values.server.port;
   const origins = new Set<string>();

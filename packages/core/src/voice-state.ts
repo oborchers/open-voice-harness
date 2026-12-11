@@ -8,6 +8,7 @@ interface VoiceData {
   openAt: number | null;
   providerOpens: number;
   lastOpenAt: number | null;
+  idleOpens: number[];
 }
 /** Durable resume ownership and conservative conversation memory, never PCM. */
 export class VoiceState {
@@ -32,6 +33,7 @@ export class VoiceState {
       ...data,
       providerOpens: data?.providerOpens ?? 0,
       lastOpenAt: data?.lastOpenAt ?? null,
+      idleOpens: data?.idleOpens ?? [],
     };
   }
   private write(id: SessionId, data: VoiceData): void {
@@ -76,6 +78,16 @@ export class VoiceState {
     if (data.providerOpens > maxRenewals) return false;
     data.providerOpens++;
     data.lastOpenAt = this.now();
+    this.write(id, data);
+    return true;
+  }
+  reserveIdleProvider(id: SessionId, maxPerHour: number): boolean {
+    const data = this.read(id),
+      now = this.now();
+    data.idleOpens = data.idleOpens.filter((opened) => opened > now - 3600000);
+    if (data.idleOpens.length >= maxPerHour) return false;
+    data.idleOpens.push(now);
+    data.lastOpenAt = now;
     this.write(id, data);
     return true;
   }

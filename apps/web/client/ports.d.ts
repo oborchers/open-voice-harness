@@ -24,6 +24,7 @@ export interface VoiceDevice {
   receive(packet: AudioPacket): void;
   position?(): Promise<PlaybackProgress | undefined>;
   say?(text: string): Promise<void>;
+  power?(state: string): void;
   stop(): void;
   play(name: string): Promise<void>;
   close(): Promise<void>;

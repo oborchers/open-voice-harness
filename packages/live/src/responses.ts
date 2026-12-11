@@ -1,8 +1,18 @@
-import type { ExternalEnvelope, LiveEvent } from '@ovh/core/contracts';
+import type { ExternalEnvelope, LiveEvent, Scheduler } from '@ovh/core/contracts';
 import { object, text } from './protocol';
 
 /** Deduplicate calls and continue only after the whole response has its results. */
 export class Responses {
+  private readonly active = new Set<string>();
+  private awaitingContinuation = false;
+  private cancelContinuation: (() => void) | undefined;
+  get pending(): boolean {
+    return (
+      this.awaitingContinuation ||
+      this.active.size > 0 ||
+      [...this.calls.values()].some((call) => !call.done)
+    );
+  }
   private readonly calls = new Map<string, { responseId: string; done: boolean }>();
   private readonly complete = new Set<string>();
   private readonly continued = new Set<string>();
@@ -14,13 +24,19 @@ export class Responses {
         | Omit<Extract<LiveEvent, { type: 'hostedToolResult' }>, 'providerGen'>,
     ) => void,
     private readonly send: (event: object) => void,
+    private readonly continuation?: { scheduler: Scheduler; timeoutMs: number; expired(): void },
   ) {}
   event(value: unknown, delegationId: string): void {
     const event = object(value);
     const item = object(event['item']);
     const response = object(event['response']);
-    if (event['type'] === 'response.created')
+    if (event['type'] === 'response.created') {
       this.delegations.set(delegationId, text(response['id']));
+      this.active.add(text(response['id']));
+      this.awaitingContinuation = false;
+      this.cancelContinuation?.();
+      this.cancelContinuation = undefined;
+    }
     const responseId =
       text(event['response_id']) ||
       text(response['id']) ||
@@ -46,6 +62,15 @@ export class Responses {
         text: JSON.stringify(item),
       });
     }
+    if (
+      [
+        'response.completed',
+        'response.failed',
+        'response.cancelled',
+        'response.incomplete',
+      ].includes(text(event['type']))
+    )
+      this.active.delete(responseId);
     if (event['type'] === 'response.completed') {
       this.complete.add(responseId);
       this.continue(responseId);
@@ -65,6 +90,11 @@ export class Responses {
     });
     this.continue(call.responseId);
   }
+  close(): void {
+    this.cancelContinuation?.();
+    this.cancelContinuation = undefined;
+    this.awaitingContinuation = false;
+  }
   private continue(responseId: string): void {
     const calls = [...this.calls.values()].filter((call) => call.responseId === responseId);
     if (
@@ -76,6 +106,15 @@ export class Responses {
       return;
     this.complete.delete(responseId);
     this.continued.add(responseId);
+    this.awaitingContinuation = true;
+    this.cancelContinuation = this.continuation?.scheduler.after(
+      this.continuation.timeoutMs,
+      () => {
+        this.awaitingContinuation = false;
+        this.cancelContinuation = undefined;
+        this.continuation?.expired();
+      },
+    );
     this.send({ type: 'response.create' });
   }
 }

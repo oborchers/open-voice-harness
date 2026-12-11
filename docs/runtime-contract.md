@@ -146,8 +146,11 @@ provider connection. End closes immediately rather than entering grace. Usage
 seconds remain provider observations or `null`, never an inferred invoice.
 
 Provider loss retries at most three times with backoff. `recovery.renewalMinSeconds`
-(default 5) also spaces provider connections. `recovery.maxRenewals` (12) caps all
-renewals until an explicit new Start. A rapid expiry loop ends with a local spoken
+(default 5) also spaces provider connections. `recovery.maxRenewals` (12) caps failure and expiry
+renewals until an explicit new Start. Legitimate idle wakes have a separate
+rolling-hour cap, `idle.maxWakesPerHour` (60), retained through restarts and
+explicit Starts. Reaching it speaks `profile.strings.wake_limit`, without claiming
+a connection failure. A rapid expiry loop ends with a local spoken
 `provider_limit` announcement. Both counters survive a server restart. Every new connection
 increments `providerGen` and restores separate user and assistant history plus
 an external state envelope containing tasks, requests, pending messages and time.
@@ -164,9 +167,60 @@ refreshes the full bounded state, including time. The
 describes expiry and optional context usage. No exact engine-switch event is
 assumed.
 
-Connected silence still counts as provider-open time. Idle closure, local wake
-and standby signals belong to the separate idle-policy increment. Browser OIDC
-login is also separate. Token-protected REST access remains available. The
+Connected silence counts as provider-open time until the idle policy closes the
+provider. `profile.idle.policy` is an open selector (`auto`, the default, or
+`active`). `closeAfterSeconds` defaults to 15 and `awayAfterSeconds` to 5.
+`standbyAfterSeconds` defaults to 5 for adapters with an explicit supported
+operation and speech wake. Observed pause/resume events confirm that transition.
+`activeMaxPerMinute` defaults to 0 and keeps a declared free active path. A
+profile can raise that price threshold. Unknown
+prices never qualify for that exception. A manual detector keeps a connected
+provider active because it cannot detect speech while closed.
+
+The core `IdlePolicy` reads declared `idleCapabilities`. Unknown standby support
+never becomes assumed savings. Immediate Responses inference and local tool
+continuations prevent closure. Independent agents continue while Live is closed.
+User VAD activity and non-silent provider output reset the quiet interval.
+The client socket and lease remain attached after provider closure. A resumed
+client explicitly restores active capture and the barge-in detector. Pending
+attention is recovered from the signal snapshot when a new relay starts.
+
+An additive `power` client control with an open `state` string (`wake`) reopens
+through the same budgeted provider path. `connection` signals with reason
+`power` carry `closed`, `standby`, `waking`, `active`, or
+`message_wake_unsupported`. The browser switches its existing detector into
+`wake` mode and keeps a 750 ms rolling 24 kHz microphone prefix locally.
+The worklet releases that prefix exactly once, before subsequent microphone
+frames, only after wake. The relay buffers at most `inputBufferSeconds` (default
+5, maximum 10) while connecting. Overflow rejects new frames, retains the onset
+and records `wake.input_overflow` sample counts. No PCM enters the event log.
+Every wake shares provider-open time and connection spacing. Idle wakes use
+their separate hourly cap. `wakeMinSeconds` (15) debounces attention-triggered
+reopens without dropping the pending update. Speech wake still uses ordinary
+connection spacing. All idle defaults are owned by the core configuration.
+`continuationTimeoutSeconds` (30) bounds waiting for the provider to accept an
+immediate Responses continuation. Expiry emits `continuation_timeout` and uses
+the bounded provider recovery path.
+
+`AttentionSignal` readiness requests use the same path. `now` and `pause` wake a
+closed provider, restore state and inject the current external attention summary.
+`pause` waits for local user silence and 500 ms without output. `silent` never
+opens the provider solely for context. Speech-only standby without a supported
+reopen path retains the pending state and reports `message_wake_unsupported`.
+The spoken instruction comes from `profile.strings.attention` with `{count}`.
+The single injection boundary is `VoiceIdle.injectAttention(priority)` in
+`packages/server/src/ingress/voice-idle.ts`. A later delivery implementation can
+replace its `snapshot()` read with `take(priority)` and correlate player receipts
+with `settle(attemptId, outcome)`. Those operations are not implemented here.
+This readiness bridge does not acknowledge messages as heard.
+
+Software measurements include `wake.ready`, `wake.first_output`, and browser
+diagnostics `wakePrefixSamples` and `wakeToRenderMs`. They distinguish connection,
+first non-silent provider output, retained onset size and first non-silent render.
+They do not prove acoustic first-word recognition or phone lifecycle behavior.
+See [idle and wake acceptance](voice-idle-acceptance.md).
+
+Browser OIDC login is separate. Token-protected REST access remains available. The
 browser does not add a token-entry or login flow. See
 [voice recovery acceptance](voice-recovery-acceptance.md) for automatic coverage
 and the owner test.

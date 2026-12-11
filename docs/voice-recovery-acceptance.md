@@ -56,6 +56,6 @@ that device limitation is not an ordinary network-reconnect success.
 
 ## Follow-up acceptance
 
-Standby, local speech wake, onset retention, wake latency and message wake belong
-to the separate idle-policy increment. Optional browser login belongs to the
+Standby, local speech wake, onset retention, wake latency and message wake have
+a separate [acceptance recipe](voice-idle-acceptance.md). Optional browser login belongs to the
 separate authentication increment. This test makes no claim about those paths.

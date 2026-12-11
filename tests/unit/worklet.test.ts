@@ -70,6 +70,33 @@ test('real worklet wrapper shares capture, renders stereo, reports flush frame a
     expect(messages.at(-1)).toMatchObject({ type: 'position', progress: { samplePosition: 2048 } });
     port.onmessage!({ data: { type: 'prefix' } });
     expect(messages.at(-1)).toMatchObject({ type: 'prefix' });
+    port.onmessage!({ data: { type: 'power', state: 'closed' } });
+    const beforeSleep = messages.filter((event) => event.type === 'mic').length;
+    for (let frame = 0; frame < 5; frame++)
+      processor.process(
+        [[Float32Array.from({ length: 480 }, (_, i) => (i === 0 ? 0.75 : 0.25))]],
+        [output],
+      );
+    expect(messages.filter((event) => event.type === 'mic')).toHaveLength(beforeSleep);
+    port.onmessage!({ data: { type: 'prefix' } });
+    const prefix = messages.at(-1) as Extract<WorkletEvent, { type: 'prefix' }>;
+    port.onmessage!({ data: { type: 'power', state: 'active' } });
+    const onset = messages.filter((event) => event.type === 'mic').at(-1)!;
+    expect(messages.at(-1)).toMatchObject({ type: 'wake', prefixSamples: onset.samples.length });
+    expect(onset.type).toBe('mic');
+    expect(onset.samples).toEqual(
+      Int16Array.from(prefix.samples, (sample) => Math.round(sample * 32768)),
+    );
+    expect(onset.samples).toContain(24576);
+    port.onmessage!({ data: { type: 'power', state: 'active' } });
+    expect(messages.filter((event) => event.type === 'mic').at(-1)).toBe(onset);
+    processor.process([[new Float32Array(480).fill(0.5)]], [output]);
+    const continuation = messages.filter((event) => event.type === 'mic').at(-1)!;
+    expect(continuation).toMatchObject({
+      type: 'mic',
+      position: onset.position + onset.samples.length,
+    });
+    expect(continuation.samples).toEqual(new Int16Array(480).fill(16384));
     port.onmessage!({
       data: {
         type: 'speech',

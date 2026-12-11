@@ -1,6 +1,6 @@
 export { Store, Conflict, CursorExpired } from './store';
 export { migrate, migrations } from './migrations';
-export { effectiveConfig } from './config';
+export { effectiveConfig, idleDefaults } from './config';
 export type { Layer } from './config';
 export { Tokens } from './auth';
 export { externalEnvelope, profileText } from './envelope';
@@ -21,6 +21,7 @@ export { parsePendingInput, parseRequestAnswer, parseAgentEvent } from './valida
 export { AgentTasks } from './agent-tasks';
 
 export { ToolCalls } from './tool-calls';
+export { IdlePolicy } from './idle-policy';
 
 export { boundedText } from './agent-presentation';
 export type { PresentationOptions } from './agent-presentation';

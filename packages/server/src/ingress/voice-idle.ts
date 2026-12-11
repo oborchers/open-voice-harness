@@ -1,0 +1,277 @@
+import { stateUpdates } from './voice-context';
+import { externalEnvelope, IdlePolicy, profileText, idleDefaults } from '@ovh/core';
+import type { Store } from '@ovh/core';
+import type {
+  AudioPacket,
+  AttentionSignal,
+  AudioHeader,
+  AudioControl,
+  LiveAdapter,
+  RuntimeConfig,
+  Scheduler,
+  SessionId,
+} from '@ovh/core/contracts';
+
+export class VoiceIdle {
+  private readonly policy: IdlePolicy;
+  private readonly settings: typeof idleDefaults;
+  private cancel: (() => void) | undefined;
+  private readonly unsubscribe: (() => void) | undefined;
+  private lastActivity: number;
+  private speaking = false;
+  private outputPlaying = false;
+  private pending: 'now' | 'pause' | 'silent' | undefined;
+  private wakeAt: number | undefined;
+  private firstAudio = false;
+  private running = false;
+  private unsupportedReported = false;
+  private standbyRequested = false;
+  private readonly queue: AudioPacket[] = [];
+  private samples = 0;
+  private origin: Pick<AudioHeader, 'clientGen' | 'providerGen' | 'playbackEpoch'> | undefined;
+  power = 'active';
+  constructor(
+    private readonly options: {
+      store: Store;
+      id: SessionId;
+      live: LiveAdapter;
+      profile: RuntimeConfig['profile'];
+      scheduler: Scheduler;
+      attention?: AttentionSignal;
+      state(): { ready: boolean; active: boolean; away: boolean; started: boolean };
+      closeProvider(): void;
+      openProvider(): void;
+      signal(power: string): void;
+    },
+  ) {
+    this.settings = { ...idleDefaults, ...options.profile.idle };
+    this.policy = new IdlePolicy(options.live.capabilities.idleCapabilities, options.profile.idle);
+    this.lastActivity = this.now();
+    this.unsubscribe = options.attention?.subscribe((priority) => {
+      if (priority === 'now' || !this.pending || this.pending === 'silent') this.pending = priority;
+      this.unsupportedReported = false;
+      this.tick();
+    });
+  }
+  private now(): number {
+    return this.options.store.voice.now();
+  }
+  activity(speaking?: boolean): void {
+    this.lastActivity = this.now();
+    if (speaking !== undefined) this.speaking = speaking;
+  }
+  start(): void {
+    this.close();
+    this.power = 'active';
+    if (!this.pending && this.options.attention?.snapshot().count) this.pending = 'pause';
+    this.lastActivity = this.now();
+    this.running = true;
+    this.cancel = this.options.scheduler.after(250, () => this.loop());
+  }
+  private loop(): void {
+    this.tick();
+    if (!this.running) return;
+    this.cancel = this.options.scheduler.after(250, () => this.loop());
+  }
+  private busy(): boolean {
+    return (
+      this.speaking ||
+      (this.outputPlaying && !this.options.state().away) ||
+      this.options.live.immediateWork === true ||
+      this.options.store
+        .calls(this.options.id)
+        .some((call) => ['requested', 'running'].includes(call.state))
+    );
+  }
+  private tick(): void {
+    const o = this.options,
+      state = o.state();
+    if (!state.started && !state.away) return;
+    this.deliverAtPause(state.away);
+    if (!state.ready || this.power === 'closed' || this.power === 'waking') return;
+    const decision = this.policy.decide({
+      quietSeconds: (this.now() - this.lastActivity) / 1000,
+      busy: this.busy(),
+      away: state.away,
+      standby: this.power === 'standby' || this.standbyRequested,
+      canStandby: o.live.power !== undefined,
+      canDetect: (o.profile.detector?.implementation ?? 'silero') !== 'manual',
+    });
+    if (decision === 'closed') {
+      this.power = 'closed';
+      o.closeProvider();
+      o.signal('closed');
+    } else if (decision === 'standby') this.standbyRequested = o.live.power?.('standby') === true;
+  }
+  private deliverAtPause(away: boolean): void {
+    if (!this.pending || away) return;
+    if (this.pending === 'silent') {
+      if (this.power === 'active') this.deliver();
+      return;
+    }
+    if (this.pending === 'now' || (!this.busy() && this.now() - this.lastActivity >= 500))
+      this.deliver();
+  }
+  observed(power: string): void {
+    this.standbyRequested = false;
+    this.power = power;
+    this.options.signal(power);
+    if (power === 'active') this.activity();
+  }
+  wake(trigger: 'speech' | 'attention' = 'speech'): void {
+    if (this.power !== 'closed' && this.power !== 'standby') return;
+    if (this.power === 'standby' && trigger === 'speech') return;
+    if (
+      trigger === 'attention' &&
+      this.options.store.voice.connectionDelay(
+        this.options.id,
+        this.settings.wakeMinSeconds * 1000,
+      ) > 0
+    )
+      return;
+    const session = this.options.store.snapshot(this.options.id).session;
+    this.origin = {
+      clientGen: session.clientGen,
+      providerGen: session.providerGen,
+      playbackEpoch: session.playbackEpoch,
+    };
+    this.wakeAt = this.now();
+    this.firstAudio = false;
+    this.power = 'waking';
+    this.options.signal('waking');
+    this.options.openProvider();
+  }
+  input(packet: AudioPacket): boolean {
+    if (!this.origin) return false;
+    const o = this.options,
+      h = packet.header;
+    const current = o.store.accepts(o.id, {
+      clientGen: h.clientGen,
+      providerGen: h.providerGen,
+      playbackEpoch: h.playbackEpoch,
+    });
+    const source =
+      h.clientGen === this.origin.clientGen &&
+      h.providerGen === this.origin.providerGen &&
+      h.playbackEpoch === this.origin.playbackEpoch;
+    if (!current && !source) return true;
+    if (this.power !== 'waking') {
+      if (current) {
+        this.origin = undefined;
+        return false;
+      }
+      this.forward(packet);
+      return true;
+    }
+    const limit = this.settings.inputBufferSeconds * 24000;
+    if (this.samples + packet.samples.length > limit) {
+      o.store.recordEvent(o.id, 'wake.input_overflow', { samples: packet.samples.length });
+      return true;
+    }
+    this.samples += packet.samples.length;
+    this.queue.push(packet);
+    return true;
+  }
+  private forward(packet: AudioPacket): void {
+    const o = this.options,
+      session = o.store.snapshot(o.id).session;
+    if (
+      !o.live.sendAudio({
+        ...packet,
+        header: {
+          ...packet.header,
+          providerGen: session.providerGen,
+          playbackEpoch: session.playbackEpoch,
+        },
+      })
+    )
+      o.store.recordEvent(o.id, 'wake.input_rejected', { samples: packet.samples.length });
+  }
+  ready(): void {
+    if (this.power === 'waking') {
+      this.options.store.recordEvent(this.options.id, 'wake.ready', {
+        latencyMs: this.now() - this.wakeAt!,
+      });
+      this.power = 'active';
+      this.options.signal('active');
+    }
+    for (const packet of this.queue) this.forward(packet);
+    this.queue.length = this.samples = 0;
+    this.activity();
+    if (this.pending) this.deliver();
+  }
+  output(): void {
+    this.outputPlaying = true;
+    this.activity();
+    if (this.wakeAt === undefined || this.firstAudio) return;
+    this.firstAudio = true;
+    this.options.store.recordEvent(this.options.id, 'wake.first_output', {
+      latencyMs: this.now() - this.wakeAt,
+    });
+  }
+  playback(control: AudioControl): void {
+    if (control.type === 'diagnostic' && control.queueSamples !== undefined) {
+      this.outputPlaying = control.queueSamples > 0;
+      if (this.outputPlaying) this.activity();
+    }
+    if (control.type === 'clear') this.outputPlaying = false;
+  }
+  private deliver(): void {
+    const o = this.options,
+      state = o.state();
+    if (!state.active || this.power === 'standby') {
+      if (this.pending === 'silent') return;
+      if (this.policy.message(this.power === 'standby') === 'queued') {
+        if (!this.unsupportedReported) o.signal('message_wake_unsupported');
+        this.unsupportedReported = true;
+        return;
+      }
+      if (this.power === 'closed' || this.policy.message(true) === 'reopen') {
+        this.wake('attention');
+        return;
+      }
+    }
+    if (!state.ready || this.power === 'waking' || !this.pending) return;
+    const priority = this.pending;
+    this.pending = undefined;
+    this.injectAttention(priority);
+  }
+  /** Single injection boundary: a later delivery port can replace snapshot with take(priority) here. */
+  private injectAttention(priority: 'now' | 'pause' | 'silent'): void {
+    const o = this.options;
+    const snapshot = o.attention?.snapshot();
+    if (!snapshot?.count) return;
+    const envelope = externalEnvelope(o.store, o.id, {
+      source: 'attention',
+      kind: 'state',
+      id: `attention_${this.now()}`,
+      time: new Date(this.now()).toISOString(),
+      text: snapshot.summary,
+    });
+    for (const part of stateUpdates(o.store, o.id, envelope)) o.live.inject(part, 'silent');
+    if (priority !== 'silent') this.announce(snapshot.count);
+    this.activity();
+  }
+  private announce(count: number): void {
+    const template = this.options.profile.strings['attention'];
+    if (template)
+      this.options.live.inject(
+        profileText(template.replaceAll('{count}', String(count))),
+        'spoken',
+      );
+  }
+  close(): void {
+    this.running = false;
+    this.origin = undefined;
+    this.standbyRequested = false;
+    this.cancel?.();
+    this.cancel = undefined;
+    this.queue.length = this.samples = 0;
+    this.speaking = false;
+    this.outputPlaying = false;
+  }
+  dispose(): void {
+    this.close();
+    this.unsubscribe?.();
+  }
+}

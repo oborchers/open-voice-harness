@@ -10,6 +10,7 @@ import type {
   LiveSocketFactory,
   PlaybackProgress,
   ProfileText,
+  Scheduler,
 } from '@ovh/core/contracts';
 import { base64, number, object, quoted, startup, text } from './protocol';
 import { Responses } from './responses';
@@ -37,6 +38,9 @@ export const gptLiveCapabilities: LiveCapabilities = {
 
 export class GptLive implements LiveAdapter {
   readonly capabilities = gptLiveCapabilities;
+  get immediateWork(): boolean {
+    return this.responses?.pending ?? false;
+  }
   private readonly listeners = new Set<(event: LiveEvent) => void>();
   private socket: LiveSocket | undefined;
   private ready = false;
@@ -49,7 +53,10 @@ export class GptLive implements LiveAdapter {
   private injection = 0;
   private readonly injections = new Map<string, InjectionMode>();
   private responses: Responses | undefined;
-  constructor(private readonly factory: LiveSocketFactory) {}
+  constructor(
+    private readonly factory: LiveSocketFactory,
+    private readonly scheduler?: Scheduler,
+  ) {}
   subscribe(listener: (event: LiveEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -73,6 +80,13 @@ export class GptLive implements LiveAdapter {
     this.responses = new Responses(
       (event) => this.emit({ ...event, providerGen: this.generation }),
       (event) => this.send(event),
+      this.scheduler && input.idle?.continuationTimeoutSeconds !== undefined
+        ? {
+            scheduler: this.scheduler,
+            timeoutMs: input.idle.continuationTimeoutSeconds * 1000,
+            expired: () => this.error('continuation_timeout'),
+          }
+        : undefined,
     );
     this.socket = this.factory.open({
       open: () => {
@@ -230,6 +244,7 @@ export class GptLive implements LiveAdapter {
     // Unsupported. Local stop sends no provider command and leaves input flowing.
   }
   close(): void {
+    this.responses?.close();
     if (!this.active) return;
     this.socket?.send(JSON.stringify({ type: 'session.close' }));
     this.socket?.close();
