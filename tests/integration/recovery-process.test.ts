@@ -1,13 +1,34 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { AttentionItem, MessageView, AgentAcceptance } from '@ovh/core/contracts';
 import { rpc } from './mcp-helper';
 import { httpPeer, cleanup as mcpCleanup } from './mcp-helpers';
 import { recoveryProcess, recoveryBrowser, invoke } from './recovery-helper';
 import type { RecoveryProcess, RecoveryState } from './recovery-helper';
+
+// Bundle once outside the test deadlines instead of resolving and transpiling the
+// server dependency graph on every restart. Keep real processes and durable I/O.
+let runtimeEntry: string | undefined;
+let runtimeDirectory: string | undefined;
+beforeAll(async () => {
+  // Negative controls must still load source modules through their mutation plugin.
+  if (process.env['OVH_RECOVERY_MUTATION']) return;
+  // Keep the bundle below the checkout so webRoot still finds the built assets.
+  runtimeDirectory = mkdtempSync(join(resolve('dist'), 'recovery-runtime-'));
+  const build = await Bun.build({
+    entrypoints: ['tests/integration/recovery-runtime.ts'],
+    outdir: runtimeDirectory,
+    target: 'bun',
+  });
+  if (!build.success) throw new AggregateError(build.logs, 'Recovery runtime bundle failed');
+  runtimeEntry = build.outputs[0]!.path;
+});
+afterAll(() => {
+  if (runtimeDirectory) rmSync(runtimeDirectory, { force: true, recursive: true });
+});
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -42,7 +63,7 @@ ${extra}`,
   return { cwd, home, port: 0 };
 }
 async function launch(options: ReturnType<typeof setup>) {
-  const child = await recoveryProcess(options);
+  const child = await recoveryProcess(options, runtimeEntry ? { entry: runtimeEntry } : {});
   cleanup.push(child.kill);
   return child;
 }
