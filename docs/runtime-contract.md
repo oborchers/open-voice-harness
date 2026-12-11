@@ -1635,6 +1635,29 @@ After the first successful connection, control socket recovery retains six retri
 
 ## Built-in task model examples
 
+Use `examples/openrouter/profile.toml` as the standard starting point for remote
+task models. It uses the OpenAI-compatible adapter at
+`https://openrouter.ai/api/v1`, with `secret:openrouter` stored separately from
+the voice key. Copy it into `~/.ovh/profiles/openrouter/profile.toml`, run
+`ovh secrets set openai --profile openrouter` and
+`ovh secrets set openrouter --profile openrouter`, then start
+`ovh --profile openrouter` from the folder the agent should work in.
+
+The example selects `deepseek/deepseek-v4-flash`: the
+[OpenRouter catalog](https://openrouter.ai/api/v1/models) lists tool calling and
+low token prices. This is a starting point for small tasks, not a general
+reliability claim. `model` remains an open string. Check availability and pricing
+for your account before switching models. No attribution headers are required.
+No private referer or user identity is sent by the example.
+
+`reasoning_enabled = false` sends `reasoning: { enabled: false }` on compatible
+model requests. OpenRouter documents this as
+[disabling reasoning](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens).
+Reasoning can otherwise consume the output budget before tool arguments finish.
+Omitting the field preserves the endpoint default. It applies only to
+`openai-compatible`, not the direct OpenAI or Anthropic adapters.
+Voice and Responses routing still use OpenAI and their separate key.
+
 `examples/ollama/profile.toml` runs task inference against an already installed
 Ollama model through its OpenAI-compatible `/v1` endpoint. Replace the [Qwen model example](https://ollama.com/library/qwen3:8b)
 with your installed tool-capable model. OVH does not install Ollama or pull models.
@@ -1643,7 +1666,7 @@ Speech still uses the configured GPT-Live voice and Responses routing model.
 This profile is not a fully local speech pipeline.
 
 Copy the example into `~/.ovh/profiles/ollama/profile.toml`, store the voice key
-with `ovh secret set openai`, and start `ovh --profile ollama`. Ask the voice
+with `ovh secrets set openai`, and start `ovh --profile ollama`. Ask the voice
 model to submit a small file-reading task to `local`. It returns acceptance,
 then announces the observed task result through the existing attention channel.
 The local compatible endpoint needs no key unless you configure an `api_key`
@@ -1651,7 +1674,7 @@ reference for it. Loopback access here is explicitly trusted model configuration
 independent of public-only `web_fetch` policy.
 
 `examples/claude-builtin/profile.toml` calls Anthropic directly, without Claude
-Code or another harness. Store its separate key with `ovh secret set anthropic`.
+Code or another harness. Store its separate key with `ovh secrets set anthropic`.
 Select an API model available to your account. The profile keeps model keys
 server-side through the selected SecretStore and does not inherit SDK endpoint
 environment variables. OpenAI task models use `adapter = "openai"` with the same

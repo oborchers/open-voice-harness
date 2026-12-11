@@ -49,6 +49,11 @@ The [offline example](examples/offline/) needs no credentials. It demonstrates
 extensions with a fake adapter and fixed local responses. It does not recognize
 or generate speech.
 
+For remote task models, start with the [OpenRouter profile](examples/openrouter/profile.toml).
+It runs the built-in tool loop without installing a local model.
+The [setup guide](docs/runtime-contract.md#built-in-task-model-examples) also
+describes Ollama for local inference and direct Anthropic models.
+
 For development, install `gitleaks` and `oasdiff`, then run `bun run check`.
 The [neutrality evidence](docs/neutrality.md) describes the isolated process test,
 the scan and their limits. See also [runtime setup and contracts](docs/runtime-contract.md),

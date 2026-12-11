@@ -4282,6 +4282,10 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$"
         },
+        "reasoning_enabled": {
+          "type": "boolean",
+          "description": "OpenAI-compatible endpoints only: send reasoning.enabled when explicitly configured."
+        },
         "base_url": {
           "type": "string",
           "format": "uri",

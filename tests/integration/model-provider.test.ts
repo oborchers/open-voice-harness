@@ -251,3 +251,36 @@ test('model access rejects malformed credential references before consulting a s
   }
   expect(reads).toBe(0);
 });
+
+for (const enabled of [false, true, undefined]) {
+  test(`OpenRouter compatible URL preserves tool calls and reasoning setting ${enabled}`, async () => {
+    const peer = modelPeer('openai-compatible');
+    const urls: string[] = [];
+    try {
+      const provider = sdkModelProvider({
+        config: {
+          adapter: 'openai-compatible',
+          model: 'deepseek/deepseek-v4-flash',
+          base_url: 'https://openrouter.ai/api/v1',
+          ...(enabled === undefined ? {} : { reasoning_enabled: enabled }),
+        },
+        key: () => Promise.resolve('fixture-openrouter-key'),
+        http: (url, init) => {
+          urls.push(url instanceof Request ? url.url : url.toString());
+          return fetch(peer.url + '/chat/completions', init);
+        },
+      });
+      const result = await provider.turn(modelTurn(), new AbortController().signal);
+      expect(urls).toEqual(['https://openrouter.ai/api/v1/chat/completions']);
+      expect(result.toolCalls).toEqual([{ name: 'effect', input: { value: 'ok' } }]);
+      expect(peer.requests).toHaveLength(1);
+      expect(peer.requests[0]!.body['model']).toBe('deepseek/deepseek-v4-flash');
+      expect(peer.requests[0]!.headers.get('authorization')).toBe('Bearer fixture-openrouter-key');
+      expect(peer.requests[0]!.body['reasoning']).toEqual(
+        enabled === undefined ? undefined : { enabled },
+      );
+    } finally {
+      peer.close();
+    }
+  });
+}

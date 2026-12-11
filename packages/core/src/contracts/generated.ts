@@ -749,6 +749,10 @@ export interface ModelConfig {
   model: string;
   api_key?: string;
   secret_store?: string;
+  /**
+   * OpenAI-compatible endpoints only: send reasoning.enabled when explicitly configured.
+   */
+  reasoning_enabled?: boolean;
   base_url?: string;
 }
 /**

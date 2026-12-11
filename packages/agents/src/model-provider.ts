@@ -79,6 +79,11 @@ export function sdkModelProvider(options: {
         messages: messages(input),
         tools: modelTools(input.tools),
         maxOutputTokens: input.maxOutputTokens,
+        ...(config.adapter === 'openai-compatible' && config.reasoning_enabled !== undefined
+          ? {
+              providerOptions: { compatible: { reasoning: { enabled: config.reasoning_enabled } } },
+            }
+          : {}),
         maxRetries: 0,
         stopWhen: isStepCount(1),
         abortSignal: signal,
