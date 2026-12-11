@@ -1,11 +1,12 @@
 # Speech-suspicion ducking
 
 A separate suspicion detector observes the same Silero probabilities as the
-barge-in detector. It starts at 0.35 and ends after three consecutive frames
-below 0.2 (96 ms at the model cadence). It shares one inference per frame,
-not the confirmation state. The existing barge-in thresholds and timings remain
-unchanged. A probability between the suspicion and confirmation thresholds can
-lower playback without clearing it.
+barge-in detector. It starts after two consecutive frames at 0.5 and ends after
+three consecutive frames below 0.2 (96 ms at the model cadence). It shares one
+inference per frame, not the confirmation state. Hard stops independently require
+two consecutive frames at 0.65. Both durations and thresholds are profile values.
+A probability between the suspicion and confirmation thresholds can lower playback
+without clearing it.
 
 Both PCM and RTC apply an output-only gain envelope. RTC uses the audio element's
 `volume`: this preserves browser RTC playback, default output selection and the
@@ -50,8 +51,11 @@ Confirmed barge-in and the stop button immediately signal clear/stop and fence
 the old response. In hidden documents RTC mutes synchronously, without timers.
 Visible documents apply the first attenuation synchronously, then fade over
 15 ms based on elapsed time. The first overdue timer mutes immediately instead
-of continuing a sequence of delayed steps. RTC then holds mute
-until speech end, a complete remote silence gap, and a new remote sound onset.
+of continuing a sequence of delayed steps. RTC holds mute through confirmed speech, then releases on provider user-turn
+confirmation or a 400 ms speech-end deadline. An unconfirmed false stop also
+expires after 1200 ms. A complete remote silence gap and new onset remain an
+earlier release trigger. Manual stops retain the gap rule. See
+[interruption recovery](false-stop-recovery.md) for profile values and limits.
 Ducking return cannot release that mute. PCM flushes at the next render block
 and fades its last sample to zero over 5 ms, without retaining queued speech.
 Its existing speech-end and remote-quiet release policy remains intact.

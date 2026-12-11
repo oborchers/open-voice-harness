@@ -1,0 +1,3326 @@
+[
+  {
+    "schemaVersion": 1,
+    "seq": 2,
+    "time": "2026-12-11T21:37:24.383Z",
+    "type": "connection.client",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 0,
+    "data": {
+      "playbackEpoch": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 6,
+    "time": "2026-12-11T21:37:24.396Z",
+    "type": "connection.provider",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 14,
+    "time": "2026-12-11T21:37:26.914Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 15,
+    "time": "2026-12-11T21:37:27.115Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "speaking": true,
+      "probability": 0.7455679774284363
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 20,
+    "time": "2026-12-11T21:37:27.960Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 28,
+    "time": "2026-12-11T21:37:29.012Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 32,
+    "time": "2026-12-11T21:37:29.640Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 36,
+    "time": "2026-12-11T21:37:30.064Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 37,
+    "time": "2026-12-11T21:37:30.084Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 39,
+    "time": "2026-12-11T21:37:30.160Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 40,
+    "time": "2026-12-11T21:37:30.187Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 43,
+    "time": "2026-12-11T21:37:30.655Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 46,
+    "time": "2026-12-11T21:37:30.902Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 48,
+    "time": "2026-12-11T21:37:31.000Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 49,
+    "time": "2026-12-11T21:37:31.122Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 52,
+    "time": "2026-12-11T21:37:31.360Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 54,
+    "time": "2026-12-11T21:37:31.518Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 59,
+    "time": "2026-12-11T21:37:32.151Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 60,
+    "time": "2026-12-11T21:37:32.194Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 63,
+    "time": "2026-12-11T21:37:32.485Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 68,
+    "time": "2026-12-11T21:37:33.241Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 70,
+    "time": "2026-12-11T21:37:33.285Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 71,
+    "time": "2026-12-11T21:37:33.326Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "speaking": false,
+      "probability": 0.0016633570194244385
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 77,
+    "time": "2026-12-11T21:37:34.282Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 80,
+    "time": "2026-12-11T21:37:34.613Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 82,
+    "time": "2026-12-11T21:37:34.773Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 84,
+    "time": "2026-12-11T21:37:34.894Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "playing": true
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 85,
+    "time": "2026-12-11T21:37:34.895Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 89,
+    "time": "2026-12-11T21:37:35.361Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 93,
+    "time": "2026-12-11T21:37:35.917Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 96,
+    "time": "2026-12-11T21:37:36.168Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 98,
+    "time": "2026-12-11T21:37:36.345Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 102,
+    "time": "2026-12-11T21:37:36.935Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 104,
+    "time": "2026-12-11T21:37:36.941Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 107,
+    "time": "2026-12-11T21:37:37.394Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 109,
+    "time": "2026-12-11T21:37:37.547Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 111,
+    "time": "2026-12-11T21:37:37.760Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 113,
+    "time": "2026-12-11T21:37:37.930Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 115,
+    "time": "2026-12-11T21:37:37.958Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 117,
+    "time": "2026-12-11T21:37:38.133Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 119,
+    "time": "2026-12-11T21:37:38.296Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 124,
+    "time": "2026-12-11T21:37:38.983Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 129,
+    "time": "2026-12-11T21:37:39.743Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 131,
+    "time": "2026-12-11T21:37:39.889Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 133,
+    "time": "2026-12-11T21:37:39.996Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 135,
+    "time": "2026-12-11T21:37:40.075Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 138,
+    "time": "2026-12-11T21:37:40.440Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 143,
+    "time": "2026-12-11T21:37:41.018Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 145,
+    "time": "2026-12-11T21:37:41.062Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 148,
+    "time": "2026-12-11T21:37:41.482Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 150,
+    "time": "2026-12-11T21:37:41.687Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 153,
+    "time": "2026-12-11T21:37:42.041Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 157,
+    "time": "2026-12-11T21:37:42.480Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 159,
+    "time": "2026-12-11T21:37:42.654Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 161,
+    "time": "2026-12-11T21:37:43.025Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "speaking": true,
+      "probability": 0.7271826267242432
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 164,
+    "time": "2026-12-11T21:37:43.026Z",
+    "type": "playback.clear",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "reason": "speech"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 165,
+    "time": "2026-12-11T21:37:43.026Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "playing": false
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 166,
+    "time": "2026-12-11T21:37:43.026Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 171,
+    "time": "2026-12-11T21:37:43.160Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 176,
+    "time": "2026-12-11T21:37:43.787Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 177,
+    "time": "2026-12-11T21:37:44.047Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "speaking": false,
+      "probability": 0.0007161498069763184
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 180,
+    "time": "2026-12-11T21:37:44.093Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 184,
+    "time": "2026-12-11T21:37:44.597Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 188,
+    "time": "2026-12-11T21:37:45.119Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 616.5
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 191,
+    "time": "2026-12-11T21:37:45.378Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 194,
+    "time": "2026-12-11T21:37:45.795Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 196,
+    "time": "2026-12-11T21:37:46.017Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 198,
+    "time": "2026-12-11T21:37:46.145Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 717.5
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 201,
+    "time": "2026-12-11T21:37:46.446Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 204,
+    "time": "2026-12-11T21:37:46.905Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 206,
+    "time": "2026-12-11T21:37:47.072Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 208,
+    "time": "2026-12-11T21:37:47.189Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 210,
+    "time": "2026-12-11T21:37:47.191Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 1761.0999999642372
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 213,
+    "time": "2026-12-11T21:37:47.631Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 215,
+    "time": "2026-12-11T21:37:47.879Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 217,
+    "time": "2026-12-11T21:37:47.979Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 219,
+    "time": "2026-12-11T21:37:48.203Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 2775.800000011921
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 225,
+    "time": "2026-12-11T21:37:49.017Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 227,
+    "time": "2026-12-11T21:37:49.161Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 229,
+    "time": "2026-12-11T21:37:49.224Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 234,
+    "time": "2026-12-11T21:37:50.005Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 236,
+    "time": "2026-12-11T21:37:50.098Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 238,
+    "time": "2026-12-11T21:37:50.255Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 929.1000000238419
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 241,
+    "time": "2026-12-11T21:37:50.537Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 243,
+    "time": "2026-12-11T21:37:50.696Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 246,
+    "time": "2026-12-11T21:37:51.130Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 248,
+    "time": "2026-12-11T21:37:51.268Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 1942.4000000357628
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 250,
+    "time": "2026-12-11T21:37:51.383Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 255,
+    "time": "2026-12-11T21:37:52.074Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 258,
+    "time": "2026-12-11T21:37:52.295Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 2969.699999988079
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 259,
+    "time": "2026-12-11T21:37:52.466Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "speaking": true,
+      "probability": 0.6586734056472778
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 263,
+    "time": "2026-12-11T21:37:52.944Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 265,
+    "time": "2026-12-11T21:37:53.121Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 267,
+    "time": "2026-12-11T21:37:53.260Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 269,
+    "time": "2026-12-11T21:37:53.319Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 271,
+    "time": "2026-12-11T21:37:53.614Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "speaking": false,
+      "probability": 0.0005489885807037354
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 274,
+    "time": "2026-12-11T21:37:53.863Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 277,
+    "time": "2026-12-11T21:37:54.330Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 713.2000000476837
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 280,
+    "time": "2026-12-11T21:37:54.534Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 282,
+    "time": "2026-12-11T21:37:54.693Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 284,
+    "time": "2026-12-11T21:37:54.892Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 286,
+    "time": "2026-12-11T21:37:55.076Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 289,
+    "time": "2026-12-11T21:37:55.347Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "rtcMutedOutputMs": 1727.800000011921
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 299,
+    "time": "2026-12-11T21:38:58.770Z",
+    "type": "connection.client",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 303,
+    "time": "2026-12-11T21:38:58.772Z",
+    "type": "connection.provider",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 311,
+    "time": "2026-12-11T21:39:00.347Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 315,
+    "time": "2026-12-11T21:39:01.074Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "speaking": true,
+      "probability": 0.8826735019683838
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 316,
+    "time": "2026-12-11T21:39:01.366Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 324,
+    "time": "2026-12-11T21:39:02.411Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 327,
+    "time": "2026-12-11T21:39:02.667Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 329,
+    "time": "2026-12-11T21:39:02.885Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 331,
+    "time": "2026-12-11T21:39:03.045Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 334,
+    "time": "2026-12-11T21:39:03.211Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 336,
+    "time": "2026-12-11T21:39:03.470Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 338,
+    "time": "2026-12-11T21:39:03.625Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 340,
+    "time": "2026-12-11T21:39:03.798Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 345,
+    "time": "2026-12-11T21:39:04.402Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 346,
+    "time": "2026-12-11T21:39:04.519Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 349,
+    "time": "2026-12-11T21:39:04.886Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "speaking": false,
+      "probability": 0.0017066895961761475
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 351,
+    "time": "2026-12-11T21:39:04.993Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 355,
+    "time": "2026-12-11T21:39:05.555Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 359,
+    "time": "2026-12-11T21:39:06.113Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 362,
+    "time": "2026-12-11T21:39:06.327Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 363,
+    "time": "2026-12-11T21:39:06.372Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "playing": true
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 364,
+    "time": "2026-12-11T21:39:06.373Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 366,
+    "time": "2026-12-11T21:39:06.485Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 370,
+    "time": "2026-12-11T21:39:07.107Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 373,
+    "time": "2026-12-11T21:39:07.397Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 375,
+    "time": "2026-12-11T21:39:07.534Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 377,
+    "time": "2026-12-11T21:39:07.725Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 379,
+    "time": "2026-12-11T21:39:07.916Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 383,
+    "time": "2026-12-11T21:39:08.308Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 384,
+    "time": "2026-12-11T21:39:08.413Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 386,
+    "time": "2026-12-11T21:39:08.486Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 389,
+    "time": "2026-12-11T21:39:08.908Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 391,
+    "time": "2026-12-11T21:39:09.085Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 394,
+    "time": "2026-12-11T21:39:09.436Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 398,
+    "time": "2026-12-11T21:39:09.927Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 400,
+    "time": "2026-12-11T21:39:10.144Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 403,
+    "time": "2026-12-11T21:39:10.355Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 404,
+    "time": "2026-12-11T21:39:10.467Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 406,
+    "time": "2026-12-11T21:39:10.561Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 408,
+    "time": "2026-12-11T21:39:10.738Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 413,
+    "time": "2026-12-11T21:39:11.447Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 414,
+    "time": "2026-12-11T21:39:11.488Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 417,
+    "time": "2026-12-11T21:39:11.832Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 419,
+    "time": "2026-12-11T21:39:11.977Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 423,
+    "time": "2026-12-11T21:39:12.507Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 426,
+    "time": "2026-12-11T21:39:12.830Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 428,
+    "time": "2026-12-11T21:39:12.928Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 433,
+    "time": "2026-12-11T21:39:13.523Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 434,
+    "time": "2026-12-11T21:39:13.528Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 436,
+    "time": "2026-12-11T21:39:13.717Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 438,
+    "time": "2026-12-11T21:39:13.907Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 444,
+    "time": "2026-12-11T21:39:14.549Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 446,
+    "time": "2026-12-11T21:39:14.711Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 448,
+    "time": "2026-12-11T21:39:14.879Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 453,
+    "time": "2026-12-11T21:39:15.510Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 454,
+    "time": "2026-12-11T21:39:15.579Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 456,
+    "time": "2026-12-11T21:39:15.685Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 460,
+    "time": "2026-12-11T21:39:16.380Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 463,
+    "time": "2026-12-11T21:39:16.580Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 464,
+    "time": "2026-12-11T21:39:16.627Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 466,
+    "time": "2026-12-11T21:39:16.819Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 468,
+    "time": "2026-12-11T21:39:16.980Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 473,
+    "time": "2026-12-11T21:39:17.649Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 476,
+    "time": "2026-12-11T21:39:17.921Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 479,
+    "time": "2026-12-11T21:39:18.309Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 482,
+    "time": "2026-12-11T21:39:18.521Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 483,
+    "time": "2026-12-11T21:39:18.665Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 486,
+    "time": "2026-12-11T21:39:18.910Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 489,
+    "time": "2026-12-11T21:39:19.362Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 492,
+    "time": "2026-12-11T21:39:19.536Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 493,
+    "time": "2026-12-11T21:39:19.679Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 495,
+    "time": "2026-12-11T21:39:19.997Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 498,
+    "time": "2026-12-11T21:39:20.121Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 502,
+    "time": "2026-12-11T21:39:20.702Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 505,
+    "time": "2026-12-11T21:39:20.933Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 507,
+    "time": "2026-12-11T21:39:21.117Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 511,
+    "time": "2026-12-11T21:39:21.560Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 513,
+    "time": "2026-12-11T21:39:21.722Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 514,
+    "time": "2026-12-11T21:39:21.724Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 518,
+    "time": "2026-12-11T21:39:22.316Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 522,
+    "time": "2026-12-11T21:39:22.742Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 525,
+    "time": "2026-12-11T21:39:23.120Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 526,
+    "time": "2026-12-11T21:39:23.125Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 3,
+      "speaking": true,
+      "probability": 0.7845439910888672
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 529,
+    "time": "2026-12-11T21:39:23.125Z",
+    "type": "playback.clear",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "reason": "speech"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 530,
+    "time": "2026-12-11T21:39:23.126Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "playing": false
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 531,
+    "time": "2026-12-11T21:39:23.126Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 535,
+    "time": "2026-12-11T21:39:23.308Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 541,
+    "time": "2026-12-11T21:39:24.171Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 546,
+    "time": "2026-12-11T21:39:24.631Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 548,
+    "time": "2026-12-11T21:39:24.796Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 550,
+    "time": "2026-12-11T21:39:25.189Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 553,
+    "time": "2026-12-11T21:39:25.416Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 555,
+    "time": "2026-12-11T21:39:25.715Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "speaking": false,
+      "probability": 0.0015702247619628906
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 558,
+    "time": "2026-12-11T21:39:25.912Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "user"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 559,
+    "time": "2026-12-11T21:39:25.912Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 561,
+    "time": "2026-12-11T21:39:26.112Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 562,
+    "time": "2026-12-11T21:39:26.211Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 101.89999997615814
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 567,
+    "time": "2026-12-11T21:39:26.796Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 569,
+    "time": "2026-12-11T21:39:26.877Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 571,
+    "time": "2026-12-11T21:39:27.228Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 1118.3999999761581
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 573,
+    "time": "2026-12-11T21:39:27.279Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 578,
+    "time": "2026-12-11T21:39:27.943Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 580,
+    "time": "2026-12-11T21:39:28.111Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 581,
+    "time": "2026-12-11T21:39:28.244Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 2135.399999976158
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 586,
+    "time": "2026-12-11T21:39:28.713Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 590,
+    "time": "2026-12-11T21:39:29.266Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 3157.399999976158
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 592,
+    "time": "2026-12-11T21:39:29.313Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 594,
+    "time": "2026-12-11T21:39:29.512Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 597,
+    "time": "2026-12-11T21:39:29.721Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 599,
+    "time": "2026-12-11T21:39:29.992Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 601,
+    "time": "2026-12-11T21:39:30.096Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 602,
+    "time": "2026-12-11T21:39:30.279Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 4169.5
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 607,
+    "time": "2026-12-11T21:39:30.709Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 609,
+    "time": "2026-12-11T21:39:30.921Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 611,
+    "time": "2026-12-11T21:39:31.293Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 5183.599999964237
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 613,
+    "time": "2026-12-11T21:39:31.311Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 615,
+    "time": "2026-12-11T21:39:31.570Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 618,
+    "time": "2026-12-11T21:39:31.707Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 621,
+    "time": "2026-12-11T21:39:32.308Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 6199.399999976158
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 624,
+    "time": "2026-12-11T21:39:32.529Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 627,
+    "time": "2026-12-11T21:39:32.732Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 629,
+    "time": "2026-12-11T21:39:32.908Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 631,
+    "time": "2026-12-11T21:39:33.336Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 7225.799999952316
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 633,
+    "time": "2026-12-11T21:39:33.362Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 635,
+    "time": "2026-12-11T21:39:33.559Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 637,
+    "time": "2026-12-11T21:39:33.708Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 642,
+    "time": "2026-12-11T21:39:34.343Z",
+    "type": "live.transcript",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "role": "assistant"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 643,
+    "time": "2026-12-11T21:39:34.350Z",
+    "type": "playback.diagnostic",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "fixture",
+    "refs": [],
+    "clientGen": 2,
+    "providerGen": 2,
+    "data": {
+      "playbackEpoch": 4,
+      "rtcMutedOutputMs": 8240.099999964237
+    }
+  }
+]

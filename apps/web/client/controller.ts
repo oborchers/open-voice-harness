@@ -192,6 +192,7 @@ export class VoiceClient {
   }
   private async liveEvent(event: LiveEvent, token: number): Promise<void> {
     if (event.providerGen !== this.welcome?.providerGen) return;
+    if (confirmsUser(event)) this.device?.confirmUser?.();
     if (event.type === 'rtc.offer_requested') await this.offer(token);
     else if (event.type === 'rtc.close_requested') {
       this.rtcReady = false;
@@ -462,4 +463,11 @@ export class VoiceClient {
     this.phase = 'idle';
     this.ports.status(reason);
   }
+}
+
+function confirmsUser(event: LiveEvent): boolean {
+  return (
+    event.type === 'userActivity' ||
+    (event.type === 'transcript' && event.role === 'user' && !!event.text.trim())
+  );
 }

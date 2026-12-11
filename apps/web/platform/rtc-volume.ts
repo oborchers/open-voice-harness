@@ -6,6 +6,7 @@ export class RtcVolume {
   private readonly ducking: Ducking;
   private cancel: (() => void) | undefined;
   private stopped = false;
+  private fadeStarted = -Infinity;
   constructor(
     private readonly audio: HTMLAudioElement,
     private readonly clock: { scheduler: Scheduler; now(): number; hidden?(): boolean },
@@ -24,7 +25,8 @@ export class RtcVolume {
   private schedule(): void {
     this.cancel?.();
     this.cancel = this.clock.scheduler.after(10, () => {
-      this.audio.volume = this.ducking.gain(this.clock.now());
+      const now = this.clock.now();
+      this.audio.volume = Math.min(this.ducking.gain(now), (now - this.fadeStarted) / 40);
       if (this.audio.volume !== 1) this.schedule();
     });
   }
@@ -52,12 +54,20 @@ export class RtcVolume {
   resume(): void {
     this.close();
     this.stopped = false;
-    this.audio.volume = 1;
+    const now = this.clock.now();
     this.audio.muted = false;
+    if (this.clock.hidden?.()) {
+      this.audio.volume = this.ducking.gain(now);
+      return;
+    }
+    this.fadeStarted = now;
+    this.audio.volume = 0;
+    this.schedule();
   }
   close(): void {
     this.cancel?.();
     this.cancel = undefined;
     this.ducking.reset();
+    this.fadeStarted = -Infinity;
   }
 }

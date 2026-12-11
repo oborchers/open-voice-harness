@@ -875,6 +875,8 @@ test('devicechange replaces RTC capture and Silero input, retaining peer, mute, 
   });
   f.emit({ type: 'vad', frame: new Float32Array(512) });
   await settle();
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  await settle();
   expect(f.speech.at(-1)?.speaking).toBe(true);
   await device.close();
   expect(next.stopped).toBe(1);
@@ -1068,7 +1070,7 @@ test('a successful superseded RTC swap remains live when the newer capture reque
 
 test('independent suspicion reaches PCM before confirmed speech, using one inference', async () => {
   const f = fixture();
-  let value = 0.4;
+  let value = 0.55;
   let calls = 0;
   f.model.probability = () => {
     calls++;
@@ -1079,9 +1081,14 @@ test('independent suspicion reaches PCM before confirmed speech, using one infer
   await device.configure(welcome);
   f.emit({ type: 'vad', frame: new Float32Array(512) });
   await settle();
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  await settle();
   expect(f.controls.at(-1)).toEqual({ type: 'duck', speaking: true, time: 1000 });
+  expect(f.states.some((s) => s.ducking === true && s.duckProbability === 0.55)).toBe(true);
   expect(f.speech).toHaveLength(0);
   value = 0.9;
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  await settle();
   f.emit({ type: 'vad', frame: new Float32Array(512) });
   await settle();
   expect(f.speech.at(-1)?.speaking).toBe(true);
@@ -1091,7 +1098,9 @@ test('independent suspicion reaches PCM before confirmed speech, using one infer
     await settle();
   }
   expect(f.controls.at(-1)).toEqual({ type: 'duck', speaking: false, time: 1000 });
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  await settle();
   expect(f.speech.at(-1)?.speaking).toBe(true);
-  expect(calls).toBe(5);
+  expect(calls).toBe(8);
   await device.close();
 });

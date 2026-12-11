@@ -25,6 +25,7 @@ export function formatReport(result: SessionReport): string {
   return [
     `Session ${result.sessionId}: ${result.status}`,
     ...result.findings.map((f) => `FAIL ${f.check} at #${f.seq}: ${f.detail}`),
+    ...result.information.map((f) => `INFO ${f.check} at #${f.seq}: ${f.detail}`),
     `Costs (USD): live estimate ${result.costs.liveEstimatedUsd ?? 'unknown'}, summary ${result.costs.summaryUsd}`,
     `${result.costs.providerSeconds} provider seconds`,
     result.costs.note,

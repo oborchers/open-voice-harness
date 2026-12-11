@@ -1,3 +1,4 @@
+import { interruptionReport } from './report-interruptions';
 import { slowFirstResponses } from './report-timings';
 import { reportWebrtc } from './report-webrtc';
 import { idleDefaults, reportDefaults } from '@ovh/core';
@@ -25,6 +26,8 @@ export function sessionReport(
   const correlatedStops = speechCorrelatedStops(events);
   for (const event of events) checks.event(event, correlatedStops.has(event.seq));
   checks.findings.push(...interruptedOutput(events));
+  const interruptions = interruptionReport(events, thresholds.rtcMutedOutputSeconds);
+  checks.findings.push(...interruptions.findings);
   const tail = checks.finish(last, asOf);
   const webrtc = reportWebrtc(events, thresholds);
   checks.findings.push(...slowFirstResponses(webrtc.firstResponses, thresholds.firstWordMs));
@@ -35,6 +38,7 @@ export function sessionReport(
     webrtc,
     tail,
     findings: checks.findings,
+    information: interruptions.information,
     costs: reportCosts(events, profile.report, context.metadataRate),
     evidence: {
       microphone: events.some((e) => e.type === 'microphone.state'),

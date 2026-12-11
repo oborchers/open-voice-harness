@@ -1,5 +1,6 @@
 import { requestJitterTarget } from './rtc-target';
 import { preferRed } from './rtc-codecs';
+import { RtcRecovery } from './rtc-recovery';
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
 import type { RtcMeter } from './rtc-meter';
@@ -30,6 +31,7 @@ export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
 
 /** Direct RTC media. Counters describe reception, never attributed rendered samples. */
 export class RtcMedia {
+  private readonly recovery: RtcRecovery;
   private metrics: RtcMetrics | undefined;
   private volume: RtcVolume | undefined;
   private peer: RTCPeerConnection | undefined;
@@ -53,6 +55,11 @@ export class RtcMedia {
     private readonly events: DeviceEvents,
     private readonly environment: RtcEnvironment,
   ) {
+    this.recovery = new RtcRecovery(
+      () => this.welcome.player,
+      environment.scheduler,
+      () => this.release(),
+    );
     this.configure(welcome);
   }
   configure(welcome: AudioWelcome): void {
@@ -127,6 +134,7 @@ export class RtcMedia {
     const sender = peer.getSenders().find((candidate) => candidate.track?.kind === 'audio');
     if (!track || !sender) throw new Error('Missing RTC microphone sender');
     await sender.replaceTrack(track);
+    if (this.peer === peer) this.speech(false);
   }
   async defaultOutput(): Promise<void> {
     const audio = this.audio as
@@ -223,9 +231,23 @@ export class RtcMedia {
       this.quietSince ??= time;
       if (time - this.quietSince >= this.silenceMs) this.resumeArmed = true;
     } else if (this.resumeArmed) {
-      this.stopped = false;
-      this.volume?.resume();
+      this.release();
     } else this.quietSince = undefined;
+  }
+
+  private release(): void {
+    this.recovery.reset();
+    this.stopped = false;
+    this.mutedSoundSince = undefined;
+    this.quietSince = undefined;
+    this.resumeArmed = false;
+    this.volume?.resume();
+  }
+  probability(value: number): void {
+    this.recovery.probability(value, this.welcome.detector.startThreshold ?? 0.65);
+  }
+  confirmUser(): void {
+    this.recovery.confirm();
   }
 
   private diagnostic(force: boolean, time: number): void {
@@ -268,9 +290,12 @@ export class RtcMedia {
     this.resumeArmed = false;
     this.mutedSoundSince = undefined;
     if (speaking && !this.stopped && this.playing) this.stop('speech');
+    else this.recovery.speech(speaking);
   }
   stop(reason: 'speech' | 'manual' = 'manual'): void {
     if (!this.peer || !this.audio) return;
+    this.recovery.reset();
+    if (reason === 'speech') this.recovery.start(this.speaking);
     this.volume?.stop();
     this.stopped = true;
     this.quietSince = undefined;
@@ -283,6 +308,7 @@ export class RtcMedia {
     this.send({ type: 'receipt', progress: this.position() });
   }
   closePeer(): void {
+    this.recovery.reset();
     const peer = this.peer;
     this.peer = undefined;
     this.cancelIce?.();

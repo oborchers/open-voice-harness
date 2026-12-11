@@ -356,10 +356,10 @@ The worklet converts shared capture once to provider 24 kHz and once to detector
 Silero v6.3 model uses 512 samples (32 ms), 64 context samples and recurrent
 state. A 10 ms inference window is unsupported by this release. The custom
 `BargeInDetector` uses consecutive threshold frames without retaining speech PCM.
-`profile.detector.minSpeechMs` defaults to 20 ms (one 32 ms inference frame),
+`profile.detector.minSpeechMs` defaults to 64 ms (two 32 ms inference frames),
 `redemptionMs` to 800 ms (25 frames), `startThreshold` to 0.65 and `endThreshold`
-to 0.35. Durations round up, with at least one frame. These defaults are reference
-candidates checked on short digital fixtures, not a 20 ms acoustic guarantee.
+to 0.35. Durations round up, with at least two frames for speech confirmation.
+These defaults are checked on short digital fixtures, not an acoustic guarantee.
 The shared processed microphone and worklet remain the capture path. vad-web is
 a development-only comparison reference, since its duration rounding loses the
 start event for a 20 ms candidate at this model cadence.
@@ -1267,19 +1267,22 @@ cannot decide whether interrupted output is quiet or has restarted. Failure to
 create the analyser fails visibly. Peer closure disconnects the analyser branch.
 Local stop mutes immediately, advances the epoch and sends `clear`
 and an `uncertain` receipt with unknown attribution and no source cursor. Output
-stays muted throughout local detected speech, including pauses in received audio.
+stays muted throughout confirmed local speech, including pauses in received audio.
 The device forwards both speech start and speech end to RTC. After local speech
-end, a full received quiet interval of `player.outputSilenceMs` (default 600 ms)
-must occur. Only the next sound onset unmutes the element. A gap during user
-speech cannot arm release. Continuous old output never times out into audible
-playback. Manual stop uses the same quiet-interval and onset rule.
+end, current-generation provider user evidence releases immediately. Otherwise
+`player.rtcSpeechEndReleaseMs` (default 400 ms) bounds the hold. Without sustained
+local speech or provider confirmation, `player.rtcFalseStopMs` (1200 ms) also
+expires an unconfirmed stop. Visible tabs fade in over 40 ms. Hidden tabs restore
+gain synchronously. A received quiet gap
+followed by sound remains an earlier release trigger. A gap during user speech
+cannot arm release. Manual stops retain the quiet-interval and onset rule.
 
 This is an acoustic release policy, not proof of a new semantic answer. GPT-Live
 has no documented voice-response ID, transcript-done or output-audio-done event,
 and `cancelResponse` is unsupported. `clear` only advances the local epoch.
 `response.event` identifies delegated backend work, not a spoken answer boundary.
-Old output separated by a sufficient gap after speech end can still become
-audible. Conversely, continuous received sound after speech end stays muted.
+A brief old tail after local speech end is accepted to prevent permanent
+silence. Continuous new responses no longer need a received silence gap.
 Diagnostics expose `rtcMutedOutputMs`, the continuous duration of received sound
 suppressed after local speech end. Silence, renewed speech or release resets it.
 See [session events](https://developers.openai.com/api/docs/guides/live-conversations)
@@ -1408,10 +1411,17 @@ closure; slow provider wake or first output; playback clears without recent user
 speech; and an inactive open provider. `output_during_interruption` reports
 every observed output restart after a speech clear while local speech continues,
 with the output, clear and speech timestamps. It includes multiple restarts within
-the same interruption. `sustained_muted_output` reports continuous received sound
-suppressed after speech end beyond `profile.report.rtcMutedOutputSeconds` (default
+the same interruption. `sustained_muted_output` accumulates received sound
+suppressed after speech end across counter resets beyond `profile.report.rtcMutedOutputSeconds` (default
 5 seconds). Its detail includes the duration, observation timestamp and configured
-limit. Historical logs without `rtcMutedOutputMs` cannot establish this condition. New clear controls distinguish speech,
+limit. Audible output, clear and generation changes reset the accumulated duration.
+Stops without a following user transcript within five observed seconds after
+local speech end produce `stop_without_user_transcript`. Ongoing speech keeps the
+window open. Unconfirmed stops also fail at explicit session/provider end or the
+next stop. Ducks without transcripts are counted under `information` as
+`duck_without_user_transcript` and print as `INFO`, without changing PASS to FAIL.
+These identify missing confirmation, not acoustic proof of false alarms. Historical logs
+without `rtcMutedOutputMs` cannot establish muted output. New clear controls distinguish speech,
 manual and device stops. Only speech/legacy stops enter the false-stop check. Tool calls in requested/running states
 suppress idle checks. Generations fence provider evidence, and playback epochs
 reset backlog intervals. Usage seconds are cumulative per provider generation:
@@ -1758,3 +1768,18 @@ not acoustic acceptance measurements. Confirmed interruptions still clear
 immediately. Hidden documents mute RTC synchronously. Visible documents use
 a short local fade with an elapsed-time deadline. See [ducking](ducking.md) for profile
 fields, measurement limits and the owner listening test.
+
+### Bounded RTC speech-stop recovery
+
+The detector uses `suspectThreshold` (default 0.5) and `suspectMs` (64 ms) for
+independent ducking, with at least two consecutive frames. Duck transitions are
+logged as diagnostics with `ducking` and `duckProbability`.
+
+After local speech end, a current-generation user transcript or `userActivity`
+releases RTC output immediately. Otherwise `player.rtcSpeechEndReleaseMs`
+(default 400 ms) bounds the hold. Without sustained local speech or provider
+confirmation, `player.rtcFalseStopMs` (1200 ms) also bounds a false stop without
+a speech-end event. Visible tabs fade in over 40 ms, while hidden tabs restore
+gain synchronously. A remote silence gap can release
+earlier but is no longer required. Manual stops keep their gap rule.
+See [interruption recovery and report evidence](false-stop-recovery.md).

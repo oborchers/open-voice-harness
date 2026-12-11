@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import { effectiveConfig, parseEvent } from '@ovh/core';
 import type { Event, JsonValue } from '@ovh/core/contracts';
+import { formatReport } from '../../packages/server/src/bootstrap/report';
 import { sessionReport } from '../../packages/server/src/ingress/report';
 import { eventData } from '../../packages/server/src/ingress/report-data';
+import falseStopRelease from '../fixtures/report/false-stop-release.json';
 import faulty from '../fixtures/report/faulty.json';
 import healthy from '../fixtures/report/healthy.json';
 import interrupted from '../fixtures/report/interrupted.json';
@@ -346,4 +348,134 @@ test('interruption output checks require ongoing local speech and a speech clear
     [...start(), speech, clear, event('live.closed', 2.5), output],
   ])
     expect(failures(events)).toEqual([]);
+});
+
+test('both hearing-test mute failures are found, including counter resets and missing transcripts', () => {
+  const report = sessionReport(falseStopRelease.map(parseEvent), profile);
+  expect(report.status).toBe('FAIL');
+  const muted = report.findings.filter((f) => f.check === 'sustained_muted_output');
+  expect(muted).toHaveLength(2);
+  expect(muted[0]!.seq).toBe(258);
+  expect(muted[1]!.seq).toBe(611);
+  expect(
+    report.findings.filter((f) => f.check === 'stop_without_user_transcript').map((f) => f.seq),
+  ).toEqual([164]);
+});
+
+test('each unconfirmed duck is counted, with confirmation and generation boundaries respected', () => {
+  const report = sessionReport(
+    [
+      ...start(),
+      event('playback.diagnostic', 1, { ducking: true, duckProbability: 0.6 }),
+      event('playback.diagnostic', 1.1, { ducking: false, duckProbability: 0.1 }),
+      event('playback.diagnostic', 2, { ducking: true, duckProbability: 0.55 }),
+      event('playback.diagnostic', 7, {}),
+      event('playback.diagnostic', 8, { ducking: true }),
+      event('live.transcript', 9, { role: 'user' }),
+      event('playback.diagnostic', 10, { ducking: true }),
+      event('connection.provider', 11, {}, 2),
+      event('live.transcript', 20, { role: 'user' }, 2),
+    ],
+    profile,
+  );
+  expect(
+    report.information.filter((f) => f.check === 'duck_without_user_transcript').map((f) => f.seq),
+  ).toEqual([1001, 2001, 10001]);
+  expect(report.status).toBe('PASS');
+  expect(report.timeline[2]!.observations).toMatchObject({ ducking: true, duckProbability: 0.6 });
+});
+
+test('audible output and manual clear reset muted accumulation', () => {
+  const report = sessionReport(
+    [
+      ...start(),
+      event('playback.diagnostic', 2, { rtcMutedOutputMs: 2000 }),
+      event('playback.media_output', 3, { playing: true }),
+      event('playback.diagnostic', 5, { rtcMutedOutputMs: 2000 }),
+      event('playback.clear', 6, { reason: 'manual' }),
+      event('playback.diagnostic', 8, { rtcMutedOutputMs: 2000 }),
+    ],
+    profile,
+  );
+  expect(report.findings.filter((f) => f.check === 'sustained_muted_output')).toEqual([]);
+});
+
+test('seven-second interruption waits for local speech end and its transcript', () => {
+  const events = [
+    ...start(),
+    event('playback.activity', 1, { speaking: true }),
+    event('playback.diagnostic', 1.01, { ducking: true }),
+    event('playback.clear', 1.02, { reason: 'speech' }),
+    event('playback.diagnostic', 6, {}),
+    event('playback.activity', 8, { speaking: false }),
+  ];
+  expect(checks([...events, event('playback.diagnostic', 12.9, {})])).toEqual([]);
+  const report = sessionReport(
+    [
+      ...events,
+      event('live.transcript', 9, { role: 'user' }),
+      event('provider.close_requested', 10),
+    ],
+    profile,
+  );
+  expect(report.status).toBe('PASS');
+  expect(report.information).toEqual([]);
+  expect(
+    checks([
+      ...events,
+      event('playback.diagnostic', 13, {}),
+      event('live.transcript', 14, { role: 'user' }),
+    ]),
+  ).toEqual(['stop_without_user_transcript']);
+});
+
+test('unconfirmed stops at session end fail, while cough ducks are informational', () => {
+  for (const end of [
+    event('provider.close_requested', 2),
+    event('live.closed', 2),
+    event('session.voice', 2, { state: 'detached' }),
+  ]) {
+    const report = sessionReport(
+      [
+        ...start(),
+        event('playback.activity', 1, { speaking: true }),
+        event('playback.clear', 1.1, { reason: 'speech' }),
+        end,
+      ],
+      profile,
+    );
+    expect(report.findings.map((f) => f.check)).toContain('stop_without_user_transcript');
+  }
+  const cough = sessionReport(
+    [
+      ...start(),
+      event('playback.diagnostic', 1, { ducking: true }),
+      event('playback.diagnostic', 1.1, { ducking: false }),
+      event('session.voice', 2, { state: 'attached' }),
+      event('session.voice', 3, { state: 'detached' }),
+    ],
+    profile,
+  );
+  expect(cough.status).toBe('PASS');
+  expect(cough.information.map((f) => f.check)).toEqual(['duck_without_user_transcript']);
+  expect(formatReport(cough)).toContain('INFO duck_without_user_transcript');
+  expect(formatReport(cough)).not.toContain('FAIL');
+});
+
+test('a new stop reports the previous unconfirmed stop without prematurely counting its duck', () => {
+  const report = sessionReport(
+    [
+      ...start(),
+      event('playback.activity', 1, { speaking: true }),
+      event('playback.diagnostic', 1.01, { ducking: true }),
+      event('playback.clear', 1.02, { reason: 'speech' }),
+      event('playback.clear', 2, { reason: 'speech' }),
+      event('live.transcript', 3, { role: 'user' }),
+    ],
+    profile,
+  );
+  expect(
+    report.findings.filter((f) => f.check === 'stop_without_user_transcript').map((f) => f.seq),
+  ).toEqual([1021]);
+  expect(report.information).toEqual([]);
 });

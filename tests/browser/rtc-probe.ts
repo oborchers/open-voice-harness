@@ -169,6 +169,7 @@ async function run() {
     media.suspect(true);
     await wait(100);
     media.speech();
+    media.confirmUser();
     assert(latest() === false, 'Confirmed stop immediately clears playing');
     await until(() => element.muted, 'Confirmed stop mutes after short local fade', 200);
     media.suspect(false);
@@ -192,16 +193,21 @@ async function run() {
     assert(element.muted && latest() === false, 'Delayed old audio remains muted while speaking');
     media.speech(false);
     await until(
-      () => states.some((s) => (s.rtcMutedOutputMs ?? 0) >= 5000),
-      'Continuous received sound suppressed after speech end is measured for five seconds',
-      7000,
+      () => !element.muted && element.volume === 1 && latest() === true,
+      'Provider-confirmed new response plays without a remote silence gap',
     );
-    assert(element.muted, 'Speech end alone cannot unmute continued output');
-    gain.gain.value = 0;
-    await wait(900);
-    assert(element.muted, 'Post-speech silence arms release without unmuting');
-    gain.gain.value = 0.3;
-    await until(() => latest() === true, 'Next remote output plays');
+    media.speech();
+    await until(() => element.muted, 'False stop initially mutes', 200);
+    media.speech(false);
+    await until(
+      () => !element.muted && element.volume === 1 && latest() === true,
+      'Unconfirmed false stop recovers continuous provider output within deadline',
+      900,
+    );
+    media.stop();
+    await until(() => element.muted, 'Manual stop still mutes', 200);
+    await wait(1400);
+    assert(element.muted, 'Speech recovery never releases a manual stop');
     media.closePeer();
     const after = calls;
     await wait(350);

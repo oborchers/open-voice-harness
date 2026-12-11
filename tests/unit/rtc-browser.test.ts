@@ -447,32 +447,45 @@ test('manual RTC stop records its intent without fabricating a false speech stop
   f.rtc.closePeer();
 });
 
-test('RTC requires a full post-speech gap and a new sound onset, even after long continuous old audio', async () => {
+test('provider-confirmed interruption releases continuous new output at local speech end', async () => {
   const f = rtcFixture();
-  f.rtc.configure({ ...welcome, player: { outputSilenceMs: 300 } });
   await f.open();
-  await f.tick();
   await f.tick(true);
   f.rtc.speech();
-  for (let i = 0; i < 10; i++) await f.tick();
+  f.rtc.confirmUser();
+  // Old output remains fenced for the whole user turn, even without remote gaps.
+  for (let i = 0; i < 30; i++) await f.tick(true);
+  expect(f.audios[0]!.muted).toBe(true);
   f.rtc.speech(false);
-  f.freezeEnergy();
-  // Silence before speech end cannot arm release. Old sound after the end stays muted.
-  for (let i = 0; i < 70; i++) await f.tick(true);
-  expect(f.audios[0]!.muted).toBe(true);
-  expect(f.states.some((s) => (s.rtcMutedOutputMs ?? 0) >= 5000)).toBe(true);
-  for (let i = 0; i < 2; i++) await f.tick();
-  await f.tick(true);
-  expect(f.audios[0]!.muted).toBe(true);
-  for (let i = 0; i < 4; i++) await f.tick();
-  expect(f.audios[0]!.muted).toBe(true);
-  await f.tick(true);
-  expect(f.states.at(-1)?.rtcMutedOutputMs).toBe(0);
   expect(f.audios[0]!.muted).toBe(false);
+  expect(f.audios[0]!.volume).toBe(0);
+  f.time.advance(20);
+  expect(f.audios[0]!.volume).toBe(0.5);
+  await f.tick(true);
+  expect(f.audios[0]!.volume).toBe(1);
   expect(f.controls.filter((c) => c.type === 'media_output').at(-1)).toMatchObject({
     playing: true,
     playbackEpoch: 2,
   });
+  f.rtc.closePeer();
+});
+
+test('false stop and missing provider confirmation have bounded recovery without a remote gap', async () => {
+  const f = rtcFixture();
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  // The provider continues the same answer. No fresh user transcript arrives.
+  for (let i = 0; i < 8; i++) await f.tick(true);
+  f.rtc.speech(false);
+  f.time.advance(399);
+  expect(f.audios[0]!.muted).toBe(true);
+  f.time.advance(1);
+  expect(f.audios[0]!.muted).toBe(false);
+  f.time.advance(40);
+  expect(f.audios[0]!.volume).toBe(1);
+  await f.tick(true);
+  expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(true);
   f.rtc.closePeer();
 });
 
@@ -594,9 +607,30 @@ test('RTC suspicion retains playback and meter activity while getStats ERLE cont
   f.time.advance(15);
   expect(f.audios[0]!.muted).toBe(true);
   f.rtc.suspect(false);
+  f.rtc.confirmUser();
   for (let i = 0; i < 20; i++) await f.tick(true);
   expect(f.audios[0]!.muted).toBe(true);
   expect(f.audios[0]!.volume).toBe(0);
   f.rtc.closePeer();
   expect(f.time.pending).toBe(0);
+});
+
+test('microphone replacement ends a held speech interruption without releasing manual stops', async () => {
+  const f = rtcFixture();
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  f.rtc.confirmUser();
+  await f.tick(true);
+  expect(f.audios[0]!.muted).toBe(true);
+  await f.rtc.replaceMicrophone(f.stream);
+  expect(f.audios[0]!.muted).toBe(false);
+  f.time.advance(40);
+  expect(f.audios[0]!.volume).toBe(1);
+  f.rtc.stop();
+  f.time.advance(15);
+  await f.rtc.replaceMicrophone(f.stream);
+  f.time.advance(1400);
+  expect(f.audios[0]!.muted).toBe(true);
+  f.rtc.closePeer();
 });

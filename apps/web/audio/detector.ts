@@ -42,7 +42,7 @@ export class SileroDetector implements BargeInDetector {
   ) {
     this.startThreshold = config.startThreshold ?? 0.65;
     this.endThreshold = config.endThreshold ?? 0.35;
-    this.attackFrames = Math.max(1, Math.ceil((config.minSpeechMs ?? 20) / 32));
+    this.attackFrames = Math.max(2, Math.ceil((config.minSpeechMs ?? 64) / 32));
     this.releaseFrames = Math.max(1, Math.ceil((config.redemptionMs ?? 800) / 32));
     model.reset();
   }

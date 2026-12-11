@@ -47,6 +47,10 @@ test('RTC volume ramps down, holds and returns without muting; stop overrides pe
   f.volume.suspect(false);
   expect(f.time.pending).toBe(0);
   f.volume.resume();
+  expect(f.audio).toEqual({ volume: 0, muted: false });
+  f.time.advance(20);
+  expect(f.audio.volume).toBe(0.5);
+  f.time.advance(20);
   expect(f.audio).toEqual({ volume: 1, muted: false });
   f.volume.close();
 });
@@ -119,5 +123,33 @@ test('throttled RTC stop mutes on its first overdue callback instead of waiting 
   expect(audio.muted).toBe(true);
   expect(audio.volume).toBe(0);
   expect(pending).toBeUndefined();
+  volume.close();
+});
+
+test('hidden RTC recovery is audible synchronously even when timers would wait a second', () => {
+  let now = 0;
+  const delayed: (() => void)[] = [];
+  const audio = { volume: 1, muted: false };
+  const volume = new RtcVolume(
+    audio as HTMLAudioElement,
+    {
+      now: () => now,
+      hidden: () => true,
+      scheduler: {
+        after(_ms, work) {
+          delayed.push(work);
+          return () => {};
+        },
+      },
+    },
+    {},
+  );
+  volume.stop();
+  expect(audio.muted).toBe(true);
+  volume.resume();
+  expect(audio).toEqual({ volume: 1, muted: false });
+  expect(delayed).toHaveLength(0);
+  now = 1000;
+  expect(audio.volume).toBe(1);
   volume.close();
 });

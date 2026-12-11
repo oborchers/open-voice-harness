@@ -56,6 +56,7 @@ function fixture(withPosition = false, withCapture = false) {
   let closes = 0;
   let stops = 0;
   let captureStops = 0;
+  let confirmations = 0;
   let disconnected = 0;
   let peersClosed = 0;
   const answers: string[] = [];
@@ -81,6 +82,9 @@ function fixture(withPosition = false, withCapture = false) {
         answer(sdp) {
           answers.push(sdp);
           return Promise.resolve();
+        },
+        confirmUser() {
+          confirmations++;
         },
         disconnect() {
           peersClosed++;
@@ -131,6 +135,9 @@ function fixture(withPosition = false, withCapture = false) {
   });
   return {
     client,
+    get confirmations() {
+      return confirmations;
+    },
     get captureStops() {
       return captureStops;
     },
@@ -854,4 +861,24 @@ test('established conversation survives four consecutive control socket failures
   expect(f.client.phase).toBe('active');
   await f.client.finish();
   expect(f.time.pending).toBe(0);
+});
+
+test('only fresh provider user evidence reaches RTC recovery', async () => {
+  const f = fixture();
+  await f.start();
+  for (const e of [
+    { type: 'transcript', providerGen: 0, role: 'user', text: 'stale' },
+    { type: 'transcript', providerGen: 1, role: 'assistant', text: 'answer' },
+    { type: 'transcript', providerGen: 1, role: 'user', text: '  ' },
+  ])
+    f.network.data(JSON.stringify(e));
+  await settle();
+  expect(f.confirmations).toBe(0);
+  f.network.data(
+    JSON.stringify({ type: 'transcript', providerGen: 1, role: 'user', text: 'question' }),
+  );
+  f.network.data(JSON.stringify({ type: 'userActivity', providerGen: 1 }));
+  await settle();
+  expect(f.confirmations).toBe(2);
+  await f.client.finish();
 });

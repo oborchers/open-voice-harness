@@ -55,7 +55,11 @@ test('weak measured echo cancellation deepens RTC ducking, missing ERLE keeps fi
 test('independent suspicion reacts below barge-in threshold and releases after three quiet frames', () => {
   const events: boolean[] = [];
   const detector = new SpeechSuspicion((value) => events.push(value));
+  detector.observe(0.9);
   detector.observe(0.4);
+  expect(events).toEqual([]);
+  detector.observe(0.55);
+  detector.observe(0.55);
   expect(events).toEqual([true]);
   detector.observe(0.1);
   detector.observe(0.1);

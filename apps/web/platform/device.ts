@@ -206,12 +206,20 @@ export class BrowserDevice implements VoiceDevice {
         await model.close();
         return;
       }
-      const suspicion = new SpeechSuspicion((speaking) => {
+      const suspicion = new SpeechSuspicion((speaking, probability) => {
+        this.events.state({
+          time: this.context.currentTime * 1000,
+          ducking: speaking,
+          duckProbability: probability,
+        });
         if (this.rtc) this.rtc.suspect(speaking);
         else this.post({ type: 'duck', speaking, time: this.context.currentTime * 1000 });
-      });
+      }, welcome.detector);
       this.detector = new SileroDetector(model, welcome.detector, {
-        probability: (value) => suspicion.observe(value),
+        probability: (value) => {
+          suspicion.observe(value);
+          this.rtc?.probability(value);
+        },
         speech: (event) => {
           // Record the cause before RTC emits clear, so reports can correlate the stop.
           this.events.speech(event);
@@ -241,6 +249,9 @@ export class BrowserDevice implements VoiceDevice {
   }
   answer(sdp: string): Promise<void> {
     return this.rtc?.answer(sdp) ?? Promise.resolve();
+  }
+  confirmUser(): void {
+    this.rtc?.confirmUser();
   }
   disconnect(): void {
     this.rtc?.closePeer();

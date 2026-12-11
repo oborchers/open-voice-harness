@@ -48,6 +48,8 @@ export function reportTimeline(events: Event[]) {
           'playing',
           'speaking',
           'rtcMutedOutputMs',
+          'ducking',
+          'duckProbability',
           'microphoneState',
           'microphoneReason',
           'deviceChangeReason',

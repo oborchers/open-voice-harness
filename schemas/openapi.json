@@ -2611,12 +2611,23 @@
           "minSpeechMs": {
             "type": "number",
             "minimum": 0,
-            "description": "Consecutive speech duration before barge-in, default 20 ms. Rounded up to the 32 ms Silero v6.3 inference cadence, at least one frame. Reference candidate, not an acoustic latency guarantee."
+            "description": "Consecutive speech duration before barge-in, default 64 ms. Rounded up to the 32 ms Silero cadence, with a minimum of two frames."
           },
           "redemptionMs": {
             "type": "number",
             "minimum": 0,
             "description": "Consecutive below-threshold silence before speech end, default 800 ms. Rounded up to the 32 ms model cadence."
+          },
+          "suspectThreshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Ducking suspicion threshold, default 0.5. Independent of hard-stop confirmation."
+          },
+          "suspectMs": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Consecutive suspicion duration, default 64 ms. At least two 32 ms frames."
           }
         },
         "required": [
@@ -2670,6 +2681,18 @@
           },
           "ducking": {
             "$ref": "#/components/schemas/DuckingConfig"
+          },
+          "rtcSpeechEndReleaseMs": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2000,
+            "description": "Maximum mute after local speech end without provider confirmation, default 400 ms."
+          },
+          "rtcFalseStopMs": {
+            "type": "number",
+            "minimum": 200,
+            "maximum": 5000,
+            "description": "Maximum mute after a stop without sustained local speech or provider confirmation, default 1200 ms."
           }
         },
         "required": []
@@ -3203,6 +3226,16 @@
               "rtcCodec": {
                 "type": "string",
                 "maxLength": 128
+              },
+              "ducking": {
+                "type": "boolean",
+                "description": "Ducking suspicion began or ended. Emitted only on transitions."
+              },
+              "duckProbability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Silero probability at the ducking transition."
               }
             },
             "required": [

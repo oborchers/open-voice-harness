@@ -13,12 +13,13 @@ requires 512 samples at 16 kHz, plus 64 context samples. That is 32 ms, so the
 10 ms reference window cannot be used directly with this model. Padding or
 repeating samples to claim 10 ms inference would change the recurrent stream.
 
-Reference, not self-measured: 20 ms attack and 800 ms release. These remain
-profile values through `minSpeechMs` and `redemptionMs`. The defaults use 20/800,
-rounded **up** to 32/800 ms at the model cadence. Actual onset also depends on
-the model, microphone processing, dispatch and inference. Thresholds remain
-0.65 to start and 0.35 to end. Release measures consecutive below-threshold
-frames. Intermediate probabilities reset the release counter.
+The default attack now requires 64 ms (two frames), and release remains 800 ms.
+Even existing 20 ms profile overrides require two frames for a hard stop.
+Thresholds remain 0.65 to start and 0.35 to end. Release measures consecutive
+below-threshold frames. Intermediate probabilities reset the release counter.
+See [interruption recovery](false-stop-recovery.md) for the current timing,
+quiet-speech comparison, suspicion gates and recovery deadlines. The table below
+records the earlier 20/800 candidate before the false-stop correction.
 
 The existing worklet, shared microphone and band-limited resampler remain.
 `@ricky0123/vad-web` 0.0.31 (ISC) is a development-only reference. It floors
@@ -44,7 +45,8 @@ No API, credentials, microphone or paid service is used.
 
 Every recording lasts 5.557 seconds. The speech baseline uses the old public
 FrameProcessor and 64/300 ms settings. The v6.3 comparison first retains those
-settings, then uses the new streaming detector with 20/800 ms settings.
+settings, then used the streaming detector with 20/800 ms settings. The current executable
+comparison instead tests 64/800 and 96/800, including 20 dB quieter speech.
 Latency below is the first sample above -40 dBFS to the end of the first frame
 that confirms speech. It excludes inference wall time, device flush and acoustic
 latency. False stops count starts in non-user fixtures. Additional starts during
@@ -88,7 +90,7 @@ new v6.3 session and does not establish a passed owner hearing test.
 
 1. Run `bun install --frozen-lockfile` and `bun run build`, then start the normal
    voice profile with `bun run ovh --profile german`. Existing profiles retain
-   explicit overrides: set `[profile.detector]` to `minSpeechMs = 20` and
+   explicit overrides: set `[profile.detector]` to `minSpeechMs = 64` and
    `redemptionMs = 800` for this test, as in the updated example. Use normal
    local credential loading. Do not copy credentials into the browser.
 2. Select laptop speakers, start one session and request a short spoken answer.

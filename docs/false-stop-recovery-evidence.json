@@ -1,0 +1,296 @@
+{
+  "vad": [
+    {
+      "model": "v5",
+      "settings": "64/300",
+      "fixture": "speech",
+      "duckStarts": null,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 2,
+      "falseStops": 0,
+      "onsetToStopMs": 86
+    },
+    {
+      "model": "v5",
+      "settings": "64/300",
+      "fixture": "speech-quiet",
+      "duckStarts": null,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 2,
+      "falseStops": 0,
+      "onsetToStopMs": 86
+    },
+    {
+      "model": "v5",
+      "settings": "64/300",
+      "fixture": "silence",
+      "duckStarts": null,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v5",
+      "settings": "64/300",
+      "fixture": "music",
+      "duckStarts": null,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 1,
+      "onsetToStopMs": 588
+    },
+    {
+      "model": "v5",
+      "settings": "64/300",
+      "fixture": "echo",
+      "duckStarts": null,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 1,
+      "onsetToStopMs": 90
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/300",
+      "fixture": "speech",
+      "duckStarts": null,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 2,
+      "falseStops": 0,
+      "onsetToStopMs": 86
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/800",
+      "fixture": "speech",
+      "duckStarts": 3,
+      "onsetToDuckMs": 86,
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 0,
+      "onsetToStopMs": 86
+    },
+    {
+      "model": "v6.3",
+      "settings": "96/800",
+      "fixture": "speech",
+      "duckStarts": 3,
+      "onsetToDuckMs": 118,
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 0,
+      "onsetToStopMs": 118
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/300",
+      "fixture": "speech-quiet",
+      "duckStarts": null,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 2,
+      "falseStops": 0,
+      "onsetToStopMs": 86
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/800",
+      "fixture": "speech-quiet",
+      "duckStarts": 2,
+      "onsetToDuckMs": 86,
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 0,
+      "onsetToStopMs": 86
+    },
+    {
+      "model": "v6.3",
+      "settings": "96/800",
+      "fixture": "speech-quiet",
+      "duckStarts": 2,
+      "onsetToDuckMs": 118,
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 0,
+      "onsetToStopMs": 118
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/300",
+      "fixture": "silence",
+      "duckStarts": null,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/800",
+      "fixture": "silence",
+      "duckStarts": 0,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v6.3",
+      "settings": "96/800",
+      "fixture": "silence",
+      "duckStarts": 0,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/300",
+      "fixture": "music",
+      "duckStarts": null,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/800",
+      "fixture": "music",
+      "duckStarts": 0,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v6.3",
+      "settings": "96/800",
+      "fixture": "music",
+      "duckStarts": 0,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/300",
+      "fixture": "echo",
+      "duckStarts": null,
+      "onsetToDuckMs": null,
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 1,
+      "onsetToStopMs": 122
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/800",
+      "fixture": "echo",
+      "duckStarts": 2,
+      "onsetToDuckMs": 122,
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 1,
+      "onsetToStopMs": 122
+    },
+    {
+      "model": "v6.3",
+      "settings": "96/800",
+      "fixture": "echo",
+      "duckStarts": 2,
+      "onsetToDuckMs": 154,
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 1,
+      "onsetToStopMs": 154
+    }
+  ],
+  "historicalReport": {
+    "status": "FAIL",
+    "findings": [
+      {
+        "check": "sustained_muted_output",
+        "seq": 258,
+        "detail": "Received sound suppressed for 5.7 seconds across counter resets (limit 5 seconds) at 2026-12-11T21:37:52.295Z."
+      },
+      {
+        "check": "sustained_muted_output",
+        "seq": 611,
+        "detail": "Received sound suppressed for 5.2 seconds across counter resets (limit 5 seconds) at 2026-12-11T21:39:31.293Z."
+      },
+      {
+        "check": "stop_without_user_transcript",
+        "seq": 164,
+        "detail": "No user transcript after playback.clear at 2026-12-11T21:37:43.026Z (5 seconds after local speech end). Missing confirmation is not acoustic proof of a false alarm."
+      }
+    ],
+    "information": []
+  },
+  "home8ProbabilityObservations": {
+    "rawFrameScoresAvailable": false,
+    "duckTransitionsAvailable": false,
+    "unconfirmedStarts": [
+      0.6586734056472778,
+      0.7271826267242432
+    ],
+    "confirmedInterruptionStart": 0.7845439910888672,
+    "note": "Event-onset samples only. No distribution or maximum over all assistant-only frames can be inferred."
+  },
+  "chromium": {
+    "browser": "158.0.8127.108",
+    "outcome": "PASS",
+    "checkpoints": [
+      "Native addTrack, data channel, offer order",
+      "Answer ICE completed",
+      "Both native peers connected",
+      "Actual remote microphone track and data channel",
+      "Actual remote audio srcObject and playback",
+      "Real Opus counters and media_output true",
+      "Remote silence emits media_output false",
+      "Remote audio resumes",
+      "Suspicion ducks the actual audio element without muting",
+      "Suspicion keeps playing, epoch and clear count unchanged",
+      "Minimum duck duration holds",
+      "False alarm returns to full volume",
+      "Confirmed stop immediately clears playing",
+      "Confirmed stop mutes after short local fade",
+      "Clear and uncertain stop receipt",
+      "Mute holds through continued remote output",
+      "Silence during user speech cannot unmute",
+      "Delayed old audio remains muted while speaking",
+      "Provider-confirmed new response plays without a remote silence gap",
+      "False stop initially mutes",
+      "Unconfirmed false stop recovers continuous provider output within deadline",
+      "Manual stop still mutes",
+      "Speech recovery never releases a manual stop",
+      "Close stops native peer, audio and stats",
+      "No device errors"
+    ],
+    "statsCalls": 63,
+    "lastDiagnostic": {
+      "time": 9053.599999964237,
+      "rtcCodec": "audio/opus",
+      "rtcJitterMs": 2,
+      "rtcConcealedSamples": 436,
+      "rtcConcealmentEvents": 1,
+      "rtcPacketsLost": 0,
+      "rtcMutedOutputMs": 916.3000000119209
+    }
+  }
+}

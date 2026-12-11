@@ -171,18 +171,6 @@ export class ReportChecks {
   private measure(e: Event): void {
     const d = eventData(e);
     const n = d['latencyMs'];
-    const muted = d['rtcMutedOutputMs'];
-    if (
-      e.type === 'playback.diagnostic' &&
-      typeof muted === 'number' &&
-      muted > this.t.rtcMutedOutputSeconds * 1000
-    )
-      this.flag(
-        'sustained_muted_output',
-        e,
-        `Output muted while sound is received for ${(muted / 1000).toFixed(1)} seconds after speech end at ${e.time} (limit ${this.t.rtcMutedOutputSeconds} seconds).`,
-      );
-
     if (e.type === 'wake.ready' && typeof n === 'number' && n > this.t.wakeReadyMs)
       this.flag('slow_wake', e, `${n} ms until provider ready.`);
     if (e.type === 'wake.first_output' && typeof n === 'number' && n > this.t.firstWordMs)

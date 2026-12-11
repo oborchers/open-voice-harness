@@ -263,6 +263,14 @@ export type AudioControl =
       rtcConcealmentEvents?: number;
       rtcPacketsLost?: number;
       rtcCodec?: string;
+      /**
+       * Ducking suspicion began or ended. Emitted only on transitions.
+       */
+      ducking?: boolean;
+      /**
+       * Silero probability at the ducking transition.
+       */
+      duckProbability?: number;
     }
   | {
       type: "power";
@@ -644,13 +652,21 @@ export interface DetectorConfig {
   startThreshold?: number;
   endThreshold?: number;
   /**
-   * Consecutive speech duration before barge-in, default 20 ms. Rounded up to the 32 ms Silero v6.3 inference cadence, at least one frame. Reference candidate, not an acoustic latency guarantee.
+   * Consecutive speech duration before barge-in, default 64 ms. Rounded up to the 32 ms Silero cadence, with a minimum of two frames.
    */
   minSpeechMs?: number;
   /**
    * Consecutive below-threshold silence before speech end, default 800 ms. Rounded up to the 32 ms model cadence.
    */
   redemptionMs?: number;
+  /**
+   * Ducking suspicion threshold, default 0.5. Independent of hard-stop confirmation.
+   */
+  suspectThreshold?: number;
+  /**
+   * Consecutive suspicion duration, default 64 ms. At least two 32 ms frames.
+   */
+  suspectMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -674,6 +690,14 @@ export interface PlayerConfig {
    */
   rtcJitterBufferTargetMs?: number | null;
   ducking?: DuckingConfig;
+  /**
+   * Maximum mute after local speech end without provider confirmation, default 400 ms.
+   */
+  rtcSpeechEndReleaseMs?: number;
+  /**
+   * Maximum mute after a stop without sustained local speech or provider confirmation, default 1200 ms.
+   */
+  rtcFalseStopMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

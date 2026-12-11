@@ -5,7 +5,7 @@ import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detecto
 const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
-test('v6 candidate confirms speech on one 32 ms frame and releases after 800 ms', async () => {
+test('v6 detector rejects isolated frames, confirms on two frames and releases after 800 ms', async () => {
   let probability = 0;
   let releases = 0;
   let resets = 0;
@@ -39,6 +39,9 @@ test('v6 candidate confirms speech on one 32 ms frame and releases after 800 ms'
     }
   };
   await frame(0.9, 1);
+  expect(speech).toEqual([]);
+  await frame(0.1, 1);
+  await frame(0.9, 2);
   expect(speech).toEqual([{ speaking: true, probability: 0.9, time: 100, mode: 'barge-in' }]);
   await frame(0.1, 24);
   expect(speech.at(-1)?.speaking).toBe(true);
