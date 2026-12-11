@@ -245,6 +245,7 @@ test('speech-only standby leaves attention queued and reports unsupported messag
   const c = f.client();
   f.hello(c);
   f.emit({ type: 'paused', providerGen: 1, observation: 'observed' });
+  expect(f.store.events(0).some((event) => event.type === 'idle.standby')).toBe(true);
   signal.ready('pause');
   f.time.advance(500);
   expect(f.inputs).toHaveLength(1);
@@ -311,6 +312,7 @@ test('return after early idle closure resets local policy, and delayed wake can 
   const a = f.client();
   f.hello(a);
   f.relay.detach(a.link);
+  expect(f.store.events(0).some((event) => event.type === 'idle.away')).toBe(true);
   f.time.advance(1000);
   expect(f.live.accepts(1)).toBe(false);
   const b = f.client();

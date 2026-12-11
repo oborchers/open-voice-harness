@@ -2,6 +2,7 @@ import type { AudioPacket, PlaybackProgress, PlayerConfig } from '@ovh/core/cont
 import { SampleRing } from './buffer';
 import { Resampler } from './resampler';
 import { PlaybackLedger } from './ledger';
+import { OutputActivity } from './output-activity';
 
 export interface PlayerMetrics {
   received: number;
@@ -28,6 +29,12 @@ export class Player {
   private readonly maxMs: number;
   private readonly backlogMs: number;
   private readonly startupMs: number;
+  private readonly output: OutputActivity;
+  private catchingUp = false;
+  private deviceDiscarded = 0;
+  get playing(): boolean {
+    return this.output.playing;
+  }
   targetMs: number;
   readonly metrics: PlayerMetrics = {
     received: 0,
@@ -68,6 +75,7 @@ export class Player {
     this.targetMs = config.startupMs ?? 120;
     this.startupMs = this.targetMs;
     this.backlogMs = config.backlogMs ?? 500;
+    this.output = new OutputActivity(rate, config);
     if (this.minMs > this.targetMs || this.targetMs > this.maxMs)
       throw new Error('Invalid player targets');
     this.ring = new SampleRing(Math.ceil(rate * 2));
@@ -89,6 +97,9 @@ export class Player {
     this.audibleAt = -Infinity;
     this.lastRenderMs = -Infinity;
     this.deviceRendered = 0;
+    this.deviceDiscarded = 0;
+    this.catchingUp = false;
+    this.output.reset();
     this.lastOutput = 0;
     this.fadeLeft = 0;
     this.fading = false;
@@ -161,6 +172,8 @@ export class Player {
     this.lastOutput = 0;
     this.fadeLeft = 0;
     this.fading = true;
+    this.catchingUp = false;
+    this.output.reset();
     return {
       sampleRate: this.rate,
       epoch: this.epoch,
@@ -175,6 +188,7 @@ export class Player {
     const output = channels[0];
     if (!output) return stop;
     const now = (frame / this.rate) * 1000;
+    this.recoverBacklog();
     if (
       this.buffering &&
       this.ring.size &&
@@ -196,8 +210,20 @@ export class Player {
       }
     }
     this.record(consumed, output.length, now);
+    this.output.render(output);
     channels.slice(1).forEach((channel) => channel.set(output));
     return stop;
+  }
+  private recoverBacklog(): void {
+    if (this.ring.size > (this.rate * this.backlogMs) / 1000) this.catchingUp = true;
+    if (!this.catchingUp) return;
+    const excess = Math.max(0, this.ring.size - Math.ceil((this.rate * this.targetMs) / 1000));
+    const skipped = this.ring.trimQuiet(excess, this.output.threshold, Math.round(this.rate / 100));
+    this.ledger.consume(skipped, false);
+    const before = Math.floor((this.deviceDiscarded * 24000) / this.rate);
+    this.deviceDiscarded += skipped;
+    this.metrics.discarded += Math.floor((this.deviceDiscarded * 24000) / this.rate) - before;
+    if (skipped === excess) this.catchingUp = false;
   }
   private conceal(): number {
     const length = Math.ceil(this.rate * 0.005);

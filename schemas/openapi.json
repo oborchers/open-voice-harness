@@ -2516,6 +2516,18 @@
             "type": "number",
             "minimum": 250,
             "maximum": 2000
+          },
+          "outputSilenceRms": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.01,
+            "description": "Rendered output RMS silence threshold, default 0.001 (-60 dBFS)."
+          },
+          "outputSilenceMs": {
+            "type": "number",
+            "minimum": 600,
+            "maximum": 5000,
+            "description": "Continuous rendered quiet before output ends, default 600 ms."
           }
         },
         "required": []

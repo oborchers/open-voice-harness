@@ -124,7 +124,7 @@ export class VoiceRelay implements AudioRelay {
     this.pending.delete(link);
     if (!this.options.lease.detach(link) || this.stopped) return;
     this.started = false;
-    this.idle.activity(false);
+    this.idle.away();
     this.awayAt = this.now();
     this.awayProviderGen = this.session.providerGen;
     this.options.store.voice.away(this.session.id);
@@ -544,7 +544,11 @@ export class VoiceRelay implements AudioRelay {
   }
   private output(event: Extract<LiveEvent, { type: 'audio' }>): void {
     const packet = outputPacket(event, this.session);
-    if (packet.samples.some((sample) => Math.abs(sample) > 164)) this.idle.output();
+    const threshold = (this.options.profile.player?.outputSilenceRms ?? 0.001) * 32768;
+    const rms = Math.sqrt(
+      packet.samples.reduce((sum, sample) => sum + sample * sample, 0) / packet.samples.length,
+    );
+    if (rms > threshold) this.idle.output();
     this.options.store.recordEvent(this.session.id, 'playback.received', {
       segment: event.segment,
       position: event.position,

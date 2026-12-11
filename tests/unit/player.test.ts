@@ -248,3 +248,94 @@ test('adaptive buffer reduces only after ten clean seconds and stays inside prof
   }
   expect(p.targetMs).toBe(240);
 });
+
+test('rendered quiet needs 600 ms, preserves low-level tails and follows profile thresholds', () => {
+  const p = player();
+  p.receive(packet(2400, 0, 80), 0); // -52 dBFS, a quiet tail above the -60 dBFS floor.
+  p.render(channels(2400), 2880);
+  expect(p.playing).toBe(true);
+  for (let i = 0; i < 5; i++) p.render(channels(2400), 5280 + i * 2400);
+  expect(p.playing).toBe(true); // A 500 ms sentence pause is still output.
+  p.receive(packet(2400, 2400, 80), 700);
+  p.render(channels(2400), 20000);
+  expect(p.playing).toBe(true);
+  for (let i = 0; i < 7; i++) p.render(channels(2400), 22400 + i * 2400);
+  expect(p.playing).toBe(false);
+  const custom = new Player(24000, { outputSilenceRms: 0.0001, outputSilenceMs: 1000 });
+  custom.configure(1, 1, 0);
+  custom.receive(packet(4800, 0, 8), 0);
+  custom.render(channels(4800), 0);
+  expect(custom.playing).toBe(true);
+  for (let i = 0; i < 9; i++) custom.render(channels(2400), 4800 + i * 2400);
+  expect(custom.playing).toBe(true);
+  custom.render(channels(2400), 26400);
+  expect(custom.playing).toBe(false);
+});
+
+test('quiet catch-up never renders discarded samples or skips audible backlog at either device rate', () => {
+  for (const rate of [24000, 48000]) {
+    const p = player(rate);
+    const speech = packet(2400);
+    p.receive(speech, 0);
+    p.receive(packet(24000, 2400, 0), 100);
+    const out = channels(rate / 10);
+    p.render(out, 0);
+    expect(p.metrics.discarded).toBe(0);
+    expect(p.metrics.rendered).toBeGreaterThan(2300);
+    p.render(out, rate / 10);
+    p.render(out, rate / 5);
+    expect(p.queuedSamples).toBeLessThanOrEqual(rate * 0.12);
+    expect(p.metrics.discarded).toBeGreaterThan(18000);
+    expect(p.progress().evidence?.uninterrupted).toBe(false);
+    expect(p.progress().evidence?.endConfirmed).toBe(false);
+    expect(p.metrics.rendered + p.metrics.discarded).toBeLessThanOrEqual(p.metrics.received);
+  }
+});
+
+test('catch-up removes a minus 62 dBFS noise floor despite peaks above the silence threshold', () => {
+  for (const rate of [24000, 48000]) {
+    const p = player(rate);
+    let seed = 1151;
+    const noise = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.round(((seed / 0x100000000) * 2 - 1) * 0.0015 * 32768);
+    };
+    const first = packet(24000);
+    first.samples = Int16Array.from({ length: 24000 }, noise);
+    expect(rms(Float32Array.from(first.samples, (sample) => sample / 32768))).toBeLessThan(0.001);
+    expect(first.samples.some((sample) => Math.abs(sample / 32768) > 0.001)).toBe(true);
+    p.receive(first, 0);
+    const out = channels(rate / 100);
+    for (let ms = 0; ms < 3000; ms += 10) {
+      if (ms > 0 && ms % 100 === 0) {
+        const next = packet(2400, 24000 + (ms / 100 - 1) * 2400);
+        next.samples = Int16Array.from({ length: 2400 }, noise);
+        p.receive(next, ms);
+      }
+      p.render(out, (ms * rate) / 1000);
+    }
+    expect(p.playing).toBe(false);
+    expect(p.queuedSamples).toBeLessThanOrEqual(rate * 0.24);
+    expect(p.metrics.discarded).toBeGreaterThan(18000);
+    expect(p.metrics.rendered + p.metrics.discarded).toBeLessThanOrEqual(p.metrics.received);
+  }
+});
+
+test('quiet block trimming stops before audible content across ring wraparound and retains partial blocks', () => {
+  const ring = new SampleRing(1000);
+  ring.push(new Float32Array(600));
+  for (let i = 0; i < 600; i++) ring.take();
+  const quiet = Float32Array.from({ length: 240 }, (_, i) => (i % 3 === 0 ? 0.0015 : 0));
+  ring.push(quiet);
+  ring.push(new Float32Array(240).fill(0.003));
+  ring.push(quiet);
+  expect(ring.trimQuiet(720, 0.001, 240)).toBe(240);
+  expect(ring.size).toBe(480);
+  expect(ring.take()).toBeCloseTo(0.003);
+  expect(ring.trimQuiet(480, 0.001, 240)).toBe(0);
+  ring.clear();
+  ring.push(quiet);
+  expect(ring.trimQuiet(239, 0.001, 240)).toBe(0);
+  expect(ring.trimQuiet(240, 0.001, 240)).toBe(240);
+  expect(ring.size).toBe(0);
+});

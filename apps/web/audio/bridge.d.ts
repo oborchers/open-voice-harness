@@ -24,6 +24,7 @@ export type WorkletEvent =
       quantum: number;
       queue: number;
       targetMs: number;
+      playing: boolean;
     }
   | { type: 'stop'; stop: LocalStop }
   | { type: 'prefix'; samples: Float32Array }

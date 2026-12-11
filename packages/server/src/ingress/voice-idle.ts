@@ -24,6 +24,7 @@ export class VoiceIdle {
   private lastActivity: number;
   private speaking = false;
   private outputPlaying = false;
+  private outputObserved = false;
   private injecting = false;
   private pending: 'now' | 'pause' | 'silent' | undefined;
   private wakeAt: number | undefined;
@@ -79,6 +80,7 @@ export class VoiceIdle {
     this.power = 'active';
     if (!this.pending && this.options.attention?.snapshot().count) this.pending = 'pause';
     this.lastActivity = this.now();
+    this.transition('active');
     this.running = true;
     this.cancel = this.options.scheduler.after(250, () => this.loop());
   }
@@ -113,7 +115,7 @@ export class VoiceIdle {
       canDetect: (o.profile.detector?.implementation ?? 'silero') !== 'manual',
     });
     if (decision === 'closed') {
-      this.power = 'closed';
+      this.transition('closed');
       o.closeProvider();
       o.signal('closed');
     } else if (decision === 'standby') this.standbyRequested = o.live.power?.('standby') === true;
@@ -129,7 +131,7 @@ export class VoiceIdle {
   }
   observed(power: string): void {
     this.standbyRequested = false;
-    this.power = power;
+    this.transition(power);
     this.options.signal(power);
     if (power === 'active') this.activity();
   }
@@ -152,7 +154,7 @@ export class VoiceIdle {
     };
     this.wakeAt = this.now();
     this.firstAudio = false;
-    this.power = 'waking';
+    this.transition('waking');
     this.options.signal('waking');
     this.options.openProvider();
   }
@@ -207,7 +209,7 @@ export class VoiceIdle {
       this.options.store.recordEvent(this.options.id, 'wake.ready', {
         latencyMs: this.now() - this.wakeAt!,
       });
-      this.power = 'active';
+      this.transition('active');
       this.options.signal('active');
     }
     for (const packet of this.queue) this.forward(packet);
@@ -225,11 +227,28 @@ export class VoiceIdle {
     });
   }
   playback(control: AudioControl): void {
-    if (control.type === 'diagnostic' && control.queueSamples !== undefined) {
+    if (control.type === 'media_output') {
+      this.outputObserved = true;
+      if (control.playing || this.outputPlaying) this.activity();
+      this.outputPlaying = control.playing;
+    }
+    if (
+      control.type === 'diagnostic' &&
+      !this.outputObserved &&
+      control.queueSamples !== undefined
+    ) {
       this.outputPlaying = control.queueSamples > 0;
       if (this.outputPlaying) this.activity();
     }
     if (control.type === 'clear') this.outputPlaying = false;
+  }
+  private transition(power: string): void {
+    this.power = power;
+    this.options.store.recordEvent(this.options.id, `idle.${power}`, {});
+  }
+  away(): void {
+    this.activity(false);
+    this.options.store.recordEvent(this.options.id, 'idle.away', {});
   }
   private deliver(): void {
     const o = this.options,
@@ -307,6 +326,7 @@ export class VoiceIdle {
     this.queue.length = this.samples = 0;
     this.speaking = false;
     this.outputPlaying = false;
+    this.outputObserved = false;
   }
   dispose(): void {
     this.close();

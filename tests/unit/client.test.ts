@@ -219,8 +219,9 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
     rate: 24000,
     frame: 24000,
     quantum: 128,
-    queue: 120,
+    queue: 13000,
     targetMs: 120,
+    playing: false,
     progress: { ...progress, playbackEpoch: 2 },
     metrics: {
       received: 10,
@@ -256,8 +257,37 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
         control.type === 'diagnostic' && control.time === 1000 && control.underruns === 1,
     ),
   ).toBe(true);
+  expect(controls).toContainEqual({
+    type: 'media_output',
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 2,
+    time: 1000,
+    playing: false,
+  });
   expect(JSON.stringify(controls)).not.toContain('heard');
   expect(f.states.at(-1)).toBe('playback_latency_fault');
+  f.audio.audio({
+    type: 'progress',
+    rate: 24000,
+    frame: 48000,
+    quantum: 128,
+    queue: 120,
+    targetMs: 120,
+    playing: false,
+    progress: { ...progress, playbackEpoch: 2 },
+    metrics: {
+      received: 10,
+      rendered: 4,
+      discarded: 6,
+      missing: 0,
+      concealed: 20,
+      underruns: 1,
+      rebufferings: 1,
+      backlogFaults: 1,
+    },
+  });
+  expect(f.states.at(-1)).toBe('active');
   f.audio.speech({ speaking: true, probability: 0.9, time: 1000, mode: 'barge-in' });
   f.audio.state({ time: 1000, audioState: 'suspended' });
   expect(f.states.at(-1)).toBe('suspended');
@@ -353,6 +383,7 @@ test('network reconnect keeps one device and sends rotated token with actual las
     quantum: 128,
     queue: 0,
     targetMs: 120,
+    playing: false,
     progress: { ...progress, samplePosition: 4 },
     metrics: {
       received: 10,

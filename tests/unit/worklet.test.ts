@@ -118,6 +118,7 @@ test('real worklet wrapper shares capture, renders stereo, reports flush frame a
       frame: 24000,
       quantum: 128,
       rate: 24000,
+      playing: false,
     });
     Object.assign(globalThis, { currentFrame: 48000 });
     processor.process([], []);

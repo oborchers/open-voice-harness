@@ -13,7 +13,7 @@ export class PlaybackLedger {
   queued(start: number, length: number, step: number): void {
     if (length) this.output.push({ start, length, consumed: 0, step });
   }
-  consume(samples: number): void {
+  consume(samples: number, rendered = true): void {
     while (samples > 0) {
       const block = this.output[0];
       if (!block) return;
@@ -24,7 +24,7 @@ export class PlaybackLedger {
       const lastSample = Math.max(0, Math.ceil(position) - 1);
       while (this.sources[1] && this.sources[1].start <= lastSample) this.sources.shift();
       const source = this.sources[0];
-      if (source)
+      if (source && rendered)
         this.played = {
           segment: source.header.segment,
           samplePosition:

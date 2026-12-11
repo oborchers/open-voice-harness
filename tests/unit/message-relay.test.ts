@@ -162,6 +162,9 @@ test('GPT-Live-shaped receipts and append acks remain uncertain, retry once and 
       uninterrupted: true,
     },
   });
+  // The quiet source samples are audible under the new conservative floor.
+  // An unknown receipt alone does not establish that playback has ended.
+  f.control({ type: 'media_output', time: 600, playing: false });
   f.time.advance(30000);
   expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
   expect(f.messages.get(message.message.id).attempts).toHaveLength(2);

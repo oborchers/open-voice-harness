@@ -262,6 +262,29 @@ The core `IdlePolicy` reads declared `idleCapabilities`. Unknown standby support
 never becomes assumed savings. Immediate Responses inference and local tool
 continuations prevent closure. Independent agents continue while Live is closed.
 User VAD activity and non-silent provider output reset the quiet interval.
+The WebSocket player reports rendered output through the existing `media_output`
+control. A nonempty queue can contain continuous provider silence, so queue depth
+alone is used only as a conservative fallback until this observation arrives.
+`profile.player.outputSilenceRms` defaults to 0.001 (minus 60 dBFS, RMS relative
+to full scale). `outputSilenceMs` defaults to 600 ms, with a minimum of 600 ms.
+The worklet measures RMS per rendered block. Output remains playing until that
+many consecutive device samples fall below the threshold. This low floor retains
+quiet speech tails, and the hold spans sentence pauses shorter than 600 ms.
+These are software defaults, not a measured audibility guarantee for every device.
+The configured idle interval starts after the client observes output end.
+Provider arrivals use the same RMS floor and cannot establish rendered delivery.
+
+When backlog exceeds `profile.player.backlogMs` (default 500 ms), the player
+recovers toward its current target by discarding whole 10 ms prefix blocks whose
+RMS stays below the same floor. It stops before the first block above that floor
+and retains partial blocks, leaving at most one extra block above the target.
+Audible blocks are never skipped or accelerated. A backlog containing uninterrupted audible output therefore
+retains a latency fault until playback reaches a quiet section or the user
+interrupts. Discarded source samples enter receipts as discarded, never rendered.
+The silence observation uses rendered samples only, excluding skipped time.
+`idle.active`, `idle.away`, `idle.standby`, `idle.closed` and `idle.waking`
+persist policy transitions with the event envelope's current generations.
+They describe runtime state, not semantic response completion or proof of hearing.
 The client socket and lease remain attached after provider closure. A resumed
 client explicitly restores active capture and the barge-in detector. Pending
 attention is recovered from the signal snapshot when a new relay starts.

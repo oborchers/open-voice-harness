@@ -21,6 +21,22 @@ export class SampleRing {
     this.size--;
     return value;
   }
+  /** Remove whole quiet blocks, stopping before the first block above the RMS floor. */
+  trimQuiet(limit: number, threshold: number, blockSize: number): number {
+    let count = 0;
+    while (count + blockSize <= limit && this.size >= blockSize) {
+      let energy = 0;
+      for (let i = 0; i < blockSize; i++) {
+        const sample = this.samples[(this.read + i) % this.samples.length]!;
+        energy += sample * sample;
+      }
+      if (Math.sqrt(energy / blockSize) > threshold) break;
+      this.read = (this.read + blockSize) % this.samples.length;
+      this.size -= blockSize;
+      count += blockSize;
+    }
+    return count;
+  }
   clear(): void {
     this.read = 0;
     this.size = 0;

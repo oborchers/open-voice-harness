@@ -23,6 +23,7 @@ export class VoiceClient {
   private prepared = false;
   private providerReady = false;
   private localCapture = false;
+  private latencyFault = false;
   private lastSpeech: SpeechEvent | undefined;
   private lastProgress: PlaybackProgress | undefined;
   phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending' = 'idle';
@@ -32,6 +33,7 @@ export class VoiceClient {
     const token = ++this.token;
     this.phase = 'starting';
     this.prepared = false;
+    this.latencyFault = false;
     this.providerReady = false;
     this.ports.status('starting');
     try {
@@ -316,8 +318,20 @@ export class VoiceClient {
         rebufferings: event.metrics.rebufferings,
         backlogFaults: event.metrics.backlogFaults,
       });
-      if (event.metrics.backlogFaults) this.ports.status('playback_latency_fault');
+      this.send({
+        type: 'media_output',
+        ...this.generations(),
+        time: (event.frame / event.rate) * 1000,
+        playing: event.playing,
+      });
+      this.latency(event, this.welcome.player.backlogMs ?? 500);
     }
+  }
+  private latency(event: Extract<WorkletEvent, { type: 'progress' }>, backlogMs: number): void {
+    const fault = event.queue > (event.rate * backlogMs) / 1000;
+    if (fault || this.latencyFault)
+      this.ports.status(fault ? 'playback_latency_fault' : this.phase);
+    this.latencyFault = fault;
   }
   stopPlayback(): void {
     this.device?.stop();

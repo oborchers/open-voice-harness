@@ -496,6 +496,14 @@ export interface PlayerConfig {
   minMs?: number;
   maxMs?: number;
   backlogMs?: number;
+  /**
+   * Rendered output RMS silence threshold, default 0.001 (-60 dBFS).
+   */
+  outputSilenceRms?: number;
+  /**
+   * Continuous rendered quiet before output ends, default 600 ms.
+   */
+  outputSilenceMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
