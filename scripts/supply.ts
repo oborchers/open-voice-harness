@@ -20,6 +20,8 @@ const allowed = new Set([
   'Unlicense',
   '(MIT OR Apache-2.0)',
   '(BSD-2-Clause OR MIT OR Apache-2.0)',
+  // json-schema 0.4.0 explicitly permits selecting BSD-3-Clause.
+  '(AFL-2.1 OR BSD-3-Clause)',
 ]);
 export function licenseAllowed(license: unknown): boolean {
   return typeof license === 'string' && allowed.has(license);

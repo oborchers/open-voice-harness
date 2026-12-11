@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import addFormats from 'ajv-formats';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ValidateFunction, AnySchema } from 'ajv';
 import type {
@@ -12,7 +13,7 @@ import type {
   McpServerConfig,
 } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
-import { providerSchema, type Tools } from './registry';
+import { canonicalSchema, providerSchema, type Tools } from './registry';
 import { boundedMcpText, boundedMcpResult, jsonBytes, mcpLimits } from './mcp-limits';
 import { McpClient } from './mcp-client';
 
@@ -36,6 +37,7 @@ function selectedTool(config: McpServerConfig, name: string): boolean {
   );
 }
 interface Route {
+  live: boolean;
   server: McpClient;
   tool: string;
   validate: ValidateFunction;
@@ -47,7 +49,7 @@ export class McpTools implements McpCall {
   private readonly routes = new Map<string, Route>();
   private registry: Tools | undefined;
   private gate: ToolInvocation | undefined;
-  private readonly ajv = new Ajv({ strict: false, validateFormats: false });
+  private readonly ajv = addFormats(new Ajv({ strict: false, strictSchema: true }));
   constructor(
     sources: ResolvedSources,
     private readonly runtime: McpRuntime,
@@ -77,7 +79,7 @@ export class McpTools implements McpCall {
     if (this.routes.size >= mcpLimits.tools) throw new Error('MCP tool count limit');
     if (jsonBytes(tool.inputSchema) > mcpLimits.schemaBytes)
       throw new Error('MCP schema byte limit');
-    if (!providerSchema(tool.inputSchema)) throw new Error('Unsupported provider schema');
+    if (!canonicalSchema(tool.inputSchema)) throw new Error('Unsupported provider schema');
     const validate = this.ajv.compile(tool.inputSchema as AnySchema);
     const descriptor = server.redact({
       name: qualified,
@@ -94,8 +96,13 @@ export class McpTools implements McpCall {
     }
     if (jsonBytes([...tools, descriptor]) > mcpLimits.catalogBytes)
       throw new Error('MCP catalog byte limit');
-    this.registry?.replaceTool(descriptor, (input) => this.execute(qualified, input), source);
-    this.routes.set(qualified, { server, tool: tool.name, validate });
+    this.registry?.replaceTool(descriptor, (input) => this.execute(qualified, input, true), source);
+    this.routes.set(qualified, {
+      server,
+      tool: tool.name,
+      validate,
+      live: providerSchema(tool.inputSchema),
+    });
     this.aliases.set(`mcp__${server.source.name}__${tool.name}`, qualified);
     return descriptor;
   }
@@ -127,7 +134,11 @@ export class McpTools implements McpCall {
       if (!selectedTool(config, tool.name)) continue;
       const qualified = qualifiedMcpName(name, tool.name, this.runtime.digest);
       try {
-        tools.push({ ...this.register(server, tool, tools) });
+        const descriptor = this.register(server, tool, tools);
+        // Canonical routes remain usable by model backends, while discovery's live
+        // projection preserves the original strict provider catalog and diagnostics.
+        if (!providerSchema(tool.inputSchema)) throw new Error('Unsupported provider schema');
+        tools.push({ ...descriptor });
       } catch (error) {
         unavailable.push({
           name: qualified,
@@ -178,9 +189,9 @@ export class McpTools implements McpCall {
       : await this.execute(qualified, input);
     return mcpValue(result);
   }
-  private async execute(name: string, input: JsonValue): Promise<JsonValue> {
+  private async execute(name: string, input: JsonValue, model = false): Promise<JsonValue> {
     const route = this.routes.get(name);
-    if (!route) return { status: 'unavailable' };
+    if (!route || (!model && !route.live)) return { status: 'unavailable' };
     if (!route.validate(input)) return { status: 'failed', reason: 'Invalid MCP arguments' };
     return route.server.call(route.tool, input);
   }

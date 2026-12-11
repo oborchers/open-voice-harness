@@ -1,6 +1,6 @@
 import type { ExternalEnvelope, JsonValue, ToolInvoker } from '@ovh/core/contracts';
 
-export { Tools, providerSchema } from './registry';
+export { Tools, providerSchema, canonicalSchema } from './registry';
 export { builtins, definition } from './builtins';
 /** Retained for consumers of the original synchronous contract. */
 export class EmptyTools implements ToolInvoker {

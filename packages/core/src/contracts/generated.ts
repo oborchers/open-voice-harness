@@ -635,6 +635,18 @@ export interface AgentProfile {
   operationTimeoutMs?: number;
   sender?: string;
   minimum_effect_guarantee?: EffectGuarantee;
+  model?: ModelConfig;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelConfig".
+ */
+export interface ModelConfig {
+  adapter: string;
+  model: string;
+  api_key?: string;
+  secret_store?: string;
+  base_url?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1770,6 +1782,43 @@ export interface AgentCancelOperation {
 export interface AgentAnswerOperation {
   answer: RequestAnswer;
   idempotencyKey: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelToolCall".
+ */
+export interface ModelToolCall {
+  name: string;
+  input: JsonValue;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelStep".
+ */
+export interface ModelStep {
+  text: string;
+  toolCalls: ModelToolCall[];
+  finish: "stop" | "tools" | "limit";
+  tokens?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelExchange".
+ */
+export interface ModelExchange {
+  response: ModelStep;
+  results: ExternalEnvelope[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelTurn".
+ */
+export interface ModelTurn {
+  instructions: ProfileText;
+  task: TaskText;
+  exchanges: ModelExchange[];
+  tools: LiveTool[];
+  maxOutputTokens: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

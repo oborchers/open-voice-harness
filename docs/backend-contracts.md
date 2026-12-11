@@ -192,3 +192,55 @@ as conforming durable implementations.
 Run `bun run check` for schema reproduction, fixtures, isolated tests, the
 recovery matrix, native distribution smoke and the existing supply-chain gates.
 No paid services, new CI workflows or model evaluations are required.
+
+## Single-step model providers
+
+`ModelProvider.turn(ModelTurn, AbortSignal)` returns a generated `ModelStep`.
+The task remains `TaskText`, profile instructions remain `ProfileText`, and
+prior tool results remain `ExternalEnvelope`. Exchanges contain one result per
+call, in call order. The adapter serializes each result with its external marker
+and source. It discards reasoning and provider tool-call identities. History
+uses deterministic OVH exchange/index identities, including for providers that
+return empty or duplicate IDs. Actual effect identity belongs to the task gate.
+
+`sdkModelProvider` in `@ovh/agents` registers `anthropic`, `openai`, and
+`openai-compatible`. The latter requires an explicit `base_url` and supports
+unauthenticated local endpoints. Anthropic and OpenAI require an explicit
+credential source. `platform/model.modelAccess` resolves `secret:` and `env:`
+references through the existing secret store. SDK environment fallback is never
+used. Adapter errors must not be presented as spoken output without the caller's
+normal error boundary.
+
+The Vercel AI SDK only translates model requests and responses. Tools have no
+`execute`, no SDK approval policy, no automatic retries, and a one-step stop
+condition. AbortSignal covers the HTTP response body. Invalid argument JSON and
+non-object arguments reject the step. The effect gate still validates arguments
+against the original schema. Usage is optional when a compatible server omits it.
+`finish: limit` preserves output-limit evidence instead of claiming completion.
+
+The tool registry now retains canonical JSON Schema object roots, validated by
+Ajv, with optional properties and patterns intact. `Tools.modelDefinitions()`
+projects this catalog, and `modelTools` passes it unchanged to each SDK adapter.
+`Tools.definitions()` remains the conservative strict Live projection using the
+unchanged `providerSchema`. Non-Live schemas remain explicitly unavailable to
+Live. MCP discovery retains those canonical routes but returns the existing
+Live projection and diagnostics. The byte golden in `tests/fixtures/live-catalog.json`
+was captured before this change and covers builtins plus discovered MCP tools.
+
+This increment adds no execution loop. A backend must freeze its allowed catalog,
+assign task call IDs, enforce budgets and execute exclusively through EffectGate.
+The native adapter probe compiles deferred imports and exercises all three SDKs
+outside the checkout with no Bun on PATH and global network APIs disabled. The
+ordinary distribution smoke remains part of `bun run check`.
+
+Pinned SDK dependencies are `ai` 7.1.4, `@ai-sdk/anthropic` 4.0.119,
+`@ai-sdk/openai` 4.0.133 and `@ai-sdk/openai-compatible` 3.0.104. The lockfile
+also pins gateway, provider and provider-utils. The recursive production license
+inventory covers these packages. `json-schema` 0.4.0 offers
+`(AFL-2.1 OR BSD-3-Clause)` and is admitted under its explicit BSD choice.
+
+Live execution enforces that projection as well: registry lookup rejects
+canonical-only definitions, and `mcp_call` cannot reach their MCP routes.
+Anthropic and OpenAI always receive explicit base URLs, defaulting to their
+official API origins. SDK environment variables cannot redirect credentials.
+The platform validates reference kind and secret name before reading a store.

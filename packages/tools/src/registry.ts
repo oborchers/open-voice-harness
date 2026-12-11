@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import addFormats from 'ajv-formats';
 import type { AnySchema, ValidateFunction } from 'ajv';
 import type { JsonValue, LiveTool, ToolBoundary, ToolRegistration } from '@ovh/core/contracts';
 
@@ -54,18 +55,19 @@ export function providerSchema(value: unknown): boolean {
   const branches = schema['anyOf'];
   return branches === undefined || (Array.isArray(branches) && branches.every(providerSchema));
 }
-function providerRoot(value: unknown): boolean {
+/** Canonical root, provider restrictions are applied only when projecting a catalog. */
+export function canonicalSchema(value: unknown): boolean {
   return (
-    providerSchema(value) &&
     value !== null &&
     typeof value === 'object' &&
+    !Array.isArray(value) &&
     'type' in value &&
     value.type === 'object'
   );
 }
 export class Tools implements ToolRegistration, EffectExecutor {
   private readonly entries = new Map<string, Entry>();
-  private readonly ajv = new Ajv({ strict: false, validateFormats: false });
+  private readonly ajv = addFormats(new Ajv({ strict: false, strictSchema: true }));
   readonly unavailable: { name: string; reason: string }[] = [];
   constructor(
     private readonly boundary: ToolBoundary,
@@ -82,7 +84,7 @@ export class Tools implements ToolRegistration, EffectExecutor {
   ): void {
     if (this.enabled && !this.enabled.includes(definition.name)) return;
     if (this.entries.has(definition.name)) throw new Error('Duplicate tool name');
-    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(definition.name) || !providerRoot(definition.parameters)) {
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(definition.name) || !canonicalSchema(definition.parameters)) {
       this.unavailable.push({
         name: definition.name,
         reason: 'Unsupported provider schema or name',
@@ -91,6 +93,11 @@ export class Tools implements ToolRegistration, EffectExecutor {
     }
     try {
       const validate = this.ajv.compile(definition.parameters as AnySchema);
+      if (!providerSchema(definition.parameters))
+        this.unavailable.push({
+          name: definition.name,
+          reason: 'Unsupported provider schema or name',
+        });
       this.entries.set(definition.name, {
         definition,
         handler,
@@ -121,9 +128,13 @@ export class Tools implements ToolRegistration, EffectExecutor {
     this.registerTool(definition, handler, source);
   }
   definitions(): LiveTool[] {
+    return this.modelDefinitions().filter((definition) => providerSchema(definition.parameters));
+  }
+  modelDefinitions(): LiveTool[] {
     return [...this.entries.values()].map(({ definition }) => definition);
   }
   lookup(_permit: EffectPermit, name: string): Entry | undefined {
-    return this.entries.get(name);
+    const entry = this.entries.get(name);
+    return entry && providerSchema(entry.definition.parameters) ? entry : undefined;
   }
 }

@@ -115,5 +115,10 @@ export function SecretReference(data: unknown): data is import('../contracts/gen
 export function AgentSteerOperation(data: unknown): data is import('../contracts/generated').AgentSteerOperation;
 export function AgentCancelOperation(data: unknown): data is import('../contracts/generated').AgentCancelOperation;
 export function AgentAnswerOperation(data: unknown): data is import('../contracts/generated').AgentAnswerOperation;
+export function ModelToolCall(data: unknown): data is import('../contracts/generated').ModelToolCall;
+export function ModelStep(data: unknown): data is import('../contracts/generated').ModelStep;
+export function ModelExchange(data: unknown): data is import('../contracts/generated').ModelExchange;
+export function ModelTurn(data: unknown): data is import('../contracts/generated').ModelTurn;
+export function ModelConfig(data: unknown): data is import('../contracts/generated').ModelConfig;
 export function SecretWrite(data: unknown): data is import('../contracts/generated').SecretWrite;
 export function SecretAudit(data: unknown): data is import('../contracts/generated').SecretAudit;

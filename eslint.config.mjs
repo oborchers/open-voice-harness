@@ -123,7 +123,18 @@ export default tseslint.config(
   ].map(([domain, blocked]) => ({
     files: [`packages/${domain}/**/*.ts`],
     rules: {
-      'no-restricted-imports': ['error', { patterns: ['node:*', 'bun', 'bun:*', ...blocked] }],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            'node:*',
+            'bun',
+            'bun:*',
+            ...blocked,
+            ...(domain === 'agents' ? ['!@ai-sdk/openai'] : []),
+          ],
+        },
+      ],
     },
   })),
   {

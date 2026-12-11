@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, writeFileSync, rmSync, copyFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { scanPolicies } from '../../scripts/policy';
+import { scanPolicies, neutrality } from '../../scripts/policy';
 import { trackedNeutrality } from '../../scripts/neutrality';
 import references from '../fixtures/neutrality-references.json';
 import invalid from '../fixtures/neutrality-generic.json';
@@ -102,4 +102,14 @@ test('public repository references exempt only their URL, and generic exceptions
   );
   const sameLabel = { patterns: [{ label: 'personal orchestration', pattern: 'Aster Example' }] };
   expect(trackedNeutrality('research/note.md', references.identity, sameLabel)).toHaveLength(1);
+});
+
+test('official model hosts are allowed only in their adapter and do not exempt other hosts', () => {
+  const path = 'packages/agents/src/model-provider.ts';
+  for (const host of ['api.anthropic.com', 'api.openai.com']) {
+    const url = `https://${host}/v1`;
+    expect(neutrality(path, url, { patterns: [] })).toEqual([]);
+    expect(neutrality('packages/core/src/config.ts', url, { patterns: [] })).toHaveLength(1);
+  }
+  expect(neutrality(path, 'https://other.example.net/v1', { patterns: [] })).toHaveLength(1);
 });

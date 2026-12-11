@@ -4680,6 +4680,9 @@
           },
           "minimum_effect_guarantee": {
             "$ref": "#/components/schemas/EffectGuarantee"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelConfig"
           }
         },
         "required": [
@@ -5707,6 +5710,137 @@
         "required": [
           "answer",
           "idempotencyKey"
+        ]
+      },
+      "ModelToolCall": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "input": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "required": [
+          "name",
+          "input"
+        ]
+      },
+      "ModelStep": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "toolCalls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelToolCall"
+            }
+          },
+          "finish": {
+            "enum": [
+              "stop",
+              "tools",
+              "limit"
+            ]
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "text",
+          "toolCalls",
+          "finish"
+        ]
+      },
+      "ModelExchange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "response": {
+            "$ref": "#/components/schemas/ModelStep"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExternalEnvelope"
+            }
+          }
+        },
+        "required": [
+          "response",
+          "results"
+        ]
+      },
+      "ModelTurn": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "instructions": {
+            "$ref": "#/components/schemas/ProfileText"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskText"
+          },
+          "exchanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelExchange"
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveTool"
+            }
+          },
+          "maxOutputTokens": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "instructions",
+          "task",
+          "exchanges",
+          "tools",
+          "maxOutputTokens"
+        ]
+      },
+      "ModelConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1
+          },
+          "api_key": {
+            "type": "string",
+            "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$"
+          },
+          "secret_store": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "base_url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
+          }
+        },
+        "required": [
+          "adapter",
+          "model"
         ]
       },
       "SecretWrite": {

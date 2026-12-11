@@ -3218,6 +3218,9 @@
         },
         "minimum_effect_guarantee": {
           "$ref": "#/$defs/EffectGuarantee"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelConfig"
         }
       },
       "required": ["backend"]
@@ -4079,6 +4082,114 @@
         }
       },
       "required": ["answer", "idempotencyKey"]
+    },
+    "ModelToolCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": ["name", "input"]
+    },
+    "ModelStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "toolCalls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelToolCall"
+          }
+        },
+        "finish": {
+          "enum": ["stop", "tools", "limit"]
+        },
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["text", "toolCalls", "finish"]
+    },
+    "ModelExchange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "response": {
+          "$ref": "#/$defs/ModelStep"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExternalEnvelope"
+          }
+        }
+      },
+      "required": ["response", "results"]
+    },
+    "ModelTurn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "instructions": {
+          "$ref": "#/$defs/ProfileText"
+        },
+        "task": {
+          "$ref": "#/$defs/TaskText"
+        },
+        "exchanges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelExchange"
+          }
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LiveTool"
+          }
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": ["instructions", "task", "exchanges", "tools", "maxOutputTokens"]
+    },
+    "ModelConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "api_key": {
+          "type": "string",
+          "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$"
+        },
+        "secret_store": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "base_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
+        }
+      },
+      "required": ["adapter", "model"]
     },
     "SecretWrite": {
       "type": "object",

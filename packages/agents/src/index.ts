@@ -75,3 +75,4 @@ export type { AgentToolService } from './tools';
 
 export { discoveringMcp } from './discovery';
 export type { DiscoverableMcp } from './discovery';
+export { sdkModelProvider, modelTools } from './model-provider';

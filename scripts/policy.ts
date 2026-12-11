@@ -2,13 +2,22 @@ import { privatePatterns, trackedNeutrality } from './neutrality';
 import ts from 'typescript';
 import { readFileSync } from 'node:fs';
 
+const providerHosts: Record<string, readonly string[]> = {
+  // Official endpoints are permitted only in their model adapter.
+  'packages/agents/src/model-provider.ts': ['api.anthropic.com', 'api.openai.com'],
+};
+
 export function neutrality(path: string, text: string, config = privatePatterns()): string[] {
   const errors: string[] = [];
   errors.push(...trackedNeutrality(path, text, config));
   if (/(?:\/Users\/|\/home\/)[a-z]/i.test(text)) errors.push(`${path}: personal home path`);
   for (const match of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
     const host = match[1];
-    if (host && !/^(localhost|127\.0\.0\.1|example\.(org|com|net)|json-schema\.org)$/.test(host))
+    if (
+      host &&
+      !/^(localhost|127\.0\.0\.1|example\.(org|com|net)|json-schema\.org)$/.test(host) &&
+      !providerHosts[path]?.includes(host)
+    )
       errors.push(`${path}: non-neutral host ${host}`);
   }
   return errors;
