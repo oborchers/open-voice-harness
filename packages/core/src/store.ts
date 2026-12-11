@@ -1,5 +1,6 @@
 import { parseId } from './contracts';
 import type {
+  Call,
   Clock,
   DatabasePort,
   Event,
@@ -185,6 +186,11 @@ export class Store {
         .run(value.id, value.sessionId, JSON.stringify(value));
       this.append(session, 'record.changed', 'runtime', [value.id], value);
     });
+  }
+  calls(id: SessionId): Call[] {
+    return (this.db.query('SELECT value FROM records WHERE session_id=?').all(id) as Row[])
+      .map((row) => parseRecord(JSON.parse(row.value)))
+      .filter((record): record is Call => record.id.startsWith('call_'));
   }
   external(id: SessionId, data: unknown): void {
     this.atomic(() => this.append(this.readSession(id), 'external.input', 'runtime', [id], data));

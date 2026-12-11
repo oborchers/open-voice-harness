@@ -1,0 +1,25 @@
+import type { ExternalEnvelope, ExternalInput, JsonValue, LiveTool, HostedTool } from './generated';
+
+export interface McpCall {
+  invoke(name: string, input: JsonValue): Promise<JsonValue>;
+}
+export interface ToolRegistration {
+  register(definition: LiveTool, handler: (input: JsonValue) => Promise<JsonValue>): void;
+}
+export type SearchBackend = (registry: ToolRegistration) => HostedTool[];
+export interface ToolService extends ToolRegistration {
+  definitions(): LiveTool[];
+  invoke(name: string, input: JsonValue): Promise<ExternalEnvelope>;
+}
+export interface ToolBoundary {
+  envelope(input: ExternalInput): ExternalEnvelope;
+  now(): string;
+  next(): string;
+  before(
+    callId: string,
+    name: string,
+    input: JsonValue,
+    source: string,
+  ): Promise<{ allowed: boolean; reason: string }>;
+  event(type: string, data: JsonValue): void;
+}

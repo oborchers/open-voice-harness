@@ -484,7 +484,7 @@ Computer use as an extension: the agent operates desktop apps through screenshot
 | Which stop trigger works across loudspeakers, headphones, phone and car? | MacBook Silero test passed narrowly. PR 3 measures acoustic timing and false stops on the remaining routes. |
 | Does a phone browser keep microphone and sound with a locked screen or during app switching? | Unverified. PR 3 tests actual devices, exposes suspended capture honestly; PR 7 repeats the supported-route screen-covered test. |
 | Does GPT-Live expose a reliable engine replacement signal, and what are numeric transport lifetimes? | Documentation does not establish these. PR 7 tests renewal from returned expiry and recovery without an exact switch event. |
-| Which search service backs `web_search`? | Owner decision before PR 4 |
+| Which search service backs `web_search`? | Decided by coordinator, owner review pending: provider-hosted `web_search` in Responses delegation. Its content reaches the provider backend before an OVH envelope; OVH logs completed search metadata and available sources as external. Local hooks cannot intercept hosted execution. |
 | Which ACP entry points do Claude Code and Codex offer today? | Spike at the start of PR 6 |
 | Where does a hosted instance run: the home computer behind a tunnel, or a server? | Owner decision before PR 7. Default: the home computer, where tools and agents live. |
 | Defaults of this plan: grace period 120 s, short gap 5 s, `~/.ovh/` as global folder, hooks as commands with one event | Owner confirms at review |

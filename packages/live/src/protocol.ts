@@ -42,7 +42,10 @@ export function startup(input: LiveConnect): object {
           model: input.backendModel,
           instructions: input.backendInstructions ?? input.instructions,
           parallel_tool_calls: false,
-          tools: (input.tools ?? []).map((tool) => ({ ...tool, type: 'function', strict: true })),
+          tools: [
+            ...(input.tools ?? []).map((tool) => ({ ...tool, type: 'function', strict: true })),
+            ...(input.hostedTools ?? []),
+          ],
         },
       },
     },

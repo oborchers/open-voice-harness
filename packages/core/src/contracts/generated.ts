@@ -206,6 +206,13 @@ export type LiveEvent =
       type: "outputStarted" | "outputEnded" | "userActivity" | "rollover" | "paused" | "resumed";
       providerGen: number;
       observation: "observed" | "estimated" | "unknown";
+    }
+  | {
+      type: "hostedToolResult";
+      providerGen: number;
+      id: string;
+      name: string;
+      text: string;
     };
 
 export interface RuntimeContracts {
@@ -378,6 +385,17 @@ export interface ConfigLayer {
       adapter: string;
       transport?: string;
     };
+    tools?: {
+      enabled?: string[];
+      files?: {
+        root?: string;
+      };
+      timeout_ms?: number;
+      output_bytes?: number;
+      search_backend?: string;
+    };
+    skills?: string[];
+    mcp_servers?: string[];
   };
 }
 /**
@@ -461,6 +479,17 @@ export interface RuntimeConfig {
       adapter: string;
       transport?: string;
     };
+    tools?: {
+      enabled?: string[];
+      files?: {
+        root?: string;
+      };
+      timeout_ms?: number;
+      output_bytes?: number;
+      search_backend?: string;
+    };
+    mcp_servers?: string[];
+    skills?: string[];
   };
 }
 /**
@@ -547,6 +576,7 @@ export interface LiveConnect {
   backendInstructions?: ProfileText;
   tools?: LiveTool[];
   stateBrief?: ProfileText;
+  hostedTools?: HostedTool[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -556,6 +586,13 @@ export interface LiveTool {
   name: string;
   description: string;
   parameters: JsonValue;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "HostedTool".
+ */
+export interface HostedTool {
+  type: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -648,4 +685,159 @@ export interface AudioWelcome {
   earconAssets?: {
     [k: string]: string;
   };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpServerConfig".
+ */
+export interface McpServerConfig {
+  transport: string;
+  command?: string;
+  args?: string[];
+  env_vars?: string[];
+  url?: string;
+  bearer_token_env_var?: string;
+  enabled_tools?: string[];
+  disabled_tools?: string[];
+  oauth?: boolean;
+  oauth_client_id?: string;
+  oauth_redirect_uri?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "HookCommand".
+ */
+export interface HookCommand {
+  command: string;
+  args?: string[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "HooksLayer".
+ */
+export interface HooksLayer {
+  config_version: 1;
+  pre_tool?: HookCommand[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RuleSource".
+ */
+export interface RuleSource {
+  path: string;
+  text: string;
+  source: string;
+  trusted: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillSource".
+ */
+export interface SkillSource {
+  name: string;
+  description: string;
+  path: string;
+  source: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpSource".
+ */
+export interface McpSource {
+  name: string;
+  config: McpServerConfig;
+  source: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ResolvedSources".
+ */
+export interface ResolvedSources {
+  instructions: RuleSource[];
+  skills: SkillSource[];
+  mcpServers: McpSource[];
+  hooks: HookCommand[];
+  origins: {
+    [k: string]: string;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ToolCallData".
+ */
+export interface ToolCallData {
+  providerCallId: string;
+  providerGen: number;
+  name: string;
+  input: JsonValue;
+  result?: ExternalInput;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "BashInput".
+ */
+export interface BashInput {
+  command: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ReadInput".
+ */
+export interface ReadInput {
+  path: string;
+  offset: number;
+  limit: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "WriteInput".
+ */
+export interface WriteInput {
+  path: string;
+  text: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "EditInput".
+ */
+export interface EditInput {
+  path: string;
+  old: string;
+  replacement: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "GlobInput".
+ */
+export interface GlobInput {
+  pattern: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "GrepInput".
+ */
+export interface GrepInput {
+  pattern: string;
+  glob: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "WebFetchInput".
+ */
+export interface WebFetchInput {
+  url: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "PreToolInput".
+ */
+export interface PreToolInput {
+  schema: 1;
+  callId: string;
+  sessionId: SessionId;
+  toolName: string;
+  qualifiedName: string;
+  source: string;
+  arguments: JsonValue;
+  workingFolder: string;
 }

@@ -1,0 +1,409 @@
+import { afterEach, expect, test } from 'bun:test';
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+  realpathSync,
+  existsSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { start, trust } from '@ovh/server';
+import { definition } from '@ovh/tools';
+import type { LiveSocketEvents, LiveSocketFactory, JsonValue } from '@ovh/core/contracts';
+
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  cleanup.reverse().forEach((fn) => fn());
+  cleanup.length = 0;
+});
+function options(extra = '') {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-dispatch-'));
+  cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, 'global');
+  const cwd = join(root, 'work');
+  mkdirSync(home);
+  mkdirSync(cwd);
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test-model"\nprompt="Test"\nbackend_prompt="Test backend"\n[profile.live]\nadapter="gpt-live"\n${extra}`,
+  );
+  return { home, cwd, port: 0 };
+}
+type Output = { item: { call_id: string; output: string } };
+function provider() {
+  let connection!: LiveSocketEvents;
+  const requests: { [key: string]: unknown }[] = [];
+  const results = new Map<string, (value: Output) => void>();
+  const factory: LiveSocketFactory = {
+    open(events) {
+      connection = events;
+      queueMicrotask(() => events.open());
+      return {
+        send(raw) {
+          const value = JSON.parse(raw) as { [key: string]: unknown };
+          requests.push(value);
+          if (value['type'] === 'session.start')
+            events.message(JSON.stringify({ type: 'session.started' }));
+          if (value['type'] === 'response.item.create') {
+            const result = value as Output;
+            results.get(result.item.call_id)?.(result);
+            results.delete(result.item.call_id);
+          }
+          return true;
+        },
+        close() {},
+      };
+    },
+  };
+  function event(value: object) {
+    connection.message(
+      JSON.stringify({ type: 'response.event', delegation_id: 'delegation', event: value }),
+    );
+  }
+  function call(id: string, name: string, input: JsonValue, raw?: string) {
+    event({
+      type: 'response.output_item.done',
+      response_id: `response_${id}`,
+      item: { type: 'function_call', call_id: id, name, arguments: raw ?? JSON.stringify(input) },
+    });
+    event({ type: 'response.completed', response: { id: `response_${id}` } });
+  }
+  return {
+    factory,
+    requests,
+    call,
+    event,
+    result: (id: string) => new Promise<Output>((resolve) => results.set(id, resolve)),
+  };
+}
+async function client(url: string) {
+  const ws = new WebSocket(`${url.replace('http:', 'ws:')}v1/audio`, 'ovh.audio.v1');
+  cleanup.push(() => ws.close());
+  const ready = new Promise<void>((resolve, reject) => {
+    ws.onmessage = ({ data }) => {
+      if (typeof data === 'string' && (JSON.parse(data) as { type: string }).type === 'ready')
+        resolve();
+    };
+    ws.onerror = () => reject(new Error('Voice client failed'));
+  });
+  const closed = new Promise<void>((resolve) => {
+    ws.onclose = () => resolve();
+  });
+  await new Promise<void>((resolve) => {
+    ws.onopen = () => resolve();
+  });
+  ws.send(JSON.stringify({ type: 'hello', version: 1 }));
+  await ready;
+  return { ws, closed };
+}
+function envelope(output: Output) {
+  return (JSON.parse(output.item.output) as { external: { text: string; source: string } })
+    .external;
+}
+function outcome(output: Output) {
+  return JSON.parse(envelope(output).text) as { status: string; result: JsonValue };
+}
+
+test('real voice websocket dispatches file/shell functions, logs envelopes before results, and continues the configured backend', async () => {
+  const opts = options();
+  const peer = provider();
+  const runtime = start(opts, { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  await client(runtime.url);
+  const startup = peer.requests.find((value) => value['type'] === 'session.start') as {
+    session: {
+      delegation: { responses: { model: string; tools: { name?: string; type: string }[] } };
+    };
+  };
+  expect(startup.session.delegation.responses.model).toBe('test-model');
+  expect(startup.session.delegation.responses.tools).toContainEqual({ type: 'web_search' });
+  expect(startup.session.delegation.responses.tools.some((tool) => tool.name === 'edit')).toBe(
+    true,
+  );
+  const invoke = async (id: string, name: string, input: JsonValue) => {
+    const output = peer.result(id);
+    peer.call(id, name, input);
+    const value = await output;
+    expect(
+      runtime.store
+        .events(0)
+        .some(
+          (event) =>
+            event.type === 'external.input' &&
+            JSON.stringify(event.data).includes(envelope(value).text.replaceAll('"', '\\"')),
+        ),
+    ).toBe(true);
+    return value;
+  };
+  expect(
+    outcome(await invoke('write', 'write', { path: 'example.txt', text: 'before' })).status,
+  ).toBe('succeeded');
+  expect(
+    outcome(await invoke('read', 'read', { path: 'example.txt', offset: 0, limit: 64 })).result,
+  ).toMatchObject({ text: 'before' });
+  expect(
+    envelope(
+      await invoke('edit', 'edit', { path: 'example.txt', old: 'before', replacement: 'after' }),
+    ).source,
+  ).toBe(`file:${realpathSync(opts.cwd)}/example.txt`);
+  expect(readFileSync(join(opts.cwd, 'example.txt'), 'utf8')).toBe('after');
+  expect(
+    outcome(await invoke('bash', 'bash', { command: 'printf command-result' })).result,
+  ).toMatchObject({ stdout: 'command-result' });
+  expect(outcome(await invoke('absent', 'absent', {})).status).toBe('unavailable');
+  const malformed = peer.result('malformed');
+  peer.call('malformed', 'read', {}, 'not json');
+  expect(outcome(await malformed).status).toBe('failed');
+  expect(peer.requests.filter((value) => value['type'] === 'response.create')).toHaveLength(6);
+  const sessionId = runtime.store.events(0)[0]!.sessionId;
+  expect(runtime.store.calls(sessionId).map((call) => call.state)).toEqual([
+    'succeeded',
+    'succeeded',
+    'succeeded',
+    'succeeded',
+    'failed',
+    'failed',
+  ]);
+  peer.event({
+    type: 'response.output_item.done',
+    item: {
+      type: 'web_search_call',
+      id: 'search_1',
+      action: { query: 'example', sources: [{ url: 'https://example.org' }] },
+    },
+  });
+  peer.event({
+    type: 'response.output_item.done',
+    item: { type: 'web_search_call', id: 'search_1' },
+  });
+  const searches = runtime.store
+    .events(0)
+    .filter(
+      (event) =>
+        event.type === 'external.input' && JSON.stringify(event.data).includes('web:hosted-search'),
+    );
+  expect(searches).toHaveLength(1);
+  expect(JSON.stringify(searches)).toContain('https://example.org');
+});
+test('denying pre_tool blocks effects and logs canonical hook input and denial as external content', async () => {
+  const opts = options();
+  const hook = join(opts.cwd, 'deny.sh');
+  writeFileSync(
+    hook,
+    '#!/bin/sh\ncat > hook-input.json\nprintf \'{"reason":"denied by test"}\'\nexit 2\n',
+    { mode: 0o700 },
+  );
+  writeFileSync(
+    join(opts.home, 'hooks.toml'),
+    `config_version=1\n[[pre_tool]]\ncommand="${hook}"\n`,
+  );
+  const peer = provider();
+  const runtime = start(opts, { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  await client(runtime.url);
+  const output = peer.result('denied');
+  peer.call('denied', 'write', { path: 'no-effect', text: 'blocked' });
+  expect(outcome(await output)).toMatchObject({
+    status: 'denied',
+    result: { reason: 'denied by test' },
+  });
+  expect(existsSync(join(opts.cwd, 'no-effect'))).toBe(false);
+  const input = JSON.parse(readFileSync(join(opts.cwd, 'hook-input.json'), 'utf8')) as {
+    [key: string]: unknown;
+  };
+  expect(input).toMatchObject({
+    schema: 1,
+    toolName: 'write',
+    qualifiedName: 'write',
+    workingFolder: realpathSync(opts.cwd),
+  });
+  expect(input['callId']).toMatch(/^call_/);
+  const session = runtime.store.events(0)[0]!.sessionId;
+  expect(runtime.store.calls(session)[0]?.state).toBe('denied');
+  expect(
+    runtime.store
+      .events(0)
+      .filter((event) => event.type === 'external.input')
+      .some((event) => JSON.stringify(event.data).includes('hook_result')),
+  ).toBe(true);
+});
+test('counter effect runs once across detach, reconnect and database restart; old-generation result is never submitted', async () => {
+  const opts = options();
+  let peer = provider();
+  let runtime = start(opts, { liveSockets: peer.factory });
+  let active = true;
+  cleanup.push(() => {
+    if (active) runtime.close();
+  });
+  const first = await client(runtime.url);
+  let effects = 0;
+  let finish!: (value: JsonValue) => void;
+  let began!: () => void;
+  const started = new Promise<void>((resolve) => {
+    began = resolve;
+  });
+  const counter = definition('counter', 'Increment once', {});
+  runtime.tools.register(counter, () => {
+    effects++;
+    began();
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  });
+  peer.call('once', 'counter', {});
+  await started;
+  const sessionId = runtime.store.events(0)[0]!.sessionId;
+  expect(runtime.store.calls(sessionId)[0]?.state).toBe('running');
+  first.ws.close();
+  await first.closed;
+  expect(runtime.store.calls(sessionId)[0]?.state).toBe('unknown');
+  await client(runtime.url);
+  const repeated = peer.result('once');
+  peer.call('once', 'counter', {});
+  expect(outcome(await repeated).status).toBe('unknown');
+  finish('late');
+  await Promise.resolve();
+  expect(peer.requests.filter((value) => value['type'] === 'response.item.create')).toHaveLength(1);
+  runtime.close();
+  active = false;
+  peer = provider();
+  runtime = start(opts, { liveSockets: peer.factory });
+  active = true;
+  runtime.tools.register(counter, () => {
+    effects++;
+    return Promise.resolve('should not execute');
+  });
+  await client(runtime.url);
+  const afterRestart = peer.result('once');
+  peer.call('once', 'counter', {});
+  expect(outcome(await afterRestart).status).toBe('unknown');
+  expect(effects).toBe(1);
+  const complete = peer.result('complete');
+  peer.call('complete', 'counter', {});
+  expect(outcome(await complete).status).toBe('succeeded');
+  runtime.close();
+  active = false;
+  peer = provider();
+  runtime = start(opts, { liveSockets: peer.factory });
+  active = true;
+  runtime.tools.register(counter, () => {
+    effects++;
+    return Promise.resolve(null);
+  });
+  await client(runtime.url);
+  const saved = peer.result('complete');
+  peer.call('complete', 'counter', {});
+  expect(outcome(await saved).status).toBe('succeeded');
+  expect(effects).toBe(2);
+  runtime.close();
+  active = false;
+});
+test('trusted hook layers and profile selection apply at startup, unknown search implementations fail', () => {
+  const opts = options('[profile.tools]\nenabled=["read"]\nsearch_backend="disabled"\n');
+  mkdirSync(join(opts.cwd, '.ovh'));
+  writeFileSync(
+    join(opts.cwd, '.ovh/hooks.toml'),
+    'config_version=1\n[[pre_tool]]\ncommand="false"\n',
+  );
+  let runtime = start(opts, { liveSockets: provider().factory });
+  expect(runtime.sources.hooks).toEqual([]);
+  expect(runtime.tools.definitions().map((entry) => entry.name)).toEqual(['read']);
+  runtime.close();
+  trust(opts);
+  runtime = start(opts, { liveSockets: provider().factory });
+  expect(runtime.sources.hooks).toEqual([{ command: 'false' }]);
+  runtime.close();
+  const unknown = options('[profile.tools]\nsearch_backend="unknown"\n');
+  expect(() => start(unknown, { liveSockets: provider().factory })).toThrow('Unknown search');
+});
+
+test('search backend registry supports a local extension through the same hook and envelope path', async () => {
+  const opts = options('[profile.tools]\nsearch_backend="fixture-local"\n');
+  const peer = provider();
+  const runtime = start(opts, {
+    liveSockets: peer.factory,
+    searchBackends: new Map([
+      [
+        'fixture-local',
+        (registry) => {
+          registry.register(
+            definition('web_search', 'Fixture search', { query: { type: 'string' } }),
+            (input) => Promise.resolve({ input, sources: ['https://example.org'] }),
+          );
+          return [];
+        },
+      ],
+    ]),
+  });
+  cleanup.push(() => runtime.close());
+  await client(runtime.url);
+  const output = peer.result('local-search');
+  peer.call('local-search', 'web_search', { query: 'example' });
+  expect(outcome(await output)).toMatchObject({
+    status: 'succeeded',
+    result: { sources: ['https://example.org'] },
+  });
+  const disabled = options('[profile.tools]\nsearch_backend="disabled"\n');
+  const disabledPeer = provider();
+  const disabledRuntime = start(disabled, { liveSockets: disabledPeer.factory });
+  cleanup.push(() => disabledRuntime.close());
+  await client(disabledRuntime.url);
+  expect(JSON.stringify(disabledPeer.requests)).not.toContain('"type":"web_search"');
+});
+
+test('a late interrupted call cannot disable the next generation or interrupt its pending effects', async () => {
+  const opts = options();
+  const peer = provider();
+  const runtime = start(opts, { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  let finishOld!: (value: JsonValue) => void;
+  let finishNew!: (value: JsonValue) => void;
+  let beganOld!: () => void;
+  let beganNew!: () => void;
+  const oldStarted = new Promise<void>((resolve) => {
+    beganOld = resolve;
+  });
+  const newStarted = new Promise<void>((resolve) => {
+    beganNew = resolve;
+  });
+  runtime.tools.register(definition('slow_old', 'Old pending effect', {}), () => {
+    beganOld();
+    return new Promise((resolve) => {
+      finishOld = resolve;
+    });
+  });
+  runtime.tools.register(definition('slow_new', 'New pending effect', {}), () => {
+    beganNew();
+    return new Promise((resolve) => {
+      finishNew = resolve;
+    });
+  });
+  runtime.tools.register(definition('after_old', 'Next effect', {}), () =>
+    Promise.resolve('still ready'),
+  );
+  const first = await client(runtime.url);
+  peer.call('old', 'slow_old', {});
+  await oldStarted;
+  first.ws.close();
+  await first.closed;
+  await client(runtime.url);
+  const current = peer.result('new');
+  peer.call('new', 'slow_new', {});
+  await newStarted;
+  finishOld('late');
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const sessionId = runtime.store.events(0)[0]!.sessionId;
+  expect(runtime.store.calls(sessionId).map((call) => call.state)).toEqual(['unknown', 'running']);
+  const next = peer.result('next');
+  peer.call('next', 'after_old', {});
+  expect(outcome(await next)).toMatchObject({ status: 'succeeded', result: 'still ready' });
+  finishNew('new connection result');
+  expect(outcome(await current)).toMatchObject({
+    status: 'succeeded',
+    result: 'new connection result',
+  });
+  expect(peer.requests.filter((value) => value['type'] === 'response.item.create')).toHaveLength(2);
+});

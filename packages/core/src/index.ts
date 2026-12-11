@@ -6,6 +6,7 @@ export { Tokens } from './auth';
 export { externalEnvelope, profileText } from './envelope';
 export {
   parseConfig,
+  parseHooks,
   parseConnection,
   parseEvent,
   parseSession,
@@ -13,3 +14,5 @@ export {
   parseExternal,
   parseAudioControl,
 } from './validation';
+
+export { ToolCalls } from './tool-calls';

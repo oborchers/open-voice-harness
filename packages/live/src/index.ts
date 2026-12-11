@@ -47,7 +47,12 @@ export class FakeLive implements LiveAdapter {
   reportPlayed(progress: PlaybackProgress): void {
     this.progress.push(progress);
   }
-  submitToolResult(_callId: string, envelope: ExternalEnvelope): void {
+  submitToolResult(
+    _callId: string,
+    envelope: ExternalEnvelope,
+    providerGen = this.generation,
+  ): void {
+    if (providerGen !== this.generation) return;
     this.inject(envelope, 'silent');
   }
   accepts(providerGen: number): boolean {

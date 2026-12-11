@@ -281,3 +281,15 @@ test('bounded provider send reports congestion and errors never echo raw secret-
   r.live.close();
   expect(r.events.at(-1)).toMatchObject({ type: 'closed', reason: 'transport_closed' });
 });
+
+test('tool result generations reject stale submissions on both adapters', () => {
+  const script = scripted();
+  script.start();
+  const before = script.connections[0]!.sent.length;
+  script.live.submitToolResult('old', envelope(), 0);
+  expect(script.connections[0]!.sent).toHaveLength(before);
+  const fake = new FakeLive();
+  fake.connect(input);
+  fake.submitToolResult('old', envelope(), 0);
+  expect(fake.received).toEqual([]);
+});

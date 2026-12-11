@@ -87,6 +87,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@ovh/core": "workspace:*",
+        "ajv": "8.20.0",
       },
     },
   },

@@ -1,6 +1,7 @@
 import * as validators from './generated/validators.js';
 import type {
   ConfigLayer,
+  HooksLayer,
   RuntimeConfig,
   ConnectionRequest,
   Event,
@@ -34,3 +35,6 @@ export const parseRuntimeConfig = (value: unknown): RuntimeConfig =>
   assertValid(validators.RuntimeConfig, value, 'effective configuration');
 export const parseAudioControl = (value: unknown): AudioControl =>
   assertValid(validators.AudioControl, value, 'audio control');
+
+export const parseHooks = (value: unknown): HooksLayer =>
+  assertValid(validators.HooksLayer, value, 'hooks');

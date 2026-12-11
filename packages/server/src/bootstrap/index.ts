@@ -1,8 +1,9 @@
 import { Store, Tokens } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { LiveSocketFactory } from '@ovh/core/contracts';
+import type { LiveSocketFactory, SearchBackend } from '@ovh/core/contracts';
 import { FakeAgent } from '@ovh/agents';
-import { EmptyTools } from '@ovh/tools';
+import { toolServices } from './tools';
+import { ToolDispatcher } from './tool-dispatcher';
 import openapi from '../../../../schemas/openapi.json';
 import { openDatabase } from '../platform/database';
 import { clock, digest, environment, identity, newToken } from '../platform/runtime';
@@ -16,7 +17,13 @@ import { webAsset } from '../platform/assets';
 
 export { trust, configuration } from './configuration';
 export type { LaunchOptions } from './configuration';
-export function start(options: LaunchOptions, ports: { liveSockets?: LiveSocketFactory } = {}) {
+export function start(
+  options: LaunchOptions,
+  ports: {
+    liveSockets?: LiveSocketFactory;
+    searchBackends?: ReadonlyMap<string, SearchBackend>;
+  } = {},
+) {
   const loaded = configuration(options);
   bindPolicy(loaded.config.values);
   const live = liveAdapter(loaded.config.values, ports.liveSockets);
@@ -32,9 +39,25 @@ export function start(options: LaunchOptions, ports: { liveSockets?: LiveSocketF
   if (token) tokens.register(token, 'configured');
   const session = store.resume(loaded.cwd, options.fresh);
   store.prune();
-  const audio = voiceRelay(store, session.id, loaded.config.values, live);
+  const services = toolServices(store, session.id, loaded, ports.searchBackends);
+  const { tools } = services;
+  const dispatcher = new ToolDispatcher({
+    store,
+    sessionId: session.id,
+    live,
+    tools,
+    identity,
+    now: () => clock.now(),
+    stop: () => {
+      tools.cancel();
+      services.runtime.stop();
+    },
+  });
+  const audio = voiceRelay(store, session.id, loaded.config.values, live, {
+    definitions: () => tools.definitions(),
+    hostedTools: services.hostedTools,
+  });
   const agent = new FakeAgent(parseId('agt', identity.next('agt')));
-  const tools = new EmptyTools();
   const host = loaded.config.values.server.host;
   const port = loaded.config.values.server.port;
   const origins = new Set<string>();
@@ -61,9 +84,11 @@ export function start(options: LaunchOptions, ports: { liveSockets?: LiveSocketF
     live,
     agent,
     tools,
+    sources: services.sources,
     config: loaded.config,
     close() {
       void listener.stop(true);
+      dispatcher.close();
       audio.close();
       live.close();
       agent.close();

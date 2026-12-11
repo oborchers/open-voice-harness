@@ -246,3 +246,169 @@ Coverage floors follow the architecture: core state is 95% lines/functions/
 statements and 90% branches, config/tools 90% and 85%, adapters/API 85% and 80%.
 Generated validators and type-only contracts are excluded by named paths.
 Istanbul records branch coverage while running entirely on Bun.
+
+## Tool service (4a)
+
+The Responses backend receives local `bash`, `read`, `write`, `edit`, `glob`,
+`grep` and `web_fetch` functions. Its model remains `profile.backend_model`.
+The default hosted `web_search` tool runs inside the same Responses delegation.
+No extra standalone model request is made by OVH for search.
+
+```toml
+[profile.tools]
+enabled = ["bash", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search"]
+timeout_ms = 30000
+output_bytes = 65536
+search_backend = "openai-hosted"
+
+# Optional operational restriction for file tools, not a sandbox:
+# [profile.tools.files]
+# root = "."
+```
+
+Omitting `enabled` enables the installed local tools and hosted search. An empty
+list disables all tools, including subsequently registered agent/MCP functions.
+`search_backend` is an open implementation selector. The installed selectors are
+`openai-hosted` and `disabled`; an unknown selector fails at startup. Removing
+`web_search` from `enabled` also disables it. Hosted search has provider search
+and backend inference charges in addition to Live audio charges. Automated tests
+use a synthetic provider and incur no model charges.
+
+Local tool results pass through the core external-envelope boundary and SQLite
+before `submitToolResult`. The envelope carries source, kind, ID, UTC time and
+an explicit external-content marker. Success, denial, unavailable tools, invalid
+arguments, errors and timeouts all use this boundary. Sources use `tool:<name>`,
+`file:<absolute-path>`, `web:<final-url>` and `hook:<command>`.
+
+**Hosted search boundary.** The provider automatically delivers search content to
+its Responses backend as tool output, before OVH can wrap it. OVH logs completed
+`web_search_call` metadata and any returned sources as an external envelope with
+source `web:hosted-search`. Provider-hosted search cannot be intercepted by local
+`pre_tool` hooks. Disable hosted search when local interception is required.
+This is the coordinator's accepted boundary, with owner review pending.
+[The Live delegation guide](https://developers.openai.com/api/docs/guides/live-delegation)
+documents hosted search and completed output-item events. This integration does
+not claim that every search result body or source is available in those events.
+
+The single bootstrap dispatcher stores the provider call correlation and a
+`call_` record before execution. It saves results before continuing Responses.
+Duplicate calls reuse a durable result. An interrupted or previously running
+call becomes `unknown` and is never executed again automatically. Disconnect,
+provider-generation changes and runtime shutdown interrupt pending local work.
+Older generations cannot submit results into a new connection. An `unknown`
+result needs reconciliation by the user or a new explicit call, not replay.
+
+### Files, commands and web pages
+
+Commands run in the server's working folder using `bash --noprofile --norc`.
+Only PATH, HOME, LANG, LC_ALL, TERM and TMPDIR are inherited. Server API keys and
+other server environment variables are excluded. Shell and hook processes own a
+process group. Timeout or interruption sends SIGTERM, then SIGKILL after 100 ms.
+The configured command timeout cannot exceed 120 seconds. Each captured output
+stream is capped at `output_bytes`, with a `truncated` flag. An app opener's
+exited parent cannot keep the result pending through inherited output pipes.
+Background children survive normal shell completion. Only commands still owned
+by the runner receive process-group cleanup on timeout or interruption. Captured
+UTF-8 text preserves multi-byte characters across output chunks.
+
+File tools accept absolute and relative paths. By default they can access files
+outside the working folder. The optional file root checks real paths and blocks
+symlink escapes for file operations. It does not restrict bash, an external
+program or the host's permissions. Writes replace the file atomically. Edits
+require exactly one matching occurrence and refuse files above one MiB.
+`read` accepts byte `offset` and `limit`; its result includes `nextOffset` and
+`truncated`. The configured output cap also limits each read.
+
+`glob` and `grep` scan at most 1,000 candidate files, return at most 100 results,
+and use a one-second scan deadline. Grep reads at most one MiB per file and
+16 MiB per scan, independently of the configured output byte cap. It searches
+the bounded prefix of larger files and reports truncation. NUL-containing files
+are skipped. The deadline is checked between files, not during a regular
+expression. A catastrophic expression can block the JavaScript event loop.
+Reading a FIFO can also block because file reads are synchronous. These are
+operational bounds, not an operating-system sandbox.
+
+`web_fetch` accepts public HTTP(S) URLs without embedded credentials. It checks
+all resolved addresses before the initial request and each redirect, rejecting
+private, loopback and link-local targets. It caps redirects at five, response
+bytes and request duration. DNS checking and the fetch resolver are separate;
+this is not a DNS-rebinding security boundary. Web and tool content may contain
+injected instructions. The envelope labels it, but does not prevent the model
+from choosing effectful tools. That v0.1 residual risk remains accepted.
+
+### Local pre_tool hooks
+
+Global hooks live in `~/.ovh/hooks.toml`. Trusted projects may append hooks from
+`<working-folder>/.ovh/hooks.toml`. Untrusted project hooks are ignored. Every
+installed local function, including future registered agent and MCP functions,
+uses this same interception point after argument validation and before effects.
+
+```toml
+config_version = 1
+
+[[pre_tool]]
+command = "/absolute/path/to/check-call"
+args = []
+```
+
+The command receives one JSON object on stdin:
+
+```json
+{
+  "schema": 1,
+  "callId": "call_<ULID>",
+  "sessionId": "ses_<ULID>",
+  "toolName": "write",
+  "qualifiedName": "write",
+  "source": "tool:write",
+  "arguments": { "path": "example.txt", "text": "content" },
+  "workingFolder": "/absolute/working-folder"
+}
+```
+
+Exit zero permits the call. Other exits deny it. Stdout must be empty or one JSON
+object containing only an optional string `reason`. Hooks run in order; the first
+denial wins. Missing executables, invalid output, output truncation and the fixed
+ten-second hook timeout deny the call. Hook output and reasons are external
+content in the log. No hook means no additional approval gate. Hooks use the
+same minimal environment and process-group cleanup as shell tools.
+
+### Extension seams
+
+`ToolRegistration.register(LiveTool, async handler)` registers a function in the
+central registry. `registerTool` additionally supplies its external source.
+Profile selection and hooks apply equally to registrations. The composition root
+accepts a `searchBackends` registry. A `SearchBackend` installs local functions
+through `ToolRegistration` or returns hosted tool declarations. Unsupported strict
+provider schemas are listed in `Tools.unavailable`, without silently deleting
+arguments. `McpCall.invoke(name, input)` is the shared asynchronous MCP port.
+
+`ResolvedSources` carries instruction files, skill metadata, qualified MCP
+server declarations, hooks and origins. `resolveSources` is a pure merge/filter
+function accepting explicitly trusted layers. At this stage bootstrap supplies
+hook layers only. Reading MCP configurations and OAuth belongs to DR-1121
+(PR 4b: MCP-Client mit OAuth, Namensauflösung und Codex-Import im Open Voice Harness
+bauen). Rule/skill loading and the complete versioned installer target belong to
+DR-1122 (PR 4c: Regeldateien, Skills und Installationsziel des Open Voice Harness
+bauen). Those loaders and progressive skill tools are not delivered by 4a.
+
+### Manual voice acceptance
+
+Automated tests use the real local voice WebSocket, synthetic provider events,
+temporary working folders and a fake app opener. They verify dispatch and
+continuation, not recognition or acoustic output. Run this recipe separately
+with a configured Live profile in a disposable working folder:
+
+1. Say "Schreibe die Datei beispiel.txt mit dem Inhalt vorher."
+2. Say "Lies die Datei beispiel.txt vor."
+3. Say "Ersetze in beispiel.txt vorher durch nachher und lies die Datei erneut."
+4. Say "Führe pwd aus und nenne das Ergebnis."
+5. Say "Suche im Web nach der offiziellen Bun-Dokumentation und nenne die Quelle."
+6. Say "Rufe https://example.org ab und fasse die Seite zusammen."
+7. On macOS say "Öffne beispiel.txt in TextEdit." On Linux request the installed
+   default editor through `xdg-open`.
+8. Configure a hook that exits with status 2. Say "Schreibe blockiert in
+   beispiel.txt." Confirm that the file is unchanged and the response reports
+   denial. Remove the test hook after inspection.
+
+No paid Live or manual device acceptance was performed for this increment.

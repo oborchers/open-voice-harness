@@ -9,7 +9,9 @@ export class Responses {
   private readonly delegations = new Map<string, string>();
   constructor(
     private readonly emit: (
-      event: Omit<Extract<LiveEvent, { type: 'toolRequested' }>, 'providerGen'>,
+      event:
+        | Omit<Extract<LiveEvent, { type: 'toolRequested' }>, 'providerGen'>
+        | Omit<Extract<LiveEvent, { type: 'hostedToolResult' }>, 'providerGen'>,
     ) => void,
     private readonly send: (event: object) => void,
   ) {}
@@ -34,6 +36,14 @@ export class Responses {
         responseId,
         name: text(item['name']),
         arguments: text(item['arguments']),
+      });
+    }
+    if (event['type'] === 'response.output_item.done' && item['type'] === 'web_search_call') {
+      this.emit({
+        type: 'hostedToolResult',
+        id: text(item['id']),
+        name: 'web_search',
+        text: JSON.stringify(item),
       });
     }
     if (event['type'] === 'response.completed') {

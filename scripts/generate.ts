@@ -15,6 +15,7 @@ interface Route {
 const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & {
   $id: string;
   $defs: Record<string, JSONSchema4>;
+  'x-builtins': Record<string, { input: string; description: string }>;
   'x-routes': Record<string, Record<string, Route>>;
   'x-audio-framing': Record<string, string | number>;
 };
@@ -33,6 +34,18 @@ await output(
       framing: schema['x-audio-framing'],
     }) +
     ' as const;\n',
+);
+await output(
+  'packages/tools/src/generated/builtins.ts',
+  "/* Generated from schemas/runtime.json. Do not edit. */\nimport type { LiveTool } from '@ovh/core/contracts';\nexport const builtinDefinitions: LiveTool[] = " +
+    JSON.stringify(
+      Object.entries(schema['x-builtins']).map(([name, entry]) => ({
+        name,
+        description: entry.description,
+        parameters: schema.$defs[entry.input],
+      })),
+    ) +
+    ';\n',
 );
 const ids = Object.entries(schema.$defs).filter(([name]) => name.endsWith('Id'));
 const idFields = ids.map(([name, value]) => {

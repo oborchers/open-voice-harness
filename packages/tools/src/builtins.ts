@@ -1,0 +1,44 @@
+import type { JsonValue, LiveTool, RuntimeConfig } from '@ovh/core/contracts';
+import type { Tools } from './registry';
+
+import { builtinDefinitions } from './generated/builtins';
+
+export function definition(
+  name: string,
+  description: string,
+  properties: { [key: string]: JsonValue },
+): LiveTool {
+  return {
+    name,
+    description,
+    parameters: {
+      type: 'object',
+      properties,
+      required: Object.keys(properties),
+      additionalProperties: false,
+    },
+  };
+}
+export function builtins(
+  tools: Tools,
+  profile: RuntimeConfig['profile'],
+  execute: (name: string, input: JsonValue) => Promise<JsonValue>,
+): void {
+  for (const descriptor of builtinDefinitions) {
+    const { name } = descriptor;
+    if (profile.tools?.enabled && !profile.tools.enabled.includes(name)) continue;
+    tools.registerTool(
+      descriptor,
+      (input) => execute(name, input),
+      (input, result) => {
+        const fields = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
+        const args = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+        if (typeof fields['path'] === 'string') return `file:${fields['path']}`;
+        if (typeof fields['url'] === 'string') return `web:${fields['url']}`;
+        if (name === 'web_fetch')
+          return `web:${typeof args['url'] === 'string' ? args['url'] : 'invalid-url'}`;
+        return `tool:${name}`;
+      },
+    );
+  }
+}

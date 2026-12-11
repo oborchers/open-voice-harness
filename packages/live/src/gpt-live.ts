@@ -203,7 +203,12 @@ export class GptLive implements LiveAdapter {
     this.injections.delete(id);
     this.emit({ type: 'injectAck', providerGen: this.generation, id, mode });
   }
-  submitToolResult(callId: string, envelope: ExternalEnvelope): void {
+  submitToolResult(
+    callId: string,
+    envelope: ExternalEnvelope,
+    providerGen = this.generation,
+  ): void {
+    if (providerGen !== this.generation) return;
     if (!this.ready || !this.active) throw new Error('Provider is disconnected');
     this.responses?.result(callId, envelope);
   }

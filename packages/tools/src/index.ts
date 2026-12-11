@@ -1,8 +1,12 @@
 import type { ExternalEnvelope, JsonValue, ToolInvoker } from '@ovh/core/contracts';
 
-/** No effectful tools are installed by the runtime contract increment. */
+export { Tools, providerSchema } from './registry';
+export { builtins, definition } from './builtins';
+/** Retained for consumers of the original synchronous contract. */
 export class EmptyTools implements ToolInvoker {
   invoke(_name: string, _input: JsonValue): ExternalEnvelope {
     throw new Error('Tool is unavailable');
   }
 }
+export { resolveSources } from './sources';
+export type { SourceLayer } from './sources';

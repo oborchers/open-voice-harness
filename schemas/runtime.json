@@ -537,6 +537,54 @@
                 }
               },
               "required": ["adapter"]
+            },
+            "tools": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "files": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "root": {
+                      "type": "string"
+                    }
+                  },
+                  "required": []
+                },
+                "timeout_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 120000
+                },
+                "output_bytes": {
+                  "type": "integer",
+                  "minimum": 256,
+                  "maximum": 1048576
+                },
+                "search_backend": {
+                  "type": "string"
+                }
+              },
+              "required": []
+            },
+            "skills": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "mcp_servers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": []
@@ -743,6 +791,54 @@
                 }
               },
               "required": ["adapter"]
+            },
+            "tools": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "files": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "root": {
+                      "type": "string"
+                    }
+                  },
+                  "required": []
+                },
+                "timeout_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 120000
+                },
+                "output_bytes": {
+                  "type": "integer",
+                  "minimum": 256,
+                  "maximum": 1048576
+                },
+                "search_backend": {
+                  "type": "string"
+                }
+              },
+              "required": []
+            },
+            "mcp_servers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "skills": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": ["adapter", "budget", "strings"]
@@ -883,6 +979,12 @@
         },
         "stateBrief": {
           "$ref": "#/$defs/ProfileText"
+        },
+        "hostedTools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HostedTool"
+          }
         }
       },
       "required": ["instructions", "history", "providerGen"]
@@ -1716,6 +1818,29 @@
             }
           },
           "required": ["type", "providerGen", "observation"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "hostedToolResult"
+            },
+            "providerGen": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "providerGen", "id", "name", "text"]
         }
       ]
     },
@@ -1773,6 +1898,345 @@
         "earcons",
         "strings"
       ]
+    },
+    "McpServerConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "transport": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "env_vars": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "url": {
+          "type": "string"
+        },
+        "bearer_token_env_var": {
+          "type": "string"
+        },
+        "enabled_tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "disabled_tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "oauth": {
+          "type": "boolean"
+        },
+        "oauth_client_id": {
+          "type": "string"
+        },
+        "oauth_redirect_uri": {
+          "type": "string"
+        }
+      },
+      "required": ["transport"]
+    },
+    "HookCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["command"]
+    },
+    "HooksLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_version": {
+          "const": 1
+        },
+        "pre_tool": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HookCommand"
+          }
+        }
+      },
+      "required": ["config_version"]
+    },
+    "RuleSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "trusted": {
+          "type": "boolean"
+        }
+      },
+      "required": ["path", "text", "source", "trusted"]
+    },
+    "SkillSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": ["name", "description", "path", "source"]
+    },
+    "McpSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "config": {
+          "$ref": "#/$defs/McpServerConfig"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": ["name", "config", "source"]
+    },
+    "ResolvedSources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "instructions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleSource"
+          }
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkillSource"
+          }
+        },
+        "mcpServers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/McpSource"
+          }
+        },
+        "hooks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HookCommand"
+          }
+        },
+        "origins": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["instructions", "skills", "mcpServers", "hooks", "origins"]
+    },
+    "HostedTool": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": ["type"]
+    },
+    "ToolCallData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "providerCallId": {
+          "type": "string"
+        },
+        "providerGen": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "result": {
+          "$ref": "#/$defs/ExternalInput"
+        }
+      },
+      "required": ["providerCallId", "providerGen", "name", "input"]
+    },
+    "BashInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string"
+        }
+      },
+      "required": ["command"]
+    },
+    "ReadInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        }
+      },
+      "required": ["path", "offset", "limit"]
+    },
+    "WriteInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": ["path", "text"]
+    },
+    "EditInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "old": {
+          "type": "string"
+        },
+        "replacement": {
+          "type": "string"
+        }
+      },
+      "required": ["path", "old", "replacement"]
+    },
+    "GlobInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {
+          "type": "string"
+        }
+      },
+      "required": ["pattern"]
+    },
+    "GrepInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {
+          "type": "string"
+        },
+        "glob": {
+          "type": "string"
+        }
+      },
+      "required": ["pattern", "glob"]
+    },
+    "WebFetchInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": ["url"]
+    },
+    "PreToolInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "callId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "toolName": {
+          "type": "string"
+        },
+        "qualifiedName": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "arguments": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "workingFolder": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "callId",
+        "sessionId",
+        "toolName",
+        "qualifiedName",
+        "source",
+        "arguments",
+        "workingFolder"
+      ]
     }
   },
   "x-routes": {
@@ -1814,5 +2278,35 @@
     "binary": "uint32le JSON header byte length, UTF-8 AudioHeader, then exactly samples PCM16LE samples",
     "maxHeaderBytes": 1024,
     "maxFrameSamples": 24000
+  },
+  "x-builtins": {
+    "bash": {
+      "input": "BashInput",
+      "description": "Run a shell command in the server working folder. Can open files and apps."
+    },
+    "read": {
+      "input": "ReadInput",
+      "description": "Read a UTF-8 file using byte offset and limit. Use nextOffset to continue."
+    },
+    "write": {
+      "input": "WriteInput",
+      "description": "Atomically write a UTF-8 file."
+    },
+    "edit": {
+      "input": "EditInput",
+      "description": "Replace one exact, unique text occurrence in a file."
+    },
+    "glob": {
+      "input": "GlobInput",
+      "description": "List files matching a glob relative to the working folder."
+    },
+    "grep": {
+      "input": "GrepInput",
+      "description": "Search UTF-8 files using a regular expression."
+    },
+    "web_fetch": {
+      "input": "WebFetchInput",
+      "description": "Fetch a public web page. Returns its final URL and external page text."
+    }
   }
 }

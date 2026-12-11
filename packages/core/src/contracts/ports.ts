@@ -44,7 +44,7 @@ export interface LiveAdapter {
   sendAudio(frame: AudioPacket): boolean;
   subscribe(listener: (event: LiveEvent) => void): () => void;
   reportPlayed(progress: PlaybackProgress): void;
-  submitToolResult(callId: string, envelope: ExternalEnvelope): void;
+  submitToolResult(callId: string, envelope: ExternalEnvelope, providerGen?: number): void;
   cancelResponse(): void;
   close(): void;
 }

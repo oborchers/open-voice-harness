@@ -1,6 +1,13 @@
 import { profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import type { LiveAdapter, LiveSocketFactory, RuntimeConfig, SessionId } from '@ovh/core/contracts';
+import type {
+  LiveAdapter,
+  LiveSocketFactory,
+  RuntimeConfig,
+  SessionId,
+  LiveTool,
+  HostedTool,
+} from '@ovh/core/contracts';
 import { FakeLive, GptLive } from '@ovh/live';
 import { VoiceRelay } from '../ingress/audio';
 import { LastClient } from '../ingress/lease';
@@ -23,6 +30,7 @@ export function voiceRelay(
   sessionId: SessionId,
   config: RuntimeConfig,
   live: LiveAdapter,
+  tools: { definitions(): LiveTool[]; hostedTools: HostedTool[] },
 ) {
   return new VoiceRelay({
     store,
@@ -37,6 +45,8 @@ export function voiceRelay(
       ),
       providerGen: 0,
       history: [],
+      tools: tools.definitions(),
+      hostedTools: tools.hostedTools,
       ...(config.profile.model ? { model: config.profile.model } : {}),
       ...(config.profile.voice ? { voice: config.profile.voice } : {}),
       ...(config.profile.backend_model ? { backendModel: config.profile.backend_model } : {}),

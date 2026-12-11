@@ -1,0 +1,43 @@
+import type { JsonValue, RuntimeConfig } from '@ovh/core/contracts';
+import { ToolProcesses } from './tool-process';
+import { ToolFiles, stringArgument } from './tool-files';
+import { fetchPage } from './tool-web';
+
+export class ToolRuntime {
+  readonly processes: ToolProcesses;
+  private readonly files: ToolFiles;
+  private abort = new AbortController();
+  private readonly bytes: number;
+  private readonly timeout: number;
+  constructor(cwd: string, profile: RuntimeConfig['profile']) {
+    this.bytes = profile.tools?.output_bytes ?? 65536;
+    this.timeout = profile.tools?.timeout_ms ?? 30000;
+    this.processes = new ToolProcesses(cwd, this.bytes);
+    this.files = new ToolFiles(cwd, this.bytes, profile.tools?.files?.root);
+  }
+  async execute(name: string, input: JsonValue): Promise<JsonValue> {
+    if (name === 'bash')
+      return {
+        ...(await this.processes.run(
+          ['bash', '--noprofile', '--norc', '-c', stringArgument(input, 'command')],
+          '',
+          this.timeout,
+        )),
+      };
+    if (name === 'glob' || name === 'grep') return this.files.search(name, input);
+    if (name === 'web_fetch')
+      return fetchPage({
+        url: stringArgument(input, 'url'),
+        bytes: this.bytes,
+        timeout: this.timeout,
+        signal: this.abort.signal,
+      });
+    if (['read', 'write', 'edit'].includes(name)) return this.files.file(name, input);
+    throw new Error('Unknown built-in implementation');
+  }
+  stop(): void {
+    this.processes.stop();
+    this.abort.abort();
+    this.abort = new AbortController();
+  }
+}
