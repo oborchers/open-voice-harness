@@ -1,0 +1,11 @@
+config_version = 1
+
+[servers.fixture]
+transport = "stdio"
+command = "bun"
+args = ["peer.ts", "mcp"]
+
+[servers.second]
+transport = "stdio"
+command = "bun"
+args = ["peer.ts", "mcp"]

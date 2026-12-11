@@ -23,18 +23,22 @@ export interface RecoveryState {
   requests: Record<string, unknown>[];
   inputs: PendingInput[];
 }
-export async function recoveryProcess(options: { home: string; cwd: string; port: number }) {
+export async function recoveryProcess(
+  options: { home: string; cwd: string; port: number },
+  execution: { entry?: string; env?: NodeJS.ProcessEnv } = {},
+) {
   const child = spawn(
     process.execPath,
     [
       ...(process.env['OVH_RECOVERY_MUTATION']
         ? ['--preload', resolve('tests/fixtures/recovery-mutants.ts')]
         : []),
-      resolve('tests/integration/recovery-runtime.ts'),
+      resolve(execution.entry ?? 'tests/integration/recovery-runtime.ts'),
       JSON.stringify(options),
     ],
     {
       stdio: ['pipe', 'pipe', 'pipe'],
+      ...(execution.env ? { env: execution.env, cwd: options.cwd } : {}),
     },
   );
   let sequence = 0;

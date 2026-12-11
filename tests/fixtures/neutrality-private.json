@@ -1,0 +1,5 @@
+{
+  "patterns": [
+    { "label": "synthetic identity", "pattern": "Aster Example|aster-fixture" }
+  ]
+}

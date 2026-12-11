@@ -1,0 +1,1 @@
+Aster Example uses aster-fixture as a fictional account name.

@@ -1,0 +1,5 @@
+config_version = 1
+
+[[pre_tool]]
+command = "bun"
+args = ["hook.ts"]

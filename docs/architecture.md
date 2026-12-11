@@ -388,7 +388,7 @@ Feature-detect audio-session controls. Observe ended tracks, suspended/interrupt
 <folder>/AGENTS.md         project instruction file
 ```
 
-- **Installation target.** An installer such as agent-os writes skills, instruction files, MCP entries, profiles and hooks into these places, as it does for Claude Code and Codex. Each concern has its own file. `GET /v1/config/effective` shows every value with its layer.
+- **Installation target.** An installer writes skills, instruction files, MCP entries, profiles and hooks into these places, as it does for Claude Code and Codex. Each concern has its own file. `GET /v1/config/effective` shows every value with its layer.
 - **Profiles.** Adapter, model, voice (example default `nuri`, owner-tested), prompt, detector choice and thresholds, idle policy, tool set, budgets, persona, language rules and every spoken template are profile files. The core contains no spoken text (Requirements, R5).
 - **Instruction files.** OVH reads these places plus paths listed in the profile, for example a `CLAUDE.md`. It does not copy other harnesses' discovery rules.
 - **MCP.** stdio and Streamable HTTP, with OAuth for HTTP. A schema the provider cannot express makes a tool "unavailable" (Requirements, R9). Codex import comes first: `~/.codex/config.toml` is read, never written (codex-architecture, 2 "MCP, SDK, configuration, and authentication").
@@ -496,12 +496,12 @@ Computer use as an extension: the agent operates desktop apps through screenshot
 | Core abstraction | The owner's setup |
 |---|---|
 | Live-adapter interface, with a fake adapter | GPT-Live 1.1 is one adapter, selected in a profile |
-| Agent backend interface: ACP agents, external sessions | Herdr sessions are one external entry in `agents.toml` |
+| Agent backend interface: ACP agents, external sessions | Terminal multiplexer sessions are one external entry in `agents.toml` |
 | MCP client for any server | The owner's voice chief MCP is one entry in `mcp.toml` |
 | Back channel with `notify` and `ask` | A personal question register can be built on top later |
 | Prompt, strings and instruction files per profile and model | The owner's rules and German persona are one profile |
-| Documented config layout with `config_version` | agent-os installs into it, as into Claude Code and Codex |
+| Documented config layout with `config_version` | An installer writes into it, as into Claude Code and Codex |
 
-**Guardrail.** A neutrality script in the local check scans the five packages. Host names, home-directory paths and service or product names must be on an allowlist: loopback names, reserved example domains, `~/.ovh`, the import path `~/.codex`, and a provider's name inside its own adapter. The owner's adapters and profiles live in `examples/` or outside the repository.
+**Guardrail.** A neutrality script in the local check scans every tracked file and filename. Host names, home-directory paths and service or product names must be on an allowlist: loopback names, reserved example domains, `~/.ovh`, the import path `~/.codex`, and a provider's name inside its own adapter. The owner's adapters and profiles live in `examples/` or outside the repository.
 
-**Acceptance check, in PR 7.** A user without Herdr and without the voice chief passes the screen-covered test completely, with the default profile, one own agent through ACP and two plain MCP servers.
+**Acceptance check, in PR 7.** A user without a terminal multiplexer or personal orchestration service passes the screen-covered test completely, with the default profile, one own agent through ACP and two plain MCP servers.

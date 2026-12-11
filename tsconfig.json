@@ -16,6 +16,12 @@
     "noEmit": true,
     "resolveJsonModule": true
   },
-  "include": ["packages/**/*.ts", "apps/cli/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
+  "include": [
+    "packages/**/*.ts",
+    "apps/cli/**/*.ts",
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    "examples/offline/**/*.ts"
+  ],
   "exclude": ["tests/fixtures", "packages/core/src/generated/validators.js"]
 }

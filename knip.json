@@ -6,7 +6,8 @@
         "tests/**/*.test.ts",
         "tests/ids.types.ts",
         "tests/coverage.preload.ts",
-        "tests/integration/recovery-runtime.ts"
+        "tests/integration/recovery-runtime.ts",
+        "tests/integration/neutrality-runtime.ts"
       ],
       "project": ["scripts/**/*.ts", "tests/**/*.ts"],
       "ignore": ["tests/fixtures/**"],

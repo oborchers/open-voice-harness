@@ -1,3 +1,4 @@
+import { scanTracked } from './neutrality';
 import { ESLint } from 'eslint';
 import { scanPolicies, browserBoundary } from './policy';
 import { productionLicenses, audit } from './supply';
@@ -6,6 +7,7 @@ import { fixtures } from './fixtures';
 import { coverageFailures, coverageReport } from './coverage';
 import { withoutGitEnvironment } from './environment';
 
+scanTracked();
 if (Bun.version !== '1.4.5') throw new Error('Use Bun 1.4.5');
 run(['bun', 'install', '--frozen-lockfile', '--ignore-scripts']);
 run(['bun', 'scripts/generate.ts', '--check']);
@@ -19,6 +21,7 @@ run([
   'schemas/runtime.json',
   'scripts',
   'tests',
+  'examples/offline',
   'package.json',
   'tsconfig.json',
   'eslint.config.mjs',
@@ -29,7 +32,16 @@ run([
 ]);
 run(['bun', '--bun', 'node_modules/.bin/tsc', '--noEmit']);
 run(['bun', '--bun', 'node_modules/.bin/tsc', '--noEmit', '-p', 'apps/web']);
-run(['bun', '--bun', 'node_modules/.bin/eslint', 'packages', 'apps', 'scripts', 'tests']);
+run([
+  'bun',
+  '--bun',
+  'node_modules/.bin/eslint',
+  'packages',
+  'apps',
+  'scripts',
+  'tests',
+  'examples/offline',
+]);
 const advisory = new ESLint({
   overrideConfig: {
     rules: { 'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }] },

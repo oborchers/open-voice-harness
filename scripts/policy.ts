@@ -1,10 +1,10 @@
+import { privatePatterns, trackedNeutrality } from './neutrality';
 import ts from 'typescript';
 import { readFileSync } from 'node:fs';
 
-export function neutrality(path: string, text: string): string[] {
+export function neutrality(path: string, text: string, config = privatePatterns()): string[] {
   const errors: string[] = [];
-  if (/\b(agent-os|herdr|chief|borchers)\b/i.test(text))
-    errors.push(`${path}: owner-specific term`);
+  errors.push(...trackedNeutrality(path, text, config));
   if (/(?:\/Users\/|\/home\/)[a-z]/i.test(text)) errors.push(`${path}: personal home path`);
   for (const match of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
     const host = match[1];
@@ -35,9 +35,10 @@ export function unitIsolation(path: string, text: string): string[] {
   return errors;
 }
 export function scanPolicies(paths: string[], unit: boolean): void {
+  const config = unit ? { patterns: [] } : privatePatterns();
   const errors = paths.flatMap((path) => {
     const text = readFileSync(path, 'utf8');
-    return unit ? unitIsolation(path, text) : neutrality(path, text);
+    return unit ? unitIsolation(path, text) : neutrality(path, text, config);
   });
   if (errors.length) throw new Error(errors.join('\n'));
 }

@@ -1,0 +1,105 @@
+import { afterEach, expect, test } from 'bun:test';
+import { mkdtempSync, writeFileSync, rmSync, copyFileSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { scanPolicies } from '../../scripts/policy';
+import { trackedNeutrality } from '../../scripts/neutrality';
+import references from '../fixtures/neutrality-references.json';
+import invalid from '../fixtures/neutrality-generic.json';
+import { withoutGitEnvironment } from '../../scripts/environment';
+
+const roots: string[] = [];
+afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { force: true, recursive: true })));
+function checkout() {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-scan-'));
+  roots.push(root);
+  function git(args: string[]) {
+    const result = Bun.spawnSync(['git', ...args], {
+      cwd: root,
+      env: withoutGitEnvironment(),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    expect(result.exitCode).toBe(0);
+  }
+  git(['init', '--quiet']);
+  return { root, git };
+}
+const scanner = resolve('scripts/neutrality.ts');
+function scan(root: string, patterns?: string) {
+  const env = withoutGitEnvironment();
+  delete env['OVH_PRIVATE_PATTERNS'];
+  if (patterns) env['OVH_PRIVATE_PATTERNS'] = patterns;
+  const result = Bun.spawnSync([process.execPath, scanner], {
+    cwd: root,
+    env,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  return {
+    code: result.exitCode,
+    output: new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr),
+  };
+}
+test('tracked-file command checks documentation and filenames, rejects injected private patterns, and does not print content', () => {
+  const { root, git } = checkout();
+  writeFileSync(join(root, 'guide.md'), 'A neutral guide.');
+  git(['add', 'guide.md']);
+  expect(scan(root)).toMatchObject({ code: 0 });
+  expect(scan(root).output).toContain('no private patterns loaded');
+  // The pattern file is outside the disposable Git checkout, as for a real user.
+  const external = mkdtempSync(join(tmpdir(), 'ovh-private-pattern-fixture-'));
+  roots.push(external);
+  const config = join(external, 'patterns.json');
+  copyFileSync(resolve('tests/fixtures/neutrality-private.json'), config);
+  copyFileSync(resolve('tests/fixtures/neutrality-private.txt'), join(root, 'guide.md'));
+  const rejected = scan(root, config);
+  expect(rejected.code).not.toBe(0);
+  expect(rejected.output).toContain('guide.md: synthetic identity');
+  expect(rejected.output).not.toContain('Aster Example');
+  const previous = process.env['OVH_PRIVATE_PATTERNS'];
+  process.env['OVH_PRIVATE_PATTERNS'] = config;
+  try {
+    expect(() => scanPolicies([join(root, 'guide.md')], false)).toThrow('synthetic identity');
+  } finally {
+    if (previous === undefined) delete process.env['OVH_PRIVATE_PATTERNS'];
+    else process.env['OVH_PRIVATE_PATTERNS'] = previous;
+  }
+  writeFileSync(join(root, 'guide.md'), 'Neutral again.');
+  writeFileSync(join(root, 'aster-fixture.md'), 'Neutral content.');
+  git(['add', 'aster-fixture.md']);
+  expect(scan(root, config).output).toContain('aster-fixture.md: synthetic identity');
+  expect(scan(root, join(external, 'missing.json'))).toMatchObject({ code: 0 });
+  expect(scan(root, join(external, 'missing.json')).output).toContain('no private patterns loaded');
+});
+test('generic patterns reject home paths, internal hosts, credential prefixes and orchestration outside narrow exceptions', () => {
+  const config = { patterns: [] };
+  for (const text of invalid) {
+    expect(trackedNeutrality('docs/guide.md', text, config).length).toBeGreaterThan(0);
+  }
+  const fixture = readFileSync(resolve('tests/fixtures/neutrality.txt'), 'utf8');
+  expect(trackedNeutrality('docs/guide.md', fixture, config)).toContain(
+    'docs/guide.md: personal orchestration',
+  );
+  expect(trackedNeutrality('tests/fixtures/neutrality.txt', fixture, config)).toEqual([]);
+  expect(trackedNeutrality('research/note.md', invalid[0]!, config)).toContain(
+    'research/note.md: personal home path',
+  );
+});
+
+test('public repository references exempt only their URL, and generic exceptions never bypass private patterns', () => {
+  const config = {
+    patterns: [{ label: 'synthetic identity', pattern: 'aster-fixture|Aster Example' }],
+  };
+  const url = references.url;
+  expect(trackedNeutrality('install/installer.sh', url, config)).toEqual([]);
+  expect(trackedNeutrality('packaging/formula.rb', url, config)).toEqual([]);
+  expect(
+    trackedNeutrality('install/installer.sh', url + '\n' + references.identity, config),
+  ).toContain('install/installer.sh: synthetic identity');
+  expect(trackedNeutrality('docs/unrelated.md', url, config)).toContain(
+    'docs/unrelated.md: synthetic identity',
+  );
+  const sameLabel = { patterns: [{ label: 'personal orchestration', pattern: 'Aster Example' }] };
+  expect(trackedNeutrality('research/note.md', references.identity, sameLabel)).toHaveLength(1);
+});

@@ -1,0 +1,74 @@
+{
+  "rules": [
+    {
+      "label": "personal home path",
+      "pattern": "(?:/Users/|/home/)[a-z0-9_.-]+/|~/(?:Desktop|Documents|Library)/"
+    },
+    {
+      "label": "personal orchestration",
+      "pattern": "(?<![a-z0-9])(?:agent[-_]os|herdr)(?![a-z0-9])"
+    },
+    {
+      "label": "internal host",
+      "pattern": "\\b[a-z0-9][a-z0-9.-]*\\.(?:internal|lan|ts\\.net)\\b|(?:^|[\\s\"\\x27`/@])[a-z0-9][a-z0-9.-]*\\.local(?=[\\s\"\\x27`/:]|$)"
+    },
+    {
+      "label": "credential prefix",
+      "pattern": "\\b(?:sk-(?:proj-)?[a-zA-Z0-9_-]{32,}|AKIA[A-Z0-9]{16}|ghp_[a-zA-Z0-9]{36})\\b"
+    }
+  ],
+  "exceptions": [
+    {
+      "path": "^scripts/neutrality-policy\\.json$",
+      "rules": ["personal orchestration"],
+      "reason": "The policy must name the orchestration products it rejects."
+    },
+    {
+      "path": "^(?:research|experiments)/",
+      "rules": ["personal orchestration"],
+      "reason": "Historical research and throwaway prototypes describe tested third-party integrations; they are not runtime configuration."
+    },
+    {
+      "path": "^examples/herdr/profile\\.toml$",
+      "rules": ["personal orchestration"],
+      "reason": "Optional public integration example, never loaded by default."
+    },
+    {
+      "path": "^docs/runtime-contract\\.md$",
+      "rules": ["personal orchestration"],
+      "reason": "Documents the optional public integration example."
+    },
+    {
+      "path": "^tests/fixtures/neutrality\\.txt$",
+      "rules": ["personal orchestration"],
+      "reason": "Deliberately invalid fixture proves the scan rejects orchestration terms elsewhere."
+    },
+    {
+      "path": "^tests/fixtures/secrets/synthetic\\.txt$",
+      "rules": ["credential prefix"],
+      "reason": "Synthetic nonfunctional credential fixture exercises the secret scanner."
+    },
+    {
+      "path": "^tests/fixtures/neutrality-generic\\.json$",
+      "rules": [
+        "personal home path",
+        "internal host",
+        "credential prefix",
+        "personal orchestration"
+      ],
+      "reason": "Deliberately invalid synthetic data proves each generic rule rejects private traces."
+    }
+  ],
+  "publicReferences": [
+    {
+      "path": "^(?:install/|packaging/|research/|README\\.md$)",
+      "pattern": "https://github\\.com/[a-zA-Z0-9_.-]+/open-voice-harness(?:\\.git)?(?=[/#\\s`\"\\'}]|$)",
+      "reason": "Public source and release provenance. Only the repository URL is exempt from private identity matching, not other text in these files."
+    },
+    {
+      "path": "^docs/distribution\\.md$",
+      "pattern": "`[a-zA-Z0-9_.-]+/open-voice-harness`",
+      "reason": "Public release repository identifier in the installer documentation."
+    }
+  ]
+}

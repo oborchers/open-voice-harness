@@ -35,7 +35,7 @@ The core stays minimal. Generic interfaces, not a large feature set. Application
 ### R4 Two kinds of agent backends behind one interface
 
 - Own agents: the harness starts and manages agents itself (for example Claude Code or Codex via ACP). Required because not every user runs a session manager.
-- External sessions: the harness steers agents that already run elsewhere (for example sessions in a terminal multiplexer such as Herdr), through tools.
+- External sessions: the harness steers agents that already run elsewhere (for example sessions in a terminal multiplexer with a generic MCP bridge), through tools.
 - Both implement the same backend interface: hand out work, read status, cancel, receive results through R3.
 
 ### R5 Prompts per model without code changes
