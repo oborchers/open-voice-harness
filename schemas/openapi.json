@@ -2876,6 +2876,14 @@
               },
               "newStart": {
                 "type": "boolean"
+              },
+              "capabilities": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 16,
+                "uniqueItems": true
               }
             },
             "required": [

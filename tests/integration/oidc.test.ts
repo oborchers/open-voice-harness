@@ -169,7 +169,7 @@ test('hosted OIDC protects page/assets/audio, accepts a signed-in voice conversa
   ).toBe(403);
   const client = socket(app, cookie);
   await client.opened;
-  client.ws.send(JSON.stringify({ type: 'hello', version: 1 }));
+  client.ws.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   const welcome = (await client.next()) as AudioWelcome;
   expect(welcome.type).toBe('welcome');
   expect(welcome.clientGen).toBe(1);
@@ -305,7 +305,7 @@ test('idle expiry denies access and open audio renews idle only until its absolu
   const { cookie } = await login(app);
   const client = socket(app, cookie);
   await client.opened;
-  client.ws.send(JSON.stringify({ type: 'hello', version: 1 }));
+  client.ws.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   await client.next();
   await new Promise((resolve) => setTimeout(resolve, 1200));
   expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(200);
@@ -374,7 +374,7 @@ transport="webrtc"
   const { cookie } = await login(app);
   const client = socket(app, cookie);
   await client.opened;
-  client.ws.send(JSON.stringify({ type: 'hello', version: 1 }));
+  client.ws.send(JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'] }));
   const welcome = (await client.next()) as AudioWelcome;
   expect(welcome.transport).toBe('webrtc');
   expect(await client.next()).toMatchObject({ type: 'rtc.offer_requested' });

@@ -21,7 +21,13 @@ export function mountPage(page: Document, factory = clientFor): void {
   const end = page.querySelector<HTMLButtonElement>('#end')!;
   const status = page.querySelector<HTMLElement>('#status')!;
   const client = factory((text) => {
-    status.textContent = text;
+    const messages: Record<string, string> = {
+      client_outdated: 'Browser client outdated. Reload this page before starting again.',
+      connection_failed: 'Connection failed after 3 retries. Check the connection and start again.',
+      provider_unavailable:
+        'Voice connection failed after 3 retries. Check the connection and start again.',
+    };
+    status.textContent = messages[text] ?? text;
     start.disabled = client.phase !== 'idle';
     end.disabled = client.phase === 'idle';
     stop.disabled = client.phase !== 'active';

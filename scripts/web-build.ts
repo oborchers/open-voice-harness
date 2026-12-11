@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { webSourceVersion, webFileVersion } from '../packages/server/src/platform/web-build';
 import manifest from '../apps/web/assets.lock.json';
 
 export async function voiceAssets(): Promise<void> {
@@ -65,4 +66,13 @@ export async function stockEarcons(root = 'dist/web'): Promise<void> {
 if (import.meta.main) {
   await voiceAssets();
   await stockEarcons();
+  const metadata = (await Bun.file('dist/web/meta.json').json()) as Record<string, unknown>;
+  await Bun.write(
+    'dist/web/meta.json',
+    JSON.stringify({
+      ...metadata,
+      sourceVersion: webSourceVersion(process.cwd()),
+      fileVersion: webFileVersion('dist/web'),
+    }),
+  );
 }

@@ -1545,3 +1545,25 @@ name, store and authenticated actor (`local` or the matched OIDC claim/value).
 It contains no value. Store writes and audit insertion are separate operations:
 if audit insertion fails after storage succeeds, the page reports failure and
 cannot undo the external store write. No automatic retry occurs.
+
+### Web build and connection startup
+
+`bun run build` stamps `dist/web/meta.json` with a content hash of the web
+sources, wire contracts, lockfile and asset build script, plus a hash of the
+browser entry files. Server startup rejects missing or mismatched stamps with
+`Web-Build veraltet, bun run build`. This explicit failure avoids running build
+commands during startup. Native archives carry the expected source hash inside
+the executable and include matching sidecar metadata, without needing a checkout.
+Reinstall the matching archive when a native installation fails this check.
+Browser assets use `Cache-Control: no-store`.
+
+The `hello` control frame optionally advertises `capabilities`, including `rtc`.
+For WebRTC, a missing `rtc` capability causes immediate `client_outdated` rejection
+before ownership changes, provider reservation or provider connection. PCM clients
+can continue to omit capabilities. An outdated browser must reload the page.
+
+Initial provider connections and browser control connections allow at most three
+retries after the first attempt. The browser also caps initial provider recovery
+signals at three retries. Exhaustion ends the attempt with a visible explanation
+and allows a new explicit start. Initial failures do not play repeated lost tones.
+After the first successful connection, control socket recovery retains six retries.

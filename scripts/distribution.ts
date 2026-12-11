@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { run } from './run';
+import { assertWebBuild } from '../packages/server/src/platform/web-build';
 
 export const targets = ['darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64'] as const;
 export type DistributionTarget = (typeof targets)[number];
@@ -14,14 +15,21 @@ export function nativeTarget(): DistributionTarget {
 }
 
 export async function distribution(target: DistributionTarget): Promise<string> {
+  assertWebBuild({ directory: resolve('dist/web'), source: process.cwd() });
   const directory = resolve(`dist/distribution/${target}`);
   mkdirSync(directory, { recursive: true });
+  const stamp = (await Bun.file('dist/web/meta.json').json()) as {
+    sourceVersion: string;
+    fileVersion: string;
+  };
   run(
     [
       'bun',
       'build',
       resolve('apps/cli/index.ts'),
       '--compile',
+      '--define',
+      `OVH_WEB_BUILD=${JSON.stringify(stamp.sourceVersion)}`,
       `--target=bun-${target}${target.endsWith('x64') ? '-baseline' : ''}`,
       '--minify',
       '--no-compile-autoload-dotenv',
@@ -32,10 +40,14 @@ export async function distribution(target: DistributionTarget): Promise<string> 
     { cwd: directory },
   );
   cpSync('dist/web', `${directory}/web`, { recursive: true });
-  // Build metadata contains source paths and is not part of the installed surface.
+  await Bun.write(
+    `${directory}/web/meta.json`,
+    JSON.stringify({ sourceVersion: stamp.sourceVersion, fileVersion: stamp.fileVersion }),
+  );
   const files = [
     'ovh',
     'web/index.html',
+    'web/meta.json',
     'web/client.js',
     'web/worklet.js',
     'web/ASSET-LICENSES.txt',

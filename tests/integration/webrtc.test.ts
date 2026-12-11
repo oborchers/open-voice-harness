@@ -180,7 +180,7 @@ test('real signaling creates one server-authorized session, attaches before answ
   cleanup.push(() => app.close());
   const b = browser(app.url);
   await b.opened;
-  b.send({ type: 'hello', version: 1, newStart: true });
+  b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const welcome = (await b.until('welcome')) as unknown as AudioWelcome;
   expect(welcome.transport).toBe('webrtc');
   await b.until('rtc.offer_requested');
@@ -239,7 +239,7 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   cleanup.push(() => app.close());
   const b = browser(app.url);
   await b.opened;
-  b.send({ type: 'hello', version: 1, newStart: true });
+  b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const w = await b.until('welcome');
   expect(w['transport']).toBe('webrtc');
   await b.until('rtc.offer_requested');
@@ -351,7 +351,7 @@ test('unclaimed, stale and duplicate offers cannot create extra provider session
   expect(p.requests).toHaveLength(0);
   const b = browser(app.url);
   await b.opened;
-  b.send({ type: 'hello', version: 1, newStart: true });
+  b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const w = await b.until('welcome');
   await b.until('rtc.offer_requested');
   const g = {
@@ -373,7 +373,7 @@ test('lease takeover requests fresh media and closes the old provider within ren
   cleanup.push(() => app.close());
   const first = browser(app.url);
   await first.opened;
-  first.send({ type: 'hello', version: 1, newStart: true });
+  first.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const w = await first.until('welcome');
   await first.until('rtc.offer_requested');
   first.send({
@@ -386,7 +386,7 @@ test('lease takeover requests fresh media and closes the old provider within ren
   await first.until('connection', 'webrtc_answer');
   const second = browser(app.url);
   await second.opened;
-  second.send({ type: 'hello', version: 1 });
+  second.send({ type: 'hello', version: 1, capabilities: ['rtc'] });
   expect((await first.until('connection'))['reason']).toBe('taken_over');
   await first.closed;
   await second.until('welcome');
@@ -434,7 +434,7 @@ test('WebRTC uses the existing tool dispatcher during standby and acknowledgment
   cleanup.push(() => app.close());
   const b = browser(app.url);
   await b.opened;
-  b.send({ type: 'hello', version: 1, newStart: true });
+  b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const w = await b.until('welcome');
   await b.until('rtc.offer_requested');
   b.send({

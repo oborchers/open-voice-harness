@@ -114,3 +114,43 @@ test('installer rejects loopback lookalikes and missing port/path before any dow
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('native executable rejects mismatched sidecar stamp and stale browser fixture before configuration or listening', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-stale-archive-'));
+  try {
+    const extract = Bun.spawnSync(['tar', '-xzf', archive, '-C', root]);
+    expect(extract.exitCode).toBe(0);
+    const metadata = join(root, 'web/meta.json');
+    const original = await Bun.file(metadata).text();
+    const stamp = JSON.parse(original) as Record<string, unknown>;
+    for (const mismatch of ['missing', 'source', 'client']) {
+      await Bun.write(
+        metadata,
+        mismatch === 'missing'
+          ? '{}'
+          : mismatch === 'source'
+            ? JSON.stringify({ ...stamp, sourceVersion: 'obsolete' })
+            : original,
+      );
+      if (mismatch === 'client')
+        await Bun.write(join(root, 'web/client.js'), Bun.file('tests/fixtures/stale-client.js'));
+      const child = Bun.spawn(
+        [join(root, 'ovh'), '--home', join(root, 'unused-home'), '--port', '0'],
+        {
+          cwd: root,
+          env: { PATH: '/nonexistent', HOME: root },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+      );
+      expect(await child.exited).toBe(1);
+      expect(await new Response(child.stdout).text()).toBe('');
+      expect(await new Response(child.stderr).text()).toContain(
+        'Web-Build veraltet, bun run build',
+      );
+      expect(existsSync(join(root, 'unused-home'))).toBe(false);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

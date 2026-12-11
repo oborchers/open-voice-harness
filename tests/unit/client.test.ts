@@ -194,6 +194,7 @@ test('one tap creates device synchronously, waits for both readiness signals and
   expect(parseAudioControl(JSON.parse(f.sent[0] as string))).toEqual({
     type: 'hello',
     version: 1,
+    capabilities: ['rtc'],
     newStart: true,
   });
   f.network.data(new Uint8Array(0));
@@ -369,7 +370,7 @@ test('permission, socket creation, tones and close failures surface without leav
     }
     await settle();
     expect(f.client.phase).toBe('idle');
-    expect(f.states.at(-1)).toBe(failure === 'connect' ? 'lost' : 'error');
+    expect(f.states.at(-1)).toBe(failure === 'connect' ? 'connection_failed' : 'error');
   }
 });
 test('ending during permission or detector loading cannot resurrect a client or open another provider', async () => {
@@ -439,6 +440,7 @@ test('network reconnect keeps one device and sends rotated token with actual las
   expect(hello).toEqual({
     type: 'hello',
     version: 1,
+    capabilities: ['rtc'],
     resumeToken: 'resume-token',
     lastPlayed: { segment: 0, samplePosition: 4 },
   });
@@ -803,4 +805,53 @@ test('capture stops before its off observation and the finish control', async ()
   expect(off).toBeGreaterThan(0);
   expect(controls[off]).toMatchObject({ time: 0, microphoneReason: 'ended' });
   expect(controls.findIndex((c) => c.type === 'finish')).toBeGreaterThan(off);
+});
+
+test('initial provider failures stop after three retries without repeated lost tones', async () => {
+  const f = fixture();
+  await f.client.start();
+  f.network.open();
+  f.network.data(JSON.stringify({ ...welcome, transport: 'webrtc' }));
+  await settle();
+  for (let i = 0; i < 4; i++) {
+    f.network.data(
+      JSON.stringify({ type: 'connection', reason: 'reconnecting', providerGen: i + 1 }),
+    );
+    await settle();
+  }
+  expect(f.client.phase).toBe('idle');
+  expect(f.states.at(-1)).toBe('connection_failed');
+  expect(f.plays).toEqual([]);
+  expect(f.time.pending).toBe(0);
+});
+
+test('outdated capability rejection before welcome is terminal and silent', async () => {
+  const f = fixture();
+  await f.client.start();
+  f.network.open();
+  f.network.data(JSON.stringify({ type: 'connection', reason: 'client_outdated', providerGen: 0 }));
+  f.network.closed();
+  await settle();
+  expect(f.client.phase).toBe('idle');
+  expect(f.states.at(-1)).toBe('client_outdated');
+  expect(f.plays).toEqual([]);
+  expect(f.time.pending).toBe(0);
+});
+
+test('established conversation survives four consecutive control socket failures before recovery', async () => {
+  const f = fixture();
+  await f.start();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    f.network.closed();
+    f.time.advance(4000);
+    expect(f.client.phase).toBe('reconnecting');
+    expect(f.counts.closes).toBe(0);
+  }
+  f.network.open();
+  f.network.data(JSON.stringify({ ...welcome, clientGen: 2 }));
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(f.client.phase).toBe('active');
+  await f.client.finish();
+  expect(f.time.pending).toBe(0);
 });

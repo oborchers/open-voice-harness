@@ -16,6 +16,7 @@ export class Reconnect {
       data: (value: string | Uint8Array) => void;
       lost: () => void;
       exhausted: () => void;
+      limit: () => number;
     },
   ) {}
   start(): void {
@@ -49,7 +50,7 @@ export class Reconnect {
     this.link?.close();
     this.link = undefined;
     this.ports.lost();
-    if (++this.attempts > 6) {
+    if (++this.attempts > this.ports.limit()) {
       this.ports.exhausted();
       return;
     }

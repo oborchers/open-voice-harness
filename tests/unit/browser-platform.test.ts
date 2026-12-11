@@ -419,6 +419,10 @@ test('page buttons expose one start, stop and end, including action failures', a
   expect(stopped).toBe(1);
   expect(status.textContent).toBe('ended');
   expect(start.disabled).toBe(false);
+  for (const reason of ['client_outdated', 'connection_failed', 'provider_unavailable']) {
+    notify(reason);
+    expect(status.textContent).toMatch(/Reload|3 retries/);
+  }
   failing = true;
   start.onclick?.();
   await settle();

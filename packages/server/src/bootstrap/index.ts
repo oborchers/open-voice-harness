@@ -1,3 +1,4 @@
+import { assertWebBuild } from '../platform/web-build';
 import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import type { EffectGate } from '@ovh/core';
 import type { LiveSocketFactory, SearchBackend, WebRtcProvider } from '@ovh/core/contracts';
@@ -31,6 +32,7 @@ interface RuntimePorts {
   secrets?: Omit<SecretOptions, 'home'>;
 }
 export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
+  assertWebBuild();
   const loaded = secureConfiguration(options);
   const secrets = launchSecrets(loaded, ports.secrets);
   const live = liveAdapter(loaded.config.values, ports.liveSockets, ports.webRtc, secrets.key);

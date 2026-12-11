@@ -259,6 +259,13 @@ export class VoiceRelay implements AudioRelay {
   private hello(control: Extract<AudioControl, { type: 'hello' }>, link: ClientLink): void {
     const expected = this.pending.get(link);
     if (expected === undefined) return;
+    if (
+      this.options.live.negotiate &&
+      !control.capabilities?.some((capability) => capability === 'rtc')
+    ) {
+      this.reject(link, 'client_outdated');
+      return;
+    }
     const token = this.options.token();
     let claim;
     try {
@@ -272,6 +279,7 @@ export class VoiceRelay implements AudioRelay {
       this.reject(link, 'taken_over');
       return;
     }
+    if (control.newStart && !control.resumeToken) this.attempts = 0;
     this.resumeClient(control, link, claim, token);
   }
   private resumeClient(
@@ -283,7 +291,6 @@ export class VoiceRelay implements AudioRelay {
     this.startSummary();
     this.claimed = true;
     this.gap = claim.gap;
-    if (control.newStart) this.attempts = 0;
     const previous = this.options.lease.current;
     previous?.send(
       JSON.stringify({

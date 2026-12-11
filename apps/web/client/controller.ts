@@ -22,6 +22,8 @@ export class VoiceClient {
   private token = 0;
   private prepared = false;
   private providerReady = false;
+  private everReady = false;
+  private startupFailures = 0;
   private rtcReady = false;
   private localCapture = false;
   private latencyFault = false;
@@ -35,6 +37,8 @@ export class VoiceClient {
     const token = ++this.token;
     this.phase = 'starting';
     this.prepared = false;
+    this.everReady = false;
+    this.startupFailures = 0;
     this.latencyFault = false;
     this.providerReady = false;
     this.ports.status('starting');
@@ -50,6 +54,7 @@ export class VoiceClient {
       this.link = new Reconnect({
         connect: (events) => this.ports.connect(events),
         scheduler: this.ports.scheduler,
+        limit: () => (this.everReady ? 6 : 3),
         open: () => {
           if (this.device?.position) {
             void this.device
@@ -73,10 +78,10 @@ export class VoiceClient {
           this.phase = 'reconnecting';
           this.reconnecting = true;
           this.ports.status('reconnecting');
-          void this.device?.play('lost').catch(() => {});
+          if (this.everReady) void this.device?.play('lost').catch(() => {});
         },
         exhausted: () => {
-          if (token === this.token) void this.finish('lost');
+          if (token === this.token) void this.finish(this.everReady ? 'lost' : 'connection_failed');
         },
       });
       this.link.start();
@@ -147,6 +152,7 @@ export class VoiceClient {
     this.send({
       type: 'hello',
       version: 1,
+      capabilities: this.device?.offer && this.device.answer ? ['rtc'] : [],
       ...(this.resumeToken ? { resumeToken: this.resumeToken } : {}),
       ...(!this.reconnecting ? { newStart: true } : {}),
       ...(played?.samplePosition !== undefined
@@ -201,6 +207,7 @@ export class VoiceClient {
       this.send({ type: 'webrtc_offer', ...this.generations(), sdp });
   }
   private async connection(event: AudioSignal, token: number): Promise<void> {
+    if (event.reason === 'client_outdated') return this.finish(event.reason);
     if (event.reason === 'webrtc_answer') return this.answer(event, token);
     if (
       !['provider_generation', 'reconnecting'].includes(event.reason) &&
@@ -212,10 +219,7 @@ export class VoiceClient {
     } else if (event.reason === 'provider_generation' && this.welcome) {
       await this.generation(event, token);
     } else if (event.reason === 'reconnecting') {
-      this.providerReady = false;
-      this.reconnecting = true;
-      if (this.phase !== 'waking') this.phase = 'reconnecting';
-      this.ports.status('reconnecting');
+      this.recover();
     } else {
       const device = this.device;
       const line = this.limitLine(event.reason);
@@ -224,6 +228,22 @@ export class VoiceClient {
     }
   }
 
+  private recover(): void {
+    if (!this.everReady && ++this.startupFailures > 3) {
+      void this.finish('connection_failed');
+      return;
+    }
+    this.providerReady = false;
+    this.reconnecting = true;
+    if (this.phase !== 'waking') this.phase = 'reconnecting';
+    this.ports.status('reconnecting');
+  }
+  private failureTone(reason: string): boolean {
+    return (
+      this.everReady &&
+      !['ended', 'taken_over', 'limit', 'provider_limit', 'wake_limit'].includes(reason)
+    );
+  }
   private async generation(event: AudioSignal, token: number): Promise<void> {
     if (event.providerGen !== this.welcome!.providerGen) {
       this.rtcReady = false;
@@ -311,6 +331,7 @@ export class VoiceClient {
     )
       return;
     this.phase = 'active';
+    this.everReady = true;
     this.localCapture = false;
     this.device?.power?.('active');
     this.link?.connected();
@@ -432,8 +453,7 @@ export class VoiceClient {
     device?.stop();
     link?.send(JSON.stringify({ type: 'finish' }));
     link?.close();
-    if (!['ended', 'taken_over', 'limit', 'provider_limit', 'wake_limit'].includes(reason))
-      await device?.play('lost').catch(() => {});
+    if (this.failureTone(reason)) await device?.play('lost').catch(() => {});
     try {
       await device?.close();
     } catch {

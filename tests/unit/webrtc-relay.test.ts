@@ -99,7 +99,7 @@ function fixture(profile: Partial<RuntimeConfig['profile']> = {}, attention?: At
     };
     relay.attach(link);
     const send = (control: object) => relay.receive(link, JSON.stringify(control));
-    const hello = () => send({ type: 'hello', version: 1, newStart: true });
+    const hello = () => send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
     const offer = () => send({ type: 'webrtc_offer', ...generations(), sdp: 'offer' });
     const wake = () => send({ type: 'power', state: 'wake', ...generations() });
     return {
@@ -406,5 +406,39 @@ test('RTC remote-stream observations feed the new idle policy without queue or r
   expect(f.store.events(0).some((event) => event.type === 'idle.closed')).toBe(true);
   expect(c.sent.some((event) => event['type'] === 'rtc.close_requested')).toBe(true);
   media.rtc.closePeer();
+  f.done();
+});
+
+test('obsolete client fixture is rejected before provider reservation, including replacement of an active browser', async () => {
+  const { hello } = await import('../fixtures/stale-client.js');
+  const f = fixture();
+  const obsolete = f.client();
+  obsolete.send(hello);
+  expect(obsolete.sent.at(-1)).toMatchObject({ reason: 'client_outdated' });
+  expect(obsolete.closes).toBe(1);
+  expect(f.requests).toHaveLength(0);
+  expect(f.store.events(0).some((event) => event.type === 'provider.opened')).toBe(false);
+  const current = f.client();
+  current.hello();
+  current.offer();
+  await settle();
+  const replacement = f.client();
+  replacement.send(hello);
+  expect(replacement.closes).toBe(1);
+  expect(current.closes).toBe(0);
+  expect(f.requests).toHaveLength(1);
+  f.done();
+});
+
+test('initial RTC negotiation timeouts stop after the initial connection and three retries', () => {
+  const f = fixture();
+  const c = f.client();
+  c.hello();
+  for (let i = 0; i < 4; i++) f.time.advance(12000);
+  expect(c.sent.filter((event) => event['type'] === 'rtc.offer_requested')).toHaveLength(4);
+  expect(c.sent.at(-1)).toMatchObject({ reason: 'provider_unavailable' });
+  expect(c.closes).toBe(1);
+  f.time.advance(120000);
+  expect(c.sent.filter((event) => event['type'] === 'rtc.offer_requested')).toHaveLength(4);
   f.done();
 });
