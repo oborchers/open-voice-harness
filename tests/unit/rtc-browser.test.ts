@@ -62,9 +62,15 @@ export function rtcFixture(source?: MediaStream) {
       connectionState: 'new',
       localDescription: { type: 'offer', sdp: 'offer' },
       ontrack: null as
-        ((event: { track: MediaStreamTrack; streams: MediaStream[] }) => void) | null,
+        | ((event: {
+            track: MediaStreamTrack;
+            streams: MediaStream[];
+            receiver?: RTCRtpReceiver;
+          }) => void)
+        | null,
       onconnectionstatechange: null as (() => void) | null,
       onicegatheringstatechange: null as (() => void) | null,
+      receiver: { jitterBufferTarget: null } as RTCRtpReceiver,
       closes: 0,
       remote: '',
       addTrack(value: MediaStreamTrack, source: MediaStream) {
@@ -179,7 +185,7 @@ export function rtcFixture(source?: MediaStream) {
     },
     async open() {
       expect(await rtc.offer(stream)).toBe('offer');
-      peers.at(-1)!.ontrack?.({ track, streams: [stream] });
+      peers.at(-1)!.ontrack?.({ track, streams: [stream], receiver: peers.at(-1)!.receiver });
       await rtc.answer('answer');
     },
   };
@@ -325,9 +331,10 @@ test('RTC fails visibly for autoplay, unavailable energy, stats failures and fai
 });
 test('RTC platform factories use browser primitives without provider configuration', () => {
   const f = rtcFixture();
-  const keys = ['RTCPeerConnection', 'MediaStream', 'document'];
+  const keys = ['RTCPeerConnection', 'RTCRtpReceiver', 'MediaStream', 'document'];
   const saved = keys.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
   Object.assign(globalThis, {
+    RTCRtpReceiver: { getCapabilities: () => ({ codecs: [] }) },
     RTCPeerConnection: class {
       constructor() {
         return {};
@@ -348,6 +355,9 @@ test('RTC platform factories use browser primitives without provider configurati
   });
   try {
     expect(rtcEnvironment.peer()).toBeDefined();
+    expect(rtcEnvironment.audioCodecs?.()).toEqual([]);
+    Object.assign(globalThis, { RTCRtpReceiver: {} });
+    expect(rtcEnvironment.audioCodecs?.()).toEqual([]);
     expect(rtcEnvironment.audio()).toBeDefined();
     expect(rtcEnvironment.stream(f.track)).toBe(f.stream);
     expect(rtcEnvironment.now()).toBeGreaterThan(0);

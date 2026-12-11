@@ -1,10 +1,12 @@
 import type { Event } from '@ovh/core/contracts';
 import { reportDefaults } from '@ovh/core';
 import { eventData } from './report-data';
+import { firstResponses } from './report-timings';
 
 type Thresholds = typeof reportDefaults;
 type Light = 'green' | 'yellow' | 'red' | 'unknown';
 const fields = [
+  'jitterBufferRequestedMs',
   'jitterBufferMs',
   'jitterBufferTargetMs',
   'concealmentRatio',
@@ -31,6 +33,7 @@ function light(field: Field, value: number, t: Thresholds): Light {
     rttMs: t.rtcRttMs,
     iceConnectedMs: t.rtcIceConnectedMs,
   };
+  if (field === 'rttMs' && t.rtcRttMs === 0) return 'unknown';
   if (field === 'packetLossRatio') return value > t.rtcPacketLossRatio ? 'red' : 'green';
   const limit = limits[field];
   return limit === undefined ? 'unknown' : value >= limit ? 'red' : 'green';
@@ -87,14 +90,15 @@ export function reportWebrtc(events: Event[], thresholds: Thresholds) {
   const negotiation = negotiated(samples);
   return {
     samples: samples.length,
-    status: overallStatus(metrics),
+    firstResponses: firstResponses(events),
+    status: overallStatus(metrics, thresholds),
     referenceNote: 'Referenz, nicht selbst gemessen',
     references: {
       jitterBufferMinMs: thresholds.rtcJitterBufferMinMs,
       jitterBufferMaxMs: thresholds.rtcJitterBufferMaxMs,
       concealmentRatio: thresholds.rtcConcealmentRatio,
       packetLossRatio: thresholds.rtcPacketLossRatio,
-      rttMs: thresholds.rtcRttMs,
+      rttMs: thresholds.rtcRttMs || null,
       iceConnectedMs: thresholds.rtcIceConnectedMs,
     },
     note: 'Interval statistics from browser reception. First audio means first positive received energy, not acoustic audibility. Unknown means missing data or no reference. Yellow jitter buffer is below the reference range. Means are arithmetic means of observed intervals; connection timings count once per generation. An otherwise green overall light stays unknown until every referenced metric has data. Profile references are applied at report time.',
@@ -141,13 +145,13 @@ function observations(samples: Event[], field: Field): Event[] {
     return true;
   });
 }
-function overallStatus(metrics: Record<string, { status: Light }>): Light {
+function overallStatus(metrics: Record<string, { status: Light }>, thresholds: Thresholds): Light {
   const referenced: Field[] = [
     'jitterBufferMs',
     'jitterBufferTargetMs',
     'concealmentRatio',
     'packetLossRatio',
-    'rttMs',
+    ...(thresholds.rtcRttMs === 0 ? [] : ['rttMs' as const]),
     'iceConnectedMs',
   ];
   const lights = referenced.map((field) => metrics[field]!.status);

@@ -57,6 +57,9 @@ export class RtcMetrics {
   answer(sdp: string): void {
     Object.assign(this.metadata, negotiatedAudio(sdp));
   }
+  receiverTarget(value: number | undefined): void {
+    if (value !== undefined) this.metadata.jitterBufferRequestedMs = value;
+  }
   connected(now: number): void {
     this.metadata.iceConnectedMs ??= Math.max(0, now - this.started);
   }

@@ -26,3 +26,50 @@ export function speechCorrelatedStops(events: Event[]): Set<number> {
   }
   return matched;
 }
+
+export function reportTimeline(events: Event[]) {
+  return events.map((e) => ({
+    seq: e.seq,
+    time: e.time,
+    refs: e.refs,
+    type: e.type,
+    clientGen: e.clientGen,
+    providerGen: e.providerGen,
+    observations: Object.fromEntries(
+      Object.entries(eventData(e)).filter(([key]) =>
+        [
+          'role',
+          'reason',
+          'state',
+          'latencyMs',
+          'queueSamples',
+          'sampleRate',
+          'backlogFaults',
+          'playing',
+          'microphoneState',
+          'microphoneReason',
+          'rttMs',
+          'jitterBufferRequestedMs',
+          'jitterBufferMs',
+          'jitterBufferTargetMs',
+          'packetLossRatio',
+          'jitterMs',
+          'receiveBitrate',
+          'sendBitrate',
+          'erlDb',
+          'erleDb',
+          'iceConnectedMs',
+          'intervalMs',
+          'concealmentRatio',
+          'firstAudioMs',
+          'opus',
+          'fec',
+          'red',
+          'transportCc',
+          'seconds',
+          'usdPerMinute',
+        ].includes(key),
+      ),
+    ),
+  }));
+}

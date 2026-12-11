@@ -1444,6 +1444,12 @@
           "minimum": 600,
           "maximum": 5000,
           "description": "Continuous rendered quiet before output ends, default 600 ms."
+        },
+        "rtcJitterBufferTargetMs": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 4000,
+          "description": "Requested RTC receiver jitter-buffer target in milliseconds (default 100). A hint, not a cap. Null keeps browser defaults."
         }
       },
       "required": []
@@ -2083,6 +2089,12 @@
             },
             "transportCc": {
               "type": "boolean"
+            },
+            "jitterBufferRequestedMs": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4000,
+              "description": "Receiver target read back after a supported jitterBufferTarget assignment. Not measured buffer delay."
             }
           },
           "required": ["type", "clientGen", "providerGen", "playbackEpoch", "time"]
@@ -4001,7 +4013,8 @@
         },
         "rtcRttMs": {
           "type": "number",
-          "minimum": 0
+          "minimum": 0,
+          "description": "Optional measured-path RTT reference in milliseconds. Zero disables the light (default)."
         },
         "rtcIceConnectedMs": {
           "type": "number",

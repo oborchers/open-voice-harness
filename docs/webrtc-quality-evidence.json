@@ -1,0 +1,533 @@
+{
+  "note": "Observed browser counters, not acoustic quality. No artificial packet loss or impairment. Reference values are reference, not self-measured.",
+  "startingSpokenSession": {
+    "metrics": {
+      "jitterBufferMs": {
+        "samples": 26,
+        "min": 92.54901960784315,
+        "mean": 209.26872818966652,
+        "max": 412.6923076923072,
+        "status": "red"
+      },
+      "jitterBufferTargetMs": {
+        "samples": 26,
+        "min": 88.62745098039215,
+        "mean": 208.6919803600655,
+        "max": 417.64705882352945,
+        "status": "red"
+      },
+      "concealmentRatio": {
+        "samples": 26,
+        "min": 0,
+        "mean": 0.01145081985574123,
+        "max": 0.18007425742574257,
+        "status": "red"
+      },
+      "packetLossRatio": {
+        "samples": 26,
+        "min": 0,
+        "mean": 0.0007541478129713424,
+        "max": 0.0196078431372549,
+        "status": "red"
+      },
+      "jitterMs": {
+        "samples": 27,
+        "min": 2,
+        "mean": 7.148148148148148,
+        "max": 20,
+        "status": "unknown"
+      },
+      "rttMs": {
+        "samples": 27,
+        "min": 130,
+        "mean": 153.77777777777777,
+        "max": 401,
+        "status": "unknown"
+      },
+      "receiveBitrate": {
+        "samples": 26,
+        "min": 1177.7407007832755,
+        "mean": 37863.83334066531,
+        "max": 65130.46027482027,
+        "status": "unknown"
+      },
+      "sendBitrate": {
+        "samples": 27,
+        "min": 18231.942657799435,
+        "mean": 27876.31084828191,
+        "max": 34238.55374296704,
+        "status": "unknown"
+      },
+      "erlDb": {
+        "samples": 28,
+        "min": -30,
+        "mean": -12.955145945639483,
+        "max": 20,
+        "status": "unknown"
+      },
+      "erleDb": {
+        "samples": 28,
+        "min": 0.17551203072071075,
+        "mean": 1.1449270147298063,
+        "max": 4.513335704803467,
+        "status": "unknown"
+      },
+      "iceConnectedMs": {
+        "samples": 1,
+        "min": 1980.6000000238419,
+        "mean": 1980.6000000238419,
+        "max": 1980.6000000238419,
+        "status": "red"
+      },
+      "firstAudioMs": {
+        "samples": 1,
+        "min": 6553,
+        "mean": 6553,
+        "max": 6553,
+        "status": "unknown"
+      }
+    },
+    "firstResponses": [
+      {
+        "seq": 48,
+        "clientGen": 1,
+        "providerGen": 1,
+        "latencyMs": 565
+      }
+    ]
+  },
+  "freeLocalProbe": {
+    "checkpointsPassed": 15,
+    "deviceErrors": 0,
+    "localRedAccepted": true,
+    "targetPhases": [
+      {
+        "requestedMs": 400,
+        "readbackMs": 400,
+        "deltaMeansMs": {
+          "actual": 227.13768115942028,
+          "target": 400,
+          "minimum": 27.536231884057973
+        }
+      },
+      {
+        "requestedMs": 100,
+        "readbackMs": 100,
+        "deltaMeansMs": {
+          "actual": 218.59872611464965,
+          "target": 100,
+          "minimum": 22.99363057324841
+        }
+      }
+    ]
+  },
+  "paidProbeOne": {
+    "note": "Provider error immediately after ready. Minimal profile contained an invalid test backend model; cause was not confirmed by an error detail. Browser peer closed and runtime requested provider closure. No provider usage or closure acknowledgment was retained. No received-audio evidence.",
+    "reportSamples": 4,
+    "requestedMs": 100,
+    "rttMs": 133,
+    "red": false,
+    "usageSeconds": null,
+    "estimatedLiveUsd": null,
+    "providerClosureConfirmed": false
+  },
+  "paidProbeTwo": {
+    "note": "Silent synthetic input. Commentary did not produce confirmed spoken output. Low receive bitrate and missing firstAudioMs do not establish acoustic quality.",
+    "controls": [
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 10398.600000023842,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "relativeMs": 1206
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 11424.800000011921,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1026.9000000357628,
+        "jitterMs": 4,
+        "sendBitrate": 0,
+        "rttMs": 174,
+        "relativeMs": 2232
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 12447.800000011921,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1023.5999999642372,
+        "jitterBufferMs": 97.84313725490196,
+        "jitterBufferTargetMs": 112.94117647058825,
+        "concealmentRatio": 0.009708737864077669,
+        "packetLossRatio": 0,
+        "jitterMs": 5,
+        "receiveBitrate": 1195.779601448578,
+        "sendBitrate": 0,
+        "rttMs": 178,
+        "relativeMs": 3255
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 13466.700000047684,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1019.1000000238419,
+        "jitterBufferMs": 105.68627450980392,
+        "jitterBufferTargetMs": 119.99999999999999,
+        "concealmentRatio": 0,
+        "packetLossRatio": 0,
+        "jitterMs": 7,
+        "receiveBitrate": 1201.0597585824398,
+        "sendBitrate": 0,
+        "rttMs": 164,
+        "relativeMs": 4274
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 14482.800000011921,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1016.1000000238419,
+        "jitterBufferMs": 106.07843137254902,
+        "jitterBufferTargetMs": 118.03921568627453,
+        "concealmentRatio": 0,
+        "packetLossRatio": 0,
+        "jitterMs": 6,
+        "receiveBitrate": 1204.605845853046,
+        "sendBitrate": 0,
+        "rttMs": 164,
+        "relativeMs": 5290
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 15502.5,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1019.6999999880791,
+        "jitterBufferMs": 107,
+        "jitterBufferTargetMs": 100,
+        "concealmentRatio": 0,
+        "packetLossRatio": 0,
+        "jitterMs": 6,
+        "receiveBitrate": 1200.3530450272722,
+        "sendBitrate": 0,
+        "rttMs": 130,
+        "relativeMs": 6310
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 16522.200000047684,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1019.6999999880791,
+        "jitterBufferMs": 107.64705882352945,
+        "jitterBufferTargetMs": 100,
+        "concealmentRatio": 0,
+        "packetLossRatio": 0,
+        "jitterMs": 6,
+        "receiveBitrate": 1200.3530450272722,
+        "sendBitrate": 0,
+        "rttMs": 130,
+        "relativeMs": 7330
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 17544.30000001192,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1022.1000000238419,
+        "jitterBufferMs": 106.1538461538461,
+        "jitterBufferTargetMs": 110.76923076923075,
+        "concealmentRatio": 0,
+        "packetLossRatio": 0,
+        "jitterMs": 8,
+        "receiveBitrate": 1197.5344877912617,
+        "sendBitrate": 0,
+        "rttMs": 130,
+        "relativeMs": 8352
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 18563.700000047684,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1019.2999999523163,
+        "jitterBufferMs": 106.07843137254899,
+        "jitterBufferTargetMs": 120.0000000000001,
+        "concealmentRatio": 0,
+        "packetLossRatio": 0,
+        "jitterMs": 9,
+        "receiveBitrate": 1200.8240950233098,
+        "sendBitrate": 0,
+        "rttMs": 129,
+        "relativeMs": 9371
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 19583.80000001192,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1020.2000000476837,
+        "jitterBufferMs": 148.8095238095238,
+        "jitterBufferTargetMs": 119.99999999999986,
+        "concealmentRatio": 0.15841584158415842,
+        "packetLossRatio": 0,
+        "jitterMs": 15,
+        "receiveBitrate": 917.4671632584315,
+        "sendBitrate": 0,
+        "rttMs": 129,
+        "relativeMs": 10391
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 20604.30000001192,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1020.5,
+        "jitterBufferMs": 208.18181818181833,
+        "jitterBufferTargetMs": 309.09090909090907,
+        "concealmentRatio": 0.14705882352941177,
+        "packetLossRatio": 0,
+        "jitterMs": 18,
+        "receiveBitrate": 1222.9299363057323,
+        "sendBitrate": 0,
+        "rttMs": 129,
+        "relativeMs": 11412
+      },
+      {
+        "type": "webrtc_stats",
+        "clientGen": 1,
+        "providerGen": 1,
+        "playbackEpoch": 1,
+        "time": 21622.900000035763,
+        "jitterBufferRequestedMs": 100,
+        "opus": true,
+        "fec": true,
+        "red": false,
+        "transportCc": true,
+        "iceConnectedMs": 1366.2000000476837,
+        "intervalMs": 1018.5999999642372,
+        "jitterBufferMs": 346,
+        "jitterBufferTargetMs": 430.4,
+        "concealmentRatio": 0,
+        "packetLossRatio": 0,
+        "jitterMs": 21,
+        "receiveBitrate": 1460.8285883096833,
+        "sendBitrate": 0,
+        "rttMs": 455,
+        "relativeMs": 12431
+      }
+    ],
+    "providerEvents": [
+      {
+        "type": "session.started",
+        "relativeMs": 1097
+      },
+      {
+        "type": "error",
+        "errorCode": "context_injection_incomplete",
+        "relativeMs": 13264
+      },
+      {
+        "type": "session.closed",
+        "reason": "close_requested",
+        "usage": {
+          "active_seconds": 15,
+          "paused_seconds": 0,
+          "seconds": 15
+        },
+        "relativeMs": 13671
+      }
+    ],
+    "providerClosureConfirmed": true,
+    "peerClosed": true,
+    "cost": {
+      "reportedSeconds": 15,
+      "estimatedLiveUsd": 0.0125,
+      "activeUsdPerMinute": 0.05,
+      "source": "Provider usage.seconds, active-only probe; backend charges excluded"
+    },
+    "offlineReportReplay": {
+      "samples": 12,
+      "metrics": {
+        "jitterBufferRequestedMs": {
+          "samples": 12,
+          "min": 100,
+          "mean": 100,
+          "max": 100,
+          "status": "unknown"
+        },
+        "jitterBufferMs": {
+          "samples": 10,
+          "min": 97.84313725490196,
+          "mean": 143.94785214785213,
+          "max": 346,
+          "status": "red"
+        },
+        "jitterBufferTargetMs": {
+          "samples": 10,
+          "min": 100,
+          "mean": 164.12405320170024,
+          "max": 430.4,
+          "status": "red"
+        },
+        "concealmentRatio": {
+          "samples": 10,
+          "min": 0,
+          "mean": 0.031518340297764784,
+          "max": 0.15841584158415842,
+          "status": "red"
+        },
+        "packetLossRatio": {
+          "samples": 10,
+          "min": 0,
+          "mean": 0,
+          "max": 0,
+          "status": "green"
+        },
+        "jitterMs": {
+          "samples": 11,
+          "min": 4,
+          "mean": 9.545454545454545,
+          "max": 21,
+          "status": "unknown"
+        },
+        "rttMs": {
+          "samples": 11,
+          "min": 129,
+          "mean": 173.8181818181818,
+          "max": 455,
+          "status": "unknown"
+        },
+        "receiveBitrate": {
+          "samples": 10,
+          "min": 917.4671632584315,
+          "mean": 1200.1735566627028,
+          "max": 1460.8285883096833,
+          "status": "unknown"
+        },
+        "sendBitrate": {
+          "samples": 11,
+          "min": 0,
+          "mean": 0,
+          "max": 0,
+          "status": "unknown"
+        },
+        "erlDb": {
+          "samples": 0,
+          "min": null,
+          "mean": null,
+          "max": null,
+          "status": "unknown"
+        },
+        "erleDb": {
+          "samples": 0,
+          "min": null,
+          "mean": null,
+          "max": null,
+          "status": "unknown"
+        },
+        "iceConnectedMs": {
+          "samples": 1,
+          "min": 1366.2000000476837,
+          "mean": 1366.2000000476837,
+          "max": 1366.2000000476837,
+          "status": "red"
+        },
+        "firstAudioMs": {
+          "samples": 0,
+          "min": null,
+          "mean": null,
+          "max": null,
+          "status": "unknown"
+        }
+      },
+      "estimatedLiveUsd": 0.0125
+    }
+  },
+  "suppliedReferenceCorrection": {
+    "answerAudioPayloads": [111, 0, 8],
+    "sessionsChecked": 5,
+    "redNegotiated": false,
+    "erleDb": 0.18,
+    "note": "Reference, not self-measured. Earlier RED claim came from offers only."
+  }
+}

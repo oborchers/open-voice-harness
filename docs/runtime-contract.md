@@ -1236,6 +1236,21 @@ The provider data channel has empty `allowed_client_events` and
 All delegation, local tools, external envelopes, injection acknowledgments and
 usage remain on the server sideband and use the existing dispatcher.
 
+Before creating an offer, the browser prefers its advertised audio RED codec,
+then Opus, preserving browser codec parameters and fallback codecs. This requests
+redundancy but the answer decides support. No browser SDP is trusted as provider
+configuration.
+
+The receiver requests `player.rtcJitterBufferTargetMs` (default 100 ms), matching
+the approximate 93 to 102 ms target reference (reference, not self-measured).
+Set it to `null` to retain browser defaults, or 0 to 4000 ms to request another
+target. Unsupported or rejected assignments leave browser buffering unchanged.
+`jitterBufferRequestedMs` is the getter after assignment, not measured delay.
+`jitterBufferTargetMs` and `jitterBufferMs` remain interval measurements. The
+browser's network-derived minimum can exceed the requested target. This API
+cannot cap the buffer or guarantee recovery after a spike. No reset or reconnect
+is used to discard queued speech. See [the quality investigation](webrtc-quality.md).
+
 `media_output` is the browser observation contract.
 It contains the current three generations, `playing` and monotonic device
 `time` in milliseconds. `playing: false` means observed output end, not a
@@ -1423,12 +1438,16 @@ rtcJitterBufferMinMs = 70
 rtcJitterBufferMaxMs = 100
 rtcConcealmentRatio = 0.05
 rtcPacketLossRatio = 0
-rtcRttMs = 50
+# rtcRttMs = 200 # optional limit for a measured deployment path
 rtcIceConnectedMs = 1000
 ```
 
 Jitter buffer inside 70 to 100 ms is green, below is yellow, above is red.
-Concealment, RTT and ICE must stay strictly below their limits for green.
+Concealment and ICE must stay strictly below their limits for green. RTT has no
+default reference (`rtcRttMs = 0`) because no comparable media RTT was measured for the
+reference. The selected candidate-pair RTT still appears numerically with an
+unknown light. A trusted profile may set `rtcRttMs` for its measured path, or
+zero to disable that reference. An explicit RTT limit uses the same strict comparison.
 Packet loss is green at or below its limit. Other metrics have no reference
 and retain unknown lights with measured values. References use the current
 profile when analysing historical sessions. Counter semantics follow the

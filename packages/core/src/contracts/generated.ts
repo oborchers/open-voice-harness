@@ -302,6 +302,10 @@ export type AudioControl =
       fec?: boolean;
       red?: boolean;
       transportCc?: boolean;
+      /**
+       * Receiver target read back after a supported jitterBufferTarget assignment. Not measured buffer delay.
+       */
+      jitterBufferRequestedMs?: number;
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -658,6 +662,10 @@ export interface PlayerConfig {
    * Continuous rendered quiet before output ends, default 600 ms.
    */
   outputSilenceMs?: number;
+  /**
+   * Requested RTC receiver jitter-buffer target in milliseconds (default 100). A hint, not a cap. Null keeps browser defaults.
+   */
+  rtcJitterBufferTargetMs?: number | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -793,6 +801,9 @@ export interface ReportConfig {
   rtcJitterBufferMaxMs?: number;
   rtcConcealmentRatio?: number;
   rtcPacketLossRatio?: number;
+  /**
+   * Optional measured-path RTT reference in milliseconds. Zero disables the light (default).
+   */
   rtcRttMs?: number;
   rtcIceConnectedMs?: number;
 }

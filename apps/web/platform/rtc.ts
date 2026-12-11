@@ -1,3 +1,5 @@
+import { requestJitterTarget } from './rtc-target';
+import { preferRed } from './rtc-codecs';
 import { RtcMetrics } from './rtc-metrics';
 import type { AudioControl, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
@@ -6,6 +8,7 @@ import type { Scheduler } from '@ovh/core/contracts';
 
 export interface RtcEnvironment {
   peer(): RTCPeerConnection;
+  audioCodecs?(): RTCRtpCodec[];
   audio(): HTMLAudioElement;
   stream(track: MediaStreamTrack): MediaStream;
   scheduler: Scheduler;
@@ -13,6 +16,7 @@ export interface RtcEnvironment {
 }
 export const rtcEnvironment: RtcEnvironment = {
   peer: () => new RTCPeerConnection(),
+  audioCodecs: () => RTCRtpReceiver.getCapabilities?.('audio')?.codecs ?? [],
   audio: () => document.createElement('audio'),
   stream: (track) => new MediaStream([track]),
   scheduler: browserScheduler,
@@ -69,9 +73,15 @@ export class RtcMedia {
     audio.setAttribute('playsinline', '');
     // Browser echo cancellation uses the same processed microphone as local Silero.
     stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
+    preferRed(peer, this.environment.audioCodecs?.() ?? []);
     peer.createDataChannel('oai-events'); // Empty allowlists. No provider commands here.
     peer.ontrack = (event) => {
       if (this.peer !== peer || event.track.kind !== 'audio') return;
+      const requested = requestJitterTarget(
+        event.receiver,
+        this.welcome.player.rtcJitterBufferTargetMs,
+      );
+      this.metrics?.receiverTarget(requested);
       audio.srcObject = event.streams[0] ?? this.environment.stream(event.track);
       void audio.play().catch(() => {
         if (this.peer === peer) this.events.error();

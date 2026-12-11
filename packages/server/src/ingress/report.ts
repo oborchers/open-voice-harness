@@ -1,9 +1,10 @@
+import { slowFirstResponses } from './report-timings';
 import { reportWebrtc } from './report-webrtc';
 import { idleDefaults, reportDefaults } from '@ovh/core';
 import type { Event, RuntimeConfig } from '@ovh/core/contracts';
 import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
-import { eventData, speechCorrelatedStops } from './report-data';
+import { reportTimeline, speechCorrelatedStops } from './report-data';
 import { ReportChecks } from './report-checks';
 
 export function sessionReport(
@@ -24,11 +25,13 @@ export function sessionReport(
   const correlatedStops = speechCorrelatedStops(events);
   for (const event of events) checks.event(event, correlatedStops.has(event.seq));
   const tail = checks.finish(last, asOf);
+  const webrtc = reportWebrtc(events, thresholds);
+  checks.findings.push(...slowFirstResponses(webrtc.firstResponses, thresholds.firstWordMs));
   return {
     sessionId: events[0]?.sessionId ?? null,
     status: checks.findings.length ? 'FAIL' : 'PASS',
     thresholds,
-    webrtc: reportWebrtc(events, thresholds),
+    webrtc,
     tail,
     findings: checks.findings,
     costs: reportCosts(events, profile.report, context.metadataRate),
@@ -39,49 +42,7 @@ export function sessionReport(
       webrtcStats: events.some((e) => e.type === 'playback.webrtc_stats'),
       note: 'Missing observations are unknown. Legacy silence uses transcript/VAD timing, not acoustic proof. PASS means no detected violations in the retained log and applicable tail checks.',
     },
-    timeline: events.map((e) => ({
-      seq: e.seq,
-      time: e.time,
-      refs: e.refs,
-      type: e.type,
-      clientGen: e.clientGen,
-      providerGen: e.providerGen,
-      observations: Object.fromEntries(
-        Object.entries(eventData(e)).filter(([key]) =>
-          [
-            'role',
-            'reason',
-            'state',
-            'latencyMs',
-            'queueSamples',
-            'sampleRate',
-            'backlogFaults',
-            'playing',
-            'microphoneState',
-            'microphoneReason',
-            'rttMs',
-            'jitterBufferMs',
-            'jitterBufferTargetMs',
-            'packetLossRatio',
-            'jitterMs',
-            'receiveBitrate',
-            'sendBitrate',
-            'erlDb',
-            'erleDb',
-            'iceConnectedMs',
-            'intervalMs',
-            'concealmentRatio',
-            'firstAudioMs',
-            'opus',
-            'fec',
-            'red',
-            'transportCc',
-            'seconds',
-            'usdPerMinute',
-          ].includes(key),
-        ),
-      ),
-    })),
+    timeline: reportTimeline(events),
   };
 }
 export type SessionReport = ReturnType<typeof sessionReport>;

@@ -38,6 +38,7 @@ export function formatReport(result: SessionReport): string {
       ([field, m]) =>
         `${field}: ${m.status} min=${m.min ?? 'unknown'} mean=${m.mean ?? 'unknown'} max=${m.max ?? 'unknown'} n=${m.samples}`,
     ),
+    `First responses (detected speech end to received output): ${JSON.stringify(result.webrtc.firstResponses)}`,
     `Negotiated audio: ${JSON.stringify(result.webrtc.negotiation)}`,
     result.webrtc.note,
     ...result.webrtc.outliers.map(

@@ -18,7 +18,7 @@ export const reportDefaults = {
   rtcJitterBufferMaxMs: 100,
   rtcConcealmentRatio: 0.05,
   rtcPacketLossRatio: 0,
-  rtcRttMs: 50,
+  rtcRttMs: 0,
   rtcIceConnectedMs: 1000,
 
   backlogMs: 500,

@@ -145,7 +145,6 @@ test('overall green requires observations for every metric with a reference, not
     jitterBufferTargetMs: 90,
     concealmentRatio: 0.01,
     packetLossRatio: 0,
-    rttMs: 20,
     iceConnectedMs: 400,
   };
   expect(sessionReport([sample(1, complete)], profile).webrtc.status).toBe('green');
@@ -155,5 +154,78 @@ test('overall green requires observations for every metric with a reference, not
     expect(sessionReport([sample(1, partial)], profile).webrtc.status).toBe('unknown');
   }
   expect(sessionReport([sample(1, { rttMs: 20 })], profile).webrtc.status).toBe('unknown');
-  expect(sessionReport([sample(1, { rttMs: 70 })], profile).webrtc.status).toBe('red');
+  expect(sessionReport([sample(1, { rttMs: 70 })], profile).webrtc.status).toBe('unknown');
+});
+
+test('public API RTT has no default reference but explicit profile limits still apply', () => {
+  const r = sessionReport([sample(1, { rttMs: 132, firstAudioMs: 6553 })], profile);
+  expect(r.webrtc.references.rttMs).toBeNull();
+  expect(r.webrtc.metrics['rttMs']).toMatchObject({ mean: 132, status: 'unknown' });
+  expect(r.findings).toEqual([]);
+  const limited = sessionReport([sample(1, { rttMs: 401 })], {
+    ...profile,
+    report: { rtcRttMs: 200 },
+  });
+  expect(limited.webrtc.metrics['rttMs']?.status).toBe('red');
+});
+
+test('first response excludes setup and silence and uses detected speech end', () => {
+  const activity = (seq: number, speaking: boolean) => ({
+    ...sample(seq, { speaking }),
+    type: 'playback.activity',
+  });
+  const output = (seq: number) => ({
+    ...sample(seq, { playing: true }),
+    type: 'playback.media_output',
+  });
+  const events = [
+    activity(4, true),
+    activity(6, false),
+    output(7),
+    sample(8, { firstAudioMs: 6553 }),
+  ];
+  const r = sessionReport(events, profile);
+  expect(r.webrtc.firstResponses).toEqual([
+    { seq: 7, time: events[2]!.time, clientGen: 1, providerGen: 1, latencyMs: 1000 },
+  ]);
+  expect(r.findings).toEqual([]);
+  expect(sessionReport([output(7)], profile).webrtc.firstResponses).toEqual([]);
+  const slow = sessionReport([activity(1, true), activity(2, false), output(6)], profile);
+  expect(slow.findings.map(({ check, seq }) => ({ check, seq }))).toContainEqual({
+    check: 'slow_first_word',
+    seq: 6,
+  });
+});
+
+test('first response resets at peer changes and does not infer a reply from ongoing output', () => {
+  const row = (seq: number, type: string, data: JsonValue, providerGen = 1) => ({
+    ...sample(seq, data),
+    type,
+    providerGen,
+  });
+  const events = [
+    row(1, 'playback.media_output', { playing: true }),
+    row(2, 'playback.activity', { speaking: true }),
+    row(3, 'playback.activity', { speaking: false }),
+    row(4, 'playback.media_output', { playing: false }),
+    row(5, 'playback.media_output', { playing: true }),
+    row(6, 'playback.activity', { speaking: true }, 2),
+    row(7, 'playback.activity', { speaking: false }, 2),
+    row(8, 'playback.media_output', { playing: true }, 2),
+    row(9, 'playback.media_output', { playing: true }, 2),
+  ];
+  expect(sessionReport(events, profile).webrtc.firstResponses).toEqual([
+    { seq: 8, time: events[7]!.time, clientGen: 1, providerGen: 2, latencyMs: 1000 },
+  ]);
+  expect(
+    sessionReport(
+      [
+        row(1, 'playback.activity', { speaking: true }),
+        row(2, 'playback.activity', { speaking: false }),
+        row(3, 'playback.activity', { speaking: true }),
+        row(4, 'playback.media_output', { playing: true }),
+      ],
+      profile,
+    ).webrtc.firstResponses,
+  ).toEqual([]);
 });

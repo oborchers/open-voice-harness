@@ -175,12 +175,6 @@ export class ReportChecks {
       this.flag('slow_wake', e, `${n} ms until provider ready.`);
     if (e.type === 'wake.first_output' && typeof n === 'number' && n > this.t.firstWordMs)
       this.flag('slow_first_word', e, `${n} ms until first observed output after wake.`);
-    if (
-      e.type === 'playback.webrtc_stats' &&
-      typeof d['firstAudioMs'] === 'number' &&
-      d['firstAudioMs'] > this.t.firstWordMs
-    )
-      this.flag('slow_first_word', e, `${d['firstAudioMs']} ms until first WebRTC audio.`);
   }
   private backlog(e: Event): void {
     const d = eventData(e);

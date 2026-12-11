@@ -46,9 +46,9 @@ test('wake readiness and first output use separate configurable limits', () => {
   ];
   expect(checks(events)).toEqual(['slow_wake', 'slow_first_word']);
   expect(checks(events, { wakeReadyMs: 2001, firstWordMs: 3001 })).toEqual([]);
-  expect(checks([...start(), event('playback.webrtc_stats', 3, { firstAudioMs: 4000 })])).toEqual([
-    'slow_first_word',
-  ]);
+  expect(checks([...start(), event('playback.webrtc_stats', 3, { firstAudioMs: 4000 })])).toEqual(
+    [],
+  );
   expect(checks([...start(), event('wake.ready'), event('wake.first_output')])).toEqual([]);
 });
 test('fresh speech, provider user activity and spoken delivery allow output; silent context does not', () => {

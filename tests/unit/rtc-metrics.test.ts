@@ -128,7 +128,11 @@ test('browser emits interval controls, carries timing, and resets on a new peer'
   for (let i = 0; i < 10; i++) await f.tick(true);
   const samples = f.controls.filter((c) => c.type === 'webrtc_stats');
   expect(samples).toHaveLength(2);
-  expect(samples[1]).toMatchObject({ iceConnectedMs: 0, firstAudioMs: 200 });
+  expect(samples[1]).toMatchObject({
+    iceConnectedMs: 0,
+    firstAudioMs: 200,
+    jitterBufferRequestedMs: 100,
+  });
   f.rtc.closePeer();
   await f.open();
   await f.tick();
