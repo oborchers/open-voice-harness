@@ -57,7 +57,7 @@ function isolatedExample() {
   const configHome = join(home, '.ovh');
   const cwd = join(configHome, 'profiles/offline');
   cpSync(resolve('examples/offline'), cwd, { recursive: true });
-  for (const name of ['hooks.toml', 'mcp.toml'])
+  for (const name of ['AGENTS.md', 'hooks.toml', 'mcp.toml'])
     copyFileSync(join(cwd, name), join(configHome, name));
   return { home: configHome, cwd, port: 0, env };
 }

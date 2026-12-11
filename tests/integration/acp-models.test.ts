@@ -55,7 +55,7 @@ CUSTOM_MODE="quiet"
           expect(value.model).toBe(model);
           expect(value.codex).toBeNull();
         } else {
-          expect(value.codex?.model).toBe(model);
+          expect(value.codex).toEqual(model ? { model } : null);
           expect(value.model).toBeUndefined();
         }
         processes.close();

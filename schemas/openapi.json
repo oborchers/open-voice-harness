@@ -4213,6 +4213,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "agentDefinitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentDefinitionSource"
+            }
           }
         },
         "required": [
@@ -4434,7 +4440,9 @@
             "items": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "deprecated": true,
+            "description": "Ignored compatibility setting. Native source discovery and the complete skill catalog are always used."
           },
           "skill_paths": {
             "type": "array",
@@ -4459,7 +4467,9 @@
             "type": "integer",
             "minimum": 256,
             "maximum": 1048576,
-            "default": 8192
+            "default": 8192,
+            "deprecated": true,
+            "description": "Ignored compatibility setting. Native source discovery and the complete skill catalog are always used."
           },
           "skill_bytes": {
             "type": "integer",
@@ -4626,6 +4636,11 @@
           "harness_model": {
             "$ref": "#/components/schemas/AgentLiteral",
             "minLength": 1
+          },
+          "translate_sources": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default."
           }
         },
         "required": [
@@ -4892,6 +4907,11 @@
           "harness_model": {
             "$ref": "#/components/schemas/AgentLiteral",
             "minLength": 1
+          },
+          "translate_sources": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default."
           }
         },
         "required": [
@@ -6275,6 +6295,42 @@
             "description": "Device policy for suspicion ducking, default same_group. Unknown groups allow ducking."
           }
         }
+      },
+      "AgentDefinitionSource": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "claude-markdown",
+              "codex-toml",
+              "opencode-markdown"
+            ]
+          },
+          "trusted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "path",
+          "source",
+          "format",
+          "trusted"
+        ]
       }
     }
   }

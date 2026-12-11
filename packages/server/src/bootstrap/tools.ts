@@ -119,7 +119,6 @@ export function toolServices(
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
   builtins(tools, profile, (name, input, signal) => runtime.execute(name, input, signal));
   skillTools(tools, sources, {
-    catalogBytes: profile.sources?.catalog_bytes ?? 8192,
     load: (skill, resource) => {
       const path = skillResource(skill.path, resource ?? 'SKILL.md');
       return Promise.resolve({

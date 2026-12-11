@@ -1,96 +1,36 @@
-import { parse as parseYaml } from 'yaml';
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import type { ResolvedSources, RuntimeConfig, SkillSource } from '@ovh/core/contracts';
+import { existsSync } from 'node:fs';
+import type { ResolvedSources } from '@ovh/core/contracts';
 import { absolute } from './runtime';
-import { boundedText, inside, sourceFile, truncationMarker } from './source-files';
+import { boundedText, sourceFile, truncationMarker } from './source-files';
+import { sourceLocations } from './source-locations';
+import type { SourceWorkspace } from './source-locations';
+import { discoverAgents, discoverSkills } from './source-discovery';
 
-type Sources = Omit<ResolvedSources, 'origins'>;
-interface Location {
-  name: string;
-  base: string;
-  rules: string[];
-  skills: string[];
-}
-interface Loaded {
-  cwd: string;
-  home: string;
-  config: { projectTrusted: boolean; values: RuntimeConfig };
-}
-const empty = (): Sources => ({ instructions: [], skills: [], hooks: [], mcpServers: [] });
-
-/** Parse only the bounded YAML header. Bodies never enter the catalog. */
-function metadata(text: string): { name: string; description: string } {
-  const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1];
-  if (header === undefined) throw new Error('Missing or oversized skill frontmatter');
-  const fields: unknown = parseYaml(header, {
-    schema: 'failsafe',
-    maxAliasCount: 0,
-    uniqueKeys: true,
-  });
-  if (!fields || typeof fields !== 'object' || Array.isArray(fields))
-    throw new Error('Skill frontmatter must be a mapping');
-  const { name, description } = fields as Record<string, unknown>;
-  if (typeof name !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || name.length > 64)
-    throw new Error('Invalid skill name');
-  if (typeof description !== 'string' || !description.trim() || description.length > 1024)
-    throw new Error('Invalid skill description');
-  return { name, description: description.trim() };
-}
-function discoverSkills(root: string, source: string, diagnostics: string[]): SkillSource[] {
-  if (!existsSync(root)) return [];
-  const skills: SkillSource[] = [];
-  const entries = readdirSync(root, { withFileTypes: true }).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-  for (const entry of entries) {
-    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
-    const path = join(root, entry.name, 'SKILL.md');
-    try {
-      const safe = inside(root, path);
-      const info = metadata(sourceFile(safe, 8192).text);
-      if (info.name !== entry.name) throw new Error('Skill name must match directory');
-      skills.push({ ...info, path: safe, source, trusted: true });
-    } catch (error) {
-      diagnostics.push(`${path}: ${String(error)}`);
-    }
-  }
-  return skills;
-}
-function locations(loaded: Loaded): Location[] {
-  const { cwd, home, config } = loaded;
-  const result = [
-    {
-      name: 'global',
-      base: home,
-      rules: [join(home, 'AGENTS.md')],
-      skills: [join(home, 'skills')],
-    },
-  ];
-  if (config.projectTrusted)
-    result.push({
-      name: 'project',
-      base: cwd,
-      rules: [join(cwd, 'AGENTS.md')],
-      skills: [join(cwd, '.ovh/skills')],
-    });
-  const options = config.values.profile.sources;
-  // Relative explicit paths resolve from the configuration file that supplied that list.
-  result.push({
-    name: 'profile',
-    base: home,
-    rules: options?.instruction_paths ?? [],
-    skills: options?.skill_paths ?? [],
-  });
-  return result;
-}
-export function sourceLayers(loaded: Loaded, bases: { instructions: string; skills: string }) {
+export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
   const diagnostics: string[] = [];
   const options = loaded.config.values.profile.sources;
-  const layers = locations(loaded).map((location) => {
-    const sources = empty();
-    for (const path of location.rules) {
-      const file = absolute(path, location.name === 'profile' ? bases.instructions : location.base);
+  if (options?.instruction_paths !== undefined)
+    diagnostics.push('instruction_paths is deprecated and ignored; use the standard rule files');
+  if (options?.catalog_bytes !== undefined)
+    diagnostics.push(
+      'catalog_bytes is deprecated and ignored; the complete skill catalog is included',
+    );
+  const locations = sourceLocations(loaded);
+  locations.push({
+    name: 'profile',
+    rules: [],
+    skills: (options?.skill_paths ?? []).map((path) => absolute(path, skillBase)),
+    agents: [],
+  });
+  const layers = locations.map((location) => {
+    const sources: Omit<ResolvedSources, 'origins'> = {
+      instructions: [],
+      skills: [],
+      hooks: [],
+      mcpServers: [],
+      agentDefinitions: [],
+    };
+    for (const file of location.rules) {
       if (!existsSync(file)) continue;
       try {
         const rule = sourceFile(file, options?.rule_file_bytes ?? 32768);
@@ -100,19 +40,9 @@ export function sourceLayers(loaded: Loaded, bases: { instructions: string; skil
         diagnostics.push(`${file}: ${String(error)}`);
       }
     }
-    for (const path of location.skills) {
-      try {
-        sources.skills.push(
-          ...discoverSkills(
-            absolute(path, location.name === 'profile' ? bases.skills : location.base),
-            location.name,
-            diagnostics,
-          ),
-        );
-      } catch (error) {
-        diagnostics.push(`${path}: ${String(error)}`);
-      }
-    }
+    for (const path of location.skills)
+      sources.skills.push(...discoverSkills(path, location.name, diagnostics));
+    sources.agentDefinitions = discoverAgents(location, diagnostics);
     return { name: location.name, trusted: true, sources };
   });
   return { layers, diagnostics };

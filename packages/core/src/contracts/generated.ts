@@ -793,10 +793,18 @@ export interface RecoveryConfig {
  * via the `definition` "SourceConfig".
  */
 export interface SourceConfig {
+  /**
+   * @deprecated
+   * Ignored compatibility setting. Native source discovery and the complete skill catalog are always used.
+   */
   instruction_paths?: string[];
   skill_paths?: string[];
   rule_file_bytes?: number;
   rule_total_bytes?: number;
+  /**
+   * @deprecated
+   * Ignored compatibility setting. Native source discovery and the complete skill catalog are always used.
+   */
   catalog_bytes?: number;
   skill_bytes?: number;
 }
@@ -851,6 +859,10 @@ export interface AgentProfile {
   session_meta?: AgentSessionMetadata;
   harness?: string;
   harness_model?: string;
+  /**
+   * Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default.
+   */
+  translate_sources?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1050,6 +1062,7 @@ export interface ResolvedSources {
     [k: string]: string;
   };
   diagnostics?: string[];
+  agentDefinitions?: AgentDefinitionSource[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1109,6 +1122,18 @@ export interface McpServerConfig {
 export interface HookCommand {
   command: string;
   args?: string[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentDefinitionSource".
+ */
+export interface AgentDefinitionSource {
+  name: string;
+  description: string;
+  path: string;
+  source: string;
+  format: "claude-markdown" | "codex-toml" | "opencode-markdown";
+  trusted: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1483,6 +1508,10 @@ export interface AgentLaunch {
   session_meta?: AgentSessionMetadata;
   launcher?: string;
   harness_model?: string;
+  /**
+   * Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default.
+   */
+  translate_sources?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -1,0 +1,357 @@
+import { afterEach, expect, test } from 'bun:test';
+import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { configuration, start, trust } from '@ovh/server';
+import { taskText } from '@ovh/core';
+import { sourcePrompt } from '@ovh/tools';
+import type { LiveSocketFactory } from '@ovh/core/contracts';
+import { loadSources } from '../../packages/server/src/bootstrap/sources';
+import { workspace, put, cleanup, outcome } from './mcp-helpers';
+import { modelPeer } from './model-peer';
+
+const close: (() => unknown)[] = [];
+afterEach(() => {
+  close
+    .splice(0)
+    .reverse()
+    .forEach((fn) => fn());
+  cleanup
+    .splice(0)
+    .reverse()
+    .forEach((fn) => fn());
+});
+function skill(
+  root: string,
+  name: string,
+  description = 'Read the project and apply its documented conventions.',
+) {
+  const path = join(root, name, 'SKILL.md');
+  put(
+    path,
+    `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\nLAZY_SKILL_BODY`,
+  );
+  return path;
+}
+function sourcesFixture(opts: ReturnType<typeof workspace>) {
+  put(join(opts.home, 'AGENTS.md'), 'GLOBAL_SHARED_RULE');
+  put(join(opts.cwd, 'AGENTS.md'), 'PROJECT_SHARED_RULE');
+  put(join(opts.cwd, 'CLAUDE.md'), 'CLAUDE_PROJECT_RULE');
+  put(join(opts.cwd, '.claude/CLAUDE.md'), 'NESTED_CLAUDE_RULE');
+  const roots = [
+    join(opts.root, '.agents/skills'),
+    join(opts.root, '.claude/skills'),
+    join(opts.root, '.codex/skills'),
+    join(opts.root, '.config/opencode/skills'),
+    join(opts.home, 'skills'),
+    join(opts.cwd, '.agents/skills'),
+    join(opts.cwd, '.claude/skills'),
+    join(opts.cwd, '.codex/skills'),
+    join(opts.cwd, '.opencode/skills'),
+    join(opts.cwd, '.ovh/skills'),
+  ];
+  for (let index = 0; index < 100; index++) {
+    const name = `skill-${index.toString().padStart(3, '0')}`;
+    skill(
+      roots[index % roots.length]!,
+      name,
+      `Review ${name} tasks using the repository instructions. Read supporting references when needed, inspect the relevant code, and report the changes with evidence from focused verification.`,
+    );
+  }
+  put(
+    join(opts.cwd, '.claude/agents/reviewer.md'),
+    '---\nname: reviewer\ndescription: Review a change\n---\nLAZY_AGENT_BODY',
+  );
+  put(
+    join(opts.cwd, '.codex/agents/nested/reviewer.toml'),
+    'name="reviewer"\ndescription="Review with Codex"\ndeveloper_instructions="LAZY_CODEX_BODY"',
+  );
+  put(
+    join(opts.root, '.config/opencode/agents/reviewer.md'),
+    '---\ndescription: Review with OpenCode\n---\nLAZY_OPEN_BODY',
+  );
+  return roots;
+}
+function voicePeer() {
+  const requests: {
+    type: string;
+    session?: { instructions: string; delegation: { responses: { instructions: string } } };
+  }[] = [];
+  const factory: LiveSocketFactory = {
+    open(events) {
+      queueMicrotask(() => events.open());
+      return {
+        send(raw) {
+          const value = JSON.parse(raw) as (typeof requests)[number];
+          requests.push(value);
+          if (value.type === 'session.start')
+            events.message(JSON.stringify({ type: 'session.started' }));
+          return true;
+        },
+        close() {},
+      };
+    },
+  };
+  return { factory, requests };
+}
+async function voiceConnect(url: string) {
+  const ws = new WebSocket(`${url.replace('http:', 'ws:')}v1/audio`, 'ovh.audio.v1');
+  close.push(() => ws.close());
+  const ready = new Promise<void>((done, reject) => {
+    ws.onmessage = ({ data }) => {
+      if (typeof data === 'string' && (JSON.parse(data) as { type: string }).type === 'ready')
+        done();
+    };
+    ws.onerror = () => reject(new Error('Voice connection failed'));
+  });
+  await new Promise<void>((done) => {
+    ws.onopen = () => done();
+  });
+  ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  await ready;
+}
+
+test('voice and builtin receive the same complete 100-skill catalog and rules, then builtin loads a skill', async () => {
+  const peer = modelPeer('openai-compatible', 'sequence', {
+    name: 'skill_load',
+    input: { name: 'skill-099', resource: null },
+  });
+  close.push(() => peer.close());
+  const opts = workspace(`[profile]
+model="gpt-live-1.1"
+voice="nuri"
+backend_model="fixture"
+prompt="Voice routing"
+[profile.live]
+adapter="gpt-live"
+transport="websocket"
+[profile.idle]
+policy="active"
+[profile.sources]
+catalog_bytes=256
+[profile.agents.worker]
+backend="builtin"
+prompt="TASK_SPECIFIC_INSTRUCTIONS"
+[profile.agents.worker.model]
+adapter="openai-compatible"
+model="fixture"
+base_url="${peer.url}"
+`);
+  sourcesFixture(opts);
+  trust(opts);
+  const voice = voicePeer();
+  const app = start(opts, { liveSockets: voice.factory });
+  close.push(() => app.close());
+  await voiceConnect(app.url);
+  const terminal = new Promise<void>((done) => {
+    app.attention.subscribe(() => done());
+  });
+  const accepted = app.agents.submit('worker', taskText('Use the selected skill'), 'once');
+  await terminal;
+  expect(app.agents.result(accepted.taskId).state).toBe('completed');
+  const shared = sourcePrompt(app.sources);
+  const startup = voice.requests.find((entry) => entry.type === 'session.start')!.session!;
+  const modelInput = peer.requests[0]!.body;
+  const messages = modelInput['messages'] as { role: string; content: string }[];
+  const builtin = messages.find((entry) => entry.role === 'system')!.content;
+  for (const prompt of [startup.instructions, startup.delegation.responses.instructions, builtin]) {
+    expect(prompt).toContain(shared);
+    expect(prompt).not.toContain('LAZY_SKILL_BODY');
+    expect(prompt).not.toContain('LAZY_AGENT_BODY');
+  }
+  expect(builtin).toContain('TASK_SPECIFIC_INSTRUCTIONS');
+  expect(app.sources.skills).toHaveLength(100);
+  expect(app.sources.agentDefinitions).toHaveLength(3);
+  const list = outcome(await app.tools.invoke('skills_list', { offset: 0 })).result as {
+    skills: unknown[];
+    skipped: unknown[];
+  };
+  expect(list.skills).toHaveLength(100);
+  expect(list.skipped).toEqual([]);
+  expect(JSON.stringify(peer.requests[1]!.body)).toContain('LAZY_SKILL_BODY');
+  expect(JSON.stringify(peer.requests[1]!.body)).toContain('tool:skill_load');
+  expect(JSON.stringify(peer.requests[1]!.body)).toContain('external');
+  for (const definition of app.sources.agentDefinitions!) {
+    const read = await app.tools.invoke('read', { path: definition.path, offset: 0, limit: 1000 });
+    expect(outcome(read).status).toBe('succeeded');
+    expect(read.text).toContain('LAZY_');
+    expect(read.source).toBe(`file:${definition.path}`);
+  }
+  console.log(
+    JSON.stringify({
+      sourceParityMeasurement: {
+        skills: app.sources.skills.length,
+        sharedUtf8Bytes: Buffer.byteLength(shared),
+        voiceUtf8Bytes: Buffer.byteLength(startup.instructions),
+        builtinUtf8Bytes: Buffer.byteLength(builtin),
+      },
+    }),
+  );
+});
+
+test('trust excludes native project sources and permits ancestor discovery only inside a trusted boundary', () => {
+  const opts = workspace();
+  sourcesFixture(opts);
+  let loaded = loadSources(configuration(opts), []);
+  expect(loaded.sources.skills).toHaveLength(50);
+  expect(loaded.sources.instructions.map((entry) => entry.text)).toEqual(['GLOBAL_SHARED_RULE']);
+  expect(loaded.sources.agentDefinitions).toHaveLength(1);
+  put(join(opts.root, 'AGENTS.md'), 'OUTSIDE_TRUST');
+  const child = join(opts.cwd, 'nested');
+  mkdirSync(child);
+  put(join(child, 'AGENTS.override.md'), 'CHILD_OVERRIDE');
+  put(join(child, 'AGENTS.md'), 'CHILD_SUPERSEDED');
+  trust(opts);
+  trust({ ...opts, cwd: child });
+  loaded = loadSources(configuration({ ...opts, cwd: child }), []);
+  expect(loaded.sources.instructions.map((entry) => entry.text)).toEqual([
+    'GLOBAL_SHARED_RULE',
+    'PROJECT_SHARED_RULE',
+    'CLAUDE_PROJECT_RULE',
+    'NESTED_CLAUDE_RULE',
+    'CHILD_OVERRIDE',
+  ]);
+  expect(loaded.prompt).not.toContain('OUTSIDE_TRUST');
+  expect(loaded.prompt).not.toContain('CHILD_SUPERSEDED');
+  expect(loaded.sources.skills).toHaveLength(100);
+});
+
+test('recursive discovery deduplicates installed aliases, preserves project precedence and reads large YAML headers', () => {
+  const opts = workspace();
+  const global = skill(join(opts.root, '.agents/skills/nested'), 'shared', 'Global description');
+  mkdirSync(join(opts.root, '.claude/skills'), { recursive: true });
+  symlinkSync(join(opts.root, '.agents/skills'), join(opts.root, '.claude/skills/alias'));
+  let loaded = loadSources(configuration(opts), []);
+  expect(loaded.sources.skills).toHaveLength(1);
+  expect(loaded.sources.skills[0]?.path).toBe(global);
+  skill(join(opts.cwd, '.agents/skills'), 'shared', 'Project description');
+  const path = join(opts.cwd, '.agents/skills/long-header/SKILL.md');
+  put(
+    path,
+    `---\nmetadata: ${'x'.repeat(10000)}\nname: long-header\ndescription: |\n  This is a literal\n  multiline description.\n---\n${'BODY'.repeat(30000)}`,
+  );
+  symlinkSync(join(opts.root, '.agents/skills'), join(opts.root, '.agents/skills/cycle'));
+  trust(opts);
+  loaded = loadSources(configuration(opts), []);
+  expect(loaded.sources.skills).toHaveLength(2);
+  expect(loaded.sources.skills.find((entry) => entry.name === 'shared')?.description).toBe(
+    'Project description',
+  );
+  expect(loaded.prompt).toContain('multiline description.');
+  expect(loaded.prompt).not.toContain('BODY');
+  expect(loaded.sources.diagnostics).toEqual([]);
+  expect(readFileSync(path, 'utf8').length).toBeGreaterThan(100000);
+});
+
+test('standard metadata boundaries and malformed agent definitions are diagnosed', () => {
+  const opts = workspace();
+  const root = join(opts.home, 'skills');
+  skill(root, 'a'.repeat(64), 'ä'.repeat(1024));
+  skill(root, 'a'.repeat(65));
+  skill(root, 'too-long', 'ä'.repeat(1025));
+  put(join(root, 'broken/SKILL.md'), '---\nname: broken');
+  put(join(root, 'array/SKILL.md'), '---\n[]\n---');
+  put(join(opts.root, '.claude/agents/bad.md'), '---\nname: bad\n---');
+  put(join(opts.root, '.codex/agents/bad.toml'), 'invalid toml');
+  const { sources } = loadSources(configuration(opts), []);
+  expect(sources.skills.map((entry) => entry.name)).toEqual(['a'.repeat(64)]);
+  expect(sources.agentDefinitions).toEqual([]);
+  expect(sources.diagnostics).toHaveLength(6);
+});
+
+test('native default roots and supported path overrides are selected without importing foreign global rules', async () => {
+  const { sourceLocations } = await import('../../packages/server/src/platform/source-locations');
+  const { globalFolder } = await import('../../packages/server/src/platform/runtime');
+  const opts = workspace();
+  const loaded = configuration(opts);
+  const previous = ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME'].map(
+    (name) => [name, process.env[name]] as const,
+  );
+  try {
+    for (const [name] of previous) delete process.env[name];
+    const defaults = sourceLocations({ ...loaded, home: globalFolder() })[0]!;
+    expect(defaults.skills.some((path) => path.endsWith('/.agents/skills'))).toBe(true);
+    process.env['CODEX_HOME'] = join(opts.root, 'codex-config');
+    process.env['CLAUDE_CONFIG_DIR'] = join(opts.root, 'claude-config');
+    process.env['XDG_CONFIG_HOME'] = join(opts.root, 'xdg-config');
+    const global = sourceLocations({ ...loaded, home: globalFolder() })[0]!;
+    expect(global.skills).toContain(join(opts.root, 'codex-config/skills'));
+    expect(global.skills).toContain(join(opts.root, 'claude-config/skills'));
+    expect(global.skills).toContain(join(opts.root, 'xdg-config/opencode/skills'));
+    expect(global.rules).toEqual([join(globalFolder(), 'AGENTS.md')]);
+  } finally {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
+test('installed skill link names validate metadata while bodies and resources stay at the canonical target', async () => {
+  const opts = workspace();
+  const target = join(opts.root, 'store/abc123');
+  put(
+    join(target, 'SKILL.md'),
+    '---\nname: foo\ndescription: Linked store installation\n---\nLINKED_BODY',
+  );
+  put(join(target, 'references/guide.md'), 'LINKED_RESOURCE');
+  mkdirSync(join(opts.root, '.agents/skills'), { recursive: true });
+  symlinkSync(target, join(opts.root, '.agents/skills/foo'));
+  const app = start(opts);
+  close.push(() => app.close());
+  expect(app.sources.skills).toHaveLength(1);
+  expect(app.sources.skills[0]?.path).toBe(join(target, 'SKILL.md'));
+  expect((await app.tools.invoke('skill_load', { name: 'foo', resource: null })).text).toContain(
+    'LINKED_BODY',
+  );
+  expect(
+    outcome(await app.tools.invoke('skill_load', { name: 'foo', resource: 'references/guide.md' }))
+      .result,
+  ).toMatchObject({ text: 'LINKED_RESOURCE' });
+  expect(
+    outcome(await app.tools.invoke('skill_load', { name: 'foo', resource: '../outside' })).status,
+  ).toBe('failed');
+});
+
+test('a trusted home never contributes foreign global rules through the project ancestor chain', () => {
+  const opts = workspace();
+  put(join(opts.home, 'AGENTS.md'), 'OVH_GLOBAL');
+  put(join(opts.root, 'AGENTS.md'), 'HOME_AGENT_RULE');
+  put(join(opts.root, 'CLAUDE.md'), 'HOME_CLAUDE_RULE');
+  put(join(opts.root, '.claude/CLAUDE.md'), 'HOME_DOT_CLAUDE_RULE');
+  put(join(opts.cwd, 'AGENTS.md'), 'PROJECT_RULE');
+  trust({ ...opts, cwd: opts.root });
+  trust(opts);
+  const loaded = loadSources(configuration(opts), []);
+  expect(loaded.sources.instructions.map((entry) => entry.text)).toEqual([
+    'OVH_GLOBAL',
+    'PROJECT_RULE',
+  ]);
+  const atHome = loadSources(configuration({ ...opts, cwd: opts.root }), []);
+  expect(atHome.sources.instructions.map((entry) => entry.text)).toEqual(['OVH_GLOBAL']);
+});
+
+test('Codex definition discovery rejects oversized or non-regular TOML and keeps valid definitions readable', async () => {
+  const opts = workspace();
+  const root = join(opts.root, '.codex/agents');
+  put(
+    join(root, 'oversized.toml'),
+    `name="oversized"\ndescription="Large definition"\ndeveloper_instructions="${'x'.repeat(65536)}"`,
+  );
+  mkdirSync(join(root, 'directory.toml'));
+  put(
+    join(root, 'valid.toml'),
+    'name="valid"\ndescription="Regular bounded definition"\ndeveloper_instructions="BODY"',
+  );
+  const app = start(opts);
+  close.push(() => app.close());
+  expect(app.sources.agentDefinitions?.map((entry) => entry.name)).toEqual(['valid']);
+  expect(app.sources.diagnostics?.join()).toContain('Agent definition exceeds 65536 bytes');
+  expect(app.sources.diagnostics?.join()).toContain('Source must be a regular file');
+  const read = await app.tools.invoke('read', {
+    path: join(root, 'valid.toml'),
+    offset: 0,
+    limit: 100,
+  });
+  expect(outcome(read).status).toBe('succeeded');
+  expect(read.text).toContain('BODY');
+});

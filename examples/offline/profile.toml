@@ -15,7 +15,6 @@ implementation = "manual"
 policy = "active"
 
 [profile.sources]
-instruction_paths = ["rules.md"]
 skill_paths = ["skills"]
 
 [profile.agents.assistant]

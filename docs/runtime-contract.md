@@ -668,19 +668,24 @@ The backend keeps one active task per agent, independently of the platform's
 two-process limit. See [the launch examples](../examples/acp/README.md) for all
 five CLI profiles and their verification status. Windows remains untested.
 
-Generic ACP agents load rules and skills through their native discovery. Only
-the compatible `codex-acp` selector translates OVH rules and skills to
-`CODEX_CONFIG`; direct launch-port callers without a `launcher` retain that
-historical policy. Bootstrap sets `launcher` explicitly. General ACP startup
-adds no Codex configuration and passes no live-provider credential by default.
-Command resolution (PATH, PATHEXT and `.cmd` shims) uses cross-spawn inside the
-platform layer. Process-tree termination is platform-specific there too.
+ACP agents load rules and skills through their native discovery. OVH does not
+translate sources into Codex settings by default, including direct launch-port
+calls. A `harness_model` override produces only a model entry in `CODEX_CONFIG`.
+Without that override, default Codex startup receives no `CODEX_CONFIG`.
+General ACP startup passes no live-provider credential. Command resolution
+(PATH, PATHEXT and `.cmd` shims) uses cross-spawn in the platform layer.
+Process-tree termination is platform-specific there too.
 
-The working folder defaults to the harness folder. Explicit rule files become
-Codex developer instructions. Selected skill paths become Codex skill settings.
-The adapter receives profile MCP declarations in ACP `session/new`. When provided, read-only `ResolvedSources` supplies selected rule text, skill
-paths and MCP servers. Explicit per-agent selections override those defaults. No
-project files are overwritten. Selected stdio and HTTP MCP sources preserve named
+For an existing installation that requires OVH source translation, explicitly set
+`profile.agents.<name>.translate_sources = true`. This legacy Codex option emits
+a source diagnostic because it overrides native developer instructions and skill
+settings. Its `rules` and `skills` selections override the resolved OVH defaults.
+These selections have no effect when translation is disabled. Other harnesses
+continue native discovery. No project files are overwritten.
+
+The working folder defaults to the harness folder. Profile MCP declarations
+still reach ACP `session/new`, independently of source translation. Selected
+stdio and HTTP MCP sources preserve named
 environment variables. Unsupported declarations and tool filters fail instead
 of silently broadening access. Processes have bounded startup and task deadlines, a
 limit of two simultaneous processes, bounded stderr and JSON-line framing.
@@ -928,111 +933,149 @@ through `ToolRegistration` or returns hosted tool declarations. Unsupported stri
 provider schemas are listed in `Tools.unavailable`, without silently deleting
 arguments. `McpCall.invoke(name, input)` is the shared asynchronous MCP port.
 
-`ResolvedSources` carries instruction files, skill metadata, qualified MCP
-server declarations, hooks and origins. `resolveSources` merges trusted layers
-and applies the profile's selections. Bootstrap fills rules, skills and hooks.
-The optional `diagnostics` field reports malformed, missing or omitted files.
-Bootstrap records each diagnostic as a `sources.diagnostic` event, including
-truncated rules and skill entries deferred by the startup catalog budget. MCP configuration loading is described below. Own agent adapters consume this
-resolved configuration read-only.
+`ResolvedSources` carries instruction files, skill metadata, optional agent
+definitions, qualified MCP declarations, hooks and origins. `resolveSources`
+merges trusted layers and applies profile selections. Bootstrap logs malformed
+sources, truncated rules and ignored legacy settings as `sources.diagnostic`.
 
 ### Version 1 installation target and source loading
 
-`config_version = 1` is the format version for installer-owned TOML files.
-Installers write ordinary files to the following stable locations. They never
-write runtime state, credentials or generated repository artifacts.
+Installers write ordinary files, never runtime state or credentials:
 
 ```text
 ~/.ovh/
   config.toml                       global settings and trusted_folders
-  AGENTS.md                         global rules
+  AGENTS.md                         the only global rule entry point
   hooks.toml                        global pre_tool commands
-  skills/<name>/SKILL.md             YAML metadata and Markdown body
-  skills/<name>/references/          resources loaded on demand
-  skills/<name>/scripts/             scripts, never run automatically
-  skills/<name>/assets/              resources loaded on demand
-  profiles/<name>/profile.toml       profile settings and explicit source paths
-  profiles/<name>/prompt.md          optional instruction_paths entry
-  mcp.toml                          reserved for MCP configuration loader
-  agents.toml                       reserved for agent configuration loader
-  state/                            runtime-owned SQLite and OAuth grants
+  skills/<name>/SKILL.md             skill metadata and lazy body
+  profiles/<name>/profile.toml       profile settings
+  mcp.toml                          MCP configuration
+  state/                            runtime-owned state
 <working-folder>/
   AGENTS.md                         trusted project rules
-  .ovh/config.toml                  trusted project settings
-  .ovh/hooks.toml                   trusted project pre_tool commands
-  .ovh/skills/<name>/SKILL.md        trusted project skills
-  .ovh/profiles/<name>/profile.toml  trusted project profile
+  CLAUDE.md                         trusted project rules
+  .claude/CLAUDE.md                  trusted project rules
+  .ovh/config.toml                   trusted project settings
+  .ovh/hooks.toml                    trusted project hooks
+  .ovh/skills/<name>/SKILL.md         OVH project skills
+  .ovh/profiles/<name>/profile.toml   trusted project profile
 ```
 
-The `home` launch option replaces `~/.ovh` for isolated installations and tests.
-Profiles currently keep spoken strings in `[profile.strings]` in `profile.toml`.
-A separate `strings.toml` is reserved, not auto-loaded. A `prompt.md` is loaded
-only when explicitly listed in `instruction_paths`. No external installer is
-bundled. Runtime startup never modifies installer-owned source files.
+Global rules come only from `~/.ovh/AGENTS.md`. Foreign harness global rule
+files are not read. To share an existing rule file, link it there, for example:
 
-Rules concatenate in this order: global `AGENTS.md`, the working folder's
-`AGENTS.md`, then explicit profile paths in their listed order. Later guidance
-has higher intended priority. There is no parent traversal, descendant loading,
-implicit `CLAUDE.md` discovery, `@` import expansion or imitation of another
-harness's discovery rules. A `CLAUDE.md` works as an explicit path.
+```sh
+mkdir -p ~/.ovh
+ln -s ~/.claude/CLAUDE.md ~/.ovh/AGENTS.md
+```
 
-Untrusted project configuration, project rules, project profiles, project skills
-and hooks are ignored until `ovh trust`. Trust is supplied by the configuration
-boundary, never by file contents or skill metadata. A global profile may
-explicitly select another file as trusted configuration. Reading an untrusted
-project file through `read` still returns external content.
+Use the link command only when the OVH entry does not already exist. OVH reads
+that link without rewriting either file. Profile instruction text remains in
+`profile.prompt`. The old `instruction_paths` setting is accepted for
+configuration compatibility, ignored and diagnosed. There is no custom rule
+path mechanism. No external installer is bundled.
+
+Project rules concatenate after global rules, from trusted ancestor to working
+folder. Each folder contributes `AGENTS.override.md` instead of `AGENTS.md`
+when present, then `CLAUDE.md`, then `.claude/CLAUDE.md`. This is OVH's shared
+union of formats. Native harnesses retain their own precedence rules. OVH does
+not expand Claude `@` imports, load descendants, or interpret remote/plugin
+configuration. Traversal stops at the outermost configured trusted folder
+containing the working folder. The user home directory is never a project rule
+source, even when explicitly trusted. Startup still requires the working folder itself
+to be trusted through `ovh trust`; trusting a parent alone does not grant that.
+Untrusted project configuration, rules, skills, definitions and hooks are ignored.
+Explicit file reads remain external content.
+
+Skill roots are loaded in this deterministic order within each scope:
+
+| Scope                                            | Roots, from lower to higher precedence                                                                                                                                                                                    |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Global                                           | `$CODEX_HOME/skills` (default `~/.codex/skills`), `$XDG_CONFIG_HOME/opencode/skills` (default `~/.config/opencode/skills`), `$CLAUDE_CONFIG_DIR/skills` (default `~/.claude/skills`), `~/.agents/skills`, `~/.ovh/skills` |
+| Trusted project, each ancestor to working folder | `.codex/skills`, `.opencode/skills`, `.claude/skills`, `.agents/skills`, `.ovh/skills`                                                                                                                                    |
+| Explicit profile                                 | Existing `skill_paths`, in listed order                                                                                                                                                                                   |
+
+Discovery recursively finds exact `SKILL.md` files, follows installed directory
+symlinks and stops at a skill directory. Hidden descendant directories are
+ignored. Catalog paths use the real file location. Repeated physical aliases
+produce one entry. Duplicate skill names use the last trusted root, so a project
+skill overrides a global skill. `profile.skills` remains an optional name allowlist.
+
+`home` replaces `~/.ovh` for isolated installations and tests. When it differs
+from the default, native global roots resolve beside that directory and ignore
+host path environment overrides. For example, `home=/example/global` discovers
+`/example/.agents/skills`. The default installation respects `CODEX_HOME`,
+`CLAUDE_CONFIG_DIR` and `XDG_CONFIG_HOME` for native catalogs.
 
 ```toml
 config_version = 1
-
 [profile]
-skills = ["example"] # optional allowlist; omission selects all discovered skills
-
+skills = ["example"] # omission selects all discovered skills
 [profile.sources]
-instruction_paths = ["prompt.md", "CLAUDE.md"]
-skill_paths = ["skills"] # additional directories containing skill directories
+skill_paths = ["skills"] # optional additional skill roots
 rule_file_bytes = 32768
 rule_total_bytes = 65536
-catalog_bytes = 8192
 skill_bytes = 20000
 ```
 
-Relative explicit paths resolve from the TOML file that supplied that path list.
-For example, paths in `profiles/example/profile.toml` resolve from
-`profiles/example/`, while global `config.toml` paths resolve from `~/.ovh/`.
-Absolute paths and `~/` are supported. Each byte limit accepts 256 to 1,048,576.
-The example shows the defaults. Rule content is capped per file, then across all
-resolved rules. UTF-8 prefixes preserve complete characters. Capped content ends
-with `[truncated: source byte limit]`, counted inside the byte cap. Rules omitted
-when the total budget is exhausted appear in diagnostics. The prompt marks
-`rule_sources_truncated` so the model can report incomplete guidance.
+Relative `skill_paths` resolve from their owning TOML file, including profile
+folders. Absolute paths and `~/` work. Operational byte limits accept 256 to
+1,048,576. Rule text is capped per file and in total, with complete UTF-8
+characters and `[truncated: source byte limit]` inside the cap. Omitted rules
+produce diagnostics and `rule_sources_truncated` in the prompt.
 
-Each skill has YAML frontmatter with a lowercase hyphenated `name` (at most
-64 characters, matching its directory) and a nonempty `description` (at most
-1,024 characters). YAML block descriptions, quoted scalars and optional metadata
-are supported. Aliases are disabled. Frontmatter must end within the first
-8,192 bytes. Broken metadata is diagnosed and excluded. Within one root,
-directories are sorted. With duplicate names the last trusted root wins:
-global, trusted project, then explicit profile roots in listed order.
+Skills follow the Agent Skills standard: a lowercase hyphenated name up to 64
+characters matching the installed directory entry, and a nonempty description up to 1024
+characters. YAML quoted, folded and literal descriptions work. Aliases are
+disabled. Metadata parsing stops at the closing frontmatter delimiter without
+an arbitrary header byte cap. Large bodies do not enter the startup catalog.
+Invalid metadata is diagnosed and excluded.
 
-Live and Responses startup instructions include resolved trusted rules and
-only the first bounded page of skill names and descriptions. Paths, source
-layers and trust flags remain in the internal resolved configuration. They never include a skill body
-or a referenced resource. `skills_list({"offset":0})` returns a bounded page with
-`nextOffset`, `truncated` and `skipped`. Follow `nextOffset` for the next page.
-An individual entry larger than the catalog budget is skipped by name, and can
-still be activated by name. `skill_load({"name":"example","resource":null})`
-loads `SKILL.md` up to `skill_bytes`. A relative `resource` instead loads that
-file on demand. Absolute resources, parent segments and symlinks escaping the
-real skill directory fail. Discovery also rejects symlinks outside a skill root.
+Voice, Responses and built-in task models receive the same resolved rules and
+complete skill names/descriptions. A built-in agent's own `prompt` is composed
+with these sources. The old `catalog_bytes` is ignored and diagnosed. No valid
+skill is omitted for aggregate catalog size. `skills_list({"offset":0})` returns
+all metadata. Its existing `nextOffset`, `truncated` and `skipped` fields remain
+`null`, `false` and `[]`. A nonzero offset returns the remaining entries.
+Startup excludes skill bodies. `skill_load({"name":"example","resource":null})`
+loads the body up to `skill_bytes`; `resource` loads a relative file. Absolute
+resources, parent segments and symlinks escaping the real skill directory fail.
+An installed skill directory itself may be a symlink outside its catalog root.
 
-Both functions use the same registry, profile tool selection, `pre_tool`, call
-journal and logged external envelope as other local tools. Body results identify
-whether the skill originated in trusted configuration. Resources always carry
-`trusted: false`. All tool results remain labelled external material. Trusted
-skill origins do not turn a tool response into user speech or bypass hooks.
-The directory constraint applies to skill loading, not to shell or file tools.
-Those tools retain their documented operational boundaries.
+Codex TOML definitions must be regular files of at most 65,536 bytes; larger
+files produce diagnostics instead of partial metadata.
+
+Global and trusted project `.claude/agents/**/*.md`, `.codex/agents/**/*.toml`
+and OpenCode `agents/**/*.md` are discovered. Global roots use the same native
+configuration directories as skills. Claude Markdown requires YAML name and
+description. OpenCode and Codex allow a filename name fallback. Definitions
+appear as `agent_catalog` metadata with canonical paths and format. The existing
+`read` tool loads their bodies on demand. OVH never converts these files into
+runtime agents or executes foreign or nested agents. Configure `profile.agents`
+for actual OVH backends. Skill-internal `agents/openai.yaml` is not a subagent.
+
+Skill tools and definition reads use profile tool selection, `pre_tool`, the
+call journal and external envelopes. Skill origin trust never bypasses the gate.
+Resources always carry `trusted: false`. Existing context and task budgets may
+reject a large prompt explicitly; they never silently shorten the skill catalog.
+
+The shared 100-skill integration fixture measures startup UTF-8 bytes and proves
+that voice and a built-in model with its own prompt see identical source text.
+It also proves lazy skill activation through the effect gate. It uses synthetic
+providers and no paid inference.
+
+Discovery references: [Agent Skills](https://agentskills.io/specification),
+[Codex skills](https://learn.chatgpt.com/docs/build-skills),
+[Claude skills](https://code.claude.com/docs/en/skills),
+[Claude subagents](https://code.claude.com/docs/en/sub-agents),
+[OpenCode skills](https://opencode.ai/docs/skills/) and
+[OpenCode agents](https://opencode.ai/docs/agents/).
+The Codex source cross-check used revision
+`d5532b08a11d1af132be7c9e268511aac65172a8`, especially
+`codex-rs/ext/skills/src/host_roots.rs`, `loader/discovery.rs` and
+`codex-rs/agent-roles/src/discovery.rs`. Proqi's root and metadata tests informed
+fixtures, with no copied code. OVH does not emulate native plugin, administrator
+or remote catalogs.
 
 ### Skill voice acceptance
 

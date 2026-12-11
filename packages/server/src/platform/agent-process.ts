@@ -138,24 +138,29 @@ function frameLines(
   });
 }
 function launchConfig(launch: AgentLaunch, cwd: string): object {
-  const developer_instructions =
-    launch.ruleText ??
-    launch.rules.map((path) => readFileSync(resolve(cwd, path), 'utf8')).join('\n\n');
+  const developer_instructions = launch.translate_sources
+    ? (launch.ruleText ??
+      launch.rules.map((path) => readFileSync(resolve(cwd, path), 'utf8')).join('\n\n'))
+    : '';
   return {
     ...(launch.harness_model ? { model: launch.harness_model } : {}),
-    developer_instructions,
-    skills: {
-      config: launch.skills.map((path) => ({
-        path: realpathSync(resolve(cwd, path)),
-        enabled: true,
-      })),
-    },
+    ...(launch.translate_sources
+      ? {
+          developer_instructions,
+          skills: {
+            config: launch.skills.map((path) => ({
+              path: realpathSync(resolve(cwd, path)),
+              enabled: true,
+            })),
+          },
+        }
+      : {}),
   };
 }
 
 function agentEnvironment(launch: AgentLaunch, cwd: string): NodeJS.ProcessEnv {
   const env = commandEnvironment();
-  // Direct port callers retain the original Codex launch policy.
+  // Direct port callers use Codex native discovery unless translation is explicit.
   const launcher = launch.launcher ?? 'codex-acp';
   const codex = ['codex', 'codex-acp'].includes(launcher);
   if (launch.harness_model && !codex && launcher !== 'claude-code')
@@ -167,6 +172,7 @@ function agentEnvironment(launch: AgentLaunch, cwd: string): NodeJS.ProcessEnv {
     'XDG_CONFIG_HOME',
     'XDG_DATA_HOME',
     'XDG_CACHE_HOME',
+    'CLAUDE_CONFIG_DIR',
     'USERPROFILE',
     'APPDATA',
     'LOCALAPPDATA',
@@ -188,8 +194,13 @@ function agentEnvironment(launch: AgentLaunch, cwd: string): NodeJS.ProcessEnv {
   }
   if (launch.harness_model && launcher === 'claude-code')
     env['ANTHROPIC_MODEL'] = launch.harness_model;
-  if (codex) env['CODEX_CONFIG'] = JSON.stringify(launchConfig(launch, cwd));
+  if (codex) codexEnvironment(env, launch, cwd);
   return env;
+}
+
+function codexEnvironment(env: NodeJS.ProcessEnv, launch: AgentLaunch, cwd: string): void {
+  if (launch.translate_sources || launch.harness_model)
+    env['CODEX_CONFIG'] = JSON.stringify(launchConfig(launch, cwd));
 }
 
 function assertEnvironmentName(name: string): void {

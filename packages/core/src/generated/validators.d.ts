@@ -128,3 +128,4 @@ export function AgentLiteral(data: unknown): data is import('../contracts/genera
 export function AgentSessionValue(data: unknown): data is import('../contracts/generated').AgentSessionValue;
 export function AgentSessionMetadata(data: unknown): data is import('../contracts/generated').AgentSessionMetadata;
 export function DuckingConfig(data: unknown): data is import('../contracts/generated').DuckingConfig;
+export function AgentDefinitionSource(data: unknown): data is import('../contracts/generated').AgentDefinitionSource;

@@ -69,6 +69,7 @@ test('resolved rule text and selected skill path become process-local Codex laun
       command: process.execPath,
       args: ['-e', 'console.log(process.env.CODEX_CONFIG)'],
       rules: [],
+      translate_sources: true,
       ruleText: 'resolved text',
       skills: [resolve('tests/fixtures')],
       mcpServers: [],
@@ -90,7 +91,9 @@ test('owned agent children inherit login paths but never unrelated server secret
     finish = resolveLine;
   });
   const previous = process.env['CODEX_HOME'];
+  const previousClaude = process.env['CLAUDE_CONFIG_DIR'];
   process.env['CODEX_HOME'] = '/tmp/disposable-native-home';
+  process.env['CLAUDE_CONFIG_DIR'] = '/tmp/disposable-claude-home';
   process.env['OVH_UNRELATED_SERVER_SECRET'] = 'synthetic-server-value';
   try {
     const child = await processes.open(
@@ -100,7 +103,7 @@ test('owned agent children inherit login paths but never unrelated server secret
         command: process.execPath,
         args: [
           '-e',
-          'console.log(JSON.stringify({secretPresent:Object.hasOwn(process.env,"OVH_UNRELATED_SERVER_SECRET"),loginHome:process.env.CODEX_HOME,homePresent:!!process.env.HOME}))',
+          'console.log(JSON.stringify({secretPresent:Object.hasOwn(process.env,"OVH_UNRELATED_SERVER_SECRET"),loginHome:process.env.CODEX_HOME,claudeHome:process.env.CLAUDE_CONFIG_DIR,homePresent:!!process.env.HOME}))',
         ],
         rules: [],
         skills: [],
@@ -111,6 +114,7 @@ test('owned agent children inherit login paths but never unrelated server secret
     expect(JSON.parse(await line)).toEqual({
       secretPresent: false,
       loginHome: '/tmp/disposable-native-home',
+      claudeHome: '/tmp/disposable-claude-home',
       homePresent: true,
     });
     child.close();
@@ -119,5 +123,34 @@ test('owned agent children inherit login paths but never unrelated server secret
     delete process.env['OVH_UNRELATED_SERVER_SECRET'];
     if (previous === undefined) delete process.env['CODEX_HOME'];
     else process.env['CODEX_HOME'] = previous;
+    if (previousClaude === undefined) delete process.env['CLAUDE_CONFIG_DIR'];
+    else process.env['CLAUDE_CONFIG_DIR'] = previousClaude;
+  }
+});
+
+test('direct Codex launches default to native discovery even with selected or missing OVH source paths', async () => {
+  const processes = new AgentProcesses();
+  let finish: (line: string) => void = () => {};
+  const line = new Promise<string>((done) => {
+    finish = done;
+  });
+  try {
+    const child = await processes.open(
+      {
+        agentId: parseId('agt', 'agt_' + '8'.repeat(26)),
+        cwd: process.cwd(),
+        command: process.execPath,
+        args: ['-e', 'console.log(JSON.stringify({config:process.env.CODEX_CONFIG??null}))'],
+        rules: ['missing-native-rule.md'],
+        skills: ['missing-native-skill/SKILL.md'],
+        ruleText: 'Do not inject this',
+        mcpServers: [],
+      },
+      { line: finish, lost: () => {} },
+    );
+    expect(JSON.parse(await line)).toEqual({ config: null });
+    child.close();
+  } finally {
+    processes.close();
   }
 });

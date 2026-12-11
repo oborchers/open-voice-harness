@@ -9,6 +9,7 @@ From the repository root, copy the example and its global declarations:
 ```sh
 mkdir -p ~/.ovh/profiles
 cp -R examples/offline ~/.ovh/profiles/offline
+cp examples/offline/AGENTS.md ~/.ovh/AGENTS.md
 cp examples/offline/hooks.toml ~/.ovh/hooks.toml
 cp examples/offline/mcp.toml ~/.ovh/mcp.toml
 ```

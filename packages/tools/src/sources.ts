@@ -20,6 +20,7 @@ export function resolveSources(
   const rules = new Map<string, ResolvedSources['instructions'][number]>();
   const skills = new Map<string, ResolvedSources['skills'][number]>();
   const servers = new Map<string, ResolvedSources['mcpServers'][number]>();
+  const definitions = new Map<string, NonNullable<ResolvedSources['agentDefinitions']>[number]>();
   for (const layer of layers.filter((layer) => layer.trusted)) {
     for (const rule of layer.sources.instructions.filter((rule) => rule.trusted)) {
       rules.delete(rule.path);
@@ -36,6 +37,11 @@ export function resolveSources(
       servers.set(server.name, server);
       result.origins[`mcpServers.${server.name}`] = layer.name;
     }
+    for (const entry of layer.sources.agentDefinitions ?? []) {
+      if (!entry.trusted) continue;
+      definitions.set(`${entry.format}:${entry.name}`, entry);
+      result.origins[`agentDefinitions.${entry.format}:${entry.name}`] = layer.name;
+    }
     result.hooks.push(...layer.sources.hooks);
     if (layer.sources.hooks.length) result.origins['hooks'] = layer.name;
   }
@@ -44,5 +50,6 @@ export function resolveSources(
     instructions: [...rules.values()],
     skills: [...skills.values()],
     mcpServers: [...servers.values()],
+    agentDefinitions: [...definitions.values()],
   };
 }

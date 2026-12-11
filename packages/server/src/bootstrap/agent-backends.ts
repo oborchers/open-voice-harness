@@ -27,6 +27,22 @@ interface AgentBackendContext {
 }
 export type AgentBackendFactory = (context: AgentBackendContext) => AgentBackendInstance;
 
+function builtinBackend(ports: BuiltinPorts | undefined, id: AgentId, config: AgentProfile) {
+  if (!ports || !config.model) throw new Error('Builtin requires model and effect gate');
+  const backend = new BuiltinAgent({
+    ...ports,
+    agentId: id,
+    instructions:
+      config.prompt === undefined
+        ? ports.instructions
+        : profileText([config.prompt, ports.instructions].join('\n')),
+    model: ports.model(config.model),
+    scheduler,
+    ...(config.limits ? { limits: config.limits } : {}),
+  });
+  return { backend, connect: () => Promise.resolve() };
+}
+
 export function agentBackends(ports: {
   processes: AgentProcess;
   builtin?: BuiltinPorts;
@@ -34,23 +50,7 @@ export function agentBackends(ports: {
   backends?: ReadonlyMap<string, AgentBackendFactory>;
 }): ReadonlyMap<string, AgentBackendFactory> {
   const registry = new Map<string, AgentBackendFactory>([
-    [
-      'builtin',
-      ({ id, config }) => {
-        if (!ports.builtin || !config.model)
-          throw new Error('Builtin requires model and effect gate');
-        const backend = new BuiltinAgent({
-          ...ports.builtin,
-          agentId: id,
-          instructions:
-            config.prompt === undefined ? ports.builtin.instructions : profileText(config.prompt),
-          model: ports.builtin.model(config.model),
-          scheduler,
-          ...(config.limits ? { limits: config.limits } : {}),
-        });
-        return { backend, connect: () => Promise.resolve() };
-      },
-    ],
+    ['builtin', ({ id, config }) => builtinBackend(ports.builtin, id, config)],
     [
       'acp',
 
@@ -73,6 +73,7 @@ export function agentBackends(ports: {
               args: config.args ?? [],
               launcher: config.harness ?? config.backend,
               ...(config.harness_model ? { harness_model: config.harness_model } : {}),
+              ...(config.translate_sources ? { translate_sources: true } : {}),
               env_allow: config.env_allow ?? [],
               ...(config.env ? { env: config.env } : {}),
               ...(config.session_meta ? { session_meta: config.session_meta } : {}),
@@ -111,11 +112,15 @@ export function agentBackends(ports: {
 
 function selectedSources(config: AgentProfile, sources: AgentSources | undefined) {
   return {
-    rules: config.rules ?? sources?.instructions.map((rule) => rule.path) ?? [],
-    ...(config.rules === undefined && sources
+    rules: config.translate_sources
+      ? (config.rules ?? sources?.instructions.map((rule) => rule.path) ?? [])
+      : [],
+    ...(config.translate_sources && config.rules === undefined && sources
       ? { ruleText: sources.instructions.map((rule) => rule.text).join('\n\n') }
       : {}),
-    skills: config.skills ?? sources?.skills.map((skill) => skill.path) ?? [],
+    skills: config.translate_sources
+      ? (config.skills ?? sources?.skills.map((skill) => skill.path) ?? [])
+      : [],
     mcpServers: config.mcpServers ?? sourceServers(sources?.mcpServers ?? []),
   };
 }

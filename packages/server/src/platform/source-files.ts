@@ -35,7 +35,7 @@ export function sourceFile(path: string, bytes: number) {
     closeSync(fd);
   }
 }
-export function inside(root: string, path: string): string {
+function inside(root: string, path: string): string {
   const target = realpathSync(path);
   const rel = relative(realpathSync(root), target);
   if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))

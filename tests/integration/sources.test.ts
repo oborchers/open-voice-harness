@@ -51,29 +51,30 @@ function launch(opts: ReturnType<typeof workspace>) {
   return runtime;
 }
 
-test('rules concatenate global, working folder, then explicit profile files without ancestor discovery', () => {
-  const opts = workspace('[profile.sources]\ninstruction_paths=["CLAUDE.md"]');
+test('rules use OVH global and trusted project conventions, ignoring legacy paths and foreign globals', () => {
+  const opts = workspace('[profile.sources]\ninstruction_paths=["extra.md"]');
   put(join(opts.home, 'AGENTS.md'), 'GLOBAL');
+  put(join(opts.home, 'extra.md'), 'LEGACY');
+  put(join(opts.root, '.claude/CLAUDE.md'), 'FOREIGN_GLOBAL');
+  put(join(opts.root, '.codex/AGENTS.md'), 'FOREIGN_CODEX_GLOBAL');
+  put(join(opts.root, '.config/opencode/AGENTS.md'), 'FOREIGN_OPENCODE_GLOBAL');
   put(join(opts.cwd, 'AGENTS.md'), 'PROJECT');
+  put(join(opts.cwd, 'CLAUDE.md'), 'CLAUDE');
+  put(join(opts.cwd, '.claude/CLAUDE.md'), 'LOCAL_CLAUDE');
   put(join(opts.root, 'AGENTS.md'), 'FORBIDDEN_ANCESTOR');
-  put(join(opts.cwd, 'CLAUDE.md'), 'NOT_AUTODISCOVERED');
-  put(join(opts.home, 'CLAUDE.md'), 'PROFILE');
   trust(opts);
   const { sources, prompt } = loadSources(configuration(opts), []);
-  expect(sources.instructions.map((rule) => rule.text)).toEqual(['GLOBAL', 'PROJECT', 'PROFILE']);
+  expect(sources.instructions.map((rule) => rule.text)).toEqual([
+    'GLOBAL',
+    'PROJECT',
+    'CLAUDE',
+    'LOCAL_CLAUDE',
+  ]);
   expect(prompt).not.toContain('FORBIDDEN_ANCESTOR');
-  expect(prompt).not.toContain('NOT_AUTODISCOVERED');
+  expect(prompt).not.toContain('FOREIGN_');
+  expect(prompt).not.toContain('LEGACY');
+  expect(sources.diagnostics?.join()).toContain('instruction_paths is deprecated and ignored');
   expect(sources.origins[`instructions.${opts.cwd}/AGENTS.md`]).toBe('project');
-  expect(sources.origins[`instructions.${opts.home}/CLAUDE.md`]).toBe('profile');
-});
-test('an explicitly repeated rule path moves to the last layer position', () => {
-  const opts = workspace('[profile.sources]\ninstruction_paths=["AGENTS.md"]');
-  put(join(opts.home, 'AGENTS.md'), 'GLOBAL_RESELECTED');
-  put(join(opts.cwd, 'AGENTS.md'), 'PROJECT');
-  trust(opts);
-  const { sources } = loadSources(configuration(opts), []);
-  expect(sources.instructions.map((rule) => rule.text)).toEqual(['PROJECT', 'GLOBAL_RESELECTED']);
-  expect(sources.instructions[1]?.source).toBe('profile');
 });
 test('untrusted project configuration, rules, hooks and skills are ignored; explicit reads stay external', async () => {
   const opts = workspace();
@@ -116,7 +117,7 @@ test('same skill name uses last trusted layer, allowlist selects, and only metad
     outcome(await runtime.tools.invoke('skill_load', { name: 'absent', resource: null })).status,
   ).toBe('failed');
 });
-test('malformed SKILL.md is diagnosed, YAML block metadata works, and discovery cannot escape via symlinks', () => {
+test('malformed SKILL.md is diagnosed, YAML block metadata works, and installed symlink skills load', () => {
   const opts = workspace();
   const root = join(opts.home, 'skills');
   skill(root, 'good', '>\n  This is a folded\n  description.');
@@ -137,11 +138,13 @@ test('malformed SKILL.md is diagnosed, YAML block metadata works, and discovery 
   skill(outside, 'escape');
   symlinkSync(join(outside, 'escape'), join(root, 'escape'));
   const { sources } = loadSources(configuration(opts), []);
-  expect(sources.skills.map((entry) => entry.name)).toEqual(['good']);
-  expect(sources.skills[0]?.description).toBe('This is a folded description.');
-  expect(sources.diagnostics).toHaveLength(invalid.length + 2);
+  expect(sources.skills.map((entry) => entry.name)).toEqual(['escape', 'good']);
+  expect(sources.skills.find((entry) => entry.name === 'good')?.description).toBe(
+    'This is a folded description.',
+  );
+  expect(sources.diagnostics).toHaveLength(invalid.length);
 });
-test('byte limits preserve UTF-8, mark file and total truncation, and bound a catalog with continuation', () => {
+test('rule byte limits preserve UTF-8 while catalogs include every valid skill', () => {
   const opts = workspace('[profile.sources]\nrule_file_bytes=256\nrule_total_bytes=256');
   put(join(opts.home, 'AGENTS.md'), 'ä'.repeat(200));
   put(join(opts.cwd, 'AGENTS.md'), 'NEXT');
@@ -165,47 +168,23 @@ test('byte limits preserve UTF-8, mark file and total truncation, and bound a ca
       description: 'description',
     })),
   };
-  const first = skillCatalog(catalogSources, 256);
-  expect(Buffer.byteLength(JSON.stringify(first))).toBeLessThanOrEqual(256);
-  expect(first.nextOffset).not.toBeNull();
-  expect(skillCatalog(catalogSources, 256, first.nextOffset!).skills[0]?.name).not.toBe(
-    first.skills[0]?.name,
-  );
-  expect(skillCatalog(catalogSources, 256, 100).skills).toEqual([]);
   catalogSources.skills[0]!.description = 'x'.repeat(1024);
-  expect(skillCatalog(catalogSources, 256).skipped).toEqual(['skill-0']);
+  const catalog = skillCatalog(catalogSources);
+  expect(catalog.skills).toHaveLength(10);
+  expect(catalog.nextOffset).toBeNull();
+  expect(catalog.truncated).toBe(false);
+  expect(catalog.skipped).toEqual([]);
+  expect(skillCatalog(catalogSources, 5).skills).toHaveLength(5);
+  expect(skillCatalog(catalogSources, 100).skills).toEqual([]);
   sources.instructions = [{ path: 'a', text: 'x'.repeat(500), trusted: true, source: 'global' }];
   boundRules(sources, 256);
   expect(sources.instructions[0]?.truncated).toBe(true);
   expect(
-    sourcePrompt(
-      {
-        ...sources,
-        instructions: [{ path: 'bad', text: 'UNTRUSTED', trusted: false, source: 'external' }],
-      },
-      256,
-    ),
+    sourcePrompt({
+      ...sources,
+      instructions: [{ path: 'bad', text: 'UNTRUSTED', trusted: false, source: 'external' }],
+    }),
   ).not.toContain('UNTRUSTED');
-});
-test('catalog budget includes final-page null and false fields at the exact byte boundary', () => {
-  const entry = {
-    name: 'example',
-    description: 'x'.repeat(200),
-    path: '/skill/SKILL.md',
-    source: 'global',
-  };
-  const sources = { instructions: [], skills: [entry], mcpServers: [], hooks: [], origins: {} };
-  const expected = {
-    skills: [{ name: entry.name, description: entry.description }],
-    nextOffset: null,
-    truncated: false,
-    skipped: [],
-  };
-  const bytes = Buffer.byteLength(JSON.stringify(expected));
-  expect(skillCatalog(sources, bytes)).toEqual(expected);
-  const smaller = skillCatalog(sources, bytes - 1);
-  expect(smaller.skills).toEqual([]);
-  expect(Buffer.byteLength(JSON.stringify(smaller))).toBeLessThanOrEqual(bytes - 1);
 });
 test('skill resources and bodies are bounded, resource trust is external, and path or symlink escapes fail', async () => {
   const opts = workspace('[profile.sources]\nskill_bytes=256');
@@ -237,26 +216,15 @@ test('skill resources and bodies are bounded, resource trust is external, and pa
   expect(() => skillResource(path, '../x')).toThrow('directory');
   expect(() => sourceFile(dirname(path), 256)).toThrow('regular');
 });
-test('profile-relative paths use their owning profile folder, while project config paths use .ovh', () => {
+test('explicit skill paths resolve relative to the owning global or project profile', () => {
   const opts = workspace('default_profile="custom"');
   put(
     join(opts.home, 'profiles/custom/profile.toml'),
-    'config_version=1\n[profile.sources]\ninstruction_paths=["rules.md"]\nskill_paths=["skills"]',
+    'config_version=1\n[profile.sources]\nskill_paths=["skills"]',
   );
-  put(join(opts.home, 'profiles/custom/rules.md'), 'PROFILE_RELATIVE');
   skill(join(opts.home, 'profiles/custom/skills'), 'custom');
-  expect(loadSources(configuration(opts), []).sources.instructions[0]?.text).toBe(
-    'PROFILE_RELATIVE',
-  );
+  expect(loadSources(configuration(opts), []).sources.skills[0]?.name).toBe('custom');
   trust(opts);
-  put(
-    join(opts.cwd, '.ovh/config.toml'),
-    'config_version=1\n[profile.sources]\ninstruction_paths=["rules.md"]',
-  );
-  put(join(opts.cwd, '.ovh/rules.md'), 'PROJECT_CONFIG_RELATIVE');
-  expect(loadSources(configuration(opts), []).sources.instructions[0]?.text).toBe(
-    'PROJECT_CONFIG_RELATIVE',
-  );
   put(
     join(opts.cwd, '.ovh/profiles/custom/profile.toml'),
     'config_version=1\n[profile.sources]\nskill_paths=["skills"]',
@@ -280,7 +248,7 @@ test('skill tools share pre_tool denial and profile tool selection', async () =>
   expect(launch(disabled).tools.definitions()).toEqual([]);
 });
 
-test('startup logs malformed, missing, dangling, unreadable and truncated sources plus catalog omissions', () => {
+test('startup logs malformed, dangling and truncated sources plus ignored legacy settings', () => {
   const opts = workspace(
     '[profile.sources]\ninstruction_paths=["directory"]\nskill_paths=["not-a-root"]\nrule_file_bytes=256\nrule_total_bytes=256\ncatalog_bytes=256',
   );
@@ -297,12 +265,11 @@ test('startup logs malformed, missing, dangling, unreadable and truncated source
   const text = JSON.stringify(events);
   for (const fragment of [
     'rule file byte limit',
-    'directory',
+    'instruction_paths is deprecated and ignored',
     'not-a-root',
-    'missing/SKILL.md',
-    'dangling/SKILL.md',
+    'dangling',
     'bad/SKILL.md',
-    'deferred, catalog byte limit',
+    'catalog_bytes is deprecated and ignored',
   ])
     expect(text).toContain(fragment);
   expect(events).toHaveLength(runtime.sources.diagnostics!.length);

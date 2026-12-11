@@ -1,5 +1,5 @@
 import type { EffectiveConfig } from '@ovh/core/contracts';
-import { resolveSources, sourcePrompt, skillCatalog } from '@ovh/tools';
+import { resolveSources, sourcePrompt } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { mcpSources } from './mcp-sources';
 import { sourceLayers, boundRules } from '../platform/source-loader';
@@ -20,10 +20,7 @@ export function loadSources(
   loaded: { cwd: string; home: string; config: EffectiveConfig },
   hooks: SourceLayer[],
 ) {
-  const discovered = sourceLayers(loaded, {
-    instructions: originBase(loaded, 'instruction_paths'),
-    skills: originBase(loaded, 'skill_paths'),
-  });
+  const discovered = sourceLayers(loaded, originBase(loaded, 'skill_paths'));
   const mcp = mcpSources(loaded);
   const sources = resolveSources(
     [
@@ -40,14 +37,14 @@ export function loadSources(
   for (const server of sources.mcpServers)
     sources.origins[`mcpServers.${server.name}`] = server.source;
   sources.diagnostics = [...discovered.diagnostics, ...mcp.diagnostics];
+  for (const [name, agent] of Object.entries(loaded.config.values.profile.agents ?? {})) {
+    if (agent.translate_sources)
+      sources.diagnostics.push(
+        `${name}: translate_sources enables legacy Codex source overrides; native harness settings may be replaced`,
+      );
+  }
   const options = loaded.config.values.profile.sources;
   boundRules(sources, options?.rule_total_bytes ?? 65536);
-  const catalogBytes = options?.catalog_bytes ?? 8192;
-  const names = new Set(skillCatalog(sources, catalogBytes).skills.map((skill) => skill.name));
-  for (const skill of sources.skills) {
-    if (!names.has(skill.name))
-      sources.diagnostics.push(`${skill.name}: deferred, catalog byte limit`);
-  }
-  const prompt = sourcePrompt(sources, catalogBytes);
+  const prompt = sourcePrompt(sources);
   return { sources, prompt };
 }

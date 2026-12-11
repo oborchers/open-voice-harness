@@ -271,11 +271,11 @@ test('agent registry accepts a new backend string and consumes selected sources 
   });
   await runtime.agents.start('worker');
   expect(launches[0]).toMatchObject({
-    rules: ['/virtual/rule'],
-    ruleText: 'resolved rule',
-    skills: ['/virtual/skill/SKILL.md'],
+    rules: [],
+    skills: [],
     mcpServers: [],
   });
+  expect(launches[0]?.ruleText).toBeUndefined();
   runtime.close();
   const { FakeAgent } = await import('@ovh/agents');
   const custom = agentRuntime({
@@ -380,9 +380,9 @@ test('the optional MCP client port discovers a configured server before its firs
 
 test('the merged source loader hands selected rule text and skill files to the existing agent factory', async () => {
   const options = folder(
-    '[profile.agents.worker]\nbackend="codex-acp"\ncommand="scripted-acp"\n[profile.sources]\ninstruction_paths=["rules.md"]\nskill_paths=["skills"]\n',
+    '[profile.agents.worker]\nbackend="codex-acp"\ntranslate_sources=true\ncommand="scripted-acp"\n[profile.sources]\nskill_paths=["skills"]\n',
   );
-  writeFileSync(join(options.home, 'rules.md'), 'LOADED_RULE_FOR_AGENT');
+  writeFileSync(join(options.home, 'AGENTS.md'), 'LOADED_RULE_FOR_AGENT');
   const skill = join(options.home, 'skills', 'handoff');
   mkdirSync(skill, { recursive: true });
   writeFileSync(
