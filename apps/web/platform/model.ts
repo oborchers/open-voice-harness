@@ -2,13 +2,14 @@ import type { ProbabilityModel } from '../audio/detector';
 import type * as Ort from 'onnxruntime-web/wasm';
 export type ModelRuntime = typeof Ort;
 
-/** Silero V5 ABI: 512 samples at 16 kHz, 64 samples of context, recurrent [2,1,128] state. */
+/** Silero v6.3 ABI: 512 samples at 16 kHz, 64 samples of context, recurrent [2,1,128] state. */
 export async function sileroModel(
   bytes: ArrayBuffer,
   ort: ModelRuntime,
+  wasmPaths = '/ort/',
 ): Promise<ProbabilityModel> {
   ort.env.wasm.numThreads = 1;
-  ort.env.wasm.wasmPaths = '/ort/';
+  ort.env.wasm.wasmPaths = wasmPaths;
   ort.env.logLevel = 'error';
   const session = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
   const rate = new ort.Tensor('int64', [16000n]);
@@ -47,7 +48,7 @@ export async function sileroModel(
     },
   };
 }
-const fetchModel = () => fetch('/vad/silero_vad_v5.onnx');
+const fetchModel = () => fetch('/vad/silero_vad_v6.3.onnx');
 export async function loadSilero(input?: {
   asset: () => Promise<Response>;
   runtime: ModelRuntime;

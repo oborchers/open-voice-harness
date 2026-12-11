@@ -11,6 +11,7 @@
         "@ovh/live": "workspace:*",
         "@ovh/server": "workspace:*",
         "@ovh/tools": "workspace:*",
+        "@ricky0123/vad-web": "0.0.31",
         "@types/bun": "1.4.5",
         "@types/istanbul-lib-coverage": "2.0.6",
         "@types/istanbul-lib-instrument": "1.7.8",
@@ -25,6 +26,7 @@
         "json-schema-to-typescript": "16.0.0",
         "knip": "6.55.0",
         "license-checker-rseidelsohn": "5.0.1",
+        "onnxruntime-web": "1.22.0",
         "prettier": "3.10.2",
         "typescript": "6.0.3",
         "typescript-eslint": "8.75.0",
@@ -45,7 +47,6 @@
       "version": "0.0.0",
       "dependencies": {
         "@ovh/core": "workspace:*",
-        "@ricky0123/vad-web": "0.0.31",
         "onnxruntime-web": "1.22.0",
       },
     },

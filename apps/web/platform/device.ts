@@ -113,10 +113,11 @@ export class BrowserDevice implements VoiceDevice {
       }
       this.detector = new SileroDetector(model, welcome.detector, {
         speech: (event) => {
+          // Record the cause before RTC emits clear, so reports can correlate the stop.
+          this.events.speech(event);
           if (this.rtc) {
             if (event.speaking && event.mode === 'barge-in') this.rtc.speech();
           } else this.post({ type: 'speech', event });
-          this.events.speech(event);
         },
         error: () => this.events.error(),
         now: () => this.context.currentTime * 1000,

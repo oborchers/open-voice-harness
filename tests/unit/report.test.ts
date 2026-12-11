@@ -10,7 +10,7 @@ const profile = effectiveConfig([], false).values.profile;
 function event(type: string, seconds = 0, data: JsonValue = {}, providerGen = 1): Event {
   return parseEvent({
     schemaVersion: 1,
-    seq: seconds + 1,
+    seq: Math.round(seconds * 1000) + 1,
     time: new Date(1760000000000 + seconds * 1000).toISOString(),
     type,
     sessionId: 'ses_00000000000000000000000000',
@@ -290,4 +290,22 @@ test('model metadata rates require the same recorded model or a visible per-gene
       { metadataRate: rate },
     ).costs.liveEstimatedUsd,
   ).toBeNull();
+});
+
+test('legacy clear-before-activity correlates only nearby speech in the same generations', () => {
+  const clear = event('playback.clear', 2, { reason: 'speech' });
+  const speech = event('playback.activity', 2.001, { speaking: true });
+  expect(checks([...start(), clear, speech])).toEqual([]);
+  for (const late of [
+    { ...speech, time: event('x', 2.051).time },
+    { ...speech, time: event('x', 1.999).time },
+    { ...speech, clientGen: 2 },
+    { ...speech, providerGen: 2 },
+    { ...speech, data: { speaking: false } },
+  ])
+    expect(checks([...start(), clear, late])).toContain('false_stop');
+  expect(checks([...start(), { ...clear, data: {} }, speech])).toContain('false_stop');
+  expect(checks([...start(), clear, event('connection.client', 2.0005), speech])).toContain(
+    'false_stop',
+  );
 });

@@ -39,8 +39,8 @@ contextRefreshRatio = 0.9
 implementation = "silero"
 startThreshold = 0.65
 endThreshold = 0.35
-minSpeechMs = 64
-redemptionMs = 300
+minSpeechMs = 20
+redemptionMs = 800
 
 [profile.player]
 startupMs = 120

@@ -632,7 +632,13 @@ export interface DetectorConfig {
   implementation: string;
   startThreshold?: number;
   endThreshold?: number;
+  /**
+   * Consecutive speech duration before barge-in, default 20 ms. Rounded up to the 32 ms Silero v6.3 inference cadence, at least one frame. Reference candidate, not an acoustic latency guarantee.
+   */
   minSpeechMs?: number;
+  /**
+   * Consecutive below-threshold silence before speech end, default 800 ms. Rounded up to the 32 ms model cadence.
+   */
   redemptionMs?: number;
 }
 /**

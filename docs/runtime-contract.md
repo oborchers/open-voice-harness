@@ -352,9 +352,19 @@ reports a playback latency fault rather than silently repeating or accelerating
 speech.
 
 The worklet converts shared capture once to provider 24 kHz and once to detector
-16 kHz, retaining fractional phase through a band-limited filter. Silero V5 uses
-the pinned package's public FrameProcessor rules, without its simpler microphone
-resampler. It stops only after confirmed speech and actual non-silent rendered
+16 kHz, retaining fractional phase through a band-limited filter. The official
+Silero v6.3 model uses 512 samples (32 ms), 64 context samples and recurrent
+state. A 10 ms inference window is unsupported by this release. The custom
+`BargeInDetector` uses consecutive threshold frames without retaining speech PCM.
+`profile.detector.minSpeechMs` defaults to 20 ms (one 32 ms inference frame),
+`redemptionMs` to 800 ms (25 frames), `startThreshold` to 0.65 and `endThreshold`
+to 0.35. Durations round up, with at least one frame. These defaults are reference
+candidates checked on short digital fixtures, not a 20 ms acoustic guarantee.
+The shared processed microphone and worklet remain the capture path. vad-web is
+a development-only comparison reference, since its duration rounding loses the
+start event for a 20 ms candidate at this model cadence.
+See [the v5/v6 comparison and owner test](silero-v6.md) for measurements and limits.
+It stops only after confirmed speech and actual non-silent rendered
 output within the preceding 150 ms. Local stop flushes at the next render block.
 The provisional release rule needs local speech end and 200 ms of quiet provider
 PCM. Silence does not prove a semantic response boundary.
@@ -370,8 +380,9 @@ evidence unknown immediately.
 
 The selected detector and earcon paths belong to the profile. `manual` disables
 automatic detection while retaining the stop button. `earcons = false` disables
-tones. Model and WASM bytes are copied from pinned packages during build and
-checked against `apps/web/assets.lock.json`. They are not committed. Runtime
+tones. The vendored MIT v6.3 model is pinned to the official release commit.
+Model and locally supplied WASM bytes are checked against SHA-256 values in
+`apps/web/assets.lock.json` during build. WASM comes from a pinned package. Runtime
 inference uses one WASM thread. `/ASSET-LICENSES.txt` supplies their notices.
 
 `bun run check` includes free deterministic audio, controller, model and real

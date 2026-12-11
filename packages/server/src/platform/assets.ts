@@ -6,7 +6,7 @@ export async function webAsset(request: Request, root?: string): Promise<Respons
   const path = new URL(request.url).pathname;
   const name = path === '/' ? 'index.html' : path.slice(1);
   if (
-    !/^(index\.html|client\.js|worklet\.js|ASSET-LICENSES\.txt|vad\/silero_vad_v5\.onnx|ort\/ort-wasm-simd-threaded\.(mjs|wasm)|earcons\/(ready|lost|restored|standby|wake)\.wav)$/.test(
+    !/^(index\.html|client\.js|worklet\.js|ASSET-LICENSES\.txt|vad\/silero_vad_v6\.3\.onnx|ort\/ort-wasm-simd-threaded\.(mjs|wasm)|earcons\/(ready|lost|restored|standby|wake)\.wav)$/.test(
       name,
     )
   )

@@ -608,7 +608,16 @@ test('profile-selected RTC shares BrowserDevice capture with Silero and suppress
   const f = fixture();
   const rtc = rtcFixture(f.stream);
   f.environment.rtc = rtc.environment;
-  f.events.control = rtc.events.control;
+  const order: string[] = [];
+  const speech = f.events.speech.bind(f.events);
+  f.events.speech = (event) => {
+    order.push(event.speaking ? 'speech' : 'silence');
+    speech(event);
+  };
+  f.events.control = (control) => {
+    order.push(control.type);
+    rtc.events.control?.(control);
+  };
   const device = new BrowserDevice(f.events, f.environment);
   await device.prepare();
   await device.configure({ ...welcome, transport: 'webrtc' });
@@ -622,6 +631,7 @@ test('profile-selected RTC shares BrowserDevice capture with Silero and suppress
     await settle();
   }
   expect(rtc.audios[0]!.muted).toBe(true);
+  expect(order.indexOf('speech')).toBeLessThan(order.indexOf('clear'));
   expect(rtc.controls.some((c) => c.type === 'clear')).toBe(true);
   f.emit({ type: 'mic', samples: new Int16Array(480), segment: 0, position: 0 });
   expect(f.audio).toEqual([]);

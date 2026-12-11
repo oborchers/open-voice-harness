@@ -9,7 +9,7 @@ export const shippedAssets = [
   'client.js',
   'worklet.js',
   'ASSET-LICENSES.txt',
-  'vad/silero_vad_v5.onnx',
+  'vad/silero_vad_v6.3.onnx',
   'ort/ort-wasm-simd-threaded.mjs',
   'ort/ort-wasm-simd-threaded.wasm',
   ...['ready', 'lost', 'restored', 'standby', 'wake'].map((name) => `earcons/${name}.wav`),

@@ -3,14 +3,19 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { webSourceVersion, webFileVersion } from '../packages/server/src/platform/web-build';
 import manifest from '../apps/web/assets.lock.json';
+import { licenseAllowed } from './supply';
 
 export async function voiceAssets(): Promise<void> {
   for (const asset of manifest) {
-    const root = `apps/web/node_modules/${asset.package}`;
-    const pkg = (await Bun.file(`${root}/package.json`).json()) as { version: string };
+    const root = asset.package ? `apps/web/node_modules/${asset.package}` : 'apps/web';
+    const version = asset.package
+      ? ((await Bun.file(`${root}/package.json`).json()) as { version: string }).version
+      : asset.version;
+    if (asset.license && !licenseAllowed(asset.license))
+      throw new Error(`Disallowed voice asset license: ${asset.target}`);
     const bytes = await Bun.file(`${root}/${asset.source}`).bytes();
     const hash = createHash('sha256').update(bytes).digest('hex');
-    if (pkg.version !== asset.version || hash !== asset.sha256)
+    if (version !== asset.version || hash !== asset.sha256)
       throw new Error(`Voice asset differs: ${asset.target}`);
     const target = `dist/web/${asset.target}`;
     mkdirSync(dirname(target), { recursive: true });

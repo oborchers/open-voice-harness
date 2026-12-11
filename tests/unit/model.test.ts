@@ -60,7 +60,7 @@ function runtime() {
     },
   };
 }
-test('Silero V5 runner preserves recurrent state and onset context at the pinned 16 kHz ABI', async () => {
+test('Silero v6.3 runner preserves recurrent state and onset context at the pinned 16 kHz ABI', async () => {
   const r = runtime();
   const model = await sileroModel(new ArrayBuffer(1), r.ort);
   expect(r.ort.env.wasm.numThreads).toBe(1);

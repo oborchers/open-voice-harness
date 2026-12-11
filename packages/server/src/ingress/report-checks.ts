@@ -33,7 +33,7 @@ export class ReportChecks {
     this.reported.add(check);
     this.findings.push({ check, seq: event.seq, detail });
   }
-  event(e: Event): void {
+  event(e: Event, correlatedSpeech = false): void {
     const now = Date.parse(e.time);
     this.boundary(e, now);
     this.work(e);
@@ -43,7 +43,7 @@ export class ReportChecks {
     this.output(e);
     this.measure(e);
     if (e.type === 'playback.diagnostic') this.backlog(e);
-    this.inactivity(e);
+    this.inactivity(e, correlatedSpeech);
     if (e.type === 'live.closed' || e.type === 'provider.close_requested') this.open = false;
   }
   private input(e: Event): void {
@@ -85,11 +85,12 @@ export class ReportChecks {
       this.playing = playing;
     }
   }
-  private inactivity(e: Event): void {
+  private inactivity(e: Event, correlatedSpeech: boolean): void {
     const now = Date.parse(e.time);
     const reason = eventData(e)['reason'];
     if (
       e.type === 'playback.clear' &&
+      !correlatedSpeech &&
       !this.speaking &&
       reason !== 'manual' &&
       reason !== 'device' &&

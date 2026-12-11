@@ -1,4 +1,3 @@
-import { FrameProcessor, Message } from '@ricky0123/vad-web';
 import type { DetectorConfig } from '@ovh/core/contracts';
 
 export type DetectorMode = 'barge-in' | 'wake';
@@ -18,13 +17,18 @@ export interface BargeInDetector {
   setMode(mode: DetectorMode): void;
   close(): Promise<void>;
 }
-/** Pinned vad-web duration rules, using our band-limited 16 kHz capture frames. */
+/** Streaming hysteresis at the official 512-sample, 16 kHz model cadence. */
 export class SileroDetector implements BargeInDetector {
-  private readonly processor: FrameProcessor;
+  private readonly attackFrames: number;
+  private readonly releaseFrames: number;
+  private readonly startThreshold: number;
+  private readonly endThreshold: number;
+  private attack = 0;
+  private release = 0;
+  private speaking = false;
   private readonly queue: Float32Array[] = [];
   private pending: Promise<void> | undefined;
   private closed = false;
-  private probability = 0;
   private mode: DetectorMode = 'barge-in';
   constructor(
     private readonly model: ProbabilityModel,
@@ -35,24 +39,13 @@ export class SileroDetector implements BargeInDetector {
       now: () => number;
     },
   ) {
-    this.processor = new FrameProcessor(
-      async (frame) => {
-        const isSpeech = await model.probability(frame);
-        return { isSpeech, notSpeech: 1 - isSpeech };
-      },
-      () => model.reset(),
-      {
-        positiveSpeechThreshold: config.startThreshold ?? 0.65,
-        negativeSpeechThreshold: config.endThreshold ?? 0.35,
-        minSpeechMs: config.minSpeechMs ?? 64,
-        redemptionMs: config.redemptionMs ?? 300,
-        preSpeechPadMs: 0,
-        submitUserSpeechOnPause: false,
-      },
-      32,
-    );
-    this.processor.resume();
+    this.startThreshold = config.startThreshold ?? 0.65;
+    this.endThreshold = config.endThreshold ?? 0.35;
+    this.attackFrames = Math.max(1, Math.ceil((config.minSpeechMs ?? 20) / 32));
+    this.releaseFrames = Math.max(1, Math.ceil((config.redemptionMs ?? 800) / 32));
+    model.reset();
   }
+
   setMode(mode: DetectorMode): void {
     this.mode = mode;
   }
@@ -70,27 +63,33 @@ export class SileroDetector implements BargeInDetector {
     try {
       while (this.queue.length && !this.closed) {
         const frame = this.queue.shift()!;
-        await this.processor.process(frame, (event) => {
-          if (this.closed) return;
-          if (event.msg === Message.FrameProcessed) this.probability = event.probs.isSpeech;
-          if (
-            event.msg === Message.SpeechRealStart ||
-            event.msg === Message.SpeechEnd ||
-            event.msg === Message.VADMisfire
-          )
-            this.events.speech({
-              speaking: event.msg === Message.SpeechRealStart,
-              probability: this.probability,
-              time: this.events.now(),
-              mode: this.mode,
-            });
-        });
+        const probability = await this.model.probability(frame);
+        if (!this.closed) this.observe(probability);
       }
     } catch {
       if (!this.closed) this.events.error();
     } finally {
       this.pending = undefined;
     }
+  }
+  private observe(probability: number): void {
+    if (!this.speaking) {
+      this.attack = probability >= this.startThreshold ? this.attack + 1 : 0;
+      if (this.attack < this.attackFrames) return;
+      this.speaking = true;
+      this.attack = 0;
+    } else {
+      this.release = probability < this.endThreshold ? this.release + 1 : 0;
+      if (this.release < this.releaseFrames) return;
+      this.speaking = false;
+      this.release = 0;
+    }
+    this.events.speech({
+      speaking: this.speaking,
+      probability,
+      time: this.events.now(),
+      mode: this.mode,
+    });
   }
   async close(): Promise<void> {
     if (this.closed) return;

@@ -5,7 +5,7 @@ import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detecto
 const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
-test('pinned VAD confirms minimum speech, ends after redemption and exposes wake mode independently', async () => {
+test('v6 candidate confirms speech on one 32 ms frame and releases after 800 ms', async () => {
   let probability = 0;
   let releases = 0;
   let resets = 0;
@@ -39,17 +39,17 @@ test('pinned VAD confirms minimum speech, ends after redemption and exposes wake
     }
   };
   await frame(0.9, 1);
-  expect(speech).toHaveLength(0);
-  await frame(0.9, 1);
   expect(speech).toEqual([{ speaking: true, probability: 0.9, time: 100, mode: 'barge-in' }]);
-  await frame(0.1, 10);
+  await frame(0.1, 24);
+  expect(speech.at(-1)?.speaking).toBe(true);
+  await frame(0.1, 1);
   expect(speech.at(-1)?.speaking).toBe(false);
   detector.setMode('wake');
   await frame(0.9, 2);
   expect(speech.at(-1)?.mode).toBe('wake');
-  await frame(0.1, 10);
+  await frame(0.1, 25);
   await frame(0.9, 1);
-  await frame(0.1, 10);
+  await frame(0.1, 25);
   expect(speech.at(-1)?.speaking).toBe(false);
   expect(resets).toBeGreaterThan(0);
   await detector.close();
@@ -122,5 +122,46 @@ test('inference errors fail the detector visibly without fabricating speech', as
   detector.process(new Float32Array(512));
   await settle();
   expect(errors).toBe(1);
+  await detector.close();
+});
+
+test('profile durations round up and require consecutive threshold frames', async () => {
+  let value = 0.9;
+  const events: boolean[] = [];
+  const detector = new SileroDetector(
+    { probability: () => Promise.resolve(value), reset() {}, close: () => Promise.resolve() },
+    {
+      implementation: 'silero',
+      minSpeechMs: 64.1,
+      redemptionMs: 32.1,
+    },
+    {
+      speech: (event) => events.push(event.speaking),
+      error: () => {
+        throw new Error('unexpected');
+      },
+      now: () => 0,
+    },
+  );
+  const frame = async (probability: number, count: number) => {
+    value = probability;
+    for (let i = 0; i < count; i++) {
+      detector.process(new Float32Array(512));
+      await settle();
+    }
+  };
+  await frame(0.9, 2);
+  expect(events).toEqual([]);
+  await frame(0.5, 1);
+  await frame(0.9, 2);
+  expect(events).toEqual([]);
+  await frame(0.9, 1);
+  expect(events).toEqual([true]);
+  await frame(0.1, 1);
+  await frame(0.5, 1);
+  await frame(0.1, 1);
+  expect(events).toEqual([true]);
+  await frame(0.1, 1);
+  expect(events).toEqual([true, false]);
   await detector.close();
 });

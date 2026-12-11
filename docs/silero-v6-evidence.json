@@ -1,0 +1,184 @@
+{
+  "method": "Digital PCM onset above absolute sample 327 at 16 kHz to model-confirmed local stop trigger. Excludes real-time inference, output flush and acoustic latency. Each fixture is 5557.4375 ms. False stops count starts in non-user fixtures, not additional starts within user speech. Echo is simulated residual speech, not a physical AEC test.",
+  "results": [
+    {
+      "model": "v5",
+      "settings": "64/300",
+      "fixture": "speech",
+      "durationMs": 5557.4375,
+      "starts": 2,
+      "falseStops": 0,
+      "onsetToStopMs": 86
+    },
+    {
+      "model": "v5",
+      "settings": "64/300",
+      "fixture": "silence",
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v5",
+      "settings": "64/300",
+      "fixture": "music",
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 1,
+      "onsetToStopMs": 588
+    },
+    {
+      "model": "v5",
+      "settings": "64/300",
+      "fixture": "echo",
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 1,
+      "onsetToStopMs": 90
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/300",
+      "fixture": "speech",
+      "durationMs": 5557.4375,
+      "starts": 2,
+      "falseStops": 0,
+      "onsetToStopMs": 86
+    },
+    {
+      "model": "v6.3",
+      "settings": "20/800",
+      "fixture": "speech",
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 0,
+      "onsetToStopMs": 54
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/300",
+      "fixture": "silence",
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v6.3",
+      "settings": "20/800",
+      "fixture": "silence",
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/300",
+      "fixture": "music",
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v6.3",
+      "settings": "20/800",
+      "fixture": "music",
+      "durationMs": 5557.4375,
+      "starts": 0,
+      "falseStops": 0,
+      "onsetToStopMs": null
+    },
+    {
+      "model": "v6.3",
+      "settings": "64/300",
+      "fixture": "echo",
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 1,
+      "onsetToStopMs": 122
+    },
+    {
+      "model": "v6.3",
+      "settings": "20/800",
+      "fixture": "echo",
+      "durationMs": 5557.4375,
+      "starts": 1,
+      "falseStops": 1,
+      "onsetToStopMs": 90
+    }
+  ],
+  "historicalReport": {
+    "observations": 28,
+    "falseStopFindings": 0,
+    "remainingFindings": [
+      {
+        "check": "slow_first_word",
+        "seq": 54,
+        "detail": "6553 ms until first WebRTC audio."
+      }
+    ],
+    "metrics": {
+      "jitterBufferMs": {
+        "samples": 26,
+        "min": 92.54901960784315,
+        "mean": 209.26872818966652,
+        "max": 412.6923076923072,
+        "status": "red"
+      },
+      "concealmentRatio": {
+        "samples": 26,
+        "min": 0,
+        "mean": 0.01145081985574123,
+        "max": 0.18007425742574257,
+        "status": "red"
+      },
+      "packetLossRatio": {
+        "samples": 26,
+        "min": 0,
+        "mean": 0.0007541478129713424,
+        "max": 0.0196078431372549,
+        "status": "red"
+      },
+      "rttMs": {
+        "samples": 27,
+        "min": 130,
+        "mean": 153.77777777777777,
+        "max": 401,
+        "status": "red"
+      },
+      "erleDb": {
+        "samples": 28,
+        "min": 0.17551203072071075,
+        "mean": 1.1449270147298063,
+        "max": 4.513335704803467,
+        "status": "unknown"
+      }
+    },
+    "stopEvidence": {
+      "clearSequence": 95,
+      "speechSequence": 100,
+      "speechDelayMs": 1,
+      "speechProbability": 0.7770187854766846
+    },
+    "note": "Reanalysis of an existing v5 session. Not a new v6 hearing test. Original SQLite and sidecar hashes unchanged."
+  },
+  "fixtureSource": {
+    "generator": "eSpeak NG 1.52.0",
+    "voice": "en-us (built-in formant)",
+    "wordsPerMinute": 165,
+    "input": "Please stop for a moment. The blue cup is on the table.",
+    "outputLicense": "MIT",
+    "programLicense": "GPL-3.0-or-later (generator is not shipped)",
+    "source": "https://github.com/espeak-ng/espeak-ng/releases/tag/1.52.0",
+    "outputRule": "https://www.gnu.org/licenses/gpl-faq.html#GPLOutput",
+    "sha256": {
+      "music.wav": "b63fc3867563cec865601c683914a0e3d8c95109d185f63e9e3d393b66c4c241",
+      "echo.wav": "12057c365989951aeb8f070ba1800c422fff8a83bd080f2021e4bbecfd290f96",
+      "silence.wav": "ece98ea80074b1c5e2057f6d590d922e058780b8c3960075c8d27d15d3abfdb1",
+      "speech.wav": "6800a6ed69ca7027eed067e28b9b92aa87dc93fe32b67ee74e545234d20d421e"
+    }
+  }
+}

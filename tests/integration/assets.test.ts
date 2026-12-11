@@ -22,7 +22,7 @@ test('static surface serves exact local bytes and refuses arbitrary paths or mis
     for (const path of [
       '/worklet.js',
       '/ASSET-LICENSES.txt',
-      '/vad/silero_vad_v5.onnx',
+      '/vad/silero_vad_v6.3.onnx',
       '/ort/ort-wasm-simd-threaded.wasm',
       '/earcons/ready.wav',
     ])

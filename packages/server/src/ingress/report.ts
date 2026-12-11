@@ -3,7 +3,7 @@ import { idleDefaults, reportDefaults } from '@ovh/core';
 import type { Event, RuntimeConfig } from '@ovh/core/contracts';
 import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
-import { eventData } from './report-data';
+import { eventData, speechCorrelatedStops } from './report-data';
 import { ReportChecks } from './report-checks';
 
 export function sessionReport(
@@ -21,7 +21,8 @@ export function sessionReport(
     closeAfterSeconds: profile.idle?.closeAfterSeconds ?? idleDefaults.closeAfterSeconds,
     idleEnabled: profile.idle?.policy !== 'active',
   });
-  for (const event of events) checks.event(event);
+  const correlatedStops = speechCorrelatedStops(events);
+  for (const event of events) checks.event(event, correlatedStops.has(event.seq));
   const tail = checks.finish(last, asOf);
   return {
     sessionId: events[0]?.sessionId ?? null,

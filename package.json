@@ -55,6 +55,8 @@
     "license-checker-rseidelsohn": "5.0.1",
     "prettier": "3.10.2",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.75.0"
+    "typescript-eslint": "8.75.0",
+    "@ricky0123/vad-web": "0.0.31",
+    "onnxruntime-web": "1.22.0"
   }
 }
