@@ -1500,11 +1500,15 @@
                 "type": "string",
                 "enum": [
                   "none",
-                  "token"
+                  "token",
+                  "oidc"
                 ]
               },
               "token_env": {
                 "type": "string"
+              },
+              "oidc": {
+                "$ref": "#/components/schemas/OidcConfig"
               }
             },
             "required": []
@@ -1820,13 +1824,17 @@
             "properties": {
               "mode": {
                 "type": "string",
-                "enum": [
+                "x-extensible-enum": [
                   "none",
-                  "token"
+                  "token",
+                  "oidc"
                 ]
               },
               "token_env": {
                 "type": "string"
+              },
+              "oidc": {
+                "$ref": "#/components/schemas/OidcConfig"
               }
             },
             "required": [
@@ -4953,6 +4961,61 @@
         "required": [
           "name",
           "arguments"
+        ]
+      },
+      "OidcConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "format": "uri"
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "client_secret_env": {
+            "type": "string",
+            "minLength": 1
+          },
+          "allowed_users": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "claim": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "claim",
+                "value"
+              ]
+            }
+          },
+          "session_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 604800
+          },
+          "max_session_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 2592000
+          }
+        },
+        "required": [
+          "issuer",
+          "client_id",
+          "allowed_users"
         ]
       }
     }

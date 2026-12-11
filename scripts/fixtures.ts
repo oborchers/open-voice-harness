@@ -182,8 +182,25 @@ export async function fixtures(): Promise<number> {
       '--fail-on',
       'ERR',
       '--allow-external-refs=false',
+      '--err-ignore',
+      'scripts/oasdiff-errors.txt',
     ],
     'api-path-removed',
+  );
+  count++;
+  rejects(
+    [
+      'oasdiff',
+      'breaking',
+      base + 'openapi-auth-base.json',
+      base + 'openapi-auth-broken.json',
+      '--fail-on',
+      'ERR',
+      '--allow-external-refs=false',
+      '--err-ignore',
+      'scripts/oasdiff-errors.txt',
+    ],
+    'response-property-became-not-enum',
   );
   count++;
   rejects(

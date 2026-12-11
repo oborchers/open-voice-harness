@@ -1,0 +1,6 @@
+# DR-1120 (Optionale Anmeldung per OIDC für Weboberfläche und Audio-Verbindung des Open Voice Harness bauen).
+# Approved before the first release, with no external consumer. The effective
+# configuration response changes auth.mode to x-extensible-enum. Input and runtime
+# validation remain strict. Only response-property-became-not-enum at this exact
+# operation, property and response status is allowed. All other checks stay active.
+GET /v1/config/effective removed the enum constraint from the `values/auth/mode` response property for the response status `200`

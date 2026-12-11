@@ -1,4 +1,4 @@
-import { Store, Tokens } from '@ovh/core';
+import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import type { LiveSocketFactory, SearchBackend, WebRtcProvider } from '@ovh/core/contracts';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
@@ -9,11 +9,11 @@ import { listen } from '../platform/listener';
 import { api, rejection } from '../ingress/api';
 import { MessageMcp } from '../ingress/mcp';
 import { mcpTransport } from '../platform/mcp-transport';
-import { allowedOrigins, bindPolicy } from '../ingress/security';
+import { bindPolicy } from '../ingress/security';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
 import { liveAdapter, voiceRelay } from './voice';
-import { webAsset } from '../platform/assets';
+import { browserAssets, browserWatch, browserLogin, browserOrigins } from './browser';
 import { agentRuntime } from './agents';
 import type { AgentPorts } from './agents';
 
@@ -28,8 +28,10 @@ interface RuntimePorts {
 export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
   const loaded = configuration(options);
   bindPolicy(loaded.config.values);
+  const login = browserLogin(loaded.config.values);
   const live = liveAdapter(loaded.config.values, ports.liveSockets, ports.webRtc);
-  const { store, tokens, session } = runtimeState(loaded, options.fresh);
+  const { store, tokens, browserSessions, session } = runtimeState(loaded, options.fresh);
+  const browserAuth = login(browserSessions);
   const services = toolServices(store, session.id, loaded, ports.searchBackends);
   const agentControl = agentRuntime({
     store,
@@ -51,7 +53,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     ...services.voiceTools,
     attention: agentControl.attention,
   });
-  const { host, port, public_url } = loaded.config.values.server;
+  const { host, port } = loaded.config.values.server;
   const origins = new Set<string>();
   const mcp = new MessageMcp(agentControl.messages, mcpTransport);
   const apiOptions = {
@@ -62,7 +64,8 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     sessionId: session.id,
     origins,
     openapi,
-    assets: webAsset,
+    ...(browserAuth ? { browserAuth } : {}),
+    assets: browserAssets(browserAuth),
     agentEvents: agentControl.event,
     requestAnswer: agentControl.inputs.answer.bind(agentControl.inputs),
     messages: agentControl.messages,
@@ -70,8 +73,9 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
   const listener = listen(host, port, api(apiOptions), {
     relay: audio,
     authorize: (request) => rejection(request, apiOptions),
+    ...browserWatch(browserAuth, tokens),
   });
-  for (const origin of allowedOrigins(host, listener.port!, public_url)) origins.add(origin);
+  browserOrigins(loaded.config.values, listener.port!).forEach((origin) => origins.add(origin));
   let closed = false;
   return {
     url: listener.url.toString(),
@@ -85,6 +89,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     close() {
       if (closed) return;
       closed = true;
+      browserAuth?.close();
       void listener.stop(true);
       mcp.close();
       dispatcher.close();
@@ -124,7 +129,7 @@ function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean)
   const session = store.resume(loaded.cwd, fresh);
   store.voice.recover(session.id);
   store.prune();
-  return { store, tokens, session };
+  return { store, tokens, session, browserSessions: new BrowserSessions(db, digest) };
 }
 
 function agentAdapters(

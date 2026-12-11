@@ -3,16 +3,37 @@ import type { ClientLink } from '@ovh/core/contracts';
 
 export function connectBrowser(
   events: Parameters<ClientPorts['connect']>[0],
-  environment?: { href: string; Socket: typeof WebSocket },
+  environment: {
+    href: string;
+    Socket: typeof WebSocket;
+    signIn?: () => void;
+    checkAuth?: () => Promise<number>;
+  } = {
+    href: location.href,
+    Socket: WebSocket,
+    signIn: () => location.assign('/auth/login'),
+    checkAuth: async () => (await fetch('/auth/session', { credentials: 'same-origin' })).status,
+  },
 ): ClientLink {
-  const url = new URL('/v1/audio', environment?.href ?? location.href);
+  const url = new URL('/v1/audio', environment.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  const Socket = environment?.Socket ?? WebSocket;
+  const Socket = environment.Socket;
   const socket = new Socket(url, 'ovh.audio.v1');
   socket.binaryType = 'arraybuffer';
   socket.onopen = () => events.open();
-  socket.onclose = () => events.closed();
-  socket.onerror = () => events.closed();
+  socket.onclose = (event) => {
+    if (event?.code === 4401) environment.signIn?.();
+    events.closed();
+  };
+  socket.onerror = () => {
+    events.closed();
+    void environment
+      .checkAuth?.()
+      .then((status) => {
+        if (status === 401) environment.signIn?.();
+      })
+      .catch(() => {});
+  };
   socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) =>
     events.data(typeof data === 'string' ? data : new Uint8Array(data));
   return {

@@ -592,3 +592,62 @@ test('power switches the existing detector to wake mode without another model or
   expect(f.counts.released).toBe(1);
   expect(f.counts.stopped).toBe(1);
 });
+
+test('audio authentication failures return to sign-in while ordinary network loss stays recoverable', async () => {
+  const saved = ['WebSocket', 'location'].map(
+    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
+  );
+  const sockets: FakeSocket[] = [];
+  let redirects = 0;
+  let closed = 0;
+  class FakeSocket {
+    onclose?: (event: { code: number }) => void;
+    onerror?: () => void;
+    constructor() {
+      sockets.push(this);
+    }
+  }
+  const events = {
+    open() {},
+    data() {},
+    closed() {
+      closed++;
+    },
+  };
+  Object.assign(globalThis, {
+    WebSocket: FakeSocket,
+    location: {
+      href: 'https://example.org/',
+      assign(path: string) {
+        expect(path).toBe('/auth/login');
+        redirects++;
+      },
+    },
+  });
+  try {
+    connectBrowser(events);
+    sockets.at(-1)!.onclose?.({ code: 4401 });
+    sockets.at(-1)!.onerror?.(); // The default session check encounters the unit network guard.
+    await settle();
+    expect(redirects).toBe(1);
+    for (const status of [401, 200]) {
+      connectBrowser(events, {
+        href: 'https://example.org/',
+        Socket: FakeSocket as unknown as typeof WebSocket,
+        signIn() {
+          redirects++;
+        },
+        checkAuth: () => Promise.resolve(status),
+      });
+      sockets.at(-1)!.onerror?.();
+      await settle();
+    }
+    expect(redirects).toBe(2);
+    expect(closed).toBe(4);
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});

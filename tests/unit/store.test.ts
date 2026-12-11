@@ -124,7 +124,7 @@ describe('durable state and replay', () => {
     expect(db.query('SELECT value FROM records WHERE id=?').get('legacy-record')).toEqual({
       value: '{"legacy":true}',
     });
-    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 4 });
     migrate(db);
     db.exec('PRAGMA user_version=99');
     expect(() => migrate(db)).toThrow('newer');

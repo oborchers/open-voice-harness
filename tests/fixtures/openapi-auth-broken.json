@@ -1,0 +1,1 @@
+{"openapi": "3.1.1", "info": {"title": "fixture", "version": "1.0.0"}, "paths": {"/v1/config/effective": {"get": {"responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "object", "properties": {"values": {"type": "object", "properties": {"auth": {"type": "object", "properties": {"other": {"type": "string"}}}}}}}}}}}}}}}

@@ -4,10 +4,14 @@ export function listen(
   hostname: string,
   port: number,
   fetch: (request: Request) => Promise<Response>,
-  audio?: { relay: AudioRelay; authorize: (request: Request) => Response | undefined },
+  audio?: {
+    relay: AudioRelay;
+    authorize: (request: Request) => Response | undefined;
+    watch?: (request: Request, expired: () => void) => () => void;
+  },
 ) {
-  const links = new Map<Bun.ServerWebSocket<undefined>, ClientLink>();
-  return Bun.serve<undefined>({
+  const links = new Map<Bun.ServerWebSocket<Request>, { link: ClientLink; cancel: () => void }>();
+  return Bun.serve<Request>({
     hostname,
     port,
     idleTimeout: 0,
@@ -23,7 +27,7 @@ export function listen(
         return new Response('Audio subprotocol required', { status: 400 });
       if (
         server.upgrade(request, {
-          data: undefined,
+          data: request,
           headers: { 'Sec-WebSocket-Protocol': 'ovh.audio.v1' },
         })
       )
@@ -35,25 +39,35 @@ export function listen(
       backpressureLimit: 192000,
       closeOnBackpressureLimit: true,
       open(socket) {
+        let revoked = false;
         const link: ClientLink = {
           send(data) {
             if (socket.getBufferedAmount() > 96000) return false;
             return socket.send(data) !== 0;
           },
-          close: () => socket.close(),
+          close: () => socket.close(revoked ? 4401 : 1000),
         };
-        links.set(socket, link);
+        const cancel =
+          audio!.watch?.(socket.data, () => {
+            revoked = true;
+            audio!.relay.revoke(link);
+            socket.close(4401, 'Sign-in expired');
+          }) ?? (() => {});
+        links.set(socket, { link, cancel });
         audio!.relay.attach(link);
       },
       message(socket, data) {
         audio!.relay.receive(
-          links.get(socket)!,
+          links.get(socket)!.link,
           typeof data === 'string' ? data : new Uint8Array(data),
         );
       },
       close(socket) {
-        const link = links.get(socket);
-        if (link) audio!.relay.detach(link);
+        const entry = links.get(socket);
+        if (entry) {
+          entry.cancel();
+          audio!.relay.detach(entry.link);
+        }
         links.delete(socket);
       },
     },

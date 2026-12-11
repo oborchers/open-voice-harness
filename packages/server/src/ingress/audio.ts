@@ -113,6 +113,10 @@ export class VoiceRelay implements AudioRelay {
   attach(link: ClientLink): void {
     this.pending.set(link, this.options.store.snapshot(this.session.id).session.clientGen);
   }
+  revoke(link: ClientLink): void {
+    this.pending.delete(link);
+    if (link === this.options.lease.current) this.finish();
+  }
   detach(link: ClientLink): void {
     this.pending.delete(link);
     if (!this.options.lease.detach(link) || this.stopped) return;

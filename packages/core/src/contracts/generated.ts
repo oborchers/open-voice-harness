@@ -397,8 +397,9 @@ export interface ConfigLayer {
     public_url?: string;
   };
   auth?: {
-    mode?: "none" | "token";
+    mode?: "none" | "token" | "oidc";
     token_env?: string;
+    oidc?: OidcConfig;
   };
   profile?: {
     /**
@@ -449,6 +450,30 @@ export interface ConfigLayer {
       max_chars?: number;
     };
   };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "OidcConfig".
+ */
+export interface OidcConfig {
+  issuer: string;
+  client_id: string;
+  client_secret_env?: string;
+  /**
+   * @minItems 1
+   */
+  allowed_users: [
+    {
+      claim: string;
+      value: string;
+    },
+    ...{
+      claim: string;
+      value: string;
+    }[]
+  ];
+  session_seconds?: number;
+  max_session_seconds?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -563,8 +588,9 @@ export interface RuntimeConfig {
     public_url?: string;
   };
   auth: {
-    mode: "none" | "token";
+    mode: "none" | "token" | "oidc";
     token_env?: string;
+    oidc?: OidcConfig;
   };
   profile: {
     /**

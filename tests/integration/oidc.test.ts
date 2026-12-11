@@ -1,0 +1,468 @@
+import { Database } from 'bun:sqlite';
+import { createHash } from 'node:crypto';
+import { post } from './mcp-helper';
+import { afterEach, expect, test } from 'bun:test';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { start, createToken } from '@ovh/server';
+import { fakeIdp, invalidTokens } from '../fixtures/oidc-provider';
+import { oidcProtocol } from '../../packages/server/src/platform/oidc';
+import type { AudioWelcome, WebRtcProvider, OidcConfig } from '@ovh/core/contracts';
+
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  cleanup.reverse().forEach((fn) => fn());
+  cleanup.length = 0;
+  delete process.env['OVH_OIDC_TEST_SECRET'];
+});
+const origin = 'https://harness.example';
+function setup(extra = '', allow = 'sub', value = 'allowed') {
+  const idp = fakeIdp();
+  cleanup.push(() => {
+    void idp.stop();
+  });
+  const root = mkdtempSync(join(tmpdir(), 'ovh-oidc-'));
+  const home = join(root, 'home');
+  mkdirSync(home);
+  cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1
+[server]
+host="0.0.0.0"
+public_url="${origin}"
+[auth]
+mode="oidc"
+[auth.oidc]
+issuer="${idp.issuer}"
+client_id="test-client"
+allowed_users=[{claim="${allow}",value="${value}"}]
+${extra}
+`,
+  );
+  const options = { cwd: root, home, port: 0 };
+  return { idp, options, root };
+}
+function launch(s: ReturnType<typeof setup>, ports: Parameters<typeof start>[1] = {}) {
+  const runtime = start(s.options, ports);
+  cleanup.push(() => runtime.close());
+  const base = runtime.url.replace('0.0.0.0', '127.0.0.1');
+  const request = (path: string, init: RequestInit = {}) =>
+    fetch(base + path.replace(/^\//, ''), {
+      ...init,
+      redirect: 'manual',
+      headers: {
+        Host: new URL(origin).host,
+        'X-Forwarded-Proto': 'https',
+        ...Object.fromEntries(new Headers(init.headers)),
+      },
+    });
+  return { runtime, request, base };
+}
+async function begin(app: ReturnType<typeof launch>) {
+  const login = await app.request('/auth/login');
+  expect(login.status).toBe(303);
+  const transaction = login.headers.getSetCookie()[0]!;
+  const authorization = new URL(login.headers.get('location')!);
+  expect(authorization.searchParams.get('code_challenge_method')).toBe('S256');
+  expect(authorization.searchParams.get('redirect_uri')).toBe(`${origin}/auth/callback`);
+  const provider = await fetch(authorization, { redirect: 'manual' });
+  return { transaction, authorization, callback: new URL(provider.headers.get('location')!) };
+}
+async function login(app: ReturnType<typeof launch>) {
+  const flow = await begin(app);
+  const response = await app.request(flow.callback.pathname + flow.callback.search, {
+    headers: { Cookie: flow.transaction },
+  });
+  expect(response.status).toBe(303);
+  const cookie = response.headers
+    .getSetCookie()
+    .find((header) => header.startsWith('__Host-ovh-session='))!;
+  return { cookie, response };
+}
+function socket(app: ReturnType<typeof launch>, cookie: string, authorization?: string) {
+  const Socket = WebSocket as unknown as {
+    new (url: string, options: Bun.WebSocketOptions): WebSocket;
+  };
+  const ws = new Socket(app.base.replace('http:', 'ws:') + 'v1/audio', {
+    protocols: ['ovh.audio.v1'],
+    headers: {
+      Host: new URL(origin).host,
+      Origin: origin,
+      Cookie: cookie,
+      ...(authorization ? { Authorization: authorization } : {}),
+    },
+  });
+  cleanup.push(() => ws.close());
+  const queue: unknown[] = [];
+  const waiting: ((value: unknown) => void)[] = [];
+  ws.onmessage = ({ data }) => {
+    const value: unknown = typeof data === 'string' ? JSON.parse(data) : data;
+    const next = waiting.shift();
+    if (next) next(value);
+    else queue.push(value);
+  };
+  const opened = new Promise<void>((resolve, reject) => {
+    ws.onopen = () => resolve();
+    ws.onerror = () => reject(new Error('Audio socket rejected'));
+  });
+  const closed = new Promise<number>((resolve) => {
+    ws.onclose = ({ code }) => resolve(code);
+  });
+  return {
+    ws,
+    opened,
+    closed,
+    next: () =>
+      queue.length
+        ? Promise.resolve(queue.shift())
+        : new Promise<unknown>((resolve) => waiting.push(resolve)),
+  };
+}
+
+test('hosted OIDC protects page/assets/audio, accepts a signed-in voice conversation and keeps bearer REST separate', async () => {
+  const s = setup();
+  const bearer = createToken(s.options, 'agent');
+  const app = launch(s);
+  for (const path of ['/', '/client.js']) expect((await app.request(path)).status).toBe(401);
+  expect((await fetch(app.base)).status).toBe(403);
+  const { cookie, response } = await login(app);
+  expect(cookie).toContain('HttpOnly; Secure; SameSite=Lax');
+  expect(cookie).toContain('Path=/');
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+  expect(response.headers.getSetCookie().at(-1)).toContain('__Host-ovh-login=;');
+  expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(200);
+  expect((await app.request('/client.js', { headers: { Cookie: cookie } })).status).toBe(200);
+  for (const path of ['/v1/session', '/v1/config/effective', '/mcp']) {
+    expect((await app.request(path, { headers: { Cookie: cookie } })).status).toBe(401);
+  }
+  expect(
+    (await app.request('/v1/session', { headers: { Authorization: `Bearer ${bearer}` } })).status,
+  ).toBe(200);
+  expect(
+    (
+      await post(app.base, 'server/discover', {}, true, {
+        Host: new URL(origin).host,
+        Cookie: cookie,
+      })
+    ).status,
+  ).toBe(401);
+  expect(
+    (
+      await post(app.base, 'server/discover', {}, true, {
+        Host: new URL(origin).host,
+        Authorization: `Bearer ${bearer}`,
+      })
+    ).status,
+  ).toBe(200);
+
+  expect((await app.request('/v1/audio', { headers: { Cookie: cookie } })).status).toBe(403);
+  expect(
+    (
+      await app.request('/v1/audio', {
+        headers: { Cookie: cookie, Origin: 'https://foreign.example' },
+      })
+    ).status,
+  ).toBe(403);
+  const client = socket(app, cookie);
+  await client.opened;
+  client.ws.send(JSON.stringify({ type: 'hello', version: 1 }));
+  const welcome = (await client.next()) as AudioWelcome;
+  expect(welcome.type).toBe('welcome');
+  expect(welcome.clientGen).toBe(1);
+  const bearerClient = socket(app, '', `Bearer ${bearer}`);
+  await bearerClient.opened;
+  bearerClient.ws.close();
+  expect(
+    (await app.request('/auth/logout', { method: 'GET', headers: { Cookie: cookie } })).status,
+  ).toBe(404);
+  for (const headers of [{ Cookie: cookie }, { Cookie: cookie, Origin: 'https://foreign.example' }])
+    expect((await app.request('/auth/logout', { method: 'POST', headers })).status).toBe(403);
+  const logout = await app.request('/auth/logout', {
+    method: 'POST',
+    headers: { Cookie: cookie, Origin: origin },
+  });
+  expect(logout.status).toBe(200);
+  expect(logout.headers.get('location')).toBeNull();
+  expect(await logout.text()).toContain('<h1>Signed out</h1>');
+  expect(logout.headers.get('set-cookie')).toContain('Max-Age=0');
+  expect(await client.closed).toBe(4401);
+  expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(401);
+  expect(app.runtime.store.snapshot(app.runtime.store.events(0)[0]!.sessionId).session.state).toBe(
+    'detached',
+  );
+}, 10000);
+
+for (const fault of [...invalidTokens, 'denied', 'unverified'] as const)
+  test(`rejects ID-token ${fault}`, async () => {
+    const s = setup(
+      '',
+      fault === 'unverified' ? 'email' : 'sub',
+      fault === 'unverified' ? 'person@example.test' : 'allowed',
+    );
+    s.idp.fault(fault);
+    const app = launch(s);
+    const flow = await begin(app);
+    const response = await app.request(flow.callback.pathname + flow.callback.search, {
+      headers: { Cookie: flow.transaction },
+    });
+    expect(response.status).toBe(403);
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+    expect(await response.text()).toBe('Sign-in failed');
+  });
+
+test('binds state and PKCE to a one-use browser transaction and ignores free return paths', async () => {
+  const s = setup();
+  const app = launch(s);
+  const first = await begin(app);
+  const second = await begin(app);
+  expect(first.authorization.searchParams.get('state')).not.toBe(
+    second.authorization.searchParams.get('state'),
+  );
+  expect(first.transaction).not.toBe(second.transaction);
+  expect((await app.request(first.callback.pathname + first.callback.search)).status).toBe(403);
+  expect(
+    (
+      await app.request(first.callback.pathname + first.callback.search, {
+        headers: { Cookie: second.transaction },
+      })
+    ).status,
+  ).toBe(403);
+  const valid = await app.request(first.callback.pathname + first.callback.search, {
+    headers: { Cookie: first.transaction },
+  });
+  expect(valid.status).toBe(303);
+  expect(
+    (
+      await app.request(first.callback.pathname + first.callback.search, {
+        headers: { Cookie: first.transaction },
+      })
+    ).status,
+  ).toBe(403);
+  s.idp.rejectVerifier();
+  const wrongPkce = await begin(app);
+  expect(
+    (
+      await app.request(wrongPkce.callback.pathname + wrongPkce.callback.search, {
+        headers: { Cookie: wrongPkce.transaction },
+      })
+    ).status,
+  ).toBe(403);
+  const fixed = await app.request('/auth/login?return_to=https://foreign.example');
+  expect(new URL(fixed.headers.get('location')!).searchParams.get('redirect_uri')).toBe(
+    `${origin}/auth/callback`,
+  );
+});
+
+test('verified email matching is case-insensitive, credentials rotate, and hashed sessions survive restart', async () => {
+  const s = setup('', 'email', 'person@example.test');
+  let app = launch(s);
+  const one = await login(app);
+  const flow = await begin(app);
+  const rotated = await app.request(flow.callback.pathname + flow.callback.search, {
+    headers: { Cookie: `${flow.transaction.split(';')[0]}; ${one.cookie.split(';')[0]}` },
+  });
+  const two = rotated.headers.getSetCookie().find((c) => c.startsWith('__Host-ovh-session='))!;
+  expect(two).not.toBe(one.cookie);
+  expect((await app.request('/', { headers: { Cookie: one.cookie } })).status).toBe(401);
+  app.runtime.close();
+  app = launch(s);
+  expect((await app.request('/', { headers: { Cookie: two } })).status).toBe(200);
+  const credential = two.split(';')[0]!.split('=')[1]!;
+  expect(
+    readFileSync(join(s.options.home, 'state/runtime.sqlite')).includes(Buffer.from(credential)),
+  ).toBe(false);
+  const db = new Database(join(s.options.home, 'state/runtime.sqlite'), { readonly: true });
+  try {
+    expect(db.query('SELECT digest FROM browser_sessions').get()).toEqual({
+      digest: createHash('sha256').update(credential).digest('hex'),
+    });
+  } finally {
+    db.close();
+  }
+
+  expect((await app.request('/auth/session', { headers: { Cookie: two } })).status).toBe(200);
+});
+
+test('supports a new JWKS key after provider rotation', async () => {
+  const s = setup();
+  const app = launch(s);
+  await login(app);
+  s.idp.rotate();
+  await login(app);
+  expect(s.idp.reads()).toBeGreaterThan(1);
+});
+
+test('idle expiry denies access and open audio renews idle only until its absolute deadline', async () => {
+  const s = setup('session_seconds=1\nmax_session_seconds=2');
+  const app = launch(s);
+  const inactive = await login(app);
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  expect((await app.request('/', { headers: { Cookie: inactive.cookie } })).status).toBe(401);
+  const { cookie } = await login(app);
+  const client = socket(app, cookie);
+  await client.opened;
+  client.ws.send(JSON.stringify({ type: 'hello', version: 1 }));
+  await client.next();
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(200);
+  expect(await client.closed).toBe(4401);
+  expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(401);
+}, 6000);
+
+test('OIDC protocol rejects insecure issuers and missing environment secrets', () => {
+  const settings: OidcConfig = {
+    issuer: 'http://remote.example',
+    client_id: 'test-client',
+    allowed_users: [{ claim: 'sub', value: 'allowed' }],
+  };
+  expect(() => oidcProtocol(settings)).toThrow('HTTPS');
+  expect(() =>
+    oidcProtocol({
+      ...settings,
+      issuer: 'https://provider.example',
+      client_secret_env: 'OVH_OIDC_TEST_SECRET',
+    }),
+  ).toThrow('missing');
+});
+
+test('logout closes an authenticated WebRTC provider session through the leased control socket', async () => {
+  const s = setup();
+  writeFileSync(
+    join(s.options.home, 'config.toml'),
+    readFileSync(join(s.options.home, 'config.toml'), 'utf8') +
+      `
+[profile]
+model="gpt-live-1.1"
+voice="nuri"
+backend_model="test-backend"
+prompt="Fixture"
+[profile.live]
+adapter="gpt-live"
+transport="webrtc"
+`,
+  );
+  let providerClosed = false;
+  let mediaClosed = false;
+  const provider: WebRtcProvider = {
+    create() {
+      return Promise.resolve({
+        answer: 'fixture-answer',
+        attach() {
+          return Promise.resolve({
+            send(data) {
+              if ((JSON.parse(data) as { type: string }).type === 'session.close')
+                providerClosed = true;
+              return true;
+            },
+            close() {
+              mediaClosed = true;
+            },
+          });
+        },
+        close() {
+          providerClosed = true;
+          return Promise.resolve();
+        },
+      });
+    },
+  };
+  const app = launch(s, { webRtc: provider });
+  const { cookie } = await login(app);
+  const client = socket(app, cookie);
+  await client.opened;
+  client.ws.send(JSON.stringify({ type: 'hello', version: 1 }));
+  const welcome = (await client.next()) as AudioWelcome;
+  expect(welcome.transport).toBe('webrtc');
+  expect(await client.next()).toMatchObject({ type: 'rtc.offer_requested' });
+  client.ws.send(
+    JSON.stringify({
+      type: 'webrtc_offer',
+      clientGen: welcome.clientGen,
+      providerGen: welcome.providerGen,
+      playbackEpoch: welcome.playbackEpoch,
+      sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=ice-pwd:fixture\r\n',
+    }),
+  );
+  let answer = false;
+  while (!answer) {
+    const event = (await client.next()) as { type: string; reason?: string };
+    answer = event.type === 'connection' && event.reason === 'webrtc_answer';
+  }
+  await app.request('/auth/logout', {
+    method: 'POST',
+    headers: { Cookie: cookie, Origin: origin },
+  });
+  expect(await client.closed).toBe(4401);
+  expect(providerClosed).toBe(true);
+  expect(mediaClosed).toBe(true);
+}, 5000);
+
+test('startup rejects unsupported modes, missing OIDC settings, empty allowlists and non-HTTPS public URLs', () => {
+  for (const change of [
+    (text: string) => text.replace('mode="oidc"', 'mode="unsupported"'),
+    (text: string) => text.slice(0, text.indexOf('[auth.oidc]')),
+    (text: string) =>
+      text.replace('allowed_users=[{claim="sub",value="allowed"}]', 'allowed_users=[]'),
+    (text: string) => text.replace(origin, 'http://harness.example'),
+    (text: string) => text.replace(`public_url="${origin}"`, ''),
+  ]) {
+    const s = setup();
+    const path = join(s.options.home, 'config.toml');
+    writeFileSync(path, change(readFileSync(path, 'utf8')));
+    expect(() => start(s.options)).toThrow();
+  }
+});
+
+test('confidential clients consume the secret only from the environment, and effective config exposes only its reference', async () => {
+  process.env['OVH_OIDC_TEST_SECRET'] = 'fixture-secret';
+  const s = setup('client_secret_env="OVH_OIDC_TEST_SECRET"');
+  const token = createToken(s.options, 'agent');
+  const app = launch(s);
+  await login(app);
+  const response = await app.request('/v1/config/effective', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const config = await response.text();
+  expect(config).toContain('OVH_OIDC_TEST_SECRET');
+  expect(config).not.toContain('fixture-secret');
+  s.idp.fault('HS256');
+  const flow = await begin(app);
+  expect(
+    (
+      await app.request(flow.callback.pathname + flow.callback.search, {
+        headers: { Cookie: flow.transaction },
+      })
+    ).status,
+  ).toBe(403);
+});
+
+test('logout stays signed out without another authorization request, and clears expired or unknown cookies with the same attributes', async () => {
+  const s = setup('session_seconds=1');
+  const app = launch(s);
+  const { cookie } = await login(app);
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  for (const credential of [cookie, '__Host-ovh-session=unknown', '']) {
+    const response = await fetch(app.base + 'auth/logout', {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { Host: new URL(origin).host, Origin: origin, Cookie: credential },
+    });
+    expect(response.status).toBe(200);
+    expect(response.redirected).toBe(false);
+    expect(response.headers.get('location')).toBeNull();
+    const html = await response.text();
+    expect(html).toContain('<h1>Signed out</h1>');
+    expect(html).toContain('href="/auth/login"');
+    expect(response.headers.get('set-cookie')).toBe(
+      '__Host-ovh-session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0',
+    );
+    expect(
+      (await app.request('/auth/logout', { method: 'POST', headers: { Cookie: credential } }))
+        .status,
+    ).toBe(403);
+  }
+  expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(401);
+}, 5000);

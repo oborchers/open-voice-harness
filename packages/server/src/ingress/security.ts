@@ -8,7 +8,14 @@ export function bindPolicy(config: ConfigLayer): void {
   const mode = config.auth?.mode ?? 'none';
   if (mode === 'none' && !isLoopback(host))
     throw new Error('Authentication is required for a non-loopback bind');
+  if (!['none', 'token', 'oidc'].includes(mode)) throw new Error('Unsupported auth mode');
+  if (mode === 'oidc') validateOidc(config);
   if (config.server?.public_url) validatePublicUrl(config.server.public_url, mode);
+}
+function validateOidc(config: ConfigLayer): void {
+  if (!config.auth?.oidc) throw new Error('OIDC configuration required');
+  if (!config.server?.public_url || new URL(config.server.public_url).protocol !== 'https:')
+    throw new Error('OIDC requires an HTTPS public_url');
 }
 function validatePublicUrl(value: string, mode: string): void {
   const url = new URL(value);

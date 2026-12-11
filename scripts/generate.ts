@@ -1,3 +1,4 @@
+import { openApiValue } from './openapi';
 import { artifact } from './artifacts';
 import { format, resolveConfig } from 'prettier';
 import type { JSONSchema4 } from 'json-schema';
@@ -196,7 +197,7 @@ await output(
       openapi: '3.1.1',
       info: { title: 'OVH runtime', version: '1.0.0' },
       paths,
-      components: { schemas: components },
+      components: { schemas: openApiValue(components) },
     },
     null,
     2,

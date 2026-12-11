@@ -39,7 +39,7 @@ export function main(args = process.argv.slice(2)): void {
     console.log(createToken(argumentsFor(args.slice(3), process.cwd()), sender));
   } else {
     const runtime = start(argumentsFor(args, process.cwd()));
-    console.log(runtime.url);
+    console.log(runtime.config.values.server.public_url ?? runtime.url);
     const stop = () => {
       runtime.close();
       process.exit(0);

@@ -266,6 +266,7 @@ test('slow TCP consumer reaches the bounded sender without resending queued fram
         bounded();
       },
       detach() {},
+      revoke() {},
       receive() {},
       close() {},
     },

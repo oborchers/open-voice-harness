@@ -11,6 +11,7 @@ export const migrations = [
    INSERT INTO retention VALUES(1,0);
    CREATE TABLE tokens (digest TEXT PRIMARY KEY, sender TEXT NOT NULL);`,
   `CREATE TABLE voice_state (session_id TEXT PRIMARY KEY REFERENCES sessions(id), value TEXT NOT NULL);`,
+  `CREATE TABLE browser_sessions (digest TEXT PRIMARY KEY, context TEXT NOT NULL, claim TEXT NOT NULL, value TEXT NOT NULL, expires INTEGER NOT NULL, deadline INTEGER NOT NULL);`,
 ] as const;
 export function migrate(db: DatabasePort): void {
   const row = db.query('PRAGMA user_version').get() as { user_version: number };

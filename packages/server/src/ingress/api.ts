@@ -1,3 +1,4 @@
+import type { BrowserAuth } from './browser-auth';
 import { messageApi } from './message-api';
 import {
   Conflict,
@@ -22,6 +23,7 @@ export interface ApiOptions {
   mcp?: (request: Request, sender: string) => Promise<Response>;
   agentEvents?: (event: AgentEvent, sender: string) => void;
   requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
+  browserAuth?: BrowserAuth;
   assets?: (request: Request) => Promise<Response | undefined>;
 }
 const json = (value: unknown, status = 200) => Response.json(value, { status });
@@ -35,6 +37,14 @@ export function rejection(request: Request, options: ApiOptions): Response | und
     )
   )
     return json({ error: 'Unauthenticated proxy requests are forbidden' }, 403);
+  const path = new URL(request.url).pathname;
+  if (
+    options.browserAuth &&
+    (path === '/v1/audio' || (!path.startsWith('/v1/') && path !== '/mcp'))
+  )
+    return path === '/v1/audio' && authenticate(request, options)
+      ? undefined
+      : options.browserAuth.authorize(request);
   if (options.config.values.auth.mode !== 'none' && !authenticate(request, options))
     return json({ error: 'Bearer token required' }, 401);
   return undefined;
@@ -114,7 +124,7 @@ export function api(options: ApiOptions): (request: Request) => Promise<Response
     }
   }
   return async (request) => {
-    const rejected = rejection(request, options);
+    const rejected = (await browserRoute(request, options)) ?? rejection(request, options);
     if (rejected) return rejected;
     const sender = authenticate(request, options);
     try {
@@ -139,4 +149,10 @@ async function messagesRoute(
   if (request.method !== 'POST' || !paths.includes(new URL(request.url).pathname)) return;
   if (!options.messages) throw new Error('Back-channel unavailable');
   return messageApi(request, options.messages, sender);
+}
+
+async function browserRoute(request: Request, options: ApiOptions): Promise<Response | undefined> {
+  if (options.browserAuth && checkWebBoundary(request, options.origins))
+    return options.browserAuth.route(request);
+  return undefined;
 }

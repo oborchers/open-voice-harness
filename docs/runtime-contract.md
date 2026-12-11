@@ -291,8 +291,7 @@ requires a fresh snapshot. Retention is 30 days and is pruned on startup.
 
 The default listener binds to `127.0.0.1`. Unauthenticated mode rejects public
 bind addresses, public URLs, foreign Host and Origin headers, and proxy forwarding
-headers. Loopback aliases are allowed with the actual listener port. There is no
-OIDC login in this increment.
+headers. Loopback aliases are allowed with the actual listener port.
 
 For authenticated access, create one token per sender:
 
@@ -306,11 +305,102 @@ SHA-256 digest and sender are stored in SQLite. Set `auth.mode = "token"` and se
 variable that enrolls a bearer at startup. Effective configuration exposes the
 variable name, never its value. Database files use mode 600.
 
-A non-loopback listener requires token mode. A public origin must be an HTTPS
+A non-loopback listener requires token or OIDC mode. A public origin must be an HTTPS
 origin in `server.public_url`. The HTTPS proxy must preserve the configured public
 Host and Origin. On a non-loopback bind, token mode still accepts only the bound
 Host or the explicitly configured `public_url`. TLS termination is outside this increment. A public URL never
 makes unauthenticated mode acceptable.
+
+### Browser OIDC login
+
+Set `auth.mode = "oidc"` to protect the voice page, every static asset and
+`/v1/audio` with a browser login. REST `/v1/*` (except audio) and `/mcp` still
+require their existing bearer token. A browser cookie never authorizes them.
+Bearer authentication remains available on audio too.
+
+```toml
+[server]
+host = "127.0.0.1" # Or a private interface reachable only by the TLS proxy.
+public_url = "https://voice.example.org"
+
+[auth]
+mode = "oidc"
+
+[auth.oidc]
+issuer = "https://identity.example.org"
+client_id = "voice-client"
+# Optional for confidential clients. The value comes only from the environment.
+client_secret_env = "OVH_OIDC_CLIENT_SECRET"
+allowed_users = [{ claim = "sub", value = "provider-subject" }]
+session_seconds = 604800
+max_session_seconds = 2592000
+```
+
+Register `https://voice.example.org/auth/callback` as the provider's redirect
+URI. The provider must offer discovery, JWKS and RS256 ID tokens. The flow uses
+Authorization Code with a fresh S256 PKCE verifier, state and nonce. The server
+validates the signature, issuer, audience, expiry and nonce. It fetches signing
+keys for each login, so new provider keys take effect immediately. The client
+secret, authorization code, verifier, callback query and cookies are never logged.
+The effective configuration contains only the environment variable name.
+The delivery gate builds fresh voice assets before running integration tests.
+
+`allowed_users` must contain at least one exact string claim/value match.
+Prefer `sub`, which identifies the account at this issuer. An `email` entry
+requires `email_verified = true` and compares case-insensitively. Providers can
+reassign email addresses. Only `openid` is requested unless the allowlist uses
+email, which adds the `email` scope. No userinfo or refresh token is used.
+Claim names are open strings. Auth mode is a closed security selector: `none`,
+`token` or `oidc`. Unknown auth modes fail at startup.
+A complete Google configuration example lives in `examples/oidc-google.toml`.
+
+OIDC always requires an HTTPS `server.public_url`, including a loopback backend.
+OVH does not terminate TLS. Run a trusted HTTPS reverse proxy that preserves
+Host and Origin and supports WebSocket upgrades. Only the configured public Host
+is accepted in OIDC mode. Forwarded and X-Forwarded headers are ignored and never
+establish trust or change the callback origin. Restrict backend access to the
+proxy using loopback, a private network or a firewall. Do not expose its plaintext
+listener directly to untrusted clients. In OIDC mode, local agents, hooks and MCP
+clients must use `public_url` too. A loopback Host receives 403.
+The command prints the public URL.
+Provider endpoints require HTTPS, except HTTP loopback for local identity fixtures.
+
+The unauthenticated page responds with 401 and a sign-in link. `GET /auth/login`
+redirects to the provider. `GET /auth/callback` consumes a browser-bound, one-use,
+five-minute transaction. At most 128 transactions are pending. That bound is a deliberate residual risk:
+an attacker can fill it and prevent new logins for five minutes. Two tabs
+starting login together can overwrite the transaction cookie, so one attempt may
+fail and need a retry. A successful new login closes audio from the old session.
+It sets a fresh
+256-bit opaque session cookie and always returns to `/`. Arbitrary return URLs
+are ignored. The callback clears its transaction cookie and sets `no-store` and
+`Referrer-Policy: no-referrer` on success and failure.
+
+Both cookies use `__Host-` names, `Path=/`, `HttpOnly`, `Secure` and `SameSite=Lax`.
+Lax allows the provider's top-level callback and links from other applications.
+SameSite alone is not the CSRF defense: cookie audio upgrades and browser POSTs
+require an Origin equal to `public_url`. Reads and the provider callback can lack
+Origin, as normal browser navigation does. `POST /auth/logout` checks Origin,
+deletes the stored session and expires the cookie with the same attributes,
+including when that session is already expired or unknown. It shows a signed-out
+page with a manual sign-in link and never starts another login automatically.
+`GET /auth/logout` has no effect. The voice page links to `/auth/session`, which
+contains the sign-out form.
+
+SQLite stores only a SHA-256 digest of the session credential, its matched
+allowlist identity, issuer/client binding, idle expiry and absolute deadline.
+Sessions survive server restarts. Login transactions do not. Removing an allowed
+identity or changing the issuer/client invalidates its sessions on next use.
+Page and asset requests and audio upgrades renew the idle window. An open audio
+socket counts as activity and renews it too. The absolute deadline never moves.
+The cookie lasts until that deadline while the server enforces idle expiry.
+There is no renewal endpoint and no refresh grant. After expiry, sign in again.
+
+Logout, idle expiry or the absolute deadline closes associated audio sockets
+with code 4401, releases their lease and closes the active provider session,
+including WebRTC media. Normal network disconnects retain the existing recovery
+policy. The web client returns to sign-in on code 4401, or when an upgrade fails
+and a session check returns 401.
 
 ## Durability and generations
 

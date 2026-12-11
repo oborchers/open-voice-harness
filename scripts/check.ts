@@ -59,6 +59,12 @@ const production = [
 scanPolicies([...new Bun.Glob('packages/*/src/**/*.{ts,js}').scanSync('.')], false);
 scanPolicies([...new Bun.Glob('tests/unit/**/*.ts').scanSync('.')], true);
 console.log(`${await fixtures()} invalid guardrail fixtures rejected`);
+run(['bun', 'run', 'build']);
+const metadata = (await Bun.file('dist/web/meta.json').json()) as {
+  inputs: Record<string, unknown>;
+};
+if (browserBoundary(Object.keys(metadata.inputs)).length)
+  throw new Error('Forbidden module in browser bundle');
 run(
   [
     'bun',
@@ -81,12 +87,6 @@ const missing = production.filter(
 const failures = [...coverageFailures(rows), ...missing.map((path) => `Missing coverage: ${path}`)];
 console.table(rows);
 if (failures.length) throw new Error(failures.join('\n'));
-run(['bun', 'run', 'build']);
-const metadata = (await Bun.file('dist/web/meta.json').json()) as {
-  inputs: Record<string, unknown>;
-};
-if (browserBoundary(Object.keys(metadata.inputs)).length)
-  throw new Error('Forbidden module in browser bundle');
 console.log(`${productionLicenses()} production dependency licenses allowed`);
 audit();
 run([
@@ -118,6 +118,8 @@ if (baseline.exitCode === 0) {
     '--fail-on',
     'ERR',
     '--allow-external-refs=false',
+    '--err-ignore',
+    'scripts/oasdiff-errors.txt',
   ]);
 } else
   console.log('Initial API contract: no base schema exists. Breaking-change fixture is checked.');

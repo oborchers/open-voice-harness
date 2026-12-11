@@ -32,3 +32,6 @@ export { parseUserRequestAnswer } from './validation';
 export { Messages, askMessageForRequest } from './messages';
 export { MessageDelivery } from './message-delivery';
 export { parseNotify, parseAsk, parseMessageLookup } from './validation';
+
+export { BrowserSessions } from './browser-sessions';
+export type { BrowserSession } from './browser-sessions';

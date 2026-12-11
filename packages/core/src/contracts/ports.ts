@@ -101,6 +101,7 @@ export interface ClientLease {
   detach(link: ClientLink): boolean;
 }
 export interface AudioRelay {
+  revoke(link: ClientLink): void;
   attach(link: ClientLink): void;
   detach(link: ClientLink): void;
   receive(link: ClientLink, data: string | Uint8Array): void;
