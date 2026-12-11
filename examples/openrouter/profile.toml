@@ -13,7 +13,19 @@ prompt = "Answer briefly. Submit work to the local agent using agent_submit, the
 adapter = "gpt-live"
 
 [profile.tools]
-search_backend = "disabled"
+# Voice keeps hosted OpenAI search. The built-in task agent uses the provider below.
+# Set search_backend = "builtin" to use the same gated search in voice delegation.
+search_backend = "openai-hosted"
+
+[profile.tools.search]
+provider = "brave"
+api_key = "secret:brave"
+# No session call limit by default. Optional: max_calls_per_session = 200.
+
+[profile.tools.web_fetch]
+# Optional domain policy. A deny rule wins over an allow rule.
+# allowed_domains = ["example.org", "*.example.org"]
+# blocked_domains = ["private.example.org"]
 
 [profile.agents.local]
 backend = "builtin"

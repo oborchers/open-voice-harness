@@ -1,0 +1,79 @@
+import type { McpTools } from '@ovh/tools';
+import type { ToolRuntime } from '../platform/tool-runtime';
+import type { Store } from '@ovh/core';
+import type {
+  JsonValue,
+  SearchConfig,
+  SessionId,
+  WebSearchInput,
+  RuntimeConfig,
+} from '@ovh/core/contracts';
+import { searchWeb } from '../platform/web-search';
+import type { SearchHttp } from '../platform/web-search';
+import type { SecretOptions } from '../platform/secrets';
+
+export function searchHandler(
+  config: SearchConfig,
+  scope: { store: Store; sessionId: SessionId },
+  ports: {
+    secrets: SecretOptions;
+    http?: SearchHttp | undefined;
+    mcp: (input: JsonValue, signal: AbortSignal) => Promise<JsonValue>;
+  },
+  timeout: number,
+) {
+  return async (input: JsonValue, signal?: AbortSignal): Promise<JsonValue> => {
+    // Reserve synchronously before the first await, including concurrent task calls.
+    scope.store.transaction(() => {
+      if (
+        config.max_calls_per_session !== undefined &&
+        scope.store.eventCount(scope.sessionId, 'search.attempt') >= config.max_calls_per_session
+      )
+        throw new Error('Session search limit reached');
+      scope.store.recordEvent(scope.sessionId, 'search.attempt', { provider: config.provider });
+    });
+    return searchWeb(
+      config,
+      input as unknown as WebSearchInput,
+      ports,
+      signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+        : AbortSignal.timeout(timeout),
+    );
+  };
+}
+
+export function builtinExecutor(context: {
+  profile: RuntimeConfig['profile'];
+  store: Store;
+  sessionId: SessionId;
+  home: string;
+  ports: { secrets?: Omit<SecretOptions, 'home'>; searchHttp?: SearchHttp };
+  mcp: McpTools;
+  runtime: ToolRuntime;
+}) {
+  const { profile, store, sessionId, home, ports, mcp, runtime } = context;
+  const search = profile.tools?.search;
+  if (profile.tools?.search_backend === 'builtin' && !search)
+    throw new Error('Built-in search configuration required');
+  const runSearch =
+    search &&
+    searchHandler(
+      { ...search, secret_store: search.secret_store ?? profile.secret_store ?? 'bun' },
+      { store, sessionId },
+      {
+        secrets: { home, ...ports.secrets },
+        http: ports.searchHttp,
+        mcp: (input, signal) => {
+          if (!search.mcp_server || !search.mcp_tool)
+            throw new Error('MCP search server and tool required');
+          return mcp.search(search.mcp_server, search.mcp_tool, input, signal);
+        },
+      },
+      profile.tools?.timeout_ms ?? 600000,
+    );
+  return (name: string, input: JsonValue, signal?: AbortSignal) =>
+    name === 'web_search' && runSearch
+      ? runSearch(input, signal)
+      : runtime.execute(name, input, signal);
+}

@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import type { JsonValue } from '@ovh/core/contracts';
+import type { JsonValue, WebFetchConfig } from '@ovh/core/contracts';
 
 export interface WebNetwork {
   addresses(host: string): Promise<string[]>;
@@ -33,7 +33,17 @@ export function publicAddress(address: string): boolean {
     ([network, bits]) => Math.floor(value / 2 ** (32 - bits)) === network / 2 ** (32 - bits),
   );
 }
-async function allowed(url: URL, transport: WebNetwork): Promise<void> {
+function domainMatch(host: string, rule: string): boolean {
+  rule = rule.toLowerCase();
+  return rule.startsWith('*.') ? host.endsWith(rule.slice(1)) : host === rule;
+}
+async function allowed(url: URL, transport: WebNetwork, domains?: WebFetchConfig): Promise<void> {
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (
+    domains?.blocked_domains?.some((rule) => domainMatch(host, rule)) ||
+    (domains?.allowed_domains && !domains.allowed_domains.some((rule) => domainMatch(host, rule)))
+  )
+    throw new Error('Web domain is blocked by profile');
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
     throw new Error('Only public HTTP(S) URLs without credentials are supported');
   const addresses = await transport.addresses(url.hostname.replace(/^\[|\]$/g, ''));
@@ -67,13 +77,19 @@ async function pageText(
   return { text: Buffer.concat(parts).toString('utf8'), truncated };
 }
 export async function fetchPage(
-  input: { url: string; bytes: number; timeout: number; signal: AbortSignal },
+  input: {
+    url: string;
+    bytes: number;
+    timeout: number;
+    signal: AbortSignal;
+    domains?: WebFetchConfig | undefined;
+  },
   transport: WebNetwork = network,
 ): Promise<JsonValue> {
   let url = new URL(input.url);
   const signal = AbortSignal.any([input.signal, AbortSignal.timeout(input.timeout)]);
   for (let redirects = 0; redirects <= 5; redirects++) {
-    await allowed(url, transport);
+    await allowed(url, transport, input.domains);
     signal.throwIfAborted();
     const response = await transport.fetch(url, signal);
     const location = response.headers.get('location');

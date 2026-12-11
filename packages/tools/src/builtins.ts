@@ -26,6 +26,7 @@ export function builtins(
 ): void {
   for (const descriptor of builtinDefinitions) {
     const { name } = descriptor;
+    if (name === 'web_search' && !profile.tools?.search) continue;
     if (profile.tools?.enabled && !profile.tools.enabled.includes(name)) continue;
     tools.registerTool(
       descriptor,

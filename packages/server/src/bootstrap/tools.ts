@@ -15,11 +15,15 @@ import { ToolRuntime } from '../platform/tool-runtime';
 import { loadSources } from './sources';
 import { sourceFile, skillResource } from '../platform/source-files';
 import { mcpRuntime } from '../platform/mcp-runtime';
+import { builtinExecutor } from './search';
+import type { SearchHttp } from '../platform/web-search';
+import type { SecretOptions } from '../platform/secrets';
 import { preTool } from '../platform/tool-process';
 
 const searchBackends: ReadonlyMap<string, SearchBackend> = new Map([
   ['openai-hosted', () => [{ type: 'web_search' }]],
   ['disabled', () => []],
+  ['builtin', () => []],
 ]);
 function hookLayers(loaded: { cwd: string; home: string; config: EffectiveConfig }): SourceLayer[] {
   const { config, cwd, home } = loaded;
@@ -103,6 +107,7 @@ export function toolServices(
   sessionId: SessionId,
   loaded: { cwd: string; home: string; config: EffectiveConfig },
   backends: ReadonlyMap<string, SearchBackend> = searchBackends,
+  ports: { secrets?: Omit<SecretOptions, 'home'>; searchHttp?: SearchHttp } = {},
 ) {
   const { config, cwd } = loaded;
   const profile = config.values.profile;
@@ -117,7 +122,11 @@ export function toolServices(
   let gate: EffectGate;
   if (sources.mcpServers.length) mcp.install(tools, { invoke: (...args) => gate.invoke(...args) });
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
-  builtins(tools, profile, (name, input, signal) => runtime.execute(name, input, signal));
+  builtins(
+    tools,
+    profile,
+    builtinExecutor({ profile, store, sessionId, home: loaded.home, ports, mcp, runtime }),
+  );
   skillTools(tools, sources, {
     load: (skill, resource) => {
       const path = skillResource(skill.path, resource ?? 'SKILL.md');
@@ -162,6 +171,11 @@ export function toolServices(
     runtime,
     hostedTools,
     prompt,
-    voiceTools: { definitions: () => tools.definitions(), hostedTools, prompt },
+    voiceTools: {
+      definitions: () =>
+        tools.definitions().filter((tool) => !hostedTools.length || tool.name !== 'web_search'),
+      hostedTools,
+      prompt,
+    },
   };
 }

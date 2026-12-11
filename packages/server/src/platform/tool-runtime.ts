@@ -10,7 +10,9 @@ export class ToolRuntime {
   private abort = new AbortController();
   private readonly bytes: number;
   private readonly timeout: number;
+  private readonly domains: RuntimeConfig['profile']['tools'];
   constructor(cwd: string, profile: RuntimeConfig['profile']) {
+    this.domains = profile.tools;
     this.bytes = profile.tools?.output_bytes ?? 65536;
     this.timeout = profile.tools?.timeout_ms ?? 600000;
     this.processes = new ToolProcesses(
@@ -35,6 +37,7 @@ export class ToolRuntime {
     if (name === 'web_fetch')
       return fetchPage({
         url: stringArgument(input, 'url'),
+        domains: this.domains?.web_fetch,
         bytes: this.bytes,
         timeout: this.timeout,
         signal: signal ?? this.abort.signal,

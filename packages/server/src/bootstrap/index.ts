@@ -30,6 +30,7 @@ export type { LaunchOptions } from './configuration';
 interface RuntimePorts {
   liveSockets?: LiveSocketFactory;
   webRtc?: WebRtcProvider;
+  searchHttp?: import('../platform/web-search').SearchHttp;
   searchBackends?: ReadonlyMap<string, SearchBackend>;
   agents?: AgentPorts;
   secrets?: Omit<SecretOptions, 'home'>;
@@ -54,7 +55,7 @@ function startLocked(
   const live = liveAdapter(loaded.config.values, ports.liveSockets, ports.webRtc, secrets.key);
   const { store, tokens, browserSessions, session } = runtimeState(loaded, options.fresh);
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
-  const services = toolServices(store, session.id, loaded, ports.searchBackends);
+  const services = toolServices(store, session.id, loaded, ports.searchBackends, ports);
   const gate = services.createGate();
   const tools = services.bind(gate);
   const adapters = agentAdapters(services, ports.agents);

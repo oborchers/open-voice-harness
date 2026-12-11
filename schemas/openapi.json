@@ -1646,6 +1646,12 @@
                   },
                   "search_backend": {
                     "type": "string"
+                  },
+                  "search": {
+                    "$ref": "#/components/schemas/SearchConfig"
+                  },
+                  "web_fetch": {
+                    "$ref": "#/components/schemas/WebFetchConfig"
                   }
                 },
                 "required": []
@@ -2029,6 +2035,12 @@
                   },
                   "search_backend": {
                     "type": "string"
+                  },
+                  "search": {
+                    "$ref": "#/components/schemas/SearchConfig"
+                  },
+                  "web_fetch": {
+                    "$ref": "#/components/schemas/WebFetchConfig"
                   }
                 },
                 "required": []
@@ -6861,6 +6873,125 @@
           "prunedOutputs",
           "compactions"
         ]
+      },
+      "WebSearchInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "SearchResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "snippet"
+        ]
+      },
+      "SearchConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "enum": [
+              "brave",
+              "tavily",
+              "exa",
+              "searxng",
+              "mcp"
+            ]
+          },
+          "api_key": {
+            "type": "string",
+            "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$"
+          },
+          "secret_store": {
+            "type": "string",
+            "minLength": 1
+          },
+          "base_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "max_calls_per_session": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Optional session-wide search attempt limit. Omitted means unlimited."
+          },
+          "mcp_server": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mcp_tool": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mcp_query_argument": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mcp_count_argument": {
+            "type": "string",
+            "minLength": 1
+          },
+          "response_bytes": {
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 67108864,
+            "description": "Search API JSON response byte limit, default 8388608 (8 MiB)."
+          }
+        },
+        "required": [
+          "provider"
+        ]
+      },
+      "WebFetchConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "allowed_domains": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(\\*\\.)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$"
+            }
+          },
+          "blocked_domains": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(\\*\\.)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$"
+            }
+          }
+        },
+        "required": []
       }
     }
   }

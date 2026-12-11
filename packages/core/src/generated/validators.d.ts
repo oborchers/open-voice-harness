@@ -140,3 +140,7 @@ export function AgentTaskPage(data: unknown): data is import('../contracts/gener
 export function AgentResultInput(data: unknown): data is import('../contracts/generated').AgentResultInput;
 export function ModelCapabilities(data: unknown): data is import('../contracts/generated').ModelCapabilities;
 export function BuiltinUsage(data: unknown): data is import('../contracts/generated').BuiltinUsage;
+export function WebSearchInput(data: unknown): data is import('../contracts/generated').WebSearchInput;
+export function SearchResult(data: unknown): data is import('../contracts/generated').SearchResult;
+export function SearchConfig(data: unknown): data is import('../contracts/generated').SearchConfig;
+export function WebFetchConfig(data: unknown): data is import('../contracts/generated').WebFetchConfig;

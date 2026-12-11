@@ -1,7 +1,7 @@
 import type { ExternalEnvelope, ExternalInput, JsonValue, LiveTool, HostedTool } from './generated';
 
 export interface McpCall {
-  invoke(name: string, input: JsonValue): Promise<JsonValue>;
+  invoke(name: string, input: JsonValue, signal?: AbortSignal): Promise<JsonValue>;
 }
 export interface ToolRegistration {
   register(
@@ -16,6 +16,7 @@ export interface ToolInvocation {
     input: JsonValue,
     callId?: string,
     background?: boolean,
+    signal?: AbortSignal,
   ): Promise<ExternalEnvelope>;
 }
 export interface ToolService extends ToolRegistration, ToolInvocation {

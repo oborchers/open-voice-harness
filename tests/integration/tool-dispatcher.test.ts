@@ -12,7 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start, trust } from '@ovh/server';
 import { definition } from '@ovh/tools';
-import type { LiveSocketEvents, LiveSocketFactory, JsonValue } from '@ovh/core/contracts';
+import type { JsonValue } from '@ovh/core/contracts';
+import { provider, client } from './live-tool-helper';
+import type { Output } from './live-tool-helper';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -32,73 +34,6 @@ function options(extra = '') {
   );
   return { home, cwd, port: 0 };
 }
-type Output = { item: { call_id: string; output: string } };
-function provider() {
-  let connection!: LiveSocketEvents;
-  const requests: { [key: string]: unknown }[] = [];
-  const results = new Map<string, (value: Output) => void>();
-  const factory: LiveSocketFactory = {
-    open(events) {
-      connection = events;
-      queueMicrotask(() => events.open());
-      return {
-        send(raw) {
-          const value = JSON.parse(raw) as { [key: string]: unknown };
-          requests.push(value);
-          if (value['type'] === 'session.start')
-            events.message(JSON.stringify({ type: 'session.started' }));
-          if (value['type'] === 'response.item.create') {
-            const result = value as Output;
-            results.get(result.item.call_id)?.(result);
-            results.delete(result.item.call_id);
-          }
-          return true;
-        },
-        close() {},
-      };
-    },
-  };
-  function event(value: object) {
-    connection.message(
-      JSON.stringify({ type: 'response.event', delegation_id: 'delegation', event: value }),
-    );
-  }
-  function call(id: string, name: string, input: JsonValue, raw?: string) {
-    event({
-      type: 'response.output_item.done',
-      response_id: `response_${id}`,
-      item: { type: 'function_call', call_id: id, name, arguments: raw ?? JSON.stringify(input) },
-    });
-    event({ type: 'response.completed', response: { id: `response_${id}` } });
-  }
-  return {
-    factory,
-    requests,
-    call,
-    event,
-    result: (id: string) => new Promise<Output>((resolve) => results.set(id, resolve)),
-  };
-}
-async function client(url: string) {
-  const ws = new WebSocket(`${url.replace('http:', 'ws:')}v1/audio`, 'ovh.audio.v1');
-  cleanup.push(() => ws.close());
-  const ready = new Promise<void>((resolve, reject) => {
-    ws.onmessage = ({ data }) => {
-      if (typeof data === 'string' && (JSON.parse(data) as { type: string }).type === 'ready')
-        resolve();
-    };
-    ws.onerror = () => reject(new Error('Voice client failed'));
-  });
-  const closed = new Promise<void>((resolve) => {
-    ws.onclose = () => resolve();
-  });
-  await new Promise<void>((resolve) => {
-    ws.onopen = () => resolve();
-  });
-  ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
-  await ready;
-  return { ws, closed };
-}
 function envelope(output: Output) {
   return (JSON.parse(output.item.output) as { external: { text: string; source: string } })
     .external;
@@ -112,7 +47,7 @@ test('real voice websocket dispatches file/shell functions, logs envelopes befor
   const peer = provider();
   const runtime = start(opts, { liveSockets: peer.factory });
   cleanup.push(() => runtime.close());
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   const startup = peer.requests.find((value) => value['type'] === 'session.start') as {
     session: {
       delegation: { responses: { model: string; tools: { name?: string; type: string }[] } };
@@ -203,7 +138,7 @@ test('denying pre_tool blocks effects and logs canonical hook input and denial a
   const peer = provider();
   const runtime = start(opts, { liveSockets: peer.factory });
   cleanup.push(() => runtime.close());
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   const output = peer.result('denied');
   peer.call('denied', 'write', { path: 'no-effect', text: 'blocked' });
   expect(outcome(await output)).toMatchObject({
@@ -238,7 +173,7 @@ test('counter effect runs once across provider closure, reconnect and database r
   cleanup.push(() => {
     if (active) runtime.close();
   });
-  const first = await client(runtime.url);
+  const first = await client(runtime.url, cleanup);
   let effects = 0;
   let finish!: (value: JsonValue) => void;
   let began!: () => void;
@@ -260,7 +195,7 @@ test('counter effect runs once across provider closure, reconnect and database r
   first.ws.send(JSON.stringify({ type: 'finish' }));
   await first.closed;
   expect(runtime.store.calls(sessionId)[0]?.state).toBe('unknown');
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   const repeated = peer.result('once');
   peer.call('once', 'counter', {});
   expect(outcome(await repeated).status).toBe('unknown');
@@ -276,7 +211,7 @@ test('counter effect runs once across provider closure, reconnect and database r
     effects++;
     return Promise.resolve('should not execute');
   });
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   const afterRestart = peer.result('once');
   peer.call('once', 'counter', {});
   expect(outcome(await afterRestart).status).toBe('unknown');
@@ -293,7 +228,7 @@ test('counter effect runs once across provider closure, reconnect and database r
     effects++;
     return Promise.resolve(null);
   });
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   const saved = peer.result('complete');
   peer.call('complete', 'counter', {});
   expect(outcome(await saved).status).toBe('succeeded');
@@ -339,7 +274,7 @@ test('search backend registry supports a local extension through the same hook a
     ]),
   });
   cleanup.push(() => runtime.close());
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   const output = peer.result('local-search');
   peer.call('local-search', 'web_search', { query: 'example' });
   expect(outcome(await output)).toMatchObject({
@@ -350,7 +285,7 @@ test('search backend registry supports a local extension through the same hook a
   const disabledPeer = provider();
   const disabledRuntime = start(disabled, { liveSockets: disabledPeer.factory });
   cleanup.push(() => disabledRuntime.close());
-  await client(disabledRuntime.url);
+  await client(disabledRuntime.url, cleanup);
   expect(JSON.stringify(disabledPeer.requests)).not.toContain('"type":"web_search"');
 });
 
@@ -384,12 +319,12 @@ test('a late interrupted call cannot disable the next generation or interrupt it
   runtime.tools.register(definition('after_old', 'Next effect', {}), () =>
     Promise.resolve('still ready'),
   );
-  const first = await client(runtime.url);
+  const first = await client(runtime.url, cleanup);
   peer.call('old', 'slow_old', {});
   await oldStarted;
   first.ws.send(JSON.stringify({ type: 'finish' }));
   await first.closed;
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   const current = peer.result('new');
   peer.call('new', 'slow_new', {});
   await newStarted;
@@ -419,7 +354,7 @@ test('voice delegation receives only skill metadata, then loads and uses a skill
   const peer = provider();
   const runtime = start(opts, { liveSockets: peer.factory });
   cleanup.push(() => runtime.close());
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   const startup = peer.requests.find((value) => value['type'] === 'session.start');
   const session = (
     startup as {
@@ -475,7 +410,7 @@ test('backend without its own prompt inherits profile rules, skill metadata and 
   const peer = provider();
   const runtime = start(opts, { liveSockets: peer.factory });
   cleanup.push(() => runtime.close());
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   const startup = peer.requests.find((value) => value['type'] === 'session.start') as {
     session: { instructions: string; delegation: { responses: { instructions: string } } };
   };
@@ -508,7 +443,7 @@ test('client-only loss retains provider and lets one pending effect finish durin
       complete = resolve;
     });
   });
-  const first = await client(runtime.url);
+  const first = await client(runtime.url, cleanup);
   const output = peer.result('grace');
   peer.call('grace', 'grace_effect', {});
   await started;
@@ -518,7 +453,7 @@ test('client-only loss retains provider and lets one pending effect finish durin
   expect(runtime.store.calls(id)[0]!.state).toBe('running');
   complete('finished while client away');
   expect(outcome(await output).status).toBe('succeeded');
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   expect(peer.requests.filter((request) => request['type'] === 'session.start')).toHaveLength(1);
   expect(runtime.store.calls(id)[0]!.state).toBe('succeeded');
   expect(effects).toBe(1);
@@ -539,7 +474,7 @@ test('one live voice connection discovers and calls same-name MCP tools on disti
   const peer = provider();
   const runtime = start(opts, { liveSockets: peer.factory });
   cleanup.push(() => runtime.close());
-  await client(runtime.url);
+  await client(runtime.url, cleanup);
   const invoke = async (id: string, name: string, input: JsonValue) => {
     const result = peer.result(id);
     peer.call(id, name, input);

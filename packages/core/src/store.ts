@@ -281,6 +281,15 @@ export class Store {
       };
     });
   }
+  eventCount(id: SessionId, type: string): number {
+    return (
+      this.db
+        .query(
+          "SELECT count(*) AS count FROM events WHERE session_id=? AND json_extract(value,'$.type')=?",
+        )
+        .get(id, type) as { count: number }
+    ).count;
+  }
   events(after: number, limit = Number.MAX_SAFE_INTEGER, sessionId?: SessionId): Event[] {
     const { floor } = this.db.query('SELECT floor FROM retention').get() as { floor: number };
     if (!Number.isSafeInteger(after) || after < 0 || after > this.watermark())

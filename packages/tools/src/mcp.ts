@@ -178,7 +178,7 @@ export class McpTools implements McpCall {
     const route = this.routes.get(this.aliases.get(name) ?? name);
     return route ? `mcp:${route.server.source.name}/${route.tool}` : 'mcp:catalog';
   }
-  async invoke(name: string, input: JsonValue): Promise<JsonValue> {
+  async invoke(name: string, input: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
     const qualified = this.aliases.get(name) ?? name;
     const result = this.gate
       ? (
@@ -192,12 +192,36 @@ export class McpTools implements McpCall {
                 },
                 undefined,
                 true,
+                signal,
               )
             ).text,
           ) as { result: JsonValue }
         ).result
-      : await this.execute(qualified, input);
+      : await this.execute(qualified, input, false, signal);
     return mcpValue(result);
+  }
+  async search(
+    server: string,
+    tool: string,
+    input: JsonValue,
+    signal: AbortSignal,
+  ): Promise<JsonValue> {
+    if (!this.gate) throw new Error('MCP search unavailable');
+    const client = this.servers.get(server);
+    if (
+      client?.source.source === 'codex' &&
+      client.source.config.transport === 'stdio' &&
+      client.status !== 'ready'
+    )
+      throw new Error(
+        'Imported MCP search requires explicit mcp_discover disclosure and discovery first',
+      );
+    const discovery = JSON.parse(
+      (await this.gate.invoke('mcp_discover', { server }, undefined, true, signal)).text,
+    ) as { status: string; result: { status?: string } };
+    if (discovery.status !== 'succeeded' || discovery.result.status !== 'ready')
+      throw new Error('MCP search discovery unavailable');
+    return this.invoke(`mcp__${server}__${tool}`, input, signal);
   }
   private async execute(
     name: string,

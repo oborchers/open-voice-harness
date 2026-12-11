@@ -3,9 +3,14 @@ import ts from 'typescript';
 import { readFileSync } from 'node:fs';
 
 const providerHosts: Record<string, readonly string[]> = {
-  // Official endpoints are permitted only in their model adapter.
+  // Official endpoints are permitted only in their provider adapter.
   'packages/agents/src/model-provider.ts': ['api.anthropic.com', 'api.openai.com'],
   'packages/agents/src/model-capabilities.ts': ['openrouter.ai'],
+  'packages/server/src/platform/web-search.ts': [
+    'api.search.brave.com',
+    'api.tavily.com',
+    'api.exa.ai',
+  ],
 };
 
 export function neutrality(path: string, text: string, config = privatePatterns()): string[] {

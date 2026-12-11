@@ -36,8 +36,17 @@ export class EffectGate {
     this.execution = new EffectExecution(options.executor, executionPermit(), options.boundary);
   }
   /** Direct calls retain their original unjournalled identity and cancellation scopes. */
-  invoke(name: string, input: JsonValue, callId?: string, background = false) {
-    return this.execution.invoke(name, input, callId, { background });
+  invoke(
+    name: string,
+    input: JsonValue,
+    callId?: string,
+    background = false,
+    signal?: AbortSignal,
+  ) {
+    return this.execution.invoke(name, input, callId, {
+      background,
+      ...(signal ? { signal } : {}),
+    });
   }
   async run(
     input: Omit<ToolCallData, 'result'>,

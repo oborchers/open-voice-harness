@@ -640,6 +640,8 @@ export interface ConfigLayer {
       timeout_ms?: number;
       output_bytes?: number;
       search_backend?: string;
+      search?: SearchConfig;
+      web_fetch?: WebFetchConfig;
     };
     skills?: string[];
     mcp_servers?: string[];
@@ -807,6 +809,36 @@ export interface RecoveryConfig {
   refreshIntervalSeconds?: number;
   contextRefreshRatio?: number;
   contextRenewalRatio?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SearchConfig".
+ */
+export interface SearchConfig {
+  provider: "brave" | "tavily" | "exa" | "searxng" | "mcp";
+  api_key?: string;
+  secret_store?: string;
+  base_url?: string;
+  /**
+   * Optional session-wide search attempt limit. Omitted means unlimited.
+   */
+  max_calls_per_session?: number;
+  mcp_server?: string;
+  mcp_tool?: string;
+  mcp_query_argument?: string;
+  mcp_count_argument?: string;
+  /**
+   * Search API JSON response byte limit, default 8388608 (8 MiB).
+   */
+  response_bytes?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "WebFetchConfig".
+ */
+export interface WebFetchConfig {
+  allowed_domains?: string[];
+  blocked_domains?: string[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1092,6 +1124,8 @@ export interface RuntimeConfig {
       timeout_ms?: number;
       output_bytes?: number;
       search_backend?: string;
+      search?: SearchConfig;
+      web_fetch?: WebFetchConfig;
     };
     mcp_servers?: string[];
     skills?: string[];
@@ -2403,4 +2437,21 @@ export interface ModelCapabilities {
   inputCostPerToken?: number;
   outputCostPerToken?: number;
   warning?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "WebSearchInput".
+ */
+export interface WebSearchInput {
+  query: string;
+  count?: number | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SearchResult".
+ */
+export interface SearchResult {
+  title: string;
+  url: string;
+  snippet: string;
 }

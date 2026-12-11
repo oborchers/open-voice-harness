@@ -1,3 +1,4 @@
+import { validateSearchConfig } from '../platform/web-search';
 import { validateSummaryProfile } from './summary';
 import { effectiveConfig, parseConfig } from '@ovh/core';
 import type { ConfigLayer, EffectiveConfig } from '@ovh/core/contracts';
@@ -54,7 +55,7 @@ export function configuration(options: LaunchOptions): {
   if (trusted) layers.push({ name: 'project', value: project });
   layers.push(cliLayer(options, profileName));
   const config = effectiveConfig(layers, trusted);
-  validateSummaryProfile(config.values.profile);
+  validateProfile(config.values.profile);
   return {
     config,
     cwd,
@@ -67,4 +68,9 @@ export function trust(options: LaunchOptions): void {
   const global = parseConfig(readLayer(`${home}/config.toml`) ?? { config_version: 1 });
   global.trusted_folders = [...new Set([...(global.trusted_folders ?? []), folder(options.cwd)])];
   writeLayer(`${home}/config.toml`, global);
+}
+
+function validateProfile(profile: EffectiveConfig['values']['profile']): void {
+  validateSummaryProfile(profile);
+  validateSearchConfig(profile.tools?.search);
 }
