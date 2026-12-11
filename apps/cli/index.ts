@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { start, createToken, trust } from '@ovh/server';
+import { start, createToken, trust, report, formatReport } from '@ovh/server';
 import type { LaunchOptions } from '@ovh/server';
 
 export function argumentsFor(args: string[], cwd: string): LaunchOptions {
@@ -28,9 +28,29 @@ export function argumentsFor(args: string[], cwd: string): LaunchOptions {
   }
   return options;
 }
+function printReport(args: string[], cwd: string): void {
+  const rest = [...args];
+  const sessionId = rest[0] && !rest[0].startsWith('--') ? rest.shift() : undefined;
+  const at = rest.indexOf('--as-of');
+  const asOf = at < 0 ? undefined : rest.splice(at, 2)[1];
+  if (at >= 0 && !asOf) throw new Error('Missing value for --as-of');
+  const json = rest.includes('--json');
+  const result = report(
+    argumentsFor(
+      rest.filter((arg) => arg !== '--json'),
+      cwd,
+    ),
+    sessionId,
+    asOf,
+  );
+  console.log(json ? JSON.stringify(result) : formatReport(result));
+  if (result.status === 'FAIL') process.exitCode = 1;
+}
 export function main(args = process.argv.slice(2)): void {
   const command = args[0];
-  if (command === 'trust') {
+  if (command === 'report') {
+    printReport(args.slice(1), process.cwd());
+  } else if (command === 'trust') {
     trust(argumentsFor(args.slice(1), process.cwd()));
     console.log('Project configuration trusted.');
   } else if (command === 'token' && args[1] === 'create') {

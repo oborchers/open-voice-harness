@@ -30,6 +30,7 @@ export interface VoiceDevice {
   say?(text: string): Promise<void>;
   power?(state: string): void;
   stop(): void;
+  stopCapture?(): number;
   play(name: string): Promise<void>;
   close(): Promise<void>;
 }

@@ -1,0 +1,57 @@
+import type {
+  AudioControl,
+  ClientLink,
+  LiveAdapter,
+  LiveEvent,
+  Session,
+} from '@ovh/core/contracts';
+
+export class RtcRelay {
+  private offerGeneration: number | undefined;
+  constructor(
+    private readonly options: {
+      live: LiveAdapter;
+      state(): { session: Session; active: boolean; link: ClientLink | undefined };
+      disconnected(): void;
+      retry(): void;
+      send(data: string): void;
+    },
+  ) {}
+  event(event: LiveEvent): void {
+    if (event.type === 'rtc.offer_requested') this.offerGeneration = event.providerGen;
+    if (event.type === 'rtc.disconnected') this.options.disconnected();
+  }
+  control(control: AudioControl, link: ClientLink): boolean {
+    if (control.type !== 'webrtc_offer') return false;
+    const o = this.options,
+      state = o.state();
+    if (
+      control.playbackEpoch !== state.session.playbackEpoch ||
+      !o.live.negotiate ||
+      this.offerGeneration !== state.session.providerGen
+    )
+      throw new Error('WebRTC negotiation unavailable');
+    this.offerGeneration = undefined;
+    const generation = state.session.providerGen;
+    void o.live
+      .negotiate(control.sdp)
+      .then((sdp) => {
+        const current = o.state();
+        if (current.active && generation === current.session.providerGen && link === current.link) {
+          o.send(
+            JSON.stringify({
+              type: 'connection',
+              reason: 'webrtc_answer',
+              providerGen: generation,
+              sdp,
+            }),
+          );
+        }
+      })
+      .catch(() => {
+        const current = o.state();
+        if (current.active && generation === current.session.providerGen) o.retry();
+      });
+    return true;
+  }
+}

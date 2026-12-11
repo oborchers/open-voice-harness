@@ -633,6 +633,9 @@
             "summary": {
               "$ref": "#/$defs/SummaryConfig"
             },
+            "report": {
+              "$ref": "#/$defs/ReportConfig"
+            },
             "delegation": {
               "$ref": "#/$defs/DelegationMode"
             },
@@ -943,6 +946,9 @@
             },
             "summary": {
               "$ref": "#/$defs/SummaryConfig"
+            },
+            "report": {
+              "$ref": "#/$defs/ReportConfig"
             },
             "delegation": {
               "$ref": "#/$defs/DelegationMode"
@@ -1642,6 +1648,9 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
+            },
+            "reason": {
+              "enum": ["speech", "manual", "device"]
             }
           },
           "required": ["type", "clientGen", "providerGen", "playbackEpoch", "rendered", "discarded"]
@@ -1832,6 +1841,13 @@
               "type": "number",
               "minimum": 0
             },
+            "microphoneState": {
+              "enum": ["on", "off", "paused"]
+            },
+            "microphoneReason": {
+              "type": "string",
+              "maxLength": 100
+            },
             "rtcJitterMs": {
               "type": "number",
               "minimum": 0
@@ -1941,6 +1957,52 @@
             }
           },
           "required": ["type", "clientGen", "providerGen", "playbackEpoch", "playing", "time"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "webrtc_stats"
+            },
+            "clientGen": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "providerGen": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "playbackEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "time": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rttMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "jitterBufferMs": {
+              "type": "number",
+              "minimum": 0
+            },
+            "concealmentRatio": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "firstAudioMs": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": ["type", "clientGen", "providerGen", "playbackEpoch", "time"]
         }
       ]
     },
@@ -3722,6 +3784,57 @@
         }
       },
       "required": ["issuer", "client_id", "allowed_users"]
+    },
+    "ReportConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backlogMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "sustainedBacklogSeconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "silenceGraceSeconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "wakeReadyMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "firstWordMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "falseStopWindowMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "inactiveProviderSeconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "liveUsdPerMinute": {
+          "type": ["number", "null"],
+          "minimum": 0
+        }
+      },
+      "required": []
+    },
+    "ProviderCloseReason": {
+      "enum": [
+        "user_ended",
+        "idle_policy",
+        "time_limit",
+        "error",
+        "renewal",
+        "client_away",
+        "shutdown",
+        "client_replaced"
+      ]
     },
     "ConversationId": {
       "type": "string",

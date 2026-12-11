@@ -25,6 +25,7 @@ export class VoiceClient {
   private rtcReady = false;
   private localCapture = false;
   private latencyFault = false;
+  private stopReason: 'manual' | 'device' | undefined;
   private lastSpeech: SpeechEvent | undefined;
   private lastProgress: PlaybackProgress | undefined;
   phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending' = 'idle';
@@ -112,6 +113,7 @@ export class VoiceClient {
         if (token === this.token && this.welcome) {
           this.send({ type: 'diagnostic', ...this.generations(), ...state });
           if (state.audioState && state.audioState !== 'running') {
+            this.stopReason = 'device';
             device.stop();
             this.ports.status(state.audioState);
             if (this.lastProgress)
@@ -355,7 +357,9 @@ export class VoiceClient {
         ...this.generations(),
         rendered: progress.rendered,
         discarded: progress.discarded,
+        reason: this.stopReason ?? 'speech',
       });
+      this.stopReason = undefined;
       this.send({ type: 'receipt', progress });
       this.send({
         type: 'diagnostic',
@@ -397,6 +401,7 @@ export class VoiceClient {
     this.latencyFault = fault;
   }
   stopPlayback(): void {
+    this.stopReason = 'manual';
     this.device?.stop();
   }
   async finish(reason = 'ended'): Promise<void> {
@@ -405,6 +410,15 @@ export class VoiceClient {
     this.phase = 'ending';
     const device = this.device;
     const link = this.link;
+    const captureStoppedAt = device?.stopCapture?.();
+    if (this.welcome && captureStoppedAt !== undefined)
+      this.send({
+        type: 'diagnostic',
+        ...this.generations(),
+        time: captureStoppedAt,
+        microphoneState: 'off',
+        microphoneReason: reason,
+      });
     this.socketReady = false;
     this.resumeToken = undefined;
     this.reconnecting = false;
@@ -413,6 +427,7 @@ export class VoiceClient {
     this.welcome = undefined;
     this.lastProgress = undefined;
     this.lastSpeech = undefined;
+    this.stopReason = undefined;
     this.ports.status(reason);
     device?.stop();
     link?.send(JSON.stringify({ type: 'finish' }));

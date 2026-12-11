@@ -68,6 +68,11 @@ function fixture() {
   const track = {
     kind: 'audio',
     onended: undefined as (() => void) | undefined,
+    onmute: undefined as (() => void) | undefined,
+    onunmute: undefined as (() => void) | undefined,
+    enabled: true,
+    muted: false,
+    readyState: 'live',
     getSettings: () => settings,
     stop() {
       stopped++;
@@ -723,4 +728,35 @@ test('audio authentication failures return to sign-in while ordinary network los
       else Reflect.deleteProperty(globalThis, key);
     }
   }
+});
+
+test('microphone diagnostics distinguish captured, muted, suspended and ended tracks', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure(welcome);
+  expect(f.states.at(-1)?.microphoneState).toBe('on');
+  f.track.muted = true;
+  f.track.onmute?.();
+  expect(f.states.at(-1)?.microphoneState).toBe('paused');
+  f.track.muted = false;
+  f.track.onunmute?.();
+  expect(f.states.at(-1)?.microphoneState).toBe('on');
+  f.context.state = 'suspended';
+  f.context.onstatechange?.();
+  expect(f.states.at(-1)?.microphoneReason).toBe('context_suspended');
+  f.track.readyState = 'ended';
+  f.track.onended?.();
+  expect(f.states.at(-1)?.microphoneState).toBe('off');
+  await device.close();
+});
+
+test('capture release stops the track synchronously and close does not stop it twice', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  expect(device.stopCapture()).toBe(1000);
+  expect(f.counts.stopped).toBe(1);
+  await device.close();
+  expect(f.counts.stopped).toBe(1);
 });

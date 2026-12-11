@@ -123,6 +123,7 @@ export type AudioControl =
       playbackEpoch: number;
       rendered: number;
       discarded: number;
+      reason?: "speech" | "manual" | "device";
     }
   | {
       type: "receipt";
@@ -169,6 +170,8 @@ export type AudioControl =
       sourceSamples?: number;
       wakePrefixSamples?: number;
       wakeToRenderMs?: number;
+      microphoneState?: "on" | "off" | "paused";
+      microphoneReason?: string;
       rtcJitterMs?: number;
       rtcConcealedSamples?: number;
       rtcConcealmentEvents?: number;
@@ -196,6 +199,17 @@ export type AudioControl =
       playbackEpoch: number;
       playing: boolean;
       time: number;
+    }
+  | {
+      type: "webrtc_stats";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      time: number;
+      rttMs?: number;
+      jitterBufferMs?: number;
+      concealmentRatio?: number;
+      firstAudioMs?: number;
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -281,6 +295,12 @@ export type LiveEvent =
  * via the `definition` "MessagePriority".
  */
 export type MessagePriority = "now" | "pause" | "silent";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ProviderCloseReason".
+ */
+export type ProviderCloseReason =
+  "user_ended" | "idle_policy" | "time_limit" | "error" | "renewal" | "client_away" | "shutdown" | "client_replaced";
 
 export interface RuntimeContracts {
   [k: string]: unknown;
@@ -477,6 +497,7 @@ export interface ConfigLayer {
       max_chars?: number;
     };
     summary?: SummaryConfig;
+    report?: ReportConfig;
     delegation?: DelegationMode;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
@@ -614,6 +635,20 @@ export interface SummaryConfig {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ReportConfig".
+ */
+export interface ReportConfig {
+  backlogMs?: number;
+  sustainedBacklogSeconds?: number;
+  silenceGraceSeconds?: number;
+  wakeReadyMs?: number;
+  firstWordMs?: number;
+  falseStopWindowMs?: number;
+  inactiveProviderSeconds?: number;
+  liveUsdPerMinute?: number | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SecretReference".
  */
 export interface SecretReference {
@@ -704,6 +739,7 @@ export interface RuntimeConfig {
       max_chars?: number;
     };
     summary?: SummaryConfig;
+    report?: ReportConfig;
     delegation?: DelegationMode;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {

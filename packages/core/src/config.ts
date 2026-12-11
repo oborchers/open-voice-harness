@@ -13,6 +13,16 @@ export const idleDefaults = {
   continuationTimeoutSeconds: 30,
 };
 
+export const reportDefaults = {
+  backlogMs: 500,
+  sustainedBacklogSeconds: 5,
+  silenceGraceSeconds: 5,
+  wakeReadyMs: 2000,
+  firstWordMs: 3000,
+  falseStopWindowMs: 1000,
+  inactiveProviderSeconds: 30,
+};
+
 const defaults: ConfigLayer = {
   config_version: 1,
   default_profile: 'default',
@@ -24,6 +34,7 @@ const defaults: ConfigLayer = {
     delegation: 'responses',
     minimum_effect_guarantee: 'opaque',
     idle: idleDefaults,
+    report: reportDefaults,
     budget: 4000,
     language: 'en',
     strings: {

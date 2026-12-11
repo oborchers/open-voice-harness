@@ -460,3 +460,57 @@ test('attention wake debounce retains a pending announcement until the configure
   expect(f.injected.some((item) => item.mode === 'spoken')).toBe(true);
   f.done();
 });
+
+test('provider close requests retain user, policy, limit and shutdown causes; microphone observations persist', () => {
+  for (const reason of ['user_ended', 'idle_policy', 'time_limit', 'shutdown'] as const) {
+    const f = fixture(
+      { ...profile, max_session_seconds: reason === 'time_limit' ? 1 : 300 },
+      undefined,
+      gptLiveCapabilities,
+    );
+    const c = f.client();
+    f.hello(c);
+    const session = f.state();
+    f.relay.receive(
+      c.link,
+      JSON.stringify({
+        type: 'diagnostic',
+        clientGen: session.clientGen,
+        providerGen: session.providerGen,
+        playbackEpoch: session.playbackEpoch,
+        time: 1,
+        microphoneState: 'paused',
+        microphoneReason: 'context_suspended',
+      }),
+    );
+    expect(f.store.events(0).find((e) => e.type === 'microphone.state')?.data).toEqual({
+      state: 'paused',
+      reason: 'context_suspended',
+    });
+    f.relay.receive(
+      c.link,
+      JSON.stringify({
+        type: 'webrtc_stats',
+        clientGen: session.clientGen,
+        providerGen: session.providerGen,
+        playbackEpoch: session.playbackEpoch,
+        time: 1,
+        rttMs: 40,
+        jitterBufferMs: 30,
+        concealmentRatio: 0.01,
+        firstAudioMs: 400,
+      }),
+    );
+    expect(f.store.events(0).some((e) => e.type === 'playback.webrtc_stats')).toBe(true);
+    if (reason === 'user_ended') f.relay.receive(c.link, JSON.stringify({ type: 'finish' }));
+    else if (reason === 'shutdown') f.relay.close();
+    else f.time.advance(reason === 'time_limit' ? 1000 : 2250);
+    expect(
+      f.store
+        .events(0)
+        .filter((e) => e.type === 'provider.close_requested')
+        .map((e) => e.data),
+    ).toContainEqual({ reason });
+    f.done();
+  }
+});

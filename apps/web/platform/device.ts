@@ -73,7 +73,7 @@ export class BrowserDevice implements VoiceDevice {
     if (this.closed) return;
     this.stream = await this.environment.microphone();
     if (this.closed) {
-      this.stream.getTracks().forEach((track) => track.stop());
+      this.stopCapture();
       return;
     }
     await this.context.audioWorklet.addModule('/worklet.js');
@@ -84,8 +84,12 @@ export class BrowserDevice implements VoiceDevice {
     this.source = this.context.createMediaStreamSource(this.stream);
     this.source.connect(this.player);
     this.stream.getAudioTracks().forEach((track) => {
+      track.onmute = track.onunmute = () => this.events.state(this.state());
       track.onended = () => {
-        if (!this.closed) this.events.error();
+        if (!this.closed) {
+          this.events.state(this.state());
+          this.events.error();
+        }
       };
     });
   }
@@ -195,6 +199,15 @@ export class BrowserDevice implements VoiceDevice {
     return {
       time: this.context.currentTime * 1000,
       audioState: this.context.state,
+      microphoneState:
+        !this.stream || this.stream.getAudioTracks().every((t) => t.readyState === 'ended')
+          ? 'off'
+          : this.context.state !== 'running' ||
+              this.stream.getAudioTracks().some((t) => t.muted || t.enabled === false)
+            ? 'paused'
+            : 'on',
+      microphoneReason:
+        this.context.state !== 'running' ? `context_${this.context.state}` : 'track_state',
       sampleRate: this.context.sampleRate,
       baseLatencyMs: this.context.baseLatency * 1000,
       ...Object.fromEntries(Object.entries(capture).filter(([, value]) => value !== undefined)),
@@ -202,6 +215,11 @@ export class BrowserDevice implements VoiceDevice {
         ? { outputLatencyMs: this.context.outputLatency * 1000 }
         : {}),
     };
+  }
+  stopCapture(): number {
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream = undefined;
+    return this.context.currentTime * 1000;
   }
   async close(): Promise<void> {
     if (this.closed) return;
@@ -211,7 +229,7 @@ export class BrowserDevice implements VoiceDevice {
     this.positionReply = undefined;
     this.source?.disconnect();
     this.player?.disconnect();
-    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stopCapture();
     try {
       await this.detector?.close();
     } finally {

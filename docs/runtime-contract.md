@@ -1280,6 +1280,96 @@ for priorities, bounds, recovery and the evidence required for `heard`.
 The MCP Tasks server is a separate increment, tracked in DR-1124 (PR 5b:
 MCP-Server mit Tasks-Erweiterung für den Rückkanal des Open Voice Harness bauen).
 
+## Session report
+
+`ovh report [session-id] [--home <path>] [--profile <name>] [--as-of <ISO timestamp>] [--json]` reads the
+retained SQLite event log without starting a server, contacting a provider,
+recovering state, pruning events or running migrations. Without an ID it selects
+the latest session for the canonical working folder. An explicit ID selects that
+session across folders. Text output includes a chronological event timeline.
+JSON output includes the timeline, findings, thresholds, costs and observation
+availability. Findings return exit status 1. No detected violations returns 0.
+A missing database or session is an error. Reporting does not store audio.
+
+Checks detect assistant output without fresh speech, a user transcript or a
+spoken injection after a client start or a new provider generation; sustained queued playback; missing idle
+closure; slow provider wake or first output; playback clears without recent user
+speech; and an inactive open provider. New clear controls distinguish speech,
+manual and device stops. Only speech/legacy stops enter the false-stop check. Tool calls in requested/running states
+suppress idle checks. Generations fence provider evidence, and playback epochs
+reset backlog intervals. Usage seconds are cumulative per provider generation:
+repeated updates and late final usage are counted once at the maximum observed
+value. Costs include a Live estimate and recorded summary charges separately.
+The report uses a recorded provider rate, an explicit profile rate, or existing
+adapter metadata for the exact configured GPT-Live 1.1 model. A metadata rate
+requires a matching model observation in that provider generation, or appears
+explicitly in `costs.rateAssumptions` with the current profile model. Recorded
+rates and explicit profile prices retain separate source labels. Other rates remain
+unknown. Missing usage is unknown, never a zero-cost connection. Backend model,
+tool costs and unknown summary outcomes are not measured by this estimate.
+It is not a provider invoice or a complete session total.
+
+Configure thresholds in any trusted profile:
+
+```toml
+[profile.report]
+backlogMs = 500
+sustainedBacklogSeconds = 5
+silenceGraceSeconds = 5
+wakeReadyMs = 2000
+firstWordMs = 3000
+falseStopWindowMs = 1000
+inactiveProviderSeconds = 30
+# liveUsdPerMinute = 0.05 # explicit estimate for a known tariff
+```
+
+The 500 ms queue limit matches the player default. Requiring five seconds of
+backlog avoids flagging a temporary arrival burst. Idle checks use the profile's
+`idle.closeAfterSeconds` plus five seconds for diagnostics and policy scheduling.
+Two seconds for ready and three seconds for first output expose noticeable wake
+delay. One second correlates a stop with detector speech despite event delivery
+delay. Thirty seconds flags a longer unproductive provider interval. These are
+diagnostic thresholds, not acoustic or billing guarantees. The current effective
+profile is used when analysing historical logs, and appears in the report.
+
+`microphone.state` records on/off/paused with a reason from device diagnostics.
+The browser reports track mute/unmute/end and AudioContext changes. End stops the microphone tracks synchronously, then reports capture off before
+closing the control link. Provider closure additionally
+records `provider.close_requested` with `user_ended`, `idle_policy`, `time_limit`,
+`error`, `renewal`, `client_away`, `client_replaced` or `shutdown`. `provider.opened`
+records the declared active USD rate. The request event preserves the cause even
+when an adapter only emits a generic close observation.
+
+The additive `webrtc_stats` control accepts round-trip time (`rttMs`), mean
+jitter-buffer delay (`jitterBufferMs`), concealment ratio and time to first audio
+(`firstAudioMs`), with current generations and epoch. The server persists it as
+`playback.webrtc_stats`. DR-1170 (WebRTC-Audiometriken aus getStats im Sitzungsbericht mit Referenzwerten auswerten)
+owns browser `getStats()` production, negotiated audio metadata from answer SDP,
+and comparison against reference values. This increment only adds the validated
+server control and its timeline representation.
+
+By default, the CLI evaluates the log through the current report time. Use
+`--as-of` for reproducible analysis. The timestamp must not precede the last event.
+An open, last-observed quiet provider gets a final idle check even when no further
+events arrived. Findings explicitly say "Unconfirmed after log end" and include
+the duration since the last event. Closed sessions receive no extra tail finding.
+The report exposes `tail.runtimeLiveness` as unknown: durable event state cannot
+prove that a process is still running, and this offline command has no heartbeat
+or process observation. Recent activity or recorded busy work does not become an
+idle error solely because the report runs. PASS cannot certify missing observations,
+acoustic silence, a heard answer or provider billing. Old logs have no microphone
+or close-cause observations. Where rendered activity is absent, silence checks
+use transcript and voice activity timing. A legacy false stop can be a deliberate
+manual stop, because those logs do not distinguish stop causes.
+
+The neutral excerpts in `tests/fixtures/report/` preserve the first listening
+log's restart and backlog timing and the second log's quiet close/wake sequence.
+They contain 31 and 220 metadata events respectively. Transcript contents and
+session identifiers are replaced. Unit tests require the first to report
+unsolicited output, sustained backlog and missing idle closure, and the second
+to pass. Integration tests exercise both CLI formats and exit codes against an
+old minimal database and compare its bytes before and after reporting.
+
 ## Additive backend contracts
 
 The [backend contract](backend-contracts.md) defines optional conversation IDs,

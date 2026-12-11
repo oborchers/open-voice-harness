@@ -189,15 +189,15 @@ export class RtcMedia {
     };
   }
   speech(): void {
-    if (this.playing) this.stop();
+    if (this.playing) this.stop('speech');
   }
-  stop(): void {
+  stop(reason: 'speech' | 'manual' = 'manual'): void {
     if (!this.peer || !this.audio) return;
     this.audio.muted = true;
     this.stopped = true;
     this.lastSound = this.environment.now();
     this.welcome.playbackEpoch++;
-    this.send({ type: 'clear', ...this.generations(), rendered: 0, discarded: 0 });
+    this.send({ type: 'clear', ...this.generations(), rendered: 0, discarded: 0, reason });
     this.output(false);
     this.send({ type: 'receipt', progress: this.position() });
   }

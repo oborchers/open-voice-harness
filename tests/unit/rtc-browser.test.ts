@@ -238,6 +238,7 @@ test('RTC local stop mutes synchronously, advances clear epoch, waits for silenc
   expect(f.audios[0]!.muted).toBe(true);
   expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
     playbackEpoch: 2,
+    reason: 'speech',
     rendered: 0,
     discarded: 0,
   });
@@ -389,5 +390,13 @@ test('RTC remote energy respects the shared profile RMS floor and silence interv
   expect(f.controls.filter((c) => c.type === 'media_output')).toHaveLength(1);
   await f.tick();
   expect(f.controls.at(-2)).toMatchObject({ type: 'media_output', playing: false });
+  f.rtc.closePeer();
+});
+
+test('manual RTC stop records its intent without fabricating a false speech stop', async () => {
+  const f = rtcFixture();
+  await f.open();
+  f.rtc.stop();
+  expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({ reason: 'manual' });
   f.rtc.closePeer();
 });

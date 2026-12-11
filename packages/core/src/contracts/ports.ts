@@ -25,6 +25,7 @@ import type {
   LiveEvent,
   PlaybackProgress,
   ProfileText,
+  ProviderCloseReason,
 } from './generated';
 
 export interface Statement {
@@ -60,7 +61,7 @@ export interface LiveAdapter {
   cancelResponse(): void;
   power?(state: string): boolean;
   negotiate?(offer: string): Promise<string>;
-  close(): void;
+  close(reason?: ProviderCloseReason): void;
 }
 export interface AudioPacket {
   header: AudioHeader;

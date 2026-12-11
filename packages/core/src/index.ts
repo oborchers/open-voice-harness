@@ -1,6 +1,6 @@
 export { Store, Conflict, CursorExpired } from './store';
 export { migrate, migrations } from './migrations';
-export { effectiveConfig, idleDefaults } from './config';
+export { effectiveConfig, idleDefaults, reportDefaults } from './config';
 export type { Layer } from './config';
 export { Tokens } from './auth';
 export { externalEnvelope, internalEnvelope, profileText, taskText } from './envelope';

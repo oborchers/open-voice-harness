@@ -101,6 +101,8 @@ export function SummaryUsage(data: unknown): data is import('../contracts/genera
 export function SummaryResult(data: unknown): data is import('../contracts/generated').SummaryResult;
 export function SummaryConfig(data: unknown): data is import('../contracts/generated').SummaryConfig;
 export function OidcConfig(data: unknown): data is import('../contracts/generated').OidcConfig;
+export function ReportConfig(data: unknown): data is import('../contracts/generated').ReportConfig;
+export function ProviderCloseReason(data: unknown): data is import('../contracts/generated').ProviderCloseReason;
 export function ConversationId(data: unknown): data is import('../contracts/generated').ConversationId;
 export function TaskText(data: unknown): data is import('../contracts/generated').TaskText;
 export function DelegationMode(data: unknown): data is import('../contracts/generated').DelegationMode;

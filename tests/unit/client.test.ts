@@ -37,7 +37,7 @@ const progress: PlaybackProgress = {
   state: 'running',
   status: 'uncertain',
 };
-function fixture(withPosition = false) {
+function fixture(withPosition = false, withCapture = false) {
   let cursor = Promise.resolve<PlaybackProgress | undefined>(undefined);
   const spoken: string[] = [];
   const time = virtualTime();
@@ -55,6 +55,7 @@ function fixture(withPosition = false) {
   let creates = 0;
   let closes = 0;
   let stops = 0;
+  let captureStops = 0;
   let disconnected = 0;
   let peersClosed = 0;
   const answers: string[] = [];
@@ -68,6 +69,14 @@ function fixture(withPosition = false) {
       creates++;
       return {
         ...(withPosition ? { position: () => cursor } : {}),
+        ...(withCapture
+          ? {
+              stopCapture() {
+                captureStops++;
+                return 0;
+              },
+            }
+          : {}),
         offer: () => offer,
         answer(sdp) {
           answers.push(sdp);
@@ -122,6 +131,9 @@ function fixture(withPosition = false) {
   });
   return {
     client,
+    get captureStops() {
+      return captureStops;
+    },
     spoken,
     answers,
     get peersClosed() {
@@ -262,6 +274,7 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
     playbackEpoch: 2,
     rendered: 4,
     discarded: 6,
+    reason: 'speech',
   });
   expect(
     controls.some(
@@ -776,4 +789,18 @@ test('WebSocket provider recovery accepts reconnecting for next generation befor
   expect(f.client.phase).toBe('active');
   expect(f.plays.at(-1)).toBe('restored');
   await f.client.finish();
+});
+
+test('capture stops before its off observation and the finish control', async () => {
+  const f = fixture(false, true);
+  await f.start();
+  await f.client.finish();
+  expect(f.captureStops).toBe(1);
+  const controls = f.sent
+    .filter((d): d is string => typeof d === 'string')
+    .map((d) => parseAudioControl(JSON.parse(d)));
+  const off = controls.findIndex((c) => c.type === 'diagnostic' && c.microphoneState === 'off');
+  expect(off).toBeGreaterThan(0);
+  expect(controls[off]).toMatchObject({ time: 0, microphoneReason: 'ended' });
+  expect(controls.findIndex((c) => c.type === 'finish')).toBeGreaterThan(off);
 });
