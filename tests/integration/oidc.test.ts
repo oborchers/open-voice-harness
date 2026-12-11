@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { post } from './mcp-helper';
+import { recoveryProcess } from './recovery-helper';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -60,7 +61,7 @@ function launch(s: ReturnType<typeof setup>, ports: Parameters<typeof start>[1] 
     });
   return { runtime, request, base };
 }
-async function begin(app: ReturnType<typeof launch>) {
+async function begin(app: { request(path: string, init?: RequestInit): Promise<Response> }) {
   const login = await app.request('/auth/login');
   expect(login.status).toBe(303);
   const transaction = login.headers.getSetCookie()[0]!;
@@ -70,7 +71,7 @@ async function begin(app: ReturnType<typeof launch>) {
   const provider = await fetch(authorization, { redirect: 'manual' });
   return { transaction, authorization, callback: new URL(provider.headers.get('location')!) };
 }
-async function login(app: ReturnType<typeof launch>) {
+async function login(app: { request(path: string, init?: RequestInit): Promise<Response> }) {
   const flow = await begin(app);
   const response = await app.request(flow.callback.pathname + flow.callback.search, {
     headers: { Cookie: flow.transaction },
@@ -466,3 +467,66 @@ test('logout stays signed out without another authorization request, and clears 
   }
   expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(401);
 }, 5000);
+
+test('SIGKILL retains OIDC login and logout, but cannot replay an unfinished browser transaction', async () => {
+  const s = setup();
+  const processes: Awaited<ReturnType<typeof recoveryProcess>>[] = [];
+  async function childApp() {
+    const child = await recoveryProcess(s.options);
+    processes.push(child);
+    const base = child.url.replace('0.0.0.0', '127.0.0.1');
+    const request = (path: string, init: RequestInit = {}) =>
+      fetch(base + path.replace(/^\//, ''), {
+        ...init,
+        redirect: 'manual',
+        headers: {
+          Host: new URL(origin).host,
+          'X-Forwarded-Proto': 'https',
+          ...Object.fromEntries(new Headers(init.headers)),
+        },
+      });
+    return { child, request };
+  }
+  try {
+    let app = await childApp();
+    const unfinished = await begin(app);
+    const { cookie } = await login(app);
+    expect(await app.child.kill()).toEqual({ code: null, signal: 'SIGKILL' });
+    app = await childApp();
+    expect((await app.request('/auth/session', { headers: { Cookie: cookie } })).status).toBe(200);
+    const callback = unfinished.callback.pathname + unfinished.callback.search;
+    expect(
+      (await app.request(callback, { headers: { Cookie: unfinished.transaction } })).status,
+    ).toBe(403);
+    const headers = { Cookie: cookie, Origin: origin };
+    expect((await app.request('/auth/logout', { method: 'POST', headers })).status).toBe(200);
+    expect(await app.child.kill()).toEqual({ code: null, signal: 'SIGKILL' });
+    app = await childApp();
+    expect((await app.request('/auth/session', { headers: { Cookie: cookie } })).status).toBe(401);
+    expect(
+      (await app.request(callback, { headers: { Cookie: unfinished.transaction } })).status,
+    ).toBe(403);
+    const fresh = await login(app);
+    expect((await app.request('/auth/session', { headers: { Cookie: fresh.cookie } })).status).toBe(
+      200,
+    );
+  } finally {
+    for (const child of processes.reverse()) await child.kill();
+  }
+});
+
+test('OIDC provider disconnect during callback cannot create a session or revoke an existing login', async () => {
+  const s = setup();
+  const app = launch(s);
+  const { cookie } = await login(app);
+  const flow = await begin(app);
+  await s.idp.stop();
+  const failed = await app.request(flow.callback.pathname + flow.callback.search, {
+    headers: { Cookie: flow.transaction },
+  });
+  expect(failed.status).toBe(403);
+  expect(
+    failed.headers.getSetCookie().some((value) => value.startsWith('__Host-ovh-session=')),
+  ).toBe(false);
+  expect((await app.request('/auth/session', { headers: { Cookie: cookie } })).status).toBe(200);
+});

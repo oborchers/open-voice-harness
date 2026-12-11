@@ -259,6 +259,7 @@ export function httpPeer(
   return {
     url: `${listener.url.origin}/mcp`,
     counts,
+    stop: () => listener.stop(true),
     expire: () => {
       expired = true;
     },
