@@ -514,3 +514,30 @@ test('provider close requests retain user, policy, limit and shutdown causes; mi
     f.done();
   }
 });
+
+test('probe PCM needs explicit speech activity to prevent idle closure while input is playing', () => {
+  for (const reportActivity of [false, true]) {
+    const f = idleFixture();
+    const c = f.client();
+    f.hello(c);
+    if (reportActivity)
+      f.relay.receive(
+        c.link,
+        JSON.stringify({
+          type: 'activity',
+          clientGen: f.state().clientGen,
+          providerGen: f.state().providerGen,
+          playbackEpoch: f.state().playbackEpoch,
+          time: 0,
+          probability: 1,
+          speaking: true,
+        }),
+      );
+    for (let frame = 0; frame < 6; frame++) {
+      f.relay.receive(c.link, encodeAudio(f.pcm(frame * 2)));
+      f.time.advance(500);
+    }
+    expect(f.live.accepts(1)).toBe(reportActivity);
+    f.done();
+  }
+});

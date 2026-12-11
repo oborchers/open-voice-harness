@@ -5,27 +5,31 @@ import { backendConformance } from '../conformance/backend';
 import { assertGuaranteeClaim } from '../conformance/guarantees';
 import { scriptedAgent, launch, submission, agentId, timers, flush } from './agent-helper';
 
-backendConformance('ACP', () => {
-  const peer = scriptedAgent();
-  return {
-    backend: peer.backend,
-    submission,
-    connect: () => peer.backend.startAgent(launch),
-    submissions: () =>
-      peer.channels
-        .flatMap((channel) => channel.sent)
-        .filter((message) => message['method'] === 'session/prompt').length,
-    loseAfterEffect: async () => {
-      peer.channels.at(-1)!.events.lost();
-      await flush();
-    },
-    restore: async () => {
-      const next = scriptedAgent();
-      await next.backend.startAgent(launch);
-      return next.backend;
-    },
-  };
-});
+for (const agentInfo of [
+  { name: 'codex-acp', version: '2.14.0' },
+  { name: 'claude-agent-acp', version: '0.117.1' },
+])
+  backendConformance(agentInfo.name, () => {
+    const peer = scriptedAgent({ init: { protocolVersion: 1, agentInfo } });
+    return {
+      backend: peer.backend,
+      submission,
+      connect: () => peer.backend.startAgent(launch),
+      submissions: () =>
+        peer.channels
+          .flatMap((channel) => channel.sent)
+          .filter((message) => message['method'] === 'session/prompt').length,
+      loseAfterEffect: async () => {
+        peer.channels.at(-1)!.events.lost();
+        await flush();
+      },
+      restore: async () => {
+        const next = scriptedAgent({ init: { protocolVersion: 1, agentInfo } });
+        await next.backend.startAgent(launch);
+        return next.backend;
+      },
+    };
+  });
 backendConformance('External MCP', () => {
   let effects = 0;
   const create = () =>

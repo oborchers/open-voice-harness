@@ -52,7 +52,8 @@ export function agentBackends(ports: {
       },
     ],
     [
-      'codex-acp',
+      'acp',
+
       ({ id, config, cwd, sources }) => {
         if (!config.command) throw new Error('ACP agent requires command');
         const backend = new AcpAgent({
@@ -70,6 +71,11 @@ export function agentBackends(ports: {
               cwd: absolute(config.cwd ?? '.', cwd),
               command: config.command!,
               args: config.args ?? [],
+              launcher: config.harness ?? config.backend,
+              ...(config.harness_model ? { harness_model: config.harness_model } : {}),
+              env_allow: config.env_allow ?? [],
+              ...(config.env ? { env: config.env } : {}),
+              ...(config.session_meta ? { session_meta: config.session_meta } : {}),
               ...selectedSources(config, sources),
               startTimeoutMs: config.startTimeoutMs ?? 30_000,
               requestTimeoutMs: config.requestTimeoutMs ?? 300_000,
@@ -98,6 +104,7 @@ export function agentBackends(ports: {
       },
     ],
   ]);
+  registry.set('codex-acp', registry.get('acp')!);
   for (const [name, factory] of ports.backends ?? []) registry.set(name, factory);
   return registry;
 }

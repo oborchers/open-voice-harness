@@ -1,0 +1,64 @@
+# General ACP launcher acceptance
+
+The generic `acp` backend and compatible `codex-acp` alias use ACP v1 without a
+vendor version lock. The historical `codexAcpVersion` export remains available
+as a previously tested version, not a handshake requirement. The protocol RPC
+layer remains unchanged. Each backend permits one active task.
+
+Free automated evidence covers both Codex and Claude peers through the shared
+backend conformance suite. Real subprocess tests cover startup, environment
+isolation, model defaults, argument preservation, permissions, timeout,
+cancellation and loss. A timeout or unanswered permission returns cancelled.
+No test or launcher automatically selects an allow option. The old process and
+recovery suites remain unchanged.
+
+Real ACP session startup passed on macOS with
+`@agentclientprotocol/codex-acp@2.14.0` and
+`@agentclientprotocol/claude-agent-acp@0.117.1`. Both processes closed afterwards.
+OpenCode, Gemini, Qwen and Windows remain untested. All backends remain opaque:
+permission requests do not prove complete effect visibility or enforcement.
+
+Two bounded programmatic voice attempts did not complete spoken acceptance.
+The first reached Claude but exhausted its native budget after the first
+response. Normal CLI settings selected a more expensive model and a large
+startup context. The native budget was honored as a stopping condition after
+that response, rather than a hard ceiling on its cost. Specifying an SDK model
+option alone did not override the adapter's user-model resolution. The optional
+OVH `harness_model` field uses the native environment mapping instead.
+
+The second attempt transcribed the input but created no agent task. The driver
+sent PCM without the browser's speech-activity controls. A deterministic offline
+regression reproduces provider closure during PCM input without those controls,
+and keeps it open with them. The driver now sends activity transitions. The
+second attempt's exact event trace was not retained, so this reproduction proves
+the driver defect without claiming it was the only cause of that attempt.
+
+The first attempt reported 0.6990386 USD of native agent cost and 46 Live seconds
+(estimated 0.0383333 USD). The second reported 14 Live seconds (estimated
+0.0116667 USD), with no agent process. Known amounts total about 0.7490 USD;
+Responses delegation cost is additional and unmeasured. Both voice sessions
+closed. No successful end-to-end voice result or acoustic playback is claimed.
+No third paid attempt was made.
+
+An unpaid isolated startup also verified the optional native settings mechanism:
+the requested smaller model was selected, hooks were disabled, only explicit
+settings were loaded, and the context listed no instruction files or MCP
+servers. This is a deliberately selected alternative. The shipped Claude
+profile respects the CLI's normal settings, including its model and hooks.
+No user settings or credentials were changed by OVH.
+
+Spoken acceptance is assigned to the owner's manual function test after merge.
+Follow [the Claude profile instructions](../examples/acp/README.md), keeping the
+isolation blocks commented. A read-only file request must reach Claude and its
+actual summary must return by voice. This remaining manual test is explicit,
+not represented as a passing automated result.
+
+The optional `tests/live/acp-voice-probe.ts` accepts a 24 kHz mono PCM16 WAV and
+an output report path. Supply a spoken read-only request for `probe.txt` through
+your secret-provider wrapper. It creates its own disposable file, uses the
+standard Claude profile and existing login, declines permission requests, caps
+the voice session at 60 seconds and the native task at three turns with a
+0.90 USD stopping threshold. That threshold cannot guarantee a pre-response
+cost ceiling. Its receipts remain uncertain because the driver has no player.
+This probe is never part of `bun run check` and requires separate paid-run
+authorization.

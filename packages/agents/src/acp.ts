@@ -18,6 +18,7 @@ import type {
 import { AgentRpc, object, text } from './rpc';
 import { AcpRequests } from './requests';
 
+/** Historical Codex acceptance version, not a handshake requirement. */
 export const codexAcpVersion = '2.13.0';
 export class AcpAgent implements AgentBackend {
   private connectionToken = 0;
@@ -116,12 +117,14 @@ export class AcpAgent implements AgentBackend {
         ),
       );
       if (init['protocolVersion'] !== 1) throw new Error('Unsupported ACP revision');
-      if (object(init['agentInfo'])['version'] !== codexAcpVersion)
-        throw new Error('Unsupported Codex ACP adapter version');
       const created = object(
         await this.rpc.request(
           'session/new',
-          { cwd: input.cwd, mcpServers: input.mcpServers },
+          {
+            cwd: input.cwd,
+            mcpServers: input.mcpServers,
+            ...(input.session_meta ? { _meta: input.session_meta } : {}),
+          },
           this.startTimeout,
         ),
       );

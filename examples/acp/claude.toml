@@ -1,0 +1,29 @@
+config_version = 1
+
+# Verification: startup passed; the standard-profile voice probe is pending.
+[profile.agents.claude]
+backend = "acp"
+harness = "claude-code"
+# harness_model = "claude-haiku-5-5" # Optional: OVH always uses this model.
+command = "npx"
+args = ["--yes", "@agentclientprotocol/claude-agent-acp@0.117.1"]
+env_allow = []
+effect_guarantee = "opaque"
+startTimeoutMs = 120000
+requestTimeoutMs = 300000
+operationTimeoutMs = 900000
+
+# Default: respect Claude Code's own model, instructions, skills, hooks and MCP
+# settings. An empty working folder does not disable user settings or their cost.
+# Optional isolated alternative, uncomment all blocks below deliberately.
+# The existing Claude Code login stays in its own store.
+# [profile.agents.claude.env]
+# ANTHROPIC_MODEL = "claude-haiku-5-5"
+# CLAUDE_CODE_MAX_OUTPUT_TOKENS = "1024"
+# [profile.agents.claude.session_meta.claudeCode.options]
+# settingSources = []
+# strictMcpConfig = true
+# plugins = []
+# allowDangerouslySkipPermissions = false
+# [profile.agents.claude.session_meta.claudeCode.options.settings]
+# disableAllHooks = true

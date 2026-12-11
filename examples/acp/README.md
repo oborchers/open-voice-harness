@@ -1,0 +1,95 @@
+# ACP launch profiles
+
+Copy the chosen file's `[profile.agents.<name>]` section into an existing voice
+profile, such as `~/.ovh/profiles/german/profile.toml`. Keep its live-model,
+voice and spoken-string settings. Alternatively copy a complete example to
+`~/.ovh/profiles/acp/profile.toml` and run `ovh --profile acp`; without live
+settings this uses the offline voice adapter. The working folder is the folder
+where you start OVH.
+
+Authenticate each CLI separately before starting OVH. Claude uses its existing
+Claude Code login. OVH does not forward the speech-provider key to the agent.
+The pinned `npx` commands download an optional executable to npm's cache on
+first use. They do not install it globally or add it to OVH's dependencies.
+Node.js and npm must be on PATH for these commands.
+
+| Example | Command and arguments | Verification |
+| --- | --- | --- |
+| Claude Code | `npx --yes @agentclientprotocol/claude-agent-acp@0.117.1` | ACP startup passed; spoken acceptance remains manual |
+| Codex | `npx --yes @agentclientprotocol/codex-acp@2.14.0` | ACP session startup passed on macOS |
+| OpenCode | `opencode acp` | Untested |
+| Gemini | `gemini --acp` | Untested |
+| Qwen Code | `qwen --acp` | Untested; confirm the installed CLI's flag |
+
+Windows is untested. Command resolution, PATHEXT and `.cmd` shims are handled
+inside the platform layer using cross-spawn. Arguments remain separate strings.
+Do not put a shell command line in `command`.
+
+`env_allow` adds **names only**, for example `env_allow = ["CLAUDE_CONFIG_DIR"]`
+for an existing custom login directory. Values come from the parent environment
+inside the platform. Unselected values are absent. `OVH_*` (including
+`OVH_SECRETS_*`) and the internally generated `CODEX_CONFIG` are reserved,
+case-insensitively. The base environment contains login/runtime paths, locale and
+temporary-directory settings. An allowlist does not isolate files or credentials
+already accessible to the CLI.
+
+The Claude profile respects the CLI's normal user settings by default, including
+its model, instructions, skills, hooks and MCP servers. An empty working folder
+does not isolate that context. The commented alternative in `claude.toml`
+deliberately selects a cheaper model and disables filesystem settings, user
+hooks and inherited MCP servers. No login is copied or replaced.
+
+`harness` is an open launcher-policy selector. The Claude example selects
+`claude-code`. The `codex-acp` backend selects its compatible policy implicitly;
+`harness = "codex"` also selects it. Without `harness_model`, OVH supplies no model
+setting. To use one model whenever OVH starts the CLI, uncomment `harness_model` in the
+example. Claude receives it as `ANTHROPIC_MODEL`, which takes priority over
+ordinary `settings.model`. Codex receives `harness_model` in its process-local
+`CODEX_CONFIG`. For other harnesses select models through their documented
+`args` or `env`. An unmapped `harness_model` fails before spawning rather than guessing
+from a wrapper such as `npx`.
+
+`env` supplies fixed non-secret strings, separately from inherited `env_allow`
+names. Fixed strings override inherited names. A dedicated `harness_model` then wins
+over an `env` model value. `session_meta` supplies optional vendor metadata for
+ACP `session/new._meta`; OVH adds none by default. Names and values are validated
+recursively to reject reserved names, credential fields and common key formats.
+Use each CLI's existing credential store or explicitly inherited credential
+names, never a literal key in these fields. Vendor options retain vendor
+semantics. For example, a native budget may stop only after a response and
+cannot cap that response's cost in advance.
+
+`acp` is vendor-neutral. Each CLI discovers its native instructions and skills
+in its working folder and own configuration. OVH's selected `rules` and `skills`
+are translated only by the compatible `codex-acp` alias. Both selectors send
+selected MCP declarations in `session/new`. Neither selector edits CLI settings.
+The alias still supplies process-local `CODEX_CONFIG`, `CODEX_HOME` and
+`CODEX_PATH` as before. Other agents receive no Codex settings unless explicitly
+selected by name.
+
+The only supported `effect_guarantee` is `opaque`, which is also the default.
+ACP permissions pass through the agent's real options. OVH never chooses an
+allow option automatically. Expiry or cancellation returns `cancelled`.
+Agents may execute native tools without asking OVH. Permissions do not establish
+complete effect visibility or enforcement.
+
+One agent process accepts one active task. A second simultaneous task is refused.
+The runtime retains its separate limit of two agent processes. Completion,
+cancellation and lost connections retain their existing semantics. A lost task
+is `unknown` and is never automatically resubmitted.
+
+Manual spoken acceptance, to run after installing the change:
+
+1. Copy the `[profile.agents.claude]` section of `claude.toml` into the German
+   voice profile at `~/.ovh/profiles/german/profile.toml`.
+2. Leave `# harness_model = "claude-haiku-5-5"` commented to use the normal Claude
+   model. Uncomment it only if you want OVH to choose Haiku. Keep the optional
+   isolation blocks commented for the standard-settings test.
+3. Start `ovh --profile german` in a disposable folder containing a short
+   `probe.txt`. Connect the voice client and say: “Bitte beauftrage Claude,
+   probe.txt zu lesen und den Inhalt in einem Satz zusammenzufassen. Verändere
+   keine Dateien.”
+4. Check that Claude's summary returns by voice. Decline any unexpected
+   permission request, then end the voice session.
+
+See [the evidence and limits](../../docs/acp-acceptance.md).

@@ -24,8 +24,15 @@ function assertValid<T>(
   if (!validator(value)) throw new Error(`Invalid ${name}`);
   return value;
 }
+function validateHarnessModels<T extends ConfigLayer | RuntimeConfig>(config: T): T {
+  for (const agent of Object.values(config.profile?.agents ?? {})) {
+    if (agent.harness_model !== undefined && !['acp', 'codex-acp'].includes(agent.backend))
+      throw new Error('harness_model requires an ACP backend (acp or codex-acp)');
+  }
+  return config;
+}
 export const parseConfig = (value: unknown): ConfigLayer =>
-  assertValid(validators.ConfigLayer, value, 'configuration');
+  validateHarnessModels(assertValid(validators.ConfigLayer, value, 'configuration'));
 export const parseConnection = (value: unknown): ConnectionRequest =>
   assertValid(validators.ConnectionRequest, value, 'connection request');
 export const parseEvent = (value: unknown): Event => assertValid(validators.Event, value, 'event');
@@ -37,7 +44,7 @@ export const parseExternal = (value: unknown): ExternalInput =>
   assertValid(validators.ExternalInput, value, 'external input');
 
 export const parseRuntimeConfig = (value: unknown): RuntimeConfig =>
-  assertValid(validators.RuntimeConfig, value, 'effective configuration');
+  validateHarnessModels(assertValid(validators.RuntimeConfig, value, 'effective configuration'));
 export const parseAudioControl = (value: unknown): AudioControl =>
   assertValid(validators.AudioControl, value, 'audio control');
 

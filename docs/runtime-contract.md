@@ -564,7 +564,7 @@ Istanbul records branch coverage while running entirely on Bun.
 ## Agent control
 
 `profile.agents` names backend configurations. Selectors are open strings. This
-increment installs `codex-acp` and `external-mcp`. Unknown selectors fail before
+runtime installs `acp`, its compatible `codex-acp` alias and `external-mcp`. Unknown selectors fail before
 starting a process. The bootstrap accepts additional backend factories through a
 runtime registry. Agents start lazily, independently of the voice connection.
 
@@ -582,15 +582,50 @@ operationTimeoutMs = 900000
 
 Install the optional executable separately with
 `bun add --exact @agentclientprotocol/codex-acp@2.13.0` in a tooling directory.
-OVH checks ACP v1 and the adapter's advertised version. This is an external
+OVH checks ACP v1 and a nonempty session ID, independently of vendor versions. This is an external
 executable, not a production dependency of OVH. Its existing CLI login stays in
 its owning credential store. No login, permission bypass or credential import
 is performed by OVH.
 
-The process inherits an allowlist of login and runtime paths (including `HOME`
+The Codex process inherits an allowlist of login and runtime paths (including `HOME`
 and `CODEX_HOME`), locale and temporary-directory settings. Server API keys and
 OVH tokens are excluded. MCP environment values are passed only in their declared
 server configuration.
+
+For a generic ACP executable select `backend = "acp"`. Set `command` to one
+program and `args` to its argument array. `env_allow` contains extra host variable
+names only. Values stay in the platform process boundary. Profile validation
+rejects reserved `OVH_*` names, including `OVH_SECRETS_*`, and `CODEX_CONFIG`,
+case-insensitively. Unselected server secrets are not inherited. Base login and
+runtime paths remain available. `effect_guarantee` accepts only `opaque`, also
+the default. A profile cannot upgrade ACP to observed or gated execution.
+`minimum_effect_guarantee` still expresses a requirement and can reject ACP.
+Optional `harness` selects the native launch policy independently of `command`.
+Use `claude-code` for Claude or the implicit `codex-acp` policy for the Codex
+alias. Optional `harness_model` supplies a native default through `ANTHROPIC_MODEL` for
+Claude and process-local `CODEX_CONFIG.model` for Codex. Missing means no model
+override. Unmapped model policies fail before spawning. Other harnesses can
+select models through explicit args or environment defaults.
+
+`env` supplies fixed non-secret strings. It is separate from inherited
+`env_allow` names. Fixed values override inherited values, then the dedicated
+model field wins. Credential names, reserved names and common credential value
+formats are rejected. Optional `session_meta` becomes `session/new._meta` and
+uses the same recursive restrictions. No metadata is added when omitted.
+These are native defaults, not stronger effect guarantees. Standard profiles
+respect each CLI's own settings. The Claude example includes a commented
+isolated alternative; none of those overrides is active by default.
+The backend keeps one active task per agent, independently of the platform's
+two-process limit. See [the launch examples](../examples/acp/README.md) for all
+five CLI profiles and their verification status. Windows remains untested.
+
+Generic ACP agents load rules and skills through their native discovery. Only
+the compatible `codex-acp` selector translates OVH rules and skills to
+`CODEX_CONFIG`; direct launch-port callers without a `launcher` retain that
+historical policy. Bootstrap sets `launcher` explicitly. General ACP startup
+adds no Codex configuration and passes no live-provider credential by default.
+Command resolution (PATH, PATHEXT and `.cmd` shims) uses cross-spawn inside the
+platform layer. Process-tree termination is platform-specific there too.
 
 The working folder defaults to the harness folder. Explicit rule files become
 Codex developer instructions. Selected skill paths become Codex skill settings.

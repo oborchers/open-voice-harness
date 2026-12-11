@@ -1642,7 +1642,9 @@
             },
             "capabilities": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "maxItems": 16,
               "uniqueItems": true
             }
@@ -3044,6 +3046,34 @@
         },
         "ruleText": {
           "type": "string"
+        },
+        "env_allow": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(?![Oo][Vv][Hh]_)(?![Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        },
+        "env": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?![Oo][Vv][Hh]_|[Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)(?!.*(?:[Aa][Pp][Ii][Kk][Ee][Yy]|[Aa][Pp][Ii]_[Kk][Ee][Yy]|[Aa][Pp][Ii]-[Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss][Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss]_[Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss]-[Kk][Ee][Yy]|[Aa][Uu][Tt][Hh][Tt][Oo][Kk][Ee][Nn]|[Aa][Uu][Tt][Hh]_[Tt][Oo][Kk][Ee][Nn]|[Aa][Uu][Tt][Hh]-[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll]|^[Tt][Oo][Kk][Ee][Nn]$|^[Kk][Ee][Yy]$))[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/AgentLiteral"
+          }
+        },
+        "session_meta": {
+          "$ref": "#/$defs/AgentSessionMetadata"
+        },
+        "launcher": {
+          "type": "string"
+        },
+        "harness_model": {
+          "$ref": "#/$defs/AgentLiteral",
+          "minLength": 1
         }
       },
       "required": ["agentId", "cwd", "command", "args", "rules", "skills", "mcpServers"]
@@ -3244,6 +3274,37 @@
         },
         "prompt": {
           "type": "string"
+        },
+        "env_allow": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(?![Oo][Vv][Hh]_)(?![Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        },
+        "effect_guarantee": {
+          "enum": ["opaque"]
+        },
+        "env": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?![Oo][Vv][Hh]_|[Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)(?!.*(?:[Aa][Pp][Ii][Kk][Ee][Yy]|[Aa][Pp][Ii]_[Kk][Ee][Yy]|[Aa][Pp][Ii]-[Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss][Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss]_[Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss]-[Kk][Ee][Yy]|[Aa][Uu][Tt][Hh][Tt][Oo][Kk][Ee][Nn]|[Aa][Uu][Tt][Hh]_[Tt][Oo][Kk][Ee][Nn]|[Aa][Uu][Tt][Hh]-[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll]|^[Tt][Oo][Kk][Ee][Nn]$|^[Kk][Ee][Yy]$))[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/AgentLiteral"
+          }
+        },
+        "session_meta": {
+          "$ref": "#/$defs/AgentSessionMetadata"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "harness_model": {
+          "$ref": "#/$defs/AgentLiteral",
+          "minLength": 1
         }
       },
       "required": ["backend"]
@@ -4313,6 +4374,45 @@
           "minimum": 100,
           "maximum": 600000
         }
+      }
+    },
+    "AgentLiteral": {
+      "type": "string",
+      "pattern": "^(?![\\s\\S]*(?:-----BEGIN [A-Z ]*PRIVATE KEY|[Bb][Ee][Aa][Rr][Ee][Rr]\\s+|sk-[A-Za-z0-9_-]+|gh[pousr]_[A-Za-z0-9]+|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\\.|op://|secret:))[\\s\\S]*$"
+    },
+    "AgentSessionValue": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgentLiteral"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentSessionValue"
+          }
+        },
+        {
+          "$ref": "#/$defs/AgentSessionMetadata"
+        }
+      ]
+    },
+    "AgentSessionMetadata": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^(?![Oo][Vv][Hh]_|[Cc][Oo][Dd][Ee][Xx]_[Cc][Oo][Nn][Ff][Ii][Gg]$)(?!.*(?:[Aa][Pp][Ii][Kk][Ee][Yy]|[Aa][Pp][Ii]_[Kk][Ee][Yy]|[Aa][Pp][Ii]-[Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss][Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss]_[Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss]-[Kk][Ee][Yy]|[Aa][Uu][Tt][Hh][Tt][Oo][Kk][Ee][Nn]|[Aa][Uu][Tt][Hh]_[Tt][Oo][Kk][Ee][Nn]|[Aa][Uu][Tt][Hh]-[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll]|^[Tt][Oo][Kk][Ee][Nn]$|^[Kk][Ee][Yy]$)).+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/AgentSessionValue"
       }
     }
   },

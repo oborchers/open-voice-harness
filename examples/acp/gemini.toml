@@ -1,0 +1,9 @@
+config_version = 1
+
+# Verification: untested. Requires an installed and authenticated Gemini CLI.
+[profile.agents.gemini]
+backend = "acp"
+command = "gemini"
+args = ["--acp"]
+env_allow = []
+effect_guarantee = "opaque"

@@ -29,7 +29,8 @@
     "test:distribution": "bun test tests/integration/distribution*.test.ts",
     "test:rtc-browser": "bun tests/browser/rtc-probe-server.ts",
     "test:webrtc-owner": "bun run build && bun tests/live/webrtc-owner-server.ts",
-    "test:webrtc-billing": "bun tests/live/webrtc-billing-server.ts"
+    "test:webrtc-billing": "bun tests/live/webrtc-billing-server.ts",
+    "test:acp-voice-live": "bun tests/live/acp-voice-probe.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

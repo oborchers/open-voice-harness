@@ -12,6 +12,7 @@
     "@ovh/core": "workspace:*",
     "@ovh/live": "workspace:*",
     "@ovh/tools": "workspace:*",
+    "cross-spawn": "8.0.0",
     "openid-client": "6.9.1",
     "smol-toml": "1.9.1",
     "ulid": "3.0.2",

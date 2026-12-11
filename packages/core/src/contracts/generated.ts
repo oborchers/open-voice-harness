@@ -72,6 +72,16 @@ export type Record = Task | Message | Request | Call | Turn | Item | Attempt | A
 export type EffectGuarantee = "gated" | "observed" | "opaque";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentLiteral".
+ */
+export type AgentLiteral = string;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentSessionValue".
+ */
+export type AgentSessionValue = AgentLiteral | number | boolean | null | AgentSessionValue[] | AgentSessionMetadata;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "DelegationMode".
  */
 export type DelegationMode = "responses" | "client" | "cascade";
@@ -707,6 +717,14 @@ export interface AgentProfile {
   model?: ModelConfig;
   limits?: BuiltinLimits;
   prompt?: string;
+  env_allow?: string[];
+  effect_guarantee?: "opaque";
+  env?: {
+    [k: string]: AgentLiteral;
+  };
+  session_meta?: AgentSessionMetadata;
+  harness?: string;
+  harness_model?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -731,6 +749,13 @@ export interface BuiltinLimits {
   maxOutputTokens?: number;
   taskTimeoutMs?: number;
   stepTimeoutMs?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentSessionMetadata".
+ */
+export interface AgentSessionMetadata {
+  [k: string]: AgentSessionValue;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1305,6 +1330,13 @@ export interface AgentLaunch {
   requestTimeoutMs?: number;
   operationTimeoutMs?: number;
   ruleText?: string;
+  env_allow?: string[];
+  env?: {
+    [k: string]: AgentLiteral;
+  };
+  session_meta?: AgentSessionMetadata;
+  launcher?: string;
+  harness_model?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

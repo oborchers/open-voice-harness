@@ -124,3 +124,6 @@ export function SecretWrite(data: unknown): data is import('../contracts/generat
 export function SecretAudit(data: unknown): data is import('../contracts/generated').SecretAudit;
 export function TaskEffectCall(data: unknown): data is import('../contracts/generated').TaskEffectCall;
 export function BuiltinLimits(data: unknown): data is import('../contracts/generated').BuiltinLimits;
+export function AgentLiteral(data: unknown): data is import('../contracts/generated').AgentLiteral;
+export function AgentSessionValue(data: unknown): data is import('../contracts/generated').AgentSessionValue;
+export function AgentSessionMetadata(data: unknown): data is import('../contracts/generated').AgentSessionMetadata;
