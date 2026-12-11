@@ -1,0 +1,322 @@
+import { expect, test } from 'bun:test';
+import { parseAudioControl } from '@ovh/core';
+import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
+import type { AudioWelcome, AudioPacket, PlaybackProgress } from '@ovh/core/contracts';
+import { VoiceClient } from '../../apps/web/client/controller';
+import type { ClientPorts, DeviceEvents } from '../../apps/web/client/ports';
+
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+const welcome: AudioWelcome = {
+  type: 'welcome',
+  clientGen: 1,
+  providerGen: 1,
+  playbackEpoch: 1,
+  detector: { implementation: 'manual' },
+  player: {},
+  earcons: true,
+  strings: { ready: 'profile-ready' },
+};
+const progress: PlaybackProgress = {
+  clientGen: 1,
+  providerGen: 1,
+  playbackEpoch: 1,
+  segment: 0,
+  received: 10,
+  rendered: 4,
+  discarded: 6,
+  missing: 0,
+  concealed: 20,
+  state: 'running',
+  status: 'uncertain',
+};
+function fixture() {
+  let audio!: DeviceEvents;
+  let network!: Parameters<ClientPorts['connect']>[0];
+  let block = false;
+  let fails = '';
+  let prepare = Promise.resolve();
+  let configure = Promise.resolve();
+  const sent: (string | Uint8Array)[] = [];
+  const states: string[] = [];
+  const plays: string[] = [];
+  const packets: AudioPacket[] = [];
+  let creates = 0;
+  let closes = 0;
+  let stops = 0;
+  let disconnected = 0;
+  const client = new VoiceClient({
+    status: (state) => states.push(state),
+    device(events) {
+      if (fails === 'create') throw new Error('device failed');
+      audio = events;
+      creates++;
+      return {
+        prepare() {
+          return fails === 'prepare' ? Promise.reject(new Error('permission denied')) : prepare;
+        },
+        configure() {
+          return configure;
+        },
+        receive(packet) {
+          packets.push(packet);
+        },
+        stop() {
+          stops++;
+        },
+        play(name) {
+          plays.push(name);
+          return fails === 'play' ? Promise.reject(new Error('tone failed')) : Promise.resolve();
+        },
+        close() {
+          closes++;
+          return fails === 'close' ? Promise.reject(new Error('close failed')) : Promise.resolve();
+        },
+      };
+    },
+    connect(events) {
+      if (fails === 'connect') throw new Error('socket failed');
+      network = events;
+      return {
+        send(data) {
+          if (block) return false;
+          sent.push(data);
+          return true;
+        },
+        close() {
+          disconnected++;
+        },
+      };
+    },
+  });
+  return {
+    client,
+    sent,
+    states,
+    plays,
+    packets,
+    get audio() {
+      return audio;
+    },
+    get network() {
+      return network;
+    },
+    get counts() {
+      return { creates, closes, stops, disconnected };
+    },
+    fail(value: string) {
+      fails = value;
+    },
+    congest() {
+      block = true;
+    },
+    deferPrepare(value: Promise<void>) {
+      prepare = value;
+    },
+    deferConfigure(value: Promise<void>) {
+      configure = value;
+    },
+    async start() {
+      await client.start();
+      network.open();
+      network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+      network.data(JSON.stringify(welcome));
+      await settle();
+    },
+  };
+}
+test('one tap creates device synchronously, waits for both readiness signals and sends framed microphone PCM', async () => {
+  const f = fixture();
+  const starting = f.client.start();
+  expect(f.counts.creates).toBe(1);
+  f.audio.audio({ type: 'mic', samples: new Int16Array(2), segment: 0, position: 0 });
+  f.audio.state({ time: 0, audioState: 'running' });
+  await starting;
+  await f.client.start();
+  expect(f.counts.creates).toBe(1);
+  f.network.open();
+  expect(parseAudioControl(JSON.parse(f.sent[0] as string))).toEqual({ type: 'hello', version: 1 });
+  f.network.data(new Uint8Array(0));
+  f.network.data(JSON.stringify(welcome));
+  await settle();
+  expect(f.client.phase).toBe('starting');
+  f.audio.audio({ type: 'mic', samples: new Int16Array(2), segment: 0, position: 0 });
+  expect(f.sent).toHaveLength(1);
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(f.client.phase).toBe('active');
+  expect(f.plays).toEqual(['ready']);
+  expect(f.states.at(-1)).toBe('profile-ready');
+  const samples = new Int16Array([100, -100]);
+  f.audio.audio({ type: 'mic', samples, segment: 7, position: 480 });
+  const packet = decodeAudio(f.sent.at(-1) as Uint8Array);
+  expect(packet.samples).toEqual(samples);
+  expect(packet.header).toMatchObject({
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 1,
+    segment: 7,
+    position: 480,
+  });
+  f.network.data(encodeAudio(packet));
+  await settle();
+  expect(f.packets).toEqual([packet]);
+  f.client.stopPlayback();
+  await f.client.finish();
+  f.client.stopPlayback();
+  expect(f.counts).toEqual({ creates: 1, closes: 1, stops: 2, disconnected: 1 });
+  f.network.open();
+  f.network.closed();
+  f.network.data('invalid after close');
+  f.audio.error();
+  expect(f.client.phase).toBe('idle');
+});
+test('clear and receipts preserve actual counts, never fabricate heard, and contain actual flush frames', async () => {
+  const f = fixture();
+  await f.start();
+  f.audio.audio({
+    type: 'stop',
+    stop: {
+      epoch: 2,
+      requestedFrame: 120,
+      flushFrame: 128,
+      sampleRate: 24000,
+      progress: { ...progress, playbackEpoch: 2, status: 'interrupted' },
+    },
+  });
+  f.audio.audio({
+    type: 'progress',
+    rate: 24000,
+    frame: 24000,
+    quantum: 128,
+    queue: 120,
+    targetMs: 120,
+    progress: { ...progress, playbackEpoch: 2 },
+    metrics: {
+      received: 10,
+      rendered: 4,
+      discarded: 6,
+      missing: 0,
+      concealed: 20,
+      underruns: 1,
+      rebufferings: 1,
+      backlogFaults: 1,
+    },
+  });
+  const controls = f.sent
+    .filter((data): data is string => typeof data === 'string')
+    .map((data) => parseAudioControl(JSON.parse(data)));
+  expect(controls).toContainEqual({
+    type: 'clear',
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 2,
+    rendered: 4,
+    discarded: 6,
+  });
+  expect(
+    controls.some(
+      (control) =>
+        control.type === 'diagnostic' && control.flushFrame === 128 && control.sampleRate === 24000,
+    ),
+  ).toBe(true);
+  expect(
+    controls.some(
+      (control) =>
+        control.type === 'diagnostic' && control.time === 1000 && control.underruns === 1,
+    ),
+  ).toBe(true);
+  expect(JSON.stringify(controls)).not.toContain('heard');
+  expect(f.states.at(-1)).toBe('playback_latency_fault');
+  f.audio.speech({ speaking: true, probability: 0.9, time: 1000, mode: 'barge-in' });
+  f.audio.state({ time: 1000, audioState: 'suspended' });
+  expect(f.states.at(-1)).toBe('suspended');
+  f.audio.state({ time: 1100, audioState: 'running' });
+  f.audio.audio({ type: 'prefix', samples: new Float32Array(2) });
+  f.audio.audio({ type: 'vad', frame: new Float32Array(512) });
+  await f.client.finish();
+});
+test('socket loss, malformed server data and congestion close resources and expose a lost tone', async () => {
+  for (const reason of [
+    'socket',
+    'malformed',
+    'providerError',
+    'providerClosed',
+    'congestMic',
+    'congestControl',
+    'deviceError',
+  ]) {
+    const f = fixture();
+    await f.start();
+    if (reason === 'socket') f.network.closed();
+    if (reason === 'malformed') f.network.data('{');
+    if (reason === 'providerError') f.network.data(JSON.stringify({ type: 'error' }));
+    if (reason === 'providerClosed') f.network.data(JSON.stringify({ type: 'closed' }));
+    if (reason === 'congestMic') {
+      f.congest();
+      f.audio.audio({ type: 'mic', samples: new Int16Array(2), segment: 0, position: 0 });
+    }
+    if (reason === 'congestControl') {
+      f.congest();
+      f.audio.speech({ speaking: true, probability: 1, time: 0, mode: 'wake' });
+    }
+    if (reason === 'deviceError') f.audio.error();
+    await settle();
+    expect(f.client.phase).toBe('idle');
+    expect(f.counts.closes).toBe(1);
+    expect(f.counts.disconnected).toBe(1);
+    expect(f.plays).toContain('lost');
+    await f.client.finish();
+    expect(f.counts.closes).toBe(1);
+  }
+});
+test('permission, socket creation, tones and close failures surface without leaving a running session', async () => {
+  for (const failure of ['create', 'prepare', 'connect', 'play', 'close']) {
+    const f = fixture();
+    f.fail(failure);
+    await f.client.start();
+    if (failure === 'play' || failure === 'close') {
+      f.network.open();
+      f.network.data(JSON.stringify({ ...welcome, strings: {} }));
+      f.network.data(JSON.stringify({ type: 'ready' }));
+      await settle();
+      if (failure === 'close') await f.client.finish();
+    }
+    await settle();
+    expect(f.client.phase).toBe('idle');
+    expect(f.states.at(-1)).toBe('error');
+  }
+});
+test('ending during permission or detector loading cannot resurrect a client or open another provider', async () => {
+  const f = fixture();
+  let permit!: () => void;
+  f.deferPrepare(
+    new Promise((resolve) => {
+      permit = resolve;
+    }),
+  );
+  const starting = f.client.start();
+  await f.client.finish();
+  permit();
+  await starting;
+  expect(f.client.phase).toBe('idle');
+  expect(f.sent).toHaveLength(0);
+  const g = fixture();
+  let ready!: () => void;
+  g.deferConfigure(
+    new Promise((resolve) => {
+      ready = resolve;
+    }),
+  );
+  await g.client.start();
+  g.network.open();
+  g.network.data(JSON.stringify(welcome));
+  await g.client.finish();
+  ready();
+  await settle();
+  expect(g.client.phase).toBe('idle');
+  expect(g.plays).not.toContain('ready');
+  g.audio.speech({ speaking: true, probability: 1, time: 0, mode: 'barge-in' });
+  g.audio.state({ time: 0, audioState: 'closed' });
+});

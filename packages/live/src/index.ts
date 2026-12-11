@@ -4,7 +4,13 @@ import type {
   LiveAdapter,
   LiveConnect,
   InjectionMode,
+  ProfileText,
+  AudioPacket,
+  LiveEvent,
+  PlaybackProgress,
 } from '@ovh/core/contracts';
+
+export { GptLive, gptLiveCapabilities } from './gpt-live';
 
 export class FakeLive implements LiveAdapter {
   readonly capabilities = {
@@ -15,15 +21,31 @@ export class FakeLive implements LiveAdapter {
   private generation = 0;
   private connected = false;
   readonly received: ExternalEnvelope[] = [];
+  private readonly listeners = new Set<(event: LiveEvent) => void>();
+  readonly audio: AudioPacket[] = [];
+  readonly progress: PlaybackProgress[] = [];
   history: HistoryItem[] = [];
   connect(input: LiveConnect): void {
     this.generation = input.providerGen;
     this.history = structuredClone(input.history);
     this.connected = true;
+    this.listeners.forEach((listener) => listener({ type: 'ready', providerGen: this.generation }));
   }
-  inject(envelope: ExternalEnvelope, _mode: InjectionMode): void {
+  inject(envelope: ExternalEnvelope | ProfileText, _mode: InjectionMode): void {
     if (!this.connected) throw new Error('Provider is disconnected');
-    this.received.push(envelope);
+    if (typeof envelope !== 'string') this.received.push(envelope);
+  }
+  sendAudio(frame: AudioPacket): boolean {
+    if (!this.accepts(frame.header.providerGen)) return false;
+    this.audio.push(frame);
+    return true;
+  }
+  subscribe(listener: (event: LiveEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  reportPlayed(progress: PlaybackProgress): void {
+    this.progress.push(progress);
   }
   submitToolResult(_callId: string, envelope: ExternalEnvelope): void {
     this.inject(envelope, 'silent');

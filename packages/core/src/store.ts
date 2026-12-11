@@ -189,6 +189,9 @@ export class Store {
   external(id: SessionId, data: unknown): void {
     this.atomic(() => this.append(this.readSession(id), 'external.input', 'runtime', [id], data));
   }
+  recordEvent(id: SessionId, type: string, data: unknown): void {
+    this.atomic(() => this.append(this.readSession(id), type, 'audio', [id], data));
+  }
   watermark(): number {
     return (
       this.db

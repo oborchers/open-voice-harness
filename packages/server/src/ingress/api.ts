@@ -11,8 +11,23 @@ export interface ApiOptions {
   sessionId: SessionId;
   origins: Set<string>;
   openapi: object;
+  assets?: (request: Request) => Promise<Response | undefined>;
 }
 const json = (value: unknown, status = 200) => Response.json(value, { status });
+export function rejection(request: Request, options: ApiOptions): Response | undefined {
+  if (!checkWebBoundary(request, options.origins))
+    return json({ error: 'Foreign Host or Origin' }, 403);
+  if (
+    options.config.values.auth.mode === 'none' &&
+    ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto'].some((name) =>
+      request.headers.has(name),
+    )
+  )
+    return json({ error: 'Unauthenticated proxy requests are forbidden' }, 403);
+  if (options.config.values.auth.mode !== 'none' && !authenticate(request, options))
+    return json({ error: 'Bearer token required' }, 401);
+  return undefined;
+}
 function authenticate(request: Request, options: ApiOptions): string | undefined {
   const header = request.headers.get('authorization');
   if (!header?.startsWith('Bearer ')) return undefined;
@@ -65,22 +80,13 @@ export function api(options: ApiOptions): (request: Request) => Promise<Response
       case 'GET /v1/events':
         return eventStream(options.store, cursor(request, url), request.signal);
       default:
-        return json({ error: 'Route not found' }, 404);
+        return (await options.assets?.(request)) ?? json({ error: 'Route not found' }, 404);
     }
   }
   return async (request) => {
-    if (!checkWebBoundary(request, options.origins))
-      return json({ error: 'Foreign Host or Origin' }, 403);
-    if (
-      options.config.values.auth.mode === 'none' &&
-      ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto'].some((name) =>
-        request.headers.has(name),
-      )
-    )
-      return json({ error: 'Unauthenticated proxy requests are forbidden' }, 403);
+    const rejected = rejection(request, options);
+    if (rejected) return rejected;
     const sender = authenticate(request, options);
-    if (options.config.values.auth?.mode !== 'none' && !sender)
-      return json({ error: 'Bearer token required' }, 401);
     try {
       return await route(request, sender ?? 'local');
     } catch (error) {

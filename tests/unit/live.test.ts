@@ -1,0 +1,283 @@
+import { expect, test } from 'bun:test';
+import { GptLive, FakeLive, gptLiveCapabilities } from '@ovh/live';
+import type {
+  LiveAdapter,
+  LiveConnect,
+  LiveEvent,
+  LiveSocketEvents,
+  AudioPacket,
+} from '@ovh/core/contracts';
+import { externalEnvelope, profileText } from '@ovh/core';
+import { harness } from './helpers';
+
+const input: LiveConnect = {
+  instructions: profileText('Profile prompt'),
+  history: [],
+  providerGen: 1,
+  model: 'gpt-live-1.1',
+  voice: 'nuri',
+  backendModel: 'test-backend',
+};
+const packet: AudioPacket = {
+  header: {
+    version: 1,
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 0,
+    segment: 0,
+    position: 0,
+    sampleRate: 24000,
+    samples: 2,
+  },
+  samples: new Int16Array([-1234, 2345]),
+};
+function scripted() {
+  const connections: { events: LiveSocketEvents; sent: object[]; closes: number }[] = [];
+  let backpressure = false;
+  const live = new GptLive({
+    open(events) {
+      const connection = { events, sent: [] as object[], closes: 0 };
+      connections.push(connection);
+      return {
+        send(data) {
+          if (backpressure) return false;
+          connection.sent.push(JSON.parse(data) as object);
+          return true;
+        },
+        close() {
+          connection.closes++;
+        },
+      };
+    },
+  });
+  const events: LiveEvent[] = [];
+  live.subscribe((event) => events.push(event));
+  const receive = (value: object) => connections.at(-1)!.events.message(JSON.stringify(value));
+  const start = () => {
+    live.connect(input);
+    connections.at(-1)!.events.open();
+    receive({ type: 'session.started', session: { expires_at: 12345 } });
+  };
+  return {
+    live,
+    events,
+    connections,
+    receive,
+    start,
+    congest() {
+      backpressure = true;
+    },
+  };
+}
+function envelope() {
+  const { store } = harness();
+  const session = store.resume('/test');
+  const value = externalEnvelope(store, session.id, {
+    source: 'test',
+    kind: 'result',
+    id: 'notice',
+    time: '2026-12-11T12:00:00Z',
+    text: 'result',
+  });
+  store.close();
+  return value;
+}
+for (const kind of ['fake', 'gpt-live']) {
+  test(`shared LiveAdapter port contract: ${kind} waits for ready and fences audio`, () => {
+    const script = scripted();
+    const live: LiveAdapter = kind === 'fake' ? new FakeLive() : script.live;
+    const events: LiveEvent[] = [];
+    const stop = live.subscribe((event) => events.push(event));
+    expect(live.sendAudio(packet)).toBe(false);
+    live.connect(input);
+    if (kind === 'gpt-live') {
+      expect(live.sendAudio(packet)).toBe(false);
+      script.connections[0]!.events.open();
+      script.receive({ type: 'session.started', session: {} });
+    }
+    expect(events[0]?.type).toBe('ready');
+    expect(live.sendAudio(packet)).toBe(true);
+    expect(live.sendAudio({ ...packet, header: { ...packet.header, providerGen: 0 } })).toBe(false);
+    live.inject(profileText('trusted context'), 'silent');
+    const count = script.connections[0]?.sent.length;
+    live.cancelResponse();
+    expect(script.connections[0]?.sent.length).toBe(count);
+    live.reportPlayed({
+      clientGen: 1,
+      providerGen: 1,
+      playbackEpoch: 0,
+      segment: 0,
+      received: 2,
+      rendered: 2,
+      discarded: 0,
+      missing: 0,
+      concealed: 0,
+      state: 'running',
+      status: 'uncertain',
+    });
+    stop();
+    live.close();
+    expect(live.sendAudio(packet)).toBe(false);
+  });
+}
+test('GPT-Live preserves startup roles and separates state context from speech history', () => {
+  const s = scripted();
+  s.live.connect({
+    ...input,
+    stateBrief: profileText('state brief'),
+    backendInstructions: profileText('backend instructions'),
+    history: [
+      { role: 'user', text: 'a' },
+      { role: 'assistant', text: 'b' },
+    ],
+    tools: [
+      {
+        name: 'sample',
+        description: 'sample tool',
+        parameters: { type: 'object', properties: {}, additionalProperties: false },
+      },
+    ],
+  });
+  s.connections[0]!.events.open();
+  const start = s.connections[0]!.sent[0] as { session: { input: object[]; delegation: object } };
+  expect(start.session.input).toEqual([
+    { type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'state brief' }] },
+    { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'a' }] },
+    { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'b' }] },
+  ]);
+  expect(JSON.stringify(start.session.delegation)).toContain('backend instructions');
+  expect(() =>
+    s.live.connect({ instructions: input.instructions, providerGen: 1, history: [] }),
+  ).toThrow('required');
+  expect(() =>
+    s.live.connect({
+      ...input,
+      history: Array.from({ length: 129 }, () => ({ role: 'user', text: 'x' })),
+    }),
+  ).toThrow('128');
+  s.live.close();
+});
+test('audio and transcript observations retain uncertainty, reject malformed audio and stale sockets', () => {
+  const s = scripted();
+  s.start();
+  const old = s.connections[0]!;
+  s.receive({ type: 'session.output_audio.delta', delta: 'AQACAA==' });
+  s.receive({ type: 'session.output_audio.delta', delta: 'AwAEAA==' });
+  expect(
+    s.events.filter((e) => e.type === 'audio').map((e) => [e.position, e.segment, e.attribution]),
+  ).toEqual([
+    [0, 0, 'unknown'],
+    [2, 1, 'unknown'],
+  ]);
+  s.receive({ type: 'session.input_transcript.delta', delta: 'question' });
+  s.receive({ type: 'session.output_transcript.delta', delta: 'answer' });
+  expect(s.events.filter((e) => e.type === 'transcript').map((e) => e.role)).toEqual([
+    'user',
+    'assistant',
+  ]);
+  for (const delta of ['', 'AQ==', '!']) s.receive({ type: 'session.output_audio.delta', delta });
+  old.events.message('{');
+  expect(s.events.filter((e) => e.type === 'error')).toHaveLength(4);
+  s.live.connect({ ...input, providerGen: 2 });
+  const count = s.events.length;
+  old.events.message(JSON.stringify({ type: 'session.started' }));
+  old.events.closed();
+  old.events.error();
+  old.events.open();
+  expect(s.events).toHaveLength(count);
+  s.live.close();
+});
+test('injections acknowledge acceptance only, no command is invented for playback or cancel', () => {
+  const s = scripted();
+  const value = envelope();
+  expect(() => s.live.inject(value, 'spoken')).toThrow('disconnected');
+  expect(() => s.live.submitToolResult('call', value)).toThrow('disconnected');
+  s.start();
+  s.live.inject(value, 'spoken');
+  s.live.inject(profileText('context'), 'silent');
+  s.receive({ type: 'session.commentary.appended', client_event_id: 'inject_1' });
+  s.receive({ type: 'session.thinking.appended', client_event_id: 'inject_2' });
+  s.receive({ type: 'session.commentary.appended', client_event_id: 'inject_1' });
+  expect(s.events.filter((e) => e.type === 'injectAck')).toHaveLength(2);
+  expect(() => s.live.inject(profileText('x'.repeat(501)), 'silent')).toThrow('smaller');
+  const sent = s.connections[0]!.sent.length;
+  s.live.cancelResponse();
+  expect(s.connections[0]!.sent).toHaveLength(sent);
+  expect(gptLiveCapabilities.cancel).toBe('unsupported');
+  expect(gptLiveCapabilities.outputSpan).toBe('unknown');
+  expect(gptLiveCapabilities.idleCapabilities).toMatchObject({
+    standby: 'unverified',
+    speechWake: 'unverified',
+    messageWake: 'unverified',
+    restoration: 'history',
+  });
+  expect(s.events.some((event) => JSON.stringify(event).includes('heard'))).toBe(false);
+  s.live.close();
+});
+test('Responses deduplicates call IDs and waits for every result and completion before continuing', () => {
+  const s = scripted();
+  s.start();
+  const event = (event: object, delegation_id = 'delegation') =>
+    s.receive({ type: 'response.event', delegation_id, event });
+  event({ type: 'response.created', response: { id: 'response-a' } });
+  event({ type: 'response.created', response: { id: 'response-b' } }, 'other');
+  const call = (call_id: string) => ({
+    type: 'response.output_item.done',
+    item: { type: 'function_call', call_id, name: 'sample', arguments: '{}' },
+  });
+  event(call('fast'));
+  event(call('slow'));
+  event(call('fast'));
+  event({ type: 'ignored' });
+  event({ type: 'response.output_item.done', item: { type: 'function_call' } });
+  expect(s.events.filter((e) => e.type === 'toolRequested')).toHaveLength(2);
+  expect(
+    s.events.filter((e) => e.type === 'toolRequested').every((e) => e.responseId === 'response-a'),
+  ).toBe(true);
+  const value = envelope();
+  s.live.submitToolResult('unknown', value);
+  s.live.submitToolResult('fast', value);
+  event({ type: 'response.completed', response: { id: 'response-a' } });
+  expect(
+    s.connections[0]!.sent.filter((e) => 'type' in e && e.type === 'response.create'),
+  ).toHaveLength(0);
+  s.live.submitToolResult('slow', value);
+  s.live.submitToolResult('slow', value);
+  event({ type: 'response.completed', response: { id: 'response-a' } });
+  expect(
+    s.connections[0]!.sent.filter((e) => 'type' in e && e.type === 'response.create'),
+  ).toHaveLength(1);
+  s.live.close();
+});
+test('bounded provider send reports congestion and errors never echo raw secret-bearing diagnostics', () => {
+  const s = scripted();
+  s.start();
+  s.congest();
+  expect(s.live.sendAudio(packet)).toBe(false);
+  s.live.inject(profileText('context'), 'silent');
+  s.connections[0]!.events.error();
+  s.receive({
+    type: 'error',
+    error: { message: 'synthetic-sensitive-value', code: 'synthetic-sensitive-value' },
+  });
+  expect(JSON.stringify(s.events)).not.toContain('synthetic-sensitive-value');
+  expect(s.events.filter((e) => e.type === 'error').map((e) => e.code)).toEqual([
+    'provider_backpressure',
+    'provider_backpressure',
+    'transport_error',
+    'provider_error',
+  ]);
+  s.live.close();
+  s.receive({ type: 'session.output_audio.delta', delta: 'AQACAA==' });
+  s.receive({ type: 'session.closed', reason: 'expired', usage: { seconds: 12.5 } });
+  expect(s.events.at(-1)).toMatchObject({ type: 'usage', seconds: 12.5 });
+  const t = scripted();
+  t.start();
+  t.receive({ type: 'session.closed', reason: 'expired' });
+  expect(t.events.at(-1)).toMatchObject({ type: 'closed', reason: 'expired', expiresAt: 12345 });
+  const r = scripted();
+  r.start();
+  r.connections[0]!.events.closed();
+  r.live.close();
+  expect(r.events.at(-1)).toMatchObject({ type: 'closed', reason: 'transport_closed' });
+});

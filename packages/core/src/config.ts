@@ -7,7 +7,18 @@ const defaults: ConfigLayer = {
   trusted_folders: [],
   server: { host: '127.0.0.1', port: 7878 },
   auth: { mode: 'none' },
-  profile: { adapter: 'fake', budget: 4000, strings: {} },
+  profile: {
+    adapter: 'fake',
+    budget: 4000,
+    strings: {},
+    earcon_assets: {
+      ready: '/earcons/ready.wav',
+      lost: '/earcons/lost.wav',
+      restored: '/earcons/restored.wav',
+      standby: '/earcons/standby.wav',
+      wake: '/earcons/wake.wav',
+    },
+  },
 };
 export interface Layer {
   name: string;
@@ -42,5 +53,15 @@ export function effectiveConfig(layers: Layer[], projectTrusted: boolean): Effec
   for (const layer of [{ name: 'defaults', value: defaults }, ...layers]) {
     overlay(values, { ...parseConfig(layer.value) }, layer.name, origins);
   }
-  return { values: parseRuntimeConfig(values), origins, projectTrusted };
+  const parsed = parseRuntimeConfig(values);
+  const selector = parsed.profile.live ? 'profile.live.adapter' : 'profile.adapter';
+  return {
+    values: parsed,
+    origins,
+    projectTrusted,
+    selectedAdapter: {
+      name: parsed.profile.live?.adapter ?? parsed.profile.adapter,
+      origin: origins[selector]!,
+    },
+  };
 }

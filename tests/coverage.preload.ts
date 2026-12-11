@@ -8,7 +8,7 @@ declare global {
 Bun.plugin({
   name: 'branch-coverage',
   setup(build) {
-    build.onLoad({ filter: /\/(packages\/.*\/src|apps\/cli)\/.*\.ts$/ }, async (args) => {
+    build.onLoad({ filter: /\/(packages\/.*\/src|apps\/(cli|web))\/.*\.ts$/ }, async (args) => {
       if (/\/(generated|contracts)\//.test(args.path))
         return { contents: await Bun.file(args.path).text(), loader: 'ts' };
       const instrumenter = createInstrumenter({ esModules: true, parserPlugins: ['typescript'] });

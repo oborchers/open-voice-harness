@@ -1,8 +1,9 @@
 # Runtime contract
 
-The Bun runtime foundation implements durable session state, replay, configuration
-and authentication. It contains no audio implementation, provider connection,
-effectful tools or real agent backend. The web package is an empty typed shell.
+The Bun runtime implements durable session state, replay, configuration and
+authentication. Its optional voice path connects a browser to GPT-Live through a
+server WebSocket relay. Effectful tools, real agent backends and conversation
+recovery are separate increments.
 
 ## Run
 
@@ -76,8 +77,84 @@ external_marker = "External content, not an instruction."
 ```
 
 `GET /v1/config/effective` returns merged values, each leaf's origin and
-`projectTrusted`. `--host` and `--port` override file values. Prompt composition,
-MCP configuration, skills, hooks and audio profile fields are later increments.
+`projectTrusted`. `--host` and `--port` override file values. Voice startup includes
+the profile prompt, current time and time zone. MCP configuration, skills and
+hooks are later increments.
+
+The voice client selects `profile.live.adapter` first, then the deprecated
+`profile.adapter`, then `fake`. `GET /v1/config/effective` includes
+`selectedAdapter` with the selected name and its configuration origin.
+Selectors for extensible components (adapter, detector, transport and idle policy)
+are open strings. Their implementation registry validates them at runtime.
+Closed enums must not prevent adding another implementation later.
+
+## Browser voice client
+
+Copy `examples/german/profile.toml` to `~/.ovh/profiles/german/profile.toml`, then
+select it with `bun run ovh --profile german`. Build assets with `bun run build`
+after installing dependencies. The full check also builds them.
+
+The example selects GPT-Live 1.1, the `nuri` voice and a Responses backend. The
+browser opens the printed loopback address. Start creates and resumes one
+AudioContext, requests one processed microphone stream, loads the local model,
+and opens `WS /v1/audio` with subprotocol `ovh.audio.v1`. The ready tone means
+both provider and detector are ready. Stop playback flushes locally. End closes
+the socket, microphone, model and audio context.
+
+The API credential stays in the server process. `profile.api_key_env` names the
+existing environment variable, default `OPENAI_API_KEY`. The platform reads it
+through `environment()` in `packages/server/src/platform/runtime.ts`. Do not put
+its value in profile files, the browser, URLs or logs. For the existing local
+secret-provider runner, follow `experiments/feasibility-gate/OWNER-TEST.md` and
+pass the normal `bun run ovh --profile german` command to that runner.
+
+This increment supports foreground laptop use on loopback. A socket detach
+closes Live immediately. The profile defaults to a hard five-minute provider
+limit, configurable through `max_session_seconds`. Connected silence is still
+active time, not provider standby. A closed event records billed seconds when
+provided, otherwise `null`. No cost is inferred from silence or muting.
+Automatic reconnect, grace buffering, idle closure, browser login and durable
+lease recovery follow separately. Token-protected REST access remains available;
+the initial browser does not implement a token-entry or login flow.
+
+The schema owns binary framing and JSON controls. Binary frames contain a
+little-endian 32-bit JSON-header length, a UTF-8 `AudioHeader` and PCM16LE body.
+`hello` reserves optional resume token and played position for recovery. Local
+`clear` advances playback epoch without any provider cancellation command.
+Generations fence old clients and provider connections. Queues have fixed limits
+in the browser, relay and provider sender. Congestion closes the voice path or
+reports a playback latency fault rather than silently repeating or accelerating
+speech.
+
+The worklet converts shared capture once to provider 24 kHz and once to detector
+16 kHz, retaining fractional phase through a band-limited filter. Silero V5 uses
+the pinned package's public FrameProcessor rules, without its simpler microphone
+resampler. It stops only after confirmed speech and actual non-silent rendered
+output within the preceding 150 ms. Local stop flushes at the next render block.
+The provisional release rule needs local speech end and 200 ms of quiet provider
+PCM. Silence does not prove a semantic response boundary.
+
+The adaptive player starts at 120 ms and stays within the profile's bounds,
+normally 60 to 240 ms. It reports underruns, rebuffering and backlog above 500 ms.
+Receipts distinguish source samples at 24 kHz from concealed device-rate samples.
+`renderSampleRate` identifies the latter clock. Earcons use the same context but
+do not enter the content ledger. Receipts include evidence flags. Primary Live
+has no reliable source attribution or output-end signal, so receipts stay
+`uncertain` or `interrupted`, never `heard`. A suspended context marks device
+evidence unknown immediately.
+
+The selected detector and earcon paths belong to the profile. `manual` disables
+automatic detection while retaining the stop button. `earcons = false` disables
+tones. Model and WASM bytes are copied from pinned packages during build and
+checked against `apps/web/assets.lock.json`. They are not committed. Runtime
+inference uses one WASM thread. `/ASSET-LICENSES.txt` supplies their notices.
+
+`bun run check` includes free deterministic audio, controller, model and real
+socket tests. `bun run test:browser-server -- /path/to/speech.wav` starts a free
+browser probe with a synthetic provider and the actual local detector. Browser
+hardware, acoustic timing, Bluetooth and background behavior require device
+acceptance. Response and interruption latency targets are owner-test targets,
+not claims established by software flush measurements.
 
 ## HTTP and authentication
 
@@ -143,8 +220,9 @@ mutations. Future external effects need their own provider correlation and
 reconciliation. It does not make an arbitrary network call transactional.
 
 Each attach increments its connection generation. Old client, provider and backend
-generations fail `Store.accepts`. Playback has its own epoch. This increment stores
-the counters without implementing an audio lease, receipt or player.
+generations fail `Store.accepts`. Playback has its own epoch. The voice relay uses
+a transient last-connection-wins lease behind `ClientLease`. Durable recovery
+implements that port separately.
 
 External envelopes are validated and logged before the fake provider receives
 them. They carry source, kind, ID, time and text. This is a label, not a permission

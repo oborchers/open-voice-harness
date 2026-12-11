@@ -1,0 +1,256 @@
+import type { AudioPacket, PlaybackProgress, PlayerConfig } from '@ovh/core/contracts';
+import { SampleRing } from './buffer';
+import { Resampler } from './resampler';
+import { PlaybackLedger } from './ledger';
+
+export interface PlayerMetrics {
+  received: number;
+  rendered: number;
+  discarded: number;
+  missing: number;
+  concealed: number;
+  underruns: number;
+  rebufferings: number;
+  backlogFaults: number;
+}
+export interface LocalStop {
+  sampleRate: number;
+  epoch: number;
+  requestedFrame: number;
+  flushFrame: number;
+  progress: PlaybackProgress;
+}
+export class Player {
+  private readonly ring: SampleRing;
+  private readonly ledger = new PlaybackLedger();
+  private resampler: Resampler;
+  private readonly minMs: number;
+  private readonly maxMs: number;
+  private readonly backlogMs: number;
+  private readonly startupMs: number;
+  targetMs: number;
+  readonly metrics: PlayerMetrics = {
+    received: 0,
+    rendered: 0,
+    discarded: 0,
+    missing: 0,
+    concealed: 0,
+    underruns: 0,
+    rebufferings: 0,
+    backlogFaults: 0,
+  };
+  private buffering = true;
+  private firstQueuedAt = -1;
+  private cleanSince = 0;
+  private audibleAt = -Infinity;
+  private lastRenderMs = -Infinity;
+  private speaking = false;
+  private suppression = false;
+  private quietSamples = 0;
+  private pendingStop: number | undefined;
+  private deviceRendered = 0;
+  private expectedPosition: number | undefined;
+  private clientGen = 0;
+  private providerGen = 0;
+  private lastOutput = 0;
+  private fadeLeft = 0;
+  private fading = false;
+  epoch = 0;
+  get queuedSamples(): number {
+    return this.ring.size;
+  }
+  constructor(
+    readonly rate: number,
+    config: PlayerConfig = {},
+  ) {
+    this.minMs = config.minMs ?? 60;
+    this.maxMs = config.maxMs ?? 240;
+    this.targetMs = config.startupMs ?? 120;
+    this.startupMs = this.targetMs;
+    this.backlogMs = config.backlogMs ?? 500;
+    if (this.minMs > this.targetMs || this.targetMs > this.maxMs)
+      throw new Error('Invalid player targets');
+    this.ring = new SampleRing(Math.ceil(rate * 2));
+    this.resampler = new Resampler(24000, rate);
+  }
+  configure(clientGen: number, providerGen: number, epoch: number): void {
+    this.clientGen = clientGen;
+    this.providerGen = providerGen;
+    this.epoch = epoch;
+    this.ring.clear();
+    this.resampler.reset();
+    this.ledger.clear(true);
+    this.buffering = true;
+    this.firstQueuedAt = -1;
+    this.expectedPosition = undefined;
+    this.suppression = false;
+    this.speaking = false;
+    this.pendingStop = undefined;
+    this.audibleAt = -Infinity;
+    this.lastRenderMs = -Infinity;
+    this.deviceRendered = 0;
+    this.lastOutput = 0;
+    this.fadeLeft = 0;
+    this.fading = false;
+    Object.keys(this.metrics).forEach((key) => {
+      this.metrics[key as keyof PlayerMetrics] = 0;
+    });
+  }
+  receive(packet: AudioPacket, now: number): boolean {
+    const h = packet.header;
+    if (
+      h.clientGen !== this.clientGen ||
+      h.providerGen !== this.providerGen ||
+      h.playbackEpoch !== this.epoch
+    )
+      return false;
+    if (this.expectedPosition !== undefined && h.position < this.expectedPosition) return false;
+    this.metrics.received += packet.samples.length;
+    if (this.expectedPosition !== undefined)
+      this.metrics.missing += Math.max(0, h.position - this.expectedPosition);
+    this.expectedPosition = h.position + packet.samples.length;
+    if (this.suppression && !this.release(packet.samples)) {
+      this.metrics.discarded += packet.samples.length;
+      return false;
+    }
+    const pcm = Float32Array.from(packet.samples, (sample) => sample / 32768);
+    this.ledger.received(h);
+    const samples = this.resampler.convert(pcm);
+    if (!this.ring.push(samples)) {
+      this.metrics.discarded += packet.samples.length;
+      this.metrics.backlogFaults++;
+      return false;
+    }
+    this.ledger.queued(this.resampler.sourceStart, samples.length, 24000 / this.rate);
+    if (this.firstQueuedAt < 0 && this.ring.size) this.firstQueuedAt = now;
+    if ((this.ring.size / this.rate) * 1000 > this.backlogMs) this.metrics.backlogFaults++;
+    return true;
+  }
+  private release(samples: Int16Array): boolean {
+    const rms = Math.sqrt(
+      samples.reduce((sum, sample) => sum + (sample / 32768) ** 2, 0) / samples.length,
+    );
+    this.quietSamples = !this.speaking && rms <= 0.005 ? this.quietSamples + samples.length : 0;
+    if (this.quietSamples < 4800) return false;
+    this.suppression = false;
+    return true;
+  }
+  speech(speaking: boolean, now: number, mode: 'barge-in' | 'wake' = 'barge-in'): void {
+    this.speaking = speaking;
+    if (speaking) this.quietSamples = 0;
+    if (speaking && mode === 'barge-in' && this.lastRenderMs - this.audibleAt <= 150)
+      this.stop(Math.floor((now * this.rate) / 1000));
+  }
+  stop(requestedFrame: number): void {
+    this.pendingStop = requestedFrame;
+  }
+  private flush(frame: number): LocalStop | undefined {
+    if (this.pendingStop === undefined) return undefined;
+    const requestedFrame = this.pendingStop;
+    this.pendingStop = undefined;
+    this.metrics.discarded = this.metrics.received - this.metrics.rendered;
+    this.ring.clear();
+    this.resampler.reset();
+    this.ledger.clear();
+    this.buffering = true;
+    this.firstQueuedAt = -1;
+    this.suppression = true;
+    this.quietSamples = 0;
+    this.audibleAt = -Infinity;
+    this.epoch++;
+    this.lastOutput = 0;
+    this.fadeLeft = 0;
+    this.fading = true;
+    return {
+      sampleRate: this.rate,
+      epoch: this.epoch,
+      requestedFrame,
+      flushFrame: frame,
+      progress: this.progress('interrupted'),
+    };
+  }
+  render(channels: Float32Array[], frame: number): LocalStop | undefined {
+    this.lastRenderMs = (frame / this.rate) * 1000;
+    const stop = this.flush(frame);
+    const output = channels[0];
+    if (!output) return stop;
+    const now = (frame / this.rate) * 1000;
+    if (
+      this.buffering &&
+      this.ring.size &&
+      (this.ring.size >= (this.rate * this.targetMs) / 1000 ||
+        now - this.firstQueuedAt >= this.startupMs)
+    ) {
+      this.buffering = false;
+      this.cleanSince = now;
+    }
+    let consumed = 0;
+    for (let i = 0; i < output.length; i++) {
+      const sample = this.buffering ? undefined : this.ring.take();
+      output[i] = sample === undefined ? this.conceal() : sample;
+      if (sample !== undefined) {
+        this.lastOutput = sample;
+        this.fading = false;
+        consumed++;
+        if (Math.abs(sample) > 0.005) this.audibleAt = (frame / this.rate) * 1000;
+      }
+    }
+    this.record(consumed, output.length, now);
+    channels.slice(1).forEach((channel) => channel.set(output));
+    return stop;
+  }
+  private conceal(): number {
+    const length = Math.ceil(this.rate * 0.005);
+    if (!this.fading) {
+      this.fading = true;
+      this.fadeLeft = length;
+    }
+    return (this.lastOutput * Math.max(0, --this.fadeLeft)) / length;
+  }
+  private record(consumed: number, total: number, now: number): void {
+    this.deviceRendered += consumed;
+    this.ledger.consume(consumed);
+    this.metrics.rendered = Math.min(
+      this.metrics.received - this.metrics.discarded,
+      Math.floor((this.deviceRendered * 24000) / this.rate),
+    );
+    this.metrics.concealed += total - consumed;
+    if (!this.buffering && consumed < total) {
+      this.metrics.underruns++;
+      this.metrics.rebufferings++;
+      this.targetMs = Math.min(this.maxMs, this.targetMs + 40);
+      this.buffering = true;
+      this.firstQueuedAt = -1;
+    } else if (!this.buffering && now - this.cleanSince >= 10000) {
+      this.targetMs = Math.max(this.minMs, this.targetMs - 10);
+      this.cleanSince = now;
+    }
+  }
+  progress(state: PlaybackProgress['state'] = 'running'): PlaybackProgress {
+    return {
+      clientGen: this.clientGen,
+      providerGen: this.providerGen,
+      playbackEpoch: this.epoch,
+      segment: this.ledger.played?.segment ?? 0,
+      ...(this.ledger.played ? { samplePosition: this.ledger.played.samplePosition } : {}),
+      positionConfidence: this.rate === 24000 ? 'exact' : 'estimated',
+      received: this.metrics.received,
+      rendered: this.metrics.rendered,
+      discarded: this.metrics.discarded,
+      missing: this.metrics.missing,
+      concealed: this.metrics.concealed,
+      state,
+      status: this.suppression ? 'interrupted' : 'uncertain',
+      renderSampleRate: this.rate,
+      evidence: {
+        attribution: 'unknown',
+        endConfirmed: false,
+        deviceKnown: state === 'running',
+        uninterrupted:
+          this.metrics.discarded === 0 &&
+          this.metrics.missing === 0 &&
+          this.metrics.underruns === 0,
+      },
+    };
+  }
+}

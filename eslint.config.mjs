@@ -117,6 +117,10 @@ export default tseslint.config(
     },
   })),
   {
+    files: ['apps/web/platform/**/*.ts'],
+    rules: { 'no-restricted-globals': ['error', 'Bun', 'process'] },
+  },
+  {
     files: ['packages/server/src/**/*.ts'],
     rules: {
       'no-restricted-imports': [

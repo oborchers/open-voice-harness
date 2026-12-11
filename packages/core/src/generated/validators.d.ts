@@ -36,3 +36,12 @@ export function AgentCapabilities(data: unknown): data is import('../contracts/g
 export function AgentSubmission(data: unknown): data is import('../contracts/generated').AgentSubmission;
 export function AgentAcceptance(data: unknown): data is import('../contracts/generated').AgentAcceptance;
 export function AgentStatus(data: unknown): data is import('../contracts/generated').AgentStatus;
+export function IdleCapabilities(data: unknown): data is import('../contracts/generated').IdleCapabilities;
+export function LiveTool(data: unknown): data is import('../contracts/generated').LiveTool;
+export function DetectorConfig(data: unknown): data is import('../contracts/generated').DetectorConfig;
+export function PlayerConfig(data: unknown): data is import('../contracts/generated').PlayerConfig;
+export function AudioHeader(data: unknown): data is import('../contracts/generated').AudioHeader;
+export function PlaybackProgress(data: unknown): data is import('../contracts/generated').PlaybackProgress;
+export function AudioControl(data: unknown): data is import('../contracts/generated').AudioControl;
+export function LiveEvent(data: unknown): data is import('../contracts/generated').LiveEvent;
+export function AudioWelcome(data: unknown): data is import('../contracts/generated').AudioWelcome;

@@ -1,0 +1,164 @@
+import type { AudioPacket, AudioWelcome } from '@ovh/core/contracts';
+import { SileroDetector } from '../audio/detector';
+import type { BargeInDetector, ProbabilityModel } from '../audio/detector';
+import type { WorkletControl, WorkletEvent } from '../audio/bridge';
+import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
+import { Earcons } from './earcons';
+import type { AudioAsset } from './earcons';
+import { loadSilero } from './model';
+
+export interface DeviceEnvironment {
+  context(): AudioContext;
+  microphone(): Promise<MediaStream>;
+  node(context: AudioContext): AudioWorkletNode;
+  model(): Promise<ProbabilityModel>;
+  asset: AudioAsset;
+}
+export const deviceEnvironment: DeviceEnvironment = {
+  context() {
+    try {
+      return new AudioContext({ sampleRate: 24000 });
+    } catch {
+      return new AudioContext();
+    }
+  },
+  microphone: () =>
+    navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    }),
+  node: (context) =>
+    new AudioWorkletNode(context, 'ovh-audio', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+      channelCount: 1,
+      channelCountMode: 'explicit',
+    }),
+  model: loadSilero,
+  async asset(path) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error('Audio asset unavailable');
+    return response.arrayBuffer();
+  },
+};
+export class BrowserDevice implements VoiceDevice {
+  private readonly context: AudioContext;
+  private readonly resumed: Promise<void>;
+  private readonly earcons: Earcons;
+  private stream: MediaStream | undefined;
+  private source: MediaStreamAudioSourceNode | undefined;
+  private player: AudioWorkletNode | undefined;
+  private detector: BargeInDetector | undefined;
+  private closed = false;
+  constructor(
+    private readonly events: DeviceEvents,
+    private readonly environment = deviceEnvironment,
+  ) {
+    this.context = environment.context();
+    this.resumed = this.context.resume();
+    this.earcons = new Earcons(this.context, environment.asset);
+    this.context.onstatechange = () => {
+      if (!this.closed) this.events.state(this.state());
+    };
+  }
+  async prepare(): Promise<void> {
+    await this.resumed;
+    if (this.closed) return;
+    this.stream = await this.environment.microphone();
+    if (this.closed) {
+      this.stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    await this.context.audioWorklet.addModule('/worklet.js');
+    if (this.closed) return;
+    this.player = this.environment.node(this.context);
+    this.player.port.onmessage = ({ data }: MessageEvent<WorkletEvent>) => this.message(data);
+    this.player.connect(this.context.destination);
+    this.source = this.context.createMediaStreamSource(this.stream);
+    this.source.connect(this.player);
+    this.stream.getAudioTracks().forEach((track) => {
+      track.onended = () => {
+        if (!this.closed) this.events.error();
+      };
+    });
+  }
+  private post(control: WorkletControl): void {
+    this.player?.port.postMessage(control);
+  }
+  async configure(welcome: AudioWelcome): Promise<void> {
+    this.post({ type: 'configure', welcome });
+    if (welcome.detector.implementation === 'silero') {
+      const model = await this.environment.model();
+      if (this.closed) {
+        await model.close();
+        return;
+      }
+      this.detector = new SileroDetector(model, welcome.detector, {
+        speech: (event) => {
+          this.post({ type: 'speech', event });
+          this.events.speech(event);
+        },
+        error: () => this.events.error(),
+        now: () => this.context.currentTime * 1000,
+      });
+    } else if (welcome.detector.implementation !== 'manual')
+      throw new Error('Unknown barge-in detector');
+    await this.earcons.configure(welcome.earcons, welcome.earconAssets ?? {});
+    if (!this.closed) this.events.state(this.state());
+  }
+  private message(event: WorkletEvent): void {
+    if (this.closed) return;
+    if (event.type === 'vad') this.detector?.process(event.frame);
+    else this.events.audio(event);
+  }
+  receive(packet: AudioPacket): void {
+    this.events.state({
+      time: this.context.currentTime * 1000,
+      sourceSegment: packet.header.segment,
+      sourcePosition: packet.header.position,
+      sourceSamples: packet.header.samples,
+    });
+    this.post({ type: 'packet', packet, time: this.context.currentTime * 1000 });
+  }
+  stop(): void {
+    this.post({
+      type: 'stop',
+      requestedFrame: Math.floor(this.context.currentTime * this.context.sampleRate),
+    });
+  }
+  play(name: string): Promise<void> {
+    return this.earcons.play(name);
+  }
+  private state(): DeviceState {
+    const settings = this.stream?.getAudioTracks()[0]?.getSettings();
+    const capture = {
+      captureRate: settings?.sampleRate,
+      channels: settings?.channelCount,
+      echoCancellation: settings?.echoCancellation,
+      noiseSuppression: settings?.noiseSuppression,
+      autoGainControl: settings?.autoGainControl,
+    };
+    return {
+      time: this.context.currentTime * 1000,
+      audioState: this.context.state,
+      sampleRate: this.context.sampleRate,
+      baseLatencyMs: this.context.baseLatency * 1000,
+      ...Object.fromEntries(Object.entries(capture).filter(([, value]) => value !== undefined)),
+      ...(typeof this.context.outputLatency === 'number'
+        ? { outputLatencyMs: this.context.outputLatency * 1000 }
+        : {}),
+    };
+  }
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    this.source?.disconnect();
+    this.player?.disconnect();
+    this.stream?.getTracks().forEach((track) => track.stop());
+    try {
+      await this.detector?.close();
+    } finally {
+      if (this.context.state !== 'closed') await this.context.close();
+    }
+  }
+}

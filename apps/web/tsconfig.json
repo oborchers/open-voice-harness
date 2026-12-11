@@ -1,4 +1,5 @@
 {
+  "extends": "../../tsconfig.json",
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -8,5 +9,5 @@
     "lib": ["ES2022", "DOM"],
     "noEmit": true
   },
-  "include": ["index.ts"]
+  "include": ["**/*.ts"]
 }

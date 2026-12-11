@@ -1,0 +1,88 @@
+import type {} from './worklet/globals';
+import { Player } from './audio/player';
+import { CapturePrefix, Resampler } from './audio/resampler';
+import { SampleRing } from './audio/buffer';
+import type { WorkletControl, WorkletEvent } from './audio/bridge';
+
+class VoiceAudio extends AudioWorkletProcessor {
+  private player = new Player(sampleRate);
+  private readonly capture = new Resampler(sampleRate, 24000);
+  private readonly vad = new Resampler(sampleRate, 16000);
+  private readonly micRing = new SampleRing(4800);
+  private readonly vadRing = new SampleRing(4096);
+  private readonly prefix = new CapturePrefix();
+  private position = 0;
+  private segment = 0;
+  private lastProgress = 0;
+  private configured = false;
+  constructor() {
+    super();
+    this.port.onmessage = ({ data }: MessageEvent<WorkletControl>) => this.control(data);
+  }
+  private post(event: WorkletEvent): void {
+    this.port.postMessage(event);
+  }
+  private control(control: WorkletControl): void {
+    switch (control.type) {
+      case 'configure': {
+        const w = control.welcome;
+        this.player = new Player(sampleRate, w.player);
+        this.player.configure(w.clientGen, w.providerGen, w.playbackEpoch);
+        this.configured = true;
+        break;
+      }
+      case 'packet':
+        this.player.receive(control.packet, control.time);
+        break;
+      case 'speech':
+        this.player.speech(control.event.speaking, control.event.time, control.event.mode);
+        break;
+      case 'stop':
+        this.player.stop(control.requestedFrame);
+        break;
+      case 'prefix':
+        this.post({ type: 'prefix', samples: this.prefix.snapshot() });
+        break;
+    }
+  }
+  override process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
+    const input = inputs[0]?.[0];
+    const channels = outputs[0] ?? [];
+    if (input) this.microphone(input);
+    const stop = this.player.render(channels, currentFrame);
+    if (stop) this.post({ type: 'stop', stop });
+    if (this.configured && currentFrame - this.lastProgress >= sampleRate) {
+      this.lastProgress = currentFrame;
+      this.post({
+        type: 'progress',
+        rate: sampleRate,
+        progress: this.player.progress(),
+        metrics: { ...this.player.metrics },
+        frame: currentFrame,
+        quantum: channels[0]?.length ?? 0,
+        queue: this.player.queuedSamples,
+        targetMs: this.player.targetMs,
+      });
+    }
+    return true;
+  }
+  private microphone(input: Float32Array): void {
+    const pcm = this.capture.convert(input);
+    this.prefix.append(pcm);
+    this.micRing.push(pcm);
+    this.vadRing.push(this.vad.convert(input));
+    while (this.micRing.size >= 480) {
+      const samples = Int16Array.from({ length: 480 }, () =>
+        Math.max(-32768, Math.min(32767, Math.round(this.micRing.take()! * 32768))),
+      );
+      this.post({ type: 'mic', samples, segment: this.segment++, position: this.position });
+      this.position += samples.length;
+    }
+    while (this.vadRing.size >= 512)
+      this.post({
+        type: 'vad',
+        frame: Float32Array.from({ length: 512 }, () => this.vadRing.take()!),
+      });
+  }
+}
+registerProcessor('ovh-audio', VoiceAudio);

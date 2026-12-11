@@ -9,3 +9,4 @@ schemas/openapi.json
 tests/fixtures
 bun.lock
 packages/core/src/contracts/id-kinds.ts
+packages/core/src/contracts/audio-spec.ts

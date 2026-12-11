@@ -16,6 +16,7 @@ const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & 
   $id: string;
   $defs: Record<string, JSONSchema4>;
   'x-routes': Record<string, Record<string, Route>>;
+  'x-audio-framing': Record<string, string | number>;
 };
 const check = process.argv.includes('--check');
 const output = (path: string, value: string) => artifact(path, value, check);
@@ -24,6 +25,15 @@ const types = await compile(schema, 'RuntimeContracts', {
   unreachableDefinitions: true,
 });
 await output('packages/core/src/contracts/generated.ts', types);
+await output(
+  'packages/core/src/contracts/audio-spec.ts',
+  '/* Generated from schemas/runtime.json. Do not edit. */\nexport const audioSpec = ' +
+    JSON.stringify({
+      header: schema.$defs['AudioHeader'],
+      framing: schema['x-audio-framing'],
+    }) +
+    ' as const;\n',
+);
 const ids = Object.entries(schema.$defs).filter(([name]) => name.endsWith('Id'));
 const idFields = ids.map(([name, value]) => {
   const prefix = /^\^([a-z]+)_/.exec(value.pattern ?? '')?.[1];

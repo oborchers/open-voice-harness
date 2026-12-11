@@ -37,8 +37,15 @@ export function productionLicenses(): number {
       inspect(require.resolve(`${dependency}/package.json`, { paths: [dirname(real)] }));
     }
   }
-  for (const domain of ['core', 'live', 'tools', 'agents', 'server']) {
-    const path = resolve(`packages/${domain}/package.json`);
+  for (const directory of [
+    'packages/core',
+    'packages/live',
+    'packages/tools',
+    'packages/agents',
+    'packages/server',
+    'apps/web',
+  ]) {
+    const path = resolve(`${directory}/package.json`);
     const pkg = JSON.parse(readFileSync(path, 'utf8')) as Manifest;
     for (const [dependency, version] of Object.entries(pkg.dependencies ?? {})) {
       if (!version.startsWith('workspace:'))

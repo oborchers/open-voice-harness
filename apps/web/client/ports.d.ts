@@ -1,0 +1,30 @@
+/** Type-only browser ports. Executable browser APIs stay in platform. */
+import type { AudioControl, AudioPacket, AudioWelcome, ClientLink } from '@ovh/core/contracts';
+import type { SpeechEvent } from '../audio/detector';
+import type { WorkletEvent } from '../audio/bridge';
+
+type Diagnostic = Extract<AudioControl, { type: 'diagnostic' }>;
+export type DeviceState = Omit<Diagnostic, 'type' | 'clientGen' | 'providerGen' | 'playbackEpoch'>;
+export interface DeviceEvents {
+  audio(event: WorkletEvent): void;
+  speech(event: SpeechEvent): void;
+  state(event: DeviceState): void;
+  error(): void;
+}
+export interface VoiceDevice {
+  prepare(): Promise<void>;
+  configure(welcome: AudioWelcome): Promise<void>;
+  receive(packet: AudioPacket): void;
+  stop(): void;
+  play(name: string): Promise<void>;
+  close(): Promise<void>;
+}
+export interface ClientPorts {
+  device(events: DeviceEvents): VoiceDevice;
+  connect(events: {
+    open(): void;
+    data(value: string | Uint8Array): void;
+    closed(): void;
+  }): ClientLink;
+  status(key: string): void;
+}

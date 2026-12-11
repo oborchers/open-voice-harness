@@ -11,4 +11,5 @@ export {
   parseSession,
   parseRecord,
   parseExternal,
+  parseAudioControl,
 } from './validation';

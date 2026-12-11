@@ -10,6 +10,10 @@ import type {
   AgentSubmission,
   AgentAcceptance,
   AgentStatus,
+  AudioHeader,
+  LiveEvent,
+  PlaybackProgress,
+  ProfileText,
 } from './generated';
 
 export interface Statement {
@@ -36,10 +40,54 @@ export interface Digest {
 export interface LiveAdapter {
   readonly capabilities: LiveCapabilities;
   connect(input: LiveConnect): void;
-  inject(envelope: ExternalEnvelope, mode: InjectionMode): void;
+  inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): void;
+  sendAudio(frame: AudioPacket): boolean;
+  subscribe(listener: (event: LiveEvent) => void): () => void;
+  reportPlayed(progress: PlaybackProgress): void;
   submitToolResult(callId: string, envelope: ExternalEnvelope): void;
   cancelResponse(): void;
   close(): void;
+}
+export interface AudioPacket {
+  header: AudioHeader;
+  samples: Int16Array;
+}
+/** Injectable media channel. Browser WebRTC can implement its own path later. */
+export interface AudioTransport {
+  send(frame: AudioPacket): boolean;
+  clear(playbackEpoch: number): void;
+  close(): void;
+}
+export interface LiveSocket {
+  send(data: string): boolean;
+  close(): void;
+}
+export interface LiveSocketEvents {
+  open(): void;
+  message(data: string): void;
+  closed(): void;
+  error(): void;
+}
+export interface LiveSocketFactory {
+  open(events: LiveSocketEvents): LiveSocket;
+}
+export interface ClientLink {
+  send(data: string | Uint8Array): boolean;
+  close(): void;
+}
+export interface ClientLease {
+  readonly current: ClientLink | undefined;
+  attach(link: ClientLink): void;
+  detach(link: ClientLink): boolean;
+}
+export interface AudioRelay {
+  attach(link: ClientLink): void;
+  detach(link: ClientLink): void;
+  receive(link: ClientLink, data: string | Uint8Array): void;
+  close(): void;
+}
+export interface Scheduler {
+  after(milliseconds: number, work: () => void): () => void;
 }
 export interface AgentBackend {
   readonly capabilities: AgentCapabilities;

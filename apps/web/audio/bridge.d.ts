@@ -1,0 +1,26 @@
+/** In-process messages between the browser controller and its AudioWorklet. */
+import type { AudioPacket, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
+import type { SpeechEvent } from './detector';
+import type { LocalStop, PlayerMetrics } from './player';
+
+export type WorkletControl =
+  | { type: 'configure'; welcome: AudioWelcome }
+  | { type: 'packet'; packet: AudioPacket; time: number }
+  | { type: 'speech'; event: SpeechEvent }
+  | { type: 'stop'; requestedFrame: number }
+  | { type: 'prefix' };
+export type WorkletEvent =
+  | { type: 'mic'; samples: Int16Array; segment: number; position: number }
+  | { type: 'vad'; frame: Float32Array }
+  | {
+      type: 'progress';
+      rate: number;
+      progress: PlaybackProgress;
+      metrics: PlayerMetrics;
+      frame: number;
+      quantum: number;
+      queue: number;
+      targetMs: number;
+    }
+  | { type: 'stop'; stop: LocalStop }
+  | { type: 'prefix'; samples: Float32Array };

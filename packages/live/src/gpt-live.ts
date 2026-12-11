@@ -1,0 +1,222 @@
+import type {
+  AudioPacket,
+  ExternalEnvelope,
+  InjectionMode,
+  LiveAdapter,
+  LiveCapabilities,
+  LiveConnect,
+  LiveEvent,
+  LiveSocket,
+  LiveSocketFactory,
+  PlaybackProgress,
+  ProfileText,
+} from '@ovh/core/contracts';
+import { base64, number, object, quoted, startup, text } from './protocol';
+import { Responses } from './responses';
+
+export const gptLiveCapabilities: LiveCapabilities = {
+  duplex: 'full',
+  toolMode: 'responses',
+  protocolRevision: 'live.primary.2026-12-11',
+  audio: { encoding: 'pcm16le', sampleRate: 24000, channels: 1 },
+  outputSpan: 'unknown',
+  cancel: 'unsupported',
+  resume: 'unsupported',
+  contextLimit: 128000,
+  autoRollover: 'supported',
+  idleCapabilities: {
+    activeBilling: { currency: 'USD', perMinute: 0.05, roundingSeconds: 1 },
+    standby: 'unverified',
+    speechWake: 'unverified',
+    messageWake: 'unverified',
+    reopen: 'supported',
+    restoration: 'history',
+    initializationSeconds: null,
+  },
+};
+
+export class GptLive implements LiveAdapter {
+  readonly capabilities = gptLiveCapabilities;
+  private readonly listeners = new Set<(event: LiveEvent) => void>();
+  private socket: LiveSocket | undefined;
+  private ready = false;
+  private active = false;
+  private token = 0;
+  private generation = 0;
+  private position = 0;
+  private segment = 0;
+  private expiresAt: number | undefined;
+  private injection = 0;
+  private readonly injections = new Map<string, InjectionMode>();
+  private responses: Responses | undefined;
+  constructor(private readonly factory: LiveSocketFactory) {}
+  subscribe(listener: (event: LiveEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  private emit(event: LiveEvent): void {
+    this.listeners.forEach((listener) => listener(event));
+  }
+  connect(input: LiveConnect): void {
+    if (!input.model || !input.voice || !input.backendModel)
+      throw new Error('Live model, voice and backend model are required');
+    if (input.history.length > 128) throw new Error('Live startup history exceeds 128 messages');
+    this.close();
+    this.generation = input.providerGen;
+    this.position = 0;
+    this.segment = 0;
+    this.expiresAt = undefined;
+    this.active = true;
+    this.ready = false;
+    this.injections.clear();
+    const token = ++this.token;
+    this.responses = new Responses(
+      (event) => this.emit({ ...event, providerGen: this.generation }),
+      (event) => this.send(event),
+    );
+    this.socket = this.factory.open({
+      open: () => {
+        if (token === this.token && this.active) this.send(startup(input), true);
+      },
+      message: (data) => {
+        if (token === this.token) this.receive(data);
+      },
+      error: () => {
+        if (token === this.token) this.error('transport_error');
+      },
+      closed: () => {
+        if (token === this.token) this.ended('transport_closed');
+      },
+    });
+  }
+  private send(event: object, startup = false): void {
+    if ((!this.ready && !startup) || !this.socket?.send(JSON.stringify(event)))
+      this.error('provider_backpressure');
+  }
+  private error(code: string): void {
+    this.emit({ type: 'error', providerGen: this.generation, code, message: code });
+  }
+  private ended(reason: string): void {
+    if (!this.active && !this.ready) return;
+    this.active = false;
+    this.ready = false;
+    this.emit({
+      type: 'closed',
+      providerGen: this.generation,
+      reason,
+      ...(this.expiresAt !== undefined ? { expiresAt: this.expiresAt } : {}),
+    });
+  }
+  private receive(data: string): void {
+    try {
+      this.event(object(JSON.parse(data)));
+    } catch {
+      this.error('invalid_provider_event');
+    }
+  }
+  private event(event: { [key: string]: unknown }): void {
+    const type = text(event['type']);
+    if (type === 'session.closed') {
+      this.closedEvent(event);
+      return;
+    }
+    if (!this.active) return;
+    if (type === 'session.started') {
+      this.expiresAt = number(object(event['session'])['expires_at']);
+      this.ready = true;
+      this.emit({
+        type: 'ready',
+        providerGen: this.generation,
+        ...(this.expiresAt !== undefined ? { expiresAt: this.expiresAt } : {}),
+      });
+    } else if (type === 'session.output_audio.delta') this.audio(text(event['delta']));
+    else if (
+      type === 'session.input_transcript.delta' ||
+      type === 'session.output_transcript.delta'
+    )
+      this.emit({
+        type: 'transcript',
+        providerGen: this.generation,
+        role: type === 'session.input_transcript.delta' ? 'user' : 'assistant',
+        text: text(event['delta']),
+      });
+    else if (type === 'response.event')
+      this.responses?.event(event['event'], text(event['delegation_id']));
+    else if (type === 'session.commentary.appended' || type === 'session.thinking.appended')
+      this.ack(text(event['client_event_id']));
+    else if (type === 'error') this.error('provider_error');
+  }
+  private closedEvent(event: { [key: string]: unknown }): void {
+    const usage = object(event['usage']);
+    this.emit({
+      type: 'usage',
+      providerGen: this.generation,
+      seconds: number(usage['seconds']) ?? null,
+      details: {},
+    });
+    this.ended(event['reason'] === 'expired' ? 'expired' : 'provider_closed');
+    this.socket?.close();
+  }
+  private audio(audio: string): void {
+    const pcm = atob(audio);
+    if (!pcm.length || pcm.length % 2 || pcm.length > 48000) throw new Error('Invalid PCM');
+    this.emit({
+      type: 'audio',
+      providerGen: this.generation,
+      segment: this.segment++,
+      position: this.position,
+      audio,
+      attribution: 'unknown',
+    });
+    this.position += pcm.length / 2;
+  }
+  sendAudio(frame: AudioPacket): boolean {
+    if (!this.ready || !this.active || frame.header.providerGen !== this.generation) return false;
+    if (
+      !this.socket?.send(
+        JSON.stringify({ type: 'session.input_audio.append', audio: base64(frame.samples) }),
+      )
+    ) {
+      this.error('provider_backpressure');
+      return false;
+    }
+    return true;
+  }
+  inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode): void {
+    if (!this.ready || !this.active) throw new Error('Provider is disconnected');
+    const content = quoted(input);
+    // Conservative bound for the documented 500-token append limit.
+    if (new TextEncoder().encode(content).length > 500)
+      throw new Error('Injection requires smaller envelope parts');
+    const id = `inject_${++this.injection}`;
+    this.injections.set(id, mode);
+    this.send({
+      type: mode === 'spoken' ? 'session.commentary.append' : 'session.thinking.append',
+      event_id: id,
+      delegation_id: null,
+      content,
+    });
+  }
+  private ack(id: string): void {
+    const mode = this.injections.get(id);
+    if (!mode) return;
+    this.injections.delete(id);
+    this.emit({ type: 'injectAck', providerGen: this.generation, id, mode });
+  }
+  submitToolResult(callId: string, envelope: ExternalEnvelope): void {
+    if (!this.ready || !this.active) throw new Error('Provider is disconnected');
+    this.responses?.result(callId, envelope);
+  }
+  reportPlayed(_progress: PlaybackProgress): void {
+    // Primary Live has no playback-feedback command. The OVH ledger owns receipts.
+  }
+  cancelResponse(): void {
+    // Unsupported. Local stop sends no provider command and leaves input flowing.
+  }
+  close(): void {
+    if (!this.active) return;
+    this.socket?.send(JSON.stringify({ type: 'session.close' }));
+    this.socket?.close();
+    this.ended('close_requested');
+  }
+}

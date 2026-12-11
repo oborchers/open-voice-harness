@@ -80,6 +80,133 @@ export type InjectionMode = "spoken" | "silent";
  * via the `definition` "AgentStatus".
  */
 export type AgentStatus = "accepted" | "cancel_requested" | "unknown";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AudioControl".
+ */
+export type AudioControl =
+  | {
+      type: "hello";
+      version: 1;
+      resumeToken?: string;
+      lastPlayed?: {
+        segment: number;
+        samplePosition: number;
+      };
+    }
+  | {
+      type: "clear";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      rendered: number;
+      discarded: number;
+    }
+  | {
+      type: "receipt";
+      progress: PlaybackProgress;
+    }
+  | {
+      type: "activity";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      speaking: boolean;
+      probability: number;
+      time: number;
+    }
+  | {
+      type: "finish";
+    }
+  | {
+      type: "diagnostic";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      time: number;
+      renderFrame?: number;
+      requestedFrame?: number;
+      flushFrame?: number;
+      quantumFrames?: number;
+      sampleRate?: number;
+      queueSamples?: number;
+      targetMs?: number;
+      underruns?: number;
+      rebufferings?: number;
+      backlogFaults?: number;
+      captureRate?: number;
+      channels?: number;
+      baseLatencyMs?: number;
+      outputLatencyMs?: number;
+      audioState?: "running" | "suspended" | "interrupted" | "closed";
+      echoCancellation?: boolean;
+      noiseSuppression?: boolean;
+      autoGainControl?: boolean;
+      sourceSegment?: number;
+      sourcePosition?: number;
+      sourceSamples?: number;
+    };
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveEvent".
+ */
+export type LiveEvent =
+  | {
+      type: "ready";
+      providerGen: number;
+      expiresAt?: number;
+    }
+  | {
+      type: "audio";
+      providerGen: number;
+      segment: number;
+      position: number;
+      audio: string;
+      attribution: "unknown";
+    }
+  | {
+      type: "transcript";
+      providerGen: number;
+      role: "user" | "assistant";
+      text: string;
+    }
+  | {
+      type: "injectAck";
+      providerGen: number;
+      id: string;
+      mode: InjectionMode;
+    }
+  | {
+      type: "toolRequested";
+      providerGen: number;
+      callId: string;
+      responseId: string;
+      name: string;
+      arguments: string;
+    }
+  | {
+      type: "usage";
+      providerGen: number;
+      seconds: number | null;
+      details: JsonValue;
+    }
+  | {
+      type: "closed";
+      providerGen: number;
+      reason: string;
+      expiresAt?: number;
+    }
+  | {
+      type: "error";
+      providerGen: number;
+      code: string;
+      message: string;
+    }
+  | {
+      type: "outputStarted" | "outputEnded" | "userActivity" | "rollover" | "paused" | "resumed";
+      providerGen: number;
+      observation: "observed" | "estimated" | "unknown";
+    };
 
 export interface RuntimeContracts {
   [k: string]: unknown;
@@ -225,6 +352,10 @@ export interface ConfigLayer {
     token_env?: string;
   };
   profile?: {
+    /**
+     * @deprecated
+     * Deprecated. live.adapter takes precedence, then adapter, then fake.
+     */
     adapter?: "fake";
     model?: string;
     voice?: string;
@@ -233,7 +364,42 @@ export interface ConfigLayer {
       [k: string]: string;
     };
     budget?: number;
+    backend_model?: string;
+    backend_prompt?: string;
+    api_key_env?: string;
+    detector?: DetectorConfig;
+    player?: PlayerConfig;
+    earcons?: boolean;
+    earcon_assets?: {
+      [k: string]: string;
+    };
+    max_session_seconds?: number;
+    live?: {
+      adapter: string;
+      transport?: string;
+    };
   };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DetectorConfig".
+ */
+export interface DetectorConfig {
+  implementation: string;
+  startThreshold?: number;
+  endThreshold?: number;
+  minSpeechMs?: number;
+  redemptionMs?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "PlayerConfig".
+ */
+export interface PlayerConfig {
+  startupMs?: number;
+  minMs?: number;
+  maxMs?: number;
+  backlogMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -245,6 +411,10 @@ export interface EffectiveConfig {
     [k: string]: string;
   };
   projectTrusted: boolean;
+  selectedAdapter?: {
+    name: string;
+    origin: string;
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -265,6 +435,10 @@ export interface RuntimeConfig {
     token_env?: string;
   };
   profile: {
+    /**
+     * @deprecated
+     * Deprecated. live.adapter takes precedence, then adapter, then fake.
+     */
     adapter: "fake";
     model?: string;
     voice?: string;
@@ -273,6 +447,20 @@ export interface RuntimeConfig {
       [k: string]: string;
     };
     budget: number;
+    backend_model?: string;
+    backend_prompt?: string;
+    api_key_env?: string;
+    detector?: DetectorConfig;
+    player?: PlayerConfig;
+    earcons?: boolean;
+    earcon_assets?: {
+      [k: string]: string;
+    };
+    max_session_seconds?: number;
+    live?: {
+      adapter: string;
+      transport?: string;
+    };
   };
 }
 /**
@@ -316,6 +504,34 @@ export interface LiveCapabilities {
   duplex: "full" | "turn-based";
   toolMode: "none" | "client" | "responses" | "native";
   protocolRevision: string;
+  audio?: {
+    encoding: "pcm16le";
+    sampleRate: number;
+    channels: 1;
+  };
+  outputSpan?: "observed" | "estimated" | "unknown";
+  cancel?: "supported" | "unsupported" | "unverified";
+  resume?: "supported" | "unsupported" | "unverified";
+  contextLimit?: number;
+  autoRollover?: "supported" | "unsupported" | "unverified";
+  idleCapabilities?: IdleCapabilities;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "IdleCapabilities".
+ */
+export interface IdleCapabilities {
+  activeBilling: {
+    currency: string;
+    perMinute: number | null;
+    roundingSeconds: number | null;
+  };
+  standby: "supported" | "unsupported" | "unverified";
+  speechWake: "supported" | "unsupported" | "unverified";
+  messageWake: "supported" | "unsupported" | "unverified";
+  reopen: "supported" | "unsupported" | "unverified";
+  restoration: "provider" | "history" | "none" | "unverified";
+  initializationSeconds: number | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -325,6 +541,21 @@ export interface LiveConnect {
   instructions: ProfileText;
   history: HistoryItem[];
   providerGen: number;
+  model?: string;
+  voice?: string;
+  backendModel?: string;
+  backendInstructions?: ProfileText;
+  tools?: LiveTool[];
+  stateBrief?: ProfileText;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveTool".
+ */
+export interface LiveTool {
+  name: string;
+  description: string;
+  parameters: JsonValue;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -356,4 +587,65 @@ export interface AgentSubmission {
 export interface AgentAcceptance {
   state: "accepted";
   taskId: TaskId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AudioHeader".
+ */
+export interface AudioHeader {
+  version: 1;
+  clientGen: number;
+  providerGen: number;
+  playbackEpoch: number;
+  segment: number;
+  position: number;
+  sampleRate: 24000;
+  samples: number;
+}
+/**
+ * received/rendered/discarded/missing count source samples at 24000 Hz. concealed counts render samples at renderSampleRate. Evidence never establishes human perception.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "PlaybackProgress".
+ */
+export interface PlaybackProgress {
+  clientGen: number;
+  providerGen: number;
+  playbackEpoch: number;
+  segment: number;
+  received: number;
+  rendered: number;
+  discarded: number;
+  missing: number;
+  concealed: number;
+  state: "running" | "suspended" | "interrupted" | "closed";
+  status: "uncertain" | "interrupted";
+  renderSampleRate?: number;
+  evidence?: {
+    attribution: "unknown" | "estimated" | "observed";
+    endConfirmed: boolean;
+    deviceKnown: boolean;
+    uninterrupted: boolean;
+  };
+  samplePosition?: number;
+  positionConfidence?: "exact" | "estimated";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AudioWelcome".
+ */
+export interface AudioWelcome {
+  type: "welcome";
+  clientGen: number;
+  providerGen: number;
+  playbackEpoch: number;
+  detector: DetectorConfig;
+  player: PlayerConfig;
+  earcons: boolean;
+  strings: {
+    [k: string]: string;
+  };
+  earconAssets?: {
+    [k: string]: string;
+  };
 }

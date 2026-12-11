@@ -1,0 +1,490 @@
+import { expect, test } from 'bun:test';
+import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
+import type { DeviceEnvironment } from '../../apps/web/platform/device';
+import { Earcons } from '../../apps/web/platform/earcons';
+import { connectBrowser } from '../../apps/web/platform/network';
+import { mountPage } from '../../apps/web/platform/page';
+import type { DeviceEvents, DeviceState } from '../../apps/web/client/ports';
+import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detector';
+import type { WorkletControl, WorkletEvent } from '../../apps/web/audio/bridge';
+import type { AudioWelcome } from '@ovh/core/contracts';
+
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+const welcome: AudioWelcome = {
+  type: 'welcome',
+  clientGen: 1,
+  providerGen: 1,
+  playbackEpoch: 1,
+  detector: { implementation: 'silero' },
+  player: {},
+  earcons: true,
+  earconAssets: { ready: '/earcons/ready.wav' },
+  strings: {},
+};
+function fixture() {
+  const controls: WorkletControl[] = [];
+  const states: DeviceState[] = [];
+  const audio: WorkletEvent[] = [];
+  const speech: SpeechEvent[] = [];
+  let errors = 0;
+  let stopped = 0;
+  let closed = 0;
+  let released = 0;
+  let connected = 0;
+  let microphone = Promise.resolve(undefined as unknown as MediaStream);
+  let module = Promise.resolve();
+  let modelLoading: Promise<ProbabilityModel> | undefined;
+  const model: ProbabilityModel = {
+    probability: () => Promise.resolve(0.9),
+    reset() {},
+    close() {
+      released++;
+      return Promise.resolve();
+    },
+  };
+  const port = {
+    onmessage: undefined as ((event: { data: WorkletEvent }) => void) | undefined,
+    postMessage(control: WorkletControl) {
+      controls.push(control);
+    },
+  };
+  const node = {
+    port,
+    connect() {
+      connected++;
+    },
+    disconnect() {},
+  };
+  const settings: MediaTrackSettings = {
+    sampleRate: 48000,
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+  };
+  const track = {
+    onended: undefined as (() => void) | undefined,
+    getSettings: () => settings,
+    stop() {
+      stopped++;
+    },
+  };
+  const stream = {
+    getTracks: () => [track],
+    getAudioTracks: () => [track],
+  } as unknown as MediaStream;
+  microphone = Promise.resolve(stream);
+  const context = {
+    state: 'running',
+    sampleRate: 48000,
+    currentTime: 1,
+    baseLatency: 0.01,
+    outputLatency: 0.02,
+    destination: {},
+    onstatechange: undefined as (() => void) | undefined,
+    resume: () => Promise.resolve(),
+    close() {
+      closed++;
+      context.state = 'closed';
+      return Promise.resolve();
+    },
+    audioWorklet: {
+      addModule() {
+        return module;
+      },
+    },
+    createMediaStreamSource(value: MediaStream) {
+      expect(value).toBe(stream);
+      return node;
+    },
+    decodeAudioData: () => Promise.resolve({ duration: 0.2 } as AudioBuffer),
+    createBufferSource() {
+      const source = {
+        buffer: null as AudioBuffer | null,
+        onended: undefined as (() => void) | undefined,
+        connect() {},
+        disconnect() {},
+        start() {
+          source.onended?.();
+        },
+      };
+      return source;
+    },
+  };
+  const environment: DeviceEnvironment = {
+    context: () => context as unknown as AudioContext,
+    microphone: () => microphone,
+    node: () => node as unknown as AudioWorkletNode,
+    model: () => modelLoading ?? Promise.resolve(model),
+    asset: () => Promise.resolve(new ArrayBuffer(1)),
+  };
+  const events: DeviceEvents = {
+    audio: (value) => audio.push(value),
+    speech: (value) => speech.push(value),
+    state: (value) => states.push(value),
+    error() {
+      errors++;
+    },
+  };
+  return {
+    context,
+    environment,
+    events,
+    controls,
+    states,
+    audio,
+    speech,
+    track,
+    stream,
+    node,
+    settings,
+    model,
+    emit(value: WorkletEvent) {
+      port.onmessage?.({ data: value });
+    },
+    waitMic(promise: Promise<MediaStream>) {
+      microphone = promise;
+    },
+    waitModule(promise: Promise<void>) {
+      module = promise;
+    },
+    waitModel(promise: Promise<ProbabilityModel>) {
+      modelLoading = promise;
+    },
+    get counts() {
+      return { errors, stopped, closed, released, connected };
+    },
+  };
+}
+test('one context and one stream feed the worklet, Silero, earcons and actual device diagnostics', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure(welcome);
+  expect(f.counts.connected).toBe(2);
+  expect(f.controls[0]).toMatchObject({ type: 'configure' });
+  expect(f.states[0]).toMatchObject({
+    audioState: 'running',
+    sampleRate: 48000,
+    captureRate: 48000,
+    echoCancellation: true,
+    baseLatencyMs: 10,
+    outputLatencyMs: 20,
+  });
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  await settle();
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  await settle();
+  expect(f.speech.at(-1)).toMatchObject({
+    speaking: true,
+    probability: 0.9,
+    mode: 'barge-in',
+    time: 1000,
+  });
+  f.emit({ type: 'mic', samples: new Int16Array(480), segment: 0, position: 0 });
+  expect(f.audio.at(-1)?.type).toBe('mic');
+  device.receive({
+    header: {
+      version: 1,
+      clientGen: 1,
+      providerGen: 1,
+      playbackEpoch: 1,
+      segment: 0,
+      position: 0,
+      sampleRate: 24000,
+      samples: 1,
+    },
+    samples: new Int16Array([100]),
+  });
+  device.stop();
+  expect(f.controls.at(-1)).toEqual({ type: 'stop', requestedFrame: 48000 });
+  await device.play('ready');
+  f.context.state = 'suspended';
+  f.context.onstatechange?.();
+  expect(f.states.at(-1)?.audioState).toBe('suspended');
+  f.track.onended?.();
+  expect(f.counts.errors).toBe(1);
+  await device.close();
+  await device.close();
+  f.context.onstatechange?.();
+  f.track.onended?.();
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  expect(f.counts).toMatchObject({ stopped: 1, closed: 1, released: 1, errors: 1 });
+});
+test('manual detector, missing capture settings and disabled earcons use the same device without inference', async () => {
+  const f = fixture();
+  Reflect.deleteProperty(f.context, 'outputLatency');
+  Object.keys(f.settings).forEach((key) => Reflect.deleteProperty(f.settings, key));
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  const manual = {
+    ...welcome,
+    detector: { implementation: 'manual' },
+    earcons: false,
+  };
+  delete manual.earconAssets;
+  await device.configure(manual);
+  f.emit({ type: 'vad', frame: new Float32Array(512) });
+  await device.play('ready');
+  await device.close();
+  expect(f.counts.released).toBe(0);
+  expect(f.states[0]?.captureRate).toBeUndefined();
+  const g = fixture();
+  const other = new BrowserDevice(g.events, g.environment);
+  await other.prepare();
+  const result = await other
+    .configure({ ...welcome, detector: { implementation: 'unknown' } })
+    .then(
+      () => '',
+      (error: unknown) => String(error),
+    );
+  expect(result).toContain('Unknown barge-in detector');
+  await other.close();
+});
+test('ending during microphone, module or model loading cannot leave a track or late model alive', async () => {
+  const early = fixture();
+  const earlyDevice = new BrowserDevice(early.events, early.environment);
+  const start = earlyDevice.prepare();
+  await earlyDevice.close();
+  await start;
+  expect(early.counts.stopped).toBe(0);
+  const f = fixture();
+  let permit!: (stream: MediaStream) => void;
+  f.waitMic(
+    new Promise((resolve) => {
+      permit = resolve;
+    }),
+  );
+  const device = new BrowserDevice(f.events, f.environment);
+  const preparing = device.prepare();
+  await settle();
+  await device.close();
+  permit(f.stream);
+  await preparing;
+  expect(f.counts.stopped).toBe(1);
+  const g = fixture();
+  let loaded!: () => void;
+  g.waitModule(
+    new Promise((resolve) => {
+      loaded = resolve;
+    }),
+  );
+  const other = new BrowserDevice(g.events, g.environment);
+  const modules = other.prepare();
+  await settle();
+  await other.close();
+  loaded();
+  await modules;
+  expect(g.counts.connected).toBe(0);
+  expect(g.counts.stopped).toBe(1);
+  const h = fixture();
+  let modelReady!: (model: ProbabilityModel) => void;
+  h.waitModel(
+    new Promise((resolve) => {
+      modelReady = resolve;
+    }),
+  );
+  const last = new BrowserDevice(h.events, h.environment);
+  await last.prepare();
+  const configuring = last.configure(welcome);
+  await last.close();
+  modelReady(h.model);
+  await configuring;
+  expect(h.counts.released).toBe(1);
+  expect(h.states).toHaveLength(0);
+});
+test('earcons respect profile disable, missing names and suspended output', async () => {
+  const f = fixture();
+  const earcons = new Earcons(f.environment.context(), f.environment.asset);
+  await earcons.play('ready');
+  await earcons.configure(false, { ready: '/ready.wav' });
+  await earcons.play('ready');
+  await earcons.configure(true, { ready: '/ready.wav' });
+  await earcons.play('missing');
+  await earcons.play('ready');
+  f.context.state = 'suspended';
+  await earcons.play('ready');
+});
+test('browser socket uses secure transport, bounds buffered input and exposes lifecycle observations', () => {
+  const values: (string | Uint8Array)[] = [];
+  let opened = 0;
+  let ended = 0;
+  const sockets: FakeSocket[] = [];
+  class FakeSocket {
+    static OPEN = 1;
+    readyState = 0;
+    bufferedAmount = 0;
+    binaryType = '';
+    onopen: (() => void) | undefined;
+    onclose: (() => void) | undefined;
+    onerror: (() => void) | undefined;
+    onmessage: ((event: { data: string | ArrayBuffer }) => void) | undefined;
+    constructor(
+      readonly url: URL,
+      readonly protocol: string,
+    ) {
+      sockets.push(this);
+    }
+    send(data: string | Uint8Array) {
+      values.push(data);
+    }
+    close() {
+      this.readyState = 3;
+    }
+  }
+  const callbacks = {
+    open() {
+      opened++;
+    },
+    data(value: string | Uint8Array) {
+      values.push(value);
+    },
+    closed() {
+      ended++;
+    },
+  };
+  for (const href of ['https://example.org/', 'http://localhost/']) {
+    const link = connectBrowser(callbacks, {
+      href,
+      Socket: FakeSocket as unknown as typeof WebSocket,
+    });
+    const socket = sockets.at(-1)!;
+    expect(socket.url.protocol).toBe(href.startsWith('https') ? 'wss:' : 'ws:');
+    expect(socket.protocol).toBe('ovh.audio.v1');
+    expect(link.send('before open')).toBe(false);
+    socket.readyState = 1;
+    socket.onopen?.();
+    expect(link.send('hello')).toBe(true);
+    expect(link.send(new Uint8Array([1]))).toBe(true);
+    socket.bufferedAmount = 96001;
+    expect(link.send('overflow')).toBe(false);
+    socket.onmessage?.({ data: 'welcome' });
+    socket.onmessage?.({ data: new ArrayBuffer(1) });
+    socket.onerror?.();
+    socket.onclose?.();
+    link.close();
+  }
+  expect(opened).toBe(2);
+  expect(ended).toBe(4);
+  expect(values).toHaveLength(8);
+});
+test('page buttons expose one start, stop and end, including action failures', async () => {
+  const start = { disabled: false, onclick: undefined as (() => void) | undefined };
+  const stop = { ...start };
+  const end = { ...start };
+  const status = { textContent: '' };
+  const elements: { [key: string]: object } = {
+    '#start': start,
+    '#stop': stop,
+    '#end': end,
+    '#status': status,
+  };
+  const page = { querySelector: (selector: string) => elements[selector] } as unknown as Document;
+  let notify!: (value: string) => void;
+  let stopped = 0;
+  let failing = false;
+  const client = {
+    phase: 'idle',
+    start() {
+      client.phase = 'active';
+      notify('ready');
+      return failing ? Promise.reject(new Error('start')) : Promise.resolve();
+    },
+    stopPlayback() {
+      stopped++;
+    },
+    finish() {
+      client.phase = 'idle';
+      notify('ended');
+      return failing ? Promise.reject(new Error('close')) : Promise.resolve();
+    },
+  };
+  mountPage(page, (callback) => {
+    notify = callback;
+    return client;
+  });
+  start.onclick?.();
+  stop.onclick?.();
+  end.onclick?.();
+  await settle();
+  expect(stopped).toBe(1);
+  expect(status.textContent).toBe('ended');
+  expect(start.disabled).toBe(false);
+  failing = true;
+  start.onclick?.();
+  await settle();
+  expect(status.textContent).toBe('audio_start_failed');
+  end.onclick?.();
+  await settle();
+  expect(status.textContent).toBe('audio_close_failed');
+});
+test('browser platform defaults request browser processing and allow a device-rate fallback', async () => {
+  const f = fixture();
+  const saved = new Map<string, PropertyDescriptor | undefined>();
+  for (const key of ['AudioContext', 'AudioWorkletNode', 'navigator', 'document', 'location'])
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+  let attempts = 0;
+  Object.assign(globalThis, {
+    AudioContext: class {
+      constructor(options?: AudioContextOptions) {
+        attempts++;
+        if (options) throw new Error('Unsupported rate');
+        return f.context;
+      }
+    },
+    AudioWorkletNode: class {
+      constructor() {
+        return f.node;
+      }
+    },
+    navigator: {
+      mediaDevices: {
+        getUserMedia(constraints: MediaStreamConstraints) {
+          expect(constraints.audio).toEqual({
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          });
+          return Promise.resolve(f.stream);
+        },
+      },
+    },
+  });
+  try {
+    const context = deviceEnvironment.context();
+    expect(attempts).toBe(2);
+    expect(await deviceEnvironment.microphone()).toBe(f.stream);
+    expect(deviceEnvironment.node(context)).toBe(f.node as unknown as AudioWorkletNode);
+    const failure = await deviceEnvironment.asset('/ignored.wav').then(
+      () => '',
+      (error: unknown) => String(error),
+    );
+    expect(failure).toContain('Network access is forbidden');
+    const buttons: {
+      [key: string]: { onclick?: () => void; disabled: boolean; textContent: string };
+    } = {
+      '#start': { disabled: false, textContent: '' },
+      '#stop': { disabled: true, textContent: '' },
+      '#end': { disabled: true, textContent: '' },
+      '#status': { disabled: false, textContent: '' },
+    };
+    Object.assign(globalThis, {
+      location: { href: 'http://localhost/' },
+      document: { querySelector: (selector: string) => buttons[selector] },
+    });
+    await import('../../apps/web/client');
+    buttons['#start']!.onclick?.();
+    await settle();
+    expect(buttons['#status']!.textContent).toBe('error');
+    buttons['#stop']!.onclick?.();
+    buttons['#end']!.onclick?.();
+    await settle();
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});

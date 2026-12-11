@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Open Voice Harness</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        font:
+          1.1rem system-ui,
+          sans-serif;
+        max-width: 40rem;
+        margin: 4rem auto;
+        padding: 0 1.5rem;
+      }
+      button {
+        font: inherit;
+        margin: 0.4rem 0.3rem 0.4rem 0;
+        padding: 0.7rem 1rem;
+      }
+      #status {
+        min-height: 3rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Open Voice Harness</h1>
+      <p>Tap once to allow the microphone and speaker. The ready tone means you can speak.</p>
+      <button id="start">Start conversation</button>
+      <button id="stop" disabled>Stop playback</button>
+      <button id="end" disabled>End conversation</button>
+      <p id="status" role="status" aria-live="polite">Ready to start.</p>
+    </main>
+    <script type="module" src="/client.js"></script>
+  </body>
+</html>

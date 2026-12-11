@@ -19,8 +19,10 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint packages apps scripts tests",
     "format": "prettier --write packages apps schemas scripts tests *.json *.mjs .githooks docs/runtime-contract.md",
-    "build": "bun build apps/cli/index.ts --target=bun --outdir=dist && bun build apps/web/index.ts --target=browser --metafile=dist/web/meta.json --outdir=dist/web",
-    "prepare": "git config core.hooksPath .githooks"
+    "build": "bun build apps/cli/index.ts --target=bun --outdir=dist && bun build apps/web/client.ts apps/web/worklet.ts --target=browser --metafile=dist/web/meta.json --outdir=dist/web && bun scripts/web-build.ts",
+    "prepare": "git config core.hooksPath .githooks",
+    "test:browser-server": "bun tests/browser/voice-server.ts",
+    "test:live": "bun tests/live/voice-probe.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

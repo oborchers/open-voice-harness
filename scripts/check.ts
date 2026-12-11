@@ -54,6 +54,7 @@ run(['bun', '--bun', 'node_modules/.bin/knip']);
 const production = [
   ...new Bun.Glob('packages/*/src/**/*.ts').scanSync('.'),
   ...new Bun.Glob('apps/cli/**/*.ts').scanSync('.'),
+  ...new Bun.Glob('apps/web/**/*.ts').scanSync('.'),
 ].filter((path) => !/\/(generated|contracts)\//.test(path));
 scanPolicies([...new Bun.Glob('packages/*/src/**/*.{ts,js}').scanSync('.')], false);
 scanPolicies([...new Bun.Glob('tests/unit/**/*.ts').scanSync('.')], true);

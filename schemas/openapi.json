@@ -1070,7 +1070,9 @@
                 "type": "string",
                 "enum": [
                   "fake"
-                ]
+                ],
+                "deprecated": true,
+                "description": "Deprecated. live.adapter takes precedence, then adapter, then fake."
               },
               "model": {
                 "type": "string"
@@ -1090,6 +1092,52 @@
               "budget": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "backend_model": {
+                "type": "string"
+              },
+              "backend_prompt": {
+                "type": "string"
+              },
+              "api_key_env": {
+                "type": "string"
+              },
+              "detector": {
+                "$ref": "#/components/schemas/DetectorConfig"
+              },
+              "player": {
+                "$ref": "#/components/schemas/PlayerConfig"
+              },
+              "earcons": {
+                "type": "boolean"
+              },
+              "earcon_assets": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "max_session_seconds": {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 3600
+              },
+              "live": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "adapter": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "transport": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "adapter"
+                ]
               }
             },
             "required": []
@@ -1114,6 +1162,22 @@
           },
           "projectTrusted": {
             "type": "boolean"
+          },
+          "selectedAdapter": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "origin": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "origin"
+            ]
           }
         },
         "required": [
@@ -1248,7 +1312,9 @@
                 "type": "string",
                 "enum": [
                   "fake"
-                ]
+                ],
+                "deprecated": true,
+                "description": "Deprecated. live.adapter takes precedence, then adapter, then fake."
               },
               "model": {
                 "type": "string"
@@ -1268,6 +1334,52 @@
               "budget": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "backend_model": {
+                "type": "string"
+              },
+              "backend_prompt": {
+                "type": "string"
+              },
+              "api_key_env": {
+                "type": "string"
+              },
+              "detector": {
+                "$ref": "#/components/schemas/DetectorConfig"
+              },
+              "player": {
+                "$ref": "#/components/schemas/PlayerConfig"
+              },
+              "earcons": {
+                "type": "boolean"
+              },
+              "earcon_assets": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "max_session_seconds": {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 3600
+              },
+              "live": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "adapter": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "transport": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "adapter"
+                ]
               }
             },
             "required": [
@@ -1347,6 +1459,67 @@
           },
           "protocolRevision": {
             "type": "string"
+          },
+          "audio": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "encoding": {
+                "const": "pcm16le"
+              },
+              "sampleRate": {
+                "type": "integer",
+                "minimum": 8000
+              },
+              "channels": {
+                "const": 1
+              }
+            },
+            "required": [
+              "encoding",
+              "sampleRate",
+              "channels"
+            ]
+          },
+          "outputSpan": {
+            "type": "string",
+            "enum": [
+              "observed",
+              "estimated",
+              "unknown"
+            ]
+          },
+          "cancel": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "unverified"
+            ]
+          },
+          "resume": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "unverified"
+            ]
+          },
+          "contextLimit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "autoRollover": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "unverified"
+            ]
+          },
+          "idleCapabilities": {
+            "$ref": "#/components/schemas/IdleCapabilities"
           }
         },
         "required": [
@@ -1371,6 +1544,27 @@
           "providerGen": {
             "type": "integer",
             "minimum": 0
+          },
+          "model": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "backendModel": {
+            "type": "string"
+          },
+          "backendInstructions": {
+            "$ref": "#/components/schemas/ProfileText"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveTool"
+            }
+          },
+          "stateBrief": {
+            "$ref": "#/components/schemas/ProfileText"
           }
         },
         "required": [
@@ -1466,6 +1660,964 @@
           "accepted",
           "cancel_requested",
           "unknown"
+        ]
+      },
+      "IdleCapabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "activeBilling": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "currency": {
+                "type": "string"
+              },
+              "perMinute": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "roundingSeconds": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            },
+            "required": [
+              "currency",
+              "perMinute",
+              "roundingSeconds"
+            ]
+          },
+          "standby": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "unverified"
+            ]
+          },
+          "speechWake": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "unverified"
+            ]
+          },
+          "messageWake": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "unverified"
+            ]
+          },
+          "reopen": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "unverified"
+            ]
+          },
+          "restoration": {
+            "type": "string",
+            "enum": [
+              "provider",
+              "history",
+              "none",
+              "unverified"
+            ]
+          },
+          "initializationSeconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "activeBilling",
+          "standby",
+          "speechWake",
+          "messageWake",
+          "reopen",
+          "restoration",
+          "initializationSeconds"
+        ]
+      },
+      "LiveTool": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "parameters"
+        ]
+      },
+      "DetectorConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "implementation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startThreshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "endThreshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minSpeechMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "redemptionMs": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "implementation"
+        ]
+      },
+      "PlayerConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "startupMs": {
+            "type": "number",
+            "minimum": 60,
+            "maximum": 240
+          },
+          "minMs": {
+            "type": "number",
+            "minimum": 20,
+            "maximum": 240
+          },
+          "maxMs": {
+            "type": "number",
+            "minimum": 60,
+            "maximum": 500
+          },
+          "backlogMs": {
+            "type": "number",
+            "minimum": 250,
+            "maximum": 2000
+          }
+        },
+        "required": []
+      },
+      "AudioHeader": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": 1
+          },
+          "clientGen": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "providerGen": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "playbackEpoch": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "segment": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sampleRate": {
+            "const": 24000
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24000
+          }
+        },
+        "required": [
+          "version",
+          "clientGen",
+          "providerGen",
+          "playbackEpoch",
+          "segment",
+          "position",
+          "sampleRate",
+          "samples"
+        ]
+      },
+      "PlaybackProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clientGen": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "providerGen": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "playbackEpoch": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "segment": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "received": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "rendered": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "discarded": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "missing": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "concealed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "suspended",
+              "interrupted",
+              "closed"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "uncertain",
+              "interrupted"
+            ]
+          },
+          "renderSampleRate": {
+            "type": "number",
+            "minimum": 8000,
+            "maximum": 192000
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "attribution": {
+                "type": "string",
+                "enum": [
+                  "unknown",
+                  "estimated",
+                  "observed"
+                ]
+              },
+              "endConfirmed": {
+                "type": "boolean"
+              },
+              "deviceKnown": {
+                "type": "boolean"
+              },
+              "uninterrupted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "attribution",
+              "endConfirmed",
+              "deviceKnown",
+              "uninterrupted"
+            ]
+          },
+          "samplePosition": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "positionConfidence": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "estimated"
+            ]
+          }
+        },
+        "required": [
+          "clientGen",
+          "providerGen",
+          "playbackEpoch",
+          "segment",
+          "received",
+          "rendered",
+          "discarded",
+          "missing",
+          "concealed",
+          "state",
+          "status"
+        ],
+        "description": "received/rendered/discarded/missing count source samples at 24000 Hz. concealed counts render samples at renderSampleRate. Evidence never establishes human perception."
+      },
+      "AudioControl": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "hello"
+              },
+              "version": {
+                "const": 1
+              },
+              "resumeToken": {
+                "type": "string"
+              },
+              "lastPlayed": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "segment": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "samplePosition": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "segment",
+                  "samplePosition"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "version"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "clear"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "rendered": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "discarded": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "type",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch",
+              "rendered",
+              "discarded"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "receipt"
+              },
+              "progress": {
+                "$ref": "#/components/schemas/PlaybackProgress"
+              }
+            },
+            "required": [
+              "type",
+              "progress"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "activity"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "speaking": {
+                "type": "boolean"
+              },
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "time": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "type",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch",
+              "speaking",
+              "probability",
+              "time"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "finish"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "diagnostic"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "time": {
+                "type": "number",
+                "minimum": 0
+              },
+              "renderFrame": {
+                "type": "number",
+                "minimum": 0
+              },
+              "requestedFrame": {
+                "type": "number",
+                "minimum": 0
+              },
+              "flushFrame": {
+                "type": "number",
+                "minimum": 0
+              },
+              "quantumFrames": {
+                "type": "number",
+                "minimum": 0
+              },
+              "sampleRate": {
+                "type": "number",
+                "minimum": 0
+              },
+              "queueSamples": {
+                "type": "number",
+                "minimum": 0
+              },
+              "targetMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "underruns": {
+                "type": "number",
+                "minimum": 0
+              },
+              "rebufferings": {
+                "type": "number",
+                "minimum": 0
+              },
+              "backlogFaults": {
+                "type": "number",
+                "minimum": 0
+              },
+              "captureRate": {
+                "type": "number",
+                "minimum": 0
+              },
+              "channels": {
+                "type": "number",
+                "minimum": 0
+              },
+              "baseLatencyMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "outputLatencyMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "audioState": {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "suspended",
+                  "interrupted",
+                  "closed"
+                ]
+              },
+              "echoCancellation": {
+                "type": "boolean"
+              },
+              "noiseSuppression": {
+                "type": "boolean"
+              },
+              "autoGainControl": {
+                "type": "boolean"
+              },
+              "sourceSegment": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sourcePosition": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sourceSamples": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "type",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch",
+              "time"
+            ]
+          }
+        ]
+      },
+      "LiveEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "ready"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "expiresAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "type",
+              "providerGen"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "audio"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "segment": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "position": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "audio": {
+                "type": "string"
+              },
+              "attribution": {
+                "const": "unknown"
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "segment",
+              "position",
+              "audio",
+              "attribution"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "transcript"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "assistant"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "role",
+              "text"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "injectAck"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "id": {
+                "type": "string"
+              },
+              "mode": {
+                "$ref": "#/components/schemas/InjectionMode"
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "id",
+              "mode"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "toolRequested"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "callId": {
+                "type": "string"
+              },
+              "responseId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "arguments": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "callId",
+              "responseId",
+              "name",
+              "arguments"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "usage"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "seconds": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "details": {
+                "$ref": "#/components/schemas/JsonValue"
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "seconds",
+              "details"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "closed"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "reason": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "reason"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "error"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "code",
+              "message"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "outputStarted",
+                  "outputEnded",
+                  "userActivity",
+                  "rollover",
+                  "paused",
+                  "resumed"
+                ]
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "observation": {
+                "type": "string",
+                "enum": [
+                  "observed",
+                  "estimated",
+                  "unknown"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "observation"
+            ]
+          }
+        ]
+      },
+      "AudioWelcome": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "welcome"
+          },
+          "clientGen": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "providerGen": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "playbackEpoch": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "detector": {
+            "$ref": "#/components/schemas/DetectorConfig"
+          },
+          "player": {
+            "$ref": "#/components/schemas/PlayerConfig"
+          },
+          "earcons": {
+            "type": "boolean"
+          },
+          "strings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "earconAssets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "clientGen",
+          "providerGen",
+          "playbackEpoch",
+          "detector",
+          "player",
+          "earcons",
+          "strings"
         ]
       }
     }

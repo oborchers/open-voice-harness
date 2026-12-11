@@ -7,6 +7,7 @@ import type {
   ExternalInput,
   Record,
   Session,
+  AudioControl,
 } from './contracts';
 
 function assertValid<T>(
@@ -31,3 +32,5 @@ export const parseExternal = (value: unknown): ExternalInput =>
 
 export const parseRuntimeConfig = (value: unknown): RuntimeConfig =>
   assertValid(validators.RuntimeConfig, value, 'effective configuration');
+export const parseAudioControl = (value: unknown): AudioControl =>
+  assertValid(validators.AudioControl, value, 'audio control');

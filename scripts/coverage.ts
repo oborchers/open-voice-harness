@@ -16,7 +16,7 @@ export function coverageFailures(rows: CoverageRow[]): string[] {
       ? config
         ? [90, 85]
         : [95, 90]
-      : row.path.includes('/tools/') || config
+      : row.path.includes('/tools/') || row.path.includes('apps/web/audio/') || config
         ? [90, 85]
         : [85, 80];
     return row.lines < floor[0]! ||

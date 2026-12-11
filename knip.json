@@ -22,7 +22,7 @@
       "bun": false
     },
     "apps/web": {
-      "entry": ["index.ts"],
+      "entry": ["index.ts", "client.ts", "worklet.ts"],
       "project": ["**/*.ts"],
       "bun": false
     }
