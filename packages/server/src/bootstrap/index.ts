@@ -2,6 +2,7 @@ import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import type { EffectGate } from '@ovh/core';
 import type { LiveSocketFactory, SearchBackend, WebRtcProvider } from '@ovh/core/contracts';
 import { profileSecrets } from './secrets';
+import { browserPages } from './secret-settings';
 import type { SecretOptions } from '../platform/secrets';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
@@ -16,7 +17,7 @@ import { bindPolicy } from '../ingress/security';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
 import { liveAdapter, voiceRelay } from './voice';
-import { browserAssets, browserWatch, browserLogin, browserOrigins } from './browser';
+import { browserWatch, browserLogin, browserOrigins } from './browser';
 import { agentRuntime } from './agents';
 import type { AgentPorts } from './agents';
 
@@ -61,6 +62,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
   const { host, port } = loaded.config.values.server;
   const origins = new Set<string>();
   const mcp = new MessageMcp(agentControl.messages, mcpTransport);
+  const browser = { origins, store, sessionId: session.id, browserAuth };
   const apiOptions = {
     mcp: mcp.handle.bind(mcp),
     store,
@@ -69,8 +71,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
     sessionId: session.id,
     origins,
     openapi,
-    ...(browserAuth ? { browserAuth } : {}),
-    assets: browserAssets(browserAuth),
+    ...browserPages(loaded, ports.secrets, browser),
     agentEvents: agentControl.event,
     requestAnswer: agentControl.inputs.answer.bind(agentControl.inputs),
     messages: agentControl.messages,

@@ -1,0 +1,143 @@
+import { parseSecretWrite } from '@ovh/core';
+import type { RuntimeConfig, SecretStore, SecretAudit } from '@ovh/core/contracts';
+import type { BrowserAuth } from './browser-auth';
+import { checkWebBoundary } from './security';
+import { secretForm } from './secret-form';
+import { SecretWriteLimit } from './secret-limit';
+
+export interface SecretSlot {
+  name: string;
+  store: string;
+  open(): SecretStore;
+}
+interface Options {
+  config: RuntimeConfig;
+  origins: Set<string>;
+  slots: ReadonlyMap<string, SecretSlot>;
+  browserAuth?: BrowserAuth;
+  now(): number;
+  audit(data: SecretAudit): void;
+}
+const headers = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy':
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+};
+function result(body: string, status = 200): Response {
+  return new Response(body, { status, headers });
+}
+function permitted(request: Request, options: Options): string | Response {
+  if (
+    !checkWebBoundary(request, options.origins) ||
+    (request.method === 'POST' && !options.origins.has(request.headers.get('origin') ?? ''))
+  )
+    return result('Foreign Host or Origin', 403);
+  if (options.config.auth.mode === 'oidc') {
+    const denied = options.browserAuth?.authorize(request);
+    if (denied) return result('Sign-in required. Open /auth/login to sign in.', denied.status);
+    return options.browserAuth?.actor(request) ?? result('Sign-in required', 403);
+  }
+  const local = ['127.0.0.1', '::1', '[::1]', 'localhost'].includes(options.config.server.host);
+  const forwarded = [...request.headers.keys()].some(
+    (name) => name === 'forwarded' || name.startsWith('x-forwarded-'),
+  );
+  if (
+    options.config.auth.mode !== 'none' ||
+    !local ||
+    options.config.server.public_url ||
+    forwarded
+  )
+    return result('Settings access forbidden', 403);
+  return 'local';
+}
+class BodyTooLarge extends Error {}
+async function input(request: Request) {
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error('Empty body');
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > 16384) {
+        void reader.cancel().catch(() => {});
+        throw new BodyTooLarge();
+      }
+      chunks.push(part.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const form = new URLSearchParams(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  if (form.size !== 2 || form.getAll('reference').length !== 1 || form.getAll('value').length !== 1)
+    throw new Error('Invalid form');
+  const value = parseSecretWrite(Object.fromEntries(form));
+  if (new TextEncoder().encode(value.value).byteLength > 4096) throw new Error('Invalid value');
+  return value;
+}
+export function secretSettings(options: Options) {
+  const limit = new SecretWriteLimit(() => options.now());
+  async function write(request: Request, actor: string, peer: string | undefined) {
+    if (
+      request.headers.get('content-type')?.split(';')[0]?.trim() !==
+      'application/x-www-form-urlencoded'
+    )
+      return result('Form content type required', 415);
+    if (!peer) return result('Peer address required', 403);
+    if (!limit.allow(peer)) return result('Too many writes. Try again in one minute.', 429);
+    if (Number(request.headers.get('content-length')) > 16384)
+      return result('Request body too large', 413);
+    let body;
+    try {
+      body = await input(request);
+    } catch (error) {
+      return error instanceof BodyTooLarge
+        ? result('Request body too large', 413)
+        : result('Invalid key form', 400);
+    }
+    const slot = options.slots.get(body.reference);
+    if (!slot) return result('Unknown profile reference', 400);
+    if (slot.store === 'env') return result('Environment store is read-only', 400);
+    try {
+      await slot.open().set(slot.name, body.value);
+      options.audit({ name: slot.name, store: slot.store, actor });
+      return result(`Set. ${new Date(options.now()).toISOString()}`);
+    } catch {
+      return result('Key could not be saved. Check the configured store.', 500);
+    }
+  }
+  return async (request: Request, peer?: string): Promise<Response | undefined> => {
+    if (new URL(request.url).pathname !== '/settings/secrets') return;
+    const actor = permitted(request, options);
+    if (actor instanceof Response) return actor;
+    if (request.method === 'POST') return write(request, actor, peer);
+    if (request.method !== 'GET') return result('Method not allowed', 405);
+    try {
+      const entries = [];
+      for (const [reference, slot] of options.slots)
+        entries.push({
+          reference,
+          name: slot.name,
+          store: slot.store,
+          set: Boolean(await slot.open().get(slot.name)),
+          time: new Date(options.now()).toISOString(),
+        });
+      const response = result(secretForm(entries));
+      response.headers.set('Content-Type', 'text/html; charset=utf-8');
+      return response;
+    } catch {
+      return result('Keys could not be checked. Check the configured store.', 500);
+    }
+  };
+}

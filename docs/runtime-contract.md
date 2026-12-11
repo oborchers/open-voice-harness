@@ -1504,3 +1504,44 @@ transports receive a resolver, without adding values to the profile or child
 environment. Claude Code and Codex retain their own authentication. Native-store
 tests use injected backends and an `ovh-test-` service namespace. The default
 service is rejected when `NODE_ENV=test`.
+
+### Browser key settings
+
+Open **Manage keys** on the voice page, or visit `/settings/secrets`.
+The page lists only references from the loaded profile, with their store,
+set/not-set status and the time that status was checked. It never displays saved
+values. Each password field replaces one reference through its selected store.
+Environment references are read-only. Changes apply when the provider next reads
+its credential, not to an already connected provider session.
+
+Access requires either `auth.mode = "none"` on a loopback bind with no
+`public_url`, or an authenticated OIDC browser session. Token mode is forbidden,
+including on loopback. Local mode rejects `Forwarded` and all `X-Forwarded-*`
+headers. Host and Origin follow the configured browser boundary. Every POST
+requires an exact allowed Origin, including for local requests. Bearer tokens do
+not authorize this page. Forbidden binding modes return 403. In OIDC mode,
+missing or expired browser sessions receive 401 for both GET and POST, without
+accessing the key store. Use `/auth/login` before opening settings.
+
+Writes use POST with `application/x-www-form-urlencoded`. The form slot must
+exist in the profile. Duplicate fields, extra fields, empty values, line breaks,
+and values exceeding 4 KiB of UTF-8 are rejected. The streamed request body is
+limited to 16 KiB, also without Content-Length. There is no GET write operation.
+Store failures produce fixed text without the underlying error or submitted value.
+All results use `Cache-Control: no-store`, a restrictive Content Security Policy,
+`X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy: same-origin`.
+The latter preserves the browser Origin on native same-origin form submissions
+while suppressing referrers sent to other origins.
+
+After Host/Origin and media-type checks, each write attempt counts toward five
+per TCP peer and twenty overall per fixed minute. A missing peer address is
+rejected. The listener obtains the address from `server.requestIP`, never from
+forwarding headers. Behind a proxy, all users share the proxy's bucket. The global
+limit is the effective aggregate brake. Rejected body and store attempts also
+count. Restart resets these in-memory counters.
+
+Successful writes append a durable `secret.updated` event with the reference
+name, store and authenticated actor (`local` or the matched OIDC claim/value).
+It contains no value. Store writes and audit insertion are separate operations:
+if audit insertion fails after storage succeeds, the page reports failure and
+cannot undo the external store write. No automatic retry occurs.

@@ -3,7 +3,7 @@ import type { AudioRelay, ClientLink } from '@ovh/core/contracts';
 export function listen(
   hostname: string,
   port: number,
-  fetch: (request: Request) => Promise<Response>,
+  fetch: (request: Request, peer?: string) => Promise<Response>,
   audio?: {
     relay: AudioRelay;
     authorize: (request: Request) => Response | undefined;
@@ -16,7 +16,8 @@ export function listen(
     port,
     idleTimeout: 0,
     fetch(request, server) {
-      if (new URL(request.url).pathname !== '/v1/audio' || !audio) return fetch(request);
+      if (new URL(request.url).pathname !== '/v1/audio' || !audio)
+        return fetch(request, server.requestIP(request)?.address);
       const rejected = audio.authorize(request);
       if (rejected) return rejected;
       const protocols = request.headers

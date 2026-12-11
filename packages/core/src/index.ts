@@ -40,3 +40,5 @@ export type { BrowserSession } from './browser-sessions';
 export { conversationId, taskTitle, requireEffectGuarantee } from './backend-contracts';
 
 export { EffectGate } from './effect-gate';
+
+export { parseSecretWrite } from './validation';

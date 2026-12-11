@@ -93,6 +93,10 @@ export class BrowserAuth {
       return denied(403);
     return this.session(request) ? undefined : denied();
   }
+  actor(request: Request): string | undefined {
+    const session = this.session(request);
+    return session ? `${session.claim}:${session.value}` : undefined;
+  }
   private isPublicRequest(request: Request): boolean {
     // The configured TLS terminator preserves Host. Forwarding headers confer no authority.
     return request.headers.get('host')?.toLowerCase() === new URL(this.origin).host;

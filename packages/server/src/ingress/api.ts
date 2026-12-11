@@ -24,6 +24,7 @@ export interface ApiOptions {
   agentEvents?: (event: AgentEvent, sender: string) => void;
   requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
   browserAuth?: BrowserAuth;
+  settings?: (request: Request, peer?: string) => Promise<Response | undefined>;
   assets?: (request: Request) => Promise<Response | undefined>;
 }
 const json = (value: unknown, status = 200) => Response.json(value, { status });
@@ -59,7 +60,7 @@ function cursor(request: Request, url: URL): number {
   if (!/^\d+$/.test(raw)) throw new Error('Invalid event cursor');
   return Number(raw);
 }
-export function api(options: ApiOptions): (request: Request) => Promise<Response> {
+export function api(options: ApiOptions): (request: Request, peer?: string) => Promise<Response> {
   let session = options.sessionId;
   const folder = options.store.snapshot(session).session.folder;
   async function route(request: Request, sender: string): Promise<Response> {
@@ -123,8 +124,17 @@ export function api(options: ApiOptions): (request: Request) => Promise<Response
         return (await options.assets?.(request)) ?? json({ error: 'Route not found' }, 404);
     }
   }
-  return async (request) => {
-    const rejected = (await browserRoute(request, options)) ?? rejection(request, options);
+  return apiHandler(options, route);
+}
+function apiHandler(
+  options: ApiOptions,
+  route: (request: Request, sender: string) => Promise<Response>,
+) {
+  return async (request: Request, peer?: string) => {
+    const rejected =
+      (await options.settings?.(request, peer)) ??
+      (await browserRoute(request, options)) ??
+      rejection(request, options);
     if (rejected) return rejected;
     const sender = authenticate(request, options);
     try {

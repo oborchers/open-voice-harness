@@ -1771,3 +1771,20 @@ export interface AgentAnswerOperation {
   answer: RequestAnswer;
   idempotencyKey: string;
 }
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SecretWrite".
+ */
+export interface SecretWrite {
+  reference: string;
+  value: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SecretAudit".
+ */
+export interface SecretAudit {
+  name: string;
+  store: string;
+  actor: string;
+}

@@ -11,6 +11,7 @@ import type {
   Snapshot,
   ConnectionRequest,
   Digest,
+  SecretAudit,
 } from './contracts';
 import { ConversationMemory } from './conversation-memory';
 import { VoiceState } from './voice-state';
@@ -228,6 +229,9 @@ export class Store {
   }
   recordEvent(id: SessionId, type: string, data: unknown): void {
     this.atomic(() => this.append(this.readSession(id), type, 'audio', [id], data));
+  }
+  auditSecret(id: SessionId, data: SecretAudit): void {
+    this.atomic(() => this.append(this.readSession(id), 'secret.updated', 'settings', [id], data));
   }
   watermark(): number {
     return (

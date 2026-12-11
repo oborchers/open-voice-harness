@@ -71,3 +71,6 @@ export const parseConversationSummary = (value: unknown) =>
   assertValid(validators.ConversationSummary, value, 'conversation summary');
 export const parseSummaryResult = (value: unknown) =>
   assertValid(validators.SummaryResult, value, 'summary result');
+
+export const parseSecretWrite = (value: unknown) =>
+  assertValid(validators.SecretWrite, value, 'secret write');
