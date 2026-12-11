@@ -48,5 +48,6 @@ export function welcomeFrame(
     earconAssets: profile.earcon_assets ?? {},
     resumeToken: token,
     resumed,
+    transport: profile.live?.transport ?? 'websocket',
   };
 }

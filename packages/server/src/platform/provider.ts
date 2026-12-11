@@ -9,10 +9,8 @@ export const scheduler: Scheduler = {
   },
 };
 /** Credentials stay in the platform. Live only receives its socket port. */
-export function providerSockets(
-  apiKeyEnv: string,
-  url = 'wss://api.openai.com/v1/live/sessions',
-): LiveSocketFactory {
+export const liveSessionEndpoint = 'wss://api.openai.com/v1/live/sessions';
+export function providerSockets(apiKeyEnv: string, url = liveSessionEndpoint): LiveSocketFactory {
   return {
     open(events) {
       const key = environment(apiKeyEnv);

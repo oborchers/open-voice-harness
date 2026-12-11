@@ -1,0 +1,283 @@
+import type {
+  LiveCapabilities,
+  LiveConnect,
+  LiveSocket,
+  LiveSocketEvents,
+  Scheduler,
+  WebRtcProvider,
+  ExternalEnvelope,
+  Digest,
+  IdleConfig,
+} from '@ovh/core/contracts';
+import { GptLive, gptLiveCapabilities } from './gpt-live';
+import { object, startup } from './protocol';
+
+type MediaSession = Awaited<ReturnType<WebRtcProvider['create']>>;
+export const webRtcCapabilities: LiveCapabilities = {
+  ...gptLiveCapabilities,
+  protocolRevision: 'live.webrtc.2026-12-11',
+  idleCapabilities: {
+    ...gptLiveCapabilities.idleCapabilities!,
+    standby: 'supported',
+    standbyBilling: { currency: 'USD', perMinute: 0.02, roundingSeconds: 1 },
+    standbyTimeoutSeconds: { min: 5, max: 60 },
+    speechWake: 'supported',
+    messageWake: 'unverified',
+    microphoneRequired: true,
+    initializationSeconds: 15,
+  },
+};
+
+/** Server-only control path. Media travels between the browser and the provider. */
+export class GptWebRtc extends GptLive {
+  private input: LiveConnect | undefined;
+  private readonly bridge: {
+    socket?: LiveSocket | undefined;
+    callbacks?: LiveSocketEvents | undefined;
+  };
+  private get attachment(): LiveSocket | undefined {
+    return this.bridge.socket;
+  }
+  private set attachment(socket: LiveSocket | undefined) {
+    this.bridge.socket = socket;
+  }
+  private session: MediaSession | undefined;
+  private get callbacks(): LiveSocketEvents | undefined {
+    return this.bridge.callbacks;
+  }
+  private set callbacks(events: LiveSocketEvents | undefined) {
+    this.bridge.callbacks = events;
+  }
+  private revision = 0;
+  private epoch = 0;
+  private negotiating = false;
+  private reattached = false;
+  private cancelWait: (() => void) | undefined;
+  private cancelReplay: (() => void) | undefined;
+  private replaying = false;
+  private readonly recent = new Set<string>();
+  private replayFingerprints = new Set<string>();
+  private readonly seen = new Set<string>();
+  private readonly results = new Map<string, ExternalEnvelope>();
+  constructor(
+    private readonly provider: WebRtcProvider,
+    private readonly timers: Scheduler,
+    private readonly digest: Digest,
+    private readonly reattachDelayMs = 5000,
+  ) {
+    const bridge: GptWebRtc['bridge'] = {};
+    super(
+      {
+        open(events) {
+          bridge.callbacks = events;
+          return {
+            send(data) {
+              if (object(JSON.parse(data))['type'] === 'session.start') return true;
+              return bridge.socket?.send(data) ?? false;
+            },
+            close() {
+              bridge.socket?.close();
+            },
+          };
+        },
+      },
+      timers,
+      webRtcCapabilities,
+    );
+    this.bridge = bridge;
+  }
+  override connect(input: LiveConnect): void {
+    webRtcIdleTimeout(input.idle);
+    super.connect(input);
+    this.input = input;
+    this.seen.clear();
+    this.cancelWait = this.timers.after(10000, () => this.failed());
+    this.emit({ type: 'rtc.offer_requested', providerGen: input.providerGen });
+  }
+  async negotiate(offer: string): Promise<string> {
+    if (!this.input || !this.callbacks || this.negotiating || this.session)
+      throw new Error('WebRTC negotiation unavailable');
+    this.negotiating = true;
+    const revision = this.revision;
+    try {
+      const session = await this.provider.create(this.input, offer);
+      if (revision !== this.revision) {
+        void session.close().catch(() => {});
+        throw new Error('Stale WebRTC negotiation');
+      }
+      this.session = session;
+      await this.attach(false);
+      return session.answer;
+    } catch {
+      if (revision === this.revision) this.failed();
+      throw new Error('WebRTC negotiation failed');
+    } finally {
+      if (revision === this.revision) this.negotiating = false;
+    }
+  }
+  private async attach(replay: boolean): Promise<void> {
+    const revision = this.revision;
+    const epoch = ++this.epoch;
+    const callbacks = this.callbacks!;
+    const pending: string[] = [];
+    let attached = false;
+    const current = () => revision === this.revision && epoch === this.epoch;
+    const socket = await this.session!.attach({
+      open() {},
+      message: (data) => {
+        if (!current()) return;
+        if (attached) this.receiveSideband(data);
+        else pending.push(data);
+      },
+      error: () => {
+        if (attached && current()) this.lost();
+      },
+      closed: () => {
+        if (attached && current()) this.lost();
+      },
+    });
+    if (!current()) {
+      socket.close();
+      throw new Error('Stale sideband attachment');
+    }
+    this.attachment = socket;
+    attached = true;
+    this.cancelWait?.();
+    this.cancelWait = undefined;
+    if (replay) {
+      this.replaying = true;
+      this.cancelReplay = this.timers.after(3000, () => {
+        this.replaying = false;
+        this.replayFingerprints.clear();
+      });
+    }
+    callbacks.open();
+    callbacks.message(
+      JSON.stringify({ type: 'session.started', session: { expires_at: this.session?.expiresAt } }),
+    );
+    for (const data of pending) this.receiveSideband(data);
+    for (const [id, envelope] of this.results) super.submitToolResult(id, envelope);
+    this.results.clear();
+  }
+  private receiveSideband(data: string): void {
+    let event: { [key: string]: unknown };
+    try {
+      event = object(JSON.parse(data));
+    } catch {
+      this.callbacks?.message(data);
+      return;
+    }
+    const id = event['event_id'];
+    if (typeof id === 'string') {
+      if (this.seen.has(id)) return;
+      this.seen.add(id);
+      if (this.seen.size > 4096) this.seen.delete(this.seen.values().next().value!);
+    } else if (this.replayed(event)) return;
+    if (event['type'] !== 'session.started') this.callbacks?.message(data);
+  }
+  private replayed(event: { [key: string]: unknown }): boolean {
+    const type = String(event['type']);
+    const key = `${type}:${this.digest.hash(JSON.stringify(event))}`;
+    if (
+      this.replaying &&
+      (this.replayFingerprints.has(key) ||
+        ['session.input_audio.append', 'session.output_audio.delta'].includes(type))
+    )
+      return true;
+    this.recent.delete(key);
+    this.recent.add(key);
+    if (this.recent.size > 128) this.recent.delete(this.recent.values().next().value!);
+    return false;
+  }
+  private lost(): void {
+    const old = this.attachment;
+    this.attachment = undefined;
+    this.ready = false;
+    this.replayFingerprints = new Set(this.recent);
+    this.cancelReplay?.();
+    this.replaying = false;
+    this.emit({ type: 'rtc.disconnected', providerGen: this.input!.providerGen });
+    ++this.epoch;
+    old?.close();
+    if (this.reattached) {
+      this.failed();
+      return;
+    }
+    this.reattached = true;
+    const revision = this.revision;
+    this.cancelWait = this.timers.after(this.reattachDelayMs, () => {
+      this.cancelWait = undefined;
+      void this.attach(true).catch(() => {
+        if (revision === this.revision) this.failed();
+      });
+    });
+  }
+  private failed(): void {
+    if (!this.input) return;
+    this.close('webrtc_failed');
+  }
+  power(state: string): boolean {
+    // Timeout is configured at creation. Only session.paused confirms actual standby.
+    return state === 'standby' && this.attachment !== undefined;
+  }
+  override sendAudio(): boolean {
+    return false;
+  }
+  override submitToolResult(
+    callId: string,
+    envelope: ExternalEnvelope,
+    providerGen = this.input?.providerGen,
+  ): void {
+    if (!this.input || providerGen !== this.input.providerGen) return;
+    if (!this.attachment) {
+      this.results.set(callId, envelope);
+      return;
+    }
+    super.submitToolResult(callId, envelope, providerGen);
+  }
+  override close(reason = 'close_requested'): void {
+    this.cancelReplay?.();
+    this.cancelReplay = undefined;
+    this.replaying = false;
+    this.replayFingerprints.clear();
+    this.recent.clear();
+    this.cancelWait?.();
+    this.cancelWait = undefined;
+    const unattached = this.session && !this.attachment ? this.session : undefined;
+    const input = this.input;
+    this.input = undefined;
+    this.session = undefined;
+    this.revision++;
+    this.epoch++;
+    if (input) this.emit({ type: 'rtc.close_requested', providerGen: input.providerGen });
+    super.close(reason);
+    this.attachment = undefined;
+    this.callbacks = undefined;
+    this.negotiating = this.reattached = false;
+    this.results.clear();
+    if (unattached) void unattached.close().catch(() => {});
+  }
+}
+
+export function webRtcSession(input: LiveConnect): object {
+  const session = object(object(startup(input))['session']);
+  const timeout = webRtcIdleTimeout(input.idle);
+  return {
+    ...session,
+    audio: { output: { voice: input.voice } },
+    client: { data_channel: { allowed_client_events: [], allowed_server_events: [] } },
+    ...(input.idle?.policy === 'active' ? {} : { idle_timeout_s: timeout }),
+    wake_policy: { type: 'speech', vad_threshold: 0.5 },
+  };
+}
+export function webRtcIdleTimeout(idle?: IdleConfig): number {
+  const timeout = idle?.standbyAfterSeconds ?? 5;
+  if (
+    !Number.isInteger(timeout) ||
+    timeout < 5 ||
+    timeout > 60 ||
+    timeout >= (idle?.closeAfterSeconds ?? 15)
+  )
+    throw new Error('WebRTC standby timeout must be 5 to 60 seconds and below closeAfterSeconds');
+  return timeout;
+}

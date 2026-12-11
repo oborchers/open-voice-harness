@@ -65,3 +65,4 @@ export class FakeLive implements LiveAdapter {
     this.connected = false;
   }
 }
+export { GptWebRtc, webRtcCapabilities, webRtcSession, webRtcIdleTimeout } from './webrtc';

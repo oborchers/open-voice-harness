@@ -53,6 +53,7 @@ export interface LiveAdapter {
   submitToolResult(callId: string, envelope: ExternalEnvelope, providerGen?: number): void;
   cancelResponse(): void;
   power?(state: string): boolean;
+  negotiate?(offer: string): Promise<string>;
   close(): void;
 }
 export interface AudioPacket {
@@ -77,6 +78,18 @@ export interface LiveSocketEvents {
 }
 export interface LiveSocketFactory {
   open(events: LiveSocketEvents): LiveSocket;
+}
+/** Trusted server creates WebRTC media; the browser receives only the SDP answer. */
+export interface WebRtcProvider {
+  create(
+    input: LiveConnect,
+    offer: string,
+  ): Promise<{
+    answer: string;
+    attach(events: LiveSocketEvents): Promise<LiveSocket>;
+    close(): Promise<void>;
+    expiresAt?: number;
+  }>;
 }
 export interface ClientLink {
   send(data: string | Uint8Array): boolean;

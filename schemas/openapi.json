@@ -2367,6 +2367,49 @@
               "null"
             ],
             "minimum": 0
+          },
+          "standbyBilling": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "currency": {
+                "type": "string"
+              },
+              "perMinute": {
+                "type": "number",
+                "minimum": 0
+              },
+              "roundingSeconds": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "currency",
+              "perMinute",
+              "roundingSeconds"
+            ]
+          },
+          "standbyTimeoutSeconds": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "min": {
+                "type": "number",
+                "minimum": 0
+              },
+              "max": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "min",
+              "max"
+            ]
+          },
+          "microphoneRequired": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2957,6 +3000,81 @@
               "providerGen",
               "playbackEpoch"
             ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "webrtc_offer"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sdp": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48000
+              }
+            },
+            "required": [
+              "type",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch",
+              "sdp"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "media_output"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "playing": {
+                "type": "boolean"
+              },
+              "time": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "type",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch",
+              "playing",
+              "time"
+            ]
           }
         ]
       },
@@ -3288,6 +3406,28 @@
               "attemptId",
               "evidence"
             ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "rtc.offer_requested",
+                  "rtc.close_requested",
+                  "rtc.disconnected"
+                ]
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "type",
+              "providerGen"
+            ]
           }
         ]
       },
@@ -3343,6 +3483,9 @@
           "language": {
             "type": "string",
             "minLength": 1
+          },
+          "transport": {
+            "type": "string"
           }
         },
         "required": [
@@ -3376,6 +3519,11 @@
           },
           "power": {
             "type": "string"
+          },
+          "sdp": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48000
           }
         },
         "required": [

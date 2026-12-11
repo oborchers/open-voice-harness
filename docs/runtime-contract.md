@@ -781,6 +781,111 @@ with a configured Live profile in a disposable working folder:
 
 No paid Live or manual device acceptance was performed for this increment.
 
+### WebRTC server signaling (part a)
+
+`profile.live.transport` remains an open string. Omitted or `websocket` selects
+primary WebSocket. `webrtc` selects server-side WebRTC signaling and sideband
+control. The browser media device is follow-up work in DR-1126 (WebRTC-Gerät im
+Browser, Standby-Anbindung und Hörvergleich für den Sprach-Client des Open Voice
+Harness bauen). The shipped browser cannot yet complete a WebRTC conversation.
+Changing a profile selects the transport for a new runtime. There is no automatic
+fallback or transport change within a session.
+
+The existing authenticated `/v1/audio` WebSocket carries signaling:
+
+1. `hello` claims the existing lease and reserves a provider opening under the
+   session budget, renewal interval and renewal or wake ceiling.
+2. `welcome.transport` identifies the selected transport. Every provider
+   generation emits `rtc.offer_requested`. The future browser creates a fresh
+   peer, calls `addTrack` for the microphone before calling
+   `createDataChannel('oai-events')`, and gathers ICE candidates and responds with one `webrtc_offer` control. It contains current
+   `clientGen`, `providerGen`, `playbackEpoch` and `sdp`, at most 48,000 characters.
+3. The server accepts an offer only from the current lease and only for the
+   requested generation. SDP must contain exactly one audio media section and
+   one WebRTC data channel. Video and additional media sections are rejected.
+   Instructions, models, voice and tools come from the server profile. The
+   browser supplies no provider configuration.
+4. The server posts the offer to the provider, then attaches the authenticated
+   sideband. Only a successful attachment emits `ready`. A `connection` signal
+   with `reason: "webrtc_answer"`, `providerGen` and `sdp` returns the answer to
+   the same lease. This signal is not persisted. No ephemeral client key is
+   created, and the API key never reaches the browser.
+5. The browser applies the answer. Microphone and speaker media travel directly
+   through the peer connection. `sendAudio` returns false for this adapter.
+   Reflected sideband audio establishes activity only. It is not relayed as PCM
+   and cannot establish rendered delivery or a `heard` receipt.
+
+The provider data channel has empty `allowed_client_events` and
+`allowed_server_events` lists. Browser media works independently of these lists.
+All delegation, local tools, external envelopes, injection acknowledgments and
+usage remain on the server sideband and use the existing dispatcher.
+
+`media_output` is the additive browser observation contract for the follow-up.
+It contains the current three generations, `playing` and monotonic device
+`time` in milliseconds. `playing: false` means observed output end, not a
+message receipt or confirmed content end. This part records the observation;
+the follow-up connects it to idle/output state and actual device monitoring.
+
+`rtc.disconnected` means the sideband is unavailable. The adapter blocks
+injections and standby requests. Completed tool results are held without
+network delivery and sent once after successful reattachment. The server
+reattaches once after `recovery.renewalMinSeconds`, within the existing wall-clock
+session budget. No new provider session is created for attachment. Failure or a
+second loss emits `rtc.close_requested`, then the existing bounded provider
+recovery path runs. The browser must close its old peer on that event, on a
+new provider generation, on lease loss, and on control-connection termination.
+Control-connection loss retains the existing grace and idle-close policies.
+
+The offer/initial-attachment deadline is ten seconds. An HTTP creation that
+outlives its generation is finalized separately. If attachment fails after
+creation, the server makes at most two close-only attachment attempts, with
+250 ms and 500 ms backoff. Those attempts never create a new provider session.
+A lost or unreachable sideband can leave finalization unconfirmed. The browser
+closing its peer stops its own media and ICE. Whether this also ends provider
+billing remains an unmeasured cost risk, not a guarantee.
+
+Replay event IDs are deduplicated across attachments. The provider documents
+three seconds of replay but no replay-end marker. A three-second local window
+starts after reattachment. Within it, events without IDs are discarded only
+when their type and payload hash match a bounded ring of 128 events seen before
+loss. Fresh Responses events, tool requests, transcripts and injection
+acknowledgments pass through. Reflected audio without IDs is discarded within
+the window because it cannot establish fresh device activity. After the window,
+events without IDs pass through normally. The browser follow-up must supply
+current output observations through `media_output`. No device timing or wake
+latency is inferred from replay or append acceptance.
+
+There is no server watchdog that proves the peer ever connected media after
+signaling. The existing session budget and idle policy still apply. The adapter
+allows one sideband reattachment per provider session. A second loss closes the
+session even after a long stable interval; the retry allowance does not reset.
+
+`idle.standbyAfterSeconds` configures `idle_timeout_s`, an integer from 5 to 60
+and strictly below `idle.closeAfterSeconds`. The default is five seconds. Invalid settings fail during adapter selection,
+before the relay reserves an opening, and are checked again at connect.
+`idle.policy: "active"` omits the timeout. Speech wake keeps the microphone
+active. `power("standby")` confirms configuration, sends no invented command,
+and waits for `session.paused` to observe standby. `session.resumed` observes
+active inference. A tool result during standby is delivered without claiming
+that it wakes the provider. Message wake remains `unverified`; the existing
+idle policy selects close/reopen for spoken attention.
+
+The capability record declares USD 0.05 per active minute, USD 0.02 per standby
+minute and 15 seconds of initialization credited against running time. These
+are documented provider terms. The core budget remains wall-clock time and
+does not calculate the discounted rate or initialization billing.
+
+Fake HTTP and sideband peers test this server slice. No paid call, negotiated
+codec, acoustic timing, first-word retention, message wake, peer-only billing
+termination or owner listening comparison is verified by these tests. The
+follow-up acceptance must record those results separately using the same
+profile, voice, device and volume for both transports.
+
+Provider references: [WebRTC](https://developers.openai.com/api/docs/guides/voice-webrtc?api=live),
+[creation](https://developers.openai.com/api/reference/resources/live/methods/create/),
+[sideband and replay](https://developers.openai.com/api/reference/resources/live/sideband-websocket),
+[standby](https://developers.openai.com/api/docs/guides/live-conversations#configure-standby).
+
 ## Durable back channel
 
 `POST /v1/messages/notify`, `POST /v1/messages/ask` and

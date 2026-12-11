@@ -156,6 +156,21 @@ export type AudioControl =
       clientGen: number;
       providerGen: number;
       playbackEpoch: number;
+    }
+  | {
+      type: "webrtc_offer";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      sdp: string;
+    }
+  | {
+      type: "media_output";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      playing: boolean;
+      time: number;
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -231,6 +246,10 @@ export type LiveEvent =
       providerGen: number;
       attemptId: string;
       evidence: DeliveryEvidence;
+    }
+  | {
+      type: "rtc.offer_requested" | "rtc.close_requested" | "rtc.disconnected";
+      providerGen: number;
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -665,6 +684,16 @@ export interface IdleCapabilities {
   reopen: "supported" | "unsupported" | "unverified";
   restoration: "provider" | "history" | "none" | "unverified";
   initializationSeconds: number | null;
+  standbyBilling?: {
+    currency: string;
+    perMinute: number;
+    roundingSeconds: number;
+  };
+  standbyTimeoutSeconds?: {
+    min: number;
+    max: number;
+  };
+  microphoneRequired?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -808,6 +837,7 @@ export interface AudioWelcome {
   resumeToken?: string;
   resumed?: boolean;
   language?: string;
+  transport?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -819,6 +849,7 @@ export interface AudioSignal {
   providerGen: number;
   playbackEpoch?: number;
   power?: string;
+  sdp?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -17,6 +17,7 @@ import type {
   Scheduler,
   Session,
   SessionId,
+  PlaybackProgress,
 } from '@ovh/core/contracts';
 import { outputPacket, welcomeFrame } from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
@@ -58,6 +59,7 @@ export class VoiceRelay implements AudioRelay {
   private cancelRetry: (() => void) | undefined;
   private cancelExpiry: (() => void) | undefined;
   private readonly unsubscribe: () => void;
+  private offerGeneration: number | undefined;
   constructor(private readonly options: RelayOptions) {
     this.buffer = new RecoveryBuffer(
       Math.ceil((options.profile.recovery?.bufferSeconds ?? 5) * 24000),
@@ -199,6 +201,7 @@ export class VoiceRelay implements AudioRelay {
     )
       return;
     if (this.powerControl(control)) return;
+    if (this.rtcControl(control, link)) return;
     if (control.type === 'clear') {
       if (control.playbackEpoch <= this.session.playbackEpoch) return;
       if (control.playbackEpoch !== this.session.playbackEpoch + 1)
@@ -208,12 +211,45 @@ export class VoiceRelay implements AudioRelay {
       this.recordControl(control);
     } else if (g.playbackEpoch === this.session.playbackEpoch) {
       this.recordControl(control);
-      if (control.type === 'receipt') {
-        this.options.live.reportPlayed(control.progress);
-        this.idle.receipt(control.progress);
-        if (this.active) this.options.store.voice.budget(this.session.id, true);
-      }
+      if (control.type === 'receipt') this.played(control.progress);
     }
+  }
+  private played(progress: PlaybackProgress): void {
+    this.options.live.reportPlayed(progress);
+    this.idle.receipt(progress);
+    if (this.active) this.options.store.voice.budget(this.session.id, true);
+  }
+  private rtcControl(control: AudioControl, link: ClientLink): boolean {
+    if (control.type !== 'webrtc_offer') return false;
+    if (
+      control.playbackEpoch !== this.session.playbackEpoch ||
+      !this.options.live.negotiate ||
+      this.offerGeneration !== this.session.providerGen
+    )
+      throw new Error('WebRTC negotiation unavailable');
+    this.offerGeneration = undefined;
+    const generation = this.session.providerGen;
+    void this.options.live
+      .negotiate(control.sdp)
+      .then((sdp) => {
+        if (
+          this.active &&
+          generation === this.session.providerGen &&
+          link === this.options.lease.current
+        )
+          this.send(
+            JSON.stringify({
+              type: 'connection',
+              reason: 'webrtc_answer',
+              providerGen: generation,
+              sdp,
+            }),
+          );
+      })
+      .catch(() => {
+        if (this.active && generation === this.session.providerGen) this.retry();
+      });
+    return true;
   }
   private powerControl(control: AudioControl): boolean {
     if (control.type === 'power') {
@@ -283,6 +319,8 @@ export class VoiceRelay implements AudioRelay {
         ? this.options.profile.strings[claim.gap >= threshold ? 'resume_brief' : 'resume_gap']
         : undefined;
     this.awayAt = undefined;
+    // A replacement browser cannot resume the previous peer's direct media session.
+    if (this.options.live.negotiate && this.active) this.closeProvider();
     if (!this.active)
       this.openProvider(false, () => this.welcome(token, claim.resumed), idleClosed);
     else {
@@ -447,6 +485,7 @@ export class VoiceRelay implements AudioRelay {
     }
     this.idle.deliveryEvent(event);
     this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
+    this.rtcEvent(event);
     if (event.type === 'transcript')
       this.options.store.voice.transcript(this.session.id, event.role, event.text);
     if (event.type === 'closed' || event.type === 'error') {
@@ -472,6 +511,13 @@ export class VoiceRelay implements AudioRelay {
       this.reentry(this.gap);
     }
   }
+  private rtcEvent(event: LiveEvent): void {
+    if (event.type === 'rtc.offer_requested') this.offerGeneration = event.providerGen;
+    if (event.type === 'rtc.disconnected') {
+      this.ready = false;
+      this.context.close();
+    }
+  }
   private output(event: Extract<LiveEvent, { type: 'audio' }>): void {
     const packet = outputPacket(event, this.session);
     if (packet.samples.some((sample) => Math.abs(sample) > 164)) this.idle.output();
@@ -481,6 +527,8 @@ export class VoiceRelay implements AudioRelay {
       samples: packet.samples.length,
       playbackEpoch: this.session.playbackEpoch,
     });
+    // Sideband reflection is an activity observation, never device playout evidence.
+    if (this.options.live.negotiate) return;
     if (this.awayAt === undefined || this.now() - this.awayAt <= this.bufferMs())
       this.buffer.append(packet);
     if (this.options.lease.current) this.packet(packet);

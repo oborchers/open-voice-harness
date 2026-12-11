@@ -1,5 +1,5 @@
 import { Store, Tokens } from '@ovh/core';
-import type { LiveSocketFactory, SearchBackend } from '@ovh/core/contracts';
+import type { LiveSocketFactory, SearchBackend, WebRtcProvider } from '@ovh/core/contracts';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import openapi from '../../../../schemas/openapi.json';
@@ -17,17 +17,16 @@ import type { AgentPorts } from './agents';
 
 export { trust, configuration } from './configuration';
 export type { LaunchOptions } from './configuration';
-export function start(
-  options: LaunchOptions,
-  ports: {
-    liveSockets?: LiveSocketFactory;
-    searchBackends?: ReadonlyMap<string, SearchBackend>;
-    agents?: AgentPorts;
-  } = {},
-) {
+interface RuntimePorts {
+  liveSockets?: LiveSocketFactory;
+  webRtc?: WebRtcProvider;
+  searchBackends?: ReadonlyMap<string, SearchBackend>;
+  agents?: AgentPorts;
+}
+export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
   const loaded = configuration(options);
   bindPolicy(loaded.config.values);
-  const live = liveAdapter(loaded.config.values, ports.liveSockets);
+  const live = liveAdapter(loaded.config.values, ports.liveSockets, ports.webRtc);
   const { store, tokens, session } = runtimeState(loaded, options.fresh);
   const services = toolServices(store, session.id, loaded, ports.searchBackends);
   const agentControl = agentRuntime({

@@ -8,22 +8,44 @@ import type {
   SessionId,
   LiveTool,
   HostedTool,
+  WebRtcProvider,
 } from '@ovh/core/contracts';
-import { FakeLive, GptLive } from '@ovh/live';
+import { FakeLive, GptLive, GptWebRtc, webRtcSession, webRtcIdleTimeout } from '@ovh/live';
 import { VoiceRelay } from '../ingress/audio';
 import { LastClient } from '../ingress/lease';
 import { providerSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
+import { providerWebRtc } from '../platform/webrtc';
 
-export function liveAdapter(config: RuntimeConfig, sockets?: LiveSocketFactory): LiveAdapter {
+export function liveAdapter(
+  config: RuntimeConfig,
+  sockets?: LiveSocketFactory,
+  rtc?: WebRtcProvider,
+): LiveAdapter {
   const profile = config.profile;
   const name = profile.live?.adapter ?? profile.adapter;
   if (name === 'fake') return new FakeLive();
   if (name !== 'gpt-live') throw new Error('Unknown Live adapter');
-  if (profile.live?.transport && profile.live.transport !== 'websocket')
+  if (profile.live?.transport && !['websocket', 'webrtc'].includes(profile.live.transport))
     throw new Error('Unknown audio transport');
   if (!profile.model || !profile.voice || !profile.backend_model || !profile.prompt)
     throw new Error('Live profile requires model, voice, backend_model and prompt');
+  return configuredLive(profile, sockets, rtc);
+}
+function configuredLive(
+  profile: RuntimeConfig['profile'],
+  sockets?: LiveSocketFactory,
+  rtc?: WebRtcProvider,
+): LiveAdapter {
+  if (profile.live?.transport === 'webrtc') {
+    webRtcIdleTimeout(profile.idle);
+    return new GptWebRtc(
+      rtc ?? providerWebRtc(profile.api_key_env ?? 'OPENAI_API_KEY', webRtcSession),
+      scheduler,
+      digest,
+      (profile.recovery?.renewalMinSeconds ?? 5) * 1000,
+    );
+  }
   return new GptLive(
     sockets ?? providerSockets(profile.api_key_env ?? 'OPENAI_API_KEY'),
     scheduler,

@@ -1,0 +1,461 @@
+import { afterEach, expect, test } from 'bun:test';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { start } from '@ovh/server';
+import { GptLive, GptWebRtc, webRtcSession } from '@ovh/live';
+import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
+import type { AudioWelcome, LiveConnect, LiveSocketEvents } from '@ovh/core/contracts';
+import { providerWebRtc } from '../../packages/server/src/platform/webrtc';
+import { liveAdapter } from '../../packages/server/src/bootstrap/voice';
+
+const offer =
+  'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=ice-pwd:synthetic-offer-password\r\n';
+const input: LiveConnect = {
+  providerGen: 1,
+  instructions: profileText('Server instructions'),
+  history: [],
+  model: 'gpt-live-1.1',
+  voice: 'nuri',
+  backendModel: 'test-backend',
+};
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  cleanup.reverse().forEach((fn) => fn());
+  cleanup.length = 0;
+  delete process.env['OVH_RTC_TEST_KEY'];
+});
+function options(extra = '') {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-rtc-'));
+  const home = join(root, 'global');
+  mkdirSync(home);
+  cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test-backend"\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\ntransport="webrtc"\n`,
+  );
+  return { cwd: root, home, port: 0 };
+}
+function browser(url: string) {
+  const socket = new WebSocket(url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
+  const queue: unknown[] = [];
+  let waiter: ((v: unknown) => void) | undefined;
+  socket.onmessage = ({ data }) => {
+    const event: unknown = typeof data === 'string' ? JSON.parse(data) : data;
+    if (waiter) {
+      const receive = waiter;
+      waiter = undefined;
+      receive(event);
+    } else queue.push(event);
+  };
+  const opened = new Promise<void>((resolve, reject) => {
+    socket.onopen = () => resolve();
+    socket.onerror = () => reject(new Error('Browser socket failed'));
+  });
+  const closed = new Promise<void>((resolve) => {
+    socket.onclose = () => resolve();
+  });
+  cleanup.push(() => socket.close());
+  const next = () =>
+    queue.length
+      ? Promise.resolve(queue.shift())
+      : new Promise<unknown>((resolve) => {
+          waiter = resolve;
+        });
+  const until = async (type: string, reason?: string): Promise<Record<string, unknown>> => {
+    for (;;) {
+      const event = (await next()) as Record<string, unknown>;
+      if (event['type'] === type && (!reason || event['reason'] === reason)) return event;
+    }
+  };
+  const send = (value: object) => socket.send(JSON.stringify(value));
+  return { socket, opened, closed, until, send };
+}
+function peer() {
+  process.env['OVH_RTC_TEST_KEY'] = 'nonfunctional-test-value';
+  const requests: { body: unknown; auth: string | null }[] = [];
+  const attached: string[] = [];
+  const commands: Record<string, unknown>[] = [];
+  const sockets: Bun.ServerWebSocket<undefined>[] = [];
+  const waiting = new Map<string, (command: Record<string, unknown>) => void>();
+  let rejectHttp = false,
+    rejectAttach = false,
+    malformed = false;
+  let confirmClose = true;
+  let final!: () => void;
+  const finalized = new Promise<void>((resolve) => {
+    final = resolve;
+  });
+  const server = Bun.serve<undefined>({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request, server) {
+      if (request.method === 'POST') {
+        requests.push({ body: await request.json(), auth: request.headers.get('authorization') });
+        if (rejectHttp) return new Response('private provider error', { status: 400 });
+        return Response.json(
+          malformed
+            ? {}
+            : {
+                session: {
+                  id: 'opaque/session-id',
+                  expires_at: Math.floor(Date.now() / 1000) + 60,
+                },
+                transport: { type: 'webrtc', sdp: 'server-answer' },
+              },
+          { status: 201 },
+        );
+      }
+      attached.push(new URL(request.url).pathname);
+      if (rejectAttach) return new Response('unavailable', { status: 503 });
+      if (server.upgrade(request, { data: undefined })) return;
+      return new Response('upgrade', { status: 400 });
+    },
+    websocket: {
+      open(socket) {
+        sockets.push(socket);
+      },
+      message(socket, raw) {
+        const command = JSON.parse(String(raw)) as Record<string, unknown>;
+        commands.push(command);
+        waiting.get(String(command['type']))?.(command);
+        if (command['type'] === 'session.commentary.append')
+          socket.send(
+            JSON.stringify({
+              type: 'session.commentary.appended',
+              event_id: 'ack',
+              client_event_id: command['event_id'],
+            }),
+          );
+        if (command['type'] === 'session.close') {
+          if (!confirmClose) {
+            socket.close();
+            return;
+          }
+          socket.send(JSON.stringify({ type: 'session.closed', usage: { seconds: 0 } }));
+          final();
+        }
+      },
+    },
+  });
+  cleanup.push(() => {
+    void server.stop(true);
+  });
+  const provider = providerWebRtc(
+    'OVH_RTC_TEST_KEY',
+    webRtcSession,
+    `${server.url}v1/live/sessions`,
+  );
+  return {
+    provider,
+    requests,
+    attached,
+    commands,
+    sockets,
+    finalized,
+    wait(type: string) {
+      return new Promise<Record<string, unknown>>((resolve) => waiting.set(type, resolve));
+    },
+    noCloseAck() {
+      confirmClose = false;
+    },
+    rejectHttp() {
+      rejectHttp = true;
+    },
+    rejectAttach(value = true) {
+      rejectAttach = value;
+    },
+    malformed() {
+      malformed = true;
+    },
+  };
+}
+const events: LiveSocketEvents = { open() {}, message() {}, error() {}, closed() {} };
+
+test('real signaling creates one server-authorized session, attaches before answer, and never logs SDP', async () => {
+  const p = peer();
+  const app = start(options(), { webRtc: p.provider });
+  cleanup.push(() => app.close());
+  const b = browser(app.url);
+  await b.opened;
+  b.send({ type: 'hello', version: 1, newStart: true });
+  const welcome = (await b.until('welcome')) as unknown as AudioWelcome;
+  expect(welcome.transport).toBe('webrtc');
+  await b.until('rtc.offer_requested');
+  expect(p.requests).toHaveLength(0);
+  const generations = {
+    clientGen: welcome.clientGen,
+    providerGen: welcome.providerGen,
+    playbackEpoch: welcome.playbackEpoch,
+  };
+  b.send({ type: 'webrtc_offer', ...generations, sdp: offer });
+  await b.until('ready');
+  expect((await b.until('connection', 'webrtc_answer'))['sdp']).toBe('server-answer');
+  expect(
+    (p.requests[0]!.body as { session: { instructions: string } }).session.instructions,
+  ).toContain('Server instructions');
+  expect(p.attached).toEqual(['/v1/live/sessions/opaque%2Fsession-id/attach']);
+  expect(p.requests).toHaveLength(1);
+  expect(p.requests[0]).toMatchObject({
+    auth: 'Bearer nonfunctional-test-value',
+    body: {
+      session: {
+        model: 'gpt-live-1.1',
+        audio: { output: { voice: 'nuri' } },
+        client: { data_channel: { allowed_client_events: [], allowed_server_events: [] } },
+      },
+      transport: { type: 'webrtc', sdp: offer },
+    },
+  });
+  p.sockets[0]!.send(JSON.stringify({ type: 'session.output_audio.delta', delta: '6APoAw==' }));
+  p.sockets[0]!.send(
+    JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'text', delta: 'question' }),
+  );
+  await b.until('transcript');
+  const log = JSON.stringify(app.store.events(0));
+  for (const secret of [
+    'synthetic-offer-password',
+    'server-answer',
+    'opaque/session-id',
+    'nonfunctional-test-value',
+    '6APoAw==',
+  ])
+    expect(log).not.toContain(secret);
+  expect(app.store.events(0).some((e) => e.type === 'playback.received')).toBe(true);
+  b.send({ type: 'finish' });
+  await b.closed;
+  await p.finalized;
+  expect(p.commands.map((e) => e['type'])).toEqual(['session.close']);
+});
+test('profile transport selects WebRTC additively while WebSocket remains default', () => {
+  const config = effectiveConfig(
+    [
+      {
+        name: 'test',
+        value: {
+          config_version: 1,
+          server: { host: '127.0.0.1', port: 7878 },
+          profile: {
+            strings: {},
+            adapter: 'fake',
+            live: { adapter: 'gpt-live' },
+            model: 'gpt-live-1.1',
+            voice: 'nuri',
+            backend_model: 'test',
+            prompt: 'prompt',
+          },
+        },
+      },
+    ],
+    false,
+  ).values;
+  const primary = liveAdapter(config);
+  expect(primary).toBeInstanceOf(GptLive);
+  expect(primary).not.toBeInstanceOf(GptWebRtc);
+  const rtc = liveAdapter({
+    ...config,
+    profile: { ...config.profile, live: { adapter: 'gpt-live', transport: 'webrtc' } },
+  });
+  expect(rtc).toBeInstanceOf(GptWebRtc);
+  rtc.close();
+  expect(() =>
+    liveAdapter({
+      ...config,
+      profile: {
+        ...config.profile,
+        live: { adapter: 'gpt-live', transport: 'webrtc' },
+        idle: { standbyAfterSeconds: 4 },
+      },
+    }),
+  ).toThrow('timeout');
+  expect(() =>
+    liveAdapter({
+      ...config,
+      profile: { ...config.profile, live: { adapter: 'gpt-live', transport: 'unknown' } },
+    }),
+  ).toThrow('Unknown audio transport');
+});
+test('unclaimed, stale and duplicate offers cannot create extra provider sessions', async () => {
+  const p = peer();
+  const app = start(options(), { webRtc: p.provider });
+  cleanup.push(() => app.close());
+  const unclaimed = browser(app.url);
+  await unclaimed.opened;
+  unclaimed.send({
+    type: 'webrtc_offer',
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 0,
+    sdp: offer,
+  });
+  expect((await unclaimed.until('connection'))['reason']).toBe('invalid_audio_control');
+  await unclaimed.closed;
+  expect(p.requests).toHaveLength(0);
+  const b = browser(app.url);
+  await b.opened;
+  b.send({ type: 'hello', version: 1, newStart: true });
+  const w = await b.until('welcome');
+  await b.until('rtc.offer_requested');
+  const g = {
+    clientGen: w['clientGen'],
+    providerGen: w['providerGen'],
+    playbackEpoch: w['playbackEpoch'],
+  };
+  b.send({ type: 'webrtc_offer', ...g, providerGen: 0, sdp: offer });
+  b.send({ type: 'webrtc_offer', ...g, sdp: offer });
+  await b.until('connection', 'webrtc_answer');
+  b.send({ type: 'webrtc_offer', ...g, sdp: offer });
+  expect((await b.until('connection'))['reason']).toBe('invalid_audio_control');
+  await b.closed;
+  expect(p.requests).toHaveLength(1);
+});
+test('lease takeover requests fresh media and closes the old provider within renewal limits', async () => {
+  const p = peer();
+  const app = start(options(), { webRtc: p.provider });
+  cleanup.push(() => app.close());
+  const first = browser(app.url);
+  await first.opened;
+  first.send({ type: 'hello', version: 1, newStart: true });
+  const w = await first.until('welcome');
+  await first.until('rtc.offer_requested');
+  first.send({
+    type: 'webrtc_offer',
+    clientGen: w['clientGen'],
+    providerGen: w['providerGen'],
+    playbackEpoch: w['playbackEpoch'],
+    sdp: offer,
+  });
+  await first.until('connection', 'webrtc_answer');
+  const second = browser(app.url);
+  await second.opened;
+  second.send({ type: 'hello', version: 1 });
+  expect((await first.until('connection'))['reason']).toBe('taken_over');
+  await first.closed;
+  await second.until('welcome');
+  const requested = await second.until('rtc.offer_requested');
+  expect(requested['providerGen']).toBe(Number(w['providerGen']) + 1);
+  expect(p.requests).toHaveLength(1);
+  await p.finalized;
+}, 8000);
+test('HTTP errors, missing credentials and malformed answers reveal no provider body', () => {
+  const p = peer();
+  p.rejectHttp();
+  expect(p.provider.create(input, offer)).rejects.toThrow('WebRTC session creation failed');
+  delete process.env['OVH_RTC_TEST_KEY'];
+  expect(p.provider.create(input, offer)).rejects.toThrow('missing');
+  const malformed = peer();
+  malformed.malformed();
+  expect(malformed.provider.create(input, offer)).rejects.toThrow(
+    'Invalid WebRTC session response',
+  );
+});
+test('SDP permits only one audio section and the expected data channel before spending', async () => {
+  const p = peer();
+  const invalid = (await Bun.file('tests/fixtures/rtc-offers.json').json()) as string[];
+  for (const sdp of invalid)
+    expect(p.provider.create(input, sdp)).rejects.toThrow('Invalid WebRTC audio offer');
+  expect(p.requests).toHaveLength(0);
+});
+test('failed initial attachment can retry only to close the same server session', async () => {
+  const p = peer();
+  const session = await p.provider.create(input, offer);
+  p.rejectAttach();
+  expect(session.attach(events)).rejects.toThrow('attachment failed');
+  p.rejectAttach(false);
+  await session.close();
+  await p.finalized;
+  expect(p.requests).toHaveLength(1);
+  expect(p.attached).toHaveLength(2);
+});
+
+test('WebRTC uses the existing tool dispatcher during standby and acknowledgments remain acceptance only', async () => {
+  const p = peer();
+  const opts = options();
+  writeFileSync(join(opts.cwd, 'example.txt'), 'sideband result');
+  const app = start(opts, { webRtc: p.provider });
+  cleanup.push(() => app.close());
+  const b = browser(app.url);
+  await b.opened;
+  b.send({ type: 'hello', version: 1, newStart: true });
+  const w = await b.until('welcome');
+  await b.until('rtc.offer_requested');
+  b.send({
+    type: 'webrtc_offer',
+    clientGen: w['clientGen'],
+    providerGen: w['providerGen'],
+    playbackEpoch: w['playbackEpoch'],
+    sdp: offer,
+  });
+  await b.until('connection', 'webrtc_answer');
+  const send = (value: object) => p.sockets[0]!.send(JSON.stringify(value));
+  send({ type: 'session.paused', event_id: 'paused' });
+  await b.until('paused');
+  const result = p.wait('response.item.create');
+  const continued = p.wait('response.create');
+  send({
+    type: 'response.event',
+    event_id: 'created',
+    delegation_id: 'd',
+    event: { type: 'response.created', response: { id: 'r' } },
+  });
+  const call = {
+    type: 'response.event',
+    event_id: 'call',
+    delegation_id: 'd',
+    event: {
+      type: 'response.output_item.done',
+      response_id: 'r',
+      item: {
+        type: 'function_call',
+        call_id: 'c',
+        name: 'read',
+        arguments: JSON.stringify({ path: 'example.txt', offset: 0, limit: 64 }),
+      },
+    },
+  };
+  send(call);
+  send(call);
+  send({
+    type: 'response.event',
+    event_id: 'completed',
+    delegation_id: 'd',
+    event: { type: 'response.completed', response: { id: 'r' } },
+  });
+  const item = (await result)['item'] as { output: string };
+  await continued;
+  const external = (JSON.parse(item.output) as { external: { text: string } }).external;
+  expect(JSON.parse(external.text) as object).toMatchObject({
+    status: 'succeeded',
+    result: { text: 'sideband result' },
+  });
+  const id = app.store.events(0)[0]!.sessionId;
+  expect(app.store.calls(id)).toHaveLength(1);
+  expect(app.store.events(0).some((event) => event.type === 'external.input')).toBe(true);
+  app.live.inject(
+    externalEnvelope(app.store, id, {
+      source: 'test',
+      kind: 'notice',
+      id: 'notice',
+      time: new Date().toISOString(),
+      text: 'Message',
+    }),
+    'spoken',
+  );
+  expect(await b.until('injectAck')).toMatchObject({ type: 'injectAck', mode: 'spoken' });
+  expect(app.store.events(0).some((event) => event.type === 'live.resumed')).toBe(false);
+  expect(
+    app.store.events(0).some((event) => JSON.stringify(event.data).includes('"status":"heard"')),
+  ).toBe(false);
+  b.send({ type: 'finish' });
+  await b.closed;
+  await p.finalized;
+});
+
+test('close-only retries report unconfirmed finalization when the provider never acknowledges closure', async () => {
+  const p = peer();
+  const session = await p.provider.create(input, offer);
+  p.noCloseAck();
+  expect(session.close()).rejects.toThrow('finalization unconfirmed');
+  expect(p.requests).toHaveLength(1);
+  expect(p.attached).toHaveLength(2);
+});

@@ -37,13 +37,13 @@ export const gptLiveCapabilities: LiveCapabilities = {
 };
 
 export class GptLive implements LiveAdapter {
-  readonly capabilities = gptLiveCapabilities;
+  readonly capabilities: LiveCapabilities;
   get immediateWork(): boolean {
     return this.responses?.pending ?? false;
   }
   private readonly listeners = new Set<(event: LiveEvent) => void>();
   private socket: LiveSocket | undefined;
-  private ready = false;
+  protected ready = false;
   private active = false;
   private token = 0;
   private generation = 0;
@@ -56,12 +56,15 @@ export class GptLive implements LiveAdapter {
   constructor(
     private readonly factory: LiveSocketFactory,
     private readonly scheduler?: Scheduler,
-  ) {}
+    capabilities = gptLiveCapabilities,
+  ) {
+    this.capabilities = capabilities;
+  }
   subscribe(listener: (event: LiveEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
-  private emit(event: LiveEvent): void {
+  protected emit(event: LiveEvent): void {
     this.listeners.forEach((listener) => listener(event));
   }
   connect(input: LiveConnect): void {
@@ -144,11 +147,9 @@ export class GptLive implements LiveAdapter {
         ...(this.expiresAt !== undefined ? { expiresAt: this.expiresAt } : {}),
       });
     } else if (type === 'session.usage.updated') this.usage(event);
+    else if (this.powerEvent(type)) return;
     else if (type === 'session.output_audio.delta') this.audio(text(event['delta']));
-    else if (
-      type === 'session.input_transcript.delta' ||
-      type === 'session.output_transcript.delta'
-    )
+    else if (['session.input_transcript.delta', 'session.output_transcript.delta'].includes(type))
       this.emit({
         type: 'transcript',
         providerGen: this.generation,
@@ -160,6 +161,15 @@ export class GptLive implements LiveAdapter {
     else if (type === 'session.commentary.appended' || type === 'session.thinking.appended')
       this.ack(text(event['client_event_id']));
     else if (type === 'error') this.error('provider_error');
+  }
+  private powerEvent(type: string): boolean {
+    if (!['session.paused', 'session.resumed'].includes(type)) return false;
+    this.emit({
+      type: type === 'session.paused' ? 'paused' : 'resumed',
+      providerGen: this.generation,
+      observation: 'observed',
+    });
+    return true;
   }
   private usage(event: { [key: string]: unknown }): void {
     const ratio = number(object(event['context_window'])['usage_ratio']);
@@ -248,11 +258,11 @@ export class GptLive implements LiveAdapter {
   cancelResponse(): void {
     // Unsupported. Local stop sends no provider command and leaves input flowing.
   }
-  close(): void {
+  close(reason = 'close_requested'): void {
     this.responses?.close();
     if (!this.active) return;
     this.socket?.send(JSON.stringify({ type: 'session.close' }));
     this.socket?.close();
-    this.ended('close_requested');
+    this.ended(reason);
   }
 }
