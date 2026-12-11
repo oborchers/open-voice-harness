@@ -12,7 +12,7 @@ import { FakeLive, GptLive } from '@ovh/live';
 import { VoiceRelay } from '../ingress/audio';
 import { LastClient } from '../ingress/lease';
 import { providerSockets, scheduler } from '../platform/provider';
-import { clock } from '../platform/runtime';
+import { clock, digest, newToken } from '../platform/runtime';
 
 export function liveAdapter(config: RuntimeConfig, sockets?: LiveSocketFactory): LiveAdapter {
   const profile = config.profile;
@@ -39,6 +39,8 @@ export function voiceRelay(
     lease: new LastClient(),
     profile: config.profile,
     scheduler,
+    digest,
+    token: newToken,
     input: () => ({
       instructions: profileText(
         `${config.profile.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,

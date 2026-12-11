@@ -1,6 +1,6 @@
 import { VoiceClient } from '../client/controller';
 import { BrowserDevice } from './device';
-import { connectBrowser } from './network';
+import { connectBrowser, browserScheduler } from './network';
 
 interface PageClient {
   readonly phase: string;
@@ -12,6 +12,7 @@ const clientFor = (status: (text: string) => void): PageClient =>
   new VoiceClient({
     status,
     connect: connectBrowser,
+    scheduler: browserScheduler,
     device: (events) => new BrowserDevice(events),
   });
 export function mountPage(page: Document, factory = clientFor): void {

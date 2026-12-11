@@ -2,23 +2,27 @@ import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
   AudioControl,
   AudioWelcome,
-  ClientLink,
+  AudioSignal,
   LiveEvent,
   PlaybackProgress,
 } from '@ovh/core/contracts';
 import type { WorkletEvent } from '../audio/bridge';
+import { Reconnect } from './reconnect';
 import type { ClientPorts, VoiceDevice } from './ports';
 
 /** Conversation lifecycle. Browser sockets, audio and model loading are injected. */
 export class VoiceClient {
   private device: VoiceDevice | undefined;
-  private link: ClientLink | undefined;
+  private link: Reconnect | undefined;
+  private resumeToken: string | undefined;
+  private reconnecting = false;
+  private socketReady = false;
   private welcome: AudioWelcome | undefined;
   private token = 0;
   private prepared = false;
   private providerReady = false;
   private lastProgress: PlaybackProgress | undefined;
-  phase: 'idle' | 'starting' | 'active' | 'ending' = 'idle';
+  phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'ending' = 'idle';
   constructor(private readonly ports: ClientPorts) {}
   async start(): Promise<void> {
     if (this.phase !== 'idle') return;
@@ -29,99 +33,171 @@ export class VoiceClient {
     this.ports.status('starting');
     try {
       // Called synchronously in the tap handler, before the first await.
-      const device = this.ports.device({
-        audio: (event) => {
-          if (token === this.token) this.audio(event);
-        },
-        speech: (event) => {
-          if (token === this.token && this.welcome)
-            this.send({
-              type: 'activity',
-              ...this.generations(),
-              speaking: event.speaking,
-              probability: event.probability,
-              time: event.time,
-            });
-        },
-        state: (state) => {
-          if (token === this.token && this.welcome) {
-            this.send({ type: 'diagnostic', ...this.generations(), ...state });
-            if (state.audioState && state.audioState !== 'running') {
-              device.stop();
-              this.ports.status(state.audioState);
-              if (this.lastProgress)
-                this.send({
-                  type: 'receipt',
-                  progress: {
-                    ...this.lastProgress,
-                    state: state.audioState,
-                    status: 'uncertain',
-                    evidence: {
-                      attribution: 'unknown',
-                      endConfirmed: false,
-                      deviceKnown: false,
-                      uninterrupted: false,
-                    },
-                  },
-                });
-            }
-          }
-        },
-        error: () => {
-          if (token === this.token) void this.finish('error');
-        },
-      });
+      const device = this.createDevice(token);
       this.device = device;
       await device.prepare();
       if (token !== this.token) {
         await device.close();
         return;
       }
-      this.link = this.ports.connect({
+      this.link = new Reconnect({
+        connect: (events) => this.ports.connect(events),
+        scheduler: this.ports.scheduler,
         open: () => {
-          if (token === this.token) this.send({ type: 'hello', version: 1 });
+          if (this.device?.position) {
+            void this.device
+              .position()
+              .then((progress) => {
+                if (progress) this.lastProgress = progress;
+                this.opened(token);
+              })
+              .catch(() => this.finish('error'));
+          } else this.opened(token);
         },
         data: (value) => {
           if (token === this.token)
             void this.receive(value, token).catch(() => this.finish('error'));
         },
-        closed: () => {
+        lost: () => {
+          if (token !== this.token) return;
+          this.socketReady = false;
+          this.providerReady = false;
+          this.phase = 'reconnecting';
+          this.reconnecting = true;
+          this.ports.status('reconnecting');
+          void this.device?.play('lost').catch(() => {});
+        },
+        exhausted: () => {
           if (token === this.token) void this.finish('lost');
         },
       });
+      this.link.start();
     } catch {
       if (token === this.token) await this.finish('error');
     }
+  }
+  private createDevice(token: number): VoiceDevice {
+    const device = this.ports.device({
+      audio: (event) => {
+        if (token === this.token) this.audio(event);
+      },
+      speech: (event) => {
+        if (token === this.token && this.welcome)
+          this.send({
+            type: 'activity',
+            ...this.generations(),
+            speaking: event.speaking,
+            probability: event.probability,
+            time: event.time,
+          });
+      },
+      state: (state) => {
+        if (token === this.token && this.welcome) {
+          this.send({ type: 'diagnostic', ...this.generations(), ...state });
+          if (state.audioState && state.audioState !== 'running') {
+            device.stop();
+            this.ports.status(state.audioState);
+            if (this.lastProgress)
+              this.send({
+                type: 'receipt',
+                progress: {
+                  ...this.lastProgress,
+                  state: state.audioState,
+                  status: 'uncertain',
+                  evidence: {
+                    attribution: 'unknown',
+                    endConfirmed: false,
+                    deviceKnown: false,
+                    uninterrupted: false,
+                  },
+                },
+              });
+          }
+        }
+      },
+      error: () => {
+        if (token === this.token) void this.finish('error');
+      },
+    });
+    return device;
+  }
+  private opened(token: number): void {
+    if (token !== this.token) return;
+    this.socketReady = true;
+    const played = this.lastProgress;
+    this.send({
+      type: 'hello',
+      version: 1,
+      ...(this.resumeToken ? { resumeToken: this.resumeToken } : {}),
+      ...(!this.reconnecting ? { newStart: true } : {}),
+      ...(played?.samplePosition !== undefined
+        ? { lastPlayed: { segment: played.segment, samplePosition: played.samplePosition } }
+        : {}),
+    });
   }
   private generations() {
     const w = this.welcome!;
     return { clientGen: w.clientGen, providerGen: w.providerGen, playbackEpoch: w.playbackEpoch };
   }
   private send(control: AudioControl): void {
-    if (this.link && !this.link.send(JSON.stringify(control))) void this.finish('lost');
+    if (this.socketReady) this.link?.send(JSON.stringify(control));
   }
   private async receive(value: string | Uint8Array, token: number): Promise<void> {
     if (typeof value !== 'string') {
       if (this.prepared) this.device?.receive(decodeAudio(value));
       return;
     }
-    const event = JSON.parse(value) as AudioWelcome | LiveEvent;
+    const event = JSON.parse(value) as AudioWelcome | LiveEvent | AudioSignal;
     if (event.type === 'welcome') {
       this.welcome = event;
+      this.resumeToken = event.resumeToken;
+      this.prepared = false;
       await this.device!.configure(event);
       if (token !== this.token) return;
       this.prepared = true;
       this.ready();
+    } else if (event.type === 'connection') {
+      await this.connection(event, token);
     } else if (event.type === 'ready') {
+      if (this.welcome && event.providerGen !== this.welcome.providerGen) return;
       this.providerReady = true;
       this.ready();
-    } else if (event.type === 'error' || event.type === 'closed') await this.finish('lost');
+    } else if (event.type === 'error') await this.finish('lost');
   }
+  private async connection(event: AudioSignal, token: number): Promise<void> {
+    if (event.reason === 'provider_generation' && this.welcome) {
+      this.welcome.providerGen = event.providerGen;
+      this.welcome.playbackEpoch = event.playbackEpoch ?? this.welcome.playbackEpoch;
+      this.prepared = false;
+      await this.device!.configure(this.welcome);
+      if (token !== this.token) return;
+      this.prepared = true;
+      this.ready();
+    } else if (event.reason === 'reconnecting') {
+      this.providerReady = false;
+      this.reconnecting = true;
+      this.phase = 'reconnecting';
+      this.ports.status('reconnecting');
+    } else {
+      const device = this.device;
+      const key = event.reason === 'limit' ? 'session_limit' : 'provider_limit';
+      const line = ['limit', 'provider_limit'].includes(event.reason)
+        ? this.welcome?.strings[key]
+        : undefined;
+      await this.finish(event.reason);
+      if (line) await device?.say?.(line);
+    }
+  }
+
   private ready(): void {
-    if (!this.prepared || !this.providerReady || this.phase !== 'starting') return;
+    if (!this.prepared || !this.providerReady || !['starting', 'reconnecting'].includes(this.phase))
+      return;
     this.phase = 'active';
+    this.link?.connected();
     this.ports.status(this.welcome?.strings['ready'] ?? 'ready');
-    void this.device!.play('ready').catch(() => this.finish('error'));
+    void this.device!.play(this.reconnecting ? 'restored' : 'ready').catch(() =>
+      this.finish('error'),
+    );
   }
   private audio(event: WorkletEvent): void {
     if (!this.welcome) return;
@@ -138,7 +214,7 @@ export class VoiceClient {
         },
         samples: event.samples,
       });
-      if (!this.link?.send(frame)) void this.finish('lost');
+      this.link?.send(frame);
     } else if (event.type === 'stop') {
       this.welcome.playbackEpoch = event.stop.epoch;
       const progress = event.stop.progress;
@@ -186,6 +262,9 @@ export class VoiceClient {
     this.phase = 'ending';
     const device = this.device;
     const link = this.link;
+    this.socketReady = false;
+    this.resumeToken = undefined;
+    this.reconnecting = false;
     this.device = undefined;
     this.link = undefined;
     this.welcome = undefined;
@@ -194,7 +273,8 @@ export class VoiceClient {
     device?.stop();
     link?.send(JSON.stringify({ type: 'finish' }));
     link?.close();
-    if (reason === 'lost' || reason === 'error') await device?.play('lost').catch(() => {});
+    if (!['ended', 'taken_over', 'limit', 'provider_limit'].includes(reason))
+      await device?.play('lost').catch(() => {});
     try {
       await device?.close();
     } catch {

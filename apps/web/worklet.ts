@@ -40,6 +40,9 @@ class VoiceAudio extends AudioWorkletProcessor {
       case 'stop':
         this.player.stop(control.requestedFrame);
         break;
+      case 'position':
+        this.post({ type: 'position', progress: this.player.progress() });
+        break;
       case 'prefix':
         this.post({ type: 'prefix', samples: this.prefix.snapshot() });
         break;

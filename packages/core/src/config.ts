@@ -10,7 +10,16 @@ const defaults: ConfigLayer = {
   profile: {
     adapter: 'fake',
     budget: 4000,
-    strings: {},
+    language: 'en',
+    strings: {
+      resume_gap: 'The connection was lost for {seconds} seconds. {messages} messages are waiting.',
+      resume_brief:
+        'We are connected again after {seconds} seconds. Summarize the current state briefly. There are {tasks} open tasks, {requests} questions and {messages} messages.',
+      session_limit:
+        'The voice session has reached its time limit. Start a new session to continue.',
+      provider_limit:
+        'The provider could not maintain a stable connection. Start a new session to try again.',
+    },
     earcon_assets: {
       ready: '/earcons/ready.wav',
       lost: '/earcons/lost.wav',

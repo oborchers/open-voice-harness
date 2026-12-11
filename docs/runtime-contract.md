@@ -2,8 +2,7 @@
 
 The Bun runtime implements durable session state, replay, configuration and
 authentication. Its optional voice path connects a browser to GPT-Live through a
-server WebSocket relay. Effectful tools, real agent backends and conversation
-recovery are separate increments.
+server WebSocket relay. Effectful tools and real agent backends are separate increments.
 
 ## Run
 
@@ -108,18 +107,73 @@ its value in profile files, the browser, URLs or logs. For the existing local
 secret-provider runner, follow `experiments/feasibility-gate/OWNER-TEST.md` and
 pass the normal `bun run ovh --profile german` command to that runner.
 
-This increment supports foreground laptop use on loopback. A socket detach
-closes Live immediately. The profile defaults to a hard five-minute provider
-limit, configurable through `max_session_seconds`. Connected silence is still
-active time, not provider standby. A closed event records billed seconds when
-provided, otherwise `null`. No cost is inferred from silence or muting.
-Automatic reconnect, grace buffering, idle closure, browser login and durable
-lease recovery follow separately. Token-protected REST access remains available;
-the initial browser does not implement a token-entry or login flow.
+This increment supports foreground laptop use on loopback. A network drop retains
+capture, the AudioContext and the loaded detector. The client retries six times
+with bounded backoff, without a new gesture. A suspended browser or audio device
+may still require a gesture. A takeover ends the displaced client with
+`taken_over` and suppresses its retries.
+
+The provider remains open during client-disconnect grace. Recovery profile values
+are `bufferSeconds` (default 5), `briefAfterSeconds` (60) and `graceSeconds` (120).
+They must be ordered. Up to the buffer threshold, the relay retains bounded PCM
+and resumes at `hello.lastPlayed`, including a cursor inside a segment. Missing
+buffer coverage interrupts playback instead of silently skipping samples. Beyond
+that threshold, output is interrupted and discarded. Return before sixty seconds
+uses `profile.strings.resume_gap`. A longer gap uses `resume_brief`, with state
+restored from SQLite. Both templates support `{seconds}`, `{tasks}`, `{requests}`
+and `{messages}`. Neutral English profile defaults supply all recovery announcements. The German
+example overrides them. `profile.language` (default `en`) sets the language of
+local speech synthesis, including `session_limit` and `provider_limit`. After grace, the
+provider closes and the durable session becomes `detached`.
+
+`hello` claims the lease atomically against the client generation observed when
+the socket attached. Concurrent claims admit one winner. A new successful claim
+rotates a resume token, stored only through its digest. An invalid or absent token
+is a takeover without replay. A takeover retains the open provider but advances
+the playback epoch. A valid short resume retains the epoch and provider, and
+stamps replay with the new client generation. These tokens do not replace the
+existing HTTP/socket authentication or Host/Origin checks.
+
+`max_session_seconds` defaults to 300 and limits cumulative provider-open time,
+including grace and all renewals. SQLite retains the budget through a restart.
+Ordinary receipts and transcripts checkpoint active time. Startup clears an
+abandoned open interval without counting server downtime. Its uncheckpointed
+active tail remains unknown. Only an explicit Start (`hello.newStart`) can reset
+an exhausted budget. The
+terminal `limit` signal closes the provider and client. The browser then uses
+local speech synthesis for `profile.strings.session_limit`, without another paid
+provider connection. End closes immediately rather than entering grace. Usage
+seconds remain provider observations or `null`, never an inferred invoice.
+
+Provider loss retries at most three times with backoff. `recovery.renewalMinSeconds`
+(default 5) also spaces provider connections. `recovery.maxRenewals` (12) caps all
+renewals until an explicit new Start. A rapid expiry loop ends with a local spoken
+`provider_limit` announcement. Both counters survive a server restart. Every new connection
+increments `providerGen` and restores separate user and assistant history plus
+an external state envelope containing tasks, requests, pending messages and time.
+Unattributed assistant output restores a conservative uncertainty note, not a
+claim that generated text was heard. Tools and request answers are not replayed.
+Returned `expires_at` and `expired` renew the provider within the same budget.
+Optional context usage at or above 90 percent refreshes the state brief only;
+it does not identify or force an engine switch. Periodic checks use `recovery.refreshIntervalSeconds` (default 60). They inject
+only changed tasks, requests, messages or unresolved calls. Playback-only events
+do not trigger an injection. The context threshold is configurable through
+`recovery.contextRefreshRatio` (0.9). A threshold crossing or long-gap reentry
+refreshes the full bounded state, including time. The
+[primary WebSocket reference](https://developers.openai.com/api/reference/resources/live/primary-websocket)
+describes expiry and optional context usage. No exact engine-switch event is
+assumed.
+
+Connected silence still counts as provider-open time. Idle closure, local wake
+and standby signals belong to the separate idle-policy increment. Browser OIDC
+login is also separate. Token-protected REST access remains available. The
+browser does not add a token-entry or login flow. See
+[voice recovery acceptance](voice-recovery-acceptance.md) for automatic coverage
+and the owner test.
 
 The schema owns binary framing and JSON controls. Binary frames contain a
 little-endian 32-bit JSON-header length, a UTF-8 `AudioHeader` and PCM16LE body.
-`hello` reserves optional resume token and played position for recovery. Local
+`hello` carries the optional resume token and last played position for recovery. Local
 `clear` advances playback epoch without any provider cancellation command.
 Generations fence old clients and provider connections. Queues have fixed limits
 in the browser, relay and provider sender. Congestion closes the voice path or
@@ -220,9 +274,8 @@ mutations. Future external effects need their own provider correlation and
 reconciliation. It does not make an arbitrary network call transactional.
 
 Each attach increments its connection generation. Old client, provider and backend
-generations fail `Store.accepts`. Playback has its own epoch. The voice relay uses
-a transient last-connection-wins lease behind `ClientLease`. Durable recovery
-implements that port separately.
+generations fail `Store.accepts`. Playback has its own epoch. The voice relay uses a durable generation claim and hashed resume token.
+`ClientLease` owns only the current socket after that claim succeeds.
 
 External envelopes are validated and logged before the fake provider receives
 them. They carry source, kind, ID, time and text. This is a label, not a permission

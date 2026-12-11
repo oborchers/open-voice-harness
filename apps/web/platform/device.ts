@@ -1,4 +1,4 @@
-import type { AudioPacket, AudioWelcome } from '@ovh/core/contracts';
+import type { AudioPacket, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
 import { SileroDetector } from '../audio/detector';
 import type { BargeInDetector, ProbabilityModel } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
@@ -50,6 +50,9 @@ export class BrowserDevice implements VoiceDevice {
   private player: AudioWorkletNode | undefined;
   private detector: BargeInDetector | undefined;
   private closed = false;
+  private configured = false;
+  private language = 'en';
+  private positionReply: ((progress: PlaybackProgress | undefined) => void) | undefined;
   constructor(
     private readonly events: DeviceEvents,
     private readonly environment = deviceEnvironment,
@@ -86,7 +89,10 @@ export class BrowserDevice implements VoiceDevice {
     this.player?.port.postMessage(control);
   }
   async configure(welcome: AudioWelcome): Promise<void> {
+    this.language = welcome.language ?? 'en';
     this.post({ type: 'configure', welcome });
+    if (this.configured) return;
+    this.configured = true;
     if (welcome.detector.implementation === 'silero') {
       const model = await this.environment.model();
       if (this.closed) {
@@ -108,7 +114,10 @@ export class BrowserDevice implements VoiceDevice {
   }
   private message(event: WorkletEvent): void {
     if (this.closed) return;
-    if (event.type === 'vad') this.detector?.process(event.frame);
+    if (event.type === 'position') {
+      this.positionReply?.(event.progress);
+      this.positionReply = undefined;
+    } else if (event.type === 'vad') this.detector?.process(event.frame);
     else this.events.audio(event);
   }
   receive(packet: AudioPacket): void {
@@ -119,6 +128,22 @@ export class BrowserDevice implements VoiceDevice {
       sourceSamples: packet.header.samples,
     });
     this.post({ type: 'packet', packet, time: this.context.currentTime * 1000 });
+  }
+  position(): Promise<PlaybackProgress | undefined> {
+    if (!this.player || this.context.state !== 'running') return Promise.resolve(undefined);
+    return new Promise((resolve) => {
+      this.positionReply = resolve;
+      this.post({ type: 'position' });
+    });
+  }
+  say(text: string): Promise<void> {
+    return new Promise((resolve) => {
+      const speech = new SpeechSynthesisUtterance(text);
+      speech.lang = this.language;
+      speech.onend = () => resolve();
+      speech.onerror = () => resolve();
+      speechSynthesis.speak(speech);
+    });
   }
   stop(): void {
     this.post({
@@ -152,6 +177,8 @@ export class BrowserDevice implements VoiceDevice {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.positionReply?.(undefined);
+    this.positionReply = undefined;
     this.source?.disconnect();
     this.player?.disconnect();
     this.stream?.getTracks().forEach((track) => track.stop());

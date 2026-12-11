@@ -24,7 +24,7 @@ export function startup(input: LiveConnect): object {
               {
                 type: 'message',
                 role: 'developer',
-                content: [{ type: 'input_text', text: input.stateBrief }],
+                content: [{ type: 'input_text', text: quoted(input.stateBrief) }],
               },
             ]
           : []),

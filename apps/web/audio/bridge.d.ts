@@ -8,7 +8,8 @@ export type WorkletControl =
   | { type: 'packet'; packet: AudioPacket; time: number }
   | { type: 'speech'; event: SpeechEvent }
   | { type: 'stop'; requestedFrame: number }
-  | { type: 'prefix' };
+  | { type: 'prefix' }
+  | { type: 'position' };
 export type WorkletEvent =
   | { type: 'mic'; samples: Int16Array; segment: number; position: number }
   | { type: 'vad'; frame: Float32Array }
@@ -23,4 +24,5 @@ export type WorkletEvent =
       targetMs: number;
     }
   | { type: 'stop'; stop: LocalStop }
-  | { type: 'prefix'; samples: Float32Array };
+  | { type: 'prefix'; samples: Float32Array }
+  | { type: 'position'; progress: PlaybackProgress };

@@ -58,7 +58,7 @@ function browser(url: string) {
         : new Promise<unknown>((resolve) => waiting.push(resolve)),
   };
 }
-test('real audio relay frames microphone/output, local clear sends no provider command, detach closes Live', async () => {
+test('real audio relay frames microphone/output, local clear sends no provider command, explicit finish closes Live', async () => {
   process.env['OVH_TEST_LIVE_CREDENTIAL'] = 'nonfunctional-test-value';
   const received: { type: string }[] = [];
   let authenticated = false;
@@ -81,7 +81,12 @@ test('real audio relay frames microphone/output, local clear sends no provider c
         const event = JSON.parse(String(raw)) as { type: string; audio?: string };
         received.push({ type: event.type });
         if (event.type === 'session.start')
-          socket.send(JSON.stringify({ type: 'session.started', session: { expires_at: 12345 } }));
+          socket.send(
+            JSON.stringify({
+              type: 'session.started',
+              session: { expires_at: Math.floor(Date.now() / 1000) + 60 },
+            }),
+          );
         if (event.type === 'session.input_audio.append')
           socket.send(JSON.stringify({ type: 'session.output_audio.delta', delta: event.audio }));
         if (event.type === 'session.close') {
@@ -149,7 +154,7 @@ test('real audio relay frames microphone/output, local clear sends no provider c
     'session.input_audio.append',
     'session.input_audio.append',
   ]);
-  client.socket.close();
+  client.socket.send(JSON.stringify({ type: 'finish' }));
   await client.closed;
   await closed;
   expect(received.at(-1)?.type).toBe('session.close');
@@ -173,11 +178,11 @@ test('real socket enforces origin, authentication and subprotocol before attachi
   await a.next();
   const b = browser(runtime.url);
   await b.opened;
-  await a.closed;
   b.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+  await a.closed;
   const welcome = (await b.next()) as AudioWelcome;
   expect(welcome.clientGen).toBe(2);
-  expect(welcome.providerGen).toBe(2);
+  expect(welcome.providerGen).toBe(1);
   b.socket.send(JSON.stringify({ type: 'finish' }));
   await b.closed;
   const unauth = options();
@@ -276,4 +281,56 @@ test('slow TCP consumer reaches the bounded sender without resending queued fram
   await done;
   expect(sent).toBeGreaterThan(1);
   expect(sent).toBeLessThan(2000);
+});
+
+test('real socket resumes with a rotated token and same provider, while old-generation receipts fail', async () => {
+  const runtime = start(options());
+  cleanup.push(() => runtime.close());
+  const a = browser(runtime.url);
+  await a.opened;
+  a.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+  const first = (await a.next()) as AudioWelcome;
+  await a.next();
+  a.socket.close();
+  await a.closed;
+  const b = browser(runtime.url);
+  await b.opened;
+  b.socket.send(
+    JSON.stringify({
+      type: 'hello',
+      version: 1,
+      resumeToken: first.resumeToken,
+      lastPlayed: { segment: 0, samplePosition: 0 },
+    }),
+  );
+  const resumed = (await b.next()) as AudioWelcome;
+  await b.next();
+  expect(resumed).toMatchObject({
+    resumed: true,
+    clientGen: first.clientGen + 1,
+    providerGen: first.providerGen,
+    playbackEpoch: first.playbackEpoch,
+  });
+  expect(resumed.resumeToken).not.toBe(first.resumeToken);
+  b.socket.send(
+    JSON.stringify({
+      type: 'receipt',
+      progress: {
+        clientGen: first.clientGen,
+        providerGen: first.providerGen,
+        playbackEpoch: first.playbackEpoch,
+        segment: 0,
+        received: 2,
+        rendered: 2,
+        discarded: 0,
+        missing: 0,
+        concealed: 0,
+        state: 'running',
+        status: 'uncertain',
+      },
+    }),
+  );
+  b.socket.send(JSON.stringify({ type: 'finish' }));
+  await b.closed;
+  expect(runtime.store.events(0).some((event) => event.type === 'playback.receipt')).toBe(false);
 });

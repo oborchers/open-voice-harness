@@ -3,10 +3,12 @@ import type { Store } from '@ovh/core';
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
   AudioControl,
+  AudioPacket,
   AudioRelay,
-  AudioWelcome,
+  AudioSignal,
   ClientLease,
   ClientLink,
+  Digest,
   LiveAdapter,
   LiveConnect,
   LiveEvent,
@@ -15,6 +17,10 @@ import type {
   Session,
   SessionId,
 } from '@ovh/core/contracts';
+import { outputPacket, welcomeFrame } from './relay-output';
+import { RecoveryBuffer } from './recovery-buffer';
+import { VoiceRefresh } from './voice-refresh';
+import { resumeLine, voiceContext } from './voice-context';
 
 export interface RelayOptions {
   store: Store;
@@ -24,31 +30,85 @@ export interface RelayOptions {
   profile: RuntimeConfig['profile'];
   input: () => LiveConnect;
   scheduler: Scheduler;
+  digest: Digest;
+  token: () => string;
 }
 export class VoiceRelay implements AudioRelay {
   private session: Session;
   private started = false;
+  private active = false;
+  private ready = false;
+  private readonly context: VoiceRefresh;
+  private stopped = false;
+  private claimed = false;
+  private attempts = 0;
+  private awayAt: number | undefined;
+  private awayProviderGen: number | undefined;
+  private pendingLine: string | undefined;
+  private gap = 0;
+  private readonly pending = new Map<ClientLink, number>();
+  private readonly buffer: RecoveryBuffer;
   private cancelLimit: (() => void) | undefined;
+  private cancelGrace: (() => void) | undefined;
+  private cancelBuffer: (() => void) | undefined;
+  private cancelRetry: (() => void) | undefined;
+  private cancelExpiry: (() => void) | undefined;
   private readonly unsubscribe: () => void;
   constructor(private readonly options: RelayOptions) {
+    this.buffer = new RecoveryBuffer(
+      Math.ceil((options.profile.recovery?.bufferSeconds ?? 5) * 24000),
+    );
+    this.context = new VoiceRefresh({
+      store: options.store,
+      id: options.sessionId,
+      live: options.live,
+      scheduler: options.scheduler,
+      profile: options.profile,
+    });
     this.session = options.store.snapshot(options.sessionId).session;
+    const r = options.profile.recovery;
+    if (
+      (r?.bufferSeconds ?? 5) > (r?.briefAfterSeconds ?? 60) ||
+      (r?.briefAfterSeconds ?? 60) > (r?.graceSeconds ?? 120)
+    )
+      throw new Error('Recovery thresholds must be ordered');
     this.unsubscribe = options.live.subscribe((event) => this.event(event));
   }
   attach(link: ClientLink): void {
-    this.options.live.close();
-    this.cancelLimit?.();
-    this.options.lease.attach(link);
-    this.started = false;
-    this.session = this.options.store.connect(this.options.sessionId, 'client');
-    this.session = this.options.store.connect(this.options.sessionId, 'playback');
+    this.pending.set(link, this.options.store.snapshot(this.session.id).session.clientGen);
   }
   detach(link: ClientLink): void {
-    if (!this.options.lease.detach(link)) return;
-    this.cancelLimit?.();
-    this.cancelLimit = undefined;
-    // Part A has no grace period. A detached client must not keep billing Live.
-    this.options.live.close();
+    this.pending.delete(link);
+    if (!this.options.lease.detach(link) || this.stopped) return;
     this.started = false;
+    this.awayAt = this.now();
+    this.awayProviderGen = this.session.providerGen;
+    this.options.store.voice.away(this.session.id);
+    this.options.store.voiceStatus(this.session.id, 'client_away');
+    this.cancelBuffer?.();
+    this.cancelGrace?.();
+    this.cancelBuffer = this.options.scheduler.after(this.bufferMs() + 1, () => this.interrupt());
+    this.cancelGrace = this.options.scheduler.after(
+      (this.options.profile.recovery?.graceSeconds ?? 120) * 1000 + 1,
+      () => {
+        this.closeProvider();
+        this.options.store.voiceStatus(this.session.id, 'detached');
+      },
+    );
+  }
+  private now(): number {
+    return this.options.store.voice.now();
+  }
+  private bufferMs(): number {
+    return (this.options.profile.recovery?.bufferSeconds ?? 5) * 1000;
+  }
+  private signal(reason: string): void {
+    const signal: AudioSignal = {
+      type: 'connection',
+      reason,
+      providerGen: this.session.providerGen,
+    };
+    this.send(JSON.stringify(signal));
   }
   private send(data: string | Uint8Array): void {
     const link = this.options.lease.current;
@@ -58,44 +118,47 @@ export class VoiceRelay implements AudioRelay {
     }
   }
   receive(link: ClientLink, data: string | Uint8Array): void {
-    if (link !== this.options.lease.current) return;
+    if (link !== this.options.lease.current && !this.pending.has(link)) return;
     try {
       if (typeof data === 'string') this.control(parseAudioControl(JSON.parse(data)), link);
-      else if (this.started) {
+      else if (this.started && link === this.options.lease.current) {
         const frame = decodeAudio(data);
         const { clientGen, providerGen, playbackEpoch } = frame.header;
-        if (this.options.store.accepts(this.session.id, { clientGen, providerGen, playbackEpoch }))
+        if (
+          this.ready &&
+          this.options.store.accepts(this.session.id, { clientGen, providerGen, playbackEpoch })
+        )
           this.options.live.sendAudio(frame);
       } else throw new Error('Audio before hello');
     } catch {
-      this.send(
-        JSON.stringify({
-          type: 'error',
-          providerGen: this.session.providerGen,
-          code: 'invalid_audio_control',
-          message: 'invalid_audio_control',
-        }),
-      );
-      this.detach(link);
-      link.close();
+      this.reject(link, 'invalid_audio_control');
     }
+  }
+  private reject(link: ClientLink, reason: string): void {
+    link.send(
+      JSON.stringify({ type: 'connection', reason, providerGen: this.session.providerGen }),
+    );
+    this.pending.delete(link);
+    if (link === this.options.lease.current) this.finish();
+    else link.close();
   }
   private control(control: AudioControl, link: ClientLink): void {
     if (control.type === 'hello') {
-      this.hello();
+      this.hello(control, link);
       return;
     }
     if (control.type === 'finish') {
-      this.detach(link);
-      link.close();
+      if (link === this.options.lease.current) this.finish();
+      else this.reject(link, 'invalid_audio_control');
       return;
     }
-    if (!this.started) throw new Error('Control before hello');
-    const generations = control.type === 'receipt' ? control.progress : control;
+    if (!this.started || link !== this.options.lease.current)
+      throw new Error('Control before hello');
+    const g = control.type === 'receipt' ? control.progress : control;
     if (
       !this.options.store.accepts(this.session.id, {
-        clientGen: generations.clientGen,
-        providerGen: generations.providerGen,
+        clientGen: g.clientGen,
+        providerGen: g.providerGen,
       })
     )
       return;
@@ -104,100 +167,282 @@ export class VoiceRelay implements AudioRelay {
       if (control.playbackEpoch !== this.session.playbackEpoch + 1)
         throw new Error('Invalid epoch');
       this.session = this.options.store.connect(this.session.id, 'playback');
+      this.interrupt();
       this.options.store.recordEvent(this.session.id, 'playback.clear', control);
-    } else if (generations.playbackEpoch === this.session.playbackEpoch) {
+    } else if (g.playbackEpoch === this.session.playbackEpoch) {
       this.options.store.recordEvent(this.session.id, `playback.${control.type}`, control);
-      if (control.type === 'receipt') this.options.live.reportPlayed(control.progress);
-    }
-  }
-  private hello(): void {
-    if (this.started) return;
-    this.started = true;
-    this.session = this.options.store.connect(this.session.id, 'provider');
-    const { profile } = this.options;
-    const welcome: AudioWelcome = {
-      type: 'welcome',
-      clientGen: this.session.clientGen,
-      providerGen: this.session.providerGen,
-      playbackEpoch: this.session.playbackEpoch,
-      detector: profile.detector ?? { implementation: 'silero' },
-      player: profile.player ?? {},
-      earcons: profile.earcons ?? true,
-      strings: profile.strings,
-      earconAssets: profile.earcon_assets ?? {},
-    };
-    this.send(JSON.stringify(welcome));
-    if (!this.options.lease.current) return;
-    this.cancelLimit = this.options.scheduler.after(
-      (profile.max_session_seconds ?? 300) * 1000,
-      () => {
-        const current = this.options.lease.current;
-        if (current) {
-          this.detach(current);
-          current.close();
-        }
-      },
-    );
-    try {
-      this.options.live.connect({ ...this.options.input(), providerGen: this.session.providerGen });
-    } catch {
-      this.event({
-        type: 'error',
-        providerGen: this.session.providerGen,
-        code: 'provider_unavailable',
-        message: 'provider_unavailable',
-      });
-    }
-  }
-  private event(event: LiveEvent): void {
-    if (event.providerGen !== this.session.providerGen) return;
-    if (event.type === 'audio') {
-      if (!this.options.lease.current) return;
-      const raw = atob(event.audio);
-      const samples = Int16Array.from({ length: raw.length / 2 }, (_, i) => {
-        const n = raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8);
-        return n > 32767 ? n - 65536 : n;
-      });
-      this.options.store.recordEvent(this.session.id, 'playback.received', {
-        segment: event.segment,
-        position: event.position,
-        samples: samples.length,
-        playbackEpoch: this.session.playbackEpoch,
-      });
-      this.send(
-        encodeAudio({
-          header: {
-            version: 1,
-            clientGen: this.session.clientGen,
-            providerGen: this.session.providerGen,
-            playbackEpoch: this.session.playbackEpoch,
-            segment: event.segment,
-            position: event.position,
-            sampleRate: 24000,
-            samples: samples.length,
-          },
-          samples,
-        }),
-      );
-    } else {
-      this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
-      this.send(JSON.stringify(event));
-      if (event.type === 'error') {
-        const link = this.options.lease.current;
-        if (link) {
-          this.detach(link);
-          link.close();
-        }
+      if (control.type === 'receipt') {
+        this.options.live.reportPlayed(control.progress);
+        if (this.active) this.options.store.voice.budget(this.session.id, true);
       }
     }
   }
-  close(): void {
-    const current = this.options.lease.current;
-    if (current) {
-      this.detach(current);
-      current.close();
+  private hello(control: Extract<AudioControl, { type: 'hello' }>, link: ClientLink): void {
+    const expected = this.pending.get(link);
+    if (expected === undefined) return;
+    const token = this.options.token();
+    let claim;
+    try {
+      claim = this.options.store.claimVoice(
+        this.session.id,
+        expected,
+        { ...control, token, newStart: control.newStart === true && !this.active },
+        this.options.digest,
+      );
+    } catch {
+      this.reject(link, 'taken_over');
+      return;
     }
+    this.resumeClient(control, link, claim, token);
+  }
+  private resumeClient(
+    control: Extract<AudioControl, { type: 'hello' }>,
+    link: ClientLink,
+    claim: ReturnType<Store['claimVoice']>,
+    token: string,
+  ): void {
+    this.claimed = true;
+    this.gap = claim.gap;
+    if (control.newStart) this.attempts = 0;
+    const previous = this.options.lease.current;
+    previous?.send(
+      JSON.stringify({
+        type: 'connection',
+        reason: 'taken_over',
+        providerGen: this.session.providerGen,
+      }),
+    );
+    this.options.lease.attach(link);
+    this.pending.delete(link);
+    this.session = claim.session;
+    this.stopped = false;
+    this.started = true;
+    this.cancelGrace?.();
+    this.cancelBuffer?.();
+    const short = this.canResume(control, claim);
+    if (!short) {
+      this.interrupt();
+      this.session = this.options.store.connect(this.session.id, 'playback');
+    }
+    const threshold = (this.options.profile.recovery?.briefAfterSeconds ?? 60) * 1000;
+    this.pendingLine =
+      claim.gap > this.bufferMs()
+        ? this.options.profile.strings[claim.gap >= threshold ? 'resume_brief' : 'resume_gap']
+        : undefined;
+    this.awayAt = undefined;
+    if (!this.active) this.openProvider(false, () => this.welcome(token, claim.resumed));
+    else {
+      this.welcome(token, claim.resumed);
+      if (this.ready) {
+        this.send(JSON.stringify({ type: 'ready', providerGen: this.session.providerGen }));
+        if (short) this.replay(control.lastPlayed);
+        this.reentry(claim.gap);
+      }
+      return;
+    }
+  }
+  private canResume(
+    control: Extract<AudioControl, { type: 'hello' }>,
+    claim: ReturnType<Store['claimVoice']>,
+  ): boolean {
+    return (
+      claim.resumed &&
+      claim.gap <= this.bufferMs() &&
+      this.active &&
+      (this.awayProviderGen === undefined || this.awayProviderGen === this.session.providerGen) &&
+      this.buffer.covers(control.lastPlayed)
+    );
+  }
+  private welcome(token: string, resumed: boolean): void {
+    this.send(JSON.stringify(welcomeFrame(this.session, this.options.profile, token, resumed)));
+  }
+
+  private openProvider(update: boolean, before?: () => void): void {
+    this.closeProvider();
+    this.buffer.clear();
+    const spent = this.options.store.voice.budget(this.session.id, false);
+    const remaining = (this.options.profile.max_session_seconds ?? 300) * 1000 - spent;
+    if (remaining <= 0) {
+      this.limit();
+      return;
+    }
+    if (!this.options.lease.current) return;
+    const recovery = this.options.profile.recovery;
+    const delay = this.options.store.voice.connectionDelay(
+      this.session.id,
+      (recovery?.renewalMinSeconds ?? 5) * 1000,
+    );
+    if (delay > 0) {
+      this.cancelRetry = this.options.scheduler.after(delay, () =>
+        this.openProvider(update, before),
+      );
+      return;
+    }
+    if (!this.options.store.voice.reserveProvider(this.session.id, recovery?.maxRenewals ?? 12)) {
+      this.limit('provider_limit');
+      return;
+    }
+    this.session = this.options.store.connect(this.session.id, 'provider');
+    this.active = true;
+    this.ready = false;
+    this.options.store.voice.budget(this.session.id, true);
+    this.cancelLimit = this.options.scheduler.after(remaining, () => this.limit());
+    if (update) {
+      this.signal('reconnecting');
+      this.session = this.options.store.connect(this.session.id, 'playback');
+      this.welcomeTokenless();
+    }
+    before?.();
+    try {
+      this.options.live.connect({
+        ...this.options.input(),
+        providerGen: this.session.providerGen,
+        history: this.options.store.voice.history(this.session.id),
+        stateBrief: voiceContext(this.options.store, this.session.id),
+      });
+    } catch {
+      this.retry();
+    }
+  }
+  private welcomeTokenless(): void {
+    // Provider replacement changes generations without rotating client ownership.
+    this.send(
+      JSON.stringify({
+        type: 'connection',
+        reason: 'provider_generation',
+        providerGen: this.session.providerGen,
+        playbackEpoch: this.session.playbackEpoch,
+      }),
+    );
+  }
+  private retry(): void {
+    this.closeProvider();
+    if (this.stopped || !this.options.lease.current) return;
+    if (++this.attempts > 3) {
+      this.signal('provider_unavailable');
+      this.finish();
+      return;
+    }
+    this.signal('reconnecting');
+    this.cancelRetry = this.options.scheduler.after(250 * 2 ** (this.attempts - 1), () =>
+      this.openProvider(true),
+    );
+  }
+  private closeProvider(): void {
     this.cancelLimit?.();
+    this.cancelExpiry?.();
+    this.context.close();
+    this.cancelRetry?.();
+    this.cancelLimit = this.cancelExpiry = this.cancelRetry = undefined;
+    const active = this.active;
+    this.active = false;
+    this.ready = false;
+    if (active) {
+      this.options.store.voice.budget(this.session.id, false);
+      this.options.live.close();
+    }
+  }
+  private limit(reason = 'limit'): void {
+    this.signal(reason);
+    this.finish();
+  }
+  private interrupt(): void {
+    this.buffer.clear();
+    this.options.store.recordEvent(this.session.id, 'playback.interrupted', {
+      status: 'interrupted',
+    });
+  }
+  private replay(cursor?: { segment: number; samplePosition: number }): void {
+    for (const packet of this.buffer.replay(cursor)) this.packet(packet);
+  }
+  private packet(packet: AudioPacket): void {
+    this.send(
+      encodeAudio({
+        ...packet,
+        header: {
+          ...packet.header,
+          clientGen: this.session.clientGen,
+          providerGen: this.session.providerGen,
+          playbackEpoch: this.session.playbackEpoch,
+        },
+      }),
+    );
+  }
+  private event(event: LiveEvent): void {
+    if (event.providerGen !== this.session.providerGen) return;
+    if (!this.active) {
+      if (event.type === 'usage' || event.type === 'closed')
+        this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
+      return;
+    }
+    if (event.type === 'audio') {
+      this.output(event);
+      return;
+    }
+    this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
+    if (event.type === 'transcript')
+      this.options.store.voice.transcript(this.session.id, event.role, event.text);
+    if (event.type === 'closed' || event.type === 'error') {
+      this.retry();
+      return;
+    }
+    this.send(JSON.stringify(event));
+    if (event.type === 'usage') this.context.pressure(event.contextUsageRatio);
+    if (event.type === 'ready') {
+      this.ready = true;
+      this.cancelExpiry?.();
+      if (event.expiresAt !== undefined) {
+        const delay = event.expiresAt * 1000 - this.now();
+        this.cancelExpiry = this.options.scheduler.after(Math.max(0, delay), () => {
+          if (delay <= 0) this.retry();
+          else this.openProvider(true);
+        });
+      }
+      this.context.start();
+      this.reentry(this.gap);
+    }
+  }
+  private output(event: Extract<LiveEvent, { type: 'audio' }>): void {
+    const packet = outputPacket(event, this.session);
+    this.options.store.recordEvent(this.session.id, 'playback.received', {
+      segment: event.segment,
+      position: event.position,
+      samples: packet.samples.length,
+      playbackEpoch: this.session.playbackEpoch,
+    });
+    if (this.awayAt === undefined || this.now() - this.awayAt <= this.bufferMs())
+      this.buffer.append(packet);
+    if (this.options.lease.current) this.packet(packet);
+  }
+  private reentry(gap: number): void {
+    if (!this.pendingLine || !this.ready) return;
+    this.context.refresh();
+    this.options.live.inject(
+      resumeLine(this.options.store, this.session.id, this.pendingLine, gap),
+      'spoken',
+    );
+    this.pendingLine = undefined;
+  }
+  private finish(): void {
+    this.stopped = true;
+    this.started = false;
+    this.closeProvider();
+    this.cancelGrace?.();
+    this.cancelBuffer?.();
+    this.cancelGrace = this.cancelBuffer = undefined;
+    this.buffer.clear();
+    const link = this.options.lease.current;
+    if (link) {
+      this.options.lease.detach(link);
+      link.close();
+    }
+    if (this.claimed) this.options.store.voiceStatus(this.session.id, 'detached');
+    this.claimed = false;
+  }
+  close(): void {
+    this.finish();
+    for (const link of this.pending.keys()) link.close();
+    this.pending.clear();
     this.unsubscribe();
   }
 }

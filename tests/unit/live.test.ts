@@ -282,6 +282,33 @@ test('bounded provider send reports congestion and errors never echo raw secret-
   expect(r.events.at(-1)).toMatchObject({ type: 'closed', reason: 'transport_closed' });
 });
 
+test('optional context usage is an observation and does not fabricate an engine switch', () => {
+  const s = scripted();
+  s.start();
+  s.receive({
+    type: 'session.usage.updated',
+    usage: { seconds: 32 },
+    context_window: { usage_ratio: 0.95 },
+  });
+  expect(s.events.at(-1)).toEqual({
+    type: 'usage',
+    providerGen: 1,
+    seconds: 32,
+    details: {},
+    contextUsageRatio: 0.95,
+  });
+  s.receive({ type: 'session.usage.updated', usage: {} });
+  expect(s.events.at(-1)).toEqual({ type: 'usage', providerGen: 1, seconds: null, details: {} });
+  s.receive({
+    type: 'session.usage.updated',
+    usage: { seconds: 40 },
+    context_window: { usage_ratio: 0.3 },
+  });
+  expect(s.connections).toHaveLength(1);
+  expect(s.events.some((event) => event.type === 'rollover')).toBe(false);
+  s.live.close();
+});
+
 test('tool result generations reject stale submissions on both adapters', () => {
   const script = scripted();
   script.start();

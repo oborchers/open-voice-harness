@@ -1139,6 +1139,9 @@
                   "adapter"
                 ]
               },
+              "recovery": {
+                "$ref": "#/components/schemas/RecoveryConfig"
+              },
               "tools": {
                 "type": "object",
                 "additionalProperties": false,
@@ -1186,6 +1189,10 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "language": {
+                "type": "string",
+                "minLength": 1
               }
             },
             "required": []
@@ -1429,6 +1436,9 @@
                   "adapter"
                 ]
               },
+              "recovery": {
+                "$ref": "#/components/schemas/RecoveryConfig"
+              },
               "tools": {
                 "type": "object",
                 "additionalProperties": false,
@@ -1476,6 +1486,10 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "language": {
+                "type": "string",
+                "minLength": 1
               }
             },
             "required": [
@@ -1660,7 +1674,14 @@
             }
           },
           "stateBrief": {
-            "$ref": "#/components/schemas/ProfileText"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileText"
+              },
+              {
+                "$ref": "#/components/schemas/ExternalEnvelope"
+              }
+            ]
           },
           "hostedTools": {
             "type": "array",
@@ -2146,6 +2167,9 @@
                   "segment",
                   "samplePosition"
                 ]
+              },
+              "newStart": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -2568,6 +2592,10 @@
               },
               "details": {
                 "$ref": "#/components/schemas/JsonValue"
+              },
+              "contextUsageRatio": {
+                "type": "number",
+                "minimum": 0
               }
             },
             "required": [
@@ -2738,6 +2766,16 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "resumeToken": {
+            "type": "string"
+          },
+          "resumed": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -2750,6 +2788,73 @@
           "earcons",
           "strings"
         ]
+      },
+      "AudioSignal": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "connection"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "providerGen": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "playbackEpoch": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "type",
+          "reason",
+          "providerGen"
+        ]
+      },
+      "RecoveryConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bufferSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "briefAfterSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "graceSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "renewalMinSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "maxRenewals": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "refreshIntervalSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "contextRefreshRatio": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": []
       },
       "McpServerConfig": {
         "type": "object",

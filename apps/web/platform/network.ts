@@ -24,3 +24,10 @@ export function connectBrowser(
     close: () => socket.close(),
   };
 }
+
+export const browserScheduler = {
+  after(milliseconds: number, work: () => void): () => void {
+    const timer = setTimeout(work, milliseconds);
+    return () => clearTimeout(timer);
+  },
+};

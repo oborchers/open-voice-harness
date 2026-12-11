@@ -129,7 +129,8 @@ export class GptLive implements LiveAdapter {
         providerGen: this.generation,
         ...(this.expiresAt !== undefined ? { expiresAt: this.expiresAt } : {}),
       });
-    } else if (type === 'session.output_audio.delta') this.audio(text(event['delta']));
+    } else if (type === 'session.usage.updated') this.usage(event);
+    else if (type === 'session.output_audio.delta') this.audio(text(event['delta']));
     else if (
       type === 'session.input_transcript.delta' ||
       type === 'session.output_transcript.delta'
@@ -145,6 +146,16 @@ export class GptLive implements LiveAdapter {
     else if (type === 'session.commentary.appended' || type === 'session.thinking.appended')
       this.ack(text(event['client_event_id']));
     else if (type === 'error') this.error('provider_error');
+  }
+  private usage(event: { [key: string]: unknown }): void {
+    const ratio = number(object(event['context_window'])['usage_ratio']);
+    this.emit({
+      type: 'usage',
+      providerGen: this.generation,
+      seconds: number(object(event['usage'])['seconds']) ?? null,
+      details: {},
+      ...(ratio !== undefined ? { contextUsageRatio: ratio } : {}),
+    });
   }
   private closedEvent(event: { [key: string]: unknown }): void {
     const usage = object(event['usage']);

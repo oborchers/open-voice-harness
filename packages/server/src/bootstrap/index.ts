@@ -38,6 +38,7 @@ export function start(
   }
   if (token) tokens.register(token, 'configured');
   const session = store.resume(loaded.cwd, options.fresh);
+  store.voice.recover(session.id);
   store.prune();
   const services = toolServices(store, session.id, loaded, ports.searchBackends);
   const { tools } = services;

@@ -1,5 +1,12 @@
 /** Type-only browser ports. Executable browser APIs stay in platform. */
-import type { AudioControl, AudioPacket, AudioWelcome, ClientLink } from '@ovh/core/contracts';
+import type {
+  AudioControl,
+  AudioPacket,
+  AudioWelcome,
+  ClientLink,
+  Scheduler,
+  PlaybackProgress,
+} from '@ovh/core/contracts';
 import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
 
@@ -15,6 +22,8 @@ export interface VoiceDevice {
   prepare(): Promise<void>;
   configure(welcome: AudioWelcome): Promise<void>;
   receive(packet: AudioPacket): void;
+  position?(): Promise<PlaybackProgress | undefined>;
+  say?(text: string): Promise<void>;
   stop(): void;
   play(name: string): Promise<void>;
   close(): Promise<void>;
@@ -27,4 +36,5 @@ export interface ClientPorts {
     closed(): void;
   }): ClientLink;
   status(key: string): void;
+  scheduler: Scheduler;
 }

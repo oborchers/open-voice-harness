@@ -10,6 +10,7 @@ export const migrations = [
    CREATE TABLE retention (singleton INTEGER PRIMARY KEY CHECK(singleton=1), floor INTEGER NOT NULL);
    INSERT INTO retention VALUES(1,0);
    CREATE TABLE tokens (digest TEXT PRIMARY KEY, sender TEXT NOT NULL);`,
+  `CREATE TABLE voice_state (session_id TEXT PRIMARY KEY REFERENCES sessions(id), value TEXT NOT NULL);`,
 ] as const;
 export function migrate(db: DatabasePort): void {
   const row = db.query('PRAGMA user_version').get() as { user_version: number };

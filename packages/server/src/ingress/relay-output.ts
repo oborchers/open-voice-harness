@@ -1,0 +1,52 @@
+import type {
+  AudioPacket,
+  AudioWelcome,
+  LiveEvent,
+  RuntimeConfig,
+  Session,
+} from '@ovh/core/contracts';
+
+export function outputPacket(
+  event: Extract<LiveEvent, { type: 'audio' }>,
+  session: Session,
+): AudioPacket {
+  const raw = atob(event.audio);
+  const samples = Int16Array.from({ length: raw.length / 2 }, (_, i) => {
+    const n = raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8);
+    return n > 32767 ? n - 65536 : n;
+  });
+  return {
+    header: {
+      version: 1,
+      clientGen: session.clientGen,
+      providerGen: session.providerGen,
+      playbackEpoch: session.playbackEpoch,
+      segment: event.segment,
+      position: event.position,
+      sampleRate: 24000,
+      samples: samples.length,
+    },
+    samples,
+  };
+}
+export function welcomeFrame(
+  session: Session,
+  profile: RuntimeConfig['profile'],
+  token: string,
+  resumed: boolean,
+): AudioWelcome {
+  return {
+    type: 'welcome',
+    clientGen: session.clientGen,
+    providerGen: session.providerGen,
+    playbackEpoch: session.playbackEpoch,
+    detector: profile.detector ?? { implementation: 'silero' },
+    player: profile.player ?? {},
+    language: profile.language ?? 'en',
+    earcons: profile.earcons ?? true,
+    strings: profile.strings,
+    earconAssets: profile.earcon_assets ?? {},
+    resumeToken: token,
+    resumed,
+  };
+}

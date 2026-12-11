@@ -93,6 +93,7 @@ export type AudioControl =
         segment: number;
         samplePosition: number;
       };
+      newStart?: boolean;
     }
   | {
       type: "clear";
@@ -189,6 +190,7 @@ export type LiveEvent =
       providerGen: number;
       seconds: number | null;
       details: JsonValue;
+      contextUsageRatio?: number;
     }
   | {
       type: "closed";
@@ -385,6 +387,7 @@ export interface ConfigLayer {
       adapter: string;
       transport?: string;
     };
+    recovery?: RecoveryConfig;
     tools?: {
       enabled?: string[];
       files?: {
@@ -396,6 +399,7 @@ export interface ConfigLayer {
     };
     skills?: string[];
     mcp_servers?: string[];
+    language?: string;
   };
 }
 /**
@@ -418,6 +422,19 @@ export interface PlayerConfig {
   minMs?: number;
   maxMs?: number;
   backlogMs?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RecoveryConfig".
+ */
+export interface RecoveryConfig {
+  bufferSeconds?: number;
+  briefAfterSeconds?: number;
+  graceSeconds?: number;
+  renewalMinSeconds?: number;
+  maxRenewals?: number;
+  refreshIntervalSeconds?: number;
+  contextRefreshRatio?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -479,6 +496,7 @@ export interface RuntimeConfig {
       adapter: string;
       transport?: string;
     };
+    recovery?: RecoveryConfig;
     tools?: {
       enabled?: string[];
       files?: {
@@ -490,6 +508,7 @@ export interface RuntimeConfig {
     };
     mcp_servers?: string[];
     skills?: string[];
+    language?: string;
   };
 }
 /**
@@ -575,7 +594,7 @@ export interface LiveConnect {
   backendModel?: string;
   backendInstructions?: ProfileText;
   tools?: LiveTool[];
-  stateBrief?: ProfileText;
+  stateBrief?: ProfileText | ExternalEnvelope;
   hostedTools?: HostedTool[];
 }
 /**
@@ -685,6 +704,19 @@ export interface AudioWelcome {
   earconAssets?: {
     [k: string]: string;
   };
+  resumeToken?: string;
+  resumed?: boolean;
+  language?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AudioSignal".
+ */
+export interface AudioSignal {
+  type: "connection";
+  reason: string;
+  providerGen: number;
+  playbackEpoch?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

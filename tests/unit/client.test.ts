@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { parseAudioControl } from '@ovh/core';
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, PlaybackProgress } from '@ovh/core/contracts';
+import { virtualTime } from './time';
 import { VoiceClient } from '../../apps/web/client/controller';
 import type { ClientPorts, DeviceEvents } from '../../apps/web/client/ports';
 
@@ -16,7 +17,8 @@ const welcome: AudioWelcome = {
   detector: { implementation: 'manual' },
   player: {},
   earcons: true,
-  strings: { ready: 'profile-ready' },
+  strings: { ready: 'profile-ready', session_limit: 'Limit reached' },
+  resumeToken: 'resume-token',
 };
 const progress: PlaybackProgress = {
   clientGen: 1,
@@ -31,7 +33,10 @@ const progress: PlaybackProgress = {
   state: 'running',
   status: 'uncertain',
 };
-function fixture() {
+function fixture(withPosition = false) {
+  let cursor = Promise.resolve<PlaybackProgress | undefined>(undefined);
+  const spoken: string[] = [];
+  const time = virtualTime();
   let audio!: DeviceEvents;
   let network!: Parameters<ClientPorts['connect']>[0];
   let block = false;
@@ -47,12 +52,18 @@ function fixture() {
   let stops = 0;
   let disconnected = 0;
   const client = new VoiceClient({
+    scheduler: time.scheduler,
     status: (state) => states.push(state),
     device(events) {
       if (fails === 'create') throw new Error('device failed');
       audio = events;
       creates++;
       return {
+        ...(withPosition ? { position: () => cursor } : {}),
+        say(text) {
+          spoken.push(text);
+          return Promise.resolve();
+        },
         prepare() {
           return fails === 'prepare' ? Promise.reject(new Error('permission denied')) : prepare;
         },
@@ -92,6 +103,11 @@ function fixture() {
   });
   return {
     client,
+    spoken,
+    cursor(value: Promise<PlaybackProgress | undefined>) {
+      cursor = value;
+    },
+    time,
     sent,
     states,
     plays,
@@ -136,7 +152,11 @@ test('one tap creates device synchronously, waits for both readiness signals and
   await f.client.start();
   expect(f.counts.creates).toBe(1);
   f.network.open();
-  expect(parseAudioControl(JSON.parse(f.sent[0] as string))).toEqual({ type: 'hello', version: 1 });
+  expect(parseAudioControl(JSON.parse(f.sent[0] as string))).toEqual({
+    type: 'hello',
+    version: 1,
+    newStart: true,
+  });
   f.network.data(new Uint8Array(0));
   f.network.data(JSON.stringify(welcome));
   await settle();
@@ -238,15 +258,7 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
   await f.client.finish();
 });
 test('socket loss, malformed server data and congestion close resources and expose a lost tone', async () => {
-  for (const reason of [
-    'socket',
-    'malformed',
-    'providerError',
-    'providerClosed',
-    'congestMic',
-    'congestControl',
-    'deviceError',
-  ]) {
+  for (const reason of ['malformed', 'providerError', 'deviceError']) {
     const f = fixture();
     await f.start();
     if (reason === 'socket') f.network.closed();
@@ -276,16 +288,17 @@ test('permission, socket creation, tones and close failures surface without leav
     const f = fixture();
     f.fail(failure);
     await f.client.start();
+    if (failure === 'connect') f.time.advance(20000);
     if (failure === 'play' || failure === 'close') {
       f.network.open();
       f.network.data(JSON.stringify({ ...welcome, strings: {} }));
-      f.network.data(JSON.stringify({ type: 'ready' }));
+      f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
       await settle();
       if (failure === 'close') await f.client.finish();
     }
     await settle();
     expect(f.client.phase).toBe('idle');
-    expect(f.states.at(-1)).toBe('error');
+    expect(f.states.at(-1)).toBe(failure === 'connect' ? 'lost' : 'error');
   }
 });
 test('ending during permission or detector loading cannot resurrect a client or open another provider', async () => {
@@ -319,4 +332,166 @@ test('ending during permission or detector loading cannot resurrect a client or 
   expect(g.plays).not.toContain('ready');
   g.audio.speech({ speaking: true, probability: 1, time: 0, mode: 'barge-in' });
   g.audio.state({ time: 0, audioState: 'closed' });
+});
+
+test('network reconnect keeps one device and sends rotated token with actual last played position', async () => {
+  const f = fixture();
+  await f.start();
+  f.audio.audio({
+    type: 'progress',
+    rate: 24000,
+    frame: 100,
+    quantum: 128,
+    queue: 0,
+    targetMs: 120,
+    progress: { ...progress, samplePosition: 4 },
+    metrics: {
+      received: 10,
+      rendered: 4,
+      discarded: 6,
+      missing: 0,
+      concealed: 20,
+      underruns: 0,
+      rebufferings: 0,
+      backlogFaults: 0,
+    },
+  });
+  const stale = f.network;
+  f.network.closed();
+  f.network.closed();
+  expect(f.client.phase).toBe('reconnecting');
+  expect(f.counts.closes).toBe(0);
+  f.time.advance(250);
+  f.network.open();
+  const hello = JSON.parse(f.sent.at(-1) as string) as unknown;
+  expect(hello).toEqual({
+    type: 'hello',
+    version: 1,
+    resumeToken: 'resume-token',
+    lastPlayed: { segment: 0, samplePosition: 4 },
+  });
+  stale.data('{');
+  stale.closed();
+  f.network.data(JSON.stringify({ ...welcome, clientGen: 2, resumeToken: 'rotated' }));
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(f.client.phase).toBe('active');
+  expect(f.plays).toContain('restored');
+  expect(f.counts.creates).toBe(1);
+  await f.client.finish();
+  expect(f.time.pending).toBe(0);
+});
+test('client reconnect attempts are bounded; takeover does not reconnect', async () => {
+  const f = fixture();
+  await f.start();
+  for (let i = 0; i < 7; i++) {
+    f.network.closed();
+    f.time.advance(4000);
+  }
+  await settle();
+  expect(f.client.phase).toBe('idle');
+  expect(f.counts.creates).toBe(1);
+  const g = fixture();
+  await g.start();
+  g.network.data(JSON.stringify({ type: 'connection', reason: 'taken_over', providerGen: 1 }));
+  await settle();
+  expect(g.client.phase).toBe('idle');
+  expect(g.time.pending).toBe(0);
+});
+test('provider generation updates reuse the device and reject stale ready; terminal limit ends once', async () => {
+  const f = fixture();
+  await f.start();
+  f.network.data(JSON.stringify({ type: 'connection', reason: 'reconnecting', providerGen: 1 }));
+  f.network.data(
+    JSON.stringify({
+      type: 'connection',
+      reason: 'provider_generation',
+      providerGen: 2,
+      playbackEpoch: 2,
+    }),
+  );
+  await settle();
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(f.client.phase).toBe('reconnecting');
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 2 }));
+  await settle();
+  expect(f.client.phase).toBe('active');
+  expect(f.counts.creates).toBe(1);
+  f.network.data(JSON.stringify({ type: 'connection', reason: 'limit', providerGen: 2 }));
+  await settle();
+  expect(f.client.phase).toBe('idle');
+  expect(f.spoken).toEqual(['Limit reached']);
+  expect(f.time.pending).toBe(0);
+});
+test('microphone/control congestion triggers reconnect without closing capture', async () => {
+  for (const control of [false, true]) {
+    const f = fixture();
+    await f.start();
+    f.congest();
+    if (control) f.audio.speech({ speaking: true, probability: 1, time: 0, mode: 'barge-in' });
+    else f.audio.audio({ type: 'mic', samples: new Int16Array(2), segment: 0, position: 0 });
+    expect(f.client.phase).toBe('reconnecting');
+    expect(f.counts.closes).toBe(0);
+    await f.client.finish();
+    expect(f.time.pending).toBe(0);
+  }
+});
+
+test('reconnect reads cursor before hello and ending cannot revive a pending cursor', async () => {
+  const f = fixture(true);
+  await f.client.start();
+  f.cursor(Promise.resolve({ ...progress, samplePosition: 3 }));
+  f.network.open();
+  await settle();
+  expect(JSON.parse(f.sent[0] as string)).toMatchObject({ lastPlayed: { samplePosition: 3 } });
+  f.network.data(JSON.stringify(welcome));
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  f.network.closed();
+  f.time.advance(250);
+  let resolve!: (value: PlaybackProgress | undefined) => void;
+  f.cursor(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  f.network.open();
+  await f.client.finish();
+  resolve(progress);
+  await settle();
+  expect(f.client.phase).toBe('idle');
+  const g = fixture(true);
+  await g.client.start();
+  g.cursor(Promise.reject(new Error('cursor failed')));
+  g.network.open();
+  await settle();
+  expect(g.client.phase).toBe('idle');
+});
+
+test('terminal provider retry exhaustion has an audible failure signal and no reconnect', async () => {
+  const f = fixture();
+  await f.start();
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'provider_unavailable', providerGen: 1 }),
+  );
+  await settle();
+  expect(f.client.phase).toBe('idle');
+  expect(f.plays).toContain('lost');
+  expect(f.time.pending).toBe(0);
+});
+
+test('successful reconnect resets the consecutive retry budget', async () => {
+  const f = fixture();
+  await f.start();
+  for (let episode = 0; episode < 8; episode++) {
+    f.network.closed();
+    f.time.advance(250);
+    f.network.open();
+    f.network.data(JSON.stringify({ ...welcome, clientGen: episode + 2 }));
+    f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+    await settle();
+    expect(f.client.phase).toBe('active');
+  }
+  await f.client.finish();
 });

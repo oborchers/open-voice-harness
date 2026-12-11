@@ -95,7 +95,7 @@ async function client(url: string) {
   await new Promise<void>((resolve) => {
     ws.onopen = () => resolve();
   });
-  ws.send(JSON.stringify({ type: 'hello', version: 1 }));
+  ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
   await ready;
   return { ws, closed };
 }
@@ -230,7 +230,7 @@ test('denying pre_tool blocks effects and logs canonical hook input and denial a
       .some((event) => JSON.stringify(event.data).includes('hook_result')),
   ).toBe(true);
 });
-test('counter effect runs once across detach, reconnect and database restart; old-generation result is never submitted', async () => {
+test('counter effect runs once across provider closure, reconnect and database restart; old-generation result is never submitted', async () => {
   const opts = options();
   let peer = provider();
   let runtime = start(opts, { liveSockets: peer.factory });
@@ -257,7 +257,7 @@ test('counter effect runs once across detach, reconnect and database restart; ol
   await started;
   const sessionId = runtime.store.events(0)[0]!.sessionId;
   expect(runtime.store.calls(sessionId)[0]?.state).toBe('running');
-  first.ws.close();
+  first.ws.send(JSON.stringify({ type: 'finish' }));
   await first.closed;
   expect(runtime.store.calls(sessionId)[0]?.state).toBe('unknown');
   await client(runtime.url);
@@ -387,7 +387,7 @@ test('a late interrupted call cannot disable the next generation or interrupt it
   const first = await client(runtime.url);
   peer.call('old', 'slow_old', {});
   await oldStarted;
-  first.ws.close();
+  first.ws.send(JSON.stringify({ type: 'finish' }));
   await first.closed;
   await client(runtime.url);
   const current = peer.result('new');
@@ -406,4 +406,38 @@ test('a late interrupted call cannot disable the next generation or interrupt it
     result: 'new connection result',
   });
   expect(peer.requests.filter((value) => value['type'] === 'response.item.create')).toHaveLength(2);
+});
+
+test('client-only loss retains provider and lets one pending effect finish during grace', async () => {
+  const opts = options();
+  const peer = provider();
+  const runtime = start(opts, { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  let effects = 0;
+  let began!: () => void;
+  let complete!: (value: JsonValue) => void;
+  const started = new Promise<void>((resolve) => {
+    began = resolve;
+  });
+  runtime.tools.register(definition('grace_effect', 'Pending effect', {}), () => {
+    effects++;
+    began();
+    return new Promise((resolve) => {
+      complete = resolve;
+    });
+  });
+  const first = await client(runtime.url);
+  const output = peer.result('grace');
+  peer.call('grace', 'grace_effect', {});
+  await started;
+  first.ws.close();
+  await first.closed;
+  const id = runtime.store.events(0)[0]!.sessionId;
+  expect(runtime.store.calls(id)[0]!.state).toBe('running');
+  complete('finished while client away');
+  expect(outcome(await output).status).toBe('succeeded');
+  await client(runtime.url);
+  expect(peer.requests.filter((request) => request['type'] === 'session.start')).toHaveLength(1);
+  expect(runtime.store.calls(id)[0]!.state).toBe('succeeded');
+  expect(effects).toBe(1);
 });

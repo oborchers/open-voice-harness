@@ -66,6 +66,8 @@ test('real worklet wrapper shares capture, renders stereo, reports flush frame a
       true,
     );
     expect(messages.some((event) => event.type === 'vad' && event.frame.length === 512)).toBe(true);
+    port.onmessage!({ data: { type: 'position' } });
+    expect(messages.at(-1)).toMatchObject({ type: 'position', progress: { samplePosition: 2048 } });
     port.onmessage!({ data: { type: 'prefix' } });
     expect(messages.at(-1)).toMatchObject({ type: 'prefix' });
     port.onmessage!({

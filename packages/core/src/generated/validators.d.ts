@@ -45,6 +45,8 @@ export function PlaybackProgress(data: unknown): data is import('../contracts/ge
 export function AudioControl(data: unknown): data is import('../contracts/generated').AudioControl;
 export function LiveEvent(data: unknown): data is import('../contracts/generated').LiveEvent;
 export function AudioWelcome(data: unknown): data is import('../contracts/generated').AudioWelcome;
+export function AudioSignal(data: unknown): data is import('../contracts/generated').AudioSignal;
+export function RecoveryConfig(data: unknown): data is import('../contracts/generated').RecoveryConfig;
 export function McpServerConfig(data: unknown): data is import('../contracts/generated').McpServerConfig;
 export function HookCommand(data: unknown): data is import('../contracts/generated').HookCommand;
 export function HooksLayer(data: unknown): data is import('../contracts/generated').HooksLayer;

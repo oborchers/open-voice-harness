@@ -10,7 +10,9 @@ import type {
   SessionId,
   Snapshot,
   ConnectionRequest,
+  Digest,
 } from './contracts';
+import { VoiceState } from './voice-state';
 import { migrate } from './migrations';
 import { parseEvent, parseRecord, parseSession } from './validation';
 
@@ -18,6 +20,7 @@ export class Conflict extends Error {}
 export class CursorExpired extends Error {}
 type Row = { value: string };
 export class Store {
+  readonly voice: VoiceState;
   private depth = 0;
   private publishing = false;
   private readonly listeners = new Set<(event: Event) => void>();
@@ -27,6 +30,7 @@ export class Store {
     private readonly ids: Identity,
   ) {
     migrate(db);
+    this.voice = new VoiceState(db, clock);
   }
 
   private readSession(id: SessionId): Session {
@@ -157,6 +161,27 @@ export class Store {
       this.db.query('UPDATE sessions SET value=? WHERE id=?').run(JSON.stringify(session), id);
       this.append(session, `connection.${kind}`, 'runtime', [id], session);
       return session;
+    });
+  }
+  claimVoice(
+    id: SessionId,
+    expected: number,
+    input: { token: string; resumeToken?: string; newStart?: boolean },
+    digest: Digest,
+  ) {
+    return this.atomic(() => {
+      if (this.readSession(id).clientGen !== expected) throw new Conflict('taken_over');
+      const recovery = this.voice.claim(id, input, digest);
+      const session = this.connect(id, 'client');
+      return { session, ...recovery };
+    });
+  }
+  voiceStatus(id: SessionId, state: Session['state']): void {
+    this.atomic(() => {
+      const session = this.readSession(id);
+      session.state = state;
+      this.db.query('UPDATE sessions SET value=? WHERE id=?').run(JSON.stringify(session), id);
+      this.append(session, 'session.voice', 'audio', [id], { state });
     });
   }
   accepts(

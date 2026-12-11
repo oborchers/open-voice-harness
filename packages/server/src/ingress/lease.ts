@@ -1,6 +1,6 @@
 import type { ClientLease, ClientLink } from '@ovh/core/contracts';
 
-/** Part A: transient last-connection-wins. Durable resumption implements this port later. */
+/** Socket ownership after the persistent generation claim succeeds. */
 export class LastClient implements ClientLease {
   current: ClientLink | undefined;
   attach(link: ClientLink): void {

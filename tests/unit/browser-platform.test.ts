@@ -477,11 +477,92 @@ test('browser platform defaults request browser processing and allow a device-ra
     await import('../../apps/web/client');
     buttons['#start']!.onclick?.();
     await settle();
-    expect(buttons['#status']!.textContent).toBe('error');
+    expect(buttons['#status']!.textContent).toBe('reconnecting');
     buttons['#stop']!.onclick?.();
     buttons['#end']!.onclick?.();
     await settle();
   } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
+
+test('reconfigure retains one model and capture; cursor requests come from the worklet and settle on close', async () => {
+  const f = fixture();
+  let loads = 0;
+  f.environment.model = () => {
+    loads++;
+    return Promise.resolve(f.model);
+  };
+  const device = new BrowserDevice(f.events, f.environment);
+  expect(await device.position()).toBeUndefined();
+  await device.prepare();
+  await device.configure(welcome);
+  await device.configure({ ...welcome, clientGen: 2, providerGen: 2, playbackEpoch: 2 });
+  expect(loads).toBe(1);
+  expect(f.counts.stopped).toBe(0);
+  const waiting = device.position();
+  expect(f.controls.at(-1)).toEqual({ type: 'position' });
+  const progress = {
+    clientGen: 2,
+    providerGen: 2,
+    playbackEpoch: 2,
+    segment: 7,
+    samplePosition: 300,
+    received: 400,
+    rendered: 300,
+    discarded: 0,
+    missing: 0,
+    concealed: 0,
+    state: 'running' as const,
+    status: 'uncertain' as const,
+  };
+  f.emit({ type: 'position', progress });
+  expect(await waiting).toEqual(progress);
+  f.emit({ type: 'position', progress });
+  f.context.state = 'suspended';
+  expect(await device.position()).toBeUndefined();
+  f.context.state = 'running';
+  const closing = device.position();
+  await device.close();
+  expect(await closing).toBeUndefined();
+  expect(f.counts.released).toBe(1);
+});
+test('hard-budget announcement uses the supplied profile text with local speech', async () => {
+  const keys = ['SpeechSynthesisUtterance', 'speechSynthesis'];
+  const saved = keys.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
+  const said: string[] = [];
+  class Utterance {
+    lang = '';
+    onend: (() => void) | undefined;
+    onerror: (() => void) | undefined;
+    constructor(readonly text: string) {}
+  }
+  Object.assign(globalThis, {
+    SpeechSynthesisUtterance: Utterance,
+    speechSynthesis: {
+      speak(speech: Utterance) {
+        said.push(speech.text);
+        expect(speech.lang).toBe('de-DE');
+        speech.onend?.();
+        speech.onerror?.();
+      },
+    },
+  });
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  try {
+    await device.configure({
+      ...welcome,
+      detector: { implementation: 'manual' },
+      language: 'de-DE',
+    });
+    await device.say('Profile limit text');
+    expect(said).toEqual(['Profile limit text']);
+  } finally {
+    await device.close();
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else Reflect.deleteProperty(globalThis, key);
