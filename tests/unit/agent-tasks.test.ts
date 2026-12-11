@@ -1,3 +1,4 @@
+import { poolPeer } from './acp-pool-helper';
 import claudeTask from '../fixtures/acp-activity/claude-task.json';
 import claudePlan from '../fixtures/acp-activity/claude-plan.json';
 import { Tokens, effectiveConfig } from '@ovh/core';
@@ -1222,6 +1223,66 @@ test('ACP silence is observable once without changing running state, and later p
   s.close();
 });
 
+test('pool tasks wait beyond the start deadline, expose queue state and confirm each real session', async () => {
+  const p = poolPeer({ maxConcurrentTasks: 1, queueLimit: 1 });
+  const s = setup(p.backend, p.connect, p.timer.scheduler);
+  try {
+    const first = s.agents.submit('worker', taskText('First'), 'first');
+    await p.settle();
+    const second = s.agents.submit('worker', taskText('Second'), 'second');
+    await p.settle();
+    expect(s.agents.result(first.taskId).state).toBe('running');
+    expect(s.agents.result(second.taskId)).toMatchObject({
+      state: 'queued',
+      taskGeneration: 2,
+      statusNotice: '',
+    });
+    expect(s.store.snapshot(s.session.id).tasks).toHaveLength(2);
+    p.timer.fireAfter(30_000);
+    await p.settle();
+    expect((await s.agents.status(second.taskId)).state).toBe('queued');
+    expect((await s.agents.fetchResult(second.taskId)).state).toBe('queued');
+    const overflow = s.agents.submit('worker', taskText('Overflow'), 'overflow');
+    await p.settle();
+    expect(
+      (await s.agents.tasks()).tasks.find((task) => task.taskId === overflow.taskId),
+    ).toMatchObject({ state: 'failed', rejectionCode: 'queue_capacity' });
+    await p.finish(0);
+    expect(s.agents.result(second.taskId).state).toBe('running');
+    expect(s.store.record(second.taskId)?.data).toMatchObject({
+      startState: 'confirmed',
+      backendSessionId: 'session-1',
+      taskGeneration: 2,
+    });
+    p.channels[1]!.events.lost();
+    await p.settle();
+    const third = s.agents.submit('worker', taskText('Third'), 'third');
+    await p.settle();
+    expect(s.agents.result(third.taskId).state).toBe('running');
+    expect(p.backend.backendGen).toBe(1);
+    expect(p.channels).toHaveLength(3);
+  } finally {
+    s.close();
+  }
+});
+
+test('pool queued cancellation is terminal without process dispatch', async () => {
+  const p = poolPeer({ maxConcurrentTasks: 1 });
+  const s = setup(p.backend, p.connect);
+  try {
+    s.agents.submit('worker', taskText('First'), 'first');
+    await p.settle();
+    const second = s.agents.submit('worker', taskText('Second'), 'second');
+    await p.settle();
+    await s.agents.cancel(second.taskId);
+    expect(s.agents.result(second.taskId).state).toBe('cancelled');
+    await p.finish(0);
+    expect(p.channels).toHaveLength(1);
+  } finally {
+    s.close();
+  }
+});
+
 test('builtin context metrics survive progress, status, result and durable completion', async () => {
   const { builtinHarness, turns } = await import('../builtin-helper');
   let calls = 0;
@@ -1289,3 +1350,39 @@ test('builtin context metrics survive progress, status, result and durable compl
     h.close();
   }
 });
+
+for (const read of ['status', 'fetchResult'] as const) {
+  test(`unknown external tasks retain ${read} reconciliation without resubmitting`, async () => {
+    const { ExternalAgent } = await import('@ovh/agents');
+    const methods: string[] = [];
+    const backend = new ExternalAgent({
+      agentId,
+      scheduler: scriptedAgent().timer.scheduler,
+      operations: { submit: 'submit', status: 'status', result: 'result' },
+      call: {
+        invoke: (method) => {
+          methods.push(method);
+          return Promise.resolve(
+            method === 'submit'
+              ? { state: 'accepted', sessionId: 'external' }
+              : { state: 'completed', output: 'Reconciled remote result' },
+          );
+        },
+      },
+    });
+    const s = setup(backend, () => backend.attach(agentId, 'external'));
+    try {
+      const accepted = s.agents.submit('worker', taskText('Remote task'), 'remote');
+      for (let i = 0; i < 10; i++) await flush();
+      const task = s.store.record(accepted.taskId)!;
+      s.store.putRecord({ ...task, id: accepted.taskId, state: 'unknown' });
+      expect(await s.agents[read](accepted.taskId)).toMatchObject({
+        state: 'completed',
+        output: 'Reconciled remote result',
+      });
+      expect(methods.filter((method) => method === 'submit')).toHaveLength(1);
+    } finally {
+      s.close();
+    }
+  });
+}

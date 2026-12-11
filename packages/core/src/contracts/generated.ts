@@ -110,6 +110,7 @@ export type TaskText = string & {readonly __taskBrand: unique symbol};
  * via the `definition` "AgentStatus".
  */
 export type AgentStatus =
+  | "queued"
   | "accepted"
   | "starting"
   | "running"
@@ -462,6 +463,7 @@ export interface Task {
   id: TaskId;
   sessionId: SessionId;
   state:
+    | "queued"
     | "accepted"
     | "starting"
     | "running"
@@ -660,6 +662,10 @@ export interface ConfigLayer {
     api_key?: string;
     secret_store?: string;
     base_url?: string;
+    /**
+     * Maximum direct ACP child processes across this runtime, including starting and exiting children.
+     */
+    agent_process_limit?: number;
   };
 }
 /**
@@ -877,6 +883,14 @@ export interface AgentProfile {
    * ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input.
    */
   idleTimeoutMs?: number;
+  /**
+   * Maximum simultaneous ACP tasks for this named agent profile.
+   */
+  maxConcurrentTasks?: number;
+  /**
+   * Maximum ACP tasks waiting for a profile or runtime process slot.
+   */
+  queueLimit?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1096,6 +1110,10 @@ export interface RuntimeConfig {
     api_key?: string;
     secret_store?: string;
     base_url?: string;
+    /**
+     * Maximum direct ACP child processes across this runtime, including starting and exiting children.
+     */
+    agent_process_limit?: number;
   };
 }
 /**
@@ -1340,8 +1358,9 @@ export interface AgentSubmission {
 export interface AgentAcceptance {
   state: "accepted";
   taskId: TaskId;
-  startState?: "starting" | "confirmed" | "unconfirmed";
+  startState?: "starting" | "confirmed" | "unconfirmed" | "queued";
   backendSessionId?: string;
+  taskGeneration?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1584,6 +1603,9 @@ export interface AgentResult {
    * Active ACP silence warning duration. Absent when responsive; does not imply task termination.
    */
   silenceMs?: number;
+  taskGeneration?: number;
+  rejectionCode?: "queue_capacity";
+  statusNotice?: string;
   usage?: BuiltinUsage;
 }
 /**
@@ -1696,7 +1718,7 @@ export interface RequestAnswer {
  * via the `definition` "AgentEvent".
  */
 export interface AgentEvent {
-  type: "progress" | "request" | "completed" | "failed" | "lost";
+  type: "progress" | "request" | "completed" | "failed" | "lost" | "queued" | "starting";
   agentId: AgentId;
   taskId: TaskId;
   backendGen: number;
@@ -1708,6 +1730,9 @@ export interface AgentEvent {
    * Active ACP silence warning duration. Absent when responsive; does not imply task termination.
    */
   silenceMs?: number;
+  taskGeneration?: number;
+  backendSessionId?: string;
+  rejectionCode?: "queue_capacity";
   usage?: BuiltinUsage;
 }
 /**

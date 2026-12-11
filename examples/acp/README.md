@@ -73,10 +73,31 @@ allow option automatically. Expiry or cancellation returns `cancelled`.
 Agents may execute native tools without asking OVH. Permissions do not establish
 complete effect visibility or enforcement.
 
-One agent process accepts one active task. A second simultaneous task is refused.
-The runtime retains its separate limit of two agent processes. Completion,
-cancellation and lost connections retain their existing semantics. A lost task
-is `unknown` and is never automatically resubmitted.
+Each task gets a fresh process, started only when a slot is available. The
+following optional settings show the defaults:
+
+```toml
+[profile]
+agent_process_limit = 4
+
+[profile.agents.claude]
+backend = "acp"
+# Keep command, args and harness from claude.toml.
+maxConcurrentTasks = 2
+queueLimit = 20
+```
+
+The runtime limit covers direct ACP children across all named profiles.
+Starting and exiting children count until exit. CLI descendants are not counted
+separately. Four processes are a moderate starting point for a 16 GB machine,
+not a memory guarantee. Tune this value to the actual CLI workload.
+
+When either active limit is reached, tasks wait in acceptance order among
+eligible profiles. Status says `queued` and supplies the `agent_queued` template.
+A queued task starts automatically when a slot opens and can be cancelled
+without spawning. Only queue overflow fails with `rejectionCode: queue_capacity`.
+A lost or restarted task, including queued work, becomes `unknown` and is never
+automatically resubmitted. See [parallel acceptance](../../docs/acp-acceptance.md).
 
 Manual spoken acceptance, to run after installing the change:
 

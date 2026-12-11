@@ -68,6 +68,7 @@ export function agentRuntime(ports: {
   const processes =
     ports.adapters.processes ??
     new AgentProcesses({
+      limit: ports.config.profile.agent_process_limit ?? 4,
       onProcess: (pid, event) => {
         if (!closed) store.recordEvent(sessionId, `agent.process.${event}`, { pid });
       },
@@ -132,6 +133,7 @@ function registerBackends({
   const registry = agentBackends({
     ...(ports.adapters.builtin ? { builtin: ports.adapters.builtin } : {}),
     processes,
+    processLimit: ports.config.profile.agent_process_limit ?? 4,
     ...(ports.adapters.mcp
       ? {
           mcp: discoveringMcp(
@@ -211,5 +213,6 @@ function taskService(
       timeoutMs: (name) => ports.config.profile.agents?.[name]?.requestTimeoutMs,
     },
     silenceNotice: ports.config.profile.strings['agent_silent'] ?? '',
+    queuedNotice: ports.config.profile.strings['agent_queued'] ?? '',
   });
 }

@@ -126,3 +126,16 @@ The unit task-gate cases separately cover a pending authorization hook, original
 canonical argument validation, frozen-catalog enforcement and an unknown result
 returned as an external envelope. No automatic effect retry or loop resume is
 claimed. Real Ollama, microphone and acoustic playback remain manual acceptance.
+
+
+## Parallel ACP recovery
+
+The process case `SIGKILL restores two parallel ACP tasks and a queued task as
+unknown without spawning or resubmitting` in
+[the recovery suite](../tests/integration/recovery-process.test.ts) starts two
+real ACP children with separate questions and leaves a third task queued.
+After SIGKILL and production bootstrap, all three durable task identities and
+member generations remain, every state is unknown, and orphaned questions expire.
+Retries return the original acceptances. The peer-side process and prompt log
+stays unchanged. Neither running nor queued work resumes automatically.
+This proves crash recovery with synthetic peers, not remote-effect completion.

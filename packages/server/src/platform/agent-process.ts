@@ -17,7 +17,7 @@ export class AgentProcesses implements AgentProcess {
   private closed = false;
   constructor(private readonly options: { limit?: number; onProcess?: Report } = {}) {}
   open(launch: AgentLaunch, events: AgentChannelEvents): Promise<AgentChannel> {
-    if (this.closed || this.children.size >= (this.options.limit ?? 2))
+    if (this.closed || this.children.size >= (this.options.limit ?? 4))
       return Promise.reject(new Error('Agent process limit reached'));
     const cwd = realpathSync(launch.cwd);
     const child = spawn(launch.command, launch.args, {
@@ -26,22 +26,15 @@ export class AgentProcesses implements AgentProcess {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: agentEnvironment(launch, cwd),
     });
-    const lifecycle = channel(
-      child,
-      {
-        ...events,
-        lost: () => {
-          this.children.delete(child);
-          events.lost();
-        },
-      },
-      (pid, event, stderr) => {
-        if (event === 'closed') this.children.delete(child);
-        this.options.onProcess?.(pid, event, stderr);
-      },
-    );
+    const lifecycle = channel(child, events, (pid, event, stderr) => {
+      if (event === 'closed') this.children.delete(child);
+      this.options.onProcess?.(pid, event, stderr);
+    });
     this.children.set(child, lifecycle.close);
-    return lifecycle.ready;
+    return lifecycle.ready.catch((error: unknown) => {
+      this.children.delete(child);
+      throw error;
+    });
   }
   close(): void {
     this.closed = true;
@@ -53,6 +46,10 @@ function channel(
   events: AgentChannelEvents,
   report: Report,
 ) {
+  let markClosed: () => void = () => {};
+  const closed = new Promise<void>((resolveClosed) => {
+    markClosed = resolveClosed;
+  });
   let stderr = '',
     ended = false,
     closing = false;
@@ -82,6 +79,7 @@ function channel(
   const lost = () => {
     if (ended) return;
     ended = true;
+    markClosed();
     close();
     if (child.pid) report(child.pid, 'closed', stderr);
     events.lost();
@@ -102,6 +100,7 @@ function channel(
     child.once('spawn', () => {
       report(child.pid!, 'started', '');
       resolveOpen({
+        closed,
         send: (line) => {
           if (ended || closing || !child.stdin.write(line + '\n'))
             throw new Error('Agent stdin unavailable');

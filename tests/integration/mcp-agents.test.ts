@@ -62,9 +62,6 @@ test('owned ACP agent receives selected MCP declarations and uses the same serve
   const app = launch(opts);
   const original = JSON.stringify(app.sources.mcpServers);
   await app.agents.start('owned');
-  expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual([
-    { type: 'http', name: 'selected', url: peer.url, headers: [] },
-  ]);
   const finished = new Promise<void>((resolve) => {
     const off = app.attention.subscribe(() => {
       off();
@@ -73,6 +70,9 @@ test('owned ACP agent receives selected MCP declarations and uses the same serve
   });
   const accepted = app.agents.submit('owned', taskText('Use MCP'), 'owned-once');
   await finished;
+  expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual([
+    { type: 'http', name: 'selected', url: peer.url, headers: [] },
+  ]);
   const result = app.agents.result(accepted.taskId);
   expect(result.state).toBe('completed');
   expect(result.output).toContain('owned agent tool call');

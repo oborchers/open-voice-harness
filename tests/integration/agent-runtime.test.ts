@@ -1,3 +1,4 @@
+import { waitAgentTask } from './agent-wait';
 import { rpc } from './mcp-helper';
 import { FakeAgent } from '@ovh/agents';
 import { expect, test } from 'bun:test';
@@ -293,6 +294,9 @@ test('agent registry accepts a new backend string and consumes selected sources 
     adapters: { sources, processes: process },
   });
   await runtime.agents.start('worker');
+  expect(launches).toHaveLength(0);
+  const task = runtime.agents.submit('worker', taskText('Check sources'), 'source-check');
+  await waitAgentTask(h.store, task.taskId, 'running');
   expect(launches[0]).toMatchObject({
     rules: [],
     skills: [],
@@ -447,6 +451,9 @@ test('the merged source loader hands selected rule text and skill files to the e
   });
   try {
     await runtime.agents.start('worker');
+    expect(launches).toHaveLength(0);
+    const task = runtime.agents.submit('worker', taskText('Check sources'), 'source-check');
+    await waitAgentTask(runtime.store, task.taskId, 'running');
     expect(runtime.sources.instructions).toHaveLength(1);
     expect(launches[0]?.ruleText).toBe('LOADED_RULE_FOR_AGENT');
     expect(launches[0]?.skills).toEqual([realpathSync(join(skill, 'SKILL.md'))]);

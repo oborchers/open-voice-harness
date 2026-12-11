@@ -111,7 +111,7 @@ export class VoiceIdle {
         .some(
           (record) =>
             record.id.startsWith('task_') &&
-            ['accepted', 'starting', 'running', 'waiting_input'].includes(record.state),
+            ['queued', 'accepted', 'starting', 'running', 'waiting_input'].includes(record.state),
         )
     );
   }

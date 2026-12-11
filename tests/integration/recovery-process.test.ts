@@ -741,3 +741,61 @@ test('SIGKILL after call journal commit but before the effect starts never execu
   });
   expect(effects(options.cwd)).toHaveLength(1);
 });
+
+test('SIGKILL restores two parallel ACP tasks and a queued task as unknown without spawning or resubmitting', async () => {
+  const options = setup(`[profile.agents.worker]
+backend="acp"
+command=${JSON.stringify(process.execPath)}
+args=${JSON.stringify([resolve('tests/fixtures/acp-pool-peer.mjs'), 'acp-effects'])}
+maxConcurrentTasks=2
+`);
+  let child = await launch(options);
+  const accepted: AgentAcceptance[] = [];
+  for (const key of ['first', 'second', 'queued']) {
+    const task = await child.command<AgentAcceptance>('submit', { key });
+    accepted.push(task);
+    for (;;) {
+      const record = await child.wait<{ id: string; state: string }>('task:changed');
+      if (
+        record.id === task.taskId &&
+        record.state === (key === 'queued' ? 'queued' : 'waiting_input')
+      )
+        break;
+    }
+  }
+  const before = await state(child);
+  expect(before.snapshot.tasks.map((task) => task.state).sort()).toEqual([
+    'queued',
+    'waiting_input',
+    'waiting_input',
+  ]);
+  expect(before.inputs).toHaveLength(2);
+  const proof = effects(options.cwd, 'acp-effects');
+  expect(
+    proof
+      .map((line) => JSON.parse(line) as { type: string })
+      .filter((item) => item.type === 'process'),
+  ).toHaveLength(2);
+  expect(
+    proof
+      .map((line) => JSON.parse(line) as { type: string })
+      .filter((item) => item.type === 'prompt'),
+  ).toHaveLength(2);
+  expect(await child.kill()).toEqual({ code: null, signal: 'SIGKILL' });
+  child = await launch(options);
+  const restored = await state(child);
+  expect(restored.snapshot.tasks).toHaveLength(3);
+  for (const task of before.snapshot.tasks) {
+    expect(restored.snapshot.tasks.find((item) => item.id === task.id)).toMatchObject({
+      id: task.id,
+      state: 'unknown',
+      data: { taskGeneration: (task.data as { taskGeneration: number }).taskGeneration },
+    });
+  }
+  expect(restored.inputs).toHaveLength(0);
+  for (const [index, key] of ['first', 'second', 'queued'].entries()) {
+    expect(await child.command('submit', { key })).toEqual(accepted[index]);
+  }
+  expect(effects(options.cwd, 'acp-effects')).toEqual(proof);
+  expect((await state(child)).snapshot.tasks).toHaveLength(3);
+});

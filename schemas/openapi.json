@@ -1094,6 +1094,7 @@
           "state": {
             "type": "string",
             "enum": [
+              "queued",
               "accepted",
               "starting",
               "running",
@@ -1718,6 +1719,12 @@
                 "type": "string",
                 "format": "uri",
                 "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
+              },
+              "agent_process_limit": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 4,
+                "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
               }
             },
             "required": []
@@ -2089,6 +2096,12 @@
                 "type": "string",
                 "format": "uri",
                 "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
+              },
+              "agent_process_limit": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 4,
+                "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
               }
             },
             "required": [
@@ -2441,13 +2454,18 @@
             "enum": [
               "starting",
               "confirmed",
-              "unconfirmed"
+              "unconfirmed",
+              "queued"
             ]
           },
           "backendSessionId": {
             "type": "string",
             "minLength": 1,
             "pattern": "\\S"
+          },
+          "taskGeneration": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -2458,6 +2476,7 @@
       "AgentStatus": {
         "type": "string",
         "enum": [
+          "queued",
           "accepted",
           "starting",
           "running",
@@ -4707,6 +4726,18 @@
             "minimum": 0,
             "description": "Active ACP silence warning duration. Absent when responsive; does not imply task termination."
           },
+          "taskGeneration": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "rejectionCode": {
+            "enum": [
+              "queue_capacity"
+            ]
+          },
+          "statusNotice": {
+            "type": "string"
+          },
           "usage": {
             "$ref": "#/components/schemas/BuiltinUsage"
           }
@@ -4812,7 +4843,9 @@
               "request",
               "completed",
               "failed",
-              "lost"
+              "lost",
+              "queued",
+              "starting"
             ]
           },
           "agentId": {
@@ -4841,6 +4874,20 @@
             "type": "integer",
             "minimum": 0,
             "description": "Active ACP silence warning duration. Absent when responsive; does not imply task termination."
+          },
+          "taskGeneration": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "backendSessionId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "rejectionCode": {
+            "enum": [
+              "queue_capacity"
+            ]
           },
           "usage": {
             "$ref": "#/components/schemas/BuiltinUsage"
@@ -4972,6 +5019,18 @@
             "minimum": 0,
             "maximum": 86400000,
             "description": "ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input."
+          },
+          "maxConcurrentTasks": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 2,
+            "description": "Maximum simultaneous ACP tasks for this named agent profile."
+          },
+          "queueLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 20,
+            "description": "Maximum ACP tasks waiting for a profile or runtime process slot."
           }
         },
         "required": [

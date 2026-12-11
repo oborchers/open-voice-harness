@@ -124,6 +124,7 @@
         "state": {
           "type": "string",
           "enum": [
+            "queued",
             "accepted",
             "starting",
             "running",
@@ -669,6 +670,12 @@
               "type": "string",
               "format": "uri",
               "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
+            },
+            "agent_process_limit": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 4,
+              "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
             }
           },
           "required": []
@@ -1004,6 +1011,12 @@
               "type": "string",
               "format": "uri",
               "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
+            },
+            "agent_process_limit": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 4,
+              "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
             }
           },
           "required": ["adapter", "budget", "strings"]
@@ -1274,12 +1287,16 @@
           "$ref": "#/$defs/TaskId"
         },
         "startState": {
-          "enum": ["starting", "confirmed", "unconfirmed"]
+          "enum": ["starting", "confirmed", "unconfirmed", "queued"]
         },
         "backendSessionId": {
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "taskGeneration": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": ["state", "taskId"]
@@ -1287,6 +1304,7 @@
     "AgentStatus": {
       "type": "string",
       "enum": [
+        "queued",
         "accepted",
         "starting",
         "running",
@@ -3246,6 +3264,16 @@
           "minimum": 0,
           "description": "Active ACP silence warning duration. Absent when responsive; does not imply task termination."
         },
+        "taskGeneration": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "rejectionCode": {
+          "enum": ["queue_capacity"]
+        },
+        "statusNotice": {
+          "type": "string"
+        },
         "usage": {
           "$ref": "#/$defs/BuiltinUsage"
         }
@@ -3324,7 +3352,7 @@
       "additionalProperties": false,
       "properties": {
         "type": {
-          "enum": ["progress", "request", "completed", "failed", "lost"]
+          "enum": ["progress", "request", "completed", "failed", "lost", "queued", "starting"]
         },
         "agentId": {
           "$ref": "#/$defs/AgentId"
@@ -3352,6 +3380,18 @@
           "type": "integer",
           "minimum": 0,
           "description": "Active ACP silence warning duration. Absent when responsive; does not imply task termination."
+        },
+        "taskGeneration": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "backendSessionId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "rejectionCode": {
+          "enum": ["queue_capacity"]
         },
         "usage": {
           "$ref": "#/$defs/BuiltinUsage"
@@ -3476,6 +3516,18 @@
           "minimum": 0,
           "maximum": 86400000,
           "description": "ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input."
+        },
+        "maxConcurrentTasks": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 2,
+          "description": "Maximum simultaneous ACP tasks for this named agent profile."
+        },
+        "queueLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 20,
+          "description": "Maximum ACP tasks waiting for a profile or runtime process slot."
         }
       },
       "required": ["backend"]
@@ -5118,7 +5170,7 @@
     },
     "agent_submit": {
       "input": "AgentSubmitInput",
-      "description": "Assign work. The initial startState is starting. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
+      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
     },
     "agent_status": {
       "input": "AgentTaskInput",

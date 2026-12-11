@@ -1,5 +1,5 @@
 import { profileText } from '@ovh/core';
-import { AcpAgent, ExternalAgent, BuiltinAgent } from '@ovh/agents';
+import { AcpPool, AcpAdmission, ExternalAgent, BuiltinAgent } from '@ovh/agents';
 import type {
   AgentBackend,
   McpCall,
@@ -45,10 +45,12 @@ function builtinBackend(ports: BuiltinPorts | undefined, id: AgentId, config: Ag
 
 export function agentBackends(ports: {
   processes: AgentProcess;
+  processLimit?: number;
   builtin?: BuiltinPorts;
   mcp?: McpCall;
   backends?: ReadonlyMap<string, AgentBackendFactory>;
 }): ReadonlyMap<string, AgentBackendFactory> {
+  const admission = new AcpAdmission(ports.processLimit ?? 4);
   const registry = new Map<string, AgentBackendFactory>([
     ['builtin', ({ id, config }) => builtinBackend(ports.builtin, id, config)],
     [
@@ -56,7 +58,10 @@ export function agentBackends(ports: {
 
       ({ id, config, cwd, sources }) => {
         if (!config.command) throw new Error('ACP agent requires command');
-        const backend = new AcpAgent({
+        const backend = new AcpPool({
+          admission,
+          maxConcurrentTasks: config.maxConcurrentTasks ?? 2,
+          queueLimit: config.queueLimit ?? 20,
           agentId: id,
           process: ports.processes,
           clock,

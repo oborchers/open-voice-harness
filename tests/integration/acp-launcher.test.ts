@@ -55,7 +55,8 @@ effect_guarantee="opaque"
   );
   try {
     // The test child only reports its environment; cancel the pending handshake afterwards.
-    const connecting = runtime.agents.start('worker');
+    await runtime.agents.start('worker');
+    runtime.agents.submit('worker', taskText('Inspect environment'), 'environment');
     expect(JSON.parse(await line)).toEqual({
       selected: true,
       unselected: false,
@@ -67,7 +68,7 @@ effect_guarantee="opaque"
       arg: 'argument with spaces & $(literal)',
     });
     processes.close();
-    expect(connecting).rejects.toThrow();
+    // The unconfirmed task never dispatches a prompt.
   } finally {
     runtime.close();
     processes.close();

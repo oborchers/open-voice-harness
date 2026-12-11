@@ -115,6 +115,7 @@ const sessionId = runtime.store.events(0)[0]!.sessionId;
 runtime.store.subscribe((change) => {
   if (change.type !== 'record.changed') return;
   const record = change.data as { id: string; state: string };
+  if (record.id.startsWith('task_')) event('task:changed', record);
   if (
     record.id.startsWith('task_') &&
     ['completed', 'failed', 'unknown', 'cancelled'].includes(record.state)

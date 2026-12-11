@@ -35,3 +35,9 @@ GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/
 GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/maxTokens` response property's max was unset from `1000000.00` for the response status `200`
 GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/taskTimeoutMs` response property's max was unset from `3600000.00` for the response status `200`
 GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/taskTimeoutMs` response property's min was decreased from `100.00` to `0.00` for the response status `200`
+# DR-1174 (Mehrere ACP-Aufträge parallel pro Profil im Open Voice Harness ausführen).
+# The approved queue requires a visible queued task state before the first release.
+# Allow only this enum addition at these two operations, property and response status.
+# Every other compatibility check remains active.
+GET /v1/session added the new `queued` enum value to the `tasks/items/state` response property for the response status `200`
+POST /v1/session added the new `queued` enum value to the `tasks/items/state` response property for the response status `200`

@@ -3,6 +3,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
+import { taskText } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
 
 for (const harness of ['claude-code', 'codex-acp'])
@@ -44,7 +46,8 @@ CUSTOM_MODE="quiet"
         },
       );
       try {
-        const connecting = runtime.agents.start('worker');
+        await runtime.agents.start('worker');
+        runtime.agents.submit('worker', taskText('Inspect environment'), 'environment');
         const value = JSON.parse(await output) as {
           model?: string;
           codex: { model?: string } | null;
@@ -59,7 +62,7 @@ CUSTOM_MODE="quiet"
           expect(value.model).toBeUndefined();
         }
         processes.close();
-        expect(connecting).rejects.toThrow();
+        // Startup is lazy. Closing the child cannot dispatch this unconfirmed task.
       } finally {
         runtime.close();
         processes.close();
@@ -68,7 +71,7 @@ CUSTOM_MODE="quiet"
     });
   }
 
-test('unknown model mapping never guesses a vendor from a wrapper command', () => {
+test('unknown model mapping never guesses a vendor from a wrapper command', async () => {
   const root = mkdtempSync(join(tmpdir(), 'ovh-acp-model-unknown-'));
   const home = join(root, 'home');
   mkdirSync(home);
@@ -81,9 +84,26 @@ harness_model="test-model"
 command=${JSON.stringify(process.execPath)}
 `,
   );
-  const runtime = start({ cwd: root, home, port: 0 });
+  const processes = new AgentProcesses();
+  const runtime = start({ cwd: root, home, port: 0 }, { agents: { processes } });
   try {
-    expect(runtime.agents.start('worker')).rejects.toThrow('known harness');
+    await runtime.agents.start('worker');
+    expect(() =>
+      processes.open(
+        {
+          agentId: parseId('agt', 'agt_' + '1'.repeat(26)),
+          cwd: root,
+          command: process.execPath,
+          args: [],
+          rules: [],
+          skills: [],
+          mcpServers: [],
+          launcher: 'acp',
+          harness_model: 'test-model',
+        },
+        { line: () => {}, lost: () => {} },
+      ),
+    ).toThrow('known harness');
   } finally {
     runtime.close();
     rmSync(root, { recursive: true, force: true });

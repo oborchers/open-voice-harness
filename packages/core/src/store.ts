@@ -261,6 +261,7 @@ export class Store {
           (r): r is Snapshot['tasks'][number] =>
             r.id.startsWith('task_') &&
             [
+              'queued',
               'accepted',
               'starting',
               'running',

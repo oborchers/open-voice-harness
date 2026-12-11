@@ -1,3 +1,5 @@
+import { parallelBackendConformance } from '../conformance/parallel';
+import { poolPeer } from './acp-pool-helper';
 import { parseId } from '@ovh/core/contracts';
 import { ExternalAgent } from '@ovh/agents';
 import { expect, test } from 'bun:test';
@@ -135,3 +137,25 @@ test('operations template detects duplicate steer, cancel and answer effects', a
     else expect(result).rejects.toThrow('Repeated operation key');
   }
 });
+
+for (const info of [
+  { name: 'codex-acp', version: '2.14.0' },
+  { name: 'claude-agent-acp', version: '0.117.1' },
+]) {
+  parallelBackendConformance(`${info.name} pool`, () => {
+    const peer = poolPeer({ info });
+    return {
+      backend: peer.backend,
+      input: peer.input,
+      connect: peer.connect,
+      settle: peer.settle,
+      output: peer.update,
+      finish: peer.finish,
+      lose: (index) => peer.channels[index]!.events.lost(),
+      submissions: () =>
+        peer.channels
+          .flatMap((channel) => channel.sent)
+          .filter((call) => call['method'] === 'session/prompt').length,
+    };
+  });
+}

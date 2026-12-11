@@ -3,14 +3,14 @@
 The generic `acp` backend and compatible `codex-acp` alias use ACP v1 without a
 vendor version lock. The historical `codexAcpVersion` export remains available
 as a previously tested version, not a handshake requirement. The protocol RPC
-layer remains unchanged. Each backend permits one active task.
+layer remains unchanged. ACP profiles use a lazy process pool. Each direct
+process carries one task, and each named profile defaults to two active tasks.
 
 Free automated evidence covers both Codex and Claude peers through the shared
 backend conformance suite. Real subprocess tests cover startup, environment
 isolation, model defaults, argument preservation, permissions, timeout,
 cancellation and loss. A timeout or unanswered permission returns cancelled.
-No test or launcher automatically selects an allow option. The old process and
-recovery suites remain unchanged.
+No test or launcher automatically selects an allow option. Parallel process, queue and restart cases extend the process and recovery suites.
 
 Real ACP session startup passed on macOS with
 `@agentclientprotocol/codex-acp@2.14.0` and
@@ -112,3 +112,43 @@ The full path test reads a recorded task and plan through the voice tool, REST,
 MCP and the session report. A burst test sends 1,000 metadata updates and verifies
 one coalesced journal write, immediate status changes and a final flush. No paid
 probe was needed or performed for this increment. Probe cost: USD 0.
+
+
+## Parallel tasks and queue
+
+ACP profiles default to `maxConcurrentTasks = 2` and `queueLimit = 20`.
+The runtime profile defaults to `agent_process_limit = 4` across all named ACP
+profiles and the `codex-acp` alias. These are configurable limits, not fixed
+machine assumptions. Four direct processes are a moderate default for a 16 GB
+machine when each CLI uses several hundred MB. Actual memory depends on the
+CLI, context and its own children. This is sizing guidance, not a measured cap.
+
+No process starts at bootstrap or `agent_start`. Each admitted task starts a
+fresh process and ACP session. Starting and exiting processes occupy slots until
+the direct child exits. CLI descendants do not count as separate slots, and
+process-group shutdown still terminates them. Waiting tasks consume no process.
+Tasks start in acceptance order among those whose profile has a free slot.
+A blocked profile does not prevent another eligible profile from using a slot.
+
+`agent_submit` initially returns `accepted/starting`. `agent_status` and
+`agent_tasks` then expose `queued`, `starting`, or the confirmed task state.
+Queued status includes the profile's `agent_queued` spoken template. The German
+example says: "Der Auftrag wartet auf einen freien Platz." No start deadline
+runs while queued. The configured start deadline begins only at admission.
+Running is confirmed with the actual `session/new` reference. Queue cancellation
+is immediate and never spawns a process. Active cancellation affects only its
+own process and remains requested until the peer confirms cancellation or is lost.
+
+Only queue overflow fails with `rejectionCode: queue_capacity`. A repeated key
+retains its first acceptance and never bypasses the queue or resubmits after a
+loss. Every task has a persisted `taskGeneration` in addition to the pool's
+backend generation. Outputs, activity and questions route to their own member.
+Completion or loss closes that member and permits a new explicit task.
+
+`tests/conformance/parallel.ts` runs against synthetic Codex and Claude peers
+with two outstanding prompts. Unit cases cover queue order, queue cancellation,
+queue overflow, handshake failure, stale callbacks and real-exit slot release.
+`tests/integration/acp-pool.test.ts` exercises real children across two profiles.
+The process recovery case kills OVH with two active tasks and one queued task,
+then verifies all three unknown with no new process or prompt on restart or
+idempotency retry. No paid model run or spoken acoustic acceptance is claimed.

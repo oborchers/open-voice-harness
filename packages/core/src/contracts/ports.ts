@@ -146,6 +146,8 @@ export interface ToolInvoker {
 
 /** JSON lines only. Runtime owns processes, environment and stream I/O. */
 export interface AgentChannel {
+  /** Resolves only after the direct child has exited. Optional for in-memory transports. */
+  readonly closed?: Promise<void>;
   send(line: string): void;
   close(): void;
 }
