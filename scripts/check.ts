@@ -60,6 +60,7 @@ scanPolicies([...new Bun.Glob('packages/*/src/**/*.{ts,js}').scanSync('.')], fal
 scanPolicies([...new Bun.Glob('tests/unit/**/*.ts').scanSync('.')], true);
 console.log(`${await fixtures()} invalid guardrail fixtures rejected`);
 run(['bun', 'run', 'build']);
+run(['bun', 'scripts/distribution.ts', '--target=native']);
 const metadata = (await Bun.file('dist/web/meta.json').json()) as {
   inputs: Record<string, unknown>;
 };

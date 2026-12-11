@@ -22,7 +22,11 @@ hook policy before installing. Never skip an existing hook. No active GitHub wor
 
 `bun run test` blocks network APIs and subprocess escapes. Real loopback listeners
 and executable smoke tests are in `bun run test:integration`. No paid service is
-needed. Deliberately invalid data lives in `tests/fixtures`, never in production.
+needed. The check compiles the native standalone archive before integration tests.
+Distribution smoke tests extract it outside the checkout and exercise all sidecar
+assets, restart and signal exit without Bun on PATH. The Linux proof uses
+`tests/distribution/Dockerfile` with runtime networking disabled.
+Deliberately invalid data lives in `tests/fixtures`, never in production.
 The check proves that each guardrail rejects its fixture.
 
 Coverage uses Istanbul instrumentation on Bun because Bun's native LCOV report

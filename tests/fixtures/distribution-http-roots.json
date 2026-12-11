@@ -1,0 +1,8 @@
+[
+  "http://localhost:1@evil.example/",
+  "http://127.0.0.1:1@evil.example/releases",
+  "http://localhost:123/releases@evil.example",
+  "http://127.0.0.1:123.evil.example/releases",
+  "http://localhost:123",
+  "http://localhost:abc/releases"
+]

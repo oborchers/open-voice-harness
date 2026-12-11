@@ -1,0 +1,8 @@
+**
+!tests/
+!tests/distribution/
+!tests/distribution/Dockerfile
+!tests/distribution/linux-smoke.py
+!dist/
+!dist/distribution/
+!dist/distribution/ovh-linux-*.tar.gz

@@ -1,0 +1,92 @@
+import { expect, test } from 'bun:test';
+
+test('distribution provides four targets, an installer, a formula and inactive workflows', async () => {
+  const pkg = (await Bun.file('package.json').json()) as { scripts: Record<string, string> };
+  expect(pkg.scripts['build:distribution']).toBeDefined();
+  for (const file of [
+    'scripts/distribution.ts',
+    'scripts/distribution-smoke.ts',
+    'install/ovh-installer.sh',
+    'packaging/homebrew/ovh.rb',
+    '.github/workflows-disabled/check.yml',
+    '.github/workflows-disabled/platform-builds.yml',
+  ])
+    expect(await Bun.file(file).exists()).toBe(true);
+  expect([...new Bun.Glob('.github/workflows/*.{yml,yaml}').scanSync('.')]).toEqual([]);
+});
+
+type Workflow = {
+  on: Record<string, unknown>;
+  permissions: Record<string, string>;
+  concurrency: { group: string; 'cancel-in-progress': boolean };
+  jobs: Record<
+    string,
+    {
+      'runs-on': string;
+      steps: { uses?: string; run?: string; with?: Record<string, string> }[];
+      strategy?: { matrix: { include: { target: string; runner: string }[] } };
+    }
+  >;
+};
+async function workflow(name: string): Promise<Workflow> {
+  return Bun.YAML.parse(
+    await Bun.file(`.github/workflows-disabled/${name}.yml`).text(),
+  ) as Workflow;
+}
+
+test('inactive PR checks use one Linux job, Bun and dependency caches, cancellation and the unchanged local gate', async () => {
+  const check = await workflow('check');
+  expect(Object.keys(check.jobs)).toEqual(['check']);
+  expect(Object.keys(check.on).sort()).toEqual(['pull_request', 'push']);
+  expect(check.permissions).toEqual({ contents: 'read' });
+  expect(check.concurrency['cancel-in-progress']).toBe(true);
+  expect(check.concurrency.group).toContain('github.ref');
+  const job = check.jobs.check!;
+  expect(job['runs-on']).toBe('ubuntu-latest');
+  expect(
+    job.steps.find((step) => step.uses?.startsWith('oven-sh/setup-bun@'))?.with?.['bun-version'],
+  ).toBe('1.4.5');
+  expect(job.steps.filter((step) => step.uses?.startsWith('actions/cache@'))).toHaveLength(3);
+  const paths = job.steps.flatMap((step) => step.with?.path ?? []);
+  expect(paths).toContain('~/.bun');
+  expect(paths.some((path) => path.includes('node_modules'))).toBe(true);
+  expect(job.steps.some((step) => step.with?.key?.includes("hashFiles('bun.lock')"))).toBe(true);
+  expect(
+    Number(
+      job.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.['fetch-depth'],
+    ),
+  ).toBe(0);
+  expect(job.steps.some((step) => step.run === 'bun run check')).toBe(true);
+});
+
+test('inactive platform builds run only for tags or dispatch, cover all targets and only upload build artifacts', async () => {
+  const builds = await workflow('platform-builds');
+  expect(builds.on).toEqual({ push: { tags: ['v*'] }, workflow_dispatch: null });
+  expect(builds.permissions).toEqual({ contents: 'read' });
+  const job = builds.jobs.build!;
+  expect(job.strategy?.matrix.include.map((item) => item.target).sort()).toEqual([
+    'darwin-arm64',
+    'darwin-x64',
+    'linux-arm64',
+    'linux-x64',
+  ]);
+  expect(job.steps.some((step) => step.run?.startsWith('bun run build:distribution'))).toBe(true);
+  expect(job.steps.some((step) => step.run?.startsWith('bun scripts/distribution-smoke.ts'))).toBe(
+    true,
+  );
+  expect(job.steps.some((step) => step.uses?.startsWith('actions/upload-artifact@'))).toBe(true);
+  expect(job.steps.every((step) => !step.run?.includes('gh release'))).toBe(true);
+});
+
+test('inactive workflows pin every action to a commit and Go to an exact version', async () => {
+  for (const name of ['check', 'platform-builds']) {
+    const parsed = await workflow(name);
+    for (const job of Object.values(parsed.jobs)) {
+      for (const step of job.steps) {
+        if (step.uses) expect(step.uses).toMatch(/^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+@[a-f0-9]{40}$/);
+        if (step.uses?.startsWith('actions/setup-go@'))
+          expect(step.with?.['go-version']).toBe('1.27.4');
+      }
+    }
+  }
+});

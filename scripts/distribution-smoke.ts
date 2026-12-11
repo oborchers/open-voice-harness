@@ -1,0 +1,106 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, statSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { run } from './run';
+
+export const shippedAssets = [
+  'index.html',
+  'client.js',
+  'worklet.js',
+  'ASSET-LICENSES.txt',
+  'vad/silero_vad_v5.onnx',
+  'ort/ort-wasm-simd-threaded.mjs',
+  'ort/ort-wasm-simd-threaded.wasm',
+  ...['ready', 'lost', 'restored', 'standby', 'wake'].map((name) => `earcons/${name}.wav`),
+];
+
+function assert(value: unknown, message: string): asserts value {
+  if (!value) throw new Error(message);
+}
+
+export async function smokeExecutable(executable: string): Promise<void> {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-compiled-'));
+  const cwd = join(root, 'project');
+  const home = join(root, 'config');
+  mkdirSync(cwd);
+  mkdirSync(home);
+  await Bun.write(join(home, 'config.toml'), 'config_version=1\n[profile]\nadapter="fake"\n');
+  let session: string | undefined;
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const child = Bun.spawn([resolve(executable), '--home', home, '--port', '0'], {
+        cwd,
+        // No provider credentials, browser environment, Bun installation or external executable.
+        env: { PATH: '/nonexistent', HOME: root },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+      const timeout = setTimeout(() => child.kill('SIGKILL'), 15000);
+      try {
+        const reader = child.stdout.getReader();
+        let output = '';
+        while (!output.includes('\n')) {
+          const part = await reader.read();
+          if (part.done)
+            throw new Error(`Compiled startup failed: ${await new Response(child.stderr).text()}`);
+          output += new TextDecoder().decode(part.value);
+        }
+        reader.releaseLock();
+        const url = output.trim();
+        assert(/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url), `Unexpected listener: ${url}`);
+        const response = await fetch(url + 'v1/session', { signal: AbortSignal.timeout(5000) });
+        assert(response.status === 200, 'Compiled session endpoint failed');
+        const snapshot = (await response.json()) as { session: { id: string } };
+        if (session) assert(snapshot.session.id === session, 'Compiled restart lost the session');
+        session = snapshot.session.id;
+        const api = await fetch(url + 'v1/openapi.json');
+        assert(api.status === 200 && (await api.text()).includes('/v1/session'), 'OpenAPI missing');
+        for (const asset of shippedAssets) {
+          const result = await fetch(url + (asset === 'index.html' ? '' : asset));
+          const expected = await Bun.file(
+            join(dirname(realpathSync(executable)), 'web', asset),
+          ).bytes();
+          const actual = new Uint8Array(await result.arrayBuffer());
+          assert(result.status === 200 && actual.length > 0, `Missing shipped asset: ${asset}`);
+          assert(
+            createHash('sha256').update(actual).digest('hex') ===
+              createHash('sha256').update(expected).digest('hex'),
+            `Changed shipped asset: ${asset}`,
+          );
+        }
+        child.kill('SIGTERM');
+        assert((await child.exited) === 0, 'Compiled process did not shut down cleanly');
+        assert(
+          (statSync(join(home, 'state/runtime.sqlite')).mode & 0o777) === 0o600,
+          'State permissions',
+        );
+      } finally {
+        clearTimeout(timeout);
+        if (child.exitCode === null) {
+          child.kill('SIGKILL');
+          await child.exited;
+        }
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+export async function smokeArchive(archive: string): Promise<void> {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-package-'));
+  try {
+    run(['tar', '-xzf', resolve(archive), '-C', root]);
+    await smokeExecutable(join(root, 'ovh'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.main) {
+  const archive = process.argv[2];
+  if (!archive) throw new Error('Usage: bun scripts/distribution-smoke.ts <archive.tar.gz>');
+  await smokeArchive(archive);
+  console.log('Compiled distribution smoke passed (assets, session, restart, SIGTERM).');
+}

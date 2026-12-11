@@ -14,5 +14,6 @@ bun run check
 bun run ovh
 ```
 
-See [runtime setup and contracts](docs/runtime-contract.md),
+See [standalone distributions and inactive CI](docs/distribution.md),
+[runtime setup and contracts](docs/runtime-contract.md),
 [architecture](docs/architecture.md) and [requirements](docs/core-requirements.md).
