@@ -671,6 +671,12 @@
               "format": "uri",
               "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
             },
+            "event_replay_limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740990,
+              "description": "Maximum events replayed after a browser reconnect. Defaults to 10000."
+            },
             "agent_process_limit": {
               "type": "integer",
               "minimum": 1,
@@ -1011,6 +1017,12 @@
               "type": "string",
               "format": "uri",
               "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
+            },
+            "event_replay_limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740990,
+              "description": "Maximum events replayed after a browser reconnect. Defaults to 10000."
             },
             "agent_process_limit": {
               "type": "integer",

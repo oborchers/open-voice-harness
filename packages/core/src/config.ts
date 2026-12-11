@@ -45,6 +45,7 @@ const defaults: ConfigLayer = {
     idle: idleDefaults,
     report: reportDefaults,
     budget: 4000,
+    event_replay_limit: 10000,
     max_session_seconds: 7200,
     language: 'en',
     strings: {

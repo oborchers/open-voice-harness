@@ -281,13 +281,19 @@ export class Store {
       };
     });
   }
-  events(after: number): Event[] {
+  events(after: number, limit = Number.MAX_SAFE_INTEGER, sessionId?: SessionId): Event[] {
     const { floor } = this.db.query('SELECT floor FROM retention').get() as { floor: number };
     if (!Number.isSafeInteger(after) || after < 0 || after > this.watermark())
       throw new Error('Invalid event cursor');
     if (after < floor) throw new CursorExpired('Event cursor expired; take a new snapshot');
     return (
-      this.db.query('SELECT value FROM events WHERE seq>? ORDER BY seq').all(after) as Row[]
+      (sessionId
+        ? this.db
+            .query('SELECT value FROM events WHERE seq>? AND session_id=? ORDER BY seq LIMIT ?')
+            .all(after, sessionId, limit)
+        : this.db
+            .query('SELECT value FROM events WHERE seq>? ORDER BY seq LIMIT ?')
+            .all(after, limit)) as Row[]
     ).map((row) => parseEvent(JSON.parse(row.value)));
   }
   prune(): void {

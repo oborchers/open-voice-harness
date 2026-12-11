@@ -84,11 +84,18 @@ export class BrowserAuth {
     return undefined;
   }
   authorize(request: Request): Response | undefined {
+    const path = new URL(request.url).pathname;
+    const reader = request.method === 'GET' && ['/v1/session', '/v1/events'].includes(path);
+    const origin = request.headers.get('origin');
+    const trustedReader =
+      reader &&
+      (origin === this.origin ||
+        (origin === null && request.headers.get('sec-fetch-site') === 'same-origin'));
     if (
       !this.isPublicRequest(request) ||
-      ((new URL(request.url).pathname === '/v1/audio' ||
-        !['GET', 'HEAD'].includes(request.method)) &&
-        request.headers.get('origin') !== this.origin)
+      (reader && !trustedReader) ||
+      ((path === '/v1/audio' || !['GET', 'HEAD'].includes(request.method)) &&
+        origin !== this.origin)
     )
       return denied(403);
     return this.session(request) ? undefined : denied();

@@ -663,6 +663,10 @@ export interface ConfigLayer {
     secret_store?: string;
     base_url?: string;
     /**
+     * Maximum events replayed after a browser reconnect. Defaults to 10000.
+     */
+    event_replay_limit?: number;
+    /**
      * Maximum direct ACP child processes across this runtime, including starting and exiting children.
      */
     agent_process_limit?: number;
@@ -1110,6 +1114,10 @@ export interface RuntimeConfig {
     api_key?: string;
     secret_store?: string;
     base_url?: string;
+    /**
+     * Maximum events replayed after a browser reconnect. Defaults to 10000.
+     */
+    event_replay_limit?: number;
     /**
      * Maximum direct ACP child processes across this runtime, including starting and exiting children.
      */

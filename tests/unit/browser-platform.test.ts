@@ -1,15 +1,18 @@
 import { expect, test } from 'bun:test';
+import { harness } from './helpers';
 import { rtcFixture } from './rtc-browser.test';
 import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
 import type { DeviceEnvironment } from '../../apps/web/platform/device';
 import { Earcons } from '../../apps/web/platform/earcons';
 import { connectBrowser } from '../../apps/web/platform/network';
-import { mountPage } from '../../apps/web/platform/page';
+import { mountPage as mountRealPage } from '../../apps/web/platform/page';
 import type { DeviceEvents, DeviceState } from '../../apps/web/client/ports';
 import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detector';
 import type { WorkletControl, WorkletEvent } from '../../apps/web/audio/bridge';
 import type { AudioWelcome } from '@ovh/core/contracts';
 
+const mountPage: typeof mountRealPage = (page, factory) =>
+  mountRealPage(page, factory, () => () => {});
 const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
@@ -1154,4 +1157,69 @@ test('failed device enumeration falls back to unknown and retains suspicion duck
   await device.configure(welcome);
   expect(f.states.some((s) => s.duckingDeviceReason === 'unknown' && s.duckingAllowed)).toBe(true);
   await device.close();
+});
+
+test('page renders recovered transcript and updates as text and exposes the full reload notice', () => {
+  const { store } = harness();
+  const session = store.resume('/project');
+  const log = {
+    textContent: '',
+    appendChild(line: { textContent: string }) {
+      lines.push(line.textContent);
+    },
+  };
+  const lines: string[] = [];
+  const notice = { textContent: '' };
+  const elements: Record<string, object> = {
+    '#start': {},
+    '#stop': {},
+    '#end': {},
+    '#status': {},
+    '#events': log,
+    '#event-status': notice,
+  };
+  const page = {
+    querySelector: (key: string) => elements[key],
+    createElement: () => ({ textContent: '' }),
+  } as unknown as Document;
+  mountRealPage(
+    page,
+    () => ({
+      phase: 'idle',
+      start: () => Promise.resolve(),
+      stopPlayback() {},
+      finish: async () => {},
+    }),
+    (consumer) => {
+      consumer.snapshot(store.snapshot(session.id));
+      for (const [type, data] of [
+        ['live.transcript', { text: '<script>hello</script>', role: 'user' }],
+        ['live.transcript', { text: 'reply', role: 'assistant' }],
+        ['record.changed', { title: 'Task ready' }],
+        ['record.changed', { text: 'A message' }],
+        ['record.changed', { state: 'running', data: { title: 'Nested task' } }],
+        ['ignored', null],
+        ['ignored', []],
+        ['ignored', 1],
+        ['ignored', {}],
+      ] as const) {
+        store.recordEvent(session.id, type, data);
+        consumer.event(store.events(store.watermark() - 1)[0]!);
+      }
+      consumer.signIn?.();
+      expect(notice.textContent).toContain('Sign in again');
+      consumer.reload();
+      return () => {};
+    },
+  );
+  expect(log.textContent).toContain('0 tasks');
+  expect(lines).toEqual([
+    'You: <script>hello</script>',
+    'Assistant: reply',
+    'Task ready',
+    'A message',
+    'Nested task: running',
+  ]);
+  expect(notice.textContent).toContain('Fully reload');
+  store.close();
 });

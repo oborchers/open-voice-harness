@@ -26,3 +26,25 @@ test('event stream abort and cancellation release subscriptions, replay drops ol
   await cancelled.body!.cancel();
   store.close();
 });
+
+test('cookie event subscription expires and cancels its watcher exactly once', async () => {
+  const { store } = harness();
+  store.resume('/project');
+  let expire = () => {};
+  let unwatched = 0;
+  const response = eventStream(store, store.watermark(), new AbortController().signal, {
+    limit: 10000,
+    watch(callback) {
+      expire = callback;
+      return () => {
+        unwatched++;
+      };
+    },
+  });
+  const reader = response.body!.getReader();
+  await reader.read();
+  expire();
+  expect((await reader.read()).done).toBe(true);
+  expect(unwatched).toBe(1);
+  store.close();
+});

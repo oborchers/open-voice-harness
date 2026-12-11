@@ -488,7 +488,20 @@ takes precedence over the query cursor. The server replays committed events and
 then streams live events. A reconnect uses the last processed sequence. Consumers
 must discard already processed sequences. A snapshot's watermark is the initial
 cursor. Malformed or future cursors return 400. A pruned cursor returns 410 and
-requires a fresh snapshot. Retention is 30 days and is pruned on startup.
+requires a fresh snapshot. `profile.event_replay_limit` defaults to 10000 and
+limits cookie-authenticated replay, after filtering to the audio session.
+Exceeding the cookie replay limit also returns 410 with a full-reload instruction.
+Exactly the limit is allowed. Bearer and unauthenticated API streams retain their
+unbounded global replay. The browser starts from a snapshot watermark and reconnects with
+`Last-Event-ID`, dropping already applied sequences. Its independent event view
+shows transcript lines and updates without replaying audio or audio controls.
+Cookie readers use the audio session binding, the configured Host and Origin,
+and require `Sec-Fetch-Site: same-origin` when a GET omits Origin. Bearer readers
+retain their authentication. Cookie logout/expiry closes the event subscription.
+The browser stops retrying on 401 or 403 and shows a sign-in hint. A 400 cursor
+error also requires a reload. Other failures retry with exponential delays from
+one second up to 30 seconds, reset after a received event.
+Retention is 30 days and is pruned on startup.
 
 The default listener binds to `127.0.0.1`. Unauthenticated mode rejects public
 bind addresses, public URLs, foreign Host and Origin headers, and proxy forwarding
@@ -515,9 +528,10 @@ makes unauthenticated mode acceptable.
 ### Browser OIDC login
 
 Set `auth.mode = "oidc"` to protect the voice page, every static asset and
-`/v1/audio` with a browser login. REST `/v1/*` (except audio) and `/mcp` still
-require their existing bearer token. A browser cookie never authorizes them.
-Bearer authentication remains available on audio too.
+`/v1/audio` with a browser login. The read-only `GET /v1/session` and
+`GET /v1/events` also accept the cookie, bound to the same runtime session as audio.
+Other REST routes and `/mcp` require their existing bearer token. Bearer
+authentication remains available on audio and event readers too.
 
 ```toml
 [server]
@@ -581,7 +595,8 @@ Both cookies use `__Host-` names, `Path=/`, `HttpOnly`, `Secure` and `SameSite=L
 Lax allows the provider's top-level callback and links from other applications.
 SameSite alone is not the CSRF defense: cookie audio upgrades and browser POSTs
 require an Origin equal to `public_url`. Reads and the provider callback can lack
-Origin, as normal browser navigation does. `POST /auth/logout` checks Origin,
+Origin, as normal browser navigation does. Cookie snapshot and event reads require
+`Sec-Fetch-Site: same-origin` when Origin is absent. `POST /auth/logout` checks Origin,
 deletes the stored session and expires the cookie with the same attributes,
 including when that session is already expired or unknown. It shows a signed-out
 page with a manual sign-in link and never starts another login automatically.
@@ -593,7 +608,7 @@ allowlist identity, issuer/client binding, idle expiry and absolute deadline.
 Sessions survive server restarts. Login transactions do not. Removing an allowed
 identity or changing the issuer/client invalidates its sessions on next use.
 Page and asset requests and audio upgrades renew the idle window. An open audio
-socket counts as activity and renews it too. The absolute deadline never moves.
+socket or event stream counts as activity and renews it too. The absolute deadline never moves.
 The cookie lasts until that deadline while the server enforces idle expiry.
 There is no renewal endpoint and no refresh grant. After expiry, sign in again.
 

@@ -41,14 +41,20 @@ export function rejection(request: Request, options: ApiOptions): Response | und
   const path = new URL(request.url).pathname;
   if (
     options.browserAuth &&
-    (path === '/v1/audio' || (!path.startsWith('/v1/') && path !== '/mcp'))
+    (path === '/v1/audio' || browserRead(request) || (!path.startsWith('/v1/') && path !== '/mcp'))
   )
-    return path === '/v1/audio' && authenticate(request, options)
+    return (path === '/v1/audio' || browserRead(request)) && authenticate(request, options)
       ? undefined
       : options.browserAuth.authorize(request);
   if (options.config.values.auth.mode !== 'none' && !authenticate(request, options))
     return json({ error: 'Bearer token required' }, 401);
   return undefined;
+}
+function browserRead(request: Request): boolean {
+  return (
+    request.method === 'GET' &&
+    ['/v1/session', '/v1/events'].includes(new URL(request.url).pathname)
+  );
 }
 function authenticate(request: Request, options: ApiOptions): string | undefined {
   const header = request.headers.get('authorization');
@@ -72,7 +78,7 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
       case 'GET /v1/config/effective':
         return json(options.config);
       case 'GET /v1/session':
-        return json(options.store.snapshot(session));
+        return json(options.store.snapshot(readSession(request, options, session)));
       case 'POST /v1/session': {
         let createdId: SessionId | undefined;
         const result = options.store.mutate(
@@ -119,12 +125,28 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return json(await options.requestAnswer(parseUserRequestAnswer(await request.json())));
       }
       case 'GET /v1/events':
-        return eventStream(options.store, cursor(request, url), request.signal);
+        return readEvents(request, url, options);
       default:
         return (await options.assets?.(request)) ?? json({ error: 'Route not found' }, 404);
     }
   }
   return apiHandler(options, route);
+}
+function readSession(request: Request, options: ApiOptions, current: SessionId): SessionId {
+  return options.browserAuth && !authenticate(request, options) ? options.sessionId : current;
+}
+function readEvents(request: Request, url: URL, options: ApiOptions): Response {
+  const auth =
+    options.browserAuth && !authenticate(request, options) ? options.browserAuth : undefined;
+  return eventStream(options.store, cursor(request, url), request.signal, {
+    ...(auth
+      ? {
+          limit: options.config.values.profile.event_replay_limit ?? 10000,
+          sessionId: options.sessionId,
+          watch: (expired: () => void) => auth.watch(request, expired),
+        }
+      : {}),
+  });
 }
 function apiHandler(
   options: ApiOptions,

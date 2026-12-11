@@ -122,7 +122,7 @@ function socket(app: ReturnType<typeof launch>, cookie: string, authorization?: 
   };
 }
 
-test('hosted OIDC protects page/assets/audio, accepts a signed-in voice conversation and keeps bearer REST separate', async () => {
+test('hosted OIDC protects assets/audio and cookie event readers, keeping other REST bearer-only', async () => {
   const s = setup();
   const bearer = createToken(s.options, 'agent');
   const app = launch(s);
@@ -136,8 +136,20 @@ test('hosted OIDC protects page/assets/audio, accepts a signed-in voice conversa
   expect(response.headers.getSetCookie().at(-1)).toContain('__Host-ovh-login=;');
   expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(200);
   expect((await app.request('/client.js', { headers: { Cookie: cookie } })).status).toBe(200);
-  for (const path of ['/v1/session', '/v1/config/effective', '/mcp']) {
+  for (const path of ['/v1/config/effective', '/mcp']) {
     expect((await app.request(path, { headers: { Cookie: cookie } })).status).toBe(401);
+  }
+  for (const path of ['/v1/session', '/v1/events']) {
+    expect((await app.request(path, { headers: { Cookie: cookie } })).status).toBe(403);
+    expect(
+      (await app.request(path, { headers: { Cookie: cookie, Origin: 'https://foreign.example' } }))
+        .status,
+    ).toBe(403);
+    const response = await app.request(path, {
+      headers: { Cookie: cookie, 'Sec-Fetch-Site': 'same-origin' },
+    });
+    expect(response.status).toBe(200);
+    await response.body?.cancel();
   }
   expect(
     (await app.request('/v1/session', { headers: { Authorization: `Bearer ${bearer}` } })).status,
