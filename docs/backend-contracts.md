@@ -3,6 +3,16 @@
 The interchangeable execution paths share `AgentBackend`. `schemas/runtime.json` owns every wire type. Generated types,
 validators and OpenAPI remain reproducible through `bun run generate`.
 
+## Roles
+
+The [role glossary](architecture.md#role-glossary) defines Voice, Dispatcher,
+Agent and Effect gate. The Dispatcher is the text model selected by
+`profile.dispatcher_model`; `backend_model` remains its compatibility alias.
+Setting both names is an error, even across configuration layers.
+Agents are the executing backends configured in `profile.agents` and exposed
+through `AgentBackend` and `agent_submit`. The Dispatcher chooses an Agent tool;
+it is separate from the Agent's own model. The Effect gate owns local effects.
+
 ## Identity and persistence
 
 | Identity                           | Owns                                                        |
@@ -111,8 +121,8 @@ or a summary cannot resolve an unknown external effect.
 
 `EffectGate` in core owns provider-call correlation, `ToolCalls`, argument
 validation, `pre_tool` authorization, execution and result commit. Bootstrap
-constructs it once per session at dispatcher startup, which retains the existing
-startup interruption recovery. The dispatcher parses provider arguments and
+constructs it once per session at tool dispatch startup, which retains the existing
+startup interruption recovery. The tool dispatch code parses provider arguments and
 submits results only to the current provider generation.
 
 The sequence remains prepare journal, mark running, validate arguments, run
@@ -134,7 +144,7 @@ ID and with the separate background cancellation epoch. They retain their
 existing envelope and hooks, but gain no durable call journal or exactly-once
 guarantee. Standalone MCP clients and hosted provider search retain their
 existing paths and guarantees. Native tools within external agents remain
-outside this local gate. The recovery matrix and unchanged dispatcher tests
+outside this local gate. The recovery matrix and unchanged tool dispatch tests
 cover the relocation's behavior. The direct core gate test also proves the full
 sequence and interruption during a pending hook without an effect.
 

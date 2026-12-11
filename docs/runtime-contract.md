@@ -127,7 +127,7 @@ or exhausted budget. If older unsummarized rows must be dropped, the durable
 `journal_truncated` flag makes that gap explicit in recovery context. Topics, decisions, open points, names and numbers are
 bounded separately. Generated assistant text always has uncertain playback.
 
-The worker debounces new entries and enforces a minimum interval. Continuous
+The summary service debounces new entries and enforces a minimum interval. Continuous
 speech cannot postpone the first update beyond that interval. One request runs
 at a time, with a 15-second timeout. Provider startup and PCM never await it.
 Summary input and recovery reads use transient branded envelopes, so they do
@@ -180,13 +180,37 @@ override in the example profile.
 See [the reproducible cost estimate](conversation-summary.md) for the synthetic
 hour, published rates, limits of that evidence and a bounded paid-probe proposal.
 
+## Dispatcher model
+
+The [role glossary](architecture.md#role-glossary) distinguishes Voice, Dispatcher,
+Agent and Effect gate. Voice listens and speaks. The Dispatcher formulates tasks
+and chooses tools. Agents execute delegated tasks through `AgentBackend`.
+The Effect gate authorizes and journals local tool effects.
+
+```toml
+[profile]
+model = "gpt-live-1.1"
+voice = "nuri"
+dispatcher_model = "gpt-5.6-luna"
+prompt = "Be concise."
+```
+
+`profile.dispatcher_model` selects the text model used by Responses delegation.
+`profile.backend_model` remains a valid compatibility alias with identical startup
+behavior. Set exactly one name for a Live profile. Setting both is an error,
+including when different configuration layers supply them, even with equal values.
+The error names both fields. No provider connection opens for an ambiguous profile.
+`profile.backend_prompt` continues to supply Dispatcher instructions.
+Agent models remain separately configured under `profile.agents`.
+Provider protocol fields and the internal `LiveConnect.backendModel` stay unchanged.
+
 ## Browser voice client
 
 Copy `examples/german/profile.toml` to `~/.ovh/profiles/german/profile.toml`, then
 select it with `bun run ovh --profile german`. Build assets with `bun run build`
 after installing dependencies. The full check also builds them.
 
-The example selects GPT-Live 1.1, the `nuri` voice and a Responses backend. The
+The example selects GPT-Live 1.1, the `nuri` voice and a Dispatcher using Responses delegation. The
 browser opens the printed loopback address. Start creates and resumes one
 AudioContext, requests one processed microphone stream, loads the local model,
 and opens `WS /v1/audio` with subprotocol `ovh.audio.v1`. The ready tone means
@@ -668,7 +692,7 @@ prompt, including time spent waiting for user answers. The default is 15 minutes
 `startTimeoutMs` bounds each startup RPC. Exceeding an operation deadline yields
 `unknown`, never an automatic retry.
 
-Agent tools register through the tools increment's single dispatcher:
+Agent tools register through the tools increment's single tool dispatch path:
 `agent_list`, `agent_start`, `agent_submit`, `agent_status`, `agent_result`,
 `agent_cancel`, `agent_steer` and `request_answer`. Submission returns an
 `accepted` task ID before execution. Status and results come from records and
@@ -743,7 +767,7 @@ Agent ID, task ID and backend generation fence foreign or stale events.
 The bootstrap exposes `agents`, `inputs` and `attention`. It registers agent
 functions in the shared tool service and passes its read-only `ResolvedSources`
 to agent factories. External session control accepts the shared `McpCall` port
-until the separate MCP client is installed. There is one Live dispatcher. `AttentionSignal` signals readiness and
+until the separate MCP client is installed. There is one Live tool dispatch path. `AttentionSignal` signals readiness and
 reads its count/summary from durable task and request records. Actual spoken
 notification delivery and provider waking belong to the pause-policy increment;
 readiness does not claim that speech was heard. See [agent acceptance](agent-acceptance.md)
@@ -751,8 +775,8 @@ for the real backend evidence and the remaining integration boundary.
 
 ## Tool service (4a)
 
-The Responses backend receives local `bash`, `read`, `write`, `edit`, `glob`,
-`grep` and `web_fetch` functions. Its model remains `profile.backend_model`.
+The Dispatcher receives local `bash`, `read`, `write`, `edit`, `glob`,
+`grep` and `web_fetch` functions. Its model is `profile.dispatcher_model`.
 The default hosted `web_search` tool runs inside the same Responses delegation.
 No extra standalone model request is made by OVH for search.
 
@@ -773,7 +797,7 @@ list disables all tools, including subsequently registered agent/MCP functions.
 `search_backend` is an open implementation selector. The installed selectors are
 `openai-hosted` and `disabled`; an unknown selector fails at startup. Removing
 `web_search` from `enabled` also disables it. Hosted search has provider search
-and backend inference charges in addition to Live audio charges. Automated tests
+and Dispatcher inference charges in addition to Live audio charges. Automated tests
 use a synthetic provider and incur no model charges.
 
 Local tool results pass through the core external-envelope boundary and SQLite
@@ -783,7 +807,7 @@ arguments, errors and timeouts all use this boundary. Sources use `tool:<name>`,
 `file:<absolute-path>`, `web:<final-url>` and `hook:<command>`.
 
 **Hosted search boundary.** The provider automatically delivers search content to
-its Responses backend as tool output, before OVH can wrap it. OVH logs completed
+its Dispatcher as tool output, before OVH can wrap it. OVH logs completed
 `web_search_call` metadata and any returned sources as an external envelope with
 source `web:hosted-search`. Provider-hosted search cannot be intercepted by local
 `pre_tool` hooks. Disable hosted search when local interception is required.
@@ -792,7 +816,7 @@ This is the coordinator's accepted boundary, with owner review pending.
 documents hosted search and completed output-item events. This integration does
 not claim that every search result body or source is available in those events.
 
-The single bootstrap dispatcher stores the provider call correlation and a
+The single bootstrap tool dispatch path stores the provider call correlation and a
 `call_` record before execution. It saves results before continuing Responses.
 Duplicate calls reuse a durable result. An interrupted or previously running
 call becomes `unknown` and is never executed again automatically. Disconnect,
@@ -1142,7 +1166,7 @@ Own ACP agents receive the same selected declarations without mutating them,
 then use their backend's native MCP connection mechanism.
 
 Voice provider calls enter the reusable core `EffectGate`, which owns the existing
-durable `ToolCalls` journal, validation, hooks and execution. The dispatcher
+durable `ToolCalls` journal, validation, hooks and execution. The tool dispatch code
 retains provider-generation checks when it submits results. Direct
 agent invocations through `McpCall` are enveloped and logged but have no durable
 provider call ID, so that port does not promise exactly-once effects. Agent task
@@ -1168,7 +1192,7 @@ a free port on `127.0.0.1`. A configured callback must also use that address
 and HTTP. It expires after five minutes. An unreadable grant file is treated as
 missing credentials, allowing explicit login to replace it atomically. MCP
 connections and an active login callback survive provider-generation changes
-and dispatcher interruptions. They close at harness shutdown. An already sent
+and tool dispatch interruptions. They close at harness shutdown. An already sent
 remote effect can finish after a voice interruption; stale generations still
 cannot submit its result into a newer voice connection. OAuth authority interaction may
 require the user's browser. No authorization code is accepted through a tool
@@ -1187,7 +1211,7 @@ Configuration holds environment references, not token values.
 
 ### MCP voice acceptance
 
-This is a manual recipe. Automated tests exercise the same dispatcher and
+This is a manual recipe. Automated tests exercise the same tool dispatch path and
 local MCP transports without paid model calls. The recipe has not been run
 with a real microphone or a paid speech model.
 
@@ -1248,7 +1272,7 @@ The existing authenticated `/v1/audio` WebSocket carries signaling:
 The provider data channel has empty `allowed_client_events` and
 `allowed_server_events` lists. Browser media works independently of these lists.
 All delegation, local tools, external envelopes, injection acknowledgments and
-usage remain on the server sideband and use the existing dispatcher.
+usage remain on the server sideband and use the existing tool dispatch path.
 
 Before creating an offer, the browser prefers its advertised audio RED codec,
 then Opus, preserving browser codec parameters and fallback codecs. This requests
@@ -1294,7 +1318,7 @@ cannot arm release. Manual stops retain the quiet-interval and onset rule.
 This is an acoustic release policy, not proof of a new semantic answer. GPT-Live
 has no documented voice-response ID, transcript-done or output-audio-done event,
 and `cancelResponse` is unsupported. `clear` only advances the local epoch.
-`response.event` identifies delegated backend work, not a spoken answer boundary.
+`response.event` identifies Dispatcher work, not a spoken answer boundary.
 A brief old tail after local speech end is accepted to prevent permanent
 silence. Continuous new responses no longer need a received silence gap.
 Diagnostics expose `rtcMutedOutputMs`, the continuous duration of received sound
@@ -1374,10 +1398,10 @@ that it wakes the provider. Message wake remains `unverified`; the existing
 idle policy selects close/reopen for spoken attention.
 
 A silent connected minute under `active` has the same reference rate as an active
-minute, USD 0.05, excluding backend and tool charges. This is a documented
+minute, USD 0.05, excluding Dispatcher and tool charges. This is a documented
 reference tariff, not a measurement of a silent minute. One connected hour
 under `active` costs about USD 2.40 to USD 3 at reference rates of USD 0.04 to
-USD 0.05 per minute, excluding backend and tool charges.
+USD 0.05 per minute, excluding Dispatcher and tool charges.
 The capability record declares USD 0.05 per active minute, USD 0.02 per standby
 minute and 15 seconds of initialization credited against running time. These
 are documented provider terms. The core budget remains wall-clock time and
@@ -1451,7 +1475,7 @@ adapter metadata for the exact configured GPT-Live 1.1 model. A metadata rate
 requires a matching model observation in that provider generation, or appears
 explicitly in `costs.rateAssumptions` with the current profile model. Recorded
 rates and explicit profile prices retain separate source labels. Other rates remain
-unknown. Missing usage is unknown, never a zero-cost connection. Backend model,
+unknown. Missing usage is unknown, never a zero-cost connection. Dispatcher model,
 tool costs and unknown summary outcomes are not measured by this estimate.
 It is not a provider invoice or a complete session total.
 

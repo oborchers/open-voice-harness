@@ -1550,8 +1550,13 @@
                 "type": "integer",
                 "minimum": 1
               },
+              "dispatcher_model": {
+                "type": "string",
+                "description": "Text model delegated to by the voice model. Cannot be combined with backend_model."
+              },
               "backend_model": {
-                "type": "string"
+                "type": "string",
+                "description": "Compatibility alias for dispatcher_model. Cannot be combined with dispatcher_model."
               },
               "backend_prompt": {
                 "type": "string"
@@ -1913,8 +1918,13 @@
                 "type": "integer",
                 "minimum": 1
               },
+              "dispatcher_model": {
+                "type": "string",
+                "description": "Text model delegated to by the voice model. Cannot be combined with backend_model."
+              },
               "backend_model": {
-                "type": "string"
+                "type": "string",
+                "description": "Compatibility alias for dispatcher_model. Cannot be combined with dispatcher_model."
               },
               "backend_prompt": {
                 "type": "string"

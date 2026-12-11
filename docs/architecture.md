@@ -27,6 +27,19 @@ Status: revision 3, 2026-12-10. Applies the completed feasibility gate, audio re
 
 **When the connection drops**, for example in the car, the tab reconnects by itself, without a tap. A tone tells you when the line is lost and when it is back. Messages wait and agents keep working. After a longer gap the harness tells you what you missed.
 
+## Role glossary
+
+| Term | Meaning |
+|---|---|
+| Voice | The speech model that listens and speaks, initially GPT-Live 1.1. |
+| Dispatcher | The text model to which Voice delegates. It formulates tasks and selects tools, including Agent tools. Configure it with `profile.dispatcher_model`. |
+| Agent | An executing backend, represented by `AgentBackend`, `agent_submit` and `profile.agents`. |
+| Effect gate | The core `EffectGate` that journals and authorizes local tool effects before execution. Native tools inside external Agents remain outside this gate. |
+
+These roles are distinct from the local tool dispatch code, which routes calls
+from the Dispatcher to the Effect gate. The compatibility alias `backend_model`
+is still accepted. See [profile configuration](runtime-contract.md#dispatcher-model).
+
 ## 2. Architecture
 
 **The point: one process in TypeScript, five packages, one SQLite file. Packages call each other directly through typed interfaces. Adapters know interfaces only.**
@@ -216,7 +229,7 @@ The prototype's single 1,222.649 ms server-path sample excludes microphone and s
 
 ### 4.3 Tool through GPT-Live delegation
 
-The delegated text model emits a function call. `core` stores the `call_` once per provider call ID, runs the interception point (section 6), executes the tool and returns the result in the envelope. The model speaks a short result.
+The Dispatcher emits a function call. `core` stores the `call_` once per provider call ID, runs the interception point (section 6), executes the tool and returns the result in the envelope. Voice speaks a short result.
 
 Long work does not block: `agent_submit` returns "accepted" with a `task_` ID, and the result arrives later as a message. Spoken status comes from task state, because models claimed actions that never happened (hands-on-test, 7 "False claims"). A call with an unclear outcome becomes `unknown` and is never repeated automatically.
 
@@ -319,7 +332,7 @@ current settings.
 | State or condition | Billing and OVH behavior |
 |---|---|
 | Active Live inference | USD 0.05/minute, including silence and waiting while inference runs; backend and tools cost extra |
-| Responses backend work still pending | Budget active time while inference runs. Documentation does not establish that pending Responses work prevents standby. Silence alone does not prove paused inference. Do not hold a multi-minute agent task inside a pending tool result. |
+| Dispatcher work still pending | Budget active time while inference runs. Documentation does not establish that pending Responses work prevents standby. Silence alone does not prove paused inference. Do not hold a multi-minute agent task inside a pending tool result. |
 | External agent accepted work | Return `accepted` with `task_`, finish the Responses continuation, and wait through the durable queue. Agent work is independent of Live. Confirm provider pause or close it; external execution alone is not a billing-state signal. |
 | WebRTC standby | USD 0.02/minute only after actual pause. Muting audio is insufficient. Keep the microphone track active for provider speech wake. |
 | Provider closed | No continuing Live session duration charges. Keep OVH, the microphone's local wake detector, tasks and message queue available. |

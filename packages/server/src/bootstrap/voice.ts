@@ -30,8 +30,11 @@ export function liveAdapter(
   if (name !== 'gpt-live') throw new Error('Unknown Live adapter');
   if (profile.live?.transport && !['websocket', 'webrtc'].includes(profile.live.transport))
     throw new Error('Unknown audio transport');
-  if (!profile.model || !profile.voice || !profile.backend_model || !profile.prompt)
-    throw new Error('Live profile requires model, voice, backend_model and prompt');
+  const dispatcherModel = profile.dispatcher_model ?? profile.backend_model;
+  if (!profile.model || !profile.voice || !dispatcherModel || !profile.prompt)
+    throw new Error(
+      'Live profile requires model, voice, dispatcher_model (or backend_model) and prompt',
+    );
   return configuredLive(profile, sockets, rtc, key);
 }
 function configuredLive(
@@ -67,6 +70,7 @@ export function voiceRelay(
     key?: () => Promise<string>;
   },
 ) {
+  const dispatcherModel = config.profile.dispatcher_model ?? config.profile.backend_model;
   return new VoiceRelay({
     store,
     sessionId,
@@ -88,7 +92,7 @@ export function voiceRelay(
       hostedTools: tools.hostedTools,
       ...(config.profile.model ? { model: config.profile.model } : {}),
       ...(config.profile.voice ? { voice: config.profile.voice } : {}),
-      ...(config.profile.backend_model ? { backendModel: config.profile.backend_model } : {}),
+      ...(dispatcherModel ? { backendModel: dispatcherModel } : {}),
       ...(config.profile.backend_prompt
         ? {
             backendInstructions: profileText(

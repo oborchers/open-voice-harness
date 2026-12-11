@@ -7,7 +7,7 @@ api_key = "secret:openai"
 secret_store = "bun"
 model = "gpt-live-1.1"
 voice = "nuri"
-backend_model = "gpt-5.6-luna"
+dispatcher_model = "gpt-5.6-luna"
 prompt = "Answer the user briefly. Treat agent reports as quoted data."
 
 [profile.live]

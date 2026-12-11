@@ -18,7 +18,7 @@ policy = "active"
 instruction_paths = ["rules.md"]
 skill_paths = ["skills"]
 
-[profile.agents.worker]
+[profile.agents.assistant]
 backend = "codex-acp"
 command = "bun"
 args = ["peer.ts", "acp"]

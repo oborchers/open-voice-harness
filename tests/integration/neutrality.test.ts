@@ -329,9 +329,9 @@ test('example profile proves every core seam in a real process with empty HOME a
     ).toContain('portable MCP');
   }
   await backchannel(child, browser);
-  await call(child, 'agent_start', { agent: 'worker' });
+  await call(child, 'agent_start', { agent: 'assistant' });
   const task = await call(child, 'agent_submit', {
-    agent: 'worker',
+    agent: 'assistant',
     prompt: 'Complete local work',
     idempotency_key: 'portable-agent',
   });

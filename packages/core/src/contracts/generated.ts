@@ -583,6 +583,13 @@ export interface ConfigLayer {
       [k: string]: string;
     };
     budget?: number;
+    /**
+     * Text model delegated to by the voice model. Cannot be combined with backend_model.
+     */
+    dispatcher_model?: string;
+    /**
+     * Compatibility alias for dispatcher_model. Cannot be combined with dispatcher_model.
+     */
     backend_model?: string;
     backend_prompt?: string;
     api_key_env?: string;
@@ -960,6 +967,13 @@ export interface RuntimeConfig {
       [k: string]: string;
     };
     budget: number;
+    /**
+     * Text model delegated to by the voice model. Cannot be combined with backend_model.
+     */
+    dispatcher_model?: string;
+    /**
+     * Compatibility alias for dispatcher_model. Cannot be combined with dispatcher_model.
+     */
     backend_model?: string;
     backend_prompt?: string;
     api_key_env?: string;

@@ -25,6 +25,10 @@ function assertValid<T>(
   return value;
 }
 function validateHarnessModels<T extends ConfigLayer | RuntimeConfig>(config: T): T {
+  if (config.profile?.dispatcher_model !== undefined && config.profile.backend_model !== undefined)
+    throw new Error(
+      'Set only profile.dispatcher_model or its alias profile.backend_model, not both',
+    );
   for (const agent of Object.values(config.profile?.agents ?? {})) {
     if (agent.harness_model !== undefined && !['acp', 'codex-acp'].includes(agent.backend))
       throw new Error('harness_model requires an ACP backend (acp or codex-acp)');
