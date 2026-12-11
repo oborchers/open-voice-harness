@@ -1,6 +1,7 @@
 import { requestJitterTarget } from './rtc-target';
 import { preferRed } from './rtc-codecs';
 import { RtcMetrics } from './rtc-metrics';
+import type { RtcMeter } from './rtc-meter';
 import type { AudioControl, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
 import { browserScheduler } from './network';
@@ -10,11 +11,12 @@ export interface RtcEnvironment {
   peer(): RTCPeerConnection;
   audioCodecs?(): RTCRtpCodec[];
   audio(): HTMLAudioElement;
+  meter(stream: MediaStream): RtcMeter;
   stream(track: MediaStreamTrack): MediaStream;
   scheduler: Scheduler;
   now(): number;
 }
-export const rtcEnvironment: RtcEnvironment = {
+export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
   peer: () => new RTCPeerConnection(),
   audioCodecs: () => RTCRtpReceiver.getCapabilities?.('audio')?.codecs ?? [],
   audio: () => document.createElement('audio'),
@@ -30,10 +32,14 @@ export class RtcMedia {
   private audio: HTMLAudioElement | undefined;
   private cancel: (() => void) | undefined;
   private cancelIce: (() => void) | undefined;
-  private previous: { energy: number; duration: number } | undefined;
+  private meter: RtcMeter | undefined;
   private lastSound = 0;
   private playing = false;
   private stopped = false;
+  private speaking = false;
+  private quietSince: number | undefined;
+  private resumeArmed = false;
+  private mutedSoundSince: number | undefined;
   private silenceRms = 0.001;
   private silenceMs = 600;
   private diagnosticState: DeviceState | undefined;
@@ -41,7 +47,7 @@ export class RtcMedia {
   constructor(
     private welcome: AudioWelcome,
     private readonly events: DeviceEvents,
-    private readonly environment = rtcEnvironment,
+    private readonly environment: RtcEnvironment,
   ) {
     this.configure(welcome);
   }
@@ -82,10 +88,17 @@ export class RtcMedia {
         this.welcome.player.rtcJitterBufferTargetMs,
       );
       this.metrics?.receiverTarget(requested);
-      audio.srcObject = event.streams[0] ?? this.environment.stream(event.track);
-      void audio.play().catch(() => {
-        if (this.peer === peer) this.events.error();
-      });
+      try {
+        const remote = event.streams[0] ?? this.environment.stream(event.track);
+        this.meter?.close();
+        this.meter = this.environment.meter(remote);
+        audio.srcObject = remote;
+        void audio.play().catch(() => {
+          if (this.peer === peer) this.events.error();
+        });
+      } catch {
+        this.events.error();
+      }
     };
     peer.oniceconnectionstatechange = () => {
       if (this.peer === peer && ['connected', 'completed'].includes(peer.iceConnectionState))
@@ -161,31 +174,38 @@ export class RtcMedia {
   }
   private sample(row: RTCInboundRtpStreamStats, stats: RTCStatsReport): void {
     const time = this.environment.now();
-    const energy = row.totalAudioEnergy;
-    const duration = row.totalSamplesDuration;
-    // Unsupported counters cannot prove silence. Fail visibly instead of sticking busy forever.
-    if (energy === undefined || duration === undefined) {
-      this.events.error();
-      return;
-    }
-    const previous = this.previous;
-    this.previous = { energy, duration };
-    const sound =
-      previous !== undefined &&
-      duration > previous.duration &&
-      (energy - previous.energy) / (duration - previous.duration) > this.silenceRms ** 2;
+    if (!this.meter) return;
+    const sound = this.meter.rms() > this.silenceRms;
     if (sound) {
       this.lastSound = time;
       this.metrics?.sound(time);
     }
     const active = sound || (this.lastSound > 0 && time - this.lastSound < this.silenceMs);
-    if (!active && this.stopped) {
-      this.stopped = false;
-      if (this.audio) this.audio.muted = false;
-    }
-    this.diagnosticState = rtcDiagnostics(row, stats, time);
+    this.resume(sound, time);
+    this.diagnosticState = {
+      ...rtcDiagnostics(row, stats, time),
+      rtcMutedOutputMs: this.mutedDuration(sound, time),
+    };
     this.output(active && !this.stopped && this.audio?.paused === false, time);
     this.diagnostic(false, time);
+  }
+
+  private mutedDuration(sound: boolean, time: number): number {
+    if (sound && this.stopped && !this.speaking) this.mutedSoundSince ??= time;
+    else this.mutedSoundSince = undefined;
+    return this.mutedSoundSince === undefined ? 0 : time - this.mutedSoundSince;
+  }
+
+  /** A gap before speech end cannot release an interrupted stream. */
+  private resume(sound: boolean, time: number): void {
+    if (!this.stopped || this.speaking) return;
+    if (!sound) {
+      this.quietSince ??= time;
+      if (time - this.quietSince >= this.silenceMs) this.resumeArmed = true;
+    } else if (this.resumeArmed) {
+      this.stopped = false;
+      if (this.audio) this.audio.muted = false;
+    } else this.quietSince = undefined;
   }
 
   private diagnostic(force: boolean, time: number): void {
@@ -219,13 +239,20 @@ export class RtcMedia {
       },
     };
   }
-  speech(): void {
-    if (this.playing) this.stop('speech');
+  speech(speaking = true): void {
+    this.speaking = speaking;
+    this.quietSince = undefined;
+    this.resumeArmed = false;
+    this.mutedSoundSince = undefined;
+    if (speaking && !this.stopped && this.playing) this.stop('speech');
   }
   stop(reason: 'speech' | 'manual' = 'manual'): void {
     if (!this.peer || !this.audio) return;
     this.audio.muted = true;
     this.stopped = true;
+    this.quietSince = undefined;
+    this.resumeArmed = false;
+    this.mutedSoundSince = undefined;
     this.lastSound = this.environment.now();
     this.welcome.playbackEpoch++;
     this.send({ type: 'clear', ...this.generations(), rendered: 0, discarded: 0, reason });
@@ -249,9 +276,11 @@ export class RtcMedia {
     this.audio = undefined;
     this.output(false);
     this.metrics = undefined;
-    this.previous = undefined;
+    this.meter?.close();
+    this.meter = undefined;
     this.lastSound = 0;
-    this.stopped = false;
+    this.stopped = this.speaking = this.resumeArmed = false;
+    this.quietSince = this.mutedSoundSince = undefined;
     this.diagnosticState = undefined;
     this.diagnosticAt = -Infinity;
   }

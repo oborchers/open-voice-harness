@@ -3158,6 +3158,11 @@
                 "type": "string",
                 "maxLength": 100
               },
+              "rtcMutedOutputMs": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Continuous received sound suppressed after local speech end, in milliseconds. Resets on silence, new speech or release."
+              },
               "rtcJitterMs": {
                 "type": "number",
                 "minimum": 0
@@ -5574,6 +5579,11 @@
           "falseStopWindowMs": {
             "type": "number",
             "minimum": 0
+          },
+          "rtcMutedOutputSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Report continuous received sound suppressed after speech end beyond this duration, default 5 seconds."
           },
           "inactiveProviderSeconds": {
             "type": "number",

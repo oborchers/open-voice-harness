@@ -6,7 +6,8 @@ import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
 import { Earcons } from './earcons';
 import type { AudioAsset } from './earcons';
 import { loadSilero } from './model';
-import { RtcMedia } from './rtc';
+import { RtcMedia, rtcEnvironment } from './rtc';
+import { rtcMeter } from './rtc-meter';
 import type { RtcEnvironment } from './rtc';
 
 export interface DeviceEnvironment {
@@ -99,7 +100,14 @@ export class BrowserDevice implements VoiceDevice {
   async configure(welcome: AudioWelcome): Promise<void> {
     this.language = welcome.language ?? 'en';
     if (welcome.transport === 'webrtc') {
-      this.rtc ??= new RtcMedia({ ...welcome }, this.events, this.environment.rtc);
+      this.rtc ??= new RtcMedia(
+        { ...welcome },
+        this.events,
+        this.environment.rtc ?? {
+          ...rtcEnvironment,
+          meter: (stream) => rtcMeter(this.context, stream),
+        },
+      );
       this.rtc.configure(welcome);
     }
     this.post({ type: 'configure', welcome });
@@ -116,7 +124,7 @@ export class BrowserDevice implements VoiceDevice {
           // Record the cause before RTC emits clear, so reports can correlate the stop.
           this.events.speech(event);
           if (this.rtc) {
-            if (event.speaking && event.mode === 'barge-in') this.rtc.speech();
+            this.rtc.speech(event.speaking && event.mode === 'barge-in');
           } else this.post({ type: 'speech', event });
         },
         error: () => this.events.error(),

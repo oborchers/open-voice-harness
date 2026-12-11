@@ -1254,13 +1254,38 @@ is used to discard queued speech. See [the quality investigation](webrtc-quality
 `media_output` is the browser observation contract.
 It contains the current three generations, `playing` and monotonic device
 `time` in milliseconds. `playing: false` means observed output end, not a
-message receipt or confirmed content end. The browser samples inbound audio
-energy every 100 ms and reports end after 600 ms of silence. VoiceIdle uses this
+message receipt or confirmed content end. The browser samples remote PCM through
+a Web Audio analyser every 100 ms and reports end after 600 ms of silence.
+VoiceIdle uses this
 observation for RTC output activity. Reflected sideband audio never establishes
-RTC output completion or wake first-output latency. Unsupported energy counters
-fail visibly. Local stop mutes immediately, advances the epoch and sends `clear`
+RTC output completion or wake first-output latency. The analyser uses the existing
+device AudioContext and taps the remote stream upstream of local muting. Its
+branch connects through a permanently zero gain to keep analysis active without
+duplicate sound. Native `totalAudioEnergy` can freeze when the audio element is
+muted, while `totalSamplesDuration` continues advancing. Those counters therefore
+cannot decide whether interrupted output is quiet or has restarted. Failure to
+create the analyser fails visibly. Peer closure disconnects the analyser branch.
+Local stop mutes immediately, advances the epoch and sends `clear`
 and an `uncertain` receipt with unknown attribution and no source cursor. Output
-is unmuted only after the old stream has been quiet for 600 ms. RTC diagnostics are emitted at most once a second plus output transitions. RTC never
+stays muted throughout local detected speech, including pauses in received audio.
+The device forwards both speech start and speech end to RTC. After local speech
+end, a full received quiet interval of `player.outputSilenceMs` (default 600 ms)
+must occur. Only the next sound onset unmutes the element. A gap during user
+speech cannot arm release. Continuous old output never times out into audible
+playback. Manual stop uses the same quiet-interval and onset rule.
+
+This is an acoustic release policy, not proof of a new semantic answer. GPT-Live
+has no documented voice-response ID, transcript-done or output-audio-done event,
+and `cancelResponse` is unsupported. `clear` only advances the local epoch.
+`response.event` identifies delegated backend work, not a spoken answer boundary.
+Old output separated by a sufficient gap after speech end can still become
+audible. Conversely, continuous received sound after speech end stays muted.
+Diagnostics expose `rtcMutedOutputMs`, the continuous duration of received sound
+suppressed after local speech end. Silence, renewed speech or release resets it.
+See [session events](https://developers.openai.com/api/docs/guides/live-conversations)
+and [server controls](https://developers.openai.com/api/docs/guides/voice-server-controls?api=live).
+
+RTC diagnostics are emitted at most once a second plus output transitions. RTC never
 synthesizes rendered source samples from elapsed time.
 
 `rtc.disconnected` means the sideband is unavailable. The adapter blocks
@@ -1357,7 +1382,13 @@ A missing database or session is an error. Reporting does not store audio.
 Checks detect assistant output without fresh speech, a user transcript or a
 spoken injection after a client start or a new provider generation; sustained queued playback; missing idle
 closure; slow provider wake or first output; playback clears without recent user
-speech; and an inactive open provider. New clear controls distinguish speech,
+speech; and an inactive open provider. `output_during_interruption` reports
+every observed output restart after a speech clear while local speech continues,
+with the output, clear and speech timestamps. It includes multiple restarts within
+the same interruption. `sustained_muted_output` reports continuous received sound
+suppressed after speech end beyond `profile.report.rtcMutedOutputSeconds` (default
+5 seconds). Its detail includes the duration, observation timestamp and configured
+limit. Historical logs without `rtcMutedOutputMs` cannot establish this condition. New clear controls distinguish speech,
 manual and device stops. Only speech/legacy stops enter the false-stop check. Tool calls in requested/running states
 suppress idle checks. Generations fence provider evidence, and playback epochs
 reset backlog intervals. Usage seconds are cumulative per provider generation:
@@ -1383,6 +1414,7 @@ wakeReadyMs = 2000
 firstWordMs = 3000
 falseStopWindowMs = 1000
 inactiveProviderSeconds = 30
+rtcMutedOutputSeconds = 5
 # liveUsdPerMinute = 0.05 # explicit estimate for a known tariff
 ```
 

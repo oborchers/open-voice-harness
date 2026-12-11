@@ -4,7 +4,7 @@ import { idleDefaults, reportDefaults } from '@ovh/core';
 import type { Event, RuntimeConfig } from '@ovh/core/contracts';
 import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
-import { reportTimeline, speechCorrelatedStops } from './report-data';
+import { reportTimeline, speechCorrelatedStops, interruptedOutput } from './report-data';
 import { ReportChecks } from './report-checks';
 
 export function sessionReport(
@@ -24,6 +24,7 @@ export function sessionReport(
   });
   const correlatedStops = speechCorrelatedStops(events);
   for (const event of events) checks.event(event, correlatedStops.has(event.seq));
+  checks.findings.push(...interruptedOutput(events));
   const tail = checks.finish(last, asOf);
   const webrtc = reportWebrtc(events, thresholds);
   checks.findings.push(...slowFirstResponses(webrtc.firstResponses, thresholds.firstWordMs));

@@ -28,6 +28,7 @@ export const reportDefaults = {
   firstWordMs: 3000,
   falseStopWindowMs: 1000,
   inactiveProviderSeconds: 30,
+  rtcMutedOutputSeconds: 5,
 };
 
 const defaults: ConfigLayer = {

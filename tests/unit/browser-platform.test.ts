@@ -633,6 +633,18 @@ test('profile-selected RTC shares BrowserDevice capture with Silero and suppress
   expect(rtc.audios[0]!.muted).toBe(true);
   expect(order.indexOf('speech')).toBeLessThan(order.indexOf('clear'));
   expect(rtc.controls.some((c) => c.type === 'clear')).toBe(true);
+  for (let i = 0; i < 10; i++) await rtc.tick();
+  await rtc.tick(true);
+  expect(rtc.audios[0]!.muted).toBe(true);
+  f.model.probability = () => Promise.resolve(0);
+  for (let i = 0; i < 30; i++) {
+    f.emit({ type: 'vad', frame: new Float32Array(512) });
+    await settle();
+  }
+  expect(order).toContain('silence');
+  for (let i = 0; i < 8; i++) await rtc.tick();
+  await rtc.tick(true);
+  expect(rtc.audios[0]!.muted).toBe(false);
   f.emit({ type: 'mic', samples: new Int16Array(480), segment: 0, position: 0 });
   expect(f.audio).toEqual([]);
   device.receive({

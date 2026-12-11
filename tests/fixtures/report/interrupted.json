@@ -1,0 +1,212 @@
+[
+  {
+    "schemaVersion": 1,
+    "seq": 622,
+    "time": "2026-12-11T20:41:28.100Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 1,
+      "speaking": true
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 627,
+    "time": "2026-12-11T20:41:28.102Z",
+    "type": "playback.clear",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "reason": "speech"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 628,
+    "time": "2026-12-11T20:41:28.102Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "playing": false
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 640,
+    "time": "2026-12-11T20:41:29.072Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "playing": true
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 667,
+    "time": "2026-12-11T20:41:30.905Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "playing": false
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 675,
+    "time": "2026-12-11T20:41:31.492Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "speaking": false
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 701,
+    "time": "2026-12-11T20:41:33.662Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "playing": true
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 888,
+    "time": "2026-12-11T20:41:51.313Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 2,
+      "speaking": true
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 891,
+    "time": "2026-12-11T20:41:51.317Z",
+    "type": "playback.clear",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 3,
+      "reason": "speech"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 892,
+    "time": "2026-12-11T20:41:51.317Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 3,
+      "playing": false
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 903,
+    "time": "2026-12-11T20:41:52.323Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 3,
+      "playing": true
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 922,
+    "time": "2026-12-11T20:41:54.171Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 3,
+      "playing": false
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 960,
+    "time": "2026-12-11T20:41:57.849Z",
+    "type": "playback.media_output",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 3,
+      "playing": true
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "seq": 963,
+    "time": "2026-12-11T20:41:58.122Z",
+    "type": "playback.activity",
+    "sessionId": "ses_00000000000000000000000000",
+    "source": "audio",
+    "refs": [],
+    "clientGen": 1,
+    "providerGen": 1,
+    "data": {
+      "playbackEpoch": 3,
+      "speaking": false
+    }
+  }
+]

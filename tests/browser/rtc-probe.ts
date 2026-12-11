@@ -1,6 +1,7 @@
 import type { AudioControl, AudioWelcome } from '@ovh/core/contracts';
 import type { DeviceState } from '../../apps/web/client/ports';
 import { RtcMedia, rtcEnvironment } from '../../apps/web/platform/rtc';
+import { rtcMeter } from '../../apps/web/platform/rtc-meter';
 
 const welcome: AudioWelcome = {
   type: 'welcome',
@@ -35,6 +36,7 @@ async function run() {
   const order: string[] = [];
   let errors = 0;
   let calls = 0;
+  const observations: object[] = [];
   const localAdd = local.addTrack.bind(local);
   local.addTrack = (...args) => {
     order.push('track');
@@ -55,7 +57,18 @@ async function run() {
   const localStats = local.getStats.bind(local);
   local.getStats = (...args) => {
     calls++;
-    return localStats(...args);
+    return localStats(...args).then((stats) => {
+      stats.forEach((row: RTCInboundRtpStreamStats) => {
+        if (row.type === 'inbound-rtp' && row.kind === 'audio')
+          observations.push({
+            time: performance.now(),
+            energy: row.totalAudioEnergy,
+            duration: row.totalSamplesDuration,
+            muted: element.muted,
+          });
+      });
+      return stats;
+    });
   };
   const media = new RtcMedia(
     welcome,
@@ -68,7 +81,12 @@ async function run() {
       audio: () => {},
       speech: () => {},
     },
-    { ...rtcEnvironment, peer: () => local, audio: () => element },
+    {
+      ...rtcEnvironment,
+      peer: () => local,
+      audio: () => element,
+      meter: (stream) => rtcMeter(context, stream),
+    },
   );
   const latest = () => controls.filter((c) => c.type === 'media_output').at(-1)?.playing;
   const sound = context.createOscillator();
@@ -130,7 +148,7 @@ async function run() {
     await until(() => latest() === false, 'Remote silence emits media_output false');
     gain.gain.value = 0.3;
     await until(() => latest() === true, 'Remote audio resumes');
-    media.stop();
+    media.speech();
     assert(element.muted && latest() === false, 'Local stop immediately mutes and clears playing');
     assert(
       controls.some((c) => c.type === 'clear') &&
@@ -145,7 +163,21 @@ async function run() {
     await wait(350);
     assert(element.muted, 'Mute holds through continued remote output');
     gain.gain.value = 0;
-    await until(() => !element.muted, 'Silence unmutes the element');
+    await wait(800);
+    assert(element.muted, 'Silence during user speech cannot unmute');
+    gain.gain.value = 0.3;
+    await wait(400);
+    assert(element.muted && latest() === false, 'Delayed old audio remains muted while speaking');
+    media.speech(false);
+    await until(
+      () => states.some((s) => (s.rtcMutedOutputMs ?? 0) >= 5000),
+      'Continuous received sound suppressed after speech end is measured for five seconds',
+      7000,
+    );
+    assert(element.muted, 'Speech end alone cannot unmute continued output');
+    gain.gain.value = 0;
+    await wait(900);
+    assert(element.muted, 'Post-speech silence arms release without unmuting');
     gain.gain.value = 0.3;
     await until(() => latest() === true, 'Next remote output plays');
     media.closePeer();
@@ -170,6 +202,7 @@ async function run() {
         outcome: 'FAIL',
         checkpoints,
         reason: String(error),
+        observations,
         states: states.slice(-2),
         controls,
         errors,

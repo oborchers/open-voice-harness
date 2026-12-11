@@ -251,6 +251,10 @@ export type AudioControl =
       wakeToRenderMs?: number;
       microphoneState?: "on" | "off" | "paused";
       microphoneReason?: string;
+      /**
+       * Continuous received sound suppressed after local speech end, in milliseconds. Resets on silence, new speech or release.
+       */
+      rtcMutedOutputMs?: number;
       rtcJitterMs?: number;
       rtcConcealedSamples?: number;
       rtcConcealmentEvents?: number;
@@ -799,6 +803,10 @@ export interface ReportConfig {
   wakeReadyMs?: number;
   firstWordMs?: number;
   falseStopWindowMs?: number;
+  /**
+   * Report continuous received sound suppressed after speech end beyond this duration, default 5 seconds.
+   */
+  rtcMutedOutputSeconds?: number;
   inactiveProviderSeconds?: number;
   liveUsdPerMinute?: number | null;
   rtcJitterBufferMinMs?: number;

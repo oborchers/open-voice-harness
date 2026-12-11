@@ -5,6 +5,7 @@ import { sessionReport } from '../../packages/server/src/ingress/report';
 import { eventData } from '../../packages/server/src/ingress/report-data';
 import faulty from '../fixtures/report/faulty.json';
 import healthy from '../fixtures/report/healthy.json';
+import interrupted from '../fixtures/report/interrupted.json';
 
 const profile = effectiveConfig([], false).values.profile;
 function event(type: string, seconds = 0, data: JsonValue = {}, providerGen = 1): Event {
@@ -308,4 +309,41 @@ test('legacy clear-before-activity correlates only nearby speech in the same gen
   expect(checks([...start(), clear, event('connection.client', 2.0005), speech])).toContain(
     'false_stop',
   );
+});
+
+test('owner interruption excerpts report every resumed output while speaking, including the late second tail', () => {
+  const report = sessionReport([...start(), ...interrupted.map(parseEvent)], profile);
+  const findings = report.findings.filter((f) => f.check === 'output_during_interruption');
+  expect(findings.map((f) => f.seq)).toEqual([640, 903, 960]);
+  expect(findings[0]!.detail).toContain('2026-12-11T20:41:29.072Z');
+  expect(findings[0]!.detail).toContain('2026-12-11T20:41:28.102Z');
+  expect(findings[1]!.detail).toContain('2026-12-11T20:41:52.323Z');
+  expect(findings[2]!.detail).toContain('2026-12-11T20:41:57.849Z');
+});
+test('sustained muted received sound after speech end uses the report profile threshold', () => {
+  const events = [...start(), event('playback.diagnostic', 10, { rtcMutedOutputMs: 5100 })];
+  expect(checks(events)).toEqual(['sustained_muted_output']);
+  expect(checks(events, { rtcMutedOutputSeconds: 6 })).toEqual([]);
+});
+
+test('interruption output checks require ongoing local speech and a speech clear in the same generations', () => {
+  const speech = event('playback.activity', 1, { speaking: true });
+  const clear = event('playback.clear', 2, { reason: 'speech' });
+  const output = event('playback.media_output', 3, { playing: true });
+  const failures = (events: Event[]) =>
+    checks(events).filter((c) => c === 'output_during_interruption');
+  for (const events of [
+    [...start(), speech, output],
+    [...start(), clear, output],
+    [...start(), speech, { ...clear, data: { reason: 'manual' } }, output],
+    [...start(), speech, clear, event('playback.activity', 2.5, { speaking: false }), output],
+    [...start(), speech, clear, { ...output, clientGen: 2 }],
+    [...start(), speech, clear, { ...output, providerGen: 2 }],
+    [...start(), speech, { ...clear, clientGen: 2 }, output],
+    [...start(), speech, { ...clear, providerGen: 2 }, output],
+    [...start(), speech, clear, event('connection.client', 2.5), output],
+    [...start(), speech, clear, event('connection.provider', 2.5), output],
+    [...start(), speech, clear, event('live.closed', 2.5), output],
+  ])
+    expect(failures(events)).toEqual([]);
 });
