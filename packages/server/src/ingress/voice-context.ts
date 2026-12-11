@@ -56,7 +56,7 @@ export function stateUpdates(
   return chunks.map((text, index) =>
     externalEnvelope(store, id, {
       source: context.source,
-      kind: 'state-part',
+      kind: context.kind === 'internal' ? 'internal-part' : 'state-part',
       id: `${context.id}_${index}`,
       time: context.time,
       text: `${index + 1}/${chunks.length}: ${text}`,

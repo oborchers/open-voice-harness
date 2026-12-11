@@ -449,6 +449,7 @@ export interface ConfigLayer {
     agent_presentation?: {
       max_chars?: number;
     };
+    summary?: SummaryConfig;
   };
 }
 /**
@@ -559,6 +560,19 @@ export interface AgentProfile {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SummaryConfig".
+ */
+export interface SummaryConfig {
+  adapter: string;
+  model?: string;
+  debounceSeconds?: number;
+  intervalSeconds?: number;
+  maxUsdPerHour?: number;
+  inputUsdPerMillion?: number;
+  outputUsdPerMillion?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "EffectiveConfig".
  */
 export interface EffectiveConfig {
@@ -640,6 +654,7 @@ export interface RuntimeConfig {
     agent_presentation?: {
       max_chars?: number;
     };
+    summary?: SummaryConfig;
   };
 }
 /**
@@ -811,6 +826,7 @@ export interface LiveConnect {
   stateBrief?: ProfileText | ExternalEnvelope;
   hostedTools?: HostedTool[];
   idle?: IdleConfig;
+  summaryBrief?: ExternalEnvelope;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1525,4 +1541,46 @@ export interface McpDiscoverInput {
 export interface McpCallInput {
   name: string;
   arguments: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationSummary".
+ */
+export interface ConversationSummary {
+  /**
+   * @maxItems 8
+   */
+  topics: string[];
+  /**
+   * @maxItems 8
+   */
+  decisions: string[];
+  /**
+   * @maxItems 8
+   */
+  openPoints: string[];
+  /**
+   * @maxItems 8
+   */
+  names: string[];
+  /**
+   * @maxItems 8
+   */
+  numbers: string[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SummaryUsage".
+ */
+export interface SummaryUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SummaryResult".
+ */
+export interface SummaryResult {
+  summary: ConversationSummary;
+  usage: SummaryUsage;
 }

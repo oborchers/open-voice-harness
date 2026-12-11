@@ -21,6 +21,8 @@ import type {
 } from '@ovh/core/contracts';
 import { outputPacket, welcomeFrame } from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
+import { summaryBrief } from './summary-context';
+import type { ConversationSummaryWorker } from './conversation-summary';
 import { VoiceRefresh } from './voice-refresh';
 import { resumeLine, voiceContext } from './voice-context';
 import { VoiceIdle } from './voice-idle';
@@ -36,6 +38,7 @@ export interface RelayOptions {
   digest: Digest;
   token: () => string;
   attention?: AttentionSignal;
+  summary?: ConversationSummaryWorker | undefined;
 }
 export class VoiceRelay implements AudioRelay {
   private session: Session;
@@ -292,6 +295,7 @@ export class VoiceRelay implements AudioRelay {
     claim: ReturnType<Store['claimVoice']>,
     token: string,
   ): void {
+    this.startSummary();
     this.claimed = true;
     this.gap = claim.gap;
     if (control.newStart) this.attempts = 0;
@@ -336,6 +340,22 @@ export class VoiceRelay implements AudioRelay {
       }
       return;
     }
+  }
+  private startSummary(): void {
+    this.options.summary?.start();
+  }
+  private remember(event: Extract<LiveEvent, { type: 'transcript' }>): void {
+    this.options.store.voice.transcript(this.session.id, event.role, event.text);
+    this.options.summary?.transcript(event.role, event.text);
+  }
+  private restoration() {
+    this.context.restored();
+    const summary = summaryBrief(
+      this.options.store,
+      this.session.id,
+      this.options.profile.strings['summary_context'] ?? '',
+    );
+    return summary ? { summaryBrief: summary } : {};
   }
   private canResume(
     control: Extract<AudioControl, { type: 'hello' }>,
@@ -396,6 +416,7 @@ export class VoiceRelay implements AudioRelay {
         ...(this.options.profile.idle ? { idle: this.options.profile.idle } : {}),
         history: this.options.store.voice.history(this.session.id),
         stateBrief: voiceContext(this.options.store, this.session.id),
+        ...this.restoration(),
       });
     } catch {
       this.retry();
@@ -490,8 +511,7 @@ export class VoiceRelay implements AudioRelay {
     this.idle.deliveryEvent(event);
     this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
     this.rtcEvent(event);
-    if (event.type === 'transcript')
-      this.options.store.voice.transcript(this.session.id, event.role, event.text);
+    if (event.type === 'transcript') this.remember(event);
     if (event.type === 'closed' || event.type === 'error') {
       this.retry();
       return;
@@ -547,6 +567,7 @@ export class VoiceRelay implements AudioRelay {
     this.pendingLine = undefined;
   }
   private finish(): void {
+    this.options.summary?.close();
     this.stopped = true;
     this.idle.close();
     this.started = false;

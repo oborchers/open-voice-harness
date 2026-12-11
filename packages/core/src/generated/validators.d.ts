@@ -96,4 +96,8 @@ export function McpLayer(data: unknown): data is import('../contracts/generated'
 export function McpListInput(data: unknown): data is import('../contracts/generated').McpListInput;
 export function McpDiscoverInput(data: unknown): data is import('../contracts/generated').McpDiscoverInput;
 export function McpCallInput(data: unknown): data is import('../contracts/generated').McpCallInput;
+export function ConversationSummary(data: unknown): data is import('../contracts/generated').ConversationSummary;
+export function SummaryUsage(data: unknown): data is import('../contracts/generated').SummaryUsage;
+export function SummaryResult(data: unknown): data is import('../contracts/generated').SummaryResult;
+export function SummaryConfig(data: unknown): data is import('../contracts/generated').SummaryConfig;
 export function OidcConfig(data: unknown): data is import('../contracts/generated').OidcConfig;

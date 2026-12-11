@@ -1,3 +1,4 @@
+import { validateSummaryProfile } from './summary';
 import { effectiveConfig, parseConfig } from '@ovh/core';
 import type { ConfigLayer, EffectiveConfig } from '@ovh/core/contracts';
 import type { Layer } from '@ovh/core';
@@ -53,6 +54,7 @@ export function configuration(options: LaunchOptions): {
   if (trusted) layers.push({ name: 'project', value: project });
   layers.push(cliLayer(options, profileName));
   const config = effectiveConfig(layers, trusted);
+  validateSummaryProfile(config.values.profile);
   return {
     config,
     cwd,

@@ -11,6 +11,12 @@ export function externalEnvelope(
   store.external(session, parsed);
   return Object.freeze(parsed) as ExternalEnvelope;
 }
+/** Server-owned transient material, validated at the same brand boundary without transcript duplication. */
+export function internalEnvelope(input: Omit<ExternalInput, 'source' | 'kind'>): ExternalEnvelope {
+  return Object.freeze(
+    parseExternal({ ...input, source: 'runtime', kind: 'internal' }),
+  ) as ExternalEnvelope;
+}
 export function profileText(text: string): ProfileText {
   return text as ProfileText;
 }

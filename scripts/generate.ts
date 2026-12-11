@@ -85,6 +85,20 @@ await output(
     },
   ),
 );
+await output(
+  'packages/live/src/generated/summary.ts',
+  await format(
+    '/* Generated from schemas/runtime.json. Do not edit. */\nexport const summarySchema = ' +
+      JSON.stringify(schema.$defs['ConversationSummary'], (key, value: unknown) =>
+        key === 'tsType' ? undefined : value,
+      ) +
+      ' as const;\n',
+    {
+      ...(await resolveConfig('packages/live/src/generated/summary.ts')),
+      filepath: 'packages/live/src/generated/summary.ts',
+    },
+  ),
+);
 const ids = Object.entries(schema.$defs).filter(([name]) => name.endsWith('Id'));
 const idFields = ids.map(([name, value]) => {
   const prefix = /^\^([a-z]+)_/.exec(value.pattern ?? '')?.[1];

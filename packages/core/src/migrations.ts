@@ -12,6 +12,10 @@ export const migrations = [
    CREATE TABLE tokens (digest TEXT PRIMARY KEY, sender TEXT NOT NULL);`,
   `CREATE TABLE voice_state (session_id TEXT PRIMARY KEY REFERENCES sessions(id), value TEXT NOT NULL);`,
   `CREATE TABLE browser_sessions (digest TEXT PRIMARY KEY, context TEXT NOT NULL, claim TEXT NOT NULL, value TEXT NOT NULL, expires INTEGER NOT NULL, deadline INTEGER NOT NULL);`,
+  `CREATE TABLE conversation_entries (sequence INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id), role TEXT NOT NULL, text TEXT NOT NULL);
+   CREATE INDEX conversation_entries_session ON conversation_entries(session_id,sequence);
+   CREATE TABLE conversation_memory (session_id TEXT PRIMARY KEY REFERENCES sessions(id), value TEXT NOT NULL);
+   CREATE TABLE summary_charges (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, usd REAL NOT NULL);`,
 ] as const;
 export function migrate(db: DatabasePort): void {
   const row = db.query('PRAGMA user_version').get() as { user_version: number };

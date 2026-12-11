@@ -1668,6 +1668,9 @@
                   }
                 },
                 "required": []
+              },
+              "summary": {
+                "$ref": "#/components/schemas/SummaryConfig"
               }
             },
             "required": []
@@ -1996,6 +1999,9 @@
                   }
                 },
                 "required": []
+              },
+              "summary": {
+                "$ref": "#/components/schemas/SummaryConfig"
               }
             },
             "required": [
@@ -2197,6 +2203,9 @@
           },
           "idle": {
             "$ref": "#/components/schemas/IdleConfig"
+          },
+          "summaryBrief": {
+            "$ref": "#/components/schemas/ExternalEnvelope"
           }
         },
         "required": [
@@ -4961,6 +4970,140 @@
         "required": [
           "name",
           "arguments"
+        ]
+      },
+      "ConversationSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topics": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "maxLength": 180
+            },
+            "tsType": "string[]"
+          },
+          "decisions": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "maxLength": 180
+            },
+            "tsType": "string[]"
+          },
+          "openPoints": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "maxLength": 180
+            },
+            "tsType": "string[]"
+          },
+          "names": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "maxLength": 180
+            },
+            "tsType": "string[]"
+          },
+          "numbers": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "maxLength": 180
+            },
+            "tsType": "string[]"
+          }
+        },
+        "required": [
+          "topics",
+          "decisions",
+          "openPoints",
+          "names",
+          "numbers"
+        ]
+      },
+      "SummaryUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "inputTokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "outputTokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "inputTokens",
+          "outputTokens"
+        ]
+      },
+      "SummaryResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/ConversationSummary"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/SummaryUsage"
+          }
+        },
+        "required": [
+          "summary",
+          "usage"
+        ]
+      },
+      "SummaryConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "type": "string",
+            "minLength": 1
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1
+          },
+          "debounceSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 300
+          },
+          "intervalSeconds": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "maxUsdPerHour": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "inputUsdPerMillion": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "outputUsdPerMillion": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "adapter"
         ]
       },
       "OidcConfig": {

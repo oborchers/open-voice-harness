@@ -1,3 +1,4 @@
+import { conversationSummary } from './summary';
 import { profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
@@ -72,6 +73,7 @@ export function voiceRelay(
     scheduler,
     digest,
     token: newToken,
+    summary: conversationSummary(store, sessionId, config.profile),
     ...(tools.attention ? { attention: tools.attention } : {}),
     input: () => ({
       instructions: profileText(

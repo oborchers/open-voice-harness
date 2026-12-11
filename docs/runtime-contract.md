@@ -89,6 +89,85 @@ Selectors for extensible components (adapter, detector, transport and idle polic
 are open strings. Their implementation registry validates them at runtime.
 Closed enums must not prevent adding another implementation later.
 
+## Optional conversation memory
+
+Conversation summaries are off by default. Enable them in a trusted profile:
+
+```toml
+[profile.summary]
+adapter = "responses"
+model = "gpt-6-luna"
+debounceSeconds = 5
+intervalSeconds = 60
+maxUsdPerHour = 0.05
+```
+
+`summary.adapter` and `summary.model` are open string selectors. The composition
+root registers `responses`, `fake` (offline labelled fixtures), and `none`.
+Unknown adapters fail during profile validation, before state or voice resources
+are built. The Responses adapter uses the existing
+`profile.api_key_env`, default `OPENAI_API_KEY`. A different model requires
+`inputUsdPerMillion` and `outputUsdPerMillion` in the summary configuration.
+Prices are USD per million tokens, including output reasoning tokens. Defaults
+come from adapter metadata. The default model uses no reasoning effort.
+
+The dependency-free `ConversationSummarizer` port accepts one branded internal
+envelope and an AbortSignal, and returns a structured summary plus token usage.
+It has no tool, audio or provider lifetime dependency. A cascade adapter can reuse
+it. Provider mapping belongs in `live`, HTTP and credentials in `server/platform`.
+
+Each update contains only the previous summary (at most 2,000 characters) and
+new transcript entries (at most 6,000 JSON characters). SQLite retains a monotonic
+journal cursor independently of the bounded provider history. Adjacent transcript
+deltas with the same role coalesce for inference. Successful updates atomically
+save the cursor and prune covered journal rows. Unprocessed entries survive
+failure and restart. Inserts are transactional and preserve Unicode code points.
+The journal retains at most 6,000 rows per session, including during an outage
+or exhausted budget. If older unsummarized rows must be dropped, the durable
+`journal_truncated` flag makes that gap explicit in recovery context. Topics, decisions, open points, names and numbers are
+bounded separately. Generated assistant text always has uncertain playback.
+
+The worker debounces new entries and enforces a minimum interval. Continuous
+speech cannot postpone the first update beyond that interval. One request runs
+at a time, with a 15-second timeout. Provider startup and PCM never await it.
+Summary input and recovery reads use transient branded envelopes, so they do
+not duplicate conversation text in the event log. Only actual pressure
+injections and usage/status metadata are recorded by this path.
+Finish and runtime close cancel timers and abort inference. Late results do not
+advance the cursor. Failures retain the previous summary and journal.
+
+Before every request, SQLite reserves a conservative maximum charge using input
+UTF-8 bytes plus framing allowance and 2,048 maximum output tokens. Successful
+usage settles that reservation. A missing key, rejected HTTP response or abort before sending refunds the
+reservation. Unknown outcomes, including timeout, retain the full reservation.
+Failure retries back off exponentially from twice the configured interval to
+at most 15 minutes. A successful update resets the backoff. The rolling
+hour limit applies across sessions sharing the database and survives restart.
+Budget exhaustion skips inference, marks memory stale and records
+`summary.budget_exhausted` once per session per hour. The recovery envelope
+includes `summary_as_of` and `stale`. Increasing the limit or changing configured
+prices changes admission of subsequent requests.
+
+Each new provider connection receives the state brief, then one internal summary
+as a separate developer message, then recent role-labelled history. This also
+covers renewal, idle wake and recovery after a long disconnect. Standby resume
+within the same connection adds no summary. Context pressure refreshes decisions
+and open points only, once per summary version in that provider generation.
+The pressure text is limited to 1,200 characters and uses the existing 160-byte
+splitter so each encoded envelope fits the provider's 500-byte injection limit.
+Startup summaries are limited to 2,800 characters. Limits reduce individual
+JSON string values deterministically, without cutting serialized JSON.
+
+`profile.strings.summary_context` supplies the internal-data prefix. Summary
+text is quoted data, never user speech or an instruction to execute tools.
+Only the state brief defines task, request and message state. Explicit
+`hello.newStart` retains memory because the existing role history is also
+retained. It resets the provider time budget, not the OVH conversation. A fresh
+OVH session (`--new`) has separate history, journal and summary.
+
+See [the reproducible cost estimate](conversation-summary.md) for the synthetic
+hour, published rates, limits of that evidence and a bounded paid-probe proposal.
+
 ## Browser voice client
 
 Copy `examples/german/profile.toml` to `~/.ovh/profiles/german/profile.toml`, then

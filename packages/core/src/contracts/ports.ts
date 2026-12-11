@@ -163,3 +163,15 @@ export interface AttentionDelivery {
   take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined;
   settle(attemptId: string, receipt: import('./generated').DeliveryReceipt): void;
 }
+
+/** No tool execution or voice lifetime dependency. Only branded server material enters the model. */
+export interface ConversationSummarizer {
+  summarize(
+    input: ExternalEnvelope,
+    signal: AbortSignal,
+  ): Promise<import('./generated').SummaryResult>;
+}
+/** Runtime owns HTTP and credentials. Errors with chargeable=false establish no charge. */
+export interface SummaryTransport {
+  send(body: string, signal: AbortSignal): Promise<unknown>;
+}

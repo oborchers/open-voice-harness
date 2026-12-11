@@ -10,9 +10,12 @@ import type {
   LiveConnect,
   RuntimeConfig,
   LiveCapabilities,
+  ConversationSummarizer,
 } from '@ovh/core/contracts';
 import type { AttentionSignal } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
+import { ConversationSummaryWorker } from '../../packages/server/src/ingress/conversation-summary';
+import type { SummaryPricing } from '../../packages/server/src/ingress/conversation-summary';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { stateUpdates, voiceContext } from '../../packages/server/src/ingress/voice-context';
@@ -25,6 +28,7 @@ export function fixture(
   profile: Partial<RuntimeConfig['profile']> = {},
   attention?: AttentionSignal,
   capabilities?: LiveCapabilities,
+  summaryModel?: ConversationSummarizer & SummaryPricing,
 ) {
   const time = virtualTime();
   const { store } = harness(undefined, time.clock);
@@ -61,6 +65,18 @@ export function fixture(
     scheduler: time.scheduler,
     digest,
     token: () => `resume-${++tokens}`,
+    ...(summaryModel
+      ? {
+          summary: new ConversationSummaryWorker({
+            store,
+            id: session.id,
+            scheduler: time.scheduler,
+            model: summaryModel,
+            pricing: summaryModel,
+            config: profile.summary ?? { adapter: 'fake' },
+          }),
+        }
+      : {}),
     ...(attention ? { attention } : {}),
   });
   const injected: { text: unknown; mode: string }[] = [];

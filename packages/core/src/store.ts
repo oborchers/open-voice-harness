@@ -12,6 +12,7 @@ import type {
   ConnectionRequest,
   Digest,
 } from './contracts';
+import { ConversationMemory } from './conversation-memory';
 import { VoiceState } from './voice-state';
 import { migrate } from './migrations';
 import { parseEvent, parseRecord, parseSession } from './validation';
@@ -21,6 +22,7 @@ export class CursorExpired extends Error {}
 type Row = { value: string };
 export class Store {
   readonly voice: VoiceState;
+  readonly conversation: ConversationMemory;
   private depth = 0;
   private publishing = false;
   private readonly listeners = new Set<(event: Event) => void>();
@@ -30,6 +32,7 @@ export class Store {
     private readonly ids: Identity,
   ) {
     migrate(db);
+    this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
   }
 

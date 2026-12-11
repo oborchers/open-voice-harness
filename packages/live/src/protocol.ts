@@ -19,15 +19,17 @@ export function startup(input: LiveConnect): object {
       instructions: input.instructions,
       audio: { format: { type: 'audio/pcm', rate: 24000 }, output: { voice: input.voice } },
       input: [
-        ...(input.stateBrief
-          ? [
-              {
-                type: 'message',
-                role: 'developer',
-                content: [{ type: 'input_text', text: quoted(input.stateBrief) }],
-              },
-            ]
-          : []),
+        ...[input.stateBrief, input.summaryBrief].flatMap((brief) =>
+          brief
+            ? [
+                {
+                  type: 'message',
+                  role: 'developer',
+                  content: [{ type: 'input_text', text: quoted(brief) }],
+                },
+              ]
+            : [],
+        ),
         ...input.history.map((item) => ({
           type: 'message',
           role: item.role,
