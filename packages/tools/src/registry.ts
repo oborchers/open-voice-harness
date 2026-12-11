@@ -7,7 +7,7 @@ import type { EffectExecutor, EffectPermit } from '@ovh/core/effect-executor';
 
 interface Entry {
   definition: LiveTool;
-  handler: (input: JsonValue) => Promise<JsonValue>;
+  handler: (input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>;
   validate: ValidateFunction;
   source: string | ((input: JsonValue, result: JsonValue) => string);
   target?: (input: JsonValue) => { name: string; input: JsonValue };
@@ -73,12 +73,15 @@ export class Tools implements ToolRegistration, EffectExecutor {
     private readonly boundary: ToolBoundary,
     private readonly enabled?: string[],
   ) {}
-  register(definition: LiveTool, handler: (input: JsonValue) => Promise<JsonValue>): void {
+  register(
+    definition: LiveTool,
+    handler: (input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>,
+  ): void {
     this.registerTool(definition, handler, `tool:${definition.name}`);
   }
   registerTool(
     definition: LiveTool,
-    handler: (input: JsonValue) => Promise<JsonValue>,
+    handler: (input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>,
     source: Entry['source'],
     target?: Entry['target'],
   ): void {
@@ -133,8 +136,8 @@ export class Tools implements ToolRegistration, EffectExecutor {
   modelDefinitions(): LiveTool[] {
     return [...this.entries.values()].map(({ definition }) => definition);
   }
-  lookup(_permit: EffectPermit, name: string): Entry | undefined {
+  lookup(_permit: EffectPermit, name: string, model = false): Entry | undefined {
     const entry = this.entries.get(name);
-    return entry && providerSchema(entry.definition.parameters) ? entry : undefined;
+    return entry && (model || providerSchema(entry.definition.parameters)) ? entry : undefined;
   }
 }

@@ -1,7 +1,6 @@
 # Interchangeable backend contract
 
-This increment extends `AgentBackend`. It adds no backend, delegation engine or
-execution path. `schemas/runtime.json` owns every wire type. Generated types,
+The interchangeable execution paths share `AgentBackend`. `schemas/runtime.json` owns every wire type. Generated types,
 validators and OpenAPI remain reproducible through `bun run generate`.
 
 ## Identity and persistence
@@ -72,13 +71,13 @@ effect guarantees remain closed lists.
 override it. Bootstrap rejects a backend below that minimum before connecting.
 A stricter profile does not upgrade the backend.
 
-Both shipped real backends declare `opaque`. ACP executes tools in its own
+ACP and external MCP session backends declare `opaque`. ACP executes tools in its own
 process. OVH passes through permission requests and keeps some tool details for
 those requests, but does not publish a complete stream of effects. Requests
 cannot prove that every tool waited for OVH. External MCP session control only
 observes task state, results and supplied notifications. Neither path establishes
 a complete effect audit. The fake also declares `opaque` and executes no work.
-No shipped backend claims `gated` or `observed`.
+The built-in backend declares `gated` through the task gate described below. No shipped backend claims `observed`.
 
 `maxConcurrentTasks` is optional; absence means unknown. ACP declares its enforced
 single active task. This differs from the platform's process-count limit.
@@ -244,3 +243,61 @@ canonical-only definitions, and `mcp_call` cannot reach their MCP routes.
 Anthropic and OpenAI always receive explicit base URLs, defaulting to their
 official API origins. SDK environment variables cannot redirect credentials.
 The platform validates reference kind and secret name before reading a store.
+
+## Built-in task loop
+
+The `builtin` backend executes directly through `ModelProvider`, without a
+separate agent process. Configure `profile.agents.<name>.model` with adapter,
+model, optional trusted `base_url` and a secret reference. The agent's optional
+`prompt` is separate trusted instruction text, so voice routing instructions need
+not enter the task model. No user task becomes profile instructions.
+
+Every task freezes the profile-selected canonical tool catalog at acceptance.
+Agent-control tools, request answers, `mcp_call` and `mcp_auth` are excluded.
+Discovery output cannot expand that task's catalog. The gate checks its frozen
+allowlist on every call, including guessed names. Another task may use tools
+discovered before its own acceptance. MCP tools can be discovered beforehand.
+
+The loop performs one model step at a time and executes multiple returned calls
+sequentially. OVH derives each correlation ID from task ID, step and index.
+Provider call IDs never choose an effect identity. All calls use `EffectGate.run`,
+including unavailable or denied attempts. Each has a durable journal entry before
+validation, `pre_tool`, execution and result commit. Task results carry
+`ExternalEnvelope` with source `tool:<name>`. Denial and unknown results remain
+external data for the next model step. The runner never retries a model request,
+submission or effect automatically. A fresh model request for a tool is a new
+journaled attempt and still passes the same gate.
+
+The backend declares `gated`, connection-local submit deduplication, one active
+task, no steering, no nested agents and no reattachment. A reused submit key
+returns the original acceptance, while changed input conflicts. Durable submit
+acceptance belongs to `AgentTasks`, which never resumes an interrupted loop.
+After a server crash, active tasks and pending task effects become `unknown`.
+Completed results survive. A summary cannot establish an unknown effect's outcome.
+
+`limits` bounds steps, calls, reported tokens, serialized context characters,
+output tokens per model call, task duration and step duration. Defaults are 8
+steps, 32 calls, 16,000 reported tokens, 64,000 context characters, 2,000 output
+tokens, 120 seconds per task and 30 seconds per model turn. Reported usage is checked
+after each model response and before its effects. One response can exceed the
+remaining reported-token budget, but then no further effect or inference starts.
+Missing provider usage does not invent a token count: character, step, call and
+time limits still apply. The model output cap is bounded by the remaining token
+budget. Invalid model tool calls become a typed `model_error` task result.
+
+The step timer ends when the model turn returns. Tools retain their own
+operation timeout and remain subject to the overall task deadline.
+
+Task abort signals reach model HTTP, hooks and local subprocesses. Aborting
+prevents subsequent effects, including after a pending hook returns. A cancelled
+model-only task can become `cancelled`; an in-flight effect stays `unknown`.
+`cancel` returns `requested`, never a fabricated confirmation. Remote MCP effects
+may finish after cancellation, but their results cannot restart the loop.
+Voice-provider renewal interrupts only foreground calls. It does not abort task
+hooks, task subprocesses or task journals. Runtime shutdown cancels both scopes.
+
+The shared conformance suite measures journal, authorization and effect evidence.
+The real-process recovery test kills the server after a counted effect and before
+its result commit, reopens SQLite and proves that neither submission nor effect
+repeats. A second checkpoint covers completed effects. A real subprocess test
+also checks provider renewal independently of task cancellation.

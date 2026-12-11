@@ -10,16 +10,17 @@ export class ToolCalls {
     private readonly sessionId: SessionId,
     private readonly ids: Identity,
   ) {
-    this.interrupt();
+    this.interrupt(true);
   }
   data(call: Call): ToolCallData {
     if (!validData(call.data)) throw new Error('Invalid persisted tool call');
     return call.data;
   }
   prepare(input: Omit<ToolCallData, 'result'>): { call: Call; fresh: boolean } {
-    const prior = this.store
-      .calls(this.sessionId)
-      .find((call) => this.data(call).providerCallId === input.providerCallId);
+    const prior = this.store.calls(this.sessionId).find((call) => {
+      const prior = this.data(call);
+      return prior.taskId === input.taskId && prior.providerCallId === input.providerCallId;
+    });
     if (prior) return { call: prior, fresh: false };
     const call: Call = {
       id: parseId('call', this.ids.next('call')),
@@ -50,9 +51,14 @@ export class ToolCalls {
     call.state = current?.state === 'unknown' ? 'unknown' : state;
     this.store.putRecord(call);
   }
-  interrupt(): void {
+  interrupt(all = false, taskId?: import('./contracts').TaskId): void {
     for (const call of this.store.calls(this.sessionId)) {
-      if (!['requested', 'running', 'waiting_input'].includes(call.state)) continue;
+      const task = this.data(call).taskId;
+      if (
+        (!all && task !== taskId) ||
+        !['requested', 'running', 'waiting_input'].includes(call.state)
+      )
+        continue;
       call.state = 'unknown';
       this.store.putRecord(call);
     }

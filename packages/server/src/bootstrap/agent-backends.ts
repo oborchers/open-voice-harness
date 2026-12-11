@@ -1,4 +1,5 @@
-import { AcpAgent, ExternalAgent } from '@ovh/agents';
+import { profileText } from '@ovh/core';
+import { AcpAgent, ExternalAgent, BuiltinAgent } from '@ovh/agents';
 import type {
   AgentBackend,
   McpCall,
@@ -11,6 +12,7 @@ import { clock, identity, absolute } from '../platform/runtime';
 import { scheduler } from '../platform/provider';
 import { sourceServers } from '../platform/agent-sources';
 import type { AgentSources } from '../platform/agent-sources';
+import type { BuiltinPorts } from './builtin';
 
 export interface AgentBackendInstance {
   backend: AgentBackend;
@@ -27,10 +29,28 @@ export type AgentBackendFactory = (context: AgentBackendContext) => AgentBackend
 
 export function agentBackends(ports: {
   processes: AgentProcess;
+  builtin?: BuiltinPorts;
   mcp?: McpCall;
   backends?: ReadonlyMap<string, AgentBackendFactory>;
 }): ReadonlyMap<string, AgentBackendFactory> {
   const registry = new Map<string, AgentBackendFactory>([
+    [
+      'builtin',
+      ({ id, config }) => {
+        if (!ports.builtin || !config.model)
+          throw new Error('Builtin requires model and effect gate');
+        const backend = new BuiltinAgent({
+          ...ports.builtin,
+          agentId: id,
+          instructions:
+            config.prompt === undefined ? ports.builtin.instructions : profileText(config.prompt),
+          model: ports.builtin.model(config.model),
+          scheduler,
+          ...(config.limits ? { limits: config.limits } : {}),
+        });
+        return { backend, connect: () => Promise.resolve() };
+      },
+    ],
     [
       'codex-acp',
       ({ id, config, cwd, sources }) => {

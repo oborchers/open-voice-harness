@@ -12,7 +12,7 @@ const mutations: Record<string, { file: string; before: string; after: string }>
   },
   'call-recovery': {
     file: 'core/src/tool-calls.ts',
-    before: 'this.interrupt();',
+    before: 'this.interrupt(true);',
     after: '/* startup recovery disabled */',
   },
   'agent-recovery': {

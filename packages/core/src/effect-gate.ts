@@ -9,6 +9,8 @@ import type {
   SessionId,
   ToolBoundary,
   ToolCallData,
+  EffectRunOptions,
+  TaskId,
 } from './contracts';
 import type { Store } from './store';
 
@@ -35,12 +37,15 @@ export class EffectGate {
   }
   /** Direct calls retain their original unjournalled identity and cancellation scopes. */
   invoke(name: string, input: JsonValue, callId?: string, background = false) {
-    return this.execution.invoke(name, input, callId, background);
+    return this.execution.invoke(name, input, callId, { background });
   }
   async run(
     input: Omit<ToolCallData, 'result'>,
     acceptsResult: () => boolean = () => true,
+    options: EffectRunOptions = {},
   ): Promise<ExternalEnvelope | undefined> {
+    if (this.closed) return;
+    options.signal?.throwIfAborted();
     const { call, fresh } = this.journal.prepare(input);
     if (!fresh) {
       const data = this.journal.data(call);
@@ -58,7 +63,11 @@ export class EffectGate {
       return;
     }
     this.journal.running(call);
-    const result = await this.invoke(input.name, input.input, call.id);
+    const result = await this.execution.invoke(input.name, input.input, call.id, {
+      ...options,
+      model: input.taskId !== undefined,
+      background: input.taskId !== undefined,
+    });
     if (this.closed || !acceptsResult()) return;
     const status = (JSON.parse(result.text) as { status: string }).status;
     const state = status === 'succeeded' ? 'succeeded' : status === 'denied' ? 'denied' : 'failed';
@@ -77,8 +86,9 @@ export class EffectGate {
   interrupt(): void {
     this.journal.interrupt();
   }
-  cancel(): void {
-    this.execution.cancel();
+  cancel(taskId?: TaskId): void {
+    if (taskId) this.journal.interrupt(false, taskId);
+    else this.execution.cancel();
   }
   close(): void {
     this.closed = true;

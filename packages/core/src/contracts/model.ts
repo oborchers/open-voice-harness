@@ -6,3 +6,17 @@ export interface ModelProvider {
 }
 /** Platform supplies HTTP. Adapters never discover credentials or a global fetch. */
 export type ModelHttp = (url: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+/** Only the core gate may authorize and execute a frozen task catalog. */
+export interface TaskEffectGate {
+  run(
+    call: import('./generated').TaskEffectCall,
+    signal: AbortSignal,
+    allowedTools: readonly string[],
+  ): Promise<import('./generated').ExternalEnvelope | undefined>;
+  cancel(taskId: import('./generated').TaskId): void;
+}
+export interface EffectRunOptions {
+  signal?: AbortSignal;
+  allowedTools?: readonly string[];
+}

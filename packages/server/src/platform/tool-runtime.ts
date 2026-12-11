@@ -15,13 +15,14 @@ export class ToolRuntime {
     this.processes = new ToolProcesses(cwd, this.bytes);
     this.files = new ToolFiles(cwd, this.bytes, profile.tools?.files?.root);
   }
-  async execute(name: string, input: JsonValue): Promise<JsonValue> {
+  async execute(name: string, input: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
     if (name === 'bash')
       return {
         ...(await this.processes.run(
           ['bash', '--noprofile', '--norc', '-c', stringArgument(input, 'command')],
           '',
           this.timeout,
+          signal,
         )),
       };
     if (name === 'glob' || name === 'grep') return this.files.search(name, input);
@@ -30,10 +31,14 @@ export class ToolRuntime {
         url: stringArgument(input, 'url'),
         bytes: this.bytes,
         timeout: this.timeout,
-        signal: this.abort.signal,
+        signal: signal ?? this.abort.signal,
       });
     if (['read', 'write', 'edit'].includes(name)) return this.files.file(name, input);
     throw new Error('Unknown built-in implementation');
+  }
+  close(): void {
+    this.stop();
+    this.processes.stop(true);
   }
   stop(): void {
     this.processes.stop();

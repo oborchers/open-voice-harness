@@ -1567,3 +1567,38 @@ retries after the first attempt. The browser also caps initial provider recovery
 signals at three retries. Exhaustion ends the attempt with a visible explanation
 and allows a new explicit start. Initial failures do not play repeated lost tones.
 After the first successful connection, control socket recovery retains six retries.
+
+## Built-in task model examples
+
+`examples/ollama/profile.toml` runs task inference against an already installed
+Ollama model through its OpenAI-compatible `/v1` endpoint. Replace the [Qwen model example](https://ollama.com/library/qwen3:8b)
+with your installed tool-capable model. OVH does not install Ollama or pull models.
+The same adapter can use vLLM or LM Studio by changing `base_url` and `model`.
+Speech still uses the configured GPT-Live voice and Responses routing model.
+This profile is not a fully local speech pipeline.
+
+Copy the example into `~/.ovh/profiles/ollama/profile.toml`, store the voice key
+with `ovh secret set openai`, and start `ovh --profile ollama`. Ask the voice
+model to submit a small file-reading task to `local`. It returns acceptance,
+then announces the observed task result through the existing attention channel.
+The local compatible endpoint needs no key unless you configure an `api_key`
+reference for it. Loopback access here is explicitly trusted model configuration,
+independent of public-only `web_fetch` policy.
+
+`examples/claude-builtin/profile.toml` calls Anthropic directly, without Claude
+Code or another harness. Store its separate key with `ovh secret set anthropic`.
+Select an API model available to your account. The profile keeps model keys
+server-side through the selected SecretStore and does not inherit SDK endpoint
+environment variables. OpenAI task models use `adapter = "openai"` with the same
+model configuration shape and their own secret reference.
+
+`gated` means journal plus the configured `pre_tool` hooks before each local tool
+attempt. No hook means no additional approval policy. It does not create a shell
+sandbox or prove exactly-once behavior at an external service. Hosted search is
+disabled in these examples because it is outside this task gate. See the
+[built-in backend contract](backend-contracts.md#built-in-task-loop) for limits,
+cancellation, the fixed tool catalog and recovery evidence.
+
+The automated proof uses local fake model servers and synthetic voice-provider
+events. Real microphone input, Ollama inference and acoustic playback remain a
+manual acceptance step. No paid model or downloaded model is needed for the gate.

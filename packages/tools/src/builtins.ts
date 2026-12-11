@@ -22,14 +22,14 @@ export function definition(
 export function builtins(
   tools: Tools,
   profile: RuntimeConfig['profile'],
-  execute: (name: string, input: JsonValue) => Promise<JsonValue>,
+  execute: (name: string, input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>,
 ): void {
   for (const descriptor of builtinDefinitions) {
     const { name } = descriptor;
     if (profile.tools?.enabled && !profile.tools.enabled.includes(name)) continue;
     tools.registerTool(
       descriptor,
-      (input) => execute(name, input),
+      (input, signal) => execute(name, input, signal),
       (input, result) => {
         const fields = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
         const args = input && typeof input === 'object' && !Array.isArray(input) ? input : {};

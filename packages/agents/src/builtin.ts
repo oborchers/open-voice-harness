@@ -1,0 +1,156 @@
+import type {
+  AgentAcceptance,
+  AgentBackend,
+  AgentEvent,
+  AgentId,
+  AgentLaunch,
+  AgentResult,
+  AgentSubmission,
+  LiveTool,
+  RequestAnswer,
+  TaskId,
+  TaskText,
+} from '@ovh/core/contracts';
+import { abortLoop, builtinDefaults, builtinLoop, loopFailure } from './builtin-loop';
+import type { LoopOutcome, LoopPorts, LoopRun } from './builtin-loop';
+
+interface Run extends LoopRun {
+  result: AgentResult;
+  fingerprint: string;
+  done: boolean;
+  stop: () => void;
+}
+/** A bounded task runner. It receives a model and the gate, never the raw tool service. */
+export class BuiltinAgent implements AgentBackend {
+  readonly backendGen = 1;
+  readonly capabilities = {
+    steer: false,
+    cancel: true,
+    recovery: 'lost',
+    permissions: false,
+    inputRequests: false,
+    protocolRevision: 'ovh.builtin.v1',
+    effectGuarantee: 'gated',
+    maxConcurrentTasks: 1,
+    operationIdempotency: { submit: 'connection', steer: 'none', cancel: 'none', answer: 'none' },
+  } as const;
+  private readonly tasks = new Map<TaskId, Run>();
+  private readonly keys = new Map<string, Run>();
+  private readonly listeners = new Set<(event: AgentEvent) => void>();
+  private closed = false;
+  constructor(private readonly ports: LoopPorts & { agentId: AgentId; tools: () => LiveTool[] }) {}
+  listAgents(): AgentId[] {
+    return this.closed ? [] : [this.ports.agentId];
+  }
+  startAgent(input: AgentLaunch): Promise<void> {
+    return input.agentId === this.ports.agentId && !this.closed
+      ? Promise.resolve()
+      : Promise.reject(new Error('Unknown builtin agent'));
+  }
+  attach(_agentId: AgentId, _reference: string): Promise<void> {
+    return Promise.reject(new Error('Builtin tasks cannot reattach'));
+  }
+  subscribe(listener: (event: AgentEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  steer(_taskId: TaskId, _prompt: TaskText): Promise<void> {
+    return Promise.reject(new Error('Builtin steering unavailable'));
+  }
+  answerRequest(_answer: RequestAnswer): Promise<void> {
+    return Promise.reject(new Error('Builtin requests unavailable'));
+  }
+  submit(input: AgentSubmission): AgentAcceptance {
+    if (this.closed || input.agentId !== this.ports.agentId)
+      throw new Error('Unknown builtin agent');
+    const fingerprint = JSON.stringify(input);
+    const prior = this.keys.get(input.idempotencyKey);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) throw new Error('Idempotency conflict');
+      return { state: 'accepted', taskId: prior.input.taskId };
+    }
+    if ([...this.tasks.values()].some((task) => !task.done))
+      throw new Error('Builtin concurrency limit');
+    const tools = structuredClone(this.ports.tools()).filter(
+      (tool) =>
+        !tool.name.startsWith('agent_') &&
+        !['request_answer', 'ask_answer', 'mcp_call', 'mcp_auth'].includes(tool.name),
+    );
+    const run: Run = {
+      input,
+      controller: new AbortController(),
+      effectPending: false,
+      result: { taskId: input.taskId, state: 'accepted', output: '' },
+      fingerprint,
+      done: false,
+      stop: () => {},
+    };
+    this.tasks.set(input.taskId, run);
+    this.keys.set(input.idempotencyKey, run);
+    run.stop = this.ports.scheduler.after(
+      this.ports.limits?.taskTimeoutMs ?? builtinDefaults.taskTimeoutMs,
+      () => abortLoop(this.ports, run, 'task_timeout'),
+    );
+    void this.work(run, tools);
+    return { state: 'accepted', taskId: input.taskId };
+  }
+  status(taskId: TaskId) {
+    return this.result(taskId).state;
+  }
+  result(taskId: TaskId): AgentResult {
+    return { ...(this.tasks.get(taskId)?.result ?? { taskId, state: 'unknown', output: '' }) };
+  }
+  cancel(taskId: TaskId): 'requested' {
+    const run = this.tasks.get(taskId);
+    if (run && !run.done) {
+      run.result.state = 'cancel_requested';
+      abortLoop(this.ports, run, 'cancel');
+    }
+    return 'requested';
+  }
+  private async work(run: Run, tools: LiveTool[]): Promise<void> {
+    await Promise.resolve();
+    if (run.done) return;
+    let outcome: LoopOutcome;
+    try {
+      run.controller.signal.throwIfAborted();
+      run.result.state = 'running';
+      this.emit(run, { type: 'progress' });
+      outcome = await builtinLoop(this.ports, run, tools);
+    } catch {
+      outcome = run.effectPending
+        ? { state: 'unknown', output: JSON.stringify({ kind: 'effect_unknown' }) }
+        : run.reason === 'cancel'
+          ? { state: 'cancelled', output: '' }
+          : loopFailure(run.reason ?? 'model_error');
+    }
+    this.finish(run, outcome);
+  }
+  private finish(run: Run, outcome: LoopOutcome): void {
+    if (run.done) return;
+    run.done = true;
+    run.stop();
+    run.result = { taskId: run.input.taskId, ...outcome };
+    if (outcome.state === 'unknown') this.emit(run, { type: 'lost', output: outcome.output });
+    else if (outcome.state === 'failed') this.emit(run, { type: 'failed', output: outcome.output });
+    else this.emit(run, { type: 'completed', state: outcome.state, output: outcome.output });
+  }
+  private emit(run: Run, event: Pick<AgentEvent, 'type' | 'state' | 'output'>): void {
+    if (this.closed) return;
+    const value = {
+      ...event,
+      taskId: run.input.taskId,
+      agentId: this.ports.agentId,
+      backendGen: this.backendGen,
+    };
+    this.listeners.forEach((listener) => listener(value));
+  }
+  close(): void {
+    for (const run of this.tasks.values())
+      if (!run.done) {
+        abortLoop(this.ports, run, 'cancel');
+        this.finish(run, { state: 'unknown', output: '' });
+      }
+    this.closed = true;
+  }
+}

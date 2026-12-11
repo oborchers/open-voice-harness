@@ -1,6 +1,12 @@
 import type { JsonValue, ToolBoundary } from './contracts';
 import type { EffectExecutor, EffectPermit, ToolEffect } from './contracts/effect-executor';
 
+interface ExecutionContext {
+  background?: boolean;
+  model?: boolean;
+  signal?: AbortSignal;
+  allowedTools?: readonly string[];
+}
 function entrySource(
   entry: ToolEffect | undefined,
   name: string,
@@ -45,10 +51,20 @@ export class EffectExecution {
     private readonly permit: EffectPermit,
     private readonly boundary: ToolBoundary,
   ) {}
-  async invoke(name: string, input: JsonValue, callId?: string, background = false) {
-    const epoch = this.generation(background);
+  private checkpoint(epoch: number, context: ExecutionContext): void {
+    context.signal?.throwIfAborted();
+    if (epoch !== this.generation(context.background ?? false))
+      throw new Error('Tool execution interrupted');
+  }
+  private lookup(name: string, context: ExecutionContext): ToolEffect | undefined {
+    if (context.allowedTools && !context.allowedTools.includes(name)) return undefined;
+    return this.executor.lookup(this.permit, name, context.model);
+  }
+  async invoke(name: string, input: JsonValue, callId?: string, context: ExecutionContext = {}) {
+    const epoch = this.generation(context.background ?? false);
+    this.checkpoint(epoch, context);
     const id = callId ?? this.boundary.next();
-    const entry = this.executor.lookup(this.permit, name);
+    const entry = this.lookup(name, context);
     let state: string;
     let result: JsonValue;
     this.boundary.event('tool.requested', { id, name, input });
@@ -57,24 +73,30 @@ export class EffectExecution {
       if (!entry.validate(input)) throw new Error('Invalid tool arguments');
       const source = typeof entry.source === 'string' ? entry.source : entry.source(input, null);
       const target = entry.target?.(input) ?? { name, input };
-      const decision = await this.boundary.before(id, target.name, target.input, source);
-      if (epoch !== this.generation(background)) throw new Error('Tool execution interrupted');
+      const decision = await this.boundary.before(
+        id,
+        target.name,
+        target.input,
+        source,
+        context.signal,
+      );
+      this.checkpoint(epoch, context);
       if (!decision.allowed) {
         state = 'denied';
         result = { status: state, reason: decision.reason };
       } else {
         this.boundary.event('tool.running', { id, name });
-        result = await entry.handler(input);
+        result = await entry.handler(input, context.signal);
         state = timedOut(result) ? 'timeout' : resultState(result);
       }
     } catch (error) {
       state = entry ? 'failed' : 'unavailable';
       result = { status: state, error: error instanceof Error ? error.message : 'Tool failed' };
     }
-    if (epoch !== this.generation(background)) throw new Error('Tool execution interrupted');
+    this.checkpoint(epoch, context);
     const envelope = this.boundary.envelope({
       id,
-      source: entrySource(entry, name, input, result),
+      source: context.model ? `tool:${name}` : entrySource(entry, name, input, result),
       kind: 'tool_result',
       time: this.boundary.now(),
       text: JSON.stringify({

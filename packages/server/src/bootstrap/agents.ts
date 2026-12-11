@@ -28,7 +28,10 @@ import type { AgentBackendFactory, AgentBackendInstance } from './agent-backends
 import type { AgentSources } from '../platform/agent-sources';
 import { scheduler } from '../platform/provider';
 
+import type { BuiltinPorts } from './builtin';
+
 export interface AgentPorts {
+  builtin?: BuiltinPorts;
   processes?: AgentProcess;
   registry?: ToolRegistration;
   mcp?: DiscoverableMcp;
@@ -127,6 +130,7 @@ function registerBackends({
   externals: Map<string, AgentBackendInstance>;
 }): void {
   const registry = agentBackends({
+    ...(ports.adapters.builtin ? { builtin: ports.adapters.builtin } : {}),
     processes,
     ...(ports.adapters.mcp
       ? {

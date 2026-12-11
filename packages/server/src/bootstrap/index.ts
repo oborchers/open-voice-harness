@@ -21,6 +21,7 @@ import { liveAdapter, voiceRelay } from './voice';
 import { browserWatch, browserLogin, browserOrigins } from './browser';
 import { agentRuntime } from './agents';
 import type { AgentPorts } from './agents';
+import { builtinPorts } from './builtin';
 
 export { trust, configuration } from './configuration';
 export type { LaunchOptions } from './configuration';
@@ -32,22 +33,23 @@ interface RuntimePorts {
   secrets?: Omit<SecretOptions, 'home'>;
 }
 export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
-  assertWebBuild();
   const loaded = secureConfiguration(options);
   const secrets = launchSecrets(loaded, ports.secrets);
   const live = liveAdapter(loaded.config.values, ports.liveSockets, ports.webRtc, secrets.key);
   const { store, tokens, browserSessions, session } = runtimeState(loaded, options.fresh);
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
   const services = toolServices(store, session.id, loaded, ports.searchBackends);
+  const gate = services.createGate();
+  const tools = services.bind(gate);
+  const adapters = agentAdapters(services, ports.agents);
+  adapters.builtin ??= builtinPorts(services, gate, { home: loaded.home, ...ports.secrets });
   const agentControl = agentRuntime({
     store,
     sessionId: session.id,
     config: loaded.config.values,
     cwd: loaded.cwd,
-    adapters: agentAdapters(services, ports.agents),
+    adapters,
   });
-  const gate = services.createGate();
-  const tools = services.bind(gate);
   const dispatcher = new ToolDispatcher({
     store,
     sessionId: session.id,
@@ -158,6 +160,7 @@ function stopTools(services: ReturnType<typeof toolServices>, gate: EffectGate):
 }
 
 function secureConfiguration(options: LaunchOptions) {
+  assertWebBuild();
   const loaded = configuration(options);
   bindPolicy(loaded.config.values);
   return loaded;

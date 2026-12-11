@@ -2734,6 +2734,17 @@
         },
         "result": {
           "$ref": "#/$defs/ExternalInput"
+        },
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "required": ["providerCallId", "providerGen", "name", "input"]
@@ -3227,6 +3238,12 @@
         },
         "model": {
           "$ref": "#/$defs/ModelConfig"
+        },
+        "limits": {
+          "$ref": "#/$defs/BuiltinLimits"
+        },
+        "prompt": {
+          "type": "string"
         }
       },
       "required": ["backend"]
@@ -4232,6 +4249,71 @@
         }
       },
       "required": ["name", "store", "actor"]
+    },
+    "TaskEffectCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["name", "input", "taskId", "step", "index"]
+    },
+    "BuiltinLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "maxCalls": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "maxTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "maxContextChars": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 1000000
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32000
+        },
+        "taskTimeoutMs": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 3600000
+        },
+        "stepTimeoutMs": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 600000
+        }
+      }
     }
   },
   "x-routes": {

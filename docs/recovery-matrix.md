@@ -106,3 +106,23 @@ retain their background cancellation scope without a provider journal.
 Its negative control skips the gate's running transition during child module
 loading. The full sequence assertion must fail on the missing transition,
 not on a loader error or timeout. This adds no stronger effect guarantee.
+
+
+## Built-in model tasks
+
+[Built-in integration cases](../tests/integration/builtin.test.ts) exercise the
+real bootstrap and SDK against a local compatible server. A voice tool submits
+a task, its inner call records an external file effect, and SIGKILL stops the
+server before that call returns. Reopening the same database preserves task and
+call IDs as unknown. Repeating the durable submission key or the voice call
+returns the same acceptance and never sends another model request or effect.
+A completed-effect checkpoint preserves the completed task and journal result.
+
+The same suite renews the voice provider while an inner effect is pending and
+checks that the task remains running, finishes once and enters attention.
+A real task subprocess survives that foreground interruption. Its own task
+cancellation terminates its group and leaves the uncertain effect unknown.
+The unit task-gate cases separately cover a pending authorization hook, original
+canonical argument validation, frozen-catalog enforcement and an unknown result
+returned as an external envelope. No automatic effect retry or loop resume is
+claimed. Real Ollama, microphone and acoustic playback remain manual acceptance.

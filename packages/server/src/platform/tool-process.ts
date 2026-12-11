@@ -23,14 +23,34 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
     /* Already exited. */
   }
 }
+function commandOutput(bytes: number) {
+  const output = { stdout: '', stderr: '', truncated: false, timedOut: false };
+  const sizes = { stdout: 0, stderr: 0 };
+  const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
+  const collect = (key: 'stdout' | 'stderr', chunk: Buffer) => {
+    const remaining = bytes - sizes[key];
+    output[key] += decoders[key].decode(chunk.subarray(0, Math.max(0, remaining)), {
+      stream: true,
+    });
+    sizes[key] += chunk.byteLength;
+    if (sizes[key] > bytes) output.truncated = true;
+  };
+  return { output, decoders, collect };
+}
 /** Own a process group, including grandchildren, without inheriting server credentials. */
 export class ToolProcesses {
-  private readonly running = new Set<() => void>();
+  private readonly running = new Map<() => void, AbortSignal | undefined>();
   constructor(
     private readonly cwd: string,
     private readonly bytes: number,
   ) {}
-  run(argv: string[], input: string, timeout: number): Promise<CommandResult> {
+  run(
+    argv: string[],
+    input: string,
+    timeout: number,
+    signal?: AbortSignal,
+  ): Promise<CommandResult> {
+    signal?.throwIfAborted();
     return new Promise((resolve, reject) => {
       const child = spawn(argv[0]!, argv.slice(1), {
         cwd: this.cwd,
@@ -38,17 +58,7 @@ export class ToolProcesses {
         detached: true,
         stdio: 'pipe',
       });
-      const output = { stdout: '', stderr: '', truncated: false, timedOut: false };
-      const sizes = { stdout: 0, stderr: 0 };
-      const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
-      const collect = (key: 'stdout' | 'stderr', chunk: Buffer) => {
-        const remaining = this.bytes - sizes[key];
-        output[key] += decoders[key].decode(chunk.subarray(0, Math.max(0, remaining)), {
-          stream: true,
-        });
-        sizes[key] += chunk.byteLength;
-        if (sizes[key] > this.bytes) output.truncated = true;
-      };
+      const { output, decoders, collect } = commandOutput(this.bytes);
       child.stdout.on('data', (data: Buffer) => collect('stdout', data));
       child.stderr.on('data', (data: Buffer) => collect('stderr', data));
       child.stdin.on('error', () => {
@@ -60,7 +70,9 @@ export class ToolProcesses {
         signalGroup(child.pid, 'SIGTERM');
         escalation = setTimeout(() => signalGroup(child.pid!, 'SIGKILL'), 100);
       };
-      this.running.add(stop);
+      this.running.set(stop, signal);
+      signal?.addEventListener('abort', stop, { once: true });
+      if (signal?.aborted) stop();
       const timer = setTimeout(() => {
         output.timedOut = true;
         stop();
@@ -68,6 +80,7 @@ export class ToolProcesses {
       const finish = () => {
         clearTimeout(timer);
         this.running.delete(stop);
+        signal?.removeEventListener('abort', stop);
         // Descendants started by an app opener must not hold the result pipes open.
         child.stdout.destroy();
         child.stderr.destroy();
@@ -102,8 +115,10 @@ export class ToolProcesses {
       if (typeof child.exitCode === 'number' || child.signalCode) exited(child.exitCode);
     });
   }
-  stop(): void {
-    this.running.forEach((stop) => stop());
+  stop(all = false): void {
+    this.running.forEach((signal, stop) => {
+      if (all || !signal) stop();
+    });
   }
 }
 function hookReason(output: string): string {
@@ -120,6 +135,7 @@ export async function preTool(
   processes: Pick<ToolProcesses, 'run'>,
   call: JsonValue,
   observe: (source: string, value: JsonValue) => void = () => {},
+  signal?: AbortSignal,
 ): Promise<{ allowed: boolean; reason: string; source: string }> {
   for (const hook of hooks) {
     const source = `hook:${hook.command}`;
@@ -128,6 +144,7 @@ export async function preTool(
         [hook.command, ...(hook.args ?? [])],
         JSON.stringify(call),
         10000,
+        signal,
       );
       observe(source, { ...result });
       const reason = hookReason(result.stdout);

@@ -122,3 +122,5 @@ export function ModelTurn(data: unknown): data is import('../contracts/generated
 export function ModelConfig(data: unknown): data is import('../contracts/generated').ModelConfig;
 export function SecretWrite(data: unknown): data is import('../contracts/generated').SecretWrite;
 export function SecretAudit(data: unknown): data is import('../contracts/generated').SecretAudit;
+export function TaskEffectCall(data: unknown): data is import('../contracts/generated').TaskEffectCall;
+export function BuiltinLimits(data: unknown): data is import('../contracts/generated').BuiltinLimits;

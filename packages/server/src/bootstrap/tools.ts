@@ -61,7 +61,7 @@ function toolBoundary(
     now: () => clock.now(),
     next: () => identity.next('call'),
     event: (type, data) => store.recordEvent(sessionId, type, data),
-    before: async (callId, name, input, source) => {
+    before: async (callId, name, input, source, signal) => {
       const decision = await preTool(
         sources.hooks,
         runtime.processes,
@@ -84,6 +84,7 @@ function toolBoundary(
             text: JSON.stringify(value),
           });
         },
+        signal,
       );
       if (!decision.allowed || decision.reason)
         externalEnvelope(store, sessionId, {
@@ -116,7 +117,7 @@ export function toolServices(
   let gate: EffectGate;
   if (sources.mcpServers.length) mcp.install(tools, { invoke: (...args) => gate.invoke(...args) });
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
-  builtins(tools, profile, (name, input) => runtime.execute(name, input));
+  builtins(tools, profile, (name, input, signal) => runtime.execute(name, input, signal));
   skillTools(tools, sources, {
     catalogBytes: profile.sources?.catalog_bytes ?? 8192,
     load: (skill, resource) => {
@@ -143,7 +144,10 @@ export function toolServices(
         unavailable: tools.unavailable,
         invoke: gate.invoke.bind(gate),
         cancel: gate.cancel.bind(gate),
-        close: gate.close.bind(gate),
+        close() {
+          gate.close();
+          runtime.close();
+        },
       };
     },
     mcp,

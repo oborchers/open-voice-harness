@@ -4,7 +4,10 @@ export interface McpCall {
   invoke(name: string, input: JsonValue): Promise<JsonValue>;
 }
 export interface ToolRegistration {
-  register(definition: LiveTool, handler: (input: JsonValue) => Promise<JsonValue>): void;
+  register(
+    definition: LiveTool,
+    handler: (input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>,
+  ): void;
 }
 export type SearchBackend = (registry: ToolRegistration) => HostedTool[];
 export interface ToolInvocation {
@@ -27,6 +30,7 @@ export interface ToolBoundary {
     name: string,
     input: JsonValue,
     source: string,
+    signal?: AbortSignal,
   ): Promise<{ allowed: boolean; reason: string }>;
   event(type: string, data: JsonValue): void;
 }

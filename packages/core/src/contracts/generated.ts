@@ -705,6 +705,8 @@ export interface AgentProfile {
   sender?: string;
   minimum_effect_guarantee?: EffectGuarantee;
   model?: ModelConfig;
+  limits?: BuiltinLimits;
+  prompt?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -716,6 +718,19 @@ export interface ModelConfig {
   api_key?: string;
   secret_store?: string;
   base_url?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "BuiltinLimits".
+ */
+export interface BuiltinLimits {
+  maxSteps?: number;
+  maxCalls?: number;
+  maxTokens?: number;
+  maxContextChars?: number;
+  maxOutputTokens?: number;
+  taskTimeoutMs?: number;
+  stepTimeoutMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1192,6 +1207,9 @@ export interface ToolCallData {
   name: string;
   input: JsonValue;
   result?: ExternalInput;
+  taskId?: TaskId;
+  step?: number;
+  index?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1905,4 +1923,15 @@ export interface SecretAudit {
   name: string;
   store: string;
   actor: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TaskEffectCall".
+ */
+export interface TaskEffectCall {
+  name: string;
+  input: JsonValue;
+  taskId: TaskId;
+  step: number;
+  index: number;
 }

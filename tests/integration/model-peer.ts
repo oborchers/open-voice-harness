@@ -1,6 +1,10 @@
 import type { JsonValue } from '@ovh/core/contracts';
 
-export function modelPeer(adapter: string, mode = 'tools') {
+export function modelPeer(
+  adapter: string,
+  mode = 'tools',
+  tool: { name: string; input: JsonValue } = { name: 'effect', input: { value: 'ok' } },
+) {
   const requests: { body: { [key: string]: JsonValue }; headers: Headers; path: string }[] = [];
   let received!: () => void;
   const ready = new Promise<void>((resolve) => {
@@ -14,9 +18,10 @@ export function modelPeer(adapter: string, mode = 'tools') {
       const body = (await request.json()) as { [key: string]: JsonValue };
       requests.push({ body, headers: request.headers, path: new URL(request.url).pathname });
       received();
-      if (mode === 'error')
+      const replyMode = mode === 'sequence' ? (requests.length === 1 ? 'tools' : 'stop') : mode;
+      if (replyMode === 'error')
         return Response.json({ error: { message: 'fixture error' } }, { status: 500 });
-      if (mode === 'slow')
+      if (replyMode === 'slow')
         return new Response(
           new ReadableStream<Uint8Array>({
             start(controller) {
@@ -27,9 +32,13 @@ export function modelPeer(adapter: string, mode = 'tools') {
           { headers: { 'content-type': 'application/json' } },
         );
       const calls =
-        mode === 'duplicate' ? ['same', 'same'] : mode === 'empty' ? [''] : ['provider-owned'];
-      const argument = mode === 'invalid' ? '{broken' : '{"value":"ok"}';
-      const stop = mode === 'stop' || mode === 'limit' || mode === 'history';
+        replyMode === 'duplicate'
+          ? ['same', 'same']
+          : replyMode === 'empty'
+            ? ['']
+            : ['provider-owned'];
+      const argument = replyMode === 'invalid' ? '{broken' : JSON.stringify(tool.input);
+      const stop = replyMode === 'stop' || replyMode === 'limit' || replyMode === 'history';
       if (adapter === 'anthropic')
         return Response.json({
           id: 'msg_fixture',
@@ -44,10 +53,10 @@ export function modelPeer(adapter: string, mode = 'tools') {
             : calls.map((id) => ({
                 type: 'tool_use',
                 id,
-                name: 'effect',
-                input: mode === 'invalid' ? 'broken' : { value: 'ok' },
+                name: tool.name,
+                input: replyMode === 'invalid' ? 'broken' : tool.input,
               })),
-          stop_reason: mode === 'limit' ? 'max_tokens' : stop ? 'end_turn' : 'tool_use',
+          stop_reason: replyMode === 'limit' ? 'max_tokens' : stop ? 'end_turn' : 'tool_use',
           stop_sequence: null,
           usage: { input_tokens: 2, output_tokens: 3 },
         });
@@ -68,15 +77,15 @@ export function modelPeer(adapter: string, mode = 'tools') {
                     tool_calls: calls.map((id) => ({
                       id,
                       type: 'function',
-                      function: { name: 'effect', arguments: argument },
+                      function: { name: tool.name, arguments: argument },
                     })),
                   }
                 : {}),
             },
-            finish_reason: mode === 'limit' ? 'length' : stop ? 'stop' : 'tool_calls',
+            finish_reason: replyMode === 'limit' ? 'length' : stop ? 'stop' : 'tool_calls',
           },
         ],
-        ...(mode === 'usage-missing'
+        ...(replyMode === 'usage-missing'
           ? {}
           : { usage: { prompt_tokens: 2, completion_tokens: 3, total_tokens: 5 } }),
       });

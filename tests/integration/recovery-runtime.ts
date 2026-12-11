@@ -112,6 +112,15 @@ const runtime = start(options, {
   },
 });
 const sessionId = runtime.store.events(0)[0]!.sessionId;
+runtime.store.subscribe((change) => {
+  if (change.type !== 'record.changed') return;
+  const record = change.data as { id: string; state: string };
+  if (
+    record.id.startsWith('task_') &&
+    ['completed', 'failed', 'unknown', 'cancelled'].includes(record.state)
+  )
+    event('task:terminal', record);
+});
 function park(name: string, value: unknown): void {
   writeSync(1, JSON.stringify({ event: name, value }) + '\n');
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
@@ -189,6 +198,8 @@ async function command(op: string, args: Record<string, unknown>): Promise<unkno
       return null;
     case 'submit':
       return runtime.agents.submit('worker', taskText('Run tests'), String(args.key));
+    case 'cancel-task':
+      return runtime.agents.cancel(parseId('task', String(args.id)));
     case 'complete-agent':
       completeAgent();
       return null;
