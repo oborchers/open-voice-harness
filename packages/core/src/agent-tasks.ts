@@ -9,6 +9,7 @@ import type {
   AgentEvent,
   AgentId,
   AgentResult,
+  BuiltinUsage,
   AgentTaskPage,
   PendingInput,
   AttentionSignal,
@@ -236,6 +237,7 @@ export class AgentTasks {
       agent: asText(data(task.data)['agent']),
       title: asText(data(task.data)['title']),
       output: asText(data(task.data)['output']),
+      ...usageData(task.data),
       ...silence(data(task.data)['silenceMs']),
       ...activityData(data(task.data)),
     };
@@ -312,6 +314,7 @@ export class AgentTasks {
         taskId: before.id,
         state: terminal ? before.state : 'unknown',
         output: asText(data(before.data)['output']),
+        ...usageData(before.data),
         ...activityData(data(before.data), terminal ? 'historical' : 'unknown'),
       };
     }
@@ -322,6 +325,7 @@ export class AgentTasks {
     this.write(before.id, state, {
       ...data(current.data),
       output: result.output,
+      ...usageFields(result),
       silenceMs: result.silenceMs ?? null,
       ...activityData(result),
     });
@@ -370,6 +374,7 @@ export class AgentTasks {
     this.write(event.taskId, finalState, {
       ...prior,
       output: event.output ?? prior['output'] ?? '',
+      ...usageFields(event),
       ...activityData(event),
       ...(startLoss(task, event) ? { startError: this.ports.startFailure } : {}),
       ...this.notice(event, asText(prior['agent'])),
@@ -532,4 +537,13 @@ function startLoss(task: Task, event: AgentEvent): boolean {
 
 function silence(value: JsonValue | undefined): { silenceMs?: number } {
   return typeof value === 'number' ? { silenceMs: value } : {};
+}
+
+function usageData(value: JsonValue): { usage?: BuiltinUsage } {
+  const usage = data(value)['usage'];
+  return usage ? { usage: structuredClone(usage) as unknown as BuiltinUsage } : {};
+}
+
+function usageFields(value: { usage?: BuiltinUsage }): { usage?: { [key: string]: JsonValue } } {
+  return value.usage ? { usage: { ...value.usage } } : {};
 }

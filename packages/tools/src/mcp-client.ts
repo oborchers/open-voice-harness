@@ -32,7 +32,7 @@ export class McpClient {
   ) {
     this.requestFetch = (input, init) =>
       runtime.fetch(input, init, {
-        timeoutMs: source.config.timeout_ms ?? 30000,
+        timeoutMs: source.config.timeout_ms ?? 1800000,
         maxBytes: mcpLimits.responseBytes,
       });
   }
@@ -79,8 +79,10 @@ export class McpClient {
   }
   private async bounded<T>(
     work: (signal: AbortSignal) => Promise<T>,
-    timeout = this.source.config.timeout_ms ?? 30000,
+    timeout = this.source.config.timeout_ms ?? 1800000,
+    signal?: AbortSignal,
   ): Promise<T> {
+    signal?.throwIfAborted();
     const controller = new AbortController();
     let cancel: () => void = () => {};
     const limit = new Promise<never>((_, reject) => {
@@ -89,10 +91,19 @@ export class McpClient {
         reject(new Error('MCP timeout'));
       });
     });
+    let rejectAbort!: () => void;
+    const aborted = new Promise<never>((_, reject) => {
+      rejectAbort = () => {
+        controller.abort();
+        reject(new Error('MCP interrupted'));
+      };
+    });
+    signal?.addEventListener('abort', rejectAbort, { once: true });
     try {
-      return await Promise.race([work(controller.signal), limit]);
+      return await Promise.race([work(controller.signal), limit, aborted]);
     } finally {
       cancel();
+      signal?.removeEventListener('abort', rejectAbort);
     }
   }
   private async connect(): Promise<Client> {
@@ -140,9 +151,14 @@ export class McpClient {
     this.retryAt = this.runtime.now() + Math.min(60000, 1000 * 2 ** this.failures++);
     this.disconnect();
   }
-  async discover(): Promise<Tool[] | undefined> {
+  async discover(signal?: AbortSignal): Promise<Tool[] | undefined> {
     try {
-      const client = await this.connect();
+      const client = await this.bounded(
+        () => this.connect(),
+        this.source.config.timeout_ms ?? 5000,
+        signal,
+      );
+      signal?.throwIfAborted();
       const tools: Tool[] = [];
       let cursor: string | undefined;
       const cursors = new Set<string>();
@@ -150,6 +166,7 @@ export class McpClient {
         const page = await this.bounded(
           (signal) => client.listTools(cursor ? { cursor } : {}, { signal }),
           this.source.config.timeout_ms ?? 5000,
+          signal,
         );
         tools.push(...page.tools);
         cursor = page.nextCursor;
@@ -159,19 +176,28 @@ export class McpClient {
       } while (cursor);
       return tools;
     } catch (error) {
+      signal?.throwIfAborted();
       this.failure(error);
       return;
     }
   }
-  async call(name: string, input: JsonValue): Promise<JsonValue> {
+  async call(name: string, input: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
     try {
-      const client = await this.connect();
+      const client = await this.bounded(() => this.connect(), undefined, signal);
+      signal?.throwIfAborted();
       const args = input as { [key: string]: unknown };
-      const result = await this.bounded((signal) =>
-        client.callTool({ name, arguments: args }, undefined, { signal }),
+      const result = await this.bounded(
+        (signal) =>
+          client.callTool({ name, arguments: args }, undefined, {
+            signal,
+            timeout: this.source.config.timeout_ms ?? 1800000,
+          }),
+        undefined,
+        signal,
       );
       return boundedMcpResult(this.redact(result));
     } catch (error) {
+      signal?.throwIfAborted();
       if (error instanceof McpError && !transportErrors.has(error.code)) {
         const safe = this.redact({ reason: error.message }) as { reason: string };
         return { status: 'failed', reason: boundedMcpText(safe.reason, 2048, 'MCP error') };
@@ -180,12 +206,17 @@ export class McpClient {
       return { status: this.status };
     }
   }
-  async login(): Promise<JsonValue> {
+  async login(signal?: AbortSignal): Promise<JsonValue> {
+    signal?.throwIfAborted();
     if (this.source.config.transport !== 'http' || !this.source.config.oauth)
       return { status: 'unavailable' };
     this.retryAt = 0;
     this.disconnect();
-    const result = await this.authorization().login();
+    const result = await this.bounded(
+      (requestSignal) => this.authorization().login(requestSignal),
+      undefined,
+      signal,
+    );
     this.status = 'needs auth';
     return result;
   }

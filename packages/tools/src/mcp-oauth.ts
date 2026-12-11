@@ -96,7 +96,9 @@ export class McpOAuth implements OAuthClientProvider {
       if (typeof secret === 'string' && secret) text = text.split(secret).join('[credential]');
     return text;
   }
-  async login(): Promise<JsonValue> {
+  async login(signal?: AbortSignal): Promise<JsonValue> {
+    signal?.throwIfAborted();
+    const fetchFn = this.authFetch(signal);
     this.close();
     this.authorizationUrl = undefined;
     this.listener = this.runtime.callback(this.redirect, async (code, state) => {
@@ -105,7 +107,7 @@ export class McpOAuth implements OAuthClientProvider {
         await auth(this, {
           serverUrl: this.source.config.url!,
           authorizationCode: code,
-          fetchFn: this.runtime.fetch,
+          fetchFn,
         });
         delete this.grant['state'];
         this.invalidateCredentials('verifier');
@@ -122,7 +124,7 @@ export class McpOAuth implements OAuthClientProvider {
     try {
       const status = await auth(this, {
         serverUrl: this.source.config.url!,
-        fetchFn: this.runtime.fetch,
+        fetchFn,
       });
       if (status === 'AUTHORIZED') {
         this.close();
@@ -133,6 +135,15 @@ export class McpOAuth implements OAuthClientProvider {
       this.close();
       return { status: 'needs auth' };
     }
+  }
+  private authFetch(signal?: AbortSignal): McpRuntime['fetch'] {
+    if (!signal) return this.runtime.fetch;
+    return (input, init, limits) =>
+      this.runtime.fetch(
+        input,
+        { ...init, signal: AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]) },
+        limits,
+      );
   }
   close(): void {
     this.listener?.close();

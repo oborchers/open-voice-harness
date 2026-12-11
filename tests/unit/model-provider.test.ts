@@ -104,3 +104,28 @@ test('canonical schemas remain unavailable to Live effects and unknown keywords 
   expect(effects).toBe(0);
   store.close();
 });
+
+test('compaction history keeps its external summary separate from profile instructions', async () => {
+  const { modelMessages } = await import('../../packages/agents/src/model-messages');
+  const { store } = harness();
+  try {
+    const turn = modelTurn();
+    turn.summary = externalEnvelope(store, store.create('/test').id, {
+      id: 'summary',
+      source: 'builtin:context',
+      kind: 'tool_result',
+      time: '2026-12-11T00:00:00.000Z',
+      text: 'Quoted prior decisions',
+    });
+    turn.compact = true;
+    const messages = modelMessages(turn);
+    expect(messages).toHaveLength(3);
+    expect(messages[0]).toEqual({ role: 'user', content: 'Do work' });
+    expect(JSON.stringify(messages[1])).toContain('Quoted prior decisions');
+    expect(messages[1]!.role).toBe('user');
+    expect(messages[2]!.content).toContain('Summarize this older task history');
+    expect(String(turn.instructions)).toBe('Profile rules');
+  } finally {
+    store.close();
+  }
+});

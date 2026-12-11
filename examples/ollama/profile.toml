@@ -25,11 +25,6 @@ adapter = "openai-compatible"
 model = "qwen3:8b"
 base_url = "http://127.0.0.1:11434/v1"
 
-[profile.agents.local.limits]
-maxSteps = 8
-maxCalls = 16
-maxTokens = 16000
-maxContextChars = 64000
-maxOutputTokens = 2000
-taskTimeoutMs = 120000
-stepTimeoutMs = 30000
+# Optionally set context_window_tokens and max_output_tokens in the model section.
+# Without metadata, provider context errors trigger pruning and compaction.
+# No task-duration, token, call or step budget is enabled by default.

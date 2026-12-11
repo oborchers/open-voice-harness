@@ -864,7 +864,7 @@ No extra standalone model request is made by OVH for search.
 ```toml
 [profile.tools]
 enabled = ["bash", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search"]
-timeout_ms = 30000
+timeout_ms = 600000
 output_bytes = 65536
 search_backend = "openai-hosted"
 
@@ -911,8 +911,12 @@ Commands run in the server's working folder using `bash --noprofile --norc`.
 Only PATH, HOME, LANG, LC_ALL, TERM and TMPDIR are inherited. Server API keys and
 other server environment variables are excluded. Shell and hook processes own a
 process group. Timeout or interruption sends SIGTERM, then SIGKILL after 100 ms.
-The configured command timeout cannot exceed 120 seconds. Each captured output
-stream is capped at `output_bytes`, with a `truncated` flag. An app opener's
+The command timeout defaults to ten minutes and permits profile values up to
+24 hours. Inline previews are capped at `output_bytes`, with a `truncated` flag.
+Large shell stdout/stderr are streamed to unique files under the file root or
+working directory. `outputFiles` gives their paths, `outputBytes` their original
+byte counts, and `outputNotice` explains how to read the complete output in ranges.
+Hooks retain bounded output without overflow files. An app opener's
 exited parent cannot keep the result pending through inherited output pipes.
 Background children survive normal shell completion. Only commands still owned
 by the runner receive process-group cleanup on timeout or interruption. Captured
@@ -1233,8 +1237,11 @@ Transport selectors are open strings. This adapter implements `stdio` and
 minimal host environment plus explicitly named `env_vars`. Stderr is discarded
 rather than copied into the harness log. Tool execution has a configurable
 per-operation deadline: connection and discovery default to 5 seconds, tool calls
-to 30 seconds. Explicit `timeout_ms` applies to both, up to 120 seconds. HTTP
-requests derive their deadline from that server setting. Unavailable servers
+to 30 minutes. Explicit `timeout_ms` applies to both, up to 24 hours. HTTP
+requests and SDK tool calls derive their deadline from that server setting.
+User cancellation reaches the transport without disconnecting unrelated task
+calls. An already started remote effect can still finish after cancellation.
+Unavailable servers
 back off from 1 second to 60 seconds. Application JSON-RPC errors return
 `failed` with a bounded, credential-scrubbed reason and preserve the connection.
 Only transport loss, timeouts and authorization failures affect availability.

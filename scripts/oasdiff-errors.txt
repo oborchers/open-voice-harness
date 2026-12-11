@@ -20,3 +20,18 @@ POST /v1/session added the new `starting` enum value to the `tasks/items/state` 
 # two response properties at this exact operation and status. Input minima stay.
 GET /v1/config/effective the `values/profile/max_session_seconds` response property's max was unset from `7200.00` for the response status `200`
 GET /v1/config/effective the `values/profile/agent_presentation/max_chars` response property's max was unset from `8000.00` for the response status `200`
+# DR-1195 (Grenzen der eingebauten Werkzeugschleife im Open Voice Harness am Modell statt an festen Werten ausrichten).
+# Approved before the first release, with no published clients.
+# Requested wider opt-in configuration budgets are visible in effective config.
+# Allow only these exact bound changes at this operation/property/status.
+# Required fields, types and all unrelated compatibility checks remain enforced.
+GET /v1/config/effective the `mcp/mcpServers/items/config/timeout_ms` response property's max was increased from `120000.00` to `86400000.00` for the response status `200`
+GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/stepTimeoutMs` response property's max was increased from `600000.00` to `86400000.00` for the response status `200`
+GET /v1/config/effective the `values/profile/tools/timeout_ms` response property's max was increased from `120000.00` to `86400000.00` for the response status `200`
+GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/maxCalls` response property's max was unset from `1000.00` for the response status `200`
+GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/maxContextChars` response property's max was unset from `1000000.00` for the response status `200`
+GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/maxOutputTokens` response property's max was unset from `32000.00` for the response status `200`
+GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/maxSteps` response property's max was unset from `100.00` for the response status `200`
+GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/maxTokens` response property's max was unset from `1000000.00` for the response status `200`
+GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/taskTimeoutMs` response property's max was unset from `3600000.00` for the response status `200`
+GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/taskTimeoutMs` response property's min was decreased from `100.00` to `0.00` for the response status `200`

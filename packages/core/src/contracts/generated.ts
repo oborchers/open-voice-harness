@@ -892,19 +892,49 @@ export interface ModelConfig {
    */
   reasoning_enabled?: boolean;
   base_url?: string;
+  context_window_tokens?: number;
+  max_output_tokens?: number;
+  input_cost_per_token?: number;
+  output_cost_per_token?: number;
+  /**
+   * Explicit AI SDK provider options, including reasoning controls.
+   */
+  provider_options?: {
+    [k: string]: JsonValue;
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "BuiltinLimits".
  */
 export interface BuiltinLimits {
+  /**
+   * Optional explicit legacy budget. No default limit.
+   */
   maxSteps?: number;
+  /**
+   * Optional explicit legacy budget. No default limit.
+   */
   maxCalls?: number;
+  /**
+   * Optional explicit legacy budget. No default limit.
+   */
   maxTokens?: number;
+  /**
+   * Optional explicit legacy budget. No default limit.
+   */
   maxContextChars?: number;
+  /**
+   * Optional explicit legacy budget. No default limit.
+   */
   maxOutputTokens?: number;
+  /**
+   * Optional explicit legacy budget. No default limit.
+   */
   taskTimeoutMs?: number;
   stepTimeoutMs?: number;
+  maxConcurrentTasks?: number;
+  maxCostUsd?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1554,6 +1584,7 @@ export interface AgentResult {
    * Active ACP silence warning duration. Absent when responsive; does not imply task termination.
    */
   silenceMs?: number;
+  usage?: BuiltinUsage;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1606,6 +1637,21 @@ export interface AgentSubagentActivity {
   id: string;
   title: string;
   status: "pending" | "running" | "completed" | "failed" | "cancelled" | "unknown";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "BuiltinUsage".
+ */
+export interface BuiltinUsage {
+  contextWindowTokens?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  contextUsageRatio?: number;
+  totalTokens: number;
+  costUsd?: number;
+  prunedOutputs: number;
+  compactions: number;
+  warning?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1662,6 +1708,7 @@ export interface AgentEvent {
    * Active ACP silence warning duration. Absent when responsive; does not imply task termination.
    */
   silenceMs?: number;
+  usage?: BuiltinUsage;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2182,6 +2229,7 @@ export interface AgentAnswerOperation {
 export interface ModelToolCall {
   name: string;
   input: JsonValue;
+  id?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2192,6 +2240,9 @@ export interface ModelStep {
   toolCalls: ModelToolCall[];
   finish: "stop" | "tools" | "limit";
   tokens?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  messages?: JsonValue[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2210,7 +2261,9 @@ export interface ModelTurn {
   task: TaskText;
   exchanges: ModelExchange[];
   tools: LiveTool[];
-  maxOutputTokens: number;
+  maxOutputTokens?: number;
+  summary?: ExternalEnvelope;
+  compact?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2306,4 +2359,15 @@ export interface AgentResultInput {
    * Page length in characters, null uses 16000.
    */
   length?: number | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelCapabilities".
+ */
+export interface ModelCapabilities {
+  contextWindowTokens?: number;
+  maxOutputTokens?: number;
+  inputCostPerToken?: number;
+  outputCostPerToken?: number;
+  warning?: string;
 }

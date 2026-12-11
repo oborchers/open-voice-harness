@@ -28,11 +28,7 @@ api_key = "secret:openrouter"
 secret_store = "bun"
 reasoning_enabled = false
 
-[profile.agents.local.limits]
-maxSteps = 8
-maxCalls = 16
-maxTokens = 16000
-maxContextChars = 64000
-maxOutputTokens = 2000
-taskTimeoutMs = 120000
-stepTimeoutMs = 30000
+# Model context/output capabilities come from provider metadata when available.
+# For other endpoints, optionally set context_window_tokens and max_output_tokens above.
+# Without context metadata, provider context errors still trigger recovery.
+# No task-duration, token, call or step budget is enabled by default.

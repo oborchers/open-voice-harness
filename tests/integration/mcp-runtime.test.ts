@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
 import { mcpRuntime, codexConfigPath } from '../../packages/server/src/platform/mcp-runtime';
@@ -70,4 +70,47 @@ test('HTTP body budgets cover streamed chunks, empty responses and consumer canc
     { timeoutMs: 1000, maxBytes: 64 },
   );
   await cancelled.body!.cancel();
+});
+
+test('native MCP and model fetch disable the hidden five-minute timer and retain user abort', async () => {
+  const { mcpFetch } = await import('../../packages/server/src/platform/mcp-http');
+  const { modelAccess } = await import('../../packages/server/src/platform/model');
+  const observed: {
+    timeout: boolean | number | undefined;
+    signal: AbortSignal | null | undefined;
+  }[] = [];
+  const fixtureFetch = Object.assign(
+    (_input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      const supplied = init as (RequestInit & { timeout?: boolean | number }) | undefined;
+      observed.push({ timeout: supplied?.timeout, signal: supplied?.signal });
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('user aborted')), {
+          once: true,
+        });
+      });
+    },
+    { preconnect: globalThis.fetch.preconnect },
+  );
+  const mock = spyOn(globalThis, 'fetch').mockImplementation(fixtureFetch);
+  const controller = new AbortController();
+  try {
+    const pending = Promise.allSettled([
+      mcpFetch(
+        'https://example.com/mcp',
+        { signal: controller.signal },
+        { timeoutMs: 1800000, maxBytes: 1024 },
+      ),
+      modelAccess({ adapter: 'openai-compatible', model: 'fixture' }, { home: '.' }).http(
+        'https://example.com/model',
+        { signal: controller.signal },
+      ),
+    ]);
+    expect(observed.map((request) => request.timeout)).toEqual([false, false]);
+    expect(observed.every((request) => request.signal?.aborted === false)).toBe(true);
+    controller.abort();
+    expect((await pending).map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    expect(observed.every((request) => request.signal?.aborted)).toBe(true);
+  } finally {
+    mock.mockRestore();
+  }
 });

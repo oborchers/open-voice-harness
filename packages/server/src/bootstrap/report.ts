@@ -28,6 +28,10 @@ export function formatReport(result: SessionReport): string {
     ...result.information.map((f) => `INFO ${f.check} at #${f.seq}: ${f.detail}`),
     `Costs (USD): live estimate ${result.costs.liveEstimatedUsd ?? 'unknown'}, summary ${result.costs.summaryUsd}`,
     `${result.costs.providerSeconds} provider seconds`,
+    ...result.builtinTasks.map(
+      (task) =>
+        `Builtin task ${task.taskId} (${String(task.state)}): ${JSON.stringify(task.usage)}`,
+    ),
     result.costs.note,
     `Rate assumptions: ${JSON.stringify(result.costs.rateAssumptions)}`,
     `Context: ${JSON.stringify(result.context)}`,

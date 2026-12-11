@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const providerHosts: Record<string, readonly string[]> = {
   // Official endpoints are permitted only in their model adapter.
   'packages/agents/src/model-provider.ts': ['api.anthropic.com', 'api.openai.com'],
+  'packages/agents/src/model-capabilities.ts': ['openrouter.ai'],
 };
 
 export function neutrality(path: string, text: string, config = privatePatterns()): string[] {

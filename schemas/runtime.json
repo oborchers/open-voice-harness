@@ -587,7 +587,7 @@
                 "timeout_ms": {
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 120000
+                  "maximum": 86400000
                 },
                 "output_bytes": {
                   "type": "integer",
@@ -922,7 +922,7 @@
                 "timeout_ms": {
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 120000
+                  "maximum": 86400000
                 },
                 "output_bytes": {
                   "type": "integer",
@@ -2666,7 +2666,7 @@
         "timeout_ms": {
           "type": "integer",
           "minimum": 10,
-          "maximum": 120000
+          "maximum": 86400000
         }
       },
       "required": ["transport"]
@@ -3245,6 +3245,9 @@
           "type": "integer",
           "minimum": 0,
           "description": "Active ACP silence warning duration. Absent when responsive; does not imply task termination."
+        },
+        "usage": {
+          "$ref": "#/$defs/BuiltinUsage"
         }
       },
       "required": ["taskId", "state", "output"]
@@ -3349,6 +3352,9 @@
           "type": "integer",
           "minimum": 0,
           "description": "Active ACP silence warning duration. Absent when responsive; does not imply task termination."
+        },
+        "usage": {
+          "$ref": "#/$defs/BuiltinUsage"
         }
       },
       "required": ["type", "agentId", "taskId", "backendGen"]
@@ -4312,6 +4318,9 @@
         },
         "input": {
           "$ref": "#/$defs/JsonValue"
+        },
+        "id": {
+          "type": "string"
         }
       },
       "required": ["name", "input"]
@@ -4335,6 +4344,20 @@
         "tokens": {
           "type": "integer",
           "minimum": 0
+        },
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
         }
       },
       "required": ["text", "toolCalls", "finish"]
@@ -4380,9 +4403,15 @@
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1
+        },
+        "summary": {
+          "$ref": "#/$defs/ExternalEnvelope"
+        },
+        "compact": {
+          "type": "boolean"
         }
       },
-      "required": ["instructions", "task", "exchanges", "tools", "maxOutputTokens"]
+      "required": ["instructions", "task", "exchanges", "tools"]
     },
     "ModelConfig": {
       "type": "object",
@@ -4411,6 +4440,29 @@
           "type": "string",
           "format": "uri",
           "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
+        },
+        "context_window_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "input_cost_per_token": {
+          "type": "number",
+          "minimum": 0
+        },
+        "output_cost_per_token": {
+          "type": "number",
+          "minimum": 0
+        },
+        "provider_options": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "description": "Explicit AI SDK provider options, including reasoning controls."
         }
       },
       "required": ["adapter", "model"]
@@ -4482,37 +4534,46 @@
         "maxSteps": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 100
+          "description": "Optional explicit legacy budget. No default limit."
         },
         "maxCalls": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1000
+          "description": "Optional explicit legacy budget. No default limit."
         },
         "maxTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1000000
+          "description": "Optional explicit legacy budget. No default limit."
         },
         "maxContextChars": {
           "type": "integer",
           "minimum": 100,
-          "maximum": 1000000
+          "description": "Optional explicit legacy budget. No default limit."
         },
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 32000
+          "description": "Optional explicit legacy budget. No default limit."
         },
         "taskTimeoutMs": {
           "type": "integer",
-          "minimum": 100,
-          "maximum": 3600000
+          "minimum": 0,
+          "description": "Optional explicit legacy budget. No default limit."
         },
         "stepTimeoutMs": {
           "type": "integer",
           "minimum": 100,
-          "maximum": 600000
+          "maximum": 86400000
+        },
+        "maxConcurrentTasks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "maxCostUsd": {
+          "type": "number",
+          "minimum": 0
         }
       }
     },
@@ -4876,6 +4937,73 @@
         }
       },
       "required": ["task_id"]
+    },
+    "ModelCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contextWindowTokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "inputCostPerToken": {
+          "type": "number",
+          "minimum": 0
+        },
+        "outputCostPerToken": {
+          "type": "number",
+          "minimum": 0
+        },
+        "warning": {
+          "type": "string"
+        }
+      }
+    },
+    "BuiltinUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contextWindowTokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contextUsageRatio": {
+          "type": "number",
+          "minimum": 0
+        },
+        "totalTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "costUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "prunedOutputs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "compactions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warning": {
+          "type": "string"
+        }
+      },
+      "required": ["totalTokens", "prunedOutputs", "compactions"]
     }
   },
   "x-routes": {

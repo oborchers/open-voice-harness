@@ -8,10 +8,11 @@ import { rejects } from '../rejections';
 const step = (): ModelStep => ({ ...effectStep, toolCalls: [...effectStep.toolCalls] });
 const done = (): ModelStep => ({ ...completed, toolCalls: [] });
 
-test('builtin journals sequential OVH call identities, envelopes and deduplicated acceptance', async () => {
+test('builtin journals parallel OVH call identities, envelopes and deduplicated acceptance', async () => {
   const history: ModelTurn[] = [];
   let count = 0;
   const h = builtinHarness({
+    limits: { maxConcurrentTasks: 1 },
     model: {
       turn: (input) => {
         history.push(structuredClone(input));
@@ -207,7 +208,7 @@ for (const [ms, kind] of [
   test(`builtin ${kind} bounds a model that ignores its signal`, async () => {
     const h = builtinHarness({
       model: { turn: () => new Promise(() => {}) },
-      limits: { stepTimeoutMs: ms === 120000 ? 200000 : 30000 },
+      limits: { stepTimeoutMs: ms === 120000 ? 200000 : 30000, taskTimeoutMs: 120000 },
     });
     try {
       h.backend.submit(h.submission);

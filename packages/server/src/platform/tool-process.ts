@@ -1,3 +1,4 @@
+import { CommandOutput } from './tool-output';
 import { spawn } from 'node:child_process';
 import type { HookCommand, JsonValue } from '@ovh/core/contracts';
 
@@ -7,6 +8,9 @@ export interface CommandResult {
   stderr: string;
   truncated: boolean;
   timedOut: boolean;
+  outputFiles?: { stdout?: string; stderr?: string };
+  outputBytes?: { stdout: number; stderr: number };
+  outputNotice?: string;
 }
 export function commandEnvironment(): NodeJS.ProcessEnv {
   return Object.fromEntries(
@@ -23,32 +27,20 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
     /* Already exited. */
   }
 }
-function commandOutput(bytes: number) {
-  const output = { stdout: '', stderr: '', truncated: false, timedOut: false };
-  const sizes = { stdout: 0, stderr: 0 };
-  const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
-  const collect = (key: 'stdout' | 'stderr', chunk: Buffer) => {
-    const remaining = bytes - sizes[key];
-    output[key] += decoders[key].decode(chunk.subarray(0, Math.max(0, remaining)), {
-      stream: true,
-    });
-    sizes[key] += chunk.byteLength;
-    if (sizes[key] > bytes) output.truncated = true;
-  };
-  return { output, decoders, collect };
-}
 /** Own a process group, including grandchildren, without inheriting server credentials. */
 export class ToolProcesses {
   private readonly running = new Map<() => void, AbortSignal | undefined>();
   constructor(
     private readonly cwd: string,
     private readonly bytes: number,
+    private readonly outputRoot?: string,
   ) {}
   run(
     argv: string[],
     input: string,
     timeout: number,
     signal?: AbortSignal,
+    saveOutput = false,
   ): Promise<CommandResult> {
     signal?.throwIfAborted();
     return new Promise((resolve, reject) => {
@@ -58,7 +50,17 @@ export class ToolProcesses {
         detached: true,
         stdio: 'pipe',
       });
-      const { output, decoders, collect } = commandOutput(this.bytes);
+      const output = new CommandOutput(this.bytes, saveOutput ? this.outputRoot : undefined);
+      let timedOut = false;
+      const collect = (key: 'stdout' | 'stderr', data: Buffer) => {
+        try {
+          output.collect(key, data);
+        } catch {
+          stop();
+          finish();
+          reject(new Error('Command output could not be saved'));
+        }
+      };
       child.stdout.on('data', (data: Buffer) => collect('stdout', data));
       child.stderr.on('data', (data: Buffer) => collect('stderr', data));
       child.stdin.on('error', () => {
@@ -74,7 +76,7 @@ export class ToolProcesses {
       signal?.addEventListener('abort', stop, { once: true });
       if (signal?.aborted) stop();
       const timer = setTimeout(() => {
-        output.timedOut = true;
+        timedOut = true;
         stop();
       }, timeout);
       const finish = () => {
@@ -85,6 +87,7 @@ export class ToolProcesses {
         child.stdout.destroy();
         child.stderr.destroy();
         child.stdin.destroy();
+        output.close();
       };
       child.once('error', () => {
         finish();
@@ -100,9 +103,7 @@ export class ToolProcesses {
           settled = true;
           clearTimeout(drainLimit);
           finish();
-          output.stdout += decoders.stdout.decode();
-          output.stderr += decoders.stderr.decode();
-          resolve({ exitCode: code ?? -1, ...output });
+          resolve({ exitCode: code ?? -1, timedOut, ...output.result() });
         };
         // Drain final stdout, but never wait indefinitely for an app's inherited pipes.
         const drainLimit = setTimeout(complete, escalation ? 150 : 50);

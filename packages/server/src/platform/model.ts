@@ -2,6 +2,9 @@ import type { ModelConfig, ModelHttp } from '@ovh/core/contracts';
 import { secretStore, validateSecretName } from './secrets';
 import type { SecretOptions } from './secrets';
 
+// The inference controller owns the deadline, including slow response headers.
+const modelHttp: ModelHttp = (url, init) => fetch(url, { ...init, timeout: false });
+
 /** No environment fallback inside SDK adapters, even when the local endpoint is unauthenticated. */
 export function modelAccess(
   config: ModelConfig,
@@ -13,7 +16,7 @@ export function modelAccess(
   const reference = config.api_key;
   const selector = config.secret_store ?? 'bun';
   return {
-    http: (url, init) => fetch(url, init),
+    http: modelHttp,
     async key() {
       if (reference === undefined) {
         if (config.adapter === 'openai-compatible') return undefined;

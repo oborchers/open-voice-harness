@@ -50,12 +50,19 @@ export function modelPeer(
                 { type: 'thinking', thinking: 'Discard private reasoning', signature: 'fixture' },
                 { type: 'text', text: 'Done' },
               ]
-            : calls.map((id) => ({
-                type: 'tool_use',
-                id,
-                name: tool.name,
-                input: replyMode === 'invalid' ? 'broken' : tool.input,
-              })),
+            : [
+                {
+                  type: 'thinking',
+                  thinking: 'Discard private reasoning',
+                  signature: 'fixture-signature',
+                },
+                ...calls.map((id) => ({
+                  type: 'tool_use',
+                  id,
+                  name: tool.name,
+                  input: replyMode === 'invalid' ? 'broken' : tool.input,
+                })),
+              ],
           stop_reason: replyMode === 'limit' ? 'max_tokens' : stop ? 'end_turn' : 'tool_use',
           stop_sequence: null,
           usage: { input_tokens: 2, output_tokens: 3 },
@@ -72,6 +79,15 @@ export function modelPeer(
               role: 'assistant',
               content: stop ? 'Done' : null,
               reasoning_content: 'Discard private reasoning',
+              reasoning_details: [
+                {
+                  type: 'reasoning.encrypted',
+                  id: 'opaque-id',
+                  data: 'opaque-signed-data',
+                  format: 'anthropic-claude-v1',
+                  index: 0,
+                },
+              ],
               ...(!stop
                 ? {
                     tool_calls: calls.map((id) => ({

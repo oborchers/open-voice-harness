@@ -90,6 +90,14 @@ export function builtinHarness(
   let modelCalls = 0;
   const backend = new BuiltinAgent({
     agentId,
+    envelope: (text) =>
+      boundary.envelope({
+        id: boundary.next(),
+        source: 'builtin:context',
+        kind: 'tool_result',
+        time: boundary.now(),
+        text,
+      }),
     instructions: profileText('Trusted profile'),
     tools: () => registry.modelDefinitions(),
     effects: Object.assign<TaskEffectGate, { invoke(): never }>(

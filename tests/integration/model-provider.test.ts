@@ -47,8 +47,13 @@ for (const adapter of ['anthropic', 'openai', 'openai-compatible']) {
           expect(result.toolCalls).toHaveLength(
             mode === 'duplicate' ? 2 : mode === 'stop' || mode === 'limit' ? 0 : 1,
           );
-          if (result.toolCalls.length)
-            expect(result.toolCalls[0]).toEqual({ name: 'effect', input: { value: 'ok' } });
+          if (result.toolCalls.length) {
+            expect(result.toolCalls[0]).toMatchObject({
+              name: 'effect',
+              input: { value: 'ok' },
+            });
+            expect(typeof result.toolCalls[0]!.id).toBe('string');
+          }
           if (mode !== 'usage-missing' || adapter === 'anthropic') expect(result.tokens).toBe(5);
           else expect(result.tokens).toBeUndefined();
         }
@@ -272,7 +277,9 @@ for (const enabled of [false, true, undefined]) {
       });
       const result = await provider.turn(modelTurn(), new AbortController().signal);
       expect(urls).toEqual(['https://openrouter.ai/api/v1/chat/completions']);
-      expect(result.toolCalls).toEqual([{ name: 'effect', input: { value: 'ok' } }]);
+      expect(result.toolCalls).toEqual([
+        { name: 'effect', input: { value: 'ok' }, id: 'provider-owned' },
+      ]);
       expect(peer.requests).toHaveLength(1);
       expect(peer.requests[0]!.body['model']).toBe('deepseek/deepseek-v4-flash');
       expect(peer.requests[0]!.headers.get('authorization')).toBe('Bearer fixture-openrouter-key');
@@ -281,6 +288,58 @@ for (const enabled of [false, true, undefined]) {
       );
     } finally {
       peer.close();
+    }
+  });
+}
+
+for (const adapter of ['anthropic', 'openai-compatible']) {
+  test(`${adapter}: native reasoning and provider tool identities survive the next model turn`, async () => {
+    const peer = modelPeer(adapter, 'sequence');
+    const { store } = harness();
+    const sessionId = store.create('/test').id;
+    try {
+      const provider = sdkModelProvider({
+        config: {
+          adapter,
+          model: 'fixture',
+          base_url: peer.url,
+          provider_options:
+            adapter === 'anthropic'
+              ? { anthropic: { thinking: { type: 'enabled', budgetTokens: 1024 } } }
+              : { compatible: { reasoning: { enabled: true } } },
+        },
+        http: fetch,
+        key: () => Promise.resolve('fixture'),
+      });
+      const turn = modelTurn();
+      const response = await provider.turn(turn, new AbortController().signal);
+      expect(response.inputTokens).toBe(2);
+      expect(response.outputTokens).toBe(3);
+      expect(response.toolCalls[0]!.id).toBe('provider-owned');
+      turn.exchanges = [
+        {
+          response,
+          results: [
+            externalEnvelope(store, sessionId, {
+              id: 'tool-result',
+              source: 'tool:effect',
+              kind: 'tool_result',
+              time: '2026-12-11T00:00:00.000Z',
+              text: '{"status":"denied"}',
+            }),
+          ],
+        },
+      ];
+      await provider.turn(turn, new AbortController().signal);
+      const body = JSON.stringify(peer.requests[1]!.body);
+      expect(body).toContain('provider-owned');
+      expect(body).toContain('Discard private reasoning');
+      if (adapter === 'anthropic') expect(body).toContain('fixture-signature');
+      else expect(body).toContain('opaque-signed-data');
+      expect(body).toContain('denied');
+    } finally {
+      peer.close();
+      store.close();
     }
   });
 }

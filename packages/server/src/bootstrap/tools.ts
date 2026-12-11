@@ -133,6 +133,14 @@ export function toolServices(
   const hostedTools =
     !profile.tools?.enabled || profile.tools.enabled.includes('web_search') ? install(tools) : [];
   return {
+    envelope: (text: string) =>
+      boundary.envelope({
+        id: boundary.next(),
+        source: 'builtin:context',
+        kind: 'tool_result',
+        time: boundary.now(),
+        text,
+      }),
     tools,
     createGate: () => new EffectGate({ store, sessionId, identity, executor: tools, boundary }),
     bind(effectGate: EffectGate) {

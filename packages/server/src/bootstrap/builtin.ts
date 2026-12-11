@@ -2,6 +2,7 @@ import { profileText } from '@ovh/core';
 import type { EffectGate } from '@ovh/core';
 import { sdkModelProvider } from '@ovh/agents';
 import type {
+  ExternalEnvelope,
   LiveTool,
   ModelConfig,
   ModelProvider,
@@ -12,17 +13,23 @@ import { modelAccess } from '../platform/model';
 import type { SecretOptions } from '../platform/secrets';
 
 export interface BuiltinPorts {
+  envelope: (text: string) => ExternalEnvelope;
   effects: TaskEffectGate;
   tools: () => LiveTool[];
   instructions: ProfileText;
   model: (config: ModelConfig) => ModelProvider;
 }
 export function builtinPorts(
-  services: { tools: { modelDefinitions(): LiveTool[] }; prompt: string },
+  services: {
+    tools: { modelDefinitions(): LiveTool[] };
+    prompt: string;
+    envelope: (text: string) => ExternalEnvelope;
+  },
   gate: EffectGate,
   secrets: SecretOptions,
 ): BuiltinPorts {
   return {
+    envelope: services.envelope,
     effects: {
       run: (call, signal, allowedTools) =>
         gate.run(

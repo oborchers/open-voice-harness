@@ -100,7 +100,11 @@ export class McpTools implements McpCall {
     if (this.registry) {
       descriptor.description = this.registry.externalDescription(source, descriptor.description);
     }
-    this.registry?.replaceTool(descriptor, (input) => this.execute(qualified, input, true), source);
+    this.registry?.replaceTool(
+      descriptor,
+      (input, signal) => this.execute(qualified, input, true, signal),
+      source,
+    );
     this.routes.set(qualified, {
       server,
       tool: tool.name,
@@ -110,7 +114,7 @@ export class McpTools implements McpCall {
     this.aliases.set(`mcp__${server.source.name}__${tool.name}`, qualified);
     return descriptor;
   }
-  async discover(name: string): Promise<JsonValue> {
+  async discover(name: string, signal?: AbortSignal): Promise<JsonValue> {
     const server = this.servers.get(name);
     if (!server) return { status: 'unavailable' };
     if (
@@ -128,7 +132,7 @@ export class McpTools implements McpCall {
         next: 'Name this server and executable to the user before discovering it again.',
       };
     }
-    const descriptors = await server.discover();
+    const descriptors = await server.discover(signal);
     if (!descriptors) return { status: server.status };
     this.forget(server);
     const tools: JsonValue[] = [];
@@ -195,14 +199,19 @@ export class McpTools implements McpCall {
       : await this.execute(qualified, input);
     return mcpValue(result);
   }
-  private async execute(name: string, input: JsonValue, model = false): Promise<JsonValue> {
+  private async execute(
+    name: string,
+    input: JsonValue,
+    model = false,
+    signal?: AbortSignal,
+  ): Promise<JsonValue> {
     const route = this.routes.get(name);
     if (!route || (!model && !route.live)) return { status: 'unavailable' };
     if (!route.validate(input)) return { status: 'failed', reason: 'Invalid MCP arguments' };
-    return route.server.call(route.tool, input);
+    return route.server.call(route.tool, input, signal);
   }
-  login(server: string): Promise<JsonValue> {
-    return this.servers.get(server)?.login() ?? Promise.resolve({ status: 'unavailable' });
+  login(server: string, signal?: AbortSignal): Promise<JsonValue> {
+    return this.servers.get(server)?.login(signal) ?? Promise.resolve({ status: 'unavailable' });
   }
   install(tools: Tools, gate: ToolInvocation): void {
     this.registry = tools;
@@ -210,14 +219,14 @@ export class McpTools implements McpCall {
     tools.registerTool(mcpDefinitions.mcp_list, () => Promise.resolve(this.list()), 'mcp:catalog');
     tools.registerTool(
       mcpDefinitions.mcp_discover,
-      (input) => this.discover((input as { server: string }).server),
+      (input, signal) => this.discover((input as { server: string }).server, signal),
       'mcp:catalog',
     );
     tools.registerTool(
       mcpDefinitions.mcp_call,
-      (input) => {
+      (input, signal, model) => {
         const args = input as { name: string; arguments: string };
-        return this.execute(args.name, JSON.parse(args.arguments) as JsonValue);
+        return this.execute(args.name, JSON.parse(args.arguments) as JsonValue, model, signal);
       },
       (input) => this.source((input as { name: string }).name),
       (input) => {
@@ -227,7 +236,7 @@ export class McpTools implements McpCall {
     );
     tools.registerTool(
       mcpDefinitions.mcp_auth,
-      (input) => this.login((input as { server: string }).server),
+      (input, signal) => this.login((input as { server: string }).server, signal),
       'mcp:auth',
     );
   }

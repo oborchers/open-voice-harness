@@ -35,6 +35,7 @@ function resultState(result: JsonValue): string {
 /** Internal execution sequence shared by journalled provider calls and background agent calls. */
 export class EffectExecution {
   private epoch = 0;
+  private foreground = new AbortController();
   private backgroundEpoch = 0;
   close(): void {
     this.cancel();
@@ -44,6 +45,8 @@ export class EffectExecution {
     return background ? this.backgroundEpoch : this.epoch;
   }
   cancel(): void {
+    this.foreground.abort();
+    this.foreground = new AbortController();
     this.epoch++;
   }
   constructor(
@@ -52,15 +55,21 @@ export class EffectExecution {
     private readonly boundary: ToolBoundary,
   ) {}
   private checkpoint(epoch: number, context: ExecutionContext): void {
-    context.signal?.throwIfAborted();
     if (epoch !== this.generation(context.background ?? false))
       throw new Error('Tool execution interrupted');
+    context.signal?.throwIfAborted();
   }
   private lookup(name: string, context: ExecutionContext): ToolEffect | undefined {
     if (context.allowedTools && !context.allowedTools.includes(name)) return undefined;
     return this.executor.lookup(this.permit, name, context.model);
   }
+  private context(context: ExecutionContext): ExecutionContext {
+    return !context.background && !context.signal
+      ? { ...context, signal: this.foreground.signal }
+      : context;
+  }
   async invoke(name: string, input: JsonValue, callId?: string, context: ExecutionContext = {}) {
+    context = this.context(context);
     const epoch = this.generation(context.background ?? false);
     this.checkpoint(epoch, context);
     const id = callId ?? this.boundary.next();
@@ -86,7 +95,7 @@ export class EffectExecution {
         result = { status: state, reason: decision.reason };
       } else {
         this.boundary.event('tool.running', { id, name });
-        result = await entry.handler(input, context.signal);
+        result = await entry.handler(input, context.signal, context.model);
         state = timedOut(result) ? 'timeout' : resultState(result);
       }
     } catch (error) {

@@ -263,48 +263,80 @@ model, optional trusted `base_url` and a secret reference. The agent's optional
 not enter the task model. No user task becomes profile instructions.
 
 Every task freezes the profile-selected canonical tool catalog at acceptance.
-Agent-control tools, request answers, `mcp_call` and `mcp_auth` are excluded.
-Discovery output cannot expand that task's catalog. The gate checks its frozen
-allowlist on every call, including guessed names. Another task may use tools
-discovered before its own acceptance. MCP tools can be discovered beforehand.
+Agent-control tools and request answers are excluded. MCP discovery, `mcp_call`
+and `mcp_auth` remain available. Direct calls retain the frozen allowlist. The
+stable `mcp_call` route can call newly discovered tools during the same task,
+including canonical schemas the voice provider cannot project. Provider-hosted
+web search remains voice-specific. The loop can use `web_fetch` and MCP search
+tools. Portable web search is tracked in DR-1167 (Eigene Websuche mit austauschbaren
+Such-Anbietern für die eingebaute Werkzeugschleife des Open Voice Harness bauen).
+The gate still
+resolves the qualified target, validates its arguments and runs hooks and approvals.
 
-The loop performs one model step at a time and executes multiple returned calls
-sequentially. OVH derives each correlation ID from task ID, step and index.
-Provider call IDs never choose an effect identity. All calls use `EffectGate.run`,
-including unavailable or denied attempts. Each has a durable journal entry before
-validation, `pre_tool`, execution and result commit. Task results carry
-`ExternalEnvelope` with source `tool:<name>`. Denial and unknown results remain
-external data for the next model step. The runner never retries a model request,
-submission or effect automatically. A fresh model request for a tool is a new
-journaled attempt and still passes the same gate.
+Each model step can return parallel tool calls. OVH derives effect identities
+from task ID, step and index, independently of provider tool IDs. Provider tool
+IDs, complete assistant messages, reasoning signatures and provider metadata
+remain in the model history. All effects use `EffectGate.run`, with a durable
+journal entry before execution. Denial and uncertainty remain external data.
+No effect is retried automatically. Context recovery may repeat only a model
+request rejected for context overflow, after actually changing its input.
 
-The backend declares `gated`, connection-local submit deduplication, one active
-task, no steering, no nested agents and no reattachment. A reused submit key
-returns the original acceptance, while changed input conflicts. Durable submit
-acceptance belongs to `AgentTasks`, which never resumes an interrupted loop.
-After a server crash, active tasks and pending task effects become `unknown`.
-Completed results survive. A summary cannot establish an unknown effect's outcome.
+The backend declares `gated`, connection-local submit deduplication, four active
+tasks by default, no steering, no nested agents and no reattachment. Configure
+`limits.maxConcurrentTasks` to change concurrency. Cancellation is isolated to
+the task. After a server crash, active tasks and pending effects become `unknown`.
+Completed results survive. Compaction never establishes an uncertain effect's outcome.
 
-`limits` bounds steps, calls, reported tokens, serialized context characters,
-output tokens per model call, task duration and step duration. Defaults are 8
-steps, 32 calls, 16,000 reported tokens, 64,000 context characters, 2,000 output
-tokens, 120 seconds per task and 30 seconds per model turn. Reported usage is checked
-after each model response and before its effects. One response can exceed the
-remaining reported-token budget, but then no further effect or inference starts.
-Missing provider usage does not invent a token count: character, step, call and
-time limits still apply. The model output cap is bounded by the remaining token
-budget. Invalid model tool calls become a typed `model_error` task result.
+The model's context window and maximum output come from provider metadata where
+available. The OpenRouter adapter reads the exact model's public metadata and caches the
+public catalog for one hour per process.
+`model.context_window_tokens` and `model.max_output_tokens` provide explicit
+fallbacks. Unknown context windows produce a diagnostic warning and use provider
+context errors to trigger recovery. Unknown output limits leave the output size
+to the provider. `model.provider_options` passes explicit SDK provider options,
+including Anthropic thinking and OpenAI reasoning controls. Compatible endpoints
+also support `model.reasoning_enabled`.
 
-The step timer ends when the model turn returns. Tools retain their own
-operation timeout and remain subject to the overall task deadline.
+Context pressure uses the last reported input plus output tokens, including
+cached input, separately from cumulative task usage. At 85 percent, older tool
+outputs become explicit placeholders. Their original envelopes remain in the
+journal. The next regular model response measures whether this helped. If
+pressure persists, the same model summarizes older history with tools disabled.
+Compaction sends the older exchanges as quoted text without structured tool
+blocks, so providers need no tool definitions for that request. The summary is
+external data. Profile instructions, the original task and the
+two most recent complete exchanges stay verbatim. Later pressure can trigger
+another compaction. Provider context errors follow the same recovery order.
+Only unsuccessful recovery ends with `context_limit` and the last partial text.
 
-Task abort signals reach model HTTP, hooks and local subprocesses. Aborting
-prevents subsequent effects, including after a pending hook returns. A cancelled
-model-only task can become `cancelled`; an in-flight effect stays `unknown`.
-`cancel` returns `requested`, never a fabricated confirmation. Remote MCP effects
-may finish after cancellation, but their results cannot restart the loop.
-Voice-provider renewal interrupts only foreground calls. It does not abort task
-hooks, task subprocesses or task journals. Runtime shutdown cancels both scopes.
+Task status, progress events and final results carry optional `usage`: model
+window, last input/output tokens, last context ratio, cumulative tokens, pruned
+outputs, compactions, known cost and diagnostic warnings. Usage is an observation
+of the last request, not a token estimate for freshly changed history.
+
+There are no default step, call, cumulative token or task-duration caps. Old
+`limits.maxSteps`, `maxCalls`, `maxContextChars`, `maxTokens`, `maxOutputTokens`
+and `taskTimeoutMs` remain explicit opt-in budgets. A zero task timeout disables
+it. `stepTimeoutMs` defaults to 30 minutes and bounds inference, never tool or
+approval time. `maxCostUsd` requires known input/output token prices, from
+metadata or `model.input_cost_per_token` and `model.output_cost_per_token`.
+Missing required price/usage evidence fails explicitly. Compaction counts toward
+budgets. An in-flight request can exceed the remaining budget before the next
+check. A token budget also limits the requested output. A length-limited response
+returns its partial text and never dispatches its potentially incomplete calls.
+
+Shell calls default to ten minutes, configurable through `profile.tools.timeout_ms`
+up to 24 hours. Large stdout/stderr are streamed to unique files under the file
+root, or the working directory. Results include bounded previews, `outputFiles`,
+byte counts and an explicit notice. Read those files in ranges. Files remain for
+the user to inspect. Hooks retain their bounded output and fail-closed behavior.
+MCP calls default to 30 minutes, with per-server `timeout_ms` up to 24 hours.
+The wrapper, SDK and HTTP transport use that deadline. Native Bun fetch's
+five-minute header/idle timer is disabled for MCP and task-model HTTP; their
+explicit abort controllers own the deadline. Discovery retains a
+shorter default. Abort signals reach hooks, model HTTP, shell process groups
+and MCP calls. Remote effects may still complete after cancellation, so their
+outcomes remain uncertain. Voice renewal interrupts foreground calls only.
 
 The shared conformance suite measures journal, authorization and effect evidence.
 The real-process recovery test kills the server after a counted effect and before

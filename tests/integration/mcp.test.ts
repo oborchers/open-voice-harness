@@ -439,8 +439,8 @@ test('MCP runtime receives server-specific deadlines, with longer default tool c
     await client.discover('remote');
     expect(deadlines[0]).toBe(configured ?? 5000);
     await client.invoke('remote__echo', { text: 'deadline' });
-    expect(deadlines[deadlines.length - 1]).toBe(configured ?? 30000);
-    expect(httpDeadlines.every((ms) => ms === (configured ?? 30000))).toBe(true);
+    expect(deadlines[deadlines.length - 1]).toBe(configured ?? 1800000);
+    expect(httpDeadlines.every((ms) => ms === (configured ?? 1800000))).toBe(true);
   }
 });
 
@@ -471,4 +471,119 @@ test('catalog soft budget keeps valid schemas intact and reports degradation', a
   expect(catalog.diagnostic.softLimitExceeded).toBe(true);
   expect(outcome(await app.tools.invoke('remote__large_2', {})).status).toBe('succeeded');
   expect(Buffer.byteLength(JSON.stringify(catalog))).toBeLessThanOrEqual(65536);
+});
+
+test('builtin discovers a user MCP and calls its canonical schema through the same gate', async () => {
+  const { builtinHarness } = await import('../builtin-helper');
+  const { McpTools } = await import('@ovh/tools');
+  const { mcpRuntime } = await import('../../packages/server/src/platform/mcp-runtime');
+  const opts = workspace();
+  const peer = httpPeer({
+    tools: [
+      {
+        name: 'echo',
+        inputSchema: {
+          type: 'object',
+          properties: { text: { type: 'string', pattern: '^allowed$' } },
+          required: [],
+        },
+      },
+    ],
+  });
+  let calls = 0;
+  const seen: import('@ovh/core/contracts').ModelTurn[] = [];
+  const h = builtinHarness({
+    model: {
+      turn: (turn) => {
+        seen.push(structuredClone(turn));
+        return Promise.resolve(
+          ++calls === 1
+            ? {
+                text: '',
+                finish: 'tools',
+                toolCalls: [{ name: 'mcp_discover', input: { server: 'remote' } }],
+              }
+            : calls === 2
+              ? {
+                  text: '',
+                  finish: 'tools',
+                  toolCalls: [
+                    {
+                      name: 'mcp_call',
+                      input: { name: 'remote__echo', arguments: '{"text":"allowed"}' },
+                    },
+                  ],
+                }
+              : { text: 'Done', finish: 'stop', toolCalls: [] },
+        );
+      },
+    },
+  });
+  const client = new McpTools(
+    {
+      instructions: [],
+      skills: [],
+      hooks: [],
+      origins: {},
+      mcpServers: [
+        { name: 'remote', source: 'global', config: { transport: 'http', url: peer.url } },
+      ],
+    },
+    mcpRuntime(opts.cwd, join(opts.home, 'state')),
+  );
+  client.install(h.registry, { invoke: (...args) => h.gate.invoke(...args) });
+  cleanup.push(() => {
+    client.close();
+    h.close();
+  });
+  const finished = new Promise<void>((resolve) =>
+    h.backend.subscribe((event) => {
+      if (['completed', 'failed', 'lost'].includes(event.type)) resolve();
+    }),
+  );
+  h.backend.submit(h.submission);
+  await finished;
+  expect(h.backend.status(h.submission.taskId)).toBe('completed');
+  expect(peer.counts.call).toBe(1);
+  expect(seen[0]!.tools.map((tool) => tool.name)).toContain('mcp_auth');
+  expect(seen[0]!.tools.map((tool) => tool.name)).toContain('mcp_call');
+  expect(h.store.calls(h.sessionId).map((call) => call.state)).toEqual(['succeeded', 'succeeded']);
+  expect(seen[2]!.exchanges[1]!.results[0]!.text).toContain('allowed');
+  expect(h.proof.authorizedBefore).toBe(2);
+});
+
+test('MCP cancellation reaches HTTP without closing another task call or the server', async () => {
+  const opts = workspace();
+  let started!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  let release!: () => void;
+  const callGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const peer = httpPeer({ callGate, onCall: started });
+  put(
+    join(opts.home, 'mcp.toml'),
+    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"\ntimeout_ms=86400000`,
+  );
+  const app = launch(opts);
+  await app.tools.invoke('mcp_discover', { server: 'remote' });
+  const pending = app.tools.invoke('mcp_call', {
+    name: 'remote__echo',
+    arguments: '{"text":"cancel"}',
+  });
+  await ready;
+  app.tools.cancel();
+  try {
+    await pending;
+    throw new Error('call was not cancelled');
+  } catch (error) {
+    expect(String(error)).toMatch(/interrupted|aborted/i);
+  }
+  release();
+  const next = outcome(
+    await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{"text":"next"}' }),
+  );
+  expect(next.status).toBe('succeeded');
 });

@@ -6,7 +6,7 @@ export interface EffectPermit {
   readonly [effectPermit]: true;
 }
 export interface ToolEffect {
-  handler(input: JsonValue, signal?: AbortSignal): Promise<JsonValue>;
+  handler(input: JsonValue, signal?: AbortSignal, model?: boolean): Promise<JsonValue>;
   validate(input: JsonValue): boolean;
   source: string | ((input: JsonValue, result: JsonValue) => string);
   target?: (input: JsonValue) => { name: string; input: JsonValue };

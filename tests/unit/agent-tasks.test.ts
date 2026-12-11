@@ -1221,3 +1221,71 @@ test('ACP silence is observable once without changing running state, and later p
   expect(s.agents.result(accepted.taskId).state).toBe('completed');
   s.close();
 });
+
+test('builtin context metrics survive progress, status, result and durable completion', async () => {
+  const { builtinHarness, turns } = await import('../builtin-helper');
+  let calls = 0;
+  const h = builtinHarness({
+    model: {
+      capabilities: () => Promise.resolve({ contextWindowTokens: 10000 }),
+      turn: () =>
+        Promise.resolve({
+          text: 'Measured',
+          finish: ++calls === 1 ? 'tools' : 'stop',
+          toolCalls: calls === 1 ? [{ name: 'effect', input: {} }] : [],
+          inputTokens: 100,
+          outputTokens: 20,
+          tokens: 120,
+        }),
+    },
+  });
+  const s = setup();
+  try {
+    s.agents.register('builtin', h.submission.agentId, h.backend, () => Promise.resolve());
+    await s.agents.start('builtin');
+    const accepted = s.agents.submit('builtin', taskText('Measured work'), 'measured');
+    await turns(120);
+    const result = s.agents.result(accepted.taskId);
+    expect(result).toMatchObject({
+      state: 'completed',
+      output: 'Measured',
+      usage: {
+        contextWindowTokens: 10000,
+        inputTokens: 100,
+        outputTokens: 20,
+        contextUsageRatio: 0.012,
+        totalTokens: 240,
+        prunedOutputs: 0,
+        compactions: 0,
+      },
+    });
+    const handlers = new Map<string, (input: JsonValue) => Promise<JsonValue>>();
+    registerAgentTools({
+      registry: {
+        register: (definition, handler) => {
+          handlers.set(definition.name, handler);
+        },
+      },
+      agents: s.agents,
+      answer: (value) => Promise.resolve(value),
+      prompt: taskText,
+    });
+    expect(await handlers.get('agent_status')!({ task_id: accepted.taskId })).toMatchObject({
+      usage: result.usage,
+    });
+    expect(await handlers.get('agent_result')!({ task_id: accepted.taskId })).toMatchObject({
+      usage: result.usage,
+    });
+    expect(await handlers.get('agent_tasks')!({ offset: 0 })).toMatchObject({
+      tasks: [{ usage: result.usage }],
+    });
+    expect(await s.agents.status(accepted.taskId)).toEqual(result);
+    expect(await s.agents.fetchResult(accepted.taskId)).toEqual(result);
+    expect(s.store.record(accepted.taskId)?.data).toMatchObject({ usage: result.usage });
+    s.agents.close();
+    expect(s.agents.result(accepted.taskId)).toEqual(result);
+  } finally {
+    s.close();
+    h.close();
+  }
+});

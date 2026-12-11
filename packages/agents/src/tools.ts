@@ -104,6 +104,7 @@ function resultData(result: AgentResult, maxOutput = 2000) {
     ...(result.title !== undefined ? { title: result.title } : {}),
     ...(result.statusError ? { statusError: result.statusError } : {}),
     state: result.state,
+    ...(result.usage ? { usage: { ...result.usage } } : {}),
     output: result.output.slice(0, maxOutput),
     outputTruncated: result.output.length > maxOutput,
     ...(result.silenceMs === undefined ? {} : { silenceMs: result.silenceMs }),

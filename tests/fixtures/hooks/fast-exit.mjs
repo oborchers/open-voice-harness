@@ -1,8 +1,8 @@
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const source = readFileSync(process.argv[2], 'utf8');
+const source = readFileSync(process.argv[2], 'utf8').replace("'./tool-output'", JSON.stringify(pathToFileURL(join(dirname(process.argv[2]), 'tool-output.ts')).href));
 const original = "import { spawn } from 'node:child_process';";
 if (!source.includes(original)) throw new Error('Hook runner spawn seam changed');
 // Execute the real runner with child termination independent of OS timing.

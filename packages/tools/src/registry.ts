@@ -7,7 +7,7 @@ import type { EffectExecutor, EffectPermit } from '@ovh/core/effect-executor';
 
 interface Entry {
   definition: LiveTool;
-  handler: (input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>;
+  handler: (input: JsonValue, signal?: AbortSignal, model?: boolean) => Promise<JsonValue>;
   validate: ValidateFunction;
   source: string | ((input: JsonValue, result: JsonValue) => string);
   target?: (input: JsonValue) => { name: string; input: JsonValue };
@@ -102,13 +102,13 @@ export class Tools implements ToolRegistration, EffectExecutor {
   ) {}
   register(
     definition: LiveTool,
-    handler: (input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>,
+    handler: (input: JsonValue, signal?: AbortSignal, model?: boolean) => Promise<JsonValue>,
   ): void {
     this.registerTool(definition, handler, `tool:${definition.name}`);
   }
   registerTool(
     definition: LiveTool,
-    handler: (input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>,
+    handler: (input: JsonValue, signal?: AbortSignal, model?: boolean) => Promise<JsonValue>,
     source: Entry['source'],
     target?: Entry['target'],
   ): void {

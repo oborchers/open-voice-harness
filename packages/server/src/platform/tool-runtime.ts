@@ -1,4 +1,5 @@
 import type { JsonValue, RuntimeConfig } from '@ovh/core/contracts';
+import { resolve } from 'node:path';
 import { ToolProcesses } from './tool-process';
 import { ToolFiles, stringArgument } from './tool-files';
 import { fetchPage } from './tool-web';
@@ -11,8 +12,12 @@ export class ToolRuntime {
   private readonly timeout: number;
   constructor(cwd: string, profile: RuntimeConfig['profile']) {
     this.bytes = profile.tools?.output_bytes ?? 65536;
-    this.timeout = profile.tools?.timeout_ms ?? 30000;
-    this.processes = new ToolProcesses(cwd, this.bytes);
+    this.timeout = profile.tools?.timeout_ms ?? 600000;
+    this.processes = new ToolProcesses(
+      cwd,
+      this.bytes,
+      resolve(cwd, profile.tools?.files?.root ?? '.'),
+    );
     this.files = new ToolFiles(cwd, this.bytes, profile.tools?.files?.root);
   }
   async execute(name: string, input: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
@@ -23,6 +28,7 @@ export class ToolRuntime {
           '',
           this.timeout,
           signal,
+          true,
         )),
       };
     if (name === 'glob' || name === 'grep') return this.files.search(name, input);

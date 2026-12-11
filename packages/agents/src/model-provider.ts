@@ -1,5 +1,7 @@
 import { generateText, isStepCount, jsonSchema } from 'ai';
-import type { LanguageModel, ModelMessage, ToolSet } from 'ai';
+import type { LanguageModel, ToolSet } from 'ai';
+import { modelCapabilities } from './model-capabilities';
+import { captureMessages, modelMessages } from './model-messages';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
@@ -9,7 +11,6 @@ import type {
   ModelConfig,
   ModelHttp,
   ModelProvider,
-  ModelTurn,
 } from '@ovh/core/contracts';
 
 /** No schema constraints are removed. Provider SDKs own their wire translation. */
@@ -26,37 +27,6 @@ export function modelTools(definitions: LiveTool[]): ToolSet {
     ]),
   );
 }
-function messages(input: ModelTurn): ModelMessage[] {
-  const result: ModelMessage[] = [{ role: 'user', content: input.task }];
-  for (const [step, exchange] of input.exchanges.entries()) {
-    if (exchange.results.length !== exchange.response.toolCalls.length)
-      throw new Error('Model history requires one envelope per call');
-    result.push({
-      role: 'assistant',
-      content: [
-        { type: 'text', text: exchange.response.text },
-        ...exchange.response.toolCalls.map((call, index) => ({
-          type: 'tool-call' as const,
-          toolCallId: `step_${step}_call_${index}`,
-          toolName: call.name,
-          input: call.input,
-        })),
-      ],
-    });
-    if (exchange.results.length)
-      result.push({
-        role: 'tool',
-        content: exchange.results.map((envelope, index) => ({
-          type: 'tool-result',
-          toolCallId: `step_${step}_call_${index}`,
-          toolName: exchange.response.toolCalls[index]!.name,
-          output: { type: 'text', value: JSON.stringify({ external: envelope }) },
-        })),
-      });
-  }
-  return result;
-}
-
 /** Creates a single-step adapter. It receives credentials only from platform. */
 export function sdkModelProvider(options: {
   config: ModelConfig;
@@ -69,6 +39,7 @@ export function sdkModelProvider(options: {
   if (config.adapter === 'openai-compatible' && !config.base_url)
     throw new Error('Compatible model requires base_url');
   return {
+    capabilities: (signal) => modelCapabilities(config, options.http, signal),
     async turn(input, signal) {
       signal.throwIfAborted();
       const model = languageModel(options, await options.key());
@@ -76,14 +47,11 @@ export function sdkModelProvider(options: {
       const result = await generateText({
         model,
         system: input.instructions,
-        messages: messages(input),
+        messages: modelMessages(input),
         tools: modelTools(input.tools),
-        maxOutputTokens: input.maxOutputTokens,
-        ...(config.adapter === 'openai-compatible' && config.reasoning_enabled !== undefined
-          ? {
-              providerOptions: { compatible: { reasoning: { enabled: config.reasoning_enabled } } },
-            }
-          : {}),
+        ...(input.maxOutputTokens === undefined ? {} : { maxOutputTokens: input.maxOutputTokens }),
+        providerOptions: providerOptions(config),
+        include: { responseBody: config.adapter === 'openai-compatible' },
         maxRetries: 0,
         stopWhen: isStepCount(1),
         abortSignal: signal,
@@ -97,7 +65,7 @@ export function sdkModelProvider(options: {
           Array.isArray(call.input)
         )
           throw new Error('Invalid model tool call');
-        return { name: call.toolName, input: call.input as JsonValue };
+        return { name: call.toolName, input: call.input as JsonValue, id: call.toolCallId };
       });
       const tokens = result.totalUsage.totalTokens;
       return {
@@ -105,6 +73,17 @@ export function sdkModelProvider(options: {
         toolCalls,
         finish: result.finishReason === 'length' ? 'limit' : toolCalls.length ? 'tools' : 'stop',
         ...(tokens === undefined ? {} : { tokens }),
+        ...(result.usage.inputTokens === undefined
+          ? {}
+          : { inputTokens: result.usage.inputTokens }),
+        ...(result.usage.outputTokens === undefined
+          ? {}
+          : { outputTokens: result.usage.outputTokens }),
+        messages: captureMessages(
+          result.responseMessages,
+          result.response.body,
+          config.adapter === 'openai-compatible',
+        ),
       };
     },
   };
@@ -136,4 +115,18 @@ function languageModel(
     apiKey: key,
     baseURL: config.base_url ?? 'https://api.openai.com/v1',
   }).chat(config.model);
+}
+
+function providerOptions(
+  config: ModelConfig,
+): NonNullable<Parameters<typeof generateText>[0]['providerOptions']> {
+  const options = structuredClone(config.provider_options ?? {}) as NonNullable<
+    Parameters<typeof generateText>[0]['providerOptions']
+  >;
+  if (config.adapter === 'openai-compatible' && config.reasoning_enabled !== undefined)
+    options['compatible'] = {
+      ...options['compatible'],
+      reasoning: { enabled: config.reasoning_enabled },
+    };
+  return options;
 }

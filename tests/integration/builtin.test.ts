@@ -272,7 +272,7 @@ test('builtin registry refuses a missing model or missing gate and example profi
       cwd: '.',
     }),
   ).toThrow('requires model');
-  for (const name of ['ollama', 'claude-builtin']) {
+  for (const name of ['ollama', 'claude-builtin', 'openrouter']) {
     const options = workspace();
     put(
       join(options.home, 'profiles', name, 'profile.toml'),
@@ -280,6 +280,6 @@ test('builtin registry refuses a missing model or missing gate and example profi
     );
     const config = configuration({ ...options, profile: name }).config.values.profile;
     expect(Object.values(config.agents!)[0]!.backend).toBe('builtin');
-    expect(Object.values(config.agents!)[0]!.limits?.maxCalls).toBe(16);
+    expect(Object.values(config.agents!)[0]!.limits).toBeUndefined();
   }
 });

@@ -531,3 +531,40 @@ test('context report retains per-generation maxima and labels large drops as obs
       .maximumUsageRatio,
   ).toBeNull();
 });
+
+test('session report exposes the latest builtin task context and compaction metrics once', () => {
+  const usage = {
+    contextWindowTokens: 1000,
+    inputTokens: 600,
+    outputTokens: 20,
+    contextUsageRatio: 0.62,
+    totalTokens: 5000,
+    prunedOutputs: 4,
+    compactions: 1,
+  };
+  const record = { id: 'task_measured', state: 'running', data: { usage } };
+  const report = sessionReport(
+    [
+      event('other', 0, record),
+      event('record.changed', 1, { id: 'call_effect', data: { usage } }),
+      event('record.changed', 2, { id: 'task_without_metrics', data: [] }),
+      event('record.changed', 3, record),
+      event('record.changed', 4, {
+        ...record,
+        state: 'completed',
+        data: { usage: { ...usage, contextUsageRatio: 0.3, compactions: 2 } },
+      }),
+    ],
+    profile,
+  );
+  expect(report.builtinTasks).toEqual([
+    {
+      taskId: 'task_measured',
+      state: 'completed',
+      usage: { ...usage, contextUsageRatio: 0.3, compactions: 2 },
+    },
+  ]);
+  expect(formatReport(report)).toContain('Builtin task task_measured (completed)');
+  expect(formatReport(report)).toContain('"compactions":2');
+  expect(formatReport(report)).toContain('"contextUsageRatio":0.3');
+});

@@ -6,6 +6,8 @@ export const mcpFetch: McpRuntime['fetch'] = async (input, init, limits) => {
   const timeoutMs = limits?.timeoutMs ?? 30000;
   const response = await fetch(input, {
     ...init,
+    // Bun otherwise applies its own five-minute header/idle timeout.
+    timeout: false,
     signal: AbortSignal.any([
       ...(init?.signal ? [init.signal] : []),
       AbortSignal.timeout(timeoutMs),

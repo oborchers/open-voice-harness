@@ -11,6 +11,7 @@ import type {
   TaskId,
   TaskText,
 } from '@ovh/core/contracts';
+import { BuiltinFailure } from './builtin-state';
 import { abortLoop, builtinDefaults, builtinLoop, loopFailure } from './builtin-loop';
 import type { LoopOutcome, LoopPorts, LoopRun } from './builtin-loop';
 
@@ -31,14 +32,19 @@ export class BuiltinAgent implements AgentBackend {
     inputRequests: false,
     protocolRevision: 'ovh.builtin.v1',
     effectGuarantee: 'gated',
-    maxConcurrentTasks: 1,
+    maxConcurrentTasks: 4 as number,
     operationIdempotency: { submit: 'connection', steer: 'none', cancel: 'none', answer: 'none' },
   } as const;
   private readonly tasks = new Map<TaskId, Run>();
   private readonly keys = new Map<string, Run>();
   private readonly listeners = new Set<(event: AgentEvent) => void>();
   private closed = false;
-  constructor(private readonly ports: LoopPorts & { agentId: AgentId; tools: () => LiveTool[] }) {}
+  constructor(private readonly ports: LoopPorts & { agentId: AgentId; tools: () => LiveTool[] }) {
+    this.capabilities = {
+      ...this.capabilities,
+      maxConcurrentTasks: ports.limits?.maxConcurrentTasks ?? builtinDefaults.maxConcurrentTasks,
+    };
+  }
   listAgents(): AgentId[] {
     return this.closed ? [] : [this.ports.agentId];
   }
@@ -69,12 +75,14 @@ export class BuiltinAgent implements AgentBackend {
       if (prior.fingerprint !== fingerprint) throw new Error('Idempotency conflict');
       return this.acceptance(prior.input.taskId);
     }
-    if ([...this.tasks.values()].some((task) => !task.done))
+    if (
+      [...this.tasks.values()].filter((task) => !task.done).length >=
+      this.capabilities.maxConcurrentTasks
+    )
       throw new Error('Builtin concurrency limit');
     const tools = structuredClone(this.ports.tools()).filter(
       (tool) =>
-        !tool.name.startsWith('agent_') &&
-        !['request_answer', 'ask_answer', 'mcp_call', 'mcp_auth'].includes(tool.name),
+        !tool.name.startsWith('agent_') && !['request_answer', 'ask_answer'].includes(tool.name),
     );
     const run: Run = {
       input,
@@ -87,10 +95,10 @@ export class BuiltinAgent implements AgentBackend {
     };
     this.tasks.set(input.taskId, run);
     this.keys.set(input.idempotencyKey, run);
-    run.stop = this.ports.scheduler.after(
-      this.ports.limits?.taskTimeoutMs ?? builtinDefaults.taskTimeoutMs,
-      () => abortLoop(this.ports, run, 'task_timeout'),
-    );
+    if (this.ports.limits?.taskTimeoutMs)
+      run.stop = this.ports.scheduler.after(this.ports.limits.taskTimeoutMs, () =>
+        abortLoop(this.ports, run, 'task_timeout'),
+      );
     void this.work(run, tools);
     return this.acceptance(input.taskId);
   }
@@ -119,13 +127,18 @@ export class BuiltinAgent implements AgentBackend {
       run.controller.signal.throwIfAborted();
       run.result.state = 'running';
       this.emit(run, { type: 'progress' });
-      outcome = await builtinLoop(this.ports, run, tools);
-    } catch {
+      outcome = await builtinLoop(this.ports, run, tools, (usage) => {
+        run.result.usage = usage;
+        this.emit(run, { type: 'progress' });
+      });
+    } catch (error) {
       outcome = run.effectPending
         ? { state: 'unknown', output: JSON.stringify({ kind: 'effect_unknown' }) }
         : run.reason === 'cancel'
           ? { state: 'cancelled', output: '' }
-          : loopFailure(run.reason ?? 'model_error');
+          : loopFailure(
+              run.reason ?? (error instanceof BuiltinFailure ? error.message : 'model_error'),
+            );
     }
     this.finish(run, outcome);
   }
@@ -133,7 +146,7 @@ export class BuiltinAgent implements AgentBackend {
     if (run.done) return;
     run.done = true;
     run.stop();
-    run.result = { taskId: run.input.taskId, ...outcome };
+    run.result = { ...run.result, ...outcome };
     if (outcome.state === 'unknown') this.emit(run, { type: 'lost', output: outcome.output });
     else if (outcome.state === 'failed') this.emit(run, { type: 'failed', output: outcome.output });
     else this.emit(run, { type: 'completed', state: outcome.state, output: outcome.output });
@@ -142,6 +155,7 @@ export class BuiltinAgent implements AgentBackend {
     if (this.closed) return;
     const value = {
       ...event,
+      ...(run.result.usage ? { usage: { ...run.result.usage } } : {}),
       taskId: run.input.taskId,
       agentId: this.ports.agentId,
       backendGen: this.backendGen,

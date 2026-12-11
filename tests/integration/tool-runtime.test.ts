@@ -433,3 +433,48 @@ test('hooks already terminated when spawn returns settle for exit codes and sign
     expect(child.exitCode).toBe(0);
   }
 });
+
+test('large shell output is saved byte for byte while previews stay bounded', async () => {
+  const { cwd } = workspace();
+  const runtime = new ToolRuntime(cwd, {
+    adapter: 'fake',
+    strings: {},
+    budget: 1,
+    tools: { output_bytes: 256 },
+  });
+  try {
+    const result = (await runtime.execute('bash', {
+      command: "for i in {1..1000}; do printf 'Grüße\\n'; printf 'Fehler: ö\\n' >&2; done",
+    })) as {
+      stdout: string;
+      stderr: string;
+      truncated: boolean;
+      outputFiles: { stdout: string; stderr: string };
+      outputBytes: { stdout: number; stderr: number };
+      outputNotice: string;
+      timedOut: boolean;
+    };
+    expect(result.truncated).toBe(true);
+    expect(result.timedOut).toBe(false);
+    expect(new TextEncoder().encode(result.stdout).byteLength).toBeLessThan(260);
+    expect(readFileSync(result.outputFiles.stdout, 'utf8')).toBe('Grüße\n'.repeat(1000));
+    expect(readFileSync(result.outputFiles.stderr, 'utf8')).toBe('Fehler: ö\n'.repeat(1000));
+    expect(result.outputBytes).toEqual({
+      stdout: Buffer.byteLength('Grüße\n'.repeat(1000)),
+      stderr: Buffer.byteLength('Fehler: ö\n'.repeat(1000)),
+    });
+    expect(result.outputNotice).toContain('read it in ranges');
+    const read = (await runtime.execute('read', {
+      path: result.outputFiles.stdout,
+      limit: 32,
+    })) as { text: string; nextOffset: number; truncated: boolean };
+    expect(read.text.startsWith('Grüße')).toBe(true);
+    expect(read.truncated).toBe(true);
+    const small = (await runtime.execute('bash', { command: 'printf small' })) as {
+      outputFiles?: unknown;
+    };
+    expect(small.outputFiles).toBeUndefined();
+  } finally {
+    runtime.close();
+  }
+});

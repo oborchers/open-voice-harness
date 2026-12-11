@@ -1,133 +1,155 @@
 import type {
-  AgentSubmission,
-  BuiltinLimits,
+  ModelCapabilities,
   ExternalEnvelope,
   LiveTool,
-  ModelExchange,
-  ModelProvider,
   ModelStep,
-  ProfileText,
-  Scheduler,
-  TaskEffectGate,
+  ModelTurn,
 } from '@ovh/core/contracts';
+import { BuiltinContext } from './builtin-context';
+import { BuiltinBudget } from './builtin-budget';
+import {
+  abortLoop,
+  bounded,
+  builtinDefaults,
+  BuiltinFailure,
+  contextError,
+  loopFailure,
+} from './builtin-state';
+import type { LoopOutcome, LoopPorts, LoopRun, UsageObserver } from './builtin-state';
+export { abortLoop, builtinDefaults, loopFailure } from './builtin-state';
+export type { LoopOutcome, LoopPorts, LoopRun } from './builtin-state';
 
-export const builtinDefaults = {
-  maxSteps: 8,
-  maxCalls: 32,
-  maxTokens: 16000,
-  maxContextChars: 64000,
-  maxOutputTokens: 2000,
-  taskTimeoutMs: 120000,
-  stepTimeoutMs: 30000,
-};
-export type LoopReason = 'cancel' | 'task_timeout' | 'step_timeout';
-export interface LoopRun {
-  input: AgentSubmission;
-  controller: AbortController;
-  effectPending: boolean;
-  reason?: LoopReason;
-}
-export interface LoopOutcome {
-  state: 'completed' | 'failed' | 'cancelled' | 'unknown';
-  output: string;
-}
-export interface LoopPorts {
-  model: ModelProvider;
-  instructions: ProfileText;
-  effects: TaskEffectGate;
-  scheduler: Scheduler;
-  limits?: BuiltinLimits;
-}
-export function loopFailure(
-  kind:
-    | 'context_limit'
-    | 'token_limit'
-    | 'output_limit'
-    | 'call_limit'
-    | 'step_limit'
-    | 'model_error'
-    | 'task_timeout'
-    | 'step_timeout',
-): LoopOutcome {
-  return { state: 'failed', output: JSON.stringify({ kind, status: 'failed' }) };
-}
-export function abortLoop(ports: LoopPorts, run: LoopRun, reason: LoopReason): void {
-  if (run.controller.signal.aborted) return;
-  run.reason = reason;
-  run.controller.abort();
-  ports.effects.cancel(run.input.taskId);
-}
-/** An uncooperative model or remote effect cannot hold the loop past its deadline. */
-async function bounded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted();
-  let rejectAbort!: () => void;
-  const aborted = new Promise<never>((_resolve, reject) => {
-    rejectAbort = () => reject(new Error('Task interrupted'));
-  });
-  signal.addEventListener('abort', rejectAbort, { once: true });
+async function modelWork<T>(ports: LoopPorts, run: LoopRun, work: () => Promise<T>): Promise<T> {
+  const stop = ports.scheduler.after(
+    ports.limits?.stepTimeoutMs ?? builtinDefaults.stepTimeoutMs,
+    () => abortLoop(ports, run, 'step_timeout'),
+  );
   try {
-    return await Promise.race([work, aborted]);
+    return await bounded(work(), run.controller.signal);
   } finally {
-    signal.removeEventListener('abort', rejectAbort);
+    stop();
   }
 }
+async function effects(
+  ports: LoopPorts,
+  run: LoopRun,
+  tools: LiveTool[],
+  response: ModelStep,
+  step: number,
+): Promise<ExternalEnvelope[] | undefined> {
+  run.effectPending = true;
+  const signal = run.controller.signal;
+  const results = await bounded(
+    Promise.all(
+      response.toolCalls.map((call, index) => {
+        signal.throwIfAborted();
+        return ports.effects.run(
+          { taskId: run.input.taskId, step, index, name: call.name, input: call.input },
+          signal,
+          tools.map((tool) => tool.name),
+        );
+      }),
+    ),
+    signal,
+  );
+  signal.throwIfAborted();
+  run.effectPending = false;
+  return results.every((result): result is ExternalEnvelope => result !== undefined)
+    ? results
+    : undefined;
+}
+function session(ports: LoopPorts, run: LoopRun, observe: UsageObserver) {
+  return ports.model.capabilities
+    ? modelWork(ports, run, () => ports.model.capabilities!(run.controller.signal)).then(
+        (capabilities) => inference(ports, run, observe, capabilities),
+      )
+    : inference(ports, run, observe, {
+        warning: 'Model context window unknown; provider context errors trigger compaction.',
+      });
+}
+function inference(
+  ports: LoopPorts,
+  run: LoopRun,
+  observe: UsageObserver,
+  capabilities: ModelCapabilities,
+) {
+  const signal = run.controller.signal;
+  const budget = new BuiltinBudget(capabilities, ports.limits ?? {});
+  const infer = async (turn: ModelTurn) => {
+    budget.check();
+    if (
+      ports.limits?.maxContextChars !== undefined &&
+      JSON.stringify(turn).length > ports.limits.maxContextChars
+    )
+      throw new BuiltinFailure('context_limit');
+    const response = await modelWork(ports, run, () => ports.model.turn(turn, signal));
+    signal.throwIfAborted();
+    budget.observe(response);
+    observe({ ...budget.usage });
+    return response;
+  };
+  observe({ ...budget.usage });
+  return { budget, infer };
+}
+/** Limits are opt-in. Context recovery never repeats an effect. */
 export async function builtinLoop(
   ports: LoopPorts,
   run: LoopRun,
   tools: LiveTool[],
+  observe: UsageObserver,
 ): Promise<LoopOutcome> {
-  const limits = { ...builtinDefaults, ...ports.limits };
-  const exchanges: ModelExchange[] = [];
   const signal = run.controller.signal;
+  const pending = session(ports, run, observe);
+  const { budget, infer } = pending instanceof Promise ? await pending : pending;
+  const context = new BuiltinContext(ports.envelope);
+  let observedRevision = -1;
+  const base = (compact = false) => ({
+    instructions: ports.instructions,
+    task: run.input.prompt,
+    tools,
+    ...budget.outputSettings(compact || context.revision !== observedRevision),
+  });
   let calls = 0,
-    tokens = 0,
-    uncertain = false;
-  for (let step = 0; step < limits.maxSteps; step++) {
-    signal.throwIfAborted();
-    if (tokens >= limits.maxTokens) return loopFailure('token_limit');
-    const turn = {
-      instructions: ports.instructions,
-      task: run.input.prompt,
-      exchanges,
-      tools,
-      maxOutputTokens: Math.min(limits.maxOutputTokens, limits.maxTokens - tokens),
-    };
-    if (JSON.stringify(turn).length > limits.maxContextChars) return loopFailure('context_limit');
-    const stop = ports.scheduler.after(limits.stepTimeoutMs, () =>
-      abortLoop(ports, run, 'step_timeout'),
-    );
-    let response: ModelStep;
-    try {
-      response = await bounded(ports.model.turn(turn, signal), signal);
-    } finally {
-      stop();
-    }
-    signal.throwIfAborted();
-    tokens += response.tokens ?? 0;
-    if (tokens > limits.maxTokens) return loopFailure('token_limit');
-    if (response.finish === 'limit') return loopFailure('output_limit');
-    if (!response.toolCalls.length)
-      return { state: uncertain ? 'unknown' : 'completed', output: response.text };
-    const results: ExternalEnvelope[] = [];
-    for (const [index, call] of response.toolCalls.entries()) {
+    uncertain = false,
+    partial = '';
+  try {
+    for (let step = 0; ; step++) {
       signal.throwIfAborted();
-      if (calls++ >= limits.maxCalls) return loopFailure('call_limit');
-      run.effectPending = true;
-      const result = await bounded(
-        ports.effects.run(
-          { taskId: run.input.taskId, step, index, name: call.name, input: call.input },
-          signal,
-          tools.map((tool) => tool.name),
-        ),
-        signal,
+      explicitLimit(ports.limits?.maxSteps, step + 1, 'step_limit');
+      budget.check();
+      if (context.high(budget.usage)) await context.relieve(base(true), budget.usage, infer);
+      let response: ModelStep;
+      try {
+        response = await infer(context.turn(base()));
+      } catch (error) {
+        if (!contextError(error)) throw error;
+        await context.relieve(base(true), budget.usage, infer);
+        step--;
+        continue;
+      }
+      observedRevision = context.revision;
+      partial = response.text;
+      context.observe(budget.usage);
+      if (response.finish === 'limit') return loopFailure('output_limit', partial);
+      if (!response.toolCalls.length)
+        return { state: uncertain ? 'unknown' : 'completed', output: partial };
+      calls += response.toolCalls.length;
+      explicitLimit(ports.limits?.maxCalls, calls, 'call_limit');
+      const results = await effects(ports, run, tools, response, step);
+      if (!results) return { state: 'unknown', output: JSON.stringify({ kind: 'effect_unknown' }) };
+      uncertain ||= results.some(
+        (result) => (JSON.parse(result.text) as { status?: string }).status === 'unknown',
       );
-      signal.throwIfAborted();
-      run.effectPending = false;
-      if (!result) return { state: 'unknown', output: JSON.stringify({ kind: 'effect_unknown' }) };
-      uncertain ||= (JSON.parse(result.text) as { status?: string }).status === 'unknown';
-      results.push(result);
+      context.exchanges.push({ response, results });
     }
-    exchanges.push({ response, results });
+  } catch (error) {
+    if (!(error instanceof BuiltinFailure)) throw error;
+    return loopFailure(error.message, partial);
+  } finally {
+    observe({ ...budget.usage });
   }
-  return loopFailure('step_limit');
+}
+
+function explicitLimit(limit: number | undefined, used: number, kind: string): void {
+  if (limit !== undefined && used > limit) throw new BuiltinFailure(kind);
 }

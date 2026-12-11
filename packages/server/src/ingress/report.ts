@@ -4,6 +4,7 @@ import { slowFirstResponses } from './report-timings';
 import { reportWebrtc } from './report-webrtc';
 import { idleDefaults, reportDefaults, parseAgentActivity } from '@ovh/core';
 import type { Event, RuntimeConfig } from '@ovh/core/contracts';
+import { reportBuiltin } from './report-builtin';
 import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
 import { reportTimeline, speechCorrelatedStops, interruptedOutput } from './report-data';
@@ -41,6 +42,7 @@ export function sessionReport(
     findings: checks.findings,
     information: interruptions.information,
     context: reportContext(events),
+    builtinTasks: reportBuiltin(events),
     costs: reportCosts(events, profile.report, context.metadataRate),
     evidence: {
       microphone: events.some((e) => e.type === 'microphone.state'),
