@@ -56,10 +56,10 @@ Keep TypeScript strict. Production files warn above 400 executable lines and fai
 above 600. Functions allow 80 executable lines, complexity 15, nesting 4 and five
 parameters. Test logic is linted and type-checked without production size limits.
 
-The local gate needs `gitleaks` and `oasdiff` on PATH. Bun audit checks production
-advisories. License inventory and an allowlist include transitive production
-packages. TypeScript 6 is pinned because the installed linter and graph analyzer
-reject the TypeScript 7 compiler API.
+The local gate needs Python 3.9 or later (`python3`), `gitleaks` and `oasdiff` on
+PATH. Bun audit checks production advisories. License inventory and an
+allowlist include transitive production packages. TypeScript 6 is pinned
+because the installed linter and graph analyzer reject the TypeScript 7 compiler API.
 
 Knip reads package export/bin entries automatically. The generated validator is an
 extra entry because it loads the format runtime used by the standalone output.

@@ -10,6 +10,7 @@ import { assertCurrentSchema, oasdiffExceptions } from './contract-policy';
 
 scanTracked();
 if (Bun.version !== '1.4.5') throw new Error('Use Bun 1.4.5');
+run(['python3', 'tests/local-service/test_service.py']);
 assertCurrentSchema(await Bun.file('schemas/runtime.json').text());
 const ignore = oasdiffExceptions(
   await Bun.file('scripts/oasdiff-errors.txt').text(),

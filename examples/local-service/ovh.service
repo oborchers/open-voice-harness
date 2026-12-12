@@ -1,0 +1,16 @@
+[Unit]
+Description=Open Voice Harness
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/state/ovh-service/project
+ExecStart=/usr/bin/python3 %h/.local/lib/ovh-service/run.py --log %h/.local/state/ovh-service/ovh.log --require OVH_OIDC_CLIENT_SECRET --secret-command %h/.local/lib/ovh-service/ovh-secret -- %h/.local/state/ovh-service/current/ovh --home %h/.local/state/ovh-service/config --profile service
+KillMode=mixed
+Restart=always
+RestartSec=30s
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=default.target

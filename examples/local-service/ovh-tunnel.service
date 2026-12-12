@@ -1,0 +1,16 @@
+[Unit]
+Description=Cloudflare Tunnel for Open Voice Harness
+After=ovh.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 %h/.local/lib/ovh-service/run.py --log %h/.local/state/ovh-service/tunnel.log --require TUNNEL_TOKEN --secret-command %h/.local/lib/ovh-service/tunnel-secret -- /usr/local/bin/cloudflared tunnel --config %h/.local/lib/ovh-service/cloudflared.yml --no-autoupdate run
+KillMode=mixed
+Restart=always
+RestartSec=30s
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=default.target

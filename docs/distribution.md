@@ -8,7 +8,7 @@ agents still require their own configuration, credentials and executables.
 
 ## Build and verify locally
 
-Use Bun 1.4.5 and the existing local gate prerequisites, `gitleaks` and `oasdiff`:
+Use Bun 1.4.5, Python 3.9 or later, `gitleaks` and `oasdiff` for the local gate.
 
 ```sh
 bun install --frozen-lockfile
@@ -148,6 +148,8 @@ reviewed YAML files into `.github/workflows/`, validate with `actionlint`, and
 check runner availability and the first measured check duration. Creating tags,
 releasing artifacts, setting up a tap and changing repository settings each
 remain separate actions requiring approval.
+
+For persistent operation, see the [local service and Cloudflare Tunnel guide](local-service.md).
 
 ## Start one server
 

@@ -15,7 +15,7 @@ test('generic launch uses PATH, preserves argv and inherits only selected extra 
   const names = [
     'ACP_SELECTED_TEST',
     'ACP_UNSELECTED_TEST',
-    'OVH_TOKEN',
+    'OVH_OIDC_CLIENT_SECRET',
     'OVH_SECRETS_MODULE',
     'CODEX_HOME',
     'CODEX_CONFIG',
@@ -29,7 +29,7 @@ test('generic launch uses PATH, preserves argv and inherits only selected extra 
 [profile.agents.worker]
 backend="acp"
 command=${JSON.stringify(basename(process.execPath))}
-args=${JSON.stringify(['-e', 'console.log(JSON.stringify({selected:!!process.env.ACP_SELECTED_TEST,unselected:!!process.env.ACP_UNSELECTED_TEST,ovh:!!process.env.OVH_TOKEN,secrets:!!process.env.OVH_SECRETS_MODULE,codex:!!process.env.CODEX_CONFIG,codexHome:!!process.env.CODEX_HOME,key:!!process.env.OPENAI_API_KEY,arg:process.argv.at(-1)}));setInterval(()=>{},1000)', 'argument with spaces & $(literal)'])}
+args=${JSON.stringify(['-e', 'console.log(JSON.stringify({selected:!!process.env.ACP_SELECTED_TEST,unselected:!!process.env.ACP_UNSELECTED_TEST,oidc:!!process.env.OVH_OIDC_CLIENT_SECRET,secrets:!!process.env.OVH_SECRETS_MODULE,codex:!!process.env.CODEX_CONFIG,codexHome:!!process.env.CODEX_HOME,key:!!process.env.OPENAI_API_KEY,arg:process.argv.at(-1)}));setInterval(()=>{},1000)', 'argument with spaces & $(literal)'])}
 env_allow=["ACP_SELECTED_TEST"]
 effect_guarantee="opaque"
 `,
@@ -60,7 +60,7 @@ effect_guarantee="opaque"
     expect(JSON.parse(await line)).toEqual({
       selected: true,
       unselected: false,
-      ovh: false,
+      oidc: false,
       secrets: false,
       codex: false,
       codexHome: false,

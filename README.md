@@ -153,6 +153,8 @@ without a browser, other language models, tests and networks without UDP.
 Profiles that already select WebSocket explicitly keep using it. Profiles that
 omit the transport now select WebRTC.
 
+For autostart and public HTTPS access, see the [local service and Cloudflare Tunnel guide](docs/local-service.md).
+
 ## Agent skill
 
 The [OVH skill](skills/ovh/SKILL.md) helps coding agents configure profiles,
@@ -434,7 +436,7 @@ The offline checks replace voice providers and agent processes with fakes. They
 verify setup and task delivery without paid calls. Real speech, provider logins
 and acoustic playback still require a manual check.
 
-For development, install `gitleaks` and `oasdiff`, then run `bun run check`.
+For development, install Python 3.9 or later, `gitleaks` and `oasdiff`, then run `bun run check`.
 See the [lean test strategy](docs/test-strategy.md) and required
 [release listening checklist](docs/release-listening-checklist.md).
 The [neutrality evidence](docs/neutrality.md) describes the isolated process test,

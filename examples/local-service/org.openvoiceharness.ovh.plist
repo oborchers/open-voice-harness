@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>org.openvoiceharness.ovh</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>PYTHON_PATH</string>
+    <string>SERVICE_LIB/run.py</string>
+    <string>--log</string>
+    <string>SERVICE_STATE/ovh.log</string>
+    <string>--require</string>
+    <string>OVH_OIDC_CLIENT_SECRET</string>
+    <string>--secret-command</string>
+    <string>SERVICE_LIB/ovh-secret</string>
+    <string>--</string>
+    <string>SERVICE_STATE/current/ovh</string>
+    <string>--home</string>
+    <string>SERVICE_STATE/config</string>
+    <string>--profile</string>
+    <string>service</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>SERVICE_STATE/project</string>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+</dict>
+</plist>

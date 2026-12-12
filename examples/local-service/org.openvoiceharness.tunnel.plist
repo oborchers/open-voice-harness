@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>org.openvoiceharness.tunnel</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>PYTHON_PATH</string>
+    <string>SERVICE_LIB/run.py</string>
+    <string>--log</string>
+    <string>SERVICE_STATE/tunnel.log</string>
+    <string>--require</string>
+    <string>TUNNEL_TOKEN</string>
+    <string>--secret-command</string>
+    <string>SERVICE_LIB/tunnel-secret</string>
+    <string>--</string>
+    <string>CLOUDFLARED_PATH</string>
+    <string>tunnel</string>
+    <string>--config</string>
+    <string>SERVICE_LIB/cloudflared.yml</string>
+    <string>--no-autoupdate</string>
+    <string>run</string>
+  </array>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+</dict>
+</plist>
