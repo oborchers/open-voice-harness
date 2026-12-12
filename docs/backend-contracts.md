@@ -77,8 +77,9 @@ observes task state, results and supplied notifications. Neither path establishe
 a complete effect audit. The fake also declares `opaque` and executes no work.
 The built-in backend declares `gated` through the task gate described below. No shipped backend claims `observed`.
 
-`maxConcurrentTasks` is optional; absence means unknown. ACP declares its enforced
-single active task. This differs from the platform's process-count limit.
+`maxConcurrentTasks` is optional. ACP pools declare the configured per-agent
+limit, with zero meaning unlimited. Each process runs one task at a time.
+The runtime process-count limit is shared across agents.
 
 ## Operation idempotency
 
@@ -333,13 +334,14 @@ never creates a separate spoken notification. Failure uses the profile's
 
 | Backend                                             | Confirmation                                                                   | Missing evidence and deadline                                                                                                                                                                                      |
 | --------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ACP (Claude, Codex or generic)                      | `session/new` returns a valid ID and the task prompt is submitted using it     | No ID or invalid ID means failed start, no prompt and no success notification. The whole start path has a 30-second default deadline.                                                                              |
+| ACP (Claude, Codex or generic)                      | The agent creates or loads the session and the task prompt uses its valid ID | Failure to establish the session prevents the prompt. Startup waits indefinitely unless configured with a positive deadline.                                                                              |
 | External MCP, including the example session mapping | `submit` returns `accepted` plus `sessionId` equal to the attached reference   | Bare `accepted` stays `accepted`, never `running`. It is opaque, unconfirmed acceptance and stays quiet. Failed submit, an invalid supplied ID or no acceptance by the deadline yields unknown plus a start error. |
 | Built-in loop                                       | The local loop registers the task and returns its task ID as the run reference | No native session is claimed. A rejected submission cannot confirm a start.                                                                                                                                        |
 | Fake                                                | Explicit deterministic run reference                                           | No real execution is claimed.                                                                                                                                                                                      |
 
-`startTimeoutMs` configures the whole confirmation deadline, default 30 seconds.
-Adapter operation deadlines still apply. An expired pre-submit start becomes
+`startTimeoutMs` configures the whole confirmation deadline. ACP defaults to
+no deadline. Other backends default to 30 seconds. Adapter operation deadlines
+still apply. An expired pre-submit start becomes
 `failed`; a possibly delivered submission becomes `unknown`. A late response
 cannot promote the expired start. No automatic retry occurs. Accepted legacy,
 starting and running tasks still recover to `unknown` after a server restart.

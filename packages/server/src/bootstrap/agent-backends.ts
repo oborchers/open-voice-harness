@@ -9,6 +9,8 @@ import type {
   AgentProcess,
   AgentProfile,
   AgentSubmission,
+  AcpOutputWriter,
+  TaskId,
 } from '@ovh/core/contracts';
 import { clock, identity, absolute } from '../platform/runtime';
 import { scheduler } from '../platform/provider';
@@ -32,6 +34,7 @@ export type AgentBackendFactory = (context: AgentBackendContext) => AgentBackend
 
 function builtinBackend(ports: BuiltinPorts | undefined, id: AgentId, config: AgentProfile) {
   if (!ports || !config.model) throw new Error('Builtin requires model and effect gate');
+  const maxConcurrentTasks = config.limits?.maxConcurrentTasks ?? config.maxConcurrentTasks;
   const backend = new BuiltinAgent({
     ...ports,
     agentId: id,
@@ -41,7 +44,10 @@ function builtinBackend(ports: BuiltinPorts | undefined, id: AgentId, config: Ag
         : profileText([config.prompt, ports.instructions].join('\n')),
     model: ports.model(config.model),
     scheduler,
-    ...(config.limits ? { limits: config.limits } : {}),
+    limits: {
+      ...config.limits,
+      ...(maxConcurrentTasks === undefined ? {} : { maxConcurrentTasks }),
+    },
   });
   return { backend, connect: () => Promise.resolve() };
 }
@@ -51,6 +57,7 @@ export function agentBackends(ports: {
   admission?: AcpAdmission;
   ready?: (input: AgentSubmission) => boolean;
   processLimit?: number;
+  captureAcp?: (taskId: TaskId) => AcpOutputWriter;
   approvalPrograms?: readonly string[];
   builtin?: BuiltinPorts;
   mcp?: McpCall;
@@ -95,7 +102,7 @@ export function agentBackends(ports: {
             context.config.maxConcurrentTasks ??
             instance.backend.capabilities.maxConcurrentTasks ??
             1,
-          queueLimit: context.config.queueLimit ?? 20,
+          queueLimit: context.config.queueLimit ?? 0,
           ready: ports.ready ?? (() => true),
         }),
       };
@@ -121,7 +128,7 @@ function selectedSources(config: AgentProfile, sources: AgentSources | undefined
 
 function agentTimeouts(config: AgentProfile) {
   return {
-    startTimeoutMs: config.startTimeoutMs ?? 30_000,
+    ...(config.startTimeoutMs === undefined ? {} : { startTimeoutMs: config.startTimeoutMs }),
     ...(config.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: config.requestTimeoutMs }),
     ...(config.operationTimeoutMs === undefined
       ? {}
@@ -142,7 +149,8 @@ function acpBackend(
     ...(name ? { admissionOwner: name } : {}),
     ...(ports.ready ? { ready: ports.ready } : {}),
     maxConcurrentTasks: config.maxConcurrentTasks ?? 2,
-    queueLimit: config.queueLimit ?? 20,
+    ...(config.queueLimit === undefined ? {} : { queueLimit: config.queueLimit }),
+    ...(ports.captureAcp ? { capture: ports.captureAcp } : {}),
     agentId: id,
     process: ports.processes,
     clock,
@@ -163,6 +171,7 @@ function acpBackend(
         env_allow: config.env_allow ?? [],
         ...(config.env ? { env: config.env } : {}),
         ...(config.session_meta ? { session_meta: config.session_meta } : {}),
+        ...(config.acpSession ? { acpSession: config.acpSession } : {}),
         ...selectedSources(config, sources),
         ...agentTimeouts(config),
       }),

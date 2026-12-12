@@ -1,4 +1,5 @@
 import type {
+  AcpOutputEntry,
   AgentBackend,
   ApprovalTargetResolver,
   AgentId,
@@ -16,9 +17,10 @@ import type {
   TaskId,
   Scheduler,
 } from '@ovh/core/contracts';
-import { AgentRpc, object, text } from './rpc';
+import { AcpRemoteError, AgentRpc, object, text } from './rpc';
 import { AcpRequests } from './requests';
 import { AcpActivity } from './acp-activity';
+import { AcpSettings, AcpStartupError, sessionSetup } from './acp-session';
 
 /** Historical Codex acceptance version, not a handshake requirement. */
 export const codexAcpVersion = '2.13.0';
@@ -37,7 +39,7 @@ export class AcpAgent implements AgentBackend {
   } as const;
   backendGen = 0;
   private session = '';
-  private startTimeout = 30_000;
+  private startTimeout = 0;
   private operationTimeout = 0;
   private requestTimeout = 0;
   private idleTimeout = 7_200_000;
@@ -49,6 +51,8 @@ export class AcpAgent implements AgentBackend {
   private readonly rpc: AgentRpc;
   private readonly requests: AcpRequests;
   private activity: AcpActivity | undefined;
+  private settings: AcpSettings | undefined;
+  private loading = false;
   constructor(
     private readonly ports: {
       approvalTarget?: ApprovalTargetResolver;
@@ -57,6 +61,7 @@ export class AcpAgent implements AgentBackend {
       clock: Clock;
       ids: Identity;
       scheduler: Scheduler;
+      capture?: (entry: AcpOutputEntry) => void;
     },
   ) {
     this.rpc = new AgentRpc(
@@ -85,10 +90,10 @@ export class AcpAgent implements AgentBackend {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
-  async startAgent(input: AgentLaunch): Promise<void> {
+  async startAgent(input: AgentLaunch, reference?: string): Promise<void> {
     if (input.agentId !== this.ports.agentId) throw new Error('Unknown agent');
     this.close();
-    this.startTimeout = input.startTimeoutMs ?? 30_000;
+    this.startTimeout = input.startTimeoutMs ?? 0;
     this.operationTimeout = input.operationTimeoutMs ?? 0;
     this.requestTimeout = input.requestTimeoutMs ?? 0;
     this.idleTimeout = input.idleTimeoutMs ?? 7_200_000;
@@ -114,36 +119,52 @@ export class AcpAgent implements AgentBackend {
     }
     this.rpc.connect(channel);
     try {
-      const init = object(
-        await this.rpc.request(
-          'initialize',
-          {
-            protocolVersion: 1,
-            clientCapabilities: { elicitation: { form: {} } },
-            clientInfo: { name: 'ovh', version: '0.1' },
-          },
-          this.startTimeout,
-        ),
-      );
-      if (init['protocolVersion'] !== 1) throw new Error('Unsupported ACP revision');
-      const created = object(
-        await this.rpc.request(
-          'session/new',
-          {
-            cwd: input.cwd,
-            mcpServers: input.mcpServers,
-            ...(input.session_meta ? { _meta: input.session_meta } : {}),
-          },
-          this.startTimeout,
-        ),
-      );
-      this.session = text(created['sessionId']);
-      this.requests.workingFolder = input.cwd;
-      if (!this.session.trim()) throw new Error('ACP session missing');
+      await this.openSession(input, reference);
     } catch (error) {
-      this.close();
+      if (token === this.connectionToken) this.close();
       throw error;
     }
+  }
+  private async openSession(input: AgentLaunch, reference: string | undefined): Promise<void> {
+    const init = object(
+      await this.rpc.request(
+        'initialize',
+        {
+          protocolVersion: 1,
+          clientCapabilities: { elicitation: { form: {} } },
+          clientInfo: { name: 'ovh', version: '0.1' },
+        },
+        this.startTimeout,
+      ),
+    );
+    if (init['protocolVersion'] !== 1) throw new Error('Unsupported ACP revision');
+    const capabilities = object(init['agentCapabilities']);
+    this.ports.capture?.({ phase: 'setup', capabilities });
+    const { method, params } = sessionSetup(input, capabilities, reference);
+    this.loading = method === 'session/load';
+    this.session = reference ?? '';
+    this.requests.workingFolder = input.cwd;
+    const settings = new AcpSettings(
+      (name, values, observe) =>
+        this.rpc.request(name, { sessionId: this.session, ...values }, this.startTimeout, observe),
+      (entry) => this.ports.capture?.(entry),
+    );
+    this.settings = settings;
+    await this.rpc
+      .request(method, params, this.startTimeout, (result) => {
+        this.session = reference ?? text(object(result)['sessionId']);
+        this.loading = false;
+        settings.ready(object(result));
+      })
+      .catch((error: unknown) => {
+        if (reference && error instanceof AcpRemoteError) {
+          const code = error.code === -32002 ? 'session_expired' : 'session_load_failed';
+          throw new AcpStartupError(code, { cause: error });
+        }
+        throw error;
+      });
+    if (!this.session.trim()) throw new Error('ACP session missing');
+    await settings.apply(input.acpSession);
   }
   attach(_agentId: AgentId, _reference: string): Promise<void> {
     return Promise.reject(new Error('ACP reattachment unavailable'));
@@ -212,8 +233,10 @@ export class AcpAgent implements AgentBackend {
       )
       .then(
         (result) => {
-          if (generation === this.backendGen)
+          if (generation === this.backendGen && this.active === input.taskId) {
+            this.ports.capture?.({ phase: 'turn', result });
             this.finish(input.taskId, text(object(result)['stopReason']));
+          }
         },
         () => {
           if (generation === this.backendGen && this.active) this.lost();
@@ -255,11 +278,22 @@ export class AcpAgent implements AgentBackend {
     }
     if (method === 'session/update') {
       const update = object(value['update']);
+      this.ports.capture?.({
+        phase: this.loading ? 'history' : this.active ? 'turn' : 'setup',
+        update,
+      });
+      if (this.loading) return;
+      this.settings?.update(update);
       this.requests.update(update);
       if (this.active) this.activity?.update(update);
-      if (this.active && update['sessionUpdate'] === 'agent_message_chunk') {
+      const content = object(update['content']);
+      if (
+        this.active &&
+        update['sessionUpdate'] === 'agent_message_chunk' &&
+        content['type'] === 'text'
+      ) {
         const task = this.result(this.active);
-        task.output += text(object(update['content'])['text']);
+        task.output += text(content['text']);
         this.tasks.set(this.active, task);
         this.emit({ type: 'progress', taskId: this.active, output: task.output });
       }
@@ -320,6 +354,8 @@ export class AcpAgent implements AgentBackend {
     this.activity?.close();
     this.active = undefined;
     this.session = '';
+    this.loading = false;
+    this.settings = undefined;
     this.requests.close();
     if (taskId) {
       const task = this.result(taskId);

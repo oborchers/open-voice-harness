@@ -76,8 +76,9 @@ export class BuiltinAgent implements AgentBackend {
       return this.acceptance(prior.input.taskId);
     }
     if (
+      this.capabilities.maxConcurrentTasks > 0 &&
       [...this.tasks.values()].filter((task) => !task.done).length >=
-      this.capabilities.maxConcurrentTasks
+        this.capabilities.maxConcurrentTasks
     )
       throw new Error('Builtin concurrency limit');
     const tools = structuredClone(this.ports.tools()).filter(

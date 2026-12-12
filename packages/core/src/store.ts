@@ -23,6 +23,7 @@ import { VoiceState } from './voice-state';
 import { initializeSchema } from './sqlite-schema';
 import { conversationId } from './backend-contracts';
 import { parseEvent, parseRecord, parseSession } from './validation';
+import { AcpOutput } from './acp-output';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
@@ -33,6 +34,7 @@ export class Store {
   readonly voice: VoiceState;
   readonly conversation: ConversationMemory;
   readonly conversations: Conversations;
+  readonly acpOutput: AcpOutput;
   private depth = 0;
   private publishing = false;
   private readonly listeners = new Set<(event: Event) => void>();
@@ -47,6 +49,7 @@ export class Store {
     this.conversations = new Conversations(db, clock);
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
+    this.acpOutput = new AcpOutput(db);
   }
 
   transaction<T>(work: () => T): T {

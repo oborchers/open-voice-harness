@@ -1,0 +1,92 @@
+import { createInterface } from 'node:readline';
+import { appendFileSync } from 'node:fs';
+
+const [log, variant = 'full'] = process.argv.slice(2);
+let sessionId = `session-${process.pid}`;
+const send = (payload) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...payload }) + '\n');
+const update = (payload) => send({ method: 'session/update', params: { sessionId, update: payload } });
+const block = (content, sessionUpdate = 'agent_message_chunk') => update({ sessionUpdate, content });
+
+const select = (id, category, currentValue, values) => ({
+  id, name: id, category, type: 'select', currentValue,
+  options: values.map((value) => ({ value, name: value })),
+});
+let configs = [
+  select('engine', 'model', 'light', ['light', 'full']),
+  select('interaction', 'mode', 'ask', ['ask', 'plan']),
+  { id: 'effort', name: 'effort', type: 'select', currentValue: 'low', options: [
+    { group: 'effort', name: 'effort', options: [{ value: 'low', name: 'Low' }] },
+  ] },
+  { id: 'extra', name: 'extra', type: 'boolean', currentValue: true },
+];
+const settings = () => variant === 'dedicated' ? {
+  modes: { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }] },
+  models: { currentModelId: 'light', availableModels: [{ modelId: 'light', name: 'Light' }, { modelId: 'full', name: 'Full' }] },
+} : { configOptions: configs };
+
+function turn(prompt, reply) {
+  block({ type: 'text', text: 'Neue Antwort 🔊' });
+  if (prompt[0].text === 'lose') {
+    process.stdout.write('', () => process.exit(1));
+    return;
+  }
+  block({ type: 'image', data: 'aW1hZ2U=', mimeType: 'image/png' });
+  block({ type: 'audio', data: 'YXVkaW8=', mimeType: 'audio/wav' });
+  block({ type: 'resource_link', uri: 'file:///agent/docs', name: 'Docs' });
+  block({ type: 'resource', resource: { uri: 'file:///agent/text', mimeType: 'text/plain', text: 'ö🔊'.repeat(6500) } });
+  block({ type: 'resource', resource: { uri: 'file:///agent/blob', mimeType: 'application/octet-stream', blob: 'YmxvYg==' } });
+  block({ type: 'text', text: 'Internal deliberation' }, 'agent_thought_chunk');
+  update({ sessionUpdate: 'plan', entries: Array.from({ length: 40 }, (_, i) => ({
+    content: `Plan ${i} ${'ü'.repeat(250)}`, priority: 'medium', status: 'pending',
+  })) });
+  update({ sessionUpdate: 'tool_call', toolCallId: 'one', title: 'Read details', kind: 'read', status: 'pending' });
+  update({
+    sessionUpdate: 'tool_call_update', toolCallId: 'one', status: 'completed',
+    content: [
+      { type: 'content', content: { type: 'text', text: 'Tool result' } },
+      { type: 'diff', path: '/agent/example', oldText: 'old', newText: 'new' },
+      { type: 'terminal', terminalId: 'terminal-a' },
+      { type: 'session', sessionId: 'child-a' },
+    ],
+    locations: [{ path: '/agent/example', line: 42 }],
+    rawInput: { path: '/agent/example' }, rawOutput: ['all', 'details'],
+  });
+  reply({ stopReason: 'end_turn' });
+}
+
+for await (const line of createInterface({ input: process.stdin })) {
+  const request = JSON.parse(line);
+  const { id, method, params } = request;
+  appendFileSync(log, JSON.stringify({ method, params }) + '\n');
+  const reply = (result) => send({ id, result });
+  if (method === 'initialize') {
+    const agentCapabilities = variant === 'resume-only' ? { sessionCapabilities: { resume: {} } }
+      : { loadSession: variant !== 'unsupported' };
+    reply({ protocolVersion: 1, agentCapabilities });
+  } else if (method === 'session/new') reply({ sessionId, ...settings() });
+  else if (method === 'session/load' || method === 'session/resume') {
+    if (variant === 'expired' || variant === 'load-error') {
+      send({ id, error: { code: variant === 'expired' ? -32002 : -32602, message: 'Cannot load session' } });
+      continue;
+    }
+    sessionId = params.sessionId;
+    if (method === 'session/load') {
+      block({ type: 'text', text: 'Prior user prompt' }, 'user_message_chunk');
+      block({ type: 'text', text: 'Prior answer' });
+    }
+    reply(settings());
+    update({ sessionUpdate: 'current_mode_update', currentModeId: 'ask' });
+  } else if (method === 'session/set_config_option') {
+    if (variant === 'setter-error') {
+      send({ id, error: { code: -32602, message: 'Cannot set option' } });
+      continue;
+    }
+    configs = configs.map((option) => option.id === params.configId
+      ? { ...option, currentValue: params.value }
+      : option);
+    if (params.configId === 'engine') configs[2].options[0].options.push({ value: 'high', name: 'High' });
+    reply({ configOptions: configs });
+    update({ sessionUpdate: 'config_option_update', configOptions: configs });
+  } else if (method === 'session/set_model' || method === 'session/set_mode') reply({});
+  else if (method === 'session/prompt') turn(params.prompt, reply);
+}

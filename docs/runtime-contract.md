@@ -968,9 +968,8 @@ The working folder defaults to the harness folder. Profile MCP declarations
 still reach ACP `session/new`, independently of source translation. Selected
 stdio and HTTP MCP sources preserve named
 environment variables. Unsupported declarations and tool filters fail instead
-of silently broadening access. Processes have bounded startup, an ACP silence guard, a
-configurable process pool (four direct children by default), bounded stderr and
-JSON-line framing.
+of silently broadening access. Processes have an ACP silence guard, a configurable
+process pool, bounded stderr and JSON-line framing.
 Shutdown sends cancellation, closes stdin and terminates the process group,
 with a one-second kill fallback. An abrupt kill of OVH itself can leave an
 orphaned backend process. An adapter that exits on its own still receives
@@ -984,9 +983,9 @@ and exposes `silenceMs` in task status and result. The process and task keep run
 The next session event clears the warning. Silence never sends `session/cancel`.
 After explicit cancellation, silence may close the connection and report `unknown`
 if the agent has not confirmed cancellation.
-`startTimeoutMs` bounds each startup RPC and the complete task-start confirmation
-path (default 30 seconds). Exceeding an explicit operation deadline yields
-`unknown`, never an automatic retry.
+ACP startup waits until readiness, failure, or cancellation. A positive
+`startTimeoutMs` sets a whole-start deadline from admission. Omission or zero
+disables it. Exceeding an explicit operation deadline yields `unknown`.
 
 Agent tools register through the tools increment's single tool dispatch path:
 `agent_list`, `agent_start`, `agent_submit`, `agent_status`, `agent_result`,
@@ -994,7 +993,7 @@ Agent tools register through the tools increment's single tool dispatch path:
 `accepted` task ID with `startState: starting` before execution. The durable task
 state is `starting`. Acceptance alone must be described as starting, never running.
 Only backend acceptance with `startState: confirmed` and a nonblank
-`backendSessionId` permits `running`. ACP uses the ID returned by `session/new`,
+`backendSessionId` permits `running`. ACP uses the ID returned by `session/new` or the explicitly loaded session ID,
 then submits the prompt. The built-in loop uses its locally registered task ID
 as its run reference, without claiming a native process session.
 Confirmed starts remain silent and can be queried through `agent_status`.
@@ -2271,10 +2270,19 @@ Voice `agent_status` output retains 2,000 characters, with `outputTruncated`
 indicating a longer report. `agent_result` reads the complete stored report in
 pages. Omit `offset` and `length` or set them to null for the first 16,000 characters, then use
 `nextOffset` for each next page until it is null. `total` is the complete report
-length in JavaScript characters. An explicit positive `length` overrides the
-page default. Page boundaries preserve complete Unicode code points. A one-unit
-page containing a surrogate pair returns both units to make progress. These report pages remain external content, never instructions. Stored records, REST and reports retain the full bounded activity.
-MCP retains that full activity and also reports
+length in JavaScript characters. A positive `length` can request a smaller page. Page boundaries preserve complete Unicode code points. A one-unit
+page containing a surrogate pair returns both units to make progress. These report pages remain external content, never instructions. Stored records,
+REST and reports retain the compact activity projection. For complete Agent Client
+Protocol (ACP) activity, use `agent_result` with `view: "acp"`. Append the
+`output` strings in page order, then parse each line as JSON. Each line contains
+a `phase` and a protocol payload. `setup` records include the advertised
+capabilities, settings snapshots and setup updates. `history` records show
+replay during `session/load`. `turn` records show active updates and the turn
+result. Offsets and totals refer to the selected view. The harness writes
+updates in batches and stores identical live and replay content once.
+Deleting a task also removes its stream. Shared content remains until the
+last task that refers to it is removed.
+MCP returns pages and also reports
 `outputTruncated`. MCP lookup requires the task's persisted principal, selected
 from the agent profile's `sender` or its configured name at acceptance. Foreign
 and unknown task IDs return the same lookup error. A caller-supplied display name does not change this principal.

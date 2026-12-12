@@ -62,6 +62,18 @@ export type JsonValue =
 export type ConversationId = string & {readonly __brand: "ConversationId"};
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentRejectionCode".
+ */
+export type AgentRejectionCode =
+  | "queue_capacity"
+  | "start_timeout"
+  | "session_load_unavailable"
+  | "session_load_failed"
+  | "session_expired"
+  | "session_settings_unavailable"
+  | "session_settings_failed";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "Record".
  */
 export type Record = Task | Message | Request | Call | Turn | Item | Attempt | Agent;
@@ -1118,7 +1130,8 @@ export interface TaskData {
   agent: string;
   title: string;
   finishedAt?: string;
-  [k: string]: JsonValue | string | undefined;
+  rejectionCode?: AgentRejectionCode;
+  [k: string]: JsonValue | string | AgentRejectionCode | undefined;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1365,7 +1378,7 @@ export interface ConfigLayer {
     secret_store?: string;
     base_url?: string;
     /**
-     * Maximum direct ACP child processes across this runtime, including starting and exiting children.
+     * Maximum direct ACP child processes across this runtime, including starting and exiting children. Defaults to four. Zero disables the runtime limit.
      */
     agent_process_limit?: number;
     /**
@@ -1739,6 +1752,9 @@ export interface AgentProfile {
   operations?: {
     [k: string]: string;
   };
+  /**
+   * Optional ACP startup deadline in milliseconds. Omit or set to zero to wait for readiness, failure or cancellation.
+   */
   startTimeoutMs?: number;
   requestTimeoutMs?: number;
   operationTimeoutMs?: number;
@@ -1764,13 +1780,14 @@ export interface AgentProfile {
    */
   idleTimeoutMs?: number;
   /**
-   * Maximum simultaneous ACP tasks for this named agent profile.
+   * Maximum simultaneous tasks for this agent profile. ACP defaults to two. Other backends use their declared limit. Zero disables the profile limit.
    */
   maxConcurrentTasks?: number;
   /**
-   * Maximum ACP tasks waiting for a profile or runtime process slot.
+   * Maximum tasks waiting per agent. Omit or set to zero for no queue limit.
    */
   queueLimit?: number;
+  acpSession?: AcpSessionSettings;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1852,6 +1869,9 @@ export interface BuiltinLimits {
    */
   taskTimeoutMs?: number;
   stepTimeoutMs?: number;
+  /**
+   * Maximum active tasks in the built-in loop. Zero disables the limit.
+   */
   maxConcurrentTasks?: number;
   maxCostUsd?: number;
 }
@@ -1861,6 +1881,26 @@ export interface BuiltinLimits {
  */
 export interface AgentSessionMetadata {
   [k: string]: AgentSessionValue;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AcpSessionSettings".
+ */
+export interface AcpSessionSettings {
+  /**
+   * Model ID advertised by the ACP agent.
+   */
+  model?: string;
+  /**
+   * Mode ID advertised by the ACP agent.
+   */
+  mode?: string;
+  /**
+   * Values for the session config option IDs advertised by the ACP agent.
+   */
+  options?: {
+    [k: string]: string | boolean;
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2047,7 +2087,7 @@ export interface RuntimeConfig {
     secret_store?: string;
     base_url?: string;
     /**
-     * Maximum direct ACP child processes across this runtime, including starting and exiting children.
+     * Maximum direct ACP child processes across this runtime, including starting and exiting children. Defaults to four. Zero disables the runtime limit.
      */
     agent_process_limit?: number;
     /**
@@ -2453,6 +2493,7 @@ export interface AgentSubmission {
   title?: string;
   conversationId: ConversationId;
   attachments?: AttachmentContent[];
+  resumeSessionId?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2665,6 +2706,9 @@ export interface AgentLaunch {
   rules: string[];
   skills: string[];
   mcpServers: JsonValue[];
+  /**
+   * Optional ACP startup deadline in milliseconds. Omit or set to zero to wait for readiness, failure or cancellation.
+   */
   startTimeoutMs?: number;
   requestTimeoutMs?: number;
   operationTimeoutMs?: number;
@@ -2684,6 +2728,7 @@ export interface AgentLaunch {
    * ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input.
    */
   idleTimeoutMs?: number;
+  acpSession?: AcpSessionSettings;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2703,7 +2748,7 @@ export interface AgentResult {
    */
   silenceMs?: number;
   taskGeneration?: number;
-  rejectionCode?: "queue_capacity";
+  rejectionCode?: AgentRejectionCode;
   statusNotice?: string;
   usage?: BuiltinUsage;
 }
@@ -2831,7 +2876,7 @@ export interface AgentEvent {
   silenceMs?: number;
   taskGeneration?: number;
   backendSessionId?: string;
-  rejectionCode?: "queue_capacity";
+  rejectionCode?: AgentRejectionCode;
   usage?: BuiltinUsage;
 }
 /**
@@ -2877,6 +2922,10 @@ export interface AgentSubmitInput {
    * Uploaded attachment IDs from this conversation. At most 20 unique IDs.
    */
   attachments?: string[] | null;
+  /**
+   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
+   */
+  resume_task_id?: string | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3445,6 +3494,10 @@ export interface AgentResultInput {
    * Page length in characters, null uses 16000.
    */
   length?: number | null;
+  /**
+   * Read the text projection or the full ACP session stream as newline-delimited JSON. Offsets are independent for each view.
+   */
+  view?: "text" | "acp" | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3916,6 +3969,10 @@ export interface ExternalAgentSubmitInput {
   prompt: string;
   idempotency_key: string;
   conversation_id?: ConversationId;
+  /**
+   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
+   */
+  resume_task_id?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3933,6 +3990,11 @@ export interface ExternalAgentResult {
   createdAt: string;
   lastUpdatedAt: string;
   contentKind: "external";
+  rejectionCode?: AgentRejectionCode;
+  /**
+   * The output is a page of newline-delimited AcpOutputEntry records.
+   */
+  view?: "acp";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3943,6 +4005,10 @@ export interface ExternalAgentSubmitRequest {
   prompt: string;
   idempotency_key?: string;
   conversation_id?: ConversationId;
+  /**
+   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
+   */
+  resume_task_id?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4326,4 +4392,17 @@ export interface PublicConfig {
     name: string;
     origin: string;
   };
+}
+/**
+ * One newline-delimited record in the durable Agent Client Protocol session stream.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AcpOutputEntry".
+ */
+export interface AcpOutputEntry {
+  phase: "setup" | "history" | "turn";
+  capabilities?: JsonValue;
+  settings?: JsonValue;
+  update?: JsonValue;
+  result?: JsonValue;
 }

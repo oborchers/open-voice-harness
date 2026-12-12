@@ -185,6 +185,7 @@ function registerBackends({
     processes,
     ...admissionPorts(ports.adapters),
     processLimit: ports.config.profile.agent_process_limit ?? 4,
+    captureAcp: (taskId) => ports.store.acpOutput.writer(taskId, scheduler),
     ...(ports.config.profile.approval_programs
       ? { approvalPrograms: ports.config.profile.approval_programs }
       : {}),
@@ -211,7 +212,13 @@ function registerBackends({
       config.minimum_effect_guarantee ?? ports.config.profile.minimum_effect_guarantee,
     );
     if (instance.receive) externals.set(name, instance);
-    agents.register(name, id, instance.backend, instance.connect, config.startTimeoutMs);
+    agents.register(
+      name,
+      id,
+      instance.backend,
+      instance.connect,
+      config.backend === 'acp' ? 0 : config.startTimeoutMs,
+    );
   }
 }
 

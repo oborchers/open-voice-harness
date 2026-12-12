@@ -1,0 +1,374 @@
+import { afterEach, expect, test } from 'bun:test';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { taskText } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import type { ExternalAgentResult } from '@ovh/core/contracts';
+import { createToken, start } from '@ovh/server';
+import { waitAgentTask } from './agent-wait';
+import { rpc } from './mcp-helper';
+
+interface Call {
+  method: string;
+  params: {
+    sessionId?: string;
+    prompt?: { type: string; text: string }[];
+    configId?: string;
+    value?: string | boolean;
+    type?: string;
+    cwd?: string;
+    mcpServers?: unknown[];
+  };
+}
+interface Update {
+  sessionUpdate: string;
+  content: { type: string; text: string; resource: { text: string; blob: string } };
+  entries: { content: string }[];
+}
+interface Entry {
+  phase: string;
+  update?: Update;
+}
+type Page = Pick<ExternalAgentResult, 'output' | 'nextOffset' | 'total' | 'view'>;
+
+const cleanup: (() => void)[] = [];
+afterEach(() =>
+  cleanup
+    .splice(0)
+    .reverse()
+    .forEach((close) => close()),
+);
+
+function fixture(variant = 'full', settings = '') {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-acp-session-')));
+  const home = join(cwd, 'home');
+  const log = join(cwd, 'messages.ndjson');
+  mkdirSync(home);
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1
+[auth]
+mode="token"
+[profile]
+agent_process_limit=0
+[profile.agent_jobs]
+agents=["worker","other"]
+[profile.agents.worker]
+backend="acp"
+command=${JSON.stringify(process.execPath)}
+args=${JSON.stringify([resolve('tests/fixtures/acp-session-peer.mjs'), log, variant])}
+maxConcurrentTasks=0
+queueLimit=0
+startTimeoutMs=0
+${settings}
+[profile.agents.other]
+backend="acp"
+command=${JSON.stringify(process.execPath)}
+args=${JSON.stringify([resolve('tests/fixtures/acp-session-peer.mjs'), log, variant])}
+`,
+  );
+  const options = { cwd, home, port: 0 };
+  const makeAuth = () => ({ Authorization: `Bearer ${createToken(options, 'acp-test', true)}` });
+  const auth = makeAuth();
+  const other = makeAuth();
+  const app = start(options);
+  cleanup.push(
+    () => rmSync(cwd, { force: true, recursive: true }),
+    () => app.close(),
+  );
+  const messages = () =>
+    readFileSync(log, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Call);
+  return { app, auth, other, messages, options };
+}
+
+test('stdio negotiates grouped and boolean settings and retains every block and tool update across bounded pages', async () => {
+  const { app, messages } = fixture(
+    'full',
+    `[profile.agents.worker.acpSession]
+model="full"
+mode="plan"
+[profile.agents.worker.acpSession.options]
+effort="high"
+extra=false
+`,
+  );
+  const task = app.agents.submit('worker', taskText('first'), 'first');
+  await waitAgentTask(app.store, task.taskId, 'completed');
+  const calls = messages();
+  const sessionId = calls[2]!.params.sessionId!;
+  expect(calls.slice(2, 6)).toEqual([
+    {
+      method: 'session/set_config_option',
+      params: { sessionId, configId: 'engine', value: 'full' },
+    },
+    {
+      method: 'session/set_config_option',
+      params: { sessionId, configId: 'interaction', value: 'plan' },
+    },
+    {
+      method: 'session/set_config_option',
+      params: { sessionId, configId: 'effort', value: 'high' },
+    },
+    {
+      method: 'session/set_config_option',
+      params: { sessionId, configId: 'extra', type: 'boolean', value: false },
+    },
+  ]);
+  expect(app.agents.result(task.taskId).output).toBe('Neue Antwort 🔊');
+  const entries = await readPages(async (offset) => {
+    const reply = await app.tools.invoke('agent_result', {
+      task_id: task.taskId,
+      view: 'acp',
+      offset,
+      length: 5000,
+    });
+    return (JSON.parse(reply.text) as { result: Page }).result;
+  });
+  const updates = entries
+    .filter((entry) => entry.phase === 'turn')
+    .flatMap((entry) => (entry.update ? [entry.update] : []));
+  const blocks = updates
+    .filter((entry) => entry.sessionUpdate === 'agent_message_chunk')
+    .map((entry) => entry.content);
+  expect(blocks.map((block) => block.type)).toEqual([
+    'text',
+    'image',
+    'audio',
+    'resource_link',
+    'resource',
+    'resource',
+  ]);
+  expect(blocks[4]!.resource.text).toBe('ö🔊'.repeat(6500));
+  expect(blocks[5]!.resource.blob).toBe('YmxvYg==');
+  const thought = updates.find((entry) => entry.sessionUpdate === 'agent_thought_chunk');
+  expect(thought?.content.text).toBe('Internal deliberation');
+  const plan = updates.find((entry) => entry.sessionUpdate === 'plan');
+  expect(plan?.entries).toHaveLength(40);
+  expect(plan?.entries[39]!.content).toBe(`Plan 39 ${'ü'.repeat(250)}`);
+  const tools = updates.filter((entry) =>
+    ['tool_call', 'tool_call_update'].includes(entry.sessionUpdate),
+  );
+  expect(tools.map((entry) => entry.sessionUpdate)).toEqual(['tool_call', 'tool_call_update']);
+  expect(tools[1]).toMatchObject({
+    toolCallId: 'one',
+    status: 'completed',
+    locations: [{ path: '/agent/example', line: 42 }],
+    rawOutput: ['all', 'details'],
+    content: [{ type: 'content' }, { type: 'diff' }, { type: 'terminal' }, { type: 'session' }],
+  });
+});
+
+async function readPages(read: (offset: number) => Promise<Page>) {
+  let offset: number | null = 0;
+  let output = '';
+  let pages = 0;
+  while (offset !== null) {
+    const page = await read(offset);
+    expect(page.view).toBe('acp');
+    expect(page.output.length).toBeLessThanOrEqual(5000);
+    output += page.output;
+    offset = page.nextOffset;
+    expect(++pages).toBeLessThan(30);
+  }
+  expect(pages).toBeGreaterThan(1);
+  return output
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Entry);
+}
+
+test('external REST and MCP continue only an owned session, preserve history separately, and page results after restart', async () => {
+  const f = fixture();
+  const response = await jobRequest(f.app, f.auth, 'submit', {
+    agent: 'worker',
+    prompt: 'first',
+    idempotency_key: 'first',
+  });
+  const first = (await response.json()) as ExternalAgentResult;
+  await waitAgentTask(f.app.store, first.taskId, 'completed');
+  const options = {
+    agent: 'worker',
+    prompt: 'follow-up',
+    idempotency_key: 'second',
+    resume_task_id: first.taskId,
+  };
+  expect((await jobRequest(f.app, f.other, 'submit', options)).status).toBe(404);
+  expect(
+    (
+      await rpc(
+        f.app.url,
+        'tools/call',
+        { name: 'agent_submit', arguments: options },
+        false,
+        f.other,
+      )
+    ).error,
+  ).toMatchObject({ code: -32004 });
+  expect((await jobRequest(f.app, f.auth, 'submit', { ...options, agent: 'other' })).status).toBe(
+    400,
+  );
+  expect(f.messages().map((message) => message.method)).toEqual([
+    'initialize',
+    'session/new',
+    'session/prompt',
+  ]);
+  const secondReply = await jobRequest(f.app, f.auth, 'submit', options);
+  expect(secondReply.status).toBe(200);
+  const second = (await secondReply.json()) as ExternalAgentResult;
+  await waitAgentTask(f.app.store, second.taskId, 'completed');
+  const calls = f.messages();
+  expect(calls.map((item) => item.method)).toEqual([
+    'initialize',
+    'session/new',
+    'session/prompt',
+    'initialize',
+    'session/load',
+    'session/prompt',
+  ]);
+  expect(calls[4]!.params).toEqual({
+    sessionId: calls[2]!.params.sessionId!,
+    cwd: f.options.cwd,
+    mcpServers: [],
+  });
+  expect(calls[5]!.params.prompt).toEqual([{ type: 'text', text: 'follow-up' }]);
+  expect(f.app.inputs.list()).toEqual([]);
+  expect(f.app.agents.result(second.taskId).output).toBe('Neue Antwort 🔊');
+  expect(
+    (await jobRequest(f.app, f.other, 'result', { task_id: second.taskId, view: 'acp' })).status,
+  ).toBe(404);
+  f.app.close();
+  const restarted = start(f.options);
+  cleanup.push(() => restarted.close());
+  const result = await readPages(async (offset) => {
+    const reply = await rpc(
+      restarted.url,
+      'tools/call',
+      {
+        name: 'agent_result',
+        arguments: { task_id: second.taskId, view: 'acp', offset, length: 5000 },
+      },
+      false,
+      f.auth,
+    );
+    expect(reply.error).toBeUndefined();
+    return reply.result['structuredContent'] as ExternalAgentResult;
+  });
+  expect(
+    result.filter((entry) => entry.phase === 'history').map((entry) => entry.update!.content.text),
+  ).toEqual(['Prior user prompt', 'Prior answer']);
+  expect(result.find((entry) => entry.phase === 'turn')!.update!.content.text).toBe(
+    'Neue Antwort 🔊',
+  );
+  expect(f.messages()).toEqual(calls);
+});
+
+function jobRequest(
+  app: ReturnType<typeof start>,
+  auth: { Authorization: string },
+  method: string,
+  input: object,
+) {
+  return fetch(app.url + '/v1/agents/' + method, {
+    method: 'POST',
+    headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+test.each(['unsupported', 'expired', 'load-error', 'resume-only', 'dedicated'])(
+  'honors advertised ACP session methods (%s)',
+  async (variant) => {
+    const f = fixture(
+      variant,
+      variant === 'dedicated'
+        ? '[profile.agents.worker.acpSession]\nmodel="full"\nmode="plan"\n'
+        : '',
+    );
+    const first = f.app.agents.submit('worker', taskText('first'), 'first');
+    await waitAgentTask(f.app.store, first.taskId, 'completed');
+    if (variant === 'dedicated') {
+      expect(f.messages().slice(2, 4)).toMatchObject([
+        { method: 'session/set_model', params: { modelId: 'full' } },
+        { method: 'session/set_mode', params: { modeId: 'plan' } },
+      ]);
+      return;
+    }
+    const second = f.app.agents.submit('worker', taskText('second'), 'second', [], {
+      resumeTaskId: first.taskId,
+    });
+    await waitAgentTask(
+      f.app.store,
+      second.taskId,
+      variant === 'resume-only' ? 'completed' : 'failed',
+    );
+    expect(
+      f
+        .messages()
+        .slice(3)
+        .map((message) => message.method),
+    ).toEqual(
+      variant === 'unsupported'
+        ? ['initialize']
+        : variant === 'expired' || variant === 'load-error'
+          ? ['initialize', 'session/load']
+          : ['initialize', 'session/resume', 'session/prompt'],
+    );
+    if (variant !== 'resume-only')
+      expect(f.app.agents.result(second.taskId).rejectionCode).toBe(
+        (
+          {
+            unsupported: 'session_load_unavailable',
+            expired: 'session_expired',
+            'load-error': 'session_load_failed',
+          } as const
+        )[variant],
+      );
+  },
+);
+
+test('loss preserves the last observed output and the next explicit turn does not replay the lost prompt', async () => {
+  const f = fixture();
+  const first = f.app.agents.submit('worker', taskText('lose'), 'first');
+  await waitAgentTask(f.app.store, first.taskId, 'unknown');
+  expect(f.app.agents.result(first.taskId).output).toBe('Neue Antwort 🔊');
+  const next = await f.app.tools.invoke('agent_submit', {
+    agent: 'worker',
+    prompt: 'recover',
+    idempotency_key: 'next',
+    resume_task_id: first.taskId,
+  });
+  const taskId = parseId(
+    'task',
+    (JSON.parse(next.text) as { result: { taskId: string } }).result.taskId,
+  );
+  await waitAgentTask(f.app.store, taskId, 'completed');
+  expect(
+    f
+      .messages()
+      .filter((message) => message.method === 'session/prompt')
+      .map((message) => message.params.prompt![0]!.text),
+  ).toEqual(['lose', 'recover']);
+});
+
+test.each(['invalid', 'setter-error'] as const)(
+  'rejects unusable settings before dispatch (%s)',
+  async (variant) => {
+    const selection = variant === 'invalid' ? 'unlisted' : 'full';
+    const f = fixture(
+      variant,
+      `[profile.agents.worker.acpSession]
+model="${selection}"
+`,
+    );
+    const task = f.app.agents.submit('worker', taskText('should not dispatch'), 'first');
+    await waitAgentTask(f.app.store, task.taskId, 'failed');
+    expect(f.app.agents.result(task.taskId).rejectionCode).toBe(
+      variant === 'invalid' ? 'session_settings_unavailable' : 'session_settings_failed',
+    );
+    expect(f.messages().some((message) => message.method === 'session/prompt')).toBe(false);
+  },
+);

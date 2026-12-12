@@ -1,9 +1,21 @@
-import { taskMetadata, usageData, usageFields } from './agent-task-metadata';
+import {
+  asText,
+  eventState,
+  freshness,
+  observedState,
+  protectedState,
+  silence,
+  startLoss,
+  taskMetadata,
+  terminal,
+  usageData,
+  usageFields,
+} from './agent-task-metadata';
 import { requestCancellation } from './agent-cancellation';
 import type { CancellationPresentation } from './agent-cancellation';
 import { conversationId, taskTitle } from './backend-contracts';
 import { askMessageForRequest } from './messages';
-import { parseId } from './contracts';
+import { InputError, parseId } from './contracts';
 import type {
   AgentAcceptance,
   AgentBackend,
@@ -134,23 +146,32 @@ export class AgentTasks {
     prompt: TaskText,
     key: string,
     attachments: import('./contracts').AttachmentId[] = [],
-    origin?: { owner: string; scope: string },
+    options?: { owner?: string; scope?: string; resumeTaskId?: TaskId },
   ): AgentAcceptance {
     const target = this.target(name);
     const content = resolveAgentAttachments(attachments, this.ports.attachments);
     let created = false;
+    let resumeSessionId: string | undefined;
     const accepted = this.ports.store.mutate(
-      origin?.scope ?? `agent:${this.ports.sessionId}`,
+      options?.scope ?? `agent:${this.ports.sessionId}`,
       key,
-      JSON.stringify(attachments.length ? [name, prompt, attachments] : [name, prompt]),
+      JSON.stringify(
+        options?.resumeTaskId
+          ? [name, prompt, attachments, options.resumeTaskId]
+          : attachments.length
+            ? [name, prompt, attachments]
+            : [name, prompt],
+      ),
       () => {
+        if (options?.resumeTaskId)
+          resumeSessionId = this.resumeReference(name, target, options.resumeTaskId, options.owner);
         created = true;
         const taskId = parseId('task', this.ports.ids.next('task'));
         this.write(taskId, 'starting', {
           agentId: target.id,
           agent: name,
           principal: target.principal,
-          ...(origin ? { requester: origin.owner } : {}),
+          ...(options?.owner ? { requester: options.owner } : {}),
           createdAt: this.ports.clock.now(),
           title: taskTitle(prompt, name),
           output: '',
@@ -161,25 +182,56 @@ export class AgentTasks {
       },
     );
     if (created)
-      void this.run(target, name, accepted.taskId, prompt, { key, attachments: content });
+      void this.run(target, name, accepted.taskId, prompt, {
+        key,
+        attachments: content,
+        ...(resumeSessionId ? { resumeSessionId } : {}),
+      });
     return accepted;
+  }
+  private resumeReference(name: string, target: Target, taskId: TaskId, owner?: string): string {
+    const task = this.task(taskId);
+    const reference = task.data['backendSessionId'];
+    if (
+      target.backend.capabilities.protocolRevision !== 'acp.v1' ||
+      task.data.agent !== name ||
+      task.data['principal'] !== target.principal ||
+      task.data['requester'] !== owner ||
+      (!terminal(task.state) && task.state !== 'unknown') ||
+      typeof reference !== 'string' ||
+      !reference.trim()
+    )
+      throw new InputError('ACP session cannot be continued from this task');
+    return reference;
+  }
+  acpResult(taskId: TaskId, offset?: number, length?: number) {
+    this.task(taskId);
+    return this.ports.store.acpOutput.page(taskId, offset, length);
   }
   private async run(
     target: Target,
     name: string,
     taskId: TaskId,
     prompt: TaskText,
-    input: { key: string; attachments: import('./contracts').AttachmentContent[] },
+    input: {
+      key: string;
+      attachments: import('./contracts').AttachmentContent[];
+      resumeSessionId?: string;
+    },
   ): Promise<void> {
     const { key, attachments } = input;
     let submitted = false,
       expired = false;
-    const stop = this.ports.scheduler.after(target.startTimeoutMs, () => {
+    const expire = () => {
       expired = true;
       this.starts.delete(taskId);
       if (!this.closed && !terminal(this.task(taskId).state))
         this.startFailed(taskId, submitted ? 'unknown' : 'failed');
-    });
+    };
+    const stop =
+      target.startTimeoutMs > 0
+        ? this.ports.scheduler.after(target.startTimeoutMs, expire)
+        : () => {};
     this.starts.set(taskId, stop);
     try {
       await this.start(name);
@@ -202,6 +254,7 @@ export class AgentTasks {
         conversationId: task.conversationId,
         idempotencyKey: task.data['requester'] ? taskId : key,
         attachments,
+        ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
       });
       if (this.closed || expired) return;
       this.confirmSubmission(target, generation, taskId, acceptance);
@@ -547,52 +600,6 @@ export class AgentTasks {
     this.closed = true;
   }
 }
-function asText(value: JsonValue | undefined): string {
-  return typeof value === 'string' ? value : '';
-}
-function eventState(event: AgentEvent): Task['state'] {
-  const states = {
-    queued: 'queued',
-    starting: 'starting',
-    lost: 'unknown',
-    request: 'waiting_input',
-    progress: event.state ?? 'running',
-    failed: 'failed',
-    completed: event.state ?? 'completed',
-  } as const;
-  return states[event.type];
-}
-
-function terminal(state: Task['state']): boolean {
-  return ['completed', 'failed', 'cancelled'].includes(state);
-}
-function protectedState(current: Task['state'], observed: Task['state']): Task['state'] {
-  if (terminal(observed) || observed === 'unknown') return observed;
-  if (current === 'cancel_requested') return current;
-  if (
-    current === 'waiting_input' &&
-    ['queued', 'accepted', 'starting', 'running'].includes(observed)
-  )
-    return current;
-  return observed;
-}
-
-function freshness(state: Task['state']): import('./contracts').AgentActivity['freshness'] {
-  return state === 'unknown' ? 'unknown' : terminal(state) ? 'historical' : 'current';
-}
-function observedState(task: Task, observed: Task['state']): Task['state'] {
-  if (observed !== 'running' || task.data['backendSessionId']) return observed;
-  return task.state === 'running' ? 'accepted' : task.state;
-}
-
-function startLoss(task: Task, event: AgentEvent): boolean {
-  return ['lost', 'failed'].includes(event.type) && task.state === 'starting';
-}
-
-function silence(value: JsonValue | undefined): { silenceMs?: number } {
-  return typeof value === 'number' ? { silenceMs: value } : {};
-}
-
 function unrecoverable(task: Task, target: Target): boolean {
   return task.state === 'unknown' && target.backend.capabilities.recovery === 'lost';
 }

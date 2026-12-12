@@ -111,7 +111,10 @@ test('agent service durably accepts before dispatch, deduplicates, announces com
   expect(() =>
     s.agents.register('worker', agentId, s.script.backend, () => Promise.resolve()),
   ).toThrow('Duplicate');
-  s.script.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'Passed' } });
+  s.script.update({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text: 'Passed' },
+  });
   expect((await s.agents.status(accepted.taskId)).output).toBe('Passed');
   expect(s.agents.steer(accepted.taskId, taskText('new'))).rejects.toThrow('unavailable');
   await s.script.finish();
@@ -439,7 +442,10 @@ test('a status response cannot overwrite completion or loss received while that 
     const accepted = s.agents.submit('worker', taskText('Run tests'), 'one');
     await flush();
     const reading = s.agents.status(accepted.taskId);
-    script.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'Final result' } });
+    script.update({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'Final result' },
+    });
     if (action === 'complete') await script.finish();
     else s.close();
     release('running');
@@ -455,7 +461,10 @@ test('late result reads preserve an observed completion when the runtime closes'
   await s.agents.start('worker');
   const accepted = s.agents.submit('worker', taskText('Run tests'), 'one');
   await flush();
-  script.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'Final result' } });
+  script.update({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text: 'Final result' },
+  });
   await script.finish();
   let release: (result: import('@ovh/core/contracts').AgentResult) => void = () => {};
   delayResult(
@@ -792,7 +801,7 @@ test('voice status is compact and active-first while canonical records and MCP r
     });
     s.script.update({
       sessionUpdate: 'agent_message_chunk',
-      content: { text: 'result'.repeat(40000) + 'a😀z' },
+      content: { type: 'text', text: 'result'.repeat(40000) + 'a😀z' },
     });
     const handlers = new Map<string, (input: JsonValue) => JsonValue | Promise<JsonValue>>();
     registerAgentTools({

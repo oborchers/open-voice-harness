@@ -126,7 +126,7 @@ test('queue overflow is typed, cancelling a queued task frees its place, restart
 test('failed or silent handshake releases capacity without a prompt and queued cancellation opens no process', async () => {
   for (const options of [
     { invalid: true },
-    { silent: true },
+    { silent: true, startTimeoutMs: 30_000 },
     { process: { open: () => Promise.reject(new Error('spawn failed')) } },
   ]) {
     const p = poolPeer(options);
@@ -189,4 +189,32 @@ test('closing or cancelling during process open closes the late channel without 
     expect(p.backend.status(p.input(1).taskId)).toBe(action === 'close' ? 'unknown' : 'cancelled');
     p.backend.close();
   }
+});
+
+test('default startup waits for the handshake or cancellation and explicit zero imposes no slot or queue limit', async () => {
+  const waiting = poolPeer({ maxConcurrentTasks: 1, silent: true });
+  await waiting.connect();
+  const inputs = Array.from({ length: 24 }, (_, i) => waiting.input(i + 1));
+  for (const input of inputs) waiting.backend.submit(input);
+  await waiting.settle();
+  waiting.timer.fireAfter(30_000);
+  expect(waiting.backend.status(inputs[0]!.taskId)).toBe('starting');
+  expect(waiting.backend.status(inputs[23]!.taskId)).toBe('queued');
+  waiting.backend.cancel(inputs[0]!.taskId);
+  expect(waiting.backend.status(inputs[0]!.taskId)).toBe('cancelled');
+  await waiting.settle();
+  expect(waiting.backend.status(inputs[1]!.taskId)).toBe('starting');
+  waiting.backend.close();
+
+  const unlimited = poolPeer({
+    admission: new AcpAdmission(0),
+    maxConcurrentTasks: 0,
+    queueLimit: 0,
+  });
+  await unlimited.connect();
+  for (let i = 1; i <= 7; i++) unlimited.backend.submit(unlimited.input(i));
+  await unlimited.settle();
+  expect(unlimited.channels).toHaveLength(7);
+  expect(unlimited.backend.status(unlimited.input(7).taskId)).toBe('running');
+  unlimited.backend.close();
 });

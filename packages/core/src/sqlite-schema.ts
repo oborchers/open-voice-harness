@@ -7,6 +7,14 @@ const schema = `
   CREATE TABLE IF NOT EXISTS idempotency (scope TEXT NOT NULL, key TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY(scope,key));
   CREATE INDEX IF NOT EXISTS events_session_seq ON events(session_id,seq);
   CREATE INDEX IF NOT EXISTS records_session ON records(session_id);
+  CREATE TABLE IF NOT EXISTS acp_output_text (id INTEGER PRIMARY KEY, value TEXT NOT NULL UNIQUE);
+  CREATE TABLE IF NOT EXISTS acp_output (task_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE, start INTEGER NOT NULL, end INTEGER NOT NULL, text_id INTEGER NOT NULL REFERENCES acp_output_text(id), PRIMARY KEY(task_id,start));
+  CREATE INDEX IF NOT EXISTS acp_output_by_text ON acp_output(text_id);
+  CREATE TRIGGER IF NOT EXISTS acp_output_cleanup AFTER DELETE ON acp_output
+  WHEN NOT EXISTS (SELECT 1 FROM acp_output WHERE text_id=OLD.text_id)
+  BEGIN
+    DELETE FROM acp_output_text WHERE id=OLD.text_id;
+  END;
   CREATE TABLE IF NOT EXISTS retention (singleton INTEGER PRIMARY KEY CHECK(singleton=1), floor INTEGER NOT NULL);
   INSERT INTO retention VALUES(1,0) ON CONFLICT(singleton) DO NOTHING;
   CREATE TABLE IF NOT EXISTS tokens (digest TEXT PRIMARY KEY, sender TEXT NOT NULL, agent_submit INTEGER NOT NULL DEFAULT 0);

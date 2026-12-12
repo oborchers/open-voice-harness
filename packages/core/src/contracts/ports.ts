@@ -1,4 +1,5 @@
 import type {
+  AcpOutputEntry,
   ApprovalTarget,
   AgentId,
   SessionId,
@@ -163,6 +164,10 @@ export interface AgentChannelEvents {
 }
 export interface AgentProcess {
   open(launch: AgentLaunch, events: AgentChannelEvents): Promise<AgentChannel>;
+}
+export interface AcpOutputWriter {
+  write(entry: AcpOutputEntry): void;
+  flush(): void;
 }
 export interface PendingInputPort {
   add(input: PendingInput, answer: (value: RequestAnswer) => Promise<void>): void;

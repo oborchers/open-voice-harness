@@ -1,8 +1,8 @@
 # General ACP launcher acceptance
 
 The `acp` backend uses ACP v1 without a vendor version lock. The
-`codexAcpVersion` export records a previously tested version. The protocol RPC
-layer remains unchanged. ACP profiles use a lazy process pool. Each direct
+`codexAcpVersion` export records a previously tested version.
+ACP profiles use a lazy process pool. Each direct
 process carries one task, and each named profile defaults to two active tasks.
 
 Free automated evidence covers both Codex and Claude peers through the shared
@@ -115,15 +115,16 @@ probe was needed or performed for this increment. Probe cost: USD 0.
 
 ## Parallel tasks and queue
 
-ACP profiles default to `maxConcurrentTasks = 2` and `queueLimit = 20`.
+ACP profiles default to `maxConcurrentTasks = 2` and have no queue size cap.
 The runtime profile defaults to `agent_process_limit = 4` across all named ACP
-profiles. Both limits are configurable. Four direct processes are a moderate default for a 16 GB
+profiles. Either process cap can be disabled with zero. A positive `queueLimit`
+sets a queue size cap. Four direct processes are a moderate default for a 16 GB
 machine when each CLI uses several hundred MB. Actual memory depends on the
 CLI, context and its own children. This is sizing guidance, not a measured cap.
 
 No process starts at bootstrap or `agent_start`. Each admitted task starts a
-fresh process and ACP session. Starting and exiting processes occupy slots until
-the direct child exits. CLI descendants do not count as separate slots, and
+fresh process. The task creates a new session or explicitly continues an owned
+session. Starting and exiting processes occupy slots until stdio closes. CLI descendants do not count as separate slots, and
 process-group shutdown still terminates them. Waiting tasks consume no process.
 Tasks start in acceptance order among those whose profile has a free slot.
 A blocked profile does not prevent another eligible profile from using a slot.
@@ -132,12 +133,12 @@ A blocked profile does not prevent another eligible profile from using a slot.
 `agent_tasks` then expose `queued`, `starting`, or the confirmed task state.
 Queued status includes the profile's `agent_queued` spoken template. The German
 example says: "Der Auftrag wartet auf einen freien Platz." No start deadline
-runs while queued. The configured start deadline begins only at admission.
-Running is confirmed with the actual `session/new` reference. Queue cancellation
+runs while queued. Startup can wait indefinitely. A configured start deadline begins at admission.
+Running is confirmed with the actual new or loaded session reference. Queue cancellation
 is immediate and never spawns a process. Active cancellation affects only its
 own process and remains requested until the peer confirms cancellation or is lost.
 
-Only queue overflow fails with `rejectionCode: queue_capacity`. A repeated key
+A full configured queue fails with `rejectionCode: queue_capacity`. A repeated key
 retains its first acceptance and never bypasses the queue or resubmits after a
 loss. Every task has a persisted `taskGeneration` in addition to the pool's
 backend generation. Outputs, activity and questions route to their own member.
@@ -150,3 +151,14 @@ queue overflow, handshake failure, stale callbacks and real-exit slot release.
 The process recovery case kills OVH with two active tasks and one queued task,
 then verifies all three unknown with no new process or prompt on restart or
 idempotency retry. No paid model run or spoken acoustic acceptance is claimed.
+
+
+## Session settings, continuation and full output
+
+[`tests/integration/acp-session.test.ts`](../tests/integration/acp-session.test.ts)
+uses a scripted stdio agent to assert actual session requests. It covers
+dependent option catalogs, grouped selectors, boolean values, dedicated
+model and mode setters, peers with and without session loading, and new
+turns after a lost connection. The test reads full result pages through
+the voice tool and the token-scoped job interfaces. Stored results
+remain readable after a restart. No paid provider is required.

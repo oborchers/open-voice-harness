@@ -17,7 +17,8 @@ export class AgentProcesses implements AgentProcess {
   private closed = false;
   constructor(private readonly options: { limit?: number; onProcess?: Report } = {}) {}
   open(launch: AgentLaunch, events: AgentChannelEvents): Promise<AgentChannel> {
-    if (this.closed || this.children.size >= (this.options.limit ?? 4))
+    const limit = this.options.limit ?? 4;
+    if (this.closed || (limit > 0 && this.children.size >= limit))
       return Promise.reject(new Error('Agent process limit reached'));
     const cwd = realpathSync(launch.cwd);
     const child = spawn(launch.command, launch.args, {
@@ -91,7 +92,8 @@ function channel(
   });
   frameLines(child, events, close);
   child.stdin.on('error', close);
-  child.on('exit', lost);
+  child.on('exit', close);
+  child.on('close', lost);
   const ready = new Promise<AgentChannel>((resolveOpen, reject) => {
     child.once('error', (error) => {
       lost();
@@ -102,8 +104,8 @@ function channel(
       resolveOpen({
         closed,
         send: (line) => {
-          if (ended || closing || !child.stdin.write(line + '\n'))
-            throw new Error('Agent stdin unavailable');
+          if (ended || closing) throw new Error('Agent stdin unavailable');
+          child.stdin.write(line + '\n');
         },
         close,
       });
@@ -121,18 +123,17 @@ function frameLines(
   child.stdout.on('data', (data: string) => {
     if (failed) return;
     buffer += data;
-    if (buffer.length > 4_194_304) {
-      failed = true;
-      events.lost();
-      close();
-      return;
-    }
     let newline = buffer.indexOf('\n');
-    while (newline >= 0) {
+    while (newline >= 0 && newline <= 4_194_304) {
       const line = buffer.slice(0, newline);
       buffer = buffer.slice(newline + 1);
       if (line.trim()) events.line(line);
       newline = buffer.indexOf('\n');
+    }
+    if (buffer.length > 4_194_304) {
+      failed = true;
+      events.lost();
+      close();
     }
   });
 }

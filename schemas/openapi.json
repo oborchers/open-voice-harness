@@ -4074,9 +4074,9 @@
               },
               "agent_process_limit": {
                 "type": "integer",
-                "minimum": 1,
+                "minimum": 0,
                 "default": 4,
-                "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
+                "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children. Defaults to four. Zero disables the runtime limit."
               },
               "approval_programs": {
                 "type": "array",
@@ -4497,9 +4497,9 @@
               },
               "agent_process_limit": {
                 "type": "integer",
-                "minimum": 1,
+                "minimum": 0,
                 "default": 4,
-                "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
+                "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children. Defaults to four. Zero disables the runtime limit."
               },
               "approval_programs": {
                 "type": "array",
@@ -5490,7 +5490,7 @@
           },
           "maxConcurrentTasks": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 0
           },
           "operationIdempotency": {
             "type": "object",
@@ -5575,6 +5575,10 @@
             "items": {
               "$ref": "#/components/schemas/AttachmentContent"
             }
+          },
+          "resumeSessionId": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -8104,8 +8108,9 @@
           },
           "startTimeoutMs": {
             "type": "integer",
-            "minimum": 100,
-            "maximum": 120000
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Optional ACP startup deadline in milliseconds. Omit or set to zero to wait for readiness, failure or cancellation."
           },
           "requestTimeoutMs": {
             "type": "integer",
@@ -8158,6 +8163,9 @@
             "minimum": 0,
             "maximum": 86400000,
             "description": "ACP silence guard in milliseconds. Defaults to two hours; zero disables it. Paused while waiting for input."
+          },
+          "acpSession": {
+            "$ref": "#/components/schemas/AcpSessionSettings"
           }
         },
         "required": [
@@ -8208,9 +8216,7 @@
             "minimum": 1
           },
           "rejectionCode": {
-            "enum": [
-              "queue_capacity"
-            ]
+            "$ref": "#/components/schemas/AgentRejectionCode"
           },
           "statusNotice": {
             "type": "string"
@@ -8365,9 +8371,7 @@
             "pattern": "\\S"
           },
           "rejectionCode": {
-            "enum": [
-              "queue_capacity"
-            ]
+            "$ref": "#/components/schemas/AgentRejectionCode"
           },
           "usage": {
             "$ref": "#/components/schemas/BuiltinUsage"
@@ -8428,8 +8432,9 @@
           },
           "startTimeoutMs": {
             "type": "integer",
-            "minimum": 100,
-            "maximum": 120000
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Optional ACP startup deadline in milliseconds. Omit or set to zero to wait for readiness, failure or cancellation."
           },
           "requestTimeoutMs": {
             "type": "integer",
@@ -8502,15 +8507,18 @@
           },
           "maxConcurrentTasks": {
             "type": "integer",
-            "minimum": 1,
+            "minimum": 0,
             "default": 2,
-            "description": "Maximum simultaneous ACP tasks for this named agent profile."
+            "description": "Maximum simultaneous tasks for this agent profile. ACP defaults to two. Other backends use their declared limit. Zero disables the profile limit."
           },
           "queueLimit": {
             "type": "integer",
-            "minimum": 1,
-            "default": 20,
-            "description": "Maximum ACP tasks waiting for a profile or runtime process slot."
+            "minimum": 0,
+            "default": 0,
+            "description": "Maximum tasks waiting per agent. Omit or set to zero for no queue limit."
+          },
+          "acpSession": {
+            "$ref": "#/components/schemas/AcpSessionSettings"
           }
         },
         "required": [
@@ -8601,6 +8609,14 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "resume_task_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent."
           }
         },
         "required": [
@@ -9897,8 +9913,9 @@
           },
           "maxConcurrentTasks": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 64
+            "minimum": 0,
+            "maximum": 64,
+            "description": "Maximum active tasks in the built-in loop. Zero disables the limit."
           },
           "maxCostUsd": {
             "type": "number",
@@ -10291,6 +10308,18 @@
             ],
             "minimum": 1,
             "description": "Page length in characters, null uses 16000."
+          },
+          "view": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "text",
+              "acp",
+              null
+            ],
+            "description": "Read the text projection or the full ACP session stream as newline-delimited JSON. Offsets are independent for each view."
           }
         },
         "required": [
@@ -11113,6 +11142,11 @@
           },
           "conversation_id": {
             "$ref": "#/components/schemas/ConversationId"
+          },
+          "resume_task_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent."
           }
         },
         "required": [
@@ -11165,6 +11199,13 @@
             "enum": [
               "external"
             ]
+          },
+          "rejectionCode": {
+            "$ref": "#/components/schemas/AgentRejectionCode"
+          },
+          "view": {
+            "const": "acp",
+            "description": "The output is a page of newline-delimited AcpOutputEntry records."
           }
         },
         "required": [
@@ -11202,6 +11243,11 @@
           },
           "conversation_id": {
             "$ref": "#/components/schemas/ConversationId"
+          },
+          "resume_task_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent."
           }
         },
         "required": [
@@ -11550,6 +11596,9 @@
           "finishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "rejectionCode": {
+            "$ref": "#/components/schemas/AgentRejectionCode"
           }
         },
         "additionalProperties": {
@@ -11968,6 +12017,72 @@
           "label",
           "kind",
           "writable"
+        ]
+      },
+      "AgentRejectionCode": {
+        "enum": [
+          "queue_capacity",
+          "start_timeout",
+          "session_load_unavailable",
+          "session_load_failed",
+          "session_expired",
+          "session_settings_unavailable",
+          "session_settings_failed"
+        ]
+      },
+      "AcpSessionSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Model ID advertised by the ACP agent."
+          },
+          "mode": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Mode ID advertised by the ACP agent."
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "boolean"
+              ]
+            },
+            "description": "Values for the session config option IDs advertised by the ACP agent."
+          }
+        }
+      },
+      "AcpOutputEntry": {
+        "description": "One newline-delimited record in the durable Agent Client Protocol session stream.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "phase": {
+            "enum": [
+              "setup",
+              "history",
+              "turn"
+            ]
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "update": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "result": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "required": [
+          "phase"
         ]
       }
     }

@@ -193,3 +193,6 @@ export function AdapterSettingsBlock(data: unknown): data is import('../contract
 export function LiveSettingsDescriptor(data: unknown): data is import('../contracts/generated').LiveSettingsDescriptor;
 export function LiveAdapterSettings(data: unknown): data is import('../contracts/generated').LiveAdapterSettings;
 export function LiveSettingField(data: unknown): data is import('../contracts/generated').LiveSettingField;
+export function AgentRejectionCode(data: unknown): data is import('../contracts/generated').AgentRejectionCode;
+export function AcpSessionSettings(data: unknown): data is import('../contracts/generated').AcpSessionSettings;
+export function AcpOutputEntry(data: unknown): data is import('../contracts/generated').AcpOutputEntry;

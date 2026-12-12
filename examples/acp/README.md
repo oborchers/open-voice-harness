@@ -40,8 +40,8 @@ deliberately selects a cheaper model and disables filesystem settings, user
 hooks and inherited MCP servers. No login is copied or replaced.
 
 `harness` is an open launcher-policy selector. The Claude example selects
-`claude-code`. The Codex example selects `codex`. Without `harness_model`, OVH supplies no model
-setting. To use one model whenever OVH starts the CLI, uncomment `harness_model` in the
+`claude-code`. The Codex example selects `codex`. Omit `harness_model` to keep the launch model from the CLI settings.
+Use `acpSession.model` to select an advertised model during ACP session setup. To use one model whenever OVH starts the CLI, uncomment `harness_model` in the
 example. Claude receives it as `ANTHROPIC_MODEL`, which takes priority over
 ordinary `settings.model`. Codex receives `harness_model` in its process-local
 `CODEX_CONFIG`. For other harnesses select models through their documented
@@ -75,7 +75,8 @@ complete effect visibility or enforcement.
 
 Tasks and questions have no fixed deadline by default. `operationTimeoutMs`
 (task duration, including answers) and `requestTimeoutMs` (question duration)
-are optional limits. `startTimeoutMs` still bounds startup. The default
+are optional limits. Startup also has no deadline by default. A positive
+`startTimeoutMs` bounds startup from admission. The default
 two-hour silence guard warns without cancelling; it pauses during questions.
 
 Each task gets a fresh process, started only when a slot is available. The
@@ -89,18 +90,37 @@ agent_process_limit = 4
 backend = "acp"
 # Keep command, args and harness from claude.toml.
 maxConcurrentTasks = 2
-queueLimit = 20
+queueLimit = 0
 ```
 
 The runtime limit covers direct ACP children across all named profiles.
-Starting and exiting children count until exit. CLI descendants are not counted
-separately. Four processes are a moderate starting point for a 16 GB machine,
-not a memory guarantee. Tune this value to the actual CLI workload.
+Starting and exiting children count until their stdio closes. CLI descendants
+use the same process group. Four processes and two per profile are moderate
+defaults for local memory and CPU. Tune them to the CLI workload.
+Set either active limit to `0` only when you want to disable that protection.
+A positive `queueLimit` sets the number of waiting tasks per profile.
+
+The agent's default settings apply when the profile omits them. To select
+advertised session settings, add an `acpSession` section to the agent profile:
+
+```toml
+[profile.agents.claude.acpSession]
+model = "advertised-model-id"
+mode = "advertised-mode-id"
+
+[profile.agents.claude.acpSession.options]
+advertised_option_id = "advertised-value"
+```
+
+Set `resume_task_id` on `agent_submit` to continue a previous task's ACP
+session with a new prompt. Read `agent_result` with `view = "acp"` to get its
+settings catalog, content blocks, and complete activity. See
+[the protocol matrix](../../docs/protocol-capabilities.md#agent-client-protocol-acp-v1).
 
 When either active limit is reached, tasks wait in acceptance order among
 eligible profiles. Status says `queued` and supplies the `agent_queued` template.
 A queued task starts automatically when a slot opens and can be cancelled
-without spawning. Only queue overflow fails with `rejectionCode: queue_capacity`.
+without spawning. A full configured queue fails with `rejectionCode: queue_capacity`.
 A lost or restarted task, including queued work, becomes `unknown` and is never
 automatically resubmitted. See [parallel acceptance](../../docs/acp-acceptance.md).
 

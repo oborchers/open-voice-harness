@@ -194,7 +194,7 @@ test('one Live dispatcher exposes agent tools, forwards exact permission choice 
           sessionId: 'live-agent',
           update: {
             sessionUpdate: 'agent_message_chunk',
-            content: { text: 'Task finished after rejection' },
+            content: { type: 'text', text: 'Task finished after rejection' },
           },
         },
       }),

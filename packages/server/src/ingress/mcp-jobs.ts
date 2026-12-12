@@ -1,5 +1,9 @@
 import { parseAgentResultInput, parseAgentTaskInput, parseExternalAgentSubmit } from '@ovh/core';
-import type { ExternalAgentResult, ExternalAgentSubmitInput } from '@ovh/core/contracts';
+import type {
+  AgentResultInput,
+  ExternalAgentResult,
+  ExternalAgentSubmitInput,
+} from '@ovh/core/contracts';
 import { complete, McpError, supportsTasks } from './mcp-task';
 
 export class JobAccessError extends McpError {
@@ -24,7 +28,7 @@ export interface AgentJobs {
   read(
     id: string,
     owner: string,
-    page?: { offset?: number | null; length?: number | null },
+    page?: AgentResultInput,
     operation?: 'agent_status' | 'agent_result',
   ): Promise<ExternalAgentResult>;
   snapshot(id: string, owner: string): ExternalAgentResult;

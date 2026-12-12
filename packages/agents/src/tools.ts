@@ -2,6 +2,7 @@ import { parseId, textPage, InputError } from '@ovh/core/contracts';
 import type {
   JsonValue,
   AgentResult,
+  AgentResultInput,
   AgentTaskPage,
   TaskText,
   RequestAnswer,
@@ -23,9 +24,11 @@ export interface AgentToolService {
     prompt: TaskText,
     key: string,
     attachments?: import('@ovh/core/contracts').AttachmentId[],
+    options?: { resumeTaskId?: TaskId },
   ): { taskId: string; state: string };
   status(taskId: TaskId): Promise<AgentResult>;
   fetchResult(taskId: TaskId): Promise<AgentResult>;
+  acpResult(taskId: TaskId, offset?: number, length?: number): JsonValue;
   cancel(taskId: TaskId): Promise<'requested'>;
   steer(taskId: TaskId, prompt: TaskText): Promise<void>;
 }
@@ -66,15 +69,26 @@ export function registerAgentTools(ports: {
           ports.prompt(text(args['prompt'])),
           text(args['idempotency_key']),
           attachmentIds(args['attachments']),
+          typeof args['resume_task_id'] === 'string'
+            ? { resumeTaskId: taskId(args['resume_task_id']) }
+            : undefined,
         ),
       }),
     agent_status: async (args) => {
       const result = await ports.agents.status(taskId(text(args['task_id'])));
       return { ...resultData(result), ...taskRequests(ports.pending?.() ?? [], result.taskId) };
     },
-    agent_result: async (args) => ({
-      ...resultPage(await ports.agents.fetchResult(taskId(text(args['task_id']))), args),
-    }),
+    agent_result: async (args) => {
+      const input = args as unknown as AgentResultInput;
+      const id = taskId(input.task_id);
+      const result = await ports.agents.fetchResult(id);
+      return input.view === 'acp'
+        ? {
+            ...resultData(result),
+            ...object(ports.agents.acpResult(id, input.offset ?? 0, input.length ?? 16000)),
+          }
+        : resultPage(result, input);
+    },
     agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
     agent_steer: async (args) => {
       await ports.agents.steer(taskId(text(args['task_id'])), ports.prompt(text(args['prompt'])));
@@ -110,9 +124,9 @@ function requestAnswer(args: { [key: string]: JsonValue }): RequestAnswer {
   return answer;
 }
 
-function resultPage(result: AgentResult, args: { [key: string]: JsonValue }) {
-  const offset = typeof args['offset'] === 'number' ? args['offset'] : 0;
-  const length = typeof args['length'] === 'number' ? args['length'] : 16000;
+function resultPage(result: AgentResult, args: AgentResultInput) {
+  const offset = args.offset ?? 0;
+  const length = Math.min(args.length ?? 16000, 16000);
   const page = textPage(result.output, offset, length);
   const output = page.text;
   const nextOffset = page.end < result.output.length ? page.end : null;

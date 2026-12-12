@@ -39,6 +39,7 @@ policy="active"
 renewalMinSeconds=1
 [profile.agents.worker]
 backend="builtin"
+maxConcurrentTasks=0
 minimum_effect_guarantee="gated"
 [profile.agents.worker.model]
 adapter="openai-compatible"

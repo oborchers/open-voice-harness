@@ -24,15 +24,23 @@ Loopback conformance exercises the actual protocol messages in
 
 ## Agent Client Protocol (ACP) v1
 
-ACP v1 sources below were read on 2026-12-12. Configured ACP executables connect
-through stdio. The selected model is agent-specific.
+ACP v1 sources below were read on 2026-12-12. The harness negotiates
+`protocolVersion: 1` on the configured executable's stdio endpoint. Model IDs
+come from that agent's session catalog. The loopback peer exercises the wire
+messages through a real child process and the task tools, REST, and MCP.
 
 | Capability | Protocol offers | OVH uses | Reason for any difference |
 | --- | --- | --- | --- |
-| Session settings | [Session configuration][acp-config] and [session setup][acp-session] | An agent starts with its launch configuration. | Gap: DR-1266 (ACP-Anbindung des Open Voice Harness voll nutzen: Sitzungsoptionen, Wiederaufnahme, Inhaltsblöcke, Aktivität und Prozessgrenzen). |
-| Session reuse and start | [Session loading and resuming][acp-session] | A fresh process per task, with a default start timeout. | Gap: DR-1266 (ACP-Anbindung des Open Voice Harness voll nutzen: Sitzungsoptionen, Wiederaufnahme, Inhaltsblöcke, Aktivität und Prozessgrenzen). |
-| Response and activity | [Content blocks][acp-content] and [agent plans][acp-plan] | Text projection and bounded activity previews. | Gap: DR-1266 (ACP-Anbindung des Open Voice Harness voll nutzen: Sitzungsoptionen, Wiederaufnahme, Inhaltsblöcke, Aktivität und Prozessgrenzen). |
-| Process and queue capacity | Local scheduling around ACP sessions | Profile and runtime defaults. | Gap: DR-1266 (ACP-Anbindung des Open Voice Harness voll nutzen: Sitzungsoptionen, Wiederaufnahme, Inhaltsblöcke, Aktivität und Prozessgrenzen). |
+| Session settings | [Configuration options][acp-config] and [session modes][acp-modes] | Profile choices use advertised model, mode, and option IDs. Selects can be flat or grouped. Boolean values use their typed request. Setter results and option notifications refresh the catalog. An agent that advertises a dedicated model or mode list can use its dedicated setter. | Omitted choices leave the agent's defaults in place. Explicit unavailable values fail before the prompt. Active turns have no caller-controlled setting changes. The profile controls the agent's oversight settings. |
+| Load and resume | [Session loading and resuming][acp-session] | An explicit follow-up uses the stored reference of a settled task with the same owner, agent and conversation. `loadSession` enables `session/load` with history replay. A peer that advertises only `sessionCapabilities.resume` uses `session/resume`. | Replay has its own phase and never becomes the new answer. Missing capability, a missing or expired session, and other load rejection fail before the new prompt. Once a delivered prompt's outcome is uncertain, it stays `unknown`. |
+| Start, cancel and capacity | [Prompt lifecycle][acp-prompt], local process admission | Start waits for readiness, failure, or cancellation. A positive `startTimeoutMs` sets a deadline from admission. Four runtime process slots and two per agent protect local memory and CPU. Queues have no default size limit. | Explicit zero disables each optional limit. Processes closing their stdio still occupy a slot. One prompt runs at a time in each resumed session. |
+| Response blocks | [Content blocks][acp-content] | The task stream keeps text, image, audio, resource links and embedded text or binary resources in wire order. Agent message text also feeds the spoken report. | Resource and terminal references remain data. The harness does not dereference them or grant filesystem or terminal capabilities. |
+| Activity and results | [Plans][acp-plan] and [tool calls][acp-tools] | `agent_result` with `view: "acp"` pages setup, replay, and turn records from durable storage, including thought chunks, complete plans and tool updates with structured and raw fields. | The short status remains bounded. A 4,194,304-character stdio line limit protects the runtime from oversized child frames. ACP peers can stream separate updates and use resource references for large content. Pages remain available for the life of the task. Replayed and live updates share identical stored content. |
+
+[ACP session conformance](../tests/integration/acp-session.test.ts) covers
+settings, explicit resume, failed loads, loss, complete blocks and activity,
+and retained pages after restart. [Pool conformance](../tests/integration/acp-pool.test.ts)
+and [admission tests](../tests/unit/acp-pool.test.ts) cover capacity and cancellation.
 
 [mcp-transport]: https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
 [mcp-tools]: https://modelcontextprotocol.io/specification/2025-11-25/server/tools
@@ -47,3 +55,6 @@ through stdio. The selected model is agent-specific.
 [acp-config]: https://agentclientprotocol.com/protocol/v1/session-config-options
 [acp-content]: https://agentclientprotocol.com/protocol/v1/content
 [acp-plan]: https://agentclientprotocol.com/protocol/v1/agent-plan
+[acp-modes]: https://agentclientprotocol.com/protocol/v1/session-modes
+[acp-prompt]: https://agentclientprotocol.com/protocol/v1/prompt-turn
+[acp-tools]: https://agentclientprotocol.com/protocol/v1/tool-calls

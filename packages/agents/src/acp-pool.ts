@@ -10,6 +10,7 @@ import type {
   AgentProcess,
   Clock,
   Identity,
+  AcpOutputWriter,
   Scheduler,
   TaskId,
   TaskText,
@@ -17,6 +18,7 @@ import type {
 } from '@ovh/core/contracts';
 import { AcpAgent } from './acp';
 import { AcpAdmission } from './acp-admission';
+import { AcpStartupError } from './acp-session';
 
 type Member = {
   input: AgentSubmission;
@@ -24,12 +26,13 @@ type Member = {
   epoch: number;
   phase: 'queued' | 'starting' | 'running' | 'settled';
   backend?: AcpAgent;
+  capture?: AcpOutputWriter;
   result: AgentResult;
   remove: () => void;
   stop: () => void;
 };
 
-/** A fresh isolated ACP process per task, with no automatic replay or reattachment. */
+/** Run one turn per process, optionally loading a prior session before the new turn. */
 export class AcpPool implements AgentBackend {
   backendGen = 0;
   readonly capabilities;
@@ -38,6 +41,7 @@ export class AcpPool implements AgentBackend {
   private readonly members = new Map<TaskId, Member>();
   private readonly keys = new Map<string, { fingerprint: string; acceptance: AgentAcceptance }>();
   private readonly requests = new Map<string, Member>();
+  private readonly loadingSessions = new Set<string>();
   private readonly listeners = new Set<(event: AgentEvent) => void>();
   constructor(
     private readonly ports: {
@@ -52,6 +56,7 @@ export class AcpPool implements AgentBackend {
       ready?: (input: AgentSubmission) => boolean;
       maxConcurrentTasks?: number;
       queueLimit?: number;
+      capture?: (taskId: TaskId) => AcpOutputWriter;
     },
   ) {
     this.capabilities = {
@@ -93,6 +98,7 @@ export class AcpPool implements AgentBackend {
       input.sessionId,
       input.prompt,
       input.attachments,
+      input.resumeSessionId,
     ]);
     const prior = this.keys.get(input.idempotencyKey);
     if (prior) {
@@ -123,29 +129,44 @@ export class AcpPool implements AgentBackend {
   }
   private enqueue(member: Member): void {
     if (member.phase !== 'queued') return;
-    const waiting = [...this.members.values()].filter((item) => item.phase === 'queued');
-    // Earlier accepted tasks enter admission first and may start immediately.
-    if (waiting.indexOf(member) >= (this.ports.queueLimit ?? 20)) {
-      member.result.rejectionCode = 'queue_capacity';
-      this.settle(member, 'failed');
-      return;
-    }
+    const reference = member.input.resumeSessionId;
     member.remove = this.ports.admission.enqueue(
       this.ports.admissionOwner ?? this,
       this.capabilities.maxConcurrentTasks,
       (release) => {
-        void this.begin(member, release);
+        if (reference) this.loadingSessions.add(reference);
+        void this.begin(member, () => {
+          if (reference) this.loadingSessions.delete(reference);
+          release();
+        });
       },
-      () => this.ports.ready?.(member.input) ?? true,
+      () =>
+        (!reference || !this.loadingSessions.has(reference)) &&
+        (this.ports.ready?.(member.input) ?? true),
     );
-    if (member.phase === 'queued') this.emit(member, { type: 'queued' });
+    if (member.phase !== 'queued') return;
+    const limit = this.ports.queueLimit ?? 0;
+    if (limit > 0 && this.waitingPosition(member) >= limit) {
+      member.result.rejectionCode = 'queue_capacity';
+      this.settle(member, 'failed');
+    } else this.emit(member, { type: 'queued' });
+  }
+  private waitingPosition(member: Member): number {
+    return [...this.members.values()].filter((item) => item.phase === 'queued').indexOf(member);
   }
   private async begin(member: Member, release: () => void): Promise<void> {
     member.phase = 'starting';
     member.result.state = 'starting';
     this.emit(member, { type: 'starting' });
+    if (member.phase !== 'starting') {
+      release();
+      return;
+    }
+    const capture = this.ports.capture?.(member.input.taskId);
+    if (capture) member.capture = capture;
     const backend = new AcpAgent({
       ...this.ports,
+      capture: (entry) => capture?.write(entry),
       process: {
         open: async (launch, events) => {
           try {
@@ -167,11 +188,15 @@ export class AcpPool implements AgentBackend {
     });
     member.backend = backend;
     backend.subscribe((event) => this.receive(member, event));
-    member.stop = this.ports.scheduler.after(this.launch!.startTimeoutMs ?? 30_000, () => {
-      if (member.phase === 'starting') this.settle(member, 'failed');
-    });
+    const limit = this.launch!.startTimeoutMs ?? 0;
+    if (limit > 0)
+      member.stop = this.ports.scheduler.after(limit, () => {
+        if (member.phase !== 'starting') return;
+        member.result.rejectionCode = 'start_timeout';
+        this.settle(member, 'failed');
+      });
     try {
-      await backend.startAgent(this.launch!);
+      await backend.startAgent(this.launch!, member.input.resumeSessionId);
       if (member.phase !== 'starting') {
         backend.close();
         return;
@@ -182,14 +207,16 @@ export class AcpPool implements AgentBackend {
         member.result = backend.result(member.input.taskId);
         this.emit(member, { type: 'progress', backendSessionId: accepted.backendSessionId! });
       }
-    } catch {
-      this.failStart(member);
+    } catch (error) {
+      this.failStart(member, error);
     } finally {
       member.stop();
     }
   }
-  private failStart(member: Member): void {
-    if (member.phase !== 'settled') this.settle(member, 'failed');
+  private failStart(member: Member, error: unknown): void {
+    if (member.phase === 'settled') return;
+    if (error instanceof AcpStartupError) member.result.rejectionCode = error.code;
+    this.settle(member, 'failed');
   }
   private receive(member: Member, event: AgentEvent): void {
     if (member.phase === 'settled' || member.epoch !== this.backendGen) return;
@@ -203,6 +230,8 @@ export class AcpPool implements AgentBackend {
     } else this.emit(member, event);
   }
   private settle(member: Member, state: AgentResult['state'], event?: AgentEvent): void {
+    member.capture?.flush();
+    delete member.capture;
     member.phase = 'settled';
     member.result = { ...member.result, state, taskGeneration: member.generation };
     if (member.result.activity)

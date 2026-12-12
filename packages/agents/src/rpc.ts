@@ -7,6 +7,13 @@ export function object(value: unknown): { [key: string]: JsonValue } {
 export function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
+export class AcpRemoteError extends Error {
+  constructor(value: JsonValue) {
+    super('ACP request failed: ' + JSON.stringify(value));
+    this.code = object(value)['code'];
+  }
+  readonly code: JsonValue | undefined;
+}
 export class AgentRpc {
   private channel: AgentChannel | undefined;
   private next = 0;
@@ -16,6 +23,7 @@ export class AgentRpc {
       resolve: (value: JsonValue) => void;
       reject: (error: Error) => void;
       cancel: () => void;
+      observe?: (value: JsonValue) => void;
     }
   >();
   constructor(
@@ -25,7 +33,12 @@ export class AgentRpc {
   connect(channel: AgentChannel): void {
     this.channel = channel;
   }
-  request(method: string, params: JsonValue, timeoutMs = 30_000): Promise<JsonValue> {
+  request(
+    method: string,
+    params: JsonValue,
+    timeoutMs = 30_000,
+    observe?: (value: JsonValue) => void,
+  ): Promise<JsonValue> {
     const id = ++this.next;
     return new Promise((resolve, reject) => {
       const cancel =
@@ -35,7 +48,7 @@ export class AgentRpc {
               reject(new Error('ACP request timed out'));
             })
           : () => {};
-      this.pending.set(id, { resolve, reject, cancel });
+      this.pending.set(id, { resolve, reject, cancel, ...(observe ? { observe } : {}) });
       try {
         this.send({ jsonrpc: '2.0', id, method, params });
       } catch (error) {
@@ -69,9 +82,12 @@ export class AgentRpc {
     if (!pending) return;
     this.pending.delete(value['id']);
     pending.cancel();
-    if (value['error'])
-      pending.reject(new Error('ACP request failed: ' + JSON.stringify(value['error'])));
-    else pending.resolve(value['result'] ?? null);
+    if (value['error']) pending.reject(new AcpRemoteError(value['error']));
+    else {
+      const result = value['result'] ?? null;
+      pending.resolve(result);
+      pending.observe?.(result);
+    }
   }
   private send(value: JsonValue): void {
     if (!this.channel) throw new Error('ACP disconnected');

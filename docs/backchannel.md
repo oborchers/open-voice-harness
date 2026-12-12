@@ -247,18 +247,20 @@ no submission grant. The profile defaults to allowing no targets.
 
 | MCP tool | REST endpoint (POST) | Input |
 | --- | --- | --- |
-| `agent_submit` | `/v1/agents/submit` | `agent`, `prompt`, `idempotency_key`, optional `conversation_id` |
+| `agent_submit` | `/v1/agents/submit` | `agent`, `prompt`, `idempotency_key`, optional `conversation_id` and `resume_task_id` |
 | `agent_status` | `/v1/agents/status` | `task_id` |
-| `agent_result` | `/v1/agents/result` | `task_id`, optional `offset` and `length` |
+| `agent_result` | `/v1/agents/result` | `task_id`, optional `offset`, `length` and `view` |
 | `agent_cancel` | `/v1/agents/cancel` | `task_id` |
 
 Use the same bearer token for every operation. The result belongs to that exact
 token, independently of its display name or the target agent's callback identity.
-Requests cannot read another job's output or receive other conversation excerpts.
-Results carry `contentKind: "external"`. They contain only this job's ID, agent,
-title, state, timestamps and output page. They contain no permission requests,
-backend session references or conversation transcript. `agent_result` defaults
-to 16000 characters and returns `total`, `nextOffset` and `outputTruncated`.
+Each result is scoped to the job owner. Results carry
+`contentKind: "external"` and include the job state and its output page.
+`agent_result` returns up to 16000 characters, `total`, `nextOffset` and
+`outputTruncated`. For Agent Client Protocol (ACP) jobs, use `view: "acp"`
+to page the complete stream of session updates. Append the `output` strings
+before parsing the newline-delimited JSON. That view includes history the agent
+replayed from a job owned by the same token.
 `agent_status` returns a shorter output excerpt. Cancellation is cooperative and
 cannot undo completed effects. The voice can inspect and cancel the same task
 through its existing tools, with the usual spoken confirmation.
@@ -267,9 +269,11 @@ REST returns the result object directly. MCP returns it in text and
 `structuredContent`. Submit accepts the idempotency key in its body or the
 `Idempotency-Key` header. If both are present they must agree. Retries with the
 same token, working folder and key return the same task across MCP, REST,
-conversation changes and server restarts. Changed agent or prompt returns a
-conflict. A supplied `conversation_id` must still identify the original owner.
-Without an explicit conversation, new work targets the selected conversation.
+conversation changes and server restarts. Changing the agent, prompt or
+continuation reference causes a conflict. With `resume_task_id`, the earlier
+task must have a confirmed ACP session and belong to the same token and agent.
+A supplied `conversation_id` must match that task's conversation. Without a
+continuation or an explicit conversation, new work targets the selected one.
 
 For example, after putting the token in `OVH_SENDER_TOKEN`:
 

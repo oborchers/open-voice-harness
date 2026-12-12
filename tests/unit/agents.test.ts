@@ -43,8 +43,8 @@ test('ACP start negotiates capabilities, preserves task identity and completes r
   expect(() => s.backend.submit({ ...submission, idempotencyKey: 'busy' })).toThrow('busy');
   const stop = s.backend.subscribe(() => {});
   stop();
-  s.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'Tests ' } });
-  s.update({ sessionUpdate: 'agent_message_chunk', content: { text: 'passed' } });
+  s.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Tests ' } });
+  s.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'passed' } });
   expect(s.backend.result(taskId).output).toBe('Tests passed');
   await s.finish();
   expect(s.backend.status(taskId)).toBe('completed');
@@ -185,7 +185,7 @@ test('ACP rejects wrong versions and missing sessions, bounds startup and malfor
     expect(s.channels[0]?.closed).toBe(true);
   }
   const silent = scriptedAgent({ silent: true });
-  const starting = silent.backend.startAgent(launch);
+  const starting = silent.backend.startAgent({ ...launch, startTimeoutMs: 100 });
   await flush();
   silent.timer.fire();
   expect(starting).rejects.toThrow('timed out');

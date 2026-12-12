@@ -24,9 +24,10 @@ export class AcpAdmission {
     };
   }
   drain(): void {
-    while (this.active < this.limit) {
+    while (this.limit === 0 || this.active < this.limit) {
       const index = this.waiting.findIndex(
-        (entry) => entry.ready() && (this.counts.get(entry.owner) ?? 0) < entry.limit,
+        (entry) =>
+          entry.ready() && (entry.limit === 0 || (this.counts.get(entry.owner) ?? 0) < entry.limit),
       );
       if (index < 0) return;
       const entry = this.waiting.splice(index, 1)[0]!;
@@ -37,7 +38,9 @@ export class AcpAdmission {
         if (released) return;
         released = true;
         this.active--;
-        this.counts.set(entry.owner, this.counts.get(entry.owner)! - 1);
+        const remaining = this.counts.get(entry.owner)! - 1;
+        if (remaining > 0) this.counts.set(entry.owner, remaining);
+        else this.counts.delete(entry.owner);
         this.drain();
       });
     }

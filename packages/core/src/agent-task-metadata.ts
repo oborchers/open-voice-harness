@@ -1,12 +1,10 @@
-import type { BuiltinUsage, JsonValue, Task } from './contracts';
+import type { AgentActivity, AgentEvent, BuiltinUsage, JsonValue, Task } from './contracts';
 export function taskMetadata(value: Task['data']) {
   return {
     ...(typeof value['taskGeneration'] === 'number'
       ? { taskGeneration: value['taskGeneration'] }
       : {}),
-    ...(value['rejectionCode'] === 'queue_capacity'
-      ? { rejectionCode: 'queue_capacity' as const }
-      : {}),
+    ...(value.rejectionCode ? { rejectionCode: value.rejectionCode } : {}),
   };
 }
 
@@ -19,4 +17,51 @@ export function usageFields(value: { usage?: BuiltinUsage }): {
   usage?: { [key: string]: JsonValue };
 } {
   return value.usage ? { usage: { ...value.usage } } : {};
+}
+
+export function eventState(event: AgentEvent): Task['state'] {
+  const states = {
+    queued: 'queued',
+    starting: 'starting',
+    lost: 'unknown',
+    request: 'waiting_input',
+    progress: event.state ?? 'running',
+    failed: 'failed',
+    completed: event.state ?? 'completed',
+  } as const;
+  return states[event.type];
+}
+
+export function terminal(state: Task['state']): boolean {
+  return ['completed', 'failed', 'cancelled'].includes(state);
+}
+export function protectedState(current: Task['state'], observed: Task['state']): Task['state'] {
+  if (terminal(observed) || observed === 'unknown') return observed;
+  if (current === 'cancel_requested') return current;
+  if (
+    current === 'waiting_input' &&
+    ['queued', 'accepted', 'starting', 'running'].includes(observed)
+  )
+    return current;
+  return observed;
+}
+
+export function freshness(state: Task['state']): AgentActivity['freshness'] {
+  return state === 'unknown' ? 'unknown' : terminal(state) ? 'historical' : 'current';
+}
+export function observedState(task: Task, observed: Task['state']): Task['state'] {
+  if (observed !== 'running' || task.data['backendSessionId']) return observed;
+  return task.state === 'running' ? 'accepted' : task.state;
+}
+
+export function startLoss(task: Task, event: AgentEvent): boolean {
+  return ['lost', 'failed'].includes(event.type) && task.state === 'starting';
+}
+
+export function silence(value: JsonValue | undefined): { silenceMs?: number } {
+  return typeof value === 'number' ? { silenceMs: value } : {};
+}
+
+export function asText(value: JsonValue | undefined): string {
+  return typeof value === 'string' ? value : '';
 }

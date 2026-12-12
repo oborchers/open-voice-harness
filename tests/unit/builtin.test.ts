@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { ModelTurn, ModelStep, ToolBoundary } from '@ovh/core/contracts';
 import { taskText } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
 import { definition } from '@ovh/tools';
 import { builtinHarness, completed, effectStep, turns } from '../builtin-helper';
 import { rejects } from '../rejections';
@@ -350,6 +351,27 @@ test('builtin publishes text during inference and waits for the step before effe
     });
   } finally {
     stop();
+    h.close();
+  }
+});
+
+test('a zero builtin task limit permits simultaneous work', async () => {
+  const h = builtinHarness({
+    limits: { maxConcurrentTasks: 0 },
+    model: { turn: () => Promise.resolve(done()) },
+  });
+  try {
+    const ids = Array.from({ length: 6 }, (_, index) =>
+      parseId('task', 'task_' + String(index + 1).padStart(26, '0')),
+    );
+    for (const id of ids) {
+      expect(h.backend.submit({ ...h.submission, taskId: id, idempotencyKey: id }).state).toBe(
+        'accepted',
+      );
+    }
+    await turns(40);
+    expect(ids.every((id) => h.backend.status(id) === 'completed')).toBe(true);
+  } finally {
     h.close();
   }
 });

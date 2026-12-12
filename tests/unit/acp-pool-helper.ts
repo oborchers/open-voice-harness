@@ -10,6 +10,7 @@ export function poolPeer(
     maxConcurrentTasks?: number;
     queueLimit?: number;
     silent?: boolean;
+    startTimeoutMs?: number;
     invalid?: boolean;
     closedProof?: boolean;
     info?: JsonValue;
@@ -120,7 +121,11 @@ export function poolPeer(
     taskId: parseId('task', `task_${n.toString().padStart(26, '0')}`),
     idempotencyKey: `key-${n}`,
   });
-  const connect = () => backend.startAgent(launch);
+  const connect = () =>
+    backend.startAgent({
+      ...launch,
+      ...(options.startTimeoutMs === undefined ? {} : { startTimeoutMs: options.startTimeoutMs }),
+    });
   return {
     backend,
     channels,

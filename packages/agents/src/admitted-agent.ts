@@ -154,8 +154,7 @@ class AdmittedAgent implements AgentBackend {
   }
   private enqueue(entry: Entry): void {
     if (entry.result.state !== 'queued' || this.closed) return;
-    const waiting = [...this.entries.values()].filter((item) => item.result.state === 'queued');
-    if (waiting.indexOf(entry) >= this.ports.queueLimit) {
+    if (this.ports.queueLimit > 0 && this.waitingPosition(entry) >= this.ports.queueLimit) {
       this.emit(entry, { type: 'failed', rejectionCode: 'queue_capacity' });
       this.settle(entry, { ...entry.result, state: 'failed', rejectionCode: 'queue_capacity' });
       return;
@@ -169,6 +168,11 @@ class AdmittedAgent implements AgentBackend {
       () => this.ports.ready(entry.input),
     );
     if (entry.result.state === 'queued') this.emit(entry, { type: 'queued' });
+  }
+  private waitingPosition(entry: Entry): number {
+    return [...this.entries.values()]
+      .filter((item) => item.result.state === 'queued')
+      .indexOf(entry);
   }
   async cancel(id: TaskId): Promise<'requested'> {
     const entry = this.entries.get(id);

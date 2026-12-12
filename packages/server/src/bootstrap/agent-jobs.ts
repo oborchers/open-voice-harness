@@ -2,6 +2,7 @@ import { taskText, type AgentTasks, type Messages, type Store } from '@ovh/core'
 import { InputError, parseId, textPage } from '@ovh/core/contracts';
 import type {
   AgentAcceptance,
+  AgentResultInput,
   ExternalAgentResult,
   ExternalAgentSubmitInput,
   JsonValue,
@@ -43,7 +44,12 @@ export function agentJobs(options: JobOptions): AgentJobs {
       const runtime = options.load(task.sessionId);
       await authorize(runtime, operation, { task_id: id, ...page });
       await runtime.agentControl.agents.status(task.id);
-      return project(owned(options, id, requester), page);
+      return {
+        ...project(owned(options, id, requester), page),
+        ...(page?.view === 'acp'
+          ? store.acpOutput.page(task.id, page.offset ?? 0, page.length ?? 16000)
+          : {}),
+      };
     },
     async cancel(id, requester) {
       const task = owned(options, id, requester);
@@ -53,13 +59,10 @@ export function agentJobs(options: JobOptions): AgentJobs {
     },
   };
 }
-function project(
-  task: Task,
-  page: { offset?: number | null; length?: number | null } = {},
-): ExternalAgentResult {
+function project(task: Task, page?: AgentResultInput): ExternalAgentResult {
   const { data } = task;
   const output = asText(data['output']);
-  const part = textPage(output, page.offset ?? 0, page.length ?? 16000);
+  const part = textPage(output, page?.offset ?? 0, Math.min(page?.length ?? 16000, 16000));
   return {
     taskId: task.id,
     state: task.state,
@@ -72,6 +75,7 @@ function project(
     createdAt: asText(data['createdAt']),
     lastUpdatedAt: asText(data['updatedAt']),
     contentKind: 'external',
+    ...(data.rejectionCode ? { rejectionCode: data.rejectionCode } : {}),
   };
 }
 
@@ -109,21 +113,21 @@ async function submitJob(
   if (!agentJobTargetAllowed(options.profile, input.agent)) throw new JobAccessError(403);
   const scope = JSON.stringify([options.folder, 'agent-job', access.owner]);
   const prior = store.idempotentResult<AgentAcceptance>(scope, input.idempotency_key);
-  const sessionId = prior
-    ? owned(options, prior.taskId, access.owner).sessionId
-    : input.conversation_id
-      ? store.conversations.get(options.folder, input.conversation_id).sessionId
-      : options.current();
-  if (
-    input.conversation_id &&
-    store.conversations.get(options.folder, input.conversation_id).sessionId !== sessionId
-  )
-    throw new InputError('Task and conversation differ');
+  const previous = input.resume_task_id
+    ? owned(options, input.resume_task_id, access.owner)
+    : undefined;
+  const sessionId = jobSession(
+    options,
+    input.conversation_id,
+    prior ? owned(options, prior.taskId, access.owner).sessionId : undefined,
+    previous?.sessionId,
+  );
   const runtime = options.load(sessionId);
   await authorize(runtime, 'agent_submit', {
     agent: input.agent,
     prompt: input.prompt,
     idempotency_key: input.idempotency_key,
+    ...(input.resume_task_id ? { resume_task_id: input.resume_task_id } : {}),
   });
   const owner = runtime.agentControl;
   const accepted = owner.agents.submit(
@@ -134,6 +138,7 @@ async function submitJob(
     {
       owner: access.owner,
       scope,
+      ...(previous ? { resumeTaskId: previous.id } : {}),
     },
   );
   const task = owned(options, accepted.taskId, access.owner);
@@ -148,6 +153,20 @@ async function submitJob(
     asText(task.data['principal']),
   );
   return project(owned(options, accepted.taskId, access.owner));
+}
+
+function jobSession(
+  options: JobOptions,
+  conversation: ExternalAgentSubmitInput['conversation_id'],
+  prior: SessionId | undefined,
+  previous: SessionId | undefined,
+): SessionId {
+  const selected =
+    conversation && options.store.conversations.get(options.folder, conversation).sessionId;
+  const session = prior ?? selected ?? previous ?? options.current();
+  if ((selected && selected !== session) || (previous && previous !== session))
+    throw new InputError('Task and conversation differ');
+  return session;
 }
 
 export function agentJobTargetAllowed(profile: RuntimeConfig['profile'], agent: string): boolean {
