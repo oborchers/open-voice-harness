@@ -49,7 +49,9 @@ export function liveSettings(config: EffectiveConfig, path: string, paths: Recor
     ),
     catalog: structuredClone(
       liveSettingsCatalog.filter(
-        (item) => item.adapter === 'fake' || voiceProfileReady(base.values.profile),
+        (item) =>
+          selectableAdapter(item.adapter, base) &&
+          (item.adapter === 'fake' || voiceProfileReady(base.values.profile)),
       ),
     ),
     applies: 'next-call',
@@ -82,7 +84,10 @@ function originPath(key: string): string {
 function voiceProfileReady(profile: EffectiveConfig['values']['profile']): boolean {
   return Boolean(
     profile.prompt &&
-    (profile.live?.delegation === 'client' || profile.dispatcher_model || profile.backend_model),
+    (profile.live?.adapter === 'gemini-live' ||
+      profile.live?.delegation === 'client' ||
+      profile.dispatcher_model ||
+      profile.backend_model),
   );
 }
 function validateSelection(value: LiveSettingsInput, base: EffectiveConfig): void {
@@ -90,7 +95,8 @@ function validateSelection(value: LiveSettingsInput, base: EffectiveConfig): voi
   const defaults = selection(base);
   const next = { ...defaults, ...value };
   const adapter = liveSettingsCatalog.find((item) => item.adapter === next.adapter);
-  if (!adapter) throw new InputError('Unsupported Live adapter');
+  if (!adapter || !selectableAdapter(adapter.adapter, base))
+    throw new InputError('Unsupported Live adapter');
   const switched = value.adapter !== undefined && value.adapter !== defaults.adapter;
   const changed = (key: keyof LiveSettingsInput) => value[key] !== undefined || switched;
   if (changed('transport') && !adapter.transports.includes(next.transport!))
@@ -157,4 +163,9 @@ function applySettings(
     name: profile.live?.adapter ?? profile.adapter,
     origin: origins[profile.live ? 'profile.live.adapter' : 'profile.adapter']!,
   };
+}
+
+function selectableAdapter(adapter: string, base: EffectiveConfig): boolean {
+  const gemini = base.values.profile.live?.adapter === 'gemini-live';
+  return adapter === 'fake' || (gemini ? adapter === 'gemini-live' : adapter !== 'gemini-live');
 }

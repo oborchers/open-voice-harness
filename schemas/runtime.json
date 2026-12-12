@@ -1367,6 +1367,10 @@
         },
         "imageInput": {
           "type": "boolean"
+        },
+        "contextInjection": {
+          "enum": ["unsupported"],
+          "description": "Explicitly unsupported live context injection. Omission preserves legacy adapter behavior."
         }
       },
       "required": ["duplex", "toolMode", "protocolRevision"]
@@ -2829,6 +2833,40 @@
             "transportResult",
             "providerAcceptance"
           ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "outputInterrupted"
+            },
+            "providerGen": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "observation": {
+              "const": "observed"
+            }
+          },
+          "required": ["type", "providerGen", "observation"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "sessionLimit"
+            },
+            "providerGen": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reason": {
+              "enum": ["time_limit", "cost_limit"]
+            }
+          },
+          "required": ["type", "providerGen", "reason"]
         }
       ]
     },
@@ -6282,7 +6320,7 @@
       "additionalProperties": false,
       "properties": {
         "adapter": {
-          "enum": ["fake", "gpt-live"]
+          "enum": ["fake", "gpt-live", "gemini-live"]
         },
         "model": {
           "type": "string",
@@ -6303,7 +6341,7 @@
       "additionalProperties": false,
       "properties": {
         "adapter": {
-          "enum": ["fake", "gpt-live"]
+          "enum": ["fake", "gpt-live", "gemini-live"]
         },
         "label": {
           "type": "string",

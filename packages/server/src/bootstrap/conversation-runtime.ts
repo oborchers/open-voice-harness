@@ -1,3 +1,4 @@
+import type { GeminiBudget } from '@ovh/live';
 import { replaceableLive } from './replaceable-live';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
@@ -26,6 +27,7 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { typedModel } from './typed-model';
 export interface RuntimePorts {
+  geminiBudget?: GeminiBudget;
   earconAssets?: AudioWelcome['earconAssets'] | (() => NonNullable<AudioWelcome['earconAssets']>);
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
@@ -266,14 +268,17 @@ function runtimeLive(
         ports.liveSockets,
         ports.webRtc,
         profileSecrets(loaded.config.values.profile, { home: loaded.home, ...ports.secrets }).key,
-        clientDispatcherPorts({
-          profile: loaded.config.values.profile,
-          store,
-          sessionId: sessionId,
-          secrets: { home: loaded.home, ...ports.secrets },
-          validate: (name, input) => services.tools.validateArguments(name, input),
-          ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
-        }),
+        {
+          ...(ports.geminiBudget ? { geminiBudget: ports.geminiBudget } : {}),
+          client: clientDispatcherPorts({
+            profile: loaded.config.values.profile,
+            store,
+            sessionId: sessionId,
+            secrets: { home: loaded.home, ...ports.secrets },
+            validate: (name, input) => services.tools.validateArguments(name, input),
+            ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
+          }),
+        },
       ),
   );
 }

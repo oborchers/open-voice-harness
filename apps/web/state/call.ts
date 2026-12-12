@@ -26,6 +26,8 @@ const notices: Record<string, string> = {
   taken_over: 'This conversation continued on another device.',
   conversation_changed: 'Another conversation was selected, so this call ended.',
   limit: 'The session limit was reached.',
+  time_limit: 'The experimental hearing test reached its ten-minute limit.',
+  cost_limit: 'The experimental hearing test reached its USD 1 usage estimate limit.',
   provider_limit: 'The provider limit was reached.',
   wake_limit: 'The wake limit was reached.',
 };

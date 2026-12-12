@@ -4822,6 +4822,12 @@
           },
           "imageInput": {
             "type": "boolean"
+          },
+          "contextInjection": {
+            "enum": [
+              "unsupported"
+            ],
+            "description": "Explicitly unsupported live context injection. Omission preserves legacy adapter behavior."
           }
         },
         "required": [
@@ -6569,6 +6575,51 @@
               "bytes",
               "transportResult",
               "providerAcceptance"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "outputInterrupted"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "observation": {
+                "const": "observed"
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "observation"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "sessionLimit"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "reason": {
+                "enum": [
+                  "time_limit",
+                  "cost_limit"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "reason"
             ]
           }
         ]
@@ -10638,7 +10689,8 @@
           "adapter": {
             "enum": [
               "fake",
-              "gpt-live"
+              "gpt-live",
+              "gemini-live"
             ]
           },
           "model": {
@@ -10665,7 +10717,8 @@
           "adapter": {
             "enum": [
               "fake",
-              "gpt-live"
+              "gpt-live",
+              "gemini-live"
             ]
           },
           "label": {

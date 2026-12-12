@@ -441,6 +441,16 @@ export type LiveEvent =
       bytes: number;
       transportResult: "accepted" | "rejected" | "unavailable";
       providerAcceptance: "unknown";
+    }
+  | {
+      type: "outputInterrupted";
+      providerGen: number;
+      observation: "observed";
+    }
+  | {
+      type: "sessionLimit";
+      providerGen: number;
+      reason: "time_limit" | "cost_limit";
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1469,6 +1479,10 @@ export interface LiveCapabilities {
   autoRollover?: "supported" | "unsupported" | "unverified";
   idleCapabilities?: IdleCapabilities;
   imageInput?: boolean;
+  /**
+   * Explicitly unsupported live context injection. Omission preserves legacy adapter behavior.
+   */
+  contextInjection?: "unsupported";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3397,7 +3411,7 @@ export interface TypedMessage {
  * via the `definition` "LiveSettingsInput".
  */
 export interface LiveSettingsInput {
-  adapter?: "fake" | "gpt-live";
+  adapter?: "fake" | "gpt-live" | "gemini-live";
   model?: string;
   voice?: string;
   transport?: "websocket" | "webrtc";
@@ -3407,7 +3421,7 @@ export interface LiveSettingsInput {
  * via the `definition` "LiveSettingsCatalog".
  */
 export interface LiveSettingsCatalog {
-  adapter: "fake" | "gpt-live";
+  adapter: "fake" | "gpt-live" | "gemini-live";
   label: string;
   models: string[];
   voices: string[];

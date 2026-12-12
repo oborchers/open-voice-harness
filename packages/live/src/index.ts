@@ -1,3 +1,5 @@
+export { GeminiBudget } from './gemini-budget';
+export { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import type {
   ExternalEnvelope,
   HistoryItem,

@@ -21,7 +21,14 @@ import type {
   PlaybackProgress,
 } from '@ovh/core/contracts';
 import { RtcRelay } from './rtc-relay';
-import { outputPacket, welcomeFrame, audiblePacket, playbackPacket } from './relay-output';
+import {
+  outputPacket,
+  welcomeFrame,
+  audiblePacket,
+  playbackPacket,
+  rememberTranscript,
+  recordProviderOpened,
+} from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
 import { restoration } from './summary-context';
 import type { ConversationSummaryWorker } from './conversation-summary';
@@ -340,15 +347,6 @@ export class VoiceRelay implements AudioRelay {
       return;
     }
   }
-  private remember(event: Extract<LiveEvent, { type: 'transcript' }>): void {
-    this.options.store.transcript(this.session.id, {
-      role: event.role,
-      text: event.text,
-      origin: 'voice',
-      hearing: event.role === 'user' ? 'received' : 'uncertain',
-    });
-    this.options.summary?.refresh();
-  }
   private canResume(
     control: Extract<AudioControl, { type: 'hello' }>,
     claim: ReturnType<Store['claimVoice']>,
@@ -393,7 +391,7 @@ export class VoiceRelay implements AudioRelay {
     }
     this.session = this.options.store.connect(this.session.id, 'provider');
     this.active = true;
-    this.openedTelemetry();
+    recordProviderOpened(this.options.store, this.session.id, this.options.live);
     this.ready = false;
     this.options.store.voice.budget(this.session.id, true);
     this.cancelLimit = this.options.scheduler.after(remaining, () => this.limit());
@@ -414,12 +412,6 @@ export class VoiceRelay implements AudioRelay {
     } catch {
       this.retry();
     }
-  }
-  private openedTelemetry(): void {
-    this.options.store.recordEvent(this.session.id, 'provider.opened', {
-      usdPerMinute:
-        this.options.live.capabilities.idleCapabilities?.activeBilling.perMinute ?? null,
-    });
   }
   private reserveProvider(idleWake: boolean): boolean {
     const { store, profile } = this.options;
@@ -506,32 +498,40 @@ export class VoiceRelay implements AudioRelay {
     this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
     this.rtc.event(event);
     if (event.type === 'transcript') {
-      this.remember(event);
+      rememberTranscript(this.options.store, this.session.id, event);
+      this.options.summary?.refresh();
       this.idle.activity();
+    }
+    if (event.type === 'sessionLimit') return this.limit(event.reason);
+    if (event.type === 'outputInterrupted') {
+      this.session = this.options.store.connect(this.session.id, 'playback');
+      this.interrupt();
+      this.welcomeTokenless();
     }
     if (event.type === 'closed' || event.type === 'error') {
       this.retry();
       return;
     }
     this.send(JSON.stringify(event));
-    if (event.type === 'usage') this.context.pressure(event.contextUsageRatio);
+    this.context.event(event);
     if (event.type === 'paused') this.idle.observed('standby');
     if (event.type === 'resumed') this.idle.observed('active');
-    if (event.type === 'ready') {
-      this.ready = true;
-      this.stability();
-      this.idle.ready();
-      this.cancelExpiry?.();
-      if (event.expiresAt !== undefined) {
-        const delay = event.expiresAt * 1000 - this.now();
-        this.cancelExpiry = this.options.scheduler.after(Math.max(0, delay), () => {
-          if (delay <= 0) this.retry();
-          else this.openProvider(true);
-        });
-      }
-      this.context.start();
-      this.reentry(this.gap);
+    if (event.type === 'ready') this.providerReady(event);
+  }
+  private providerReady(event: Extract<LiveEvent, { type: 'ready' }>): void {
+    this.ready = true;
+    this.stability();
+    this.idle.ready();
+    this.cancelExpiry?.();
+    if (event.expiresAt !== undefined) {
+      const delay = event.expiresAt * 1000 - this.now();
+      this.cancelExpiry = this.options.scheduler.after(Math.max(0, delay), () => {
+        if (delay <= 0) this.retry();
+        else this.openProvider(true);
+      });
     }
+    this.context.start();
+    this.reentry(this.gap);
   }
   private stability(): void {
     this.cancelStable?.();
@@ -562,6 +562,7 @@ export class VoiceRelay implements AudioRelay {
   private reentry(gap: number): void {
     if (!this.pendingLine || !this.ready) return;
     this.context.refresh();
+    if (this.options.live.capabilities.contextInjection === 'unsupported') return;
     this.options.live.inject(
       resumeLine(this.options.store, this.session.id, this.pendingLine, gap),
       'spoken',

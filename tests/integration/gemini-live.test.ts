@@ -1,0 +1,270 @@
+import { expect, test } from 'bun:test';
+import type { ServerWebSocket } from 'bun';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { start } from '@ovh/server';
+import { encodeAudio } from '@ovh/core/contracts';
+import type { AudioWelcome, LiveSettings } from '@ovh/core/contracts';
+import { geminiSockets } from '../../packages/server/src/platform/provider';
+import { client } from './live-tool-helper';
+
+function nextMessage(ws: WebSocket, match: (value: unknown) => boolean): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ws.removeEventListener('message', listener);
+      reject(new Error('Local Gemini message timeout'));
+    }, 2000);
+    function listener(event: MessageEvent) {
+      const value: unknown = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+      if (!match(value)) return;
+      clearTimeout(timer);
+      ws.removeEventListener('message', listener);
+      resolve(value);
+    }
+    ws.addEventListener('message', listener);
+  });
+}
+function isType(value: unknown, type: string): boolean {
+  return typeof value === 'object' && value !== null && 'type' in value && value.type === type;
+}
+
+test('experimental profile connects through local Gemini socket, clears playback and terminates on usage cutoff', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-'));
+  const home = join(root, 'home');
+  mkdirSync(home);
+  const profile = readFileSync('examples/gemini-experimental/profile.toml', 'utf8');
+  writeFileSync(join(home, 'config.toml'), profile);
+  const requests: { [key: string]: unknown }[] = [];
+  let remote: ServerWebSocket<undefined> | undefined;
+  let credential = '',
+    path = '',
+    reads = 0;
+  let audioReceived!: () => void;
+  const received = new Promise<void>((resolve) => {
+    audioReceived = resolve;
+  });
+  const peer = Bun.serve<undefined>({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(request, server) {
+      credential = request.headers.get('x-goog-api-key') ?? '';
+      path = new URL(request.url).pathname;
+      return server.upgrade(request) ? undefined : new Response('', { status: 400 });
+    },
+    websocket: {
+      open(ws) {
+        remote = ws;
+      },
+      message(ws, raw) {
+        const value = JSON.parse(String(raw)) as { [key: string]: unknown };
+        requests.push(value);
+        if (value['setup'])
+          ws.send(new TextEncoder().encode(JSON.stringify({ setupComplete: {} })));
+        if (value['realtimeInput']) audioReceived();
+      },
+    },
+  });
+  const cleanup: (() => void)[] = [];
+  const runtime = start(
+    { cwd: root, home, port: 0 },
+    {
+      liveSockets: geminiSockets(() => {
+        reads++;
+        return Promise.resolve('fixture-gemini-key');
+      }, `ws://127.0.0.1:${peer.port}/gemini`),
+    },
+  );
+  try {
+    const settings = (await (
+      await fetch(new URL('/v1/settings/live', runtime.url))
+    ).json()) as LiveSettings;
+    expect(settings.values.adapter).toBe('gemini-live');
+    expect(settings.catalog.map((item) => item.adapter)).toEqual(['gemini-live', 'fake']);
+    expect(reads).toBe(0);
+    const connection = await client(runtime.url, cleanup);
+    connection.ws.binaryType = 'arraybuffer';
+    expect(reads).toBe(1);
+    expect(credential).toBe('fixture-gemini-key');
+    expect(path).toBe('/gemini');
+    expect(JSON.stringify(requests)).not.toContain('tools');
+    expect(JSON.stringify(requests)).not.toContain('agent_task');
+    const audio = nextMessage(
+      connection.ws,
+      (value) => value instanceof Blob || value instanceof ArrayBuffer,
+    );
+    remote!.send(
+      JSON.stringify({
+        serverContent: {
+          modelTurn: {
+            parts: [
+              {
+                inlineData: { mimeType: 'audio/pcm;rate=24000', data: btoa('\x01\0'.repeat(240)) },
+              },
+            ],
+          },
+        },
+      }),
+    );
+    // Observe the server ledger as well as a real socket output.
+    await audio;
+    const change = nextMessage(
+      connection.ws,
+      (value) =>
+        isType(value, 'connection') &&
+        (value as { reason: string }).reason === 'provider_generation',
+    );
+    remote!.send(JSON.stringify({ serverContent: { interrupted: true } }));
+    const generation = (await change) as AudioWelcome;
+    const session = runtime.store.events(0)[0]!.sessionId;
+    const state = runtime.store.snapshot(session).session;
+    expect(generation.playbackEpoch).toBe(state.playbackEpoch);
+    connection.ws.send(
+      encodeAudio({
+        header: {
+          version: 1,
+          clientGen: state.clientGen,
+          providerGen: state.providerGen,
+          playbackEpoch: state.playbackEpoch,
+          segment: 0,
+          position: 0,
+          sampleRate: 24000,
+          samples: 480,
+        },
+        samples: new Int16Array(480),
+      }),
+    );
+    await received;
+    const realInput = requests.at(-1) as {
+      realtimeInput: { audio: { data: string; mimeType: string } };
+    };
+    expect(realInput.realtimeInput.audio.mimeType).toBe('audio/pcm;rate=16000');
+    expect(atob(realInput.realtimeInput.audio.data)).toHaveLength(640);
+    const transcript = nextMessage(connection.ws, (value) => isType(value, 'transcript'));
+    remote!.send(
+      JSON.stringify({ serverContent: { inputTranscription: { text: 'Hallo Hörtest' } } }),
+    );
+    expect(await transcript).toMatchObject({ role: 'user', text: 'Hallo Hörtest' });
+    remote!.send(JSON.stringify({ usageMetadata: { responseTokenCount: 100000 } }));
+    await connection.closed;
+    expect(runtime.store.events(0).some((e) => e.type === 'live.sessionLimit')).toBe(true);
+    expect(runtime.store.events(0).some((e) => e.type === 'live.outputInterrupted')).toBe(true);
+    expect(requests.filter((r) => r['setup'])).toHaveLength(1);
+  } finally {
+    cleanup.forEach((close) => close());
+    runtime.close();
+    await peer.stop(true);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+for (const limit of ['time_limit', 'cost_limit'] as const) {
+  test(`server-wide Gemini allowance survives profile replacement and conversation changes: ${limit}`, async () => {
+    const { GeminiBudget } = await import('@ovh/live');
+    const { virtualTime } = await import('../unit/time');
+    const time = virtualTime(),
+      budget = new GeminiBudget(time.scheduler);
+    const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-budget-'));
+    writeFileSync(
+      join(root, 'config.toml'),
+      readFileSync('examples/gemini-experimental/profile.toml', 'utf8'),
+    );
+    const connections: {
+      events: import('@ovh/core/contracts').LiveSocketEvents;
+      closes: number;
+    }[] = [];
+    const runtime = start(
+      { cwd: root, home: root, port: 0 },
+      {
+        geminiBudget: budget,
+        liveSockets: {
+          open(events) {
+            const connection = { events, closes: 0 };
+            connections.push(connection);
+            queueMicrotask(() => events.open());
+            return {
+              send(data) {
+                if ((JSON.parse(data) as { setup?: unknown }).setup)
+                  queueMicrotask(() => events.message('{"setupComplete":{}}'));
+                return true;
+              },
+              close() {
+                connection.closes++;
+              },
+            };
+          },
+        },
+      },
+    );
+    const cleanup: (() => void)[] = [];
+    const settings = async (value: object) => {
+      const response = await fetch(new URL('/v1/settings/live', runtime.url), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: new URL(runtime.url).origin,
+          'Idempotency-Key': 'gemini-new',
+        },
+        body: JSON.stringify(value),
+      });
+      expect(response.status).toBe(200);
+    };
+    try {
+      const first = await client(runtime.url, cleanup);
+      connections[0]!.events.message(
+        JSON.stringify({ usageMetadata: { promptTokenCount: 100000 } }),
+      );
+      time.advance(300000);
+      first.ws.send(JSON.stringify({ type: 'finish' }));
+      await first.closed;
+      // A settings change forces replaceableLive.refresh() to construct another adapter.
+      await settings({ adapter: 'fake' });
+      const offline = await client(runtime.url, cleanup);
+      offline.ws.send(JSON.stringify({ type: 'finish' }));
+      await offline.closed;
+      await settings({
+        adapter: 'gemini-live',
+        model: 'gemini-4-live',
+        voice: 'Kore',
+        transport: 'websocket',
+      });
+      const response = await fetch(new URL('/v1/conversations', runtime.url), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: new URL(runtime.url).origin,
+          'Idempotency-Key': 'gemini-new',
+        },
+        body: '{}',
+      });
+      expect(response.status).toBe(200);
+      const next = await client(runtime.url, cleanup);
+      if (limit === 'time_limit') time.advance(300000);
+      else
+        connections
+          .at(-1)!
+          .events.message(JSON.stringify({ usageMetadata: { responseTokenCount: 60000 } }));
+      await next.closed;
+      expect(connections).toHaveLength(2);
+      expect(
+        runtime.store
+          .events(0)
+          .some(
+            (event) =>
+              event.type === 'live.sessionLimit' &&
+              (event.data as { reason: string }).reason === limit,
+          ),
+      ).toBe(true);
+      if (limit === 'cost_limit') {
+        const events = runtime.store.events(0).filter((event) => event.type === 'live.usage');
+        expect(
+          (events.at(-1)!.data as { details: { estimatedUsd: number } }).details.estimatedUsd,
+        ).toBeCloseTo(1.02);
+      }
+    } finally {
+      cleanup.forEach((close) => close());
+      runtime.close();
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+}

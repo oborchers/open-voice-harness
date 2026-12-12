@@ -13,6 +13,8 @@ import type {
 } from '@ovh/core/contracts';
 import {
   FakeLive,
+  GeminiLive,
+  GeminiBudget,
   GptLive,
   GptWebRtc,
   webRtcSession,
@@ -21,7 +23,7 @@ import {
 } from '@ovh/live';
 import { VoiceRelay } from '../ingress/audio';
 import { LastClient } from '../ingress/lease';
-import { providerSockets, scheduler } from '../platform/provider';
+import { geminiSockets, providerSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
 import { providerWebRtc } from '../platform/webrtc';
 import type { ClientDispatcherPorts } from '@ovh/live';
@@ -32,14 +34,20 @@ export function liveAdapter(
   sockets?: LiveSocketFactory,
   rtc?: WebRtcProvider,
   key?: () => Promise<string>,
-  client?: ClientDispatcherPorts,
+  options: { client?: ClientDispatcherPorts | undefined; geminiBudget?: GeminiBudget } = {},
 ): LiveAdapter {
   const profile = config.profile;
   const name = profile.live?.adapter ?? profile.adapter;
   if (name === 'fake') return new FakeLive();
+  if (name === 'gemini-live')
+    return experimentalGemini(profile, sockets, key, options.geminiBudget);
   if (name !== 'gpt-live') throw new Error('Unknown Live adapter');
   if (profile.live?.transport && !['websocket', 'webrtc'].includes(profile.live.transport))
     throw new Error('Unknown audio transport');
+  validateGptProfile(profile);
+  return configuredLive(profile, sockets, rtc, key, options.client);
+}
+function validateGptProfile(profile: RuntimeConfig['profile']): void {
   const dispatcherModel = profile.dispatcher_model ?? profile.backend_model;
   if (
     !profile.model ||
@@ -50,7 +58,20 @@ export function liveAdapter(
     throw new Error(
       'Live profile requires model, voice, dispatcher_model (or backend_model) and prompt',
     );
-  return configuredLive(profile, sockets, rtc, key, client);
+}
+function experimentalGemini(
+  profile: RuntimeConfig['profile'],
+  sockets?: LiveSocketFactory,
+  key?: () => Promise<string>,
+  budget?: GeminiBudget,
+): LiveAdapter {
+  if (profile.live?.transport !== 'websocket' || !profile.prompt || profile.live.delegation)
+    throw new Error('Experimental Gemini requires websocket, a prompt and no delegation');
+  return new GeminiLive(
+    sockets ?? geminiSockets(key ?? profile.api_key_env ?? 'GEMINI_API_KEY'),
+    scheduler,
+    budget,
+  );
 }
 function configuredLive(
   profile: RuntimeConfig['profile'],
@@ -108,13 +129,20 @@ export function voiceRelay(
     scheduler,
     digest,
     token: newToken,
-    summary: conversationSummary(store, sessionId, config.profile, undefined, tools.key),
-    ...(tools.attention ? { attention: tools.attention } : {}),
+    summary:
+      live.capabilities.contextInjection === 'unsupported'
+        ? undefined
+        : conversationSummary(store, sessionId, config.profile, undefined, tools.key),
+    ...(tools.attention && live.capabilities.contextInjection !== 'unsupported'
+      ? { attention: tools.attention }
+      : {}),
     ...(tools.endSession ? { endSession: tools.endSession } : {}),
     ...(tools.callState ? { callState: tools.callState } : {}),
     input: () => ({
       instructions: profileText(
-        `${config.profile.prompt ?? ''}\n${config.profile.strings['backchannel_instructions'] ?? ''}\n${config.profile.strings['agent_task_instructions'] ?? ''}\n${tools.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+        live.capabilities.contextInjection === 'unsupported'
+          ? (config.profile.prompt ?? '')
+          : `${config.profile.prompt ?? ''}\n${config.profile.strings['backchannel_instructions'] ?? ''}\n${config.profile.strings['agent_task_instructions'] ?? ''}\n${tools.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
       ),
       providerGen: 0,
       history: [],
@@ -137,6 +165,7 @@ function voiceToolCatalog(
   profile: RuntimeConfig['profile'],
   tools: { definitions(): LiveTool[]; hostedTools: HostedTool[] },
 ) {
+  if (profile.live?.adapter === 'gemini-live') return { tools: [], hostedTools: [] };
   const client = profile.live?.delegation === 'client';
   return {
     tools: tools.definitions().filter((tool) => !client || clientToolAllowed(profile, tool.name)),

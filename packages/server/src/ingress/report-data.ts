@@ -56,6 +56,7 @@ export function reportTimeline(events: Event[]) {
           'reason',
           'state',
           'latencyMs',
+          'details',
           'queueSamples',
           'sampleRate',
           'backlogFaults',

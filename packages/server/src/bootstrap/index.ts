@@ -1,3 +1,5 @@
+import { GeminiBudget } from '@ovh/live';
+import { scheduler } from '../platform/provider';
 import { liveSettings, settingsPath } from './live-settings';
 import { agentAdmission } from './agent-admission';
 import { agentJobs } from './agent-jobs';
@@ -61,7 +63,12 @@ function startLocked(
     earcons.paths,
   );
   const admission = agentAdmission(store, loaded.config.values.profile);
-  ports = { ...ports, voiceActivity: admission.voice, agents: { ...ports.agents, ...admission } };
+  ports = {
+    ...ports,
+    geminiBudget: ports.geminiBudget ?? new GeminiBudget(scheduler),
+    voiceActivity: admission.voice,
+    agents: { ...ports.agents, ...admission },
+  };
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
   const attachments = attachmentFiles(loaded);
   const runtimes = conversationRuntimes({
@@ -106,7 +113,7 @@ function startLocked(
   });
   const access = { browserAuth, attachments, earcons, settings };
   const apiOptions = runtimeApi(loaded, ports, runtimes, { store, tokens, session, jobs }, access);
-  const resources = [{ close: admission.close }, browserAuth, runtimes, store];
+  const resources = [{ close: admission.close }, browserAuth, runtimes, ports.geminiBudget!, store];
   const listener = startListeners(
     loaded.config,
     apiOptions,

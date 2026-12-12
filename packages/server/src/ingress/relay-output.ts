@@ -1,3 +1,5 @@
+import type { Store } from '@ovh/core';
+import type { SessionId, LiveAdapter } from '@ovh/core/contracts';
 import type {
   AudioPacket,
   AudioWelcome,
@@ -72,4 +74,22 @@ export function playbackPacket(packet: AudioPacket, session: Session): AudioPack
       playbackEpoch: session.playbackEpoch,
     },
   };
+}
+
+export function rememberTranscript(
+  store: Store,
+  id: SessionId,
+  event: Extract<LiveEvent, { type: 'transcript' }>,
+): void {
+  store.transcript(id, {
+    role: event.role,
+    text: event.text,
+    origin: 'voice',
+    hearing: event.role === 'user' ? 'received' : 'uncertain',
+  });
+}
+export function recordProviderOpened(store: Store, id: SessionId, live: LiveAdapter): void {
+  store.recordEvent(id, 'provider.opened', {
+    usdPerMinute: live.capabilities.idleCapabilities?.activeBilling.perMinute ?? null,
+  });
 }

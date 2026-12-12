@@ -41,3 +41,11 @@ GET /v1/config/effective the `values/profile/agents/additionalProperties/limits/
 # Every other compatibility check remains active.
 GET /v1/session added the new `queued` enum value to the `tasks/items/state` response property for the response status `200`
 POST /v1/session added the new `queued` enum value to the `tasks/items/state` response property for the response status `200`
+# DR-1231 (Schmale Gemini-Live-Anbindung für einen Hörtest im Open Voice Harness bauen).
+# v0.1 is unpublished. The only client is the bundled web UI, which reads adapter
+# choices from the catalog. Allow only gemini-live in these exact settings
+# response properties and operations. Negative breaking fixtures remain active.
+GET /v1/settings/live added the new `gemini-live` enum value to the `catalog/items/adapter` response property for the response status `200`
+GET /v1/settings/live added the new `gemini-live` enum value to the `defaults/adapter` response property for the response status `200` (shared schema: `LiveSettingsInput`, also at `overrides/adapter`, `values/adapter`)
+PUT /v1/settings/live added the new `gemini-live` enum value to the `catalog/items/adapter` response property for the response status `200`
+PUT /v1/settings/live added the new `gemini-live` enum value to the `defaults/adapter` response property for the response status `200` (shared schema: `LiveSettingsInput`, also at `overrides/adapter`, `values/adapter`)

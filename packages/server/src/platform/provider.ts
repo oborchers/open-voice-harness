@@ -23,7 +23,19 @@ export function providerSockets(
   if (typeof apiKeyEnv !== 'string') return deferredSockets(apiKeyEnv, url);
   return socketsWithKey(() => environment(apiKeyEnv), url);
 }
-function socketsWithKey(keyFor: () => string | undefined, url: string): LiveSocketFactory {
+export function geminiSockets(
+  source: CredentialSource,
+  url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent',
+): LiveSocketFactory {
+  return typeof source === 'string'
+    ? socketsWithKey(() => environment(source), url, 'gemini')
+    : deferredSockets(source, url, 'gemini');
+}
+function socketsWithKey(
+  keyFor: () => string | undefined,
+  url: string,
+  provider = 'openai',
+): LiveSocketFactory {
   return {
     open(events) {
       const key = keyFor();
@@ -32,10 +44,14 @@ function socketsWithKey(keyFor: () => string | undefined, url: string): LiveSock
       const Socket = WebSocket as unknown as {
         new (url: string, options: Bun.WebSocketOptions): WebSocket;
       };
-      const ws = new Socket(url, { headers: { Authorization: `Bearer ${key}` } });
+      const headers =
+        provider === 'gemini' ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${key}` };
+      const ws = new Socket(url, { headers });
+      ws.binaryType = 'arraybuffer';
       let cancelClose: (() => void) | undefined;
       ws.onopen = () => events.open();
-      ws.onmessage = ({ data }) => events.message(String(data));
+      ws.onmessage = ({ data }) =>
+        events.message(data instanceof ArrayBuffer ? new TextDecoder().decode(data) : String(data));
       ws.onerror = () => events.error();
       ws.onclose = () => {
         cancelClose?.();
@@ -49,7 +65,7 @@ function socketsWithKey(keyFor: () => string | undefined, url: string): LiveSock
           return true;
         },
         close() {
-          if (cancelClose || ws.readyState !== WebSocket.OPEN) {
+          if (provider === 'gemini' || cancelClose || ws.readyState !== WebSocket.OPEN) {
             ws.close();
             return;
           }
@@ -61,14 +77,18 @@ function socketsWithKey(keyFor: () => string | undefined, url: string): LiveSock
   };
 }
 
-function deferredSockets(key: () => Promise<string>, url: string): LiveSocketFactory {
+function deferredSockets(
+  key: () => Promise<string>,
+  url: string,
+  provider = 'openai',
+): LiveSocketFactory {
   return {
     open(events) {
       let socket: import('@ovh/core/contracts').LiveSocket | undefined;
       let closed = false;
       void key()
         .then((value) => {
-          if (!closed) socket = socketsWithKey(() => value, url).open(events);
+          if (!closed) socket = socketsWithKey(() => value, url, provider).open(events);
         })
         .catch(() => {
           if (!closed) events.error();

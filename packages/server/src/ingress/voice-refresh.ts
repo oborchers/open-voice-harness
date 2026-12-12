@@ -1,5 +1,11 @@
 import type { Store } from '@ovh/core';
-import type { LiveAdapter, RuntimeConfig, Scheduler, SessionId } from '@ovh/core/contracts';
+import type {
+  LiveAdapter,
+  LiveEvent,
+  RuntimeConfig,
+  Scheduler,
+  SessionId,
+} from '@ovh/core/contracts';
 import { summaryBridge } from './summary-context';
 import { stateUpdates, voiceSnapshot } from './voice-context';
 
@@ -20,6 +26,9 @@ export class VoiceRefresh {
       profile: RuntimeConfig['profile'];
     },
   ) {}
+  event(event: LiveEvent): void {
+    if (event.type === 'usage') this.pressure(event.contextUsageRatio);
+  }
   pressure(ratio?: number): void {
     if (ratio === undefined) return;
     const generation = this.options.store.snapshot(this.options.id).session.providerGen;
@@ -33,6 +42,7 @@ export class VoiceRefresh {
       this.pending = true;
   }
   bridge(): void {
+    if (this.options.live.capabilities.contextInjection === 'unsupported') return;
     if (!this.pending || this.bridged) return;
     const { store, id, profile, live } = this.options;
     const brief = summaryBridge(store, id, profile.strings['summary_context'] ?? '');
@@ -43,6 +53,7 @@ export class VoiceRefresh {
     store.recordEvent(id, 'context.bridge', {});
   }
   refresh(force = true): void {
+    if (this.options.live.capabilities.contextInjection === 'unsupported') return;
     const snapshot = this.options.store.snapshot(this.options.id);
     if (!force && snapshot.watermark === this.watermark) return;
     const state = JSON.stringify(voiceSnapshot(this.options.store, this.options.id));
@@ -53,6 +64,7 @@ export class VoiceRefresh {
       this.options.live.inject(part, 'silent');
   }
   start(): void {
+    if (this.options.live.capabilities.contextInjection === 'unsupported') return;
     if (this.watermark < 0) {
       this.state = JSON.stringify(voiceSnapshot(this.options.store, this.options.id));
       this.watermark = this.options.store.snapshot(this.options.id).watermark;

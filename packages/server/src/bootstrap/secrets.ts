@@ -15,7 +15,7 @@ export function profileSecrets(
   const store = secretStore(needsStore ? selector : 'env', options);
   const reference =
     profile.api_key ??
-    (configured ? `secret:${configured.name}` : `env:${profile.api_key_env ?? 'OPENAI_API_KEY'}`);
+    (configured ? `secret:${configured.name}` : `env:${profileKeyEnvironment(profile)}`);
   const [kind, ...names] = reference.split(':');
   const name = names.join(':');
   const source =
@@ -52,4 +52,11 @@ export async function setSecret(
     home: loaded.home,
   });
   await store.set(name, await secretInput(stdin));
+}
+
+export function profileKeyEnvironment(profile: RuntimeConfig['profile']): string {
+  return (
+    profile.api_key_env ??
+    (profile.live?.adapter === 'gemini-live' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY')
+  );
 }

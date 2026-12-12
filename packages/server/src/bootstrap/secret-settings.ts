@@ -1,3 +1,4 @@
+import { profileKeyEnvironment } from './secrets';
 import { browserAssets } from './browser';
 import type { Store } from '@ovh/core';
 import type { BrowserAuth } from '../ingress/browser-auth';
@@ -22,7 +23,7 @@ export function secretSlots(profile: RuntimeConfig['profile'], options: SecretOp
       profile.api_key.startsWith('env:') ? 'env' : (profile.secret_store ?? 'bun'),
     );
   } else if (!profile.credentials?.['api_key']) {
-    add('api_key', profile.api_key_env ?? 'OPENAI_API_KEY', 'env');
+    add('api_key', profileKeyEnvironment(profile), 'env');
   }
   for (const [key, ref] of Object.entries(profile.credentials ?? {})) {
     add(`credentials.${key}`, ref.name, ref.store);

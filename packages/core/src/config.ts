@@ -154,7 +154,8 @@ export function effectiveConfig(layers: Layer[], projectTrusted: boolean): Effec
     origins['server.api_scope'] = 'defaults';
   }
   if (parsed.profile.live && parsed.profile.live.transport === undefined) {
-    parsed.profile.live.transport = parsed.profile.live.adapter === 'fake' ? 'websocket' : 'webrtc';
+    parsed.profile.live.transport =
+      parsed.profile.live.adapter === 'gpt-live' ? 'webrtc' : 'websocket';
     origins['profile.live.transport'] = 'defaults';
   }
   const selector = parsed.profile.live ? 'profile.live.adapter' : 'profile.adapter';
