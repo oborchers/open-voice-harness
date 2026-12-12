@@ -4670,6 +4670,401 @@
           "silent"
         ]
       },
+      "LiveAdapterDescriptor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "stable",
+              "experimental"
+            ]
+          },
+          "contractVersion": {
+            "const": 1
+          },
+          "configVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "protocolRevision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "transports": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "websocket",
+                "webrtc"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "audio": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "input": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "encoding": {
+                    "const": "pcm16le"
+                  },
+                  "sampleRate": {
+                    "type": "integer",
+                    "minimum": 8000
+                  },
+                  "channels": {
+                    "const": 1
+                  }
+                },
+                "required": [
+                  "encoding",
+                  "sampleRate",
+                  "channels"
+                ]
+              },
+              "output": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "encoding": {
+                    "const": "pcm16le"
+                  },
+                  "sampleRate": {
+                    "type": "integer",
+                    "minimum": 8000
+                  },
+                  "channels": {
+                    "const": 1
+                  }
+                },
+                "required": [
+                  "encoding",
+                  "sampleRate",
+                  "channels"
+                ]
+              },
+              "conversion": {
+                "enum": [
+                  "none",
+                  "input-resample"
+                ]
+              }
+            },
+            "required": [
+              "input",
+              "output",
+              "conversion"
+            ]
+          },
+          "interruption": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "sources": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "provider",
+                    "local"
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "manualStop": {
+                "enum": [
+                  "supported",
+                  "unsupported",
+                  "unverified"
+                ]
+              }
+            },
+            "required": [
+              "sources",
+              "manualStop"
+            ]
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[a-z][a-zA-Z0-9_]*$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "enum": [
+                    "choice",
+                    "string",
+                    "integer",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "writable": {
+                  "enum": [
+                    "browser",
+                    "profile"
+                  ]
+                },
+                "default": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "visibleWhen": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[a-z][a-zA-Z0-9_]*$"
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "value"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "value": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "label"
+                    ]
+                  },
+                  "minItems": 1
+                },
+                "minimum": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "maximum": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "step": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "presets": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "key",
+                "label",
+                "kind",
+                "writable"
+              ]
+            }
+          },
+          "secrets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "slot": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[a-z][a-zA-Z0-9_]*$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "defaultEnv": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "slot",
+                "label",
+                "required"
+              ]
+            }
+          },
+          "tools": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "modes": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "none",
+                    "client",
+                    "responses",
+                    "native"
+                  ]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "hostedTools": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "modes",
+              "hostedTools"
+            ]
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "injection": {
+                "enum": [
+                  "unsupported",
+                  "acknowledged",
+                  "unacknowledged"
+                ]
+              },
+              "limitTokens": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "injection"
+            ]
+          },
+          "resume": {
+            "enum": [
+              "supported",
+              "unsupported",
+              "unverified"
+            ]
+          },
+          "usage": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "enum": [
+                  "none",
+                  "seconds",
+                  "tokens"
+                ]
+              },
+              "reporting": {
+                "enum": [
+                  "delta",
+                  "cumulative"
+                ]
+              },
+              "pricing": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rates": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "required": [
+                  "version",
+                  "rates"
+                ]
+              }
+            },
+            "required": [
+              "unit"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "status",
+          "contractVersion",
+          "configVersion",
+          "protocolRevision",
+          "transports",
+          "audio",
+          "interruption",
+          "settings",
+          "secrets",
+          "tools",
+          "context",
+          "resume",
+          "usage"
+        ]
+      },
       "LiveCapabilities": {
         "type": "object",
         "additionalProperties": false,

@@ -15,7 +15,7 @@ import type {
   TypedMessage,
   TypedMessageId,
 } from '@ovh/core/contracts';
-import { geminiSockets } from '../../packages/server/src/platform/provider';
+import { geminiSockets } from '../live/transport';
 import { client } from './live-tool-helper';
 
 function nextMessage(ws: WebSocket, match: (value: unknown) => boolean): Promise<unknown> {
@@ -349,10 +349,8 @@ test('typed Gemini input waits for setup and times out when a reconnect stays un
 
 for (const limit of ['time_limit', 'cost_limit'] as const) {
   test(`server-wide Gemini allowance survives profile replacement and conversation changes: ${limit}`, async () => {
-    const { GeminiBudget } = await import('@ovh/live');
     const { virtualTime } = await import('../unit/time');
-    const time = virtualTime(),
-      budget = new GeminiBudget(time.scheduler);
+    const time = virtualTime();
     const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-budget-'));
     writeFileSync(
       join(root, 'config.toml'),
@@ -365,7 +363,7 @@ for (const limit of ['time_limit', 'cost_limit'] as const) {
     const runtime = start(
       { cwd: root, home: root, port: 0 },
       {
-        geminiBudget: budget,
+        liveScheduler: time.scheduler,
         liveSockets: {
           open(events) {
             const connection = { events, closes: 0 };

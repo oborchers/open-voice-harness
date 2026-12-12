@@ -1,12 +1,11 @@
 import type { SummaryTransport } from '@ovh/core/contracts';
-import { liveSessionEndpoint } from './provider';
 import { providerKey } from './provider';
 import type { CredentialSource } from './provider';
 
 /** Existing environment credential ownership stays in the runtime boundary. */
 export function summaryTransport(
   apiKeyEnv: CredentialSource,
-  endpoint = liveSessionEndpoint.replace(/^ws/, 'http').replace('/live/sessions', '/responses'),
+  endpoint = 'https://api.openai.com/v1/responses',
 ): SummaryTransport {
   return {
     async send(body, signal) {

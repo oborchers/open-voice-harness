@@ -1,0 +1,182 @@
+import type {
+  LiveAdapterDefinition,
+  LiveAdapterInput,
+  LiveAdapterPorts,
+  LiveCapabilities,
+  LiveTransport,
+  RegisteredLiveAdapter,
+  ResolvedLive,
+  Scheduler,
+} from '@ovh/core/contracts';
+import { fakeDescriptor, geminiDescriptor, gptDescriptor } from './adapter-descriptors';
+import { FakeLive, fakeLiveCapabilities } from './fake-live';
+import { GeminiBudget } from './gemini-budget';
+import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
+import { GptLive, gptLiveCapabilities } from './gpt-live';
+import { gptAuthorization, gptSocketOptions } from './gpt-transport';
+import { gptWebRtcProvider } from './gpt-webrtc-provider';
+import { GptWebRtc, webRtcCapabilities, webRtcIdleTimeout } from './webrtc';
+
+export function registerLiveAdapter<C>(
+  definition: LiveAdapterDefinition<C>,
+): RegisteredLiveAdapter {
+  return {
+    descriptor: definition.descriptor,
+    select(raw) {
+      const config = definition.validate(raw);
+      return {
+        descriptor: definition.descriptor,
+        resolved: definition.resolve(config),
+        create: (ports) => definition.create(config, ports),
+      };
+    },
+    ...(definition.close ? { close: () => definition.close!() } : {}),
+  };
+}
+
+export function liveAdapterDefinitions(scheduler: Scheduler): RegisteredLiveAdapter[] {
+  return [
+    registerLiveAdapter(fakeDefinition),
+    registerLiveAdapter(gptDefinition),
+    registerLiveAdapter(geminiDefinition(scheduler)),
+  ];
+}
+
+const fakeDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
+  descriptor: fakeDescriptor,
+  validate: (input) => input,
+  resolve: (input) => ({
+    ...resolveDetection(input, 'local'),
+    transport: 'websocket',
+    capabilities: fakeLiveCapabilities,
+    offerTools: true,
+    hostedTools: [],
+    needsDispatcher: input.connection.delegation === 'client',
+    summary: true,
+  }),
+  create: () => new FakeLive(),
+};
+
+type GptConfig = LiveAdapterInput & { transport: LiveTransport };
+
+const gptDefinition: LiveAdapterDefinition<GptConfig> = {
+  descriptor: gptDescriptor,
+  validate(input) {
+    validateDetection(input, gptLiveCapabilities);
+    const transport = input.transport ?? 'webrtc';
+    if (transport !== 'websocket' && transport !== 'webrtc')
+      throw new Error('Unknown audio transport');
+    const { model, voice, delegation, backendModel } = input.connection;
+    if (!model || !voice || !input.hasPrompt || (delegation !== 'client' && !backendModel))
+      throw new Error('Live profile requires model, voice, dispatcher_model and prompt');
+    if (transport === 'webrtc') webRtcIdleTimeout(input.idle);
+    return { ...input, transport };
+  },
+  resolve(input) {
+    const client = input.connection.delegation === 'client';
+    return {
+      ...resolveDetection(input, 'local'),
+      transport: input.transport,
+      capabilities: gptCapabilities(input),
+      offerTools: true,
+      hostedTools: client ? [] : gptDescriptor.tools.hostedTools,
+      needsDispatcher: client,
+      summary: true,
+    };
+  },
+  create: createGpt,
+};
+
+function gptCapabilities(config: GptConfig): LiveCapabilities {
+  return {
+    ...(config.transport === 'webrtc' ? webRtcCapabilities : gptLiveCapabilities),
+    ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
+    ...(config.connection.delegation === 'client' ? { toolMode: 'client' } : {}),
+  };
+}
+
+function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
+  const authorization = gptAuthorization(ports.secret('api_key'));
+  if (config.transport === 'webrtc')
+    return new GptWebRtc(
+      ports.webRtc ?? gptWebRtcProvider(ports, authorization),
+      ports.scheduler,
+      ports.digest,
+      (config.renewalMinSeconds ?? 5) * 1000,
+      {
+        ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
+        ...(ports.dispatcher ? { client: ports.dispatcher } : {}),
+      },
+    );
+  return new GptLive(
+    ports.socket({ ...gptSocketOptions, authorization }),
+    ports.scheduler,
+    gptCapabilities(config),
+    ports.dispatcher,
+  );
+}
+
+export const geminiSocketUrl =
+  'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+
+function geminiDefinition(scheduler: Scheduler): LiveAdapterDefinition<LiveAdapterInput> {
+  const budget = new GeminiBudget(scheduler);
+  return {
+    descriptor: geminiDescriptor,
+    validate(input) {
+      validateDetection(input, geminiLiveCapabilities);
+      if (input.transport !== 'websocket' || !input.hasPrompt || input.connection.delegation)
+        throw new Error('Experimental Gemini requires websocket, a prompt and no delegation');
+      return input;
+    },
+    resolve: (input) => ({
+      ...resolveDetection(input, 'provider', 'low'),
+      transport: 'websocket',
+      capabilities: geminiLiveCapabilities,
+      offerTools: false,
+      hostedTools: [],
+      needsDispatcher: false,
+      summary: false,
+    }),
+    create: (_config, ports) =>
+      new GeminiLive(
+        ports.socket({
+          url: geminiSocketUrl,
+          authorization: { header: 'x-goog-api-key', secret: ports.secret('api_key') },
+        }),
+        ports.scheduler,
+        budget,
+      ),
+    close: () => budget.close(),
+  };
+}
+
+function validateDetection(input: LiveAdapterInput, capabilities: LiveCapabilities): void {
+  const { interruptionSource, ...settings } = input.detection;
+  if (interruptionSource && !capabilities.interruptionSources?.includes(interruptionSource))
+    throw new Error('Unsupported interruption source');
+  if (
+    Object.keys(settings).some(
+      (key) => !capabilities.detectionSettings?.some((setting) => setting === key),
+    )
+  )
+    throw new Error('Unsupported speech detection setting');
+}
+
+function resolveDetection(
+  input: LiveAdapterInput,
+  source: ResolvedLive['interruptionSource'],
+  defaultSensitivity?: 'low',
+): Pick<ResolvedLive, 'interruptionSource' | 'localDetector' | 'detection' | 'connection'> {
+  const interruptionSource = input.detection.interruptionSource ?? source;
+  const sensitivity = input.detection.startSensitivity ?? defaultSensitivity;
+  return {
+    interruptionSource,
+    connection: input.connection,
+    localDetector: {
+      ...(input.localDetector ?? { implementation: 'silero' }),
+      ...(sensitivity ? { startThreshold: sensitivity === 'low' ? 0.8 : 0.65 } : {}),
+    },
+    detection: { ...input.detection, interruptionSource },
+  };
+}

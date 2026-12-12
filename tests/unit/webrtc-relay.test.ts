@@ -1,3 +1,4 @@
+import { resolvedLive } from '../live/configured-adapter';
 import { expect, test } from 'bun:test';
 import { rtcFixture } from './rtc-browser.test';
 import {
@@ -13,7 +14,6 @@ import type {
   ClientLink,
   AudioWelcome,
   AttentionSignal,
-  LiveConnect,
   LiveSocketEvents,
   RuntimeConfig,
   WebRtcProvider,
@@ -32,7 +32,7 @@ function fixture(profile: Partial<RuntimeConfig['profile']> = {}, attention?: At
   const { store } = harness(undefined, time.clock);
   const id = store.resume('/test').id;
   const peers: LiveSocketEvents[] = [];
-  const requests: LiveConnect[] = [];
+  const requests: object[] = [];
   const commands: Record<string, unknown>[] = [];
   const provider: WebRtcProvider = {
     create(input) {
@@ -55,17 +55,23 @@ function fixture(profile: Partial<RuntimeConfig['profile']> = {}, attention?: At
   };
   const live = new GptWebRtc(provider, time.scheduler, digest, 1000);
   let tokens = 0;
+  const configured = {
+    ...effectiveConfig([], false).values.profile,
+    live: { adapter: 'gpt-live', transport: 'webrtc' },
+    model: 'gpt-live-1.1',
+    voice: 'nuri',
+    dispatcher_model: 'test-backend',
+    prompt: 'prompt',
+    recovery: { renewalMinSeconds: 1 },
+    ...profile,
+  };
   const relay = new VoiceRelay({
     store,
     sessionId: id,
     live,
     lease: new LastClient(),
-    profile: {
-      ...effectiveConfig([], false).values.profile,
-      live: { adapter: 'gpt-live', transport: 'webrtc' },
-      recovery: { renewalMinSeconds: 1 },
-      ...profile,
-    },
+    profile: configured,
+    resolved: resolvedLive(configured),
     input: () => ({
       instructions: profileText('prompt'),
       history: [],

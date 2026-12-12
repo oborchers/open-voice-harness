@@ -9,6 +9,7 @@ function fixture(extra: Partial<ApiOptions> = {}) {
   const h = harness();
   const session = h.store.resume('/project');
   const route = api({
+    resolveLive: () => ({ transport: 'websocket' }),
     store: h.store,
     tokens: new Tokens(h.db, { hash: (s) => s }),
     sessionId: session.id,

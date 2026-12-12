@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
-import { providerSockets } from '../../packages/server/src/platform/provider';
+import { gptSockets } from './transport';
 import { observeProviderClose } from './provider-close';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
 import type { AgentProcess, JsonValue } from '@ovh/core/contracts';
@@ -119,7 +119,7 @@ const constrained: AgentProcess = {
     };
   },
 };
-const providerClose = observeProviderClose(providerSockets('OPENAI_API_KEY'));
+const providerClose = observeProviderClose(gptSockets('OPENAI_API_KEY'));
 const runtime = start(
   { cwd, home, port: 0 },
   { agents: { processes: constrained }, liveSockets: providerClose.sockets },

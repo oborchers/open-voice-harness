@@ -100,7 +100,7 @@ export interface LiveSocketFactory {
 /** Trusted server creates WebRTC media; the browser receives only the SDP answer. */
 export interface WebRtcProvider {
   create(
-    input: LiveConnect,
+    session: object,
     offer: string,
   ): Promise<{
     answer: string;

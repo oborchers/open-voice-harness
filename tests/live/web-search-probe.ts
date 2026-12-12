@@ -12,7 +12,8 @@ import { ToolDispatcher } from '../../packages/server/src/bootstrap/tool-dispatc
 import { profileSecrets } from '../../packages/server/src/bootstrap/secrets';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { clock, identity } from '../../packages/server/src/platform/runtime';
-import { providerSockets, scheduler } from '../../packages/server/src/platform/provider';
+import { gptSockets } from './transport';
+import { scheduler } from '../../packages/server/src/platform/provider';
 import { modelAccess } from '../../packages/server/src/platform/model';
 import { SearchProbeBudget } from './web-search-probe-budget';
 
@@ -194,7 +195,7 @@ async function run() {
     let responses = 0,
       position = 0;
     let feed: ReturnType<typeof setInterval> | undefined;
-    const raw = providerSockets(profileSecrets(profile, secrets).key);
+    const raw = gptSockets(profileSecrets(profile, secrets).key);
     const factory: LiveSocketFactory = {
       open(events) {
         const socket = raw.open({

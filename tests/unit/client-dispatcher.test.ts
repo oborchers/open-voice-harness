@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { ClientDispatcher, GptLive, GptWebRtc, webRtcSession } from '@ovh/live';
-import type { ClientDispatcherPorts } from '@ovh/live';
+import type { ClientDispatcherPorts } from '@ovh/core/contracts';
 import type {
   JsonValue,
   LiveConnect,

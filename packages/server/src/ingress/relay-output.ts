@@ -7,6 +7,7 @@ import type {
   AudioWelcome,
   LiveEvent,
   RuntimeConfig,
+  ResolvedLive,
   Session,
 } from '@ovh/core/contracts';
 
@@ -35,17 +36,22 @@ export function outputPacket(
 }
 export function welcomeFrame(
   session: Session,
-  profile: RuntimeConfig['profile'],
+  options: {
+    profile: RuntimeConfig['profile'];
+    resolved: Pick<ResolvedLive, 'interruptionSource' | 'localDetector' | 'transport'>;
+    earconAssets?: RuntimeConfig['profile']['earcon_assets'];
+  },
   token: string,
   resumed: boolean,
-  earconAssets?: RuntimeConfig['profile']['earcon_assets'],
 ): AudioWelcome {
+  const { profile, resolved, earconAssets } = options;
   return {
     type: 'welcome',
     clientGen: session.clientGen,
     providerGen: session.providerGen,
     playbackEpoch: session.playbackEpoch,
-    ...detectionWelcome(profile),
+    detector: resolved.localDetector,
+    interruptionSource: resolved.interruptionSource,
     player: profile.player ?? {},
     language: profile.language ?? 'en',
     earcons: profile.earcons ?? true,
@@ -53,7 +59,7 @@ export function welcomeFrame(
     earconAssets: earconAssets ?? profile.earcon_assets ?? {},
     resumeToken: token,
     resumed,
-    transport: profile.live.transport ?? (profile.live.adapter === 'fake' ? 'websocket' : 'webrtc'),
+    transport: resolved.transport,
   };
 }
 
@@ -95,23 +101,6 @@ export function recordProviderOpened(store: Store, id: SessionId, live: LiveAdap
   });
 }
 
-export function detectionInput(profile: RuntimeConfig['profile']) {
-  const {
-    interruptionSource,
-    startSensitivity,
-    endSensitivity,
-    prefixPaddingMs,
-    silenceDurationMs,
-  } = profile.live ?? {};
-  return {
-    ...(interruptionSource ? { interruptionSource } : {}),
-    ...(startSensitivity ? { startSensitivity } : {}),
-    ...(endSensitivity ? { endSensitivity } : {}),
-    ...(prefixPaddingMs === undefined ? {} : { prefixPaddingMs }),
-    ...(silenceDurationMs === undefined ? {} : { silenceDurationMs }),
-  };
-}
-
 export function recordPlaybackControl(
   store: Store,
   id: SessionId,
@@ -140,20 +129,6 @@ export function reserveProvider(
         profile.idle?.maxWakesPerHour ?? idleDefaults.maxWakesPerHour,
       )
     : store.voice.reserveProvider(id, profile.recovery?.maxRenewals ?? 12);
-}
-
-function detectionWelcome(profile: RuntimeConfig['profile']) {
-  const sensitivity =
-    profile.live.startSensitivity ?? (profile.live.adapter === 'gemini-live' ? 'low' : undefined);
-  return {
-    interruptionSource:
-      profile.live.interruptionSource ??
-      (profile.live.adapter === 'gemini-live' ? 'provider' : 'local'),
-    detector: {
-      ...(profile.detector ?? { implementation: 'silero' }),
-      ...(sensitivity ? { startThreshold: sensitivity === 'low' ? 0.8 : 0.65 } : {}),
-    },
-  };
 }
 
 export function controlGeneration(control: Exclude<AudioControl, { type: 'hello' | 'finish' }>) {

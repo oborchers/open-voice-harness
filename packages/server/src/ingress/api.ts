@@ -27,6 +27,7 @@ import type {
   AgentEvent,
   RequestAnswer,
   ApprovalSettings,
+  ResolvedLive,
 } from '@ovh/core/contracts';
 import { checkWebBoundary } from './security';
 import { browserAccess, listenerRejection } from './access';
@@ -40,6 +41,7 @@ export interface ApiOptions {
   conversationInputs?: ConversationInputControl;
   tokens: Tokens;
   config: EffectiveConfig;
+  resolveLive(): Pick<ResolvedLive, 'transport'>;
   sessionId: SessionId;
   origins: Set<string>;
   openapi: object;
@@ -177,19 +179,10 @@ function apiState(options: ApiOptions) {
       store: options.store,
       folder,
       control,
-      transport: () => voiceTransport(options),
+      transport: () => options.resolveLive().transport,
       attachments: options.conversationInputs?.attachments.policy,
     }),
   };
-}
-
-function voiceTransport(options: ApiOptions): 'websocket' | 'webrtc' {
-  const profile = options.config.values.profile;
-  return profile.live.adapter === 'gpt-live'
-    ? profile.live.transport === 'websocket'
-      ? 'websocket'
-      : 'webrtc'
-    : 'websocket';
 }
 
 function readEvents(

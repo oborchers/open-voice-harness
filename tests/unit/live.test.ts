@@ -1,3 +1,4 @@
+import { resolvedLive } from '../live/configured-adapter';
 import { expect, test } from 'bun:test';
 import { GptLive, FakeLive, gptLiveCapabilities } from '@ovh/live';
 import type {
@@ -172,6 +173,7 @@ for (const ending of ['assistant', 'user'] as const) {
       live: script.live,
       lease: new LastClient(),
       profile,
+      resolved: resolvedLive(profile),
       input: () => input,
       scheduler: time.scheduler,
       digest: { hash: (text) => text },

@@ -1,56 +1,58 @@
-import type { LiveAdapter, LiveEvent } from '@ovh/core/contracts';
+import type { LiveAdapter, LiveEvent, ResolvedLive } from '@ovh/core/contracts';
 
 /** Keeps tool and transcript subscriptions while replacing the provider between calls. */
-export function replaceableLive(create: () => LiveAdapter) {
+export function replaceableLive(create: () => { adapter: LiveAdapter; resolved: ResolvedLive }) {
   let current = create();
   const listeners = new Set<(event: LiveEvent) => void>();
   const forward = (event: LiveEvent) => listeners.forEach((listener) => listener(event));
-  let unsubscribe = current.subscribe(forward);
+  let unsubscribe = current.adapter.subscribe(forward);
   const adapter: LiveAdapter = {
     get capabilities() {
-      return current.capabilities;
+      return current.adapter.capabilities;
     },
     get immediateWork() {
-      return current.immediateWork ?? false;
+      return current.adapter.immediateWork ?? false;
     },
 
-    connect: (input) => current.connect(input),
-    inject: (input, mode) => current.inject(input, mode),
-    sendAudio: (frame) => current.sendAudio(frame),
-    reportPlayed: (progress) => current.reportPlayed(progress),
+    connect: (input) => current.adapter.connect(input),
+    inject: (input, mode) => current.adapter.inject(input, mode),
+    sendAudio: (frame) => current.adapter.sendAudio(frame),
+    reportPlayed: (progress) => current.adapter.reportPlayed(progress),
     submitToolResult: (id, envelope, generation) =>
-      current.submitToolResult(id, envelope, generation),
-    cancelResponse: () => current.cancelResponse(),
-    activity: (speaking) => current.activity?.(speaking),
+      current.adapter.submitToolResult(id, envelope, generation),
+    cancelResponse: () => current.adapter.cancelResponse(),
+    activity: (speaking) => current.adapter.activity?.(speaking),
     subscribe(listener) {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
       };
     },
-    close: (reason) => current.close(reason),
+    close: (reason) => current.adapter.close(reason),
   };
   const bindOptionalPorts = () => {
-    if (current.negotiate) adapter.negotiate = current.negotiate.bind(current);
+    if (current.adapter.negotiate)
+      adapter.negotiate = current.adapter.negotiate.bind(current.adapter);
     else delete adapter.negotiate;
-    if (current.sendText) adapter.sendText = current.sendText.bind(current);
+    if (current.adapter.sendText) adapter.sendText = current.adapter.sendText.bind(current.adapter);
     else delete adapter.sendText;
-    if (current.power) adapter.power = current.power.bind(current);
+    if (current.adapter.power) adapter.power = current.adapter.power.bind(current.adapter);
     else delete adapter.power;
-    if (current.steer) adapter.steer = current.steer.bind(current);
+    if (current.adapter.steer) adapter.steer = current.adapter.steer.bind(current.adapter);
     else delete adapter.steer;
   };
   bindOptionalPorts();
   return {
     adapter,
-    current: () => current,
+    current: () => current.adapter,
+    resolved: () => current.resolved,
     refresh() {
       const next = create();
       unsubscribe();
-      current.close();
+      current.adapter.close();
       current = next;
       bindOptionalPorts();
-      unsubscribe = current.subscribe(forward);
+      unsubscribe = current.adapter.subscribe(forward);
     },
   };
 }

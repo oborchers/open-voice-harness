@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { effectiveConfig } from '@ovh/core';
-import { liveAdapter, voiceRelay } from '../../packages/server/src/bootstrap/voice';
+import { voiceRelay } from '../../packages/server/src/bootstrap/voice';
+import { configuredLive, resolvedLive } from '../live/configured-adapter';
 import { harness } from './helpers';
 
 test('dispatcher_model selects the Dispatcher through voice bootstrap', async () => {
@@ -26,7 +27,7 @@ test('dispatcher_model selects the Dispatcher through voice bootstrap', async ()
   const { store } = harness();
   const sessionId = store.resume('/test').id;
   const requests: { type: string; session?: { delegation: unknown } }[] = [];
-  const live = liveAdapter(config, {
+  const live = configuredLive(config, {
     open(events) {
       queueMicrotask(() => events.open());
       return {
@@ -39,6 +40,7 @@ test('dispatcher_model selects the Dispatcher through voice bootstrap', async ()
     },
   });
   const relay = voiceRelay(store, sessionId, config, live, {
+    resolved: resolvedLive(config.profile),
     definitions: () => [],
     hostedTools: [],
   });
@@ -54,7 +56,7 @@ test('dispatcher_model selects the Dispatcher through voice bootstrap', async ()
       responses: { model: 'test-dispatcher', parallel_tool_calls: false },
     });
     config.profile.live.transport = 'webrtc';
-    expect(() => liveAdapter(config)).not.toThrow();
+    expect(() => configuredLive(config)).not.toThrow();
   } finally {
     relay.close();
     store.close();

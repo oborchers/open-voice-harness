@@ -1,35 +1,32 @@
 import type {
-  LiveConnect,
+  LiveAdapterPorts,
+  LiveAuthorization,
   LiveSocket,
   LiveSocketEvents,
+  LiveSocketFactory,
+  Scheduler,
   WebRtcProvider,
 } from '@ovh/core/contracts';
-import type { CredentialSource } from './provider';
-import { liveSessionEndpoint, providerSockets, scheduler, providerKey } from './provider';
+import { gptSocketOptions } from './gpt-transport';
 
 interface Created {
   session?: { id?: unknown; expires_at?: number };
   transport?: { type?: string; sdp?: unknown };
 }
-/** The API key and full session configuration remain on the trusted server. */
-export function providerWebRtc(
-  apiKeyEnv: CredentialSource,
-  session: (input: LiveConnect) => object,
-  endpoint = liveSessionEndpoint.replace(/^ws/, 'http'),
+/** GPT-Live signaling and sideband finalization stay with its protocol. */
+export function gptWebRtcProvider(
+  ports: Pick<LiveAdapterPorts, 'http' | 'socket' | 'scheduler'>,
+  authorization: LiveAuthorization,
+  endpoint = gptSocketOptions.url.replace(/^ws/, 'http'),
 ): WebRtcProvider {
   return {
-    async create(input, offer) {
+    async create(session, offer) {
       validateOffer(offer);
-      const key = await providerKey(apiKeyEnv);
-      if (!key) throw new Error('Configured Live API key environment variable is missing');
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          session: session(input),
-          transport: { type: 'webrtc', sdp: offer },
-        }),
-        signal: AbortSignal.timeout(10000),
+      const response = await ports.http({
+        url: endpoint,
+        authorization,
+        body: { session, transport: { type: 'webrtc', sdp: offer } },
+        timeoutMs: 10000,
       });
       if (response.status !== 201) throw new Error('WebRTC session creation failed');
       const created = (await response.json()) as Created;
@@ -44,13 +41,12 @@ export function providerWebRtc(
         answer.length > 48000
       )
         throw new Error('Invalid WebRTC session response');
-      const url = new URL(`${endpoint}/${encodeURIComponent(id)}/attach`);
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      const factory = providerSockets(apiKeyEnv, url.href);
+      const url = `${endpoint.replace(/^http/, 'ws')}/${encodeURIComponent(id)}/attach`;
+      const factory = ports.socket({ ...gptSocketOptions, url, authorization });
       return {
         answer,
-        attach: (events) => attach(factory, events),
-        close: () => closeUnattached(factory),
+        attach: (events) => attach(factory, events, ports.scheduler),
+        close: () => closeUnattached(factory, ports.scheduler),
         ...(created.session?.expires_at !== undefined
           ? { expiresAt: created.session.expires_at }
           : {}),
@@ -73,13 +69,11 @@ function validateOffer(sdp: string): void {
 }
 
 /** Close-only retries never create another billable session. Finalization may remain unconfirmed. */
-async function closeUnattached(factory: {
-  open(events: LiveSocketEvents): LiveSocket;
-}): Promise<void> {
+async function closeUnattached(factory: LiveSocketFactory, scheduler: Scheduler): Promise<void> {
   for (const delay of [250, 500]) {
     await new Promise<void>((resolve) => scheduler.after(delay, resolve));
     try {
-      await closeOnce(factory);
+      await closeOnce(factory, scheduler);
       return;
     } catch {
       /* Retry only the existing session, then report unconfirmed finalization. */
@@ -88,7 +82,7 @@ async function closeUnattached(factory: {
   throw new Error('WebRTC finalization unconfirmed');
 }
 
-async function closeOnce(factory: { open(events: LiveSocketEvents): LiveSocket }): Promise<void> {
+async function closeOnce(factory: LiveSocketFactory, scheduler: Scheduler): Promise<void> {
   let confirmed!: () => void;
   let failed!: (error: Error) => void;
   let closing = false;
@@ -99,18 +93,22 @@ async function closeOnce(factory: { open(events: LiveSocketEvents): LiveSocket }
   const disconnected = () => {
     if (closing) failed(new Error('WebRTC finalization unconfirmed'));
   };
-  const socket = await attach(factory, {
-    open() {},
-    message(data) {
-      try {
-        if ((JSON.parse(data) as { type?: string }).type === 'session.closed') confirmed();
-      } catch {
-        /* Invalid provider events do not prove finalization. */
-      }
+  const socket = await attach(
+    factory,
+    {
+      open() {},
+      message(data) {
+        try {
+          if ((JSON.parse(data) as { type?: string }).type === 'session.closed') confirmed();
+        } catch {
+          /* Invalid provider events do not prove finalization. */
+        }
+      },
+      error: disconnected,
+      closed: disconnected,
     },
-    error: disconnected,
-    closed: disconnected,
-  });
+    scheduler,
+  );
   closing = true;
   const cancel = scheduler.after(2000, () => failed(new Error('WebRTC finalization unconfirmed')));
   try {
@@ -124,23 +122,24 @@ async function closeOnce(factory: { open(events: LiveSocketEvents): LiveSocket }
 }
 
 function attach(
-  factory: { open(events: LiveSocketEvents): LiveSocket },
+  factory: LiveSocketFactory,
   events: LiveSocketEvents,
+  scheduler: Scheduler,
 ): Promise<LiveSocket> {
   return new Promise((resolve, reject) => {
     let opened = false;
-    const timer = setTimeout(() => {
+    const cancel = scheduler.after(10000, () => {
       socket.close();
       reject(new Error('WebRTC sideband attachment timed out'));
-    }, 10000);
+    });
     const failed = () => {
-      clearTimeout(timer);
+      cancel();
       if (!opened) reject(new Error('WebRTC sideband attachment failed'));
     };
     const socket = factory.open({
       open() {
         opened = true;
-        clearTimeout(timer);
+        cancel();
         resolve(socket);
       },
       message: (data) => events.message(data),

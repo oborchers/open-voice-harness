@@ -1,4 +1,5 @@
-import type { GeminiBudget } from '@ovh/live';
+import type { agentAdmission } from './agent-admission';
+import type { LiveRegistry } from './live-registry';
 import { replaceableLive } from './replaceable-live';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
@@ -19,6 +20,8 @@ import type {
   LiveAdapter,
   SessionId,
   AudioWelcome,
+  RegisteredLiveAdapter,
+  Scheduler,
 } from '@ovh/core/contracts';
 import type { SecretOptions } from '../platform/secrets';
 import { clock } from '../platform/runtime';
@@ -28,7 +31,8 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { typedModel } from './typed-model';
 export interface RuntimePorts {
-  geminiBudget?: GeminiBudget;
+  liveDefinitions?: readonly RegisteredLiveAdapter[];
+  liveScheduler?: Scheduler;
   earconAssets?: AudioWelcome['earconAssets'] | (() => NonNullable<AudioWelcome['earconAssets']>);
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
@@ -40,6 +44,21 @@ export interface RuntimePorts {
   searchBackends?: ReadonlyMap<string, SearchBackend>;
   agents?: AgentPorts;
   secrets?: Omit<SecretOptions, 'home'>;
+}
+
+export type VoiceRuntimePorts = RuntimePorts & { liveRegistry: LiveRegistry };
+
+export function bindVoicePorts(
+  ports: RuntimePorts,
+  registry: LiveRegistry,
+  admission: ReturnType<typeof agentAdmission>,
+): VoiceRuntimePorts {
+  return {
+    ...ports,
+    liveRegistry: registry,
+    voiceActivity: admission.voice,
+    agents: { ...ports.agents, ...admission },
+  };
 }
 
 function agentAdapters(
@@ -61,7 +80,7 @@ function stopTools(services: ReturnType<typeof toolServices>, gate: EffectGate):
 
 export function prepareVoice(
   loaded: ReturnType<typeof configuration>,
-  ports: RuntimePorts,
+  ports: VoiceRuntimePorts,
   store: Store,
   sessionId: import('@ovh/core/contracts').SessionId,
   context: { files: AttachmentFiles; messageRouting?: Pick<Messages['ports'], 'owner' | 'route'> },
@@ -103,10 +122,12 @@ export function prepareVoice(
         }
       : {}),
   });
-  const makeAudio = () =>
-    voiceRelay(store, sessionId, structuredClone(loaded.config.values), live, {
+  const makeAudio = () => {
+    const resolved = provider.resolved();
+    return voiceRelay(store, sessionId, structuredClone(loaded.config.values), live, {
       ...services.voiceTools,
-      ...summaryAccess(loaded, ports),
+      resolved,
+      ...summaryAccess(loaded, ports, resolved.summary),
       attention: agentControl.attention,
       endSession: () => agentControl.inputs.endSession(),
       earconAssets:
@@ -115,6 +136,7 @@ export function prepareVoice(
         ? { callState: (active: boolean) => ports.voiceActivity!(sessionId, active) }
         : {}),
     });
+  };
   let revision = JSON.stringify(loaded.config.values.profile);
   const refresh = () => {
     const next = JSON.stringify(loaded.config.values.profile);
@@ -256,39 +278,47 @@ function agentAttachmentContent(
 
 function runtimeLive(
   loaded: ReturnType<typeof configuration>,
-  ports: RuntimePorts,
+  ports: VoiceRuntimePorts,
   store: Store,
   sessionId: SessionId,
   services: ReturnType<typeof toolServices>,
 ) {
-  return replaceableLive(
-    () =>
+  return replaceableLive(() => {
+    const profile = loaded.config.values.profile;
+    const secrets = { home: loaded.home, ...ports.secrets };
+    const selection = ports.liveRegistry.resolveLive(profile);
+    const adapter =
       ports.live?.(sessionId) ??
-      liveAdapter(
-        loaded.config.values,
-        ports.liveSockets,
-        ports.webRtc,
-        profileSecrets(loaded.config.values.profile, { home: loaded.home, ...ports.secrets }).key,
-        {
-          ...(ports.geminiBudget ? { geminiBudget: ports.geminiBudget } : {}),
-          client: clientDispatcherPorts({
-            profile: loaded.config.values.profile,
-            store,
-            sessionId: sessionId,
-            secrets: { home: loaded.home, ...ports.secrets },
-            validate: (name, input) => services.tools.validateArguments(name, input),
-            ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
-          }),
-        },
-      ),
-  );
+      liveAdapter(selection, {
+        sockets: ports.liveSockets,
+        webRtc: ports.webRtc,
+        key: (defaultEnv) => profileSecrets(profile, secrets, defaultEnv).key,
+        dispatcher: selection.resolved.needsDispatcher
+          ? clientDispatcherPorts({
+              profile,
+              store,
+              sessionId,
+              secrets,
+              validate: (name, input) => services.tools.validateArguments(name, input),
+              ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
+            })
+          : undefined,
+      });
+    return { adapter, resolved: selection.resolved };
+  });
 }
 
-function summaryAccess(loaded: ReturnType<typeof configuration>, ports: RuntimePorts) {
-  const profile = loaded.config.values.profile;
-  return profile.live.adapter === 'gemini-live'
-    ? {}
-    : {
-        summaryKey: profileSecrets(profile, { home: loaded.home, ...ports.secrets }).key,
-      };
+function summaryAccess(
+  loaded: ReturnType<typeof configuration>,
+  ports: RuntimePorts,
+  enabled: boolean,
+) {
+  return enabled
+    ? {
+        summaryKey: profileSecrets(loaded.config.values.profile, {
+          home: loaded.home,
+          ...ports.secrets,
+        }).key,
+      }
+    : {};
 }

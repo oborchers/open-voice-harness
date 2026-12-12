@@ -1,8 +1,9 @@
+import { resolvedLive } from '../live/configured-adapter';
 import { harness } from './helpers';
 import { expect, test } from 'bun:test';
 import { FakeLive } from '@ovh/live';
 import { replaceableLive } from '../../packages/server/src/bootstrap/replaceable-live';
-import { externalEnvelope, profileText } from '@ovh/core';
+import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 import type { LiveAdapter, LiveEvent } from '@ovh/core/contracts';
 
 test('provider replacement retains subscriptions and forwards optional and required ports', async () => {
@@ -14,7 +15,8 @@ test('provider replacement retains subscriptions and forwards optional and requi
   const activity: boolean[] = [];
   second.activity = (speaking) => activity.push(speaking);
   let count = 0;
-  const owned = replaceableLive(() => (count++ ? second : first));
+  const resolved = resolvedLive(effectiveConfig([], false).values.profile);
+  const owned = replaceableLive(() => ({ adapter: count++ ? second : first, resolved }));
   const live = owned.adapter;
   const seen: LiveEvent[] = [];
   const unsubscribe = live.subscribe((event) => seen.push(event));

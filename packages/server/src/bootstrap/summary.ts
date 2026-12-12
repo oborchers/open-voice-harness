@@ -8,7 +8,8 @@ import {
   summaryDefaults,
 } from '@ovh/live';
 import { ConversationSummaryWorker } from '../ingress/conversation-summary';
-import { profileKeyEnvironment, scheduler } from '../platform/provider';
+import { profileKeyEnvironment } from './live-registry';
+import { scheduler } from '../platform/provider';
 import { summaryTransport } from '../platform/summary';
 
 export function validateSummaryProfile(profile: RuntimeConfig['profile']): void {
@@ -43,6 +44,8 @@ export function conversationSummary(
             transport ??
             summaryTransport(
               config.api_key?.slice(4) ??
+                // DR-1249 (Profil, Schlüssel-Slots, Einstellungen und generische Oberfläche des Open Voice
+                // Harness auf den Adaptervertrag umstellen) gives summaries their own slot.
                 (profile.live.adapter === 'gemini-live'
                   ? 'OPENAI_API_KEY'
                   : (key ?? profileKeyEnvironment(profile))),

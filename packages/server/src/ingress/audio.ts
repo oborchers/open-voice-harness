@@ -15,6 +15,7 @@ import type {
   LiveConnect,
   LiveEvent,
   RuntimeConfig,
+  ResolvedLive,
   Scheduler,
   Session,
   SessionId,
@@ -23,7 +24,6 @@ import { TurnPlayback } from './turn-playback';
 import { RtcRelay } from './rtc-relay';
 import {
   controlGeneration,
-  detectionInput,
   outputPacket,
   welcomeFrame,
   audiblePacket,
@@ -46,6 +46,7 @@ export interface RelayOptions {
   live: LiveAdapter;
   lease: ClientLease;
   profile: RuntimeConfig['profile'];
+  resolved: ResolvedLive;
   earconAssets?: RuntimeConfig['profile']['earcon_assets'];
   input: () => LiveConnect;
   scheduler: Scheduler;
@@ -362,8 +363,7 @@ export class VoiceRelay implements AudioRelay {
     );
   }
   private welcome(token: string, resumed: boolean): void {
-    const { profile, earconAssets } = this.options;
-    this.send(JSON.stringify(welcomeFrame(this.session, profile, token, resumed, earconAssets)));
+    this.send(JSON.stringify(welcomeFrame(this.session, this.options, token, resumed)));
   }
 
   private openProvider(update: boolean, before?: () => void, idleWake = false): void {
@@ -407,7 +407,7 @@ export class VoiceRelay implements AudioRelay {
     try {
       this.options.live.connect({
         ...this.options.input(),
-        ...detectionInput(this.options.profile),
+        ...this.options.resolved.detection,
         providerGen: this.session.providerGen,
         ...(this.options.profile.idle ? { idle: this.options.profile.idle } : {}),
         stateBrief: voiceContext(this.options.store, this.session.id),

@@ -1,4 +1,4 @@
-import { profileKeyEnvironment } from '../platform/provider';
+import { profileKeyEnvironment } from './live-registry';
 import type { RuntimeConfig, SecretStore } from '@ovh/core/contracts';
 import { secretStore, SecretStoreError } from '../platform/secrets';
 import type { SecretOptions } from '../platform/secrets';
@@ -6,6 +6,7 @@ import type { SecretOptions } from '../platform/secrets';
 export function profileSecrets(
   profile: RuntimeConfig['profile'],
   options: SecretOptions,
+  defaultEnv = profileKeyEnvironment(profile),
 ): {
   store: SecretStore;
   key: () => Promise<string>;
@@ -15,8 +16,7 @@ export function profileSecrets(
   const needsStore = profile.api_key?.startsWith('secret:') || profile.secret_store;
   const store = secretStore(needsStore ? selector : 'env', options);
   const reference =
-    profile.api_key ??
-    (configured ? `secret:${configured.name}` : `env:${profileKeyEnvironment(profile)}`);
+    profile.api_key ?? (configured ? `secret:${configured.name}` : `env:${defaultEnv}`);
   const [kind, ...names] = reference.split(':');
   const name = names.join(':');
   const source =

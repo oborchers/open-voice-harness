@@ -1,8 +1,13 @@
 import { externalEnvelope, profileText, taskText } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { sdkModelProvider } from '@ovh/agents';
-import type { ClientDispatcherPorts } from '@ovh/live';
-import type { RuntimeConfig, SessionId, ModelProvider, JsonValue } from '@ovh/core/contracts';
+import type {
+  RuntimeConfig,
+  SessionId,
+  ModelProvider,
+  JsonValue,
+  ClientDispatcherPorts,
+} from '@ovh/core/contracts';
 import { clock, identity } from '../platform/runtime';
 import { modelAccess } from '../platform/model';
 import type { SecretOptions } from '../platform/secrets';

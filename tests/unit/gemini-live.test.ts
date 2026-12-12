@@ -4,7 +4,7 @@ import { effectiveConfig, profileText } from '@ovh/core';
 import type { AudioPacket, LiveConnect, LiveEvent, LiveSocketEvents } from '@ovh/core/contracts';
 import { GeminiInput } from '../../packages/live/src/gemini-media';
 import { GeminiBudget } from '../../packages/live/src/gemini-budget';
-import { liveAdapter } from '../../packages/server/src/bootstrap/voice';
+import { configuredLive, resolvedLive } from '../live/configured-adapter';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { virtualTime } from './time';
@@ -294,10 +294,10 @@ test('relay clears the playback epoch on provider interruption and ends a limite
     false,
   );
   expect(config.values.profile.live?.transport).toBe('websocket');
-  const selected = liveAdapter(config.values, s.factory);
+  const selected = configuredLive(config.values, s.factory);
   expect(selected.capabilities.toolMode).toBe('none');
   expect(() =>
-    liveAdapter({
+    configuredLive({
       ...config.values,
       profile: { ...config.values.profile, live: { adapter: 'gemini-live', transport: 'webrtc' } },
     }),
@@ -308,6 +308,7 @@ test('relay clears the playback epoch on provider interruption and ends a limite
     live: s.live,
     lease: new LastClient(),
     profile: config.values.profile,
+    resolved: resolvedLive(config.values.profile),
     input: () => input,
     scheduler: s.time.scheduler,
     digest: { hash: (t) => t },
@@ -477,13 +478,19 @@ test('Gemini local defaults really use LOW Silero sensitivity and preserve expli
   const { store, db } = harness();
   const session = store.create('/test');
   const profile = effectiveConfig([], false).values.profile;
-  profile.live = { adapter: 'gemini-live', interruptionSource: 'local' };
-  expect(welcomeFrame(session, profile, 'token', false).detector.startThreshold).toBe(0.8);
+  profile.prompt = 'Fixture prompt';
+  profile.live = { adapter: 'gemini-live', transport: 'websocket', interruptionSource: 'local' };
+  const welcome = () =>
+    welcomeFrame(session, { profile, resolved: resolvedLive(profile) }, 'token', false);
+  expect(welcome().detector.startThreshold).toBe(0.8);
   profile.live.startSensitivity = 'high';
-  expect(welcomeFrame(session, profile, 'token', false).detector.startThreshold).toBe(0.65);
+  expect(welcome().detector.startThreshold).toBe(0.65);
   profile.live = { adapter: 'gpt-live' };
+  profile.model = 'gpt-live-1.1';
+  profile.voice = 'nuri';
+  profile.dispatcher_model = 'fixture';
   profile.detector = { implementation: 'silero', startThreshold: 0.9 };
-  expect(welcomeFrame(session, profile, 'token', false).detector.startThreshold).toBe(0.9);
+  expect(welcome().detector.startThreshold).toBe(0.9);
   db.close();
 });
 
@@ -493,6 +500,7 @@ test('local speech ends on microphone pause, client loss and provider shutdown',
     const h = harness(undefined, s.time.clock),
       id = h.store.create('/test').id;
     const profile = effectiveConfig([], false).values.profile;
+    profile.prompt = 'Fixture prompt';
     profile.live = { adapter: 'gemini-live', transport: 'websocket', interruptionSource: 'local' };
     const relay = new VoiceRelay({
       store: h.store,
@@ -500,6 +508,7 @@ test('local speech ends on microphone pause, client loss and provider shutdown',
       live: s.live,
       lease: new LastClient(),
       profile,
+      resolved: resolvedLive(profile),
       input: () => input,
       scheduler: s.time.scheduler,
       digest: { hash: (text) => text },

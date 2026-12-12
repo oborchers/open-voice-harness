@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { compactState, compactHistory, effectiveConfig, profileText } from '@ovh/core';
 import { GptLive, webRtcSession } from '@ovh/live';
-import { liveAdapter } from '../../packages/server/src/bootstrap/voice';
+import { configuredLive } from '../live/configured-adapter';
 import { compactMcpCatalog } from '../../packages/tools/src/mcp-limits';
 import type { LiveEvent, LiveSocketEvents } from '@ovh/core/contracts';
 import { fixture } from './relay-fixture';
@@ -93,7 +93,7 @@ test('profile accepts larger deliberate limits and configures both live transpor
   ).values;
   expect(config.profile.max_session_seconds).toBe(90000);
   for (const transport of ['webrtc', 'websocket'] as const) {
-    const live = liveAdapter({
+    const live = configuredLive({
       ...config,
       profile: {
         ...config.profile,

@@ -14,6 +14,7 @@ test('browser reconnect replays a mid-sequence gap exactly once and then streams
   const session = store.resume('/project');
   const foreign = store.create('/other');
   const route = api({
+    resolveLive: () => ({ transport: 'websocket' }),
     store,
     tokens: new Tokens(db, { hash: (value) => value }),
     sessionId: session.id,
@@ -240,6 +241,7 @@ test('bearer and unauthenticated streams enforce the replay limit and recover th
     const token = 'synthetic'.repeat(8);
     tokens.register(token, 'test-agent');
     const route = api({
+      resolveLive: () => ({ transport: 'websocket' }),
       store,
       tokens,
       sessionId: session.id,
@@ -394,6 +396,7 @@ test('new global connections start live without a cursor even when backlog excee
     store.recordEvent(session.id, 'old', {});
     store.recordEvent(session.id, 'old', {});
     const route = api({
+      resolveLive: () => ({ transport: 'websocket' }),
       store,
       tokens,
       sessionId: session.id,

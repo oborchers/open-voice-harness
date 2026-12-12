@@ -1,3 +1,4 @@
+import { resolvedLive } from '../live/configured-adapter';
 import { expect } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { effectiveConfig, profileText } from '@ovh/core';
@@ -44,21 +45,23 @@ export function fixture(
     connect(input);
   };
   let tokens = 0;
+  const configured = {
+    ...effectiveConfig([], false).values.profile,
+    ...profile,
+    strings: {
+      ...effectiveConfig([], false).values.profile.strings,
+      resume_gap: 'Gap {seconds} messages {messages}',
+      resume_brief: 'Back {seconds} tasks {tasks} requests {requests}',
+      ...profile.strings,
+    },
+  };
   const relay = new VoiceRelay({
     store,
     sessionId: session.id,
     live,
     lease: new LastClient(),
-    profile: {
-      ...effectiveConfig([], false).values.profile,
-      ...profile,
-      strings: {
-        ...effectiveConfig([], false).values.profile.strings,
-        resume_gap: 'Gap {seconds} messages {messages}',
-        resume_brief: 'Back {seconds} tasks {tasks} requests {requests}',
-        ...profile.strings,
-      },
-    },
+    profile: configured,
+    resolved: resolvedLive(configured),
     input: () => ({ instructions: profileText('test'), history: [], providerGen: 0 }),
     scheduler: time.scheduler,
     digest,

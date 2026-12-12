@@ -19,7 +19,7 @@ import {
   readRestrictedFile,
   createRestrictedFile,
 } from '../../packages/server/src/platform/restricted-file';
-import { providerSockets } from '../../packages/server/src/platform/provider';
+import { gptSockets } from '../live/transport';
 import { summaryTransport } from '../../packages/server/src/platform/summary';
 import { effectiveConfig } from '@ovh/core';
 const clean: (() => void)[] = [];
@@ -179,13 +179,13 @@ test('deferred sockets cancel before key resolution and hide rejected key errors
     },
   };
   let errors = 0;
-  const factory = providerSockets(() => Promise.reject(new Error('sentinel')));
+  const factory = gptSockets(() => Promise.reject(new Error('sentinel')));
   const socket = factory.open(events);
   expect(socket.send('hello')).toBe(false);
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(errors).toBe(1);
   let resolve!: (value: string) => void;
-  const pending = providerSockets(
+  const pending = gptSockets(
     () =>
       new Promise<string>((done) => {
         resolve = done;

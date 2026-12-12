@@ -671,6 +671,7 @@ test('recorded ACP activity reaches voice status, REST, MCP and the session repo
     tokens.register('x'.repeat(32), 'reader');
     const config = effectiveConfig([], false);
     const route = api({
+      resolveLive: () => ({ transport: 'websocket' }),
       store: s.store,
       tokens,
       config,

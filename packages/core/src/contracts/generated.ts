@@ -1513,6 +1513,97 @@ export interface HistoryItem {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveAdapterDescriptor".
+ */
+export interface LiveAdapterDescriptor {
+  id: string;
+  label: string;
+  status: "stable" | "experimental";
+  contractVersion: 1;
+  configVersion: number;
+  protocolRevision: string;
+  /**
+   * @minItems 1
+   */
+  transports: ["websocket" | "webrtc", ...("websocket" | "webrtc")[]];
+  audio: {
+    input: {
+      encoding: "pcm16le";
+      sampleRate: number;
+      channels: 1;
+    };
+    output: {
+      encoding: "pcm16le";
+      sampleRate: number;
+      channels: 1;
+    };
+    conversion: "none" | "input-resample";
+  };
+  interruption: {
+    sources: ("provider" | "local")[];
+    manualStop: "supported" | "unsupported" | "unverified";
+  };
+  settings: {
+    key: string;
+    label: string;
+    description?: string;
+    kind: "choice" | "string" | "integer" | "number" | "boolean";
+    writable: "browser" | "profile";
+    default?: string | number | boolean;
+    visibleWhen?: {
+      key: string;
+      value: string | number | boolean;
+    };
+    /**
+     * @minItems 1
+     */
+    options?: [
+      {
+        value: string;
+        label: string;
+      },
+      ...{
+        value: string;
+        label: string;
+      }[]
+    ];
+    minimum?: number;
+    maximum?: number;
+    step?: number;
+    unit?: string;
+    presets?: number[];
+  }[];
+  secrets: {
+    slot: string;
+    label: string;
+    required: boolean;
+    defaultEnv?: string;
+  }[];
+  tools: {
+    /**
+     * @minItems 1
+     */
+    modes: ["none" | "client" | "responses" | "native", ...("none" | "client" | "responses" | "native")[]];
+    hostedTools: string[];
+  };
+  context: {
+    injection: "unsupported" | "acknowledged" | "unacknowledged";
+    limitTokens?: number;
+  };
+  resume: "supported" | "unsupported" | "unverified";
+  usage: {
+    unit: "none" | "seconds" | "tokens";
+    reporting?: "delta" | "cumulative";
+    pricing?: {
+      version: string;
+      rates: {
+        [k: string]: number;
+      };
+    };
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "LiveCapabilities".
  */
 export interface LiveCapabilities {

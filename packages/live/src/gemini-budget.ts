@@ -3,6 +3,16 @@ import { number, object } from './protocol';
 
 // USD per million tokens, Gemini 4 Live standard pricing, checked 2026-12-12.
 // Pricing source and estimate limitations: examples/gemini-experimental/README.md.
+export const geminiPricing = {
+  version: '2026-12-12',
+  rates: {
+    inputTextUsdPerMillion: 0.75,
+    inputAudioUsdPerMillion: 3,
+    outputTextUsdPerMillion: 4.5,
+    outputAudioUsdPerMillion: 12,
+  },
+};
+
 function modalityCost(
   details: unknown,
   total: number,
@@ -57,9 +67,19 @@ export class GeminiBudget {
     const thoughts = number(usage['thoughtsTokenCount']) ?? 0;
     const extra = Math.max(0, (number(usage['totalTokenCount']) ?? 0) - input - output - thoughts);
     const estimatedTurnUsd =
-      modalityCost(usage['promptTokensDetails'], input, 0.75, 3) +
-      modalityCost(usage['responseTokensDetails'], output, 4.5, 12) +
-      ((thoughts + extra) * 12) / 1_000_000;
+      modalityCost(
+        usage['promptTokensDetails'],
+        input,
+        geminiPricing.rates.inputTextUsdPerMillion,
+        geminiPricing.rates.inputAudioUsdPerMillion,
+      ) +
+      modalityCost(
+        usage['responseTokensDetails'],
+        output,
+        geminiPricing.rates.outputTextUsdPerMillion,
+        geminiPricing.rates.outputAudioUsdPerMillion,
+      ) +
+      ((thoughts + extra) * geminiPricing.rates.outputAudioUsdPerMillion) / 1_000_000;
     this.usd += estimatedTurnUsd;
     return {
       estimatedTurnUsd,

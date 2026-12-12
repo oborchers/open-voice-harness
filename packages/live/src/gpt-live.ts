@@ -1,4 +1,5 @@
 import type {
+  ClientDispatcherPorts,
   AudioPacket,
   ExternalEnvelope,
   InjectionMode,
@@ -15,8 +16,8 @@ import type {
 import { base64, number, object, quoted, startup, text } from './protocol';
 import { Responses } from './responses';
 import { ClientDispatcher } from './client-dispatcher';
-import type { ClientDispatcherPorts } from './client-dispatcher';
 
+export const gptActiveUsdPerMinute = 0.05;
 export const gptLiveCapabilities: LiveCapabilities = {
   interruptionSources: ['local'],
   detectionSettings: ['startSensitivity'],
@@ -31,7 +32,7 @@ export const gptLiveCapabilities: LiveCapabilities = {
   contextLimit: 128000,
   autoRollover: 'supported',
   idleCapabilities: {
-    activeBilling: { currency: 'USD', perMinute: 0.05, roundingSeconds: 1 },
+    activeBilling: { currency: 'USD', perMinute: gptActiveUsdPerMinute, roundingSeconds: 1 },
     standby: 'unverified',
     speechWake: 'unverified',
     messageWake: 'unverified',

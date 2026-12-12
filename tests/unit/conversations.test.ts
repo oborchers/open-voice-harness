@@ -9,14 +9,23 @@ import type {
 } from '@ovh/core/contracts';
 import { api } from '../../packages/server/src/ingress/api';
 import { Tokens, effectiveConfig } from '@ovh/core';
+import { resolvedLive } from '../live/configured-adapter';
 import { harness, clock } from './helpers';
 
 function fixture(live?: RuntimeConfig['profile']['live']) {
   const h = harness();
   const first = h.store.resume('/project');
   const config = effectiveConfig([], false);
-  if (live) config.values.profile.live = live;
+  if (live)
+    Object.assign(config.values.profile, {
+      live,
+      model: 'gpt-live-1.1',
+      voice: 'nuri',
+      dispatcher_model: 'fixture-dispatcher',
+      prompt: 'Fixture voice prompt',
+    });
   const route = api({
+    resolveLive: () => resolvedLive(config.values.profile),
     store: h.store,
     tokens: new Tokens(h.db, { hash: (s) => s }),
     config,

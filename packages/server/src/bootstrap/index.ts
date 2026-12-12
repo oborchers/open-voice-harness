@@ -1,5 +1,4 @@
-import { GeminiBudget } from '@ovh/live';
-import { scheduler } from '../platform/provider';
+import { liveRegistry } from './live-registry';
 import { liveSettings, settingsPath } from './live-settings';
 import { agentAdmission } from './agent-admission';
 import { agentJobs } from './agent-jobs';
@@ -8,8 +7,8 @@ import { InputError } from '@ovh/core/contracts';
 import { messageRouting } from './message-routing';
 import { AttachmentFiles } from '../platform/attachments';
 import type { BrowserAuth } from '../ingress/browser-auth';
-import { prepareVoice } from './conversation-runtime';
-import type { RuntimePorts } from './conversation-runtime';
+import { bindVoicePorts, prepareVoice } from './conversation-runtime';
+import type { RuntimePorts, VoiceRuntimePorts } from './conversation-runtime';
 import { conversationRuntimes } from './conversation-runtimes';
 import { serverLock } from '../platform/server-lock';
 import { globalFolder } from '../platform/runtime';
@@ -56,19 +55,16 @@ function startLocked(
 ) {
   const loaded = secureConfiguration(options);
   const earcons = configuredEarcons(loaded);
-  const { store, tokens, browserSessions, session } = runtimeState(loaded, options.fresh);
+  const registry = liveRegistry(ports.liveDefinitions, ports.liveScheduler);
+  const state = runtimeState(loaded, options.fresh);
+  const { store, tokens, browserSessions, session } = state;
   const settings = liveSettings(
     loaded.config,
     settingsPath(loaded.home, loaded.cwd, loaded.config.values.default_profile),
     earcons.paths,
   );
   const admission = agentAdmission(store, loaded.config.values.profile);
-  ports = {
-    ...ports,
-    geminiBudget: ports.geminiBudget ?? new GeminiBudget(scheduler),
-    voiceActivity: admission.voice,
-    agents: { ...ports.agents, ...admission },
-  };
+  const voicePorts = bindVoicePorts(ports, registry, admission);
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
   const attachments = attachmentFiles(loaded);
   const runtimes = conversationRuntimes({
@@ -78,7 +74,7 @@ function startLocked(
     create: (id) =>
       createOwnedRuntime(
         loaded,
-        { ...ports, earconAssets: () => settings.earcons.get().previews },
+        { ...voicePorts, earconAssets: () => settings.earcons.get().previews },
         store,
         id,
         {
@@ -112,8 +108,8 @@ function startLocked(
     load: runtimes.load,
   });
   const access = { browserAuth, attachments, earcons, settings };
-  const apiOptions = runtimeApi(loaded, ports, runtimes, { store, tokens, session, jobs }, access);
-  const resources = [{ close: admission.close }, browserAuth, runtimes, ports.geminiBudget!, store];
+  const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { ...state, jobs }, access);
+  const resources = [admission, browserAuth, runtimes, registry, store];
   const listener = startListeners(
     loaded.config,
     apiOptions,
@@ -132,7 +128,7 @@ function startLocked(
 
 function createOwnedRuntime(
   loaded: ReturnType<typeof configuration>,
-  ports: RuntimePorts,
+  ports: VoiceRuntimePorts,
   store: Store,
   id: import('@ovh/core/contracts').SessionId,
   context: {
@@ -167,7 +163,7 @@ function createOwnedRuntime(
 
 function runtimeApi(
   loaded: ReturnType<typeof configuration>,
-  ports: RuntimePorts,
+  ports: VoiceRuntimePorts,
   runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>,
   state: Pick<ReturnType<typeof runtimeState>, 'store' | 'tokens' | 'session'> & {
     jobs: AgentJobs;
@@ -218,6 +214,7 @@ function runtimeApi(
     tokens,
     jobs: state.jobs,
     config: loaded.config,
+    resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
     sessionId: session.id,
     origins,
     openapi,

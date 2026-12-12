@@ -9,7 +9,8 @@ import { start } from '@ovh/server';
 import { FakeAgent } from '@ovh/agents';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts';
-import { providerSockets, scheduler } from '../../packages/server/src/platform/provider';
+import { gptSockets } from '../live/transport';
+import { scheduler } from '../../packages/server/src/platform/provider';
 import { fixture as relayFixture } from '../unit/relay-fixture';
 import { listen } from '../../packages/server/src/platform/listener';
 
@@ -109,7 +110,7 @@ test('real audio relay frames microphone/output, local clear sends no provider c
     void peer.stop(true);
   });
   const runtime = start(options(true), {
-    liveSockets: providerSockets('OVH_TEST_LIVE_CREDENTIAL', `ws://127.0.0.1:${peer.port}`),
+    liveSockets: gptSockets('OVH_TEST_LIVE_CREDENTIAL', `ws://127.0.0.1:${peer.port}`),
   });
   cleanup.push(() => runtime.close());
   const client = browser(runtime.url);
@@ -207,7 +208,7 @@ test('adapter and transport registry reject unknown implementations before openi
     expect(() => start(opts)).toThrow();
   }
   expect(() =>
-    providerSockets('OVH_TEST_LIVE_CREDENTIAL').open({
+    gptSockets('OVH_TEST_LIVE_CREDENTIAL').open({
       open() {},
       message() {},
       error() {},
@@ -233,7 +234,7 @@ test('platform gracefully closes a provider with bounded fallback when no close 
   const done = new Promise<void>((resolve) => {
     closed = resolve;
   });
-  const socket = providerSockets('OVH_TEST_LIVE_CREDENTIAL', `ws://127.0.0.1:${peer.port}`).open({
+  const socket = gptSockets('OVH_TEST_LIVE_CREDENTIAL', `ws://127.0.0.1:${peer.port}`).open({
     open() {
       expect(socket.send('test')).toBe(true);
       socket.close();

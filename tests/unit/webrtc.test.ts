@@ -20,7 +20,7 @@ const settle = async () => {
 function fixture(options?: ConstructorParameters<typeof GptWebRtc>[4]) {
   const time = virtualTime();
   const peers: { events: LiveSocketEvents; sent: object[]; closes: number }[] = [];
-  const requests: { input: LiveConnect; offer: string }[] = [];
+  const requests: { input: object; offer: string }[] = [];
   let rejectCreate = false,
     rejectAttach = false,
     closed = 0;

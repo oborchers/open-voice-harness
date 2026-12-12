@@ -130,6 +130,7 @@ test('cookie snapshot and SSE stay bound to the audio session and never expose a
   const cookie = callback!.headers.get('set-cookie')!.split(';')[0]!;
   const tokens = new Tokens(f.db, { hash: (value) => value });
   const route = api({
+    resolveLive: () => ({ transport: 'websocket' }),
     store: f.store,
     sessionId: session.id,
     tokens,
@@ -190,6 +191,7 @@ test('conversation reads and mutations require browser authentication and same O
   );
   const cookie = callback!.headers.get('set-cookie')!.split(';')[0]!;
   const route = api({
+    resolveLive: () => ({ transport: 'websocket' }),
     store: f.store,
     tokens: new Tokens(f.db, { hash: (s) => s }),
     sessionId: initial.id,

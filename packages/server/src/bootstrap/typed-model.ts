@@ -19,6 +19,8 @@ export function typedModel(
   return sdkModelProvider({
     config: { adapter: 'openai', model },
     http: access.http,
+    // DR-1249 (Profil, Schlüssel-Slots, Einstellungen und generische Oberfläche des Open Voice
+    // Harness auf den Adaptervertrag umstellen) gives the dispatcher its own slot.
     key: profile.live.adapter === 'gemini-live' ? access.key : profileSecrets(profile, secrets).key,
   });
 }

@@ -1,4 +1,5 @@
 import type {
+  ClientDispatcherPorts,
   LiveCapabilities,
   LiveConnect,
   LiveSocket,
@@ -11,16 +12,16 @@ import type {
 } from '@ovh/core/contracts';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
 import { object, startup } from './protocol';
-import type { ClientDispatcherPorts } from './client-dispatcher';
 
 type MediaSession = Awaited<ReturnType<WebRtcProvider['create']>>;
+export const webRtcStandbyUsdPerMinute = 0.02;
 export const webRtcCapabilities: LiveCapabilities = {
   ...gptLiveCapabilities,
   protocolRevision: 'live.webrtc.2026-12-11',
   idleCapabilities: {
     ...gptLiveCapabilities.idleCapabilities!,
     standby: 'supported',
-    standbyBilling: { currency: 'USD', perMinute: 0.02, roundingSeconds: 1 },
+    standbyBilling: { currency: 'USD', perMinute: webRtcStandbyUsdPerMinute, roundingSeconds: 1 },
     standbyTimeoutSeconds: { min: 5, max: 60 },
     speechWake: 'supported',
     messageWake: 'unverified',
@@ -109,7 +110,7 @@ export class GptWebRtc extends GptLive {
     this.negotiating = true;
     const revision = this.revision;
     try {
-      const session = await this.provider.create(this.input, offer);
+      const session = await this.provider.create(webRtcSession(this.input), offer);
       if (revision !== this.revision) {
         void session.close().catch(() => {});
         throw new Error('Stale WebRTC negotiation');

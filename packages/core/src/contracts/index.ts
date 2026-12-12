@@ -1,5 +1,6 @@
 export type * from './generated';
 export type * from './ports';
+export type * from './live-adapter';
 export { encodeAudio, decodeAudio } from './audio';
 export { parseId } from './ids';
 export type { IdTypes } from './ids';

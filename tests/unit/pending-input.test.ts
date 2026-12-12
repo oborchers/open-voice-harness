@@ -279,6 +279,7 @@ test('known forwarding conflicts remain 409 through REST instead of becoming unk
     Promise.reject(new Conflict('Stale backend generation')),
   );
   const route = api({
+    resolveLive: () => ({ transport: 'websocket' }),
     store: s.store,
     tokens: new Tokens(s.db, { hash: (value) => value }),
     sessionId: s.session.id,

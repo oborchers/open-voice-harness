@@ -6,8 +6,8 @@ import { start } from '@ovh/server';
 import { GptLive, GptWebRtc, webRtcSession } from '@ovh/live';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 import type { AudioWelcome, LiveConnect, LiveSocketEvents } from '@ovh/core/contracts';
-import { providerWebRtc } from '../../packages/server/src/platform/webrtc';
-import { liveAdapter } from '../../packages/server/src/bootstrap/voice';
+import { gptSignaling } from '../live/transport';
+import { configuredLive } from '../live/configured-adapter';
 
 const offer =
   'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=ice-pwd:synthetic-offer-password\r\n';
@@ -143,11 +143,7 @@ function peer() {
   cleanup.push(() => {
     void server.stop(true);
   });
-  const provider = providerWebRtc(
-    'OVH_RTC_TEST_KEY',
-    webRtcSession,
-    `${server.url}v1/live/sessions`,
-  );
+  const provider = gptSignaling('OVH_RTC_TEST_KEY', `${server.url}v1/live/sessions`);
   return {
     provider,
     requests,
@@ -231,7 +227,7 @@ test('real signaling creates one server-authorized session, attaches before answ
 });
 test('fresh example profile signals over WebRTC and one profile line selects WebSocket', async () => {
   const config = effectiveConfig([{ name: 'example', value: Bun.TOML.parse(example) }], false);
-  expect(liveAdapter(config.values)).toBeInstanceOf(GptWebRtc);
+  expect(configuredLive(config.values)).toBeInstanceOf(GptWebRtc);
   expect(config.values.profile.idle?.policy).toBe('active');
   expect(config.values.profile.max_session_seconds).toBe(7200);
   expect(config.values.profile.idle?.safetyCloseAfterSeconds).toBe(600);
@@ -261,14 +257,14 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   await p.finalized;
   const second = example.replace('transport = "webrtc"', 'transport = "websocket"');
   const explicit = effectiveConfig([{ name: 'example', value: Bun.TOML.parse(second) }], false);
-  expect(liveAdapter(explicit.values)).toBeInstanceOf(GptLive);
+  expect(configuredLive(explicit.values)).toBeInstanceOf(GptLive);
   const implicit = effectiveConfig(
     [{ name: 'example', value: Bun.TOML.parse(example.replace('transport = "webrtc"', '')) }],
     false,
   );
   expect(implicit.values.profile.live?.transport).toBe('webrtc');
   expect(implicit.origins['profile.live.transport']).toBe('defaults');
-  expect(liveAdapter(implicit.values)).toBeInstanceOf(GptWebRtc);
+  expect(configuredLive(implicit.values)).toBeInstanceOf(GptWebRtc);
 });
 test('profile transport defaults to WebRTC and an explicit WebSocket selection is preserved', () => {
   const config = effectiveConfig(
@@ -291,12 +287,12 @@ test('profile transport defaults to WebRTC and an explicit WebSocket selection i
     ],
     false,
   ).values;
-  const primary = liveAdapter(config);
+  const primary = configuredLive(config);
   expect(primary).toBeInstanceOf(GptWebRtc);
   primary.close();
   expect(config.profile.live?.transport).toBe('webrtc');
   const raw = { ...config, profile: { ...config.profile, live: { adapter: 'gpt-live' } } };
-  expect(liveAdapter(raw)).toBeInstanceOf(GptWebRtc);
+  expect(configuredLive(raw)).toBeInstanceOf(GptWebRtc);
   const websocket = effectiveConfig(
     [
       {
@@ -311,15 +307,15 @@ test('profile transport defaults to WebRTC and an explicit WebSocket selection i
   );
   expect(websocket.values.profile.live?.transport).toBe('websocket');
   expect(websocket.origins['profile.live.transport']).toBe('profile');
-  expect(liveAdapter(websocket.values)).toBeInstanceOf(GptLive);
-  const rtc = liveAdapter({
+  expect(configuredLive(websocket.values)).toBeInstanceOf(GptLive);
+  const rtc = configuredLive({
     ...config,
     profile: { ...config.profile, live: { adapter: 'gpt-live', transport: 'webrtc' } },
   });
   expect(rtc).toBeInstanceOf(GptWebRtc);
   rtc.close();
   expect(() =>
-    liveAdapter({
+    configuredLive({
       ...config,
       profile: {
         ...config.profile,
@@ -329,7 +325,7 @@ test('profile transport defaults to WebRTC and an explicit WebSocket selection i
     }),
   ).toThrow('timeout');
   expect(() =>
-    liveAdapter({
+    configuredLive({
       ...config,
       profile: { ...config.profile, live: { adapter: 'gpt-live', transport: 'unknown' } },
     }),
@@ -400,12 +396,14 @@ test('lease takeover requests fresh media and closes the old provider within ren
 test('HTTP errors, missing credentials and malformed answers reveal no provider body', () => {
   const p = peer();
   p.rejectHttp();
-  expect(p.provider.create(input, offer)).rejects.toThrow('WebRTC session creation failed');
+  expect(p.provider.create(webRtcSession(input), offer)).rejects.toThrow(
+    'WebRTC session creation failed',
+  );
   delete process.env['OVH_RTC_TEST_KEY'];
-  expect(p.provider.create(input, offer)).rejects.toThrow('missing');
+  expect(p.provider.create(webRtcSession(input), offer)).rejects.toThrow('missing');
   const malformed = peer();
   malformed.malformed();
-  expect(malformed.provider.create(input, offer)).rejects.toThrow(
+  expect(malformed.provider.create(webRtcSession(input), offer)).rejects.toThrow(
     'Invalid WebRTC session response',
   );
 });
@@ -413,12 +411,14 @@ test('SDP permits only one audio section and the expected data channel before sp
   const p = peer();
   const invalid = (await Bun.file('tests/fixtures/rtc-offers.json').json()) as string[];
   for (const sdp of invalid)
-    expect(p.provider.create(input, sdp)).rejects.toThrow('Invalid WebRTC audio offer');
+    expect(p.provider.create(webRtcSession(input), sdp)).rejects.toThrow(
+      'Invalid WebRTC audio offer',
+    );
   expect(p.requests).toHaveLength(0);
 });
 test('failed initial attachment can retry only to close the same server session', async () => {
   const p = peer();
-  const session = await p.provider.create(input, offer);
+  const session = await p.provider.create(webRtcSession(input), offer);
   p.rejectAttach();
   expect(session.attach(events)).rejects.toThrow('attachment failed');
   p.rejectAttach(false);
@@ -513,7 +513,7 @@ test('WebRTC uses the existing tool dispatcher during standby and acknowledgment
 
 test('close-only retries report unconfirmed finalization when the provider never acknowledges closure', async () => {
   const p = peer();
-  const session = await p.provider.create(input, offer);
+  const session = await p.provider.create(webRtcSession(input), offer);
   p.noCloseAck();
   expect(session.close()).rejects.toThrow('finalization unconfirmed');
   expect(p.requests).toHaveLength(1);

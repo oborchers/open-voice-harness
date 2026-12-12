@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const providerHosts: Record<string, readonly string[]> = {
   // Official endpoints are permitted only in their provider adapter.
   'packages/agents/src/model-provider.ts': ['api.anthropic.com', 'api.openai.com'],
+  'packages/server/src/platform/summary.ts': ['api.openai.com'],
   'packages/agents/src/model-capabilities.ts': ['openrouter.ai'],
   'packages/server/src/platform/web-search.ts': [
     'api.search.brave.com',

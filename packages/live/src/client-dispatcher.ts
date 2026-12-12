@@ -1,28 +1,16 @@
 import type {
+  ClientDispatcherPorts,
   ExternalEnvelope,
-  JsonValue,
   LiveConnect,
   LiveEvent,
   LiveTool,
-  ModelProvider,
   ModelExchange,
   ModelStep,
-  ProfileText,
   Scheduler,
-  TaskText,
 } from '@ovh/core/contracts';
 import { ClientFormation } from './client-formation';
 import { number, object, text } from './protocol';
 
-export interface ClientDispatcherPorts {
-  model: ModelProvider;
-  instructions: ProfileText;
-  task: TaskText;
-  envelope(text: string): ExternalEnvelope;
-  validate(name: string, input: JsonValue): boolean;
-  now(): number;
-  strings: { clarify: string; progress: string };
-}
 const clarifyTool: LiveTool = {
   name: 'client_clarify',
   description: 'The current user request is ambiguous. Ask for clarification.',
