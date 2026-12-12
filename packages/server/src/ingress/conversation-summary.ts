@@ -25,6 +25,7 @@ export class ConversationSummaryWorker {
   private attemptedAt = -Infinity;
   private retryAt = -Infinity;
   private failures = 0;
+  private more = false;
   constructor(
     private readonly options: {
       store: Store;
@@ -44,22 +45,27 @@ export class ConversationSummaryWorker {
     this.changed();
   }
   refresh(): void {
+    if (this.retryAt === Infinity) this.retryAt = -Infinity;
     this.changed();
   }
   private now(): number {
     return this.options.store.voice.now();
   }
   private changed(): void {
-    if (this.stopped || this.abort) return;
+    if (this.stopped || this.abort || this.retryAt === Infinity) return;
     const { store, id, config, scheduler } = this.options;
     if (!store.conversation.hasPending(id)) return;
     this.dirtyAt ??= this.now();
-    const interval = (config.intervalSeconds ?? 60) * 1000;
-    const due = Math.max(
-      this.attemptedAt + interval,
-      this.retryAt,
-      Math.min(this.now() + (config.debounceSeconds ?? 5) * 1000, this.dirtyAt + interval),
-    );
+    const now = this.now();
+    const interval = (config.intervalSeconds ?? 0) * 1000;
+    const debounce = (config.debounceSeconds ?? 5) * 1000;
+    const due = this.failures
+      ? this.retryAt
+      : Math.max(
+          this.attemptedAt + interval,
+          this.retryAt,
+          this.more ? now : Math.min(now + debounce, this.dirtyAt + (interval || 60_000)),
+        );
     this.cancel?.();
     this.cancel = scheduler.after(Math.max(0, due - this.now()), () => {
       void this.run();
@@ -121,6 +127,7 @@ export class ConversationSummaryWorker {
     this.cancel = undefined;
     this.attemptedAt = this.now();
     this.dirtyAt = undefined;
+    this.more = false;
     const entries = store.conversation.pending(id);
     if (!entries.length) return;
     let through = entries[0]!.sequence;
@@ -131,7 +138,10 @@ export class ConversationSummaryWorker {
       const limit = config.maxUsdPerHour;
       if (limit !== undefined) {
         charge = this.budget(pricing.quote(material.input), limit);
-        if (charge === undefined) return;
+        if (charge === undefined) {
+          this.retryAt = this.now() + (config.intervalSeconds ?? 60) * 1000;
+          return;
+        }
       }
       this.abort = new AbortController();
       const result = parseSummaryResult(await model.summarize(material.input, this.abort.signal));
@@ -141,6 +151,7 @@ export class ConversationSummaryWorker {
       this.failures = 0;
       this.retryAt = -Infinity;
       store.conversation.save(id, through, result.summary);
+      this.more = through < entries.at(-1)!.sequence;
       if (charge !== undefined) store.conversation.settle(charge, actual);
       store.recordEvent(id, 'summary.updated', {
         through,
@@ -162,13 +173,12 @@ export class ConversationSummaryWorker {
     if (!this.stopped && epoch === this.epoch) {
       const notSent = error instanceof Error && 'chargeable' in error && error.chargeable === false;
       if (notSent && charge !== undefined) store.conversation.settle(charge, 0);
+      const retry = error as { retryable?: boolean; retryAfterMs?: number } | null;
       this.failures++;
       this.retryAt =
-        this.now() +
-        Math.min(
-          900000,
-          (this.options.config.intervalSeconds ?? 60) * 1000 * 2 ** Math.min(this.failures, 5),
-        );
+        retry?.retryable === false
+          ? Infinity
+          : this.now() + (retry?.retryAfterMs ?? 1000 * 2 ** Math.min(this.failures - 1, 6));
       store.recordEvent(id, 'summary.failed', {
         through,
         model: pricing.model,

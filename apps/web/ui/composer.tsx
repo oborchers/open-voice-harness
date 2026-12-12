@@ -20,6 +20,7 @@ export interface ComposerProps {
   muted: boolean;
   toggleMute: () => void;
   interrupt: () => void;
+  typedPending?: boolean;
   start: () => void;
   finish: () => void;
   startLabel?: string;
@@ -101,7 +102,6 @@ function Field({
       aria-label="Message"
       placeholder={placeholder}
       value={draft.text}
-      maxLength={32000}
       disabled={disabled}
       readOnly={draft.sending}
       onChange={(event) => draft.write(event.target.value)}
@@ -233,7 +233,11 @@ export function Composer(props: ComposerProps) {
       <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
         <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
         <div className="flex flex-wrap items-end gap-1">
-          <Mark active={active} listening={active && !muted} interrupt={props.interrupt} />
+          <Mark
+            active={active || props.typedPending === true}
+            listening={active && !muted}
+            interrupt={props.interrupt}
+          />
           <AttachMenu
             touch={props.touch}
             accept={draft.accept}

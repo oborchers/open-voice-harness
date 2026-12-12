@@ -138,7 +138,7 @@ for (const adapter of ['anthropic', 'openai', 'openai-compatible']) {
   });
 }
 
-test('unauthenticated compatible endpoints do not inherit SDK environment credentials and server errors are not retried', async () => {
+test('unauthenticated compatible endpoints do not inherit SDK environment credentials and permanent authentication errors stop immediately', async () => {
   const peer = modelPeer('openai-compatible', 'error');
   try {
     const config = { adapter: 'openai-compatible', model: 'fixture', base_url: peer.url };

@@ -20,7 +20,7 @@ export { parsePendingInput, parseRequestAnswer, parseAgentEvent } from './valida
 
 export { AgentTasks } from './agent-tasks';
 
-export { ToolCalls } from './tool-calls';
+export { ToolCalls, taskToolResults } from './tool-calls';
 export { IdlePolicy } from './idle-policy';
 
 export { parseUserRequestAnswer } from './validation';

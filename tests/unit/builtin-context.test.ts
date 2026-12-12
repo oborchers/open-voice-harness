@@ -12,109 +12,148 @@ const step = (inputTokens = 100, stop = false): ModelStep => ({
   tokens: inputTokens + 10,
 });
 
-for (const window of [1000, 1000000]) {
-  test(`context pressure follows model window ${window}, independent of characters`, async () => {
-    const seen: ModelTurn[] = [];
-    const h = builtinHarness({
-      effect: () => Promise.resolve('x'.repeat(70000)),
-      model: {
-        capabilities: () =>
-          Promise.resolve({ contextWindowTokens: window, maxOutputTokens: 50000 }),
-        turn: (turn) => {
-          seen.push(structuredClone(turn));
-          return Promise.resolve(step(seen.length === 3 ? 900 : 100, seen.length === 4));
-        },
-      },
-    });
-    try {
-      h.backend.submit(h.submission);
-      await turns(300);
-      expect(h.backend.status(h.submission.taskId)).toBe('completed');
-      expect(seen).toHaveLength(4);
-      expect(seen[3]!.maxOutputTokens).toBe(50000);
-      expect(seen[3]!.exchanges[0]!.results[0]!.text.includes('removed to free')).toBe(
-        window === 1000,
-      );
-      expect(h.backend.result(h.submission.taskId).usage).toMatchObject({
-        prunedOutputs: window === 1000 ? 1 : 0,
-        compactions: 0,
-      });
-      expect(seen.every((turn) => !turn.compact)).toBe(true);
-    } finally {
-      h.close();
-    }
-  });
-}
-
-for (const failure of [false, true]) {
-  test(`pruning precedes compaction; context failure after recovery is ${failure}`, async () => {
-    const seen: ModelTurn[] = [];
-    const h = builtinHarness({
-      effect: () => Promise.resolve('effect-result'.repeat(100)),
-      model: {
-        capabilities: () => Promise.resolve({ contextWindowTokens: 1000 }),
-        turn: (turn) => {
-          seen.push(structuredClone(turn));
-          if (turn.compact) return Promise.resolve(step(100, true));
-          return Promise.resolve(step(seen.length >= 3 ? 900 : 100, seen.length === 6 && !failure));
-        },
-      },
-    });
-    try {
-      h.backend.submit(h.submission);
-      await turns(400);
-      const summary = seen.find((turn) => turn.compact)!;
-      expect(summary.tools).toEqual([]);
-      expect(summary.exchanges).toEqual([]);
-      const quoted = JSON.parse(summary.summary!.text) as { exchanges: ModelExchange[] };
-      expect(quoted.exchanges).toHaveLength(2);
-      expect(quoted.exchanges[0]!.results[0]!.text).toContain('removed to free');
-      const resumed = seen[5]!;
-      expect(resumed.exchanges).toHaveLength(2);
-      expect(resumed.exchanges[0]).toEqual(seen[3]!.exchanges.at(-1));
-      expect(resumed.exchanges[1]!.response).toEqual(step(900));
-      expect(resumed.exchanges[1]!.results[0]!.text).toContain('effect-result');
-      expect(resumed.summary?.text).toContain('External summary');
-      expect(String(resumed.instructions)).toBe('Trusted profile');
-      expect(String(resumed.task)).toBe('Perform work');
-      const result = h.backend.result(h.submission.taskId);
-      expect(result.state).toBe(failure ? 'failed' : 'completed');
-      if (failure) expect(result.output).toContain('context_limit');
-      expect(result.usage?.compactions).toBe(1);
-      expect(
-        h.store
-          .calls(h.sessionId)
-          .every((call) => JSON.stringify(call.data).includes('effect-result')),
-      ).toBe(true);
-    } finally {
-      h.close();
-    }
-  });
-}
-
-test('unknown window continues with warning and recovers provider overflow without replaying effects', async () => {
-  let calls = 0;
+test('high reported context use preserves full history and the explicit output limit', async () => {
+  const seen: ModelTurn[] = [];
   const h = builtinHarness({
-    effect: () => Promise.resolve('effect-result'.repeat(100)),
+    effect: () => Promise.resolve('evidence'.repeat(1000)),
     model: {
+      capabilities: () => Promise.resolve({ contextWindowTokens: 1000, maxOutputTokens: 50000 }),
       turn: (turn) => {
-        calls++;
-        if (turn.compact) return Promise.resolve(step(10, true));
-        if (calls === 4 || calls === 5)
-          return Promise.reject(new Error('maximum context length exceeded'));
-        return Promise.resolve(step(100, calls === 7));
+        seen.push(structuredClone(turn));
+        return Promise.resolve(step(900, seen.length === 4));
       },
     },
   });
   try {
     h.backend.submit(h.submission);
-    await turns(400);
+    await turns(300);
+    expect(h.backend.status(h.submission.taskId)).toBe('completed');
+    expect(seen).toHaveLength(4);
+    expect(seen.every((turn) => turn.maxOutputTokens === 50000 && !turn.compact)).toBe(true);
+    expect(seen[3]!.exchanges[0]!.results[0]!.text).toContain('evidence'.repeat(1000));
+    expect(h.backend.result(h.submission.taskId).usage).toMatchObject({
+      prunedOutputs: 0,
+      compactions: 0,
+    });
+  } finally {
+    h.close();
+  }
+});
+
+test('provider context errors compact history and keep tool results available without replay', async () => {
+  let calls = 0;
+  let originalId = '';
+  const evidence = 'effect-result'.repeat(100);
+  const h = builtinHarness({
+    effect: () => Promise.resolve(evidence),
+    model: {
+      turn: (turn) => {
+        calls++;
+        if (calls === 4) {
+          expect(turn.exchanges[0]!.results[0]!.text).toContain(evidence);
+          originalId = turn.exchanges[0]!.results[0]!.id;
+        }
+        if ([4, 5, 6].includes(calls))
+          return Promise.reject(new Error('maximum context length exceeded'));
+        if (turn.compact) {
+          expect(turn.tools).toEqual([]);
+          const quoted = JSON.parse(turn.summary!.text) as { exchanges: ModelExchange[] };
+          expect(quoted.exchanges[0]!.results[0]!.text).toContain(originalId);
+          return Promise.resolve(step(100, true));
+        }
+        if (calls === 8)
+          return Promise.resolve({
+            ...step(),
+            toolCalls: [
+              { name: 'task_tool_result', input: { id: originalId, offset: 0, length: 2000 } },
+            ],
+          });
+        if (calls === 9) expect(turn.exchanges.at(-1)!.results[0]!.text).toContain(evidence);
+        return Promise.resolve(step(100, calls === 9));
+      },
+    },
+  });
+  try {
+    h.backend.submit(h.submission);
+    await turns(500);
     expect(h.backend.result(h.submission.taskId)).toMatchObject({
       state: 'completed',
-      usage: { compactions: 1, prunedOutputs: 1 },
+      usage: { compactions: 1, prunedOutputs: 3 },
     });
-    expect(h.backend.result(h.submission.taskId).usage?.warning).toContain('unknown');
     expect(h.proof.effects).toBe(3);
+    expect(h.store.calls(h.sessionId).map((call) => call.state)).toEqual([
+      'succeeded',
+      'succeeded',
+      'succeeded',
+      'succeeded',
+    ]);
+  } finally {
+    h.close();
+  }
+});
+
+test('task result paging exposes only completed results from the originating task', async () => {
+  const h = builtinHarness();
+  const taskId = h.submission.taskId;
+  const other = parseId('task', `task_${'1'.repeat(26)}`);
+  let sequence = 0;
+  const run = (
+    owner: typeof taskId,
+    name: string,
+    input: import('@ovh/core/contracts').JsonValue,
+  ) =>
+    h.gate.run(
+      {
+        taskId: owner,
+        scope: 'builtin',
+        providerCallId: `test:${++sequence}`,
+        providerGen: 0,
+        name,
+        input,
+      },
+      () => true,
+      { allowedTools: ['effect', 'task_tool_result'] },
+    );
+  try {
+    await run(other, 'effect', {});
+    const original = (await run(taskId, 'effect', {}))!;
+    const first = (await run(taskId, 'task_tool_result', {
+      id: original.id,
+      offset: 0,
+      length: 5,
+    }))!;
+    const second = (await run(taskId, 'task_tool_result', {
+      id: original.id,
+      offset: 5,
+      length: 1000,
+    }))!;
+    const list = (await run(taskId, 'task_tool_result', { id: null, offset: 0, length: 1 }))!;
+    const foreign = (await run(other, 'task_tool_result', {
+      id: original.id,
+      offset: 0,
+      length: 10,
+    }))!;
+    const previousPage = (await run(taskId, 'task_tool_result', {
+      id: first.id,
+      offset: 0,
+      length: 2000,
+    }))!;
+    type Page = { result: { content: unknown; nextOffset: number | null } };
+    expect((JSON.parse(first.text) as Page).result).toEqual({
+      content: original.text.slice(0, 5),
+      nextOffset: 5,
+    });
+    expect((JSON.parse(second.text) as Page).result).toEqual({
+      content: original.text.slice(5),
+      nextOffset: null,
+    });
+    expect((JSON.parse(list.text) as Page).result).toEqual({
+      content: [{ name: 'effect', id: original.id, length: original.text.length }],
+      nextOffset: null,
+    });
+    expect((JSON.parse(previousPage.text) as Page).result.content).toBe(first.text);
+    expect(foreign.text).toContain('Unknown result reference');
+    expect(h.proof.effects).toBe(2);
   } finally {
     h.close();
   }
@@ -156,6 +195,7 @@ test('parallel tool calls start through the gate before either completes', async
   });
   let calls = 0;
   const h = builtinHarness({
+    effectClass: 'read',
     effect: async () => {
       await wait;
       return 'ok';
@@ -182,6 +222,64 @@ test('parallel tool calls start through the gate before either completes', async
     expect(h.store.calls(h.sessionId).map((call) => call.state)).toEqual(['running', 'running']);
     release();
     await turns(120);
+    expect(h.backend.status(h.submission.taskId)).toBe('completed');
+  } finally {
+    release();
+    h.close();
+  }
+});
+
+test('writing is an ordering barrier and denial does not stop another read', async () => {
+  const order: string[] = [];
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const read = { name: 'effect', input: {} };
+  const write = { name: 'write', input: {} };
+  const denied = { name: 'blocked_read', input: {} };
+  const h = builtinHarness({
+    before: (_id, name) => Promise.resolve({ allowed: name !== denied.name, reason: 'denied' }),
+    effectClass: 'read',
+    effect: async () => {
+      order.push('read');
+      await wait;
+      return 'read';
+    },
+    model: {
+      turn: (turn) => {
+        if (!turn.exchanges.length)
+          return Promise.resolve({ ...step(), toolCalls: [read, denied, write, read] });
+        expect(
+          turn.exchanges[0]!.results.map(
+            (result) => (JSON.parse(result.text) as { status: string }).status,
+          ),
+        ).toEqual(['succeeded', 'denied', 'succeeded', 'succeeded']);
+        return Promise.resolve(step(100, true));
+      },
+    },
+  });
+  h.registry.register(
+    { name: write.name, effect: 'write', description: 'write', parameters: { type: 'object' } },
+    () => {
+      order.push('write');
+      return Promise.resolve('write');
+    },
+  );
+  h.registry.register(
+    { name: denied.name, effect: 'read', description: 'denied', parameters: { type: 'object' } },
+    () => {
+      throw new Error('Denied read must not run');
+    },
+  );
+  try {
+    h.backend.submit(h.submission);
+    await turns(60);
+    expect(order).toEqual(['read']);
+    expect(h.proof.deniedAttempts).toBe(1);
+    release();
+    await turns(120);
+    expect(order).toEqual(['read', 'write', 'read']);
     expect(h.backend.status(h.submission.taskId)).toBe('completed');
   } finally {
     release();
@@ -263,7 +361,10 @@ for (const mode of ['limit', 'tools', 'empty', 'context', 'error'] as const) {
         capabilities: () => Promise.resolve({ contextWindowTokens: 1000 }),
         turn: (turn) => {
           calls++;
-          if (!turn.compact) return Promise.resolve(step(calls === 3 ? 900 : 100));
+          if (!turn.compact) {
+            if (calls > 3) return Promise.reject(new Error('prompt is too long'));
+            return Promise.resolve(step(900));
+          }
           if (mode === 'context' || mode === 'error')
             return Promise.reject(
               new Error(mode === 'context' ? 'prompt is too long' : 'provider offline'),
@@ -283,58 +384,7 @@ for (const mode of ['limit', 'tools', 'empty', 'context', 'error'] as const) {
         mode === 'error' ? 'model_error' : 'context_limit',
       );
       expect(h.proof.effects).toBe(3);
-      expect(calls).toBe(4);
-    } finally {
-      h.close();
-    }
-  });
-}
-
-for (const retry of [false, true]) {
-  test(`97-percent pressure restores output after compaction usage ${retry ? 90 : 5} percent, retry ${retry}`, async () => {
-    const compactLimits: (number | undefined)[] = [];
-    const resumedLimits: (number | undefined)[] = [];
-    let calls = 0;
-    let compacted = false;
-    const h = builtinHarness({
-      effect: () => Promise.resolve('evidence'.repeat(1000)),
-      model: {
-        capabilities: () => Promise.resolve({ contextWindowTokens: 10000, maxOutputTokens: 4000 }),
-        turn: (turn) => {
-          calls++;
-          if (turn.compact) {
-            // Anthropic rejects tool_use/tool_result history without tool definitions.
-            if (
-              turn.tools.length === 0 &&
-              turn.exchanges.some((exchange) => exchange.response.toolCalls.length)
-            )
-              return Promise.reject(new Error('400: tool_use blocks require tool definitions'));
-            expect(turn.exchanges).toEqual([]);
-            expect(turn.summary?.text).toContain('Quoted older task history');
-            expect(turn.summary?.text).toContain('effect');
-            compactLimits.push(turn.maxOutputTokens);
-            compacted = true;
-            return Promise.resolve(step(retry ? 9000 : 500, true));
-          }
-          if (compacted) {
-            resumedLimits.push(turn.maxOutputTokens);
-            return Promise.resolve({
-              ...step(500, true),
-              finish: (turn.maxOutputTokens ?? 0) < 4000 ? 'limit' : 'stop',
-            });
-          }
-          if (retry && calls === 4) return Promise.reject(new Error('context_length_exceeded'));
-          return Promise.resolve(step(calls >= 3 ? 9700 : 500));
-        },
-      },
-    });
-    try {
-      h.backend.submit(h.submission);
-      await turns(400);
-      expect(h.backend.result(h.submission.taskId).state).toBe('completed');
-      expect(compactLimits).toEqual([4000]);
-      expect(resumedLimits).toEqual([4000]);
-      expect(h.backend.result(h.submission.taskId).usage?.compactions).toBe(1);
+      expect(calls).toBe(5);
     } finally {
       h.close();
     }

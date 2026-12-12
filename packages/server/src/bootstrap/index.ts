@@ -222,6 +222,10 @@ function runtimeApi(
     conversationInputs: {
       attachments,
       digest,
+      cancel: (
+        id: import('@ovh/core/contracts').SessionId,
+        message: import('@ovh/core/contracts').TypedMessageId,
+      ) => runtimes.load(id).typed.cancel(message),
       submit: (
         id: import('@ovh/core/contracts').SessionId,
         input: import('@ovh/core/contracts').TypedMessageInput,

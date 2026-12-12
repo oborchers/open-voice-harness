@@ -20,7 +20,7 @@ export function modelPeer(
       received();
       const replyMode = mode === 'sequence' ? (requests.length === 1 ? 'tools' : 'stop') : mode;
       if (replyMode === 'error')
-        return Response.json({ error: { message: 'fixture error' } }, { status: 500 });
+        return Response.json({ error: { message: 'fixture error' } }, { status: 401 });
       if (replyMode === 'slow')
         return new Response(
           new ReadableStream<Uint8Array>({

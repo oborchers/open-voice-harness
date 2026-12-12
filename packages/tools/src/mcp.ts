@@ -51,6 +51,7 @@ export class McpTools implements McpCall {
   private readonly routes = new Map<string, Route>();
   private registry: Tools | undefined;
   private gate: ToolInvocation | undefined;
+  private attachmentGate: ToolInvocation | undefined;
   private readonly ajv = addFormats(new Ajv({ strict: false, strictSchema: true }));
   constructor(
     sources: ResolvedSources,
@@ -179,12 +180,21 @@ export class McpTools implements McpCall {
     const route = this.routes.get(name);
     return route ? `mcp:${route.server.source.name}/${route.tool}` : 'mcp:catalog';
   }
-  async invoke(name: string, input: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
-    const result = this.gate
+  accepts(name: string, input: JsonValue): boolean {
+    return this.routes.get(name)?.validate(input) === true;
+  }
+  async invoke(
+    name: string,
+    input: JsonValue,
+    signal?: AbortSignal,
+    options?: { attachmentSubmission: true },
+  ): Promise<JsonValue> {
+    const gate = (options?.attachmentSubmission ? this.attachmentGate : undefined) ?? this.gate;
+    const result = gate
       ? (
           JSON.parse(
             (
-              await this.gate.invoke(
+              await gate.invoke(
                 'mcp_call',
                 {
                   name,
@@ -237,9 +247,10 @@ export class McpTools implements McpCall {
   login(server: string, signal?: AbortSignal): Promise<JsonValue> {
     return this.servers.get(server)?.login(signal) ?? Promise.resolve({ status: 'unavailable' });
   }
-  install(tools: Tools, gate: ToolInvocation): void {
+  install(tools: Tools, gate: ToolInvocation, attachmentGate?: ToolInvocation): void {
     this.registry = tools;
     this.gate = gate;
+    this.attachmentGate = attachmentGate;
     tools.registerTool(mcpDefinitions.mcp_list, () => Promise.resolve(this.list()), 'mcp:catalog');
     tools.registerTool(
       mcpDefinitions.mcp_discover,

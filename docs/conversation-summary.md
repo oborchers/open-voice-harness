@@ -22,8 +22,9 @@ quality or billing.
 
 The default production model is GPT-6 Luna. Its context window has 1,050,000
 tokens and its output allowance is 128,000 tokens. The model has separate
-long-context rates. The adapter uses `reasoning.effort = "none"` and tracks
-measured usage with or without an optional hourly budget.
+long-context rates. The adapter uses the provider's default reasoning effort
+unless the profile supplies a value. It tracks measured usage with or without an
+optional hourly budget.
 [OpenAI model documentation](https://developers.openai.com/api/docs/models/gpt-6-luna), read 2026-12-12.
 
 The tests cover role-preserving renewal, long-gap recovery, idle wake, silence

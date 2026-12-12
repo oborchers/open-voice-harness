@@ -10,6 +10,7 @@ import type {
   ConversationSelection,
   LiveConnect,
   ModelProvider,
+  ModelStep,
   ModelTurn,
   SessionId,
   TypedMessage,
@@ -293,6 +294,12 @@ test('uploads are scoped, bounded, authenticated and passed as real image/file c
       },
       { attachment: { id: file.id }, data: btoa('hello') },
     ]);
+    const followup = await submit(f, 'Read the earlier memo again', 'followup');
+    await f.complete(followup.id);
+    expect(f.turns[1]!.attachments).toMatchObject([
+      { attachment: { id: image.id }, historical: true, data: upload.data },
+      { attachment: { id: file.id }, historical: true, data: btoa('hello') },
+    ]);
     expect(JSON.stringify(f.turns[0]!.instructions)).not.toContain('image bytes');
     const other = (await (
       await f.request('/v1/conversations', 'POST')
@@ -482,7 +489,7 @@ test('message and upload HTTP validation rejects malformed, empty, missing-key a
   }
 });
 
-for (const failure of ['empty', 'error', 'step-limit', 'closed-gate']) {
+for (const failure of ['empty', 'error', 'closed-gate']) {
   test(`typed failures remain visible: ${failure}`, async () => {
     const f = fixture({
       model: {
@@ -505,7 +512,6 @@ for (const failure of ['empty', 'error', 'step-limit', 'closed-gate']) {
         {
           empty: 'no answer',
           error: 'Text response failed',
-          'step-limit': 'step limit',
           'closed-gate': 'interrupted',
         }[failure],
       );
@@ -514,6 +520,75 @@ for (const failure of ['empty', 'error', 'step-limit', 'closed-gate']) {
     }
   });
 }
+
+test('typed turn completes after more than sixteen tool rounds with a long question and answer', async () => {
+  const question = 'Grüße'.repeat(8000);
+  const answer = 'Antwort'.repeat(8000);
+  const f = fixture({
+    model: {
+      turn(input) {
+        expect(String(input.task)).toBe(question);
+        return Promise.resolve(
+          input.exchanges.length < 17
+            ? { text: '', toolCalls: [{ name: 'agent_list', input: {} }], finish: 'tools' }
+            : { text: answer, toolCalls: [], finish: 'stop' },
+        );
+      },
+    },
+  });
+  try {
+    const message = await submit(f, question, 'long-text');
+    expect(await f.complete(message.id)).toMatchObject({ state: 'completed', response: answer });
+    expect(f.runtime.store.calls(f.initial)).toHaveLength(17);
+  } finally {
+    f.close();
+  }
+});
+
+test('cancelling one pending text message releases the next and ignores the cancelled reply', async () => {
+  const started = Promise.withResolvers<AbortSignal>();
+  const blocked = Promise.withResolvers<ModelStep>();
+  const calls: string[] = [];
+  const f = fixture({
+    model: {
+      turn(input, signal) {
+        calls.push(String(input.task));
+        if (input.task === 'Wait forever') {
+          started.resolve(signal);
+          return blocked.promise;
+        }
+        return Promise.resolve({ text: 'Next answer', toolCalls: [], finish: 'stop' });
+      },
+    },
+  });
+  const cancel = (id: TypedMessageId) => f.request(`${f.base}/messages/${id}/cancel`, 'POST');
+  try {
+    const running = await submit(f, 'Wait forever');
+    const signal = await started.promise;
+    const queued = await submit(f, 'Skip this');
+    const next = await submit(f, 'Answer this');
+    expect((await cancel(queued.id)).status).toBe(200);
+    expect(signal.aborted).toBe(false);
+    const stopped = await cancel(running.id);
+    expect(stopped.status).toBe(200);
+    expect(await stopped.json()).toMatchObject({
+      state: 'interrupted',
+      error: 'Cancelled by user',
+    });
+    expect(signal.aborted).toBe(true);
+    expect(await f.complete(next.id)).toMatchObject({
+      state: 'completed',
+      response: 'Next answer',
+    });
+    expect(await (await cancel(next.id)).json()).toMatchObject({ state: 'completed' });
+    blocked.resolve({ text: 'Late answer', toolCalls: [], finish: 'stop' });
+    expect(calls).toEqual(['Wait forever', 'Answer this']);
+    expect(f.runtime.store.typed.get(running.id)?.response).toBeUndefined();
+  } finally {
+    blocked.resolve({ text: '', toolCalls: [], finish: 'stop' });
+    f.close();
+  }
+});
 
 test('agent_submit resolves only local conversation attachment IDs into actual backend content', async () => {
   const { FakeAgent } = await import('@ovh/agents');

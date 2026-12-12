@@ -6,12 +6,7 @@ import { start, trust, configuration } from '@ovh/server';
 import { skillCatalog, sourcePrompt } from '@ovh/tools';
 import type { JsonValue } from '@ovh/core/contracts';
 import { loadSources } from '../../packages/server/src/bootstrap/sources';
-import {
-  sourceFile,
-  skillResource,
-  boundedText,
-} from '../../packages/server/src/platform/source-files';
-import { boundRules } from '../../packages/server/src/platform/source-loader';
+import { sourceFile, skillResource } from '../../packages/server/src/platform/source-files';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -143,21 +138,16 @@ test('malformed SKILL.md is diagnosed, YAML block metadata works, and installed 
   );
   expect(sources.diagnostics).toHaveLength(invalid.length);
 });
-test('rule byte limits preserve UTF-8 while catalogs include every valid skill', () => {
-  const opts = workspace('[profile.sources]\nrule_file_bytes=256\nrule_total_bytes=256');
-  put(join(opts.home, 'AGENTS.md'), 'ä'.repeat(200));
+test('trusted rules and skill metadata are included in full', () => {
+  const opts = workspace('');
+  const rules = 'ä'.repeat(35000);
+  put(join(opts.home, 'AGENTS.md'), rules);
   put(join(opts.cwd, 'AGENTS.md'), 'NEXT');
   trust(opts);
   const { sources, prompt } = loadSources(configuration(opts), []);
-  expect(
-    Buffer.byteLength(sources.instructions.map((rule) => rule.text).join('')),
-  ).toBeLessThanOrEqual(256);
-  expect(sources.instructions[0]?.text).toContain('[truncated:');
-  expect(prompt).not.toContain('�');
-  expect(prompt).toContain('"rule_sources_truncated":true');
-  expect(sources.diagnostics?.join()).toContain('total rule byte limit');
-  expect(sourceFile(join(opts.home, 'AGENTS.md'), 257).truncated).toBe(true);
-  expect(boundedText('unchanged', 256)).toEqual({ text: 'unchanged', truncated: false });
+  expect(sources.instructions.map(({ text }) => text)).toEqual([rules, 'NEXT']);
+  expect(prompt).toContain(rules);
+  expect(prompt).toContain('NEXT');
   const catalogSources = {
     ...sources,
     skills: Array.from({ length: 10 }, (_, index) => ({
@@ -175,26 +165,28 @@ test('rule byte limits preserve UTF-8 while catalogs include every valid skill',
   expect(catalog.skipped).toEqual([]);
   expect(skillCatalog(catalogSources, 5).skills).toHaveLength(5);
   expect(skillCatalog(catalogSources, 100).skills).toEqual([]);
-  sources.instructions = [{ path: 'a', text: 'x'.repeat(500), trusted: true, source: 'global' }];
-  boundRules(sources, 256);
-  expect(sources.instructions[0]?.truncated).toBe(true);
   expect(
     sourcePrompt({
-      ...sources,
+      origins: {},
+      skills: [],
+      hooks: [],
+      mcpServers: [],
       instructions: [{ path: 'bad', text: 'UNTRUSTED', trusted: false, source: 'external' }],
     }),
   ).not.toContain('UNTRUSTED');
 });
-test('skill resources and bodies are bounded, resource trust is external, and path or symlink escapes fail', async () => {
-  const opts = workspace('[profile.sources]\nskill_bytes=256');
-  const path = skill(join(opts.home, 'skills'), 'example', 'Resource reader', 'x'.repeat(500));
+test('skill resources and bodies are complete, resource trust is external, and escapes fail', async () => {
+  const opts = workspace('');
+  const body = 'x'.repeat(21000);
+  const path = skill(join(opts.home, 'skills'), 'example', 'Resource reader', body);
   put(join(dirname(path), 'references/info.md'), 'RESOURCE');
   put(join(opts.root, 'outside.md'), 'OUTSIDE');
   symlinkSync(join(opts.root, 'outside.md'), join(dirname(path), 'escape.md'));
   const runtime = launch(opts);
-  expect(
-    outcome(await runtime.tools.invoke('skill_load', { name: 'example', resource: null })).result,
-  ).toMatchObject({ truncated: true });
+  const loaded = outcome(
+    await runtime.tools.invoke('skill_load', { name: 'example', resource: null }),
+  );
+  expect((loaded.result as { text: string }).text).toContain(body);
   const resource = await runtime.tools.invoke('skill_load', {
     name: 'example',
     resource: 'references/info.md',
@@ -213,6 +205,7 @@ test('skill resources and bodies are bounded, resource trust is external, and pa
     ).toBe('failed');
   }
   expect(() => skillResource(path, '../x')).toThrow('directory');
+  expect(() => sourceFile(path, 256)).toThrow('Source exceeds 256 bytes');
   expect(() => sourceFile(dirname(path), 256)).toThrow('regular');
 });
 test('explicit skill paths resolve relative to the owning global or project profile', () => {
@@ -247,10 +240,8 @@ test('skill tools share pre_tool denial and profile tool selection', async () =>
   expect(launch(disabled).tools.definitions()).toEqual([]);
 });
 
-test('startup logs malformed, dangling and truncated sources', () => {
-  const opts = workspace(
-    '[profile.sources]\nskill_paths=["not-a-root"]\nrule_file_bytes=256\nrule_total_bytes=256',
-  );
+test('startup logs malformed and dangling sources', () => {
+  const opts = workspace('[profile.sources]\nskill_paths=["not-a-root"]');
   put(join(opts.home, 'not-a-root'), 'regular file');
   put(join(opts.home, 'AGENTS.md'), 'x'.repeat(500));
   const skills = join(opts.home, 'skills');
@@ -261,7 +252,7 @@ test('startup logs malformed, dangling and truncated sources', () => {
   const runtime = launch(opts);
   const events = runtime.store.events(0).filter((event) => event.type === 'sources.diagnostic');
   const text = JSON.stringify(events);
-  for (const fragment of ['rule file byte limit', 'not-a-root', 'dangling', 'bad/SKILL.md'])
+  for (const fragment of ['not-a-root', 'dangling', 'bad/SKILL.md'])
     expect(text).toContain(fragment);
   expect(events).toHaveLength(runtime.sources.diagnostics!.length);
 });

@@ -9,7 +9,7 @@ import type {
   TaskEffectGate,
 } from '@ovh/core/contracts';
 
-export const builtinDefaults = { stepTimeoutMs: 1800000, maxConcurrentTasks: 4 };
+export const builtinDefaults = { maxConcurrentTasks: 4 };
 export type LoopReason = 'cancel' | 'task_timeout' | 'step_timeout';
 export interface LoopRun {
   input: AgentSubmission;

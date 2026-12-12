@@ -50,8 +50,14 @@ test('summary HTTP consumes the named environment only in platform and obeys abo
     async fetch(request) {
       body = await request.text();
       authorization = request.headers.get('authorization') ?? '';
+      if (request.url.endsWith('/forbidden')) return new Response(null, { status: 401 });
+      if (request.url.endsWith('/date'))
+        return new Response(null, {
+          status: 429,
+          headers: { 'Retry-After': new Date(Date.now() + 60_000).toUTCString() },
+        });
       return request.url.endsWith('/fail')
-        ? new Response('private provider error', { status: 503 })
+        ? new Response('private provider error', { status: 503, headers: { 'Retry-After': '37' } })
         : Response.json({ status: 'completed' });
     },
   });
@@ -69,10 +75,20 @@ test('summary HTTP consumes the named environment only in platform and obeys abo
     const rejected = await summaryTransport(key, server.url.href + 'fail')
       .send('{}', new AbortController().signal)
       .catch((error: unknown) => error);
-    expect(rejected).toMatchObject({ chargeable: false });
+    expect(rejected).toMatchObject({ chargeable: false, retryable: true, retryAfterMs: 37000 });
     expect(
       summaryTransport(key, server.url.href + 'fail').send('{}', new AbortController().signal),
     ).rejects.toThrow('Summary request failed');
+    const date = await summaryTransport(key, server.url.href + 'date')
+      .send('{}', new AbortController().signal)
+      .catch((error: unknown) => error);
+    expect(date).toMatchObject({ retryable: true });
+    expect((date as { retryAfterMs: number }).retryAfterMs).toBeGreaterThan(0);
+    const forbidden = await summaryTransport(key, server.url.href + 'forbidden')
+      .send('{}', new AbortController().signal)
+      .catch((error: unknown) => error);
+    expect(forbidden).toMatchObject({ retryable: false });
+    expect(forbidden as object).not.toHaveProperty('retryAfterMs');
     const controller = new AbortController();
     controller.abort();
     expect(transport.send('{}', controller.signal)).rejects.toThrow();

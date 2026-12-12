@@ -181,10 +181,9 @@ test('reconstruction restores open inputs, expiry and committed answers before n
   pending.close();
   f.close();
 });
-test('bounded ingress rejects excessive text, options, wait, expiry, keys and queue depth', () => {
+test('message ingress retains long text and enforces option, key and queue policy', () => {
   const f = messagesFixture();
   for (const input of [
-    { ...notification, text: 'a'.repeat(32001) },
     { ...notification, key: 'a'.repeat(201) },
     { ...notification, priority: 'future' },
   ])
@@ -196,6 +195,9 @@ test('bounded ingress rejects excessive text, options, wait, expiry, keys and qu
     { ...question, expires_in: 0 },
   ])
     expect(() => f.messages.ask(input)).toThrow('Invalid');
+  const long = 'Grüße'.repeat(7000);
+  expect(f.messages.notify({ ...notification, text: long }, 'long').details.text).toBe(long);
+  expect(f.messages.ask({ ...question, question: long }, 'long').details.text).toBe(long);
   // Seed the backlog directly. Repeated notify calls also rescan every prior message.
   const first = f.messages.notify({ text: 'queued', sender: 'a', priority: 'pause' }, 'full');
   for (let i = 1; i < 99; i++)

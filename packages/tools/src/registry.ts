@@ -3,12 +3,13 @@ import addFormats from 'ajv-formats';
 import type { AnySchema, ValidateFunction } from 'ajv';
 import type { JsonValue, LiveTool, ToolBoundary, ToolRegistration } from '@ovh/core/contracts';
 
-import type { EffectExecutor, EffectPermit } from '@ovh/core/effect-executor';
+import type { EffectExecutor, EffectPermit, ToolEffect } from '@ovh/core/effect-executor';
 
 interface Entry {
   definition: LiveTool;
-  handler: (input: JsonValue, signal?: AbortSignal, model?: boolean) => Promise<JsonValue>;
+  handler: ToolEffect['handler'];
   validate: ValidateFunction;
+  taskOnly: boolean;
   source: string | ((input: JsonValue, result: JsonValue) => string);
   target?: (input: JsonValue) => { name: string; input: JsonValue };
 }
@@ -100,19 +101,17 @@ export class Tools implements ToolRegistration, EffectExecutor {
     private readonly boundary: ToolBoundary,
     private readonly enabled?: string[],
   ) {}
-  register(
-    definition: LiveTool,
-    handler: (input: JsonValue, signal?: AbortSignal, model?: boolean) => Promise<JsonValue>,
-  ): void {
+  register(definition: LiveTool, handler: Entry['handler']): void {
     this.registerTool(definition, handler, `tool:${definition.name}`);
   }
   registerTool(
     definition: LiveTool,
-    handler: (input: JsonValue, signal?: AbortSignal, model?: boolean) => Promise<JsonValue>,
+    handler: Entry['handler'],
     source: Entry['source'],
     target?: Entry['target'],
+    taskOnly = false,
   ): void {
-    if (this.enabled && !this.enabled.includes(definition.name)) return;
+    if (!taskOnly && this.enabled && !this.enabled.includes(definition.name)) return;
     if (this.entries.has(definition.name)) throw new Error('Duplicate tool name');
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(definition.name) || !canonicalSchema(definition.parameters)) {
       this.unavailable.push({
@@ -133,6 +132,7 @@ export class Tools implements ToolRegistration, EffectExecutor {
         handler,
         source,
         validate,
+        taskOnly,
         ...(target ? { target } : {}),
       });
     } catch {
@@ -160,17 +160,22 @@ export class Tools implements ToolRegistration, EffectExecutor {
   definitions(): LiveTool[] {
     return this.modelDefinitions()
       .map(strictProjection)
-      .filter((definition) => providerSchema(definition.parameters));
+      .filter((definition) => providerSchema(definition.parameters))
+      .map(({ name, description, parameters }) => ({ name, description, parameters }));
   }
-  modelDefinitions(): LiveTool[] {
-    return [...this.entries.values()].map(({ definition }) => definition);
+  modelDefinitions(task = false): LiveTool[] {
+    return [...this.entries.values()]
+      .filter((entry) => task || !entry.taskOnly)
+      .map(({ definition }) => definition);
   }
   validateArguments(name: string, input: JsonValue): boolean {
     return this.entries.get(name)?.validate(input) === true;
   }
-  lookup(_permit: EffectPermit, name: string, model = false): Entry | undefined {
+  lookup(_permit: EffectPermit, name: string, model = false, task = false): Entry | undefined {
     const entry = this.entries.get(name);
-    return entry && (model || providerSchema(strictProjection(entry.definition).parameters))
+    return entry &&
+      (task || !entry.taskOnly) &&
+      (model || providerSchema(strictProjection(entry.definition).parameters))
       ? entry
       : undefined;
   }

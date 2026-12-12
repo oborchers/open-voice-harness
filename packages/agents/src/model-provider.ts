@@ -47,12 +47,11 @@ export function sdkModelProvider(options: {
       const result = await generateText({
         model,
         system: input.instructions,
-        messages: modelMessages(input),
+        messages: modelMessages(input, config.adapter),
         tools: modelTools(input.tools),
         ...(input.maxOutputTokens === undefined ? {} : { maxOutputTokens: input.maxOutputTokens }),
         providerOptions: providerOptions(config),
         include: { responseBody: config.adapter === 'openai-compatible' },
-        maxRetries: 0,
         stopWhen: isStepCount(1),
         abortSignal: signal,
       });

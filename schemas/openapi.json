@@ -2409,6 +2409,121 @@
         }
       }
     },
+    "/v1/conversations/{id}/messages/{message}/cancel": {
+      "post": {
+        "operationId": "post__v1_conversations_{id}_messages_{message}_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConversationId"
+            }
+          },
+          {
+            "in": "path",
+            "name": "message",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TypedMessageId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TypedMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/conversations/{id}/messages/{message}": {
       "get": {
         "operationId": "get__v1_conversations_{id}_messages_{message}",
@@ -5360,6 +5475,31 @@
           "initializationSeconds"
         ]
       },
+      "TaskToolResultInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "offset",
+          "length"
+        ]
+      },
       "LiveTool": {
         "type": "object",
         "additionalProperties": false,
@@ -5369,6 +5509,13 @@
           },
           "description": {
             "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "read",
+              "write",
+              "unknown"
+            ]
           },
           "parameters": {
             "$ref": "#/components/schemas/JsonValue"
@@ -7501,24 +7648,6 @@
               "type": "string",
               "minLength": 1
             }
-          },
-          "rule_file_bytes": {
-            "type": "integer",
-            "minimum": 256,
-            "maximum": 1048576,
-            "default": 32768
-          },
-          "rule_total_bytes": {
-            "type": "integer",
-            "minimum": 256,
-            "maximum": 1048576,
-            "default": 65536
-          },
-          "skill_bytes": {
-            "type": "integer",
-            "minimum": 256,
-            "maximum": 1048576,
-            "default": 20000
           }
         },
         "required": []
@@ -8238,8 +8367,7 @@
         "properties": {
           "text": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 32000
+            "minLength": 1
           },
           "priority": {
             "$ref": "#/components/schemas/MessagePriority"
@@ -8278,8 +8406,7 @@
         "properties": {
           "question": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 32000
+            "minLength": 1
           },
           "sender": {
             "type": "string",
@@ -8696,6 +8823,23 @@
           "model": {
             "type": "string",
             "minLength": 1
+          },
+          "instructions": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reasoningEffort": {
+            "type": "string",
+            "minLength": 1
+          },
+          "store": {
+            "type": "boolean",
+            "description": "Allow OpenAI to store summary responses for later retrieval."
+          },
+          "networkIdleMs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Network inactivity deadline in milliseconds. Omit or set zero to disable."
           },
           "debounceSeconds": {
             "type": "number",
@@ -10319,8 +10463,7 @@
         "properties": {
           "text": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 32000
+            "minLength": 1
           },
           "priority": {
             "$ref": "#/components/schemas/MessagePriority"
@@ -10358,8 +10501,7 @@
         "properties": {
           "question": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 32000
+            "minLength": 1
           },
           "sender": {
             "type": "string",
@@ -10681,6 +10823,9 @@
           "data": {
             "type": "string"
           },
+          "historical": {
+            "type": "boolean"
+          },
           "external": {
             "$ref": "#/components/schemas/ExternalEnvelope"
           }
@@ -10696,8 +10841,7 @@
         "additionalProperties": false,
         "properties": {
           "text": {
-            "type": "string",
-            "maxLength": 32000
+            "type": "string"
           },
           "attachments": {
             "type": "array",

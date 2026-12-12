@@ -83,7 +83,7 @@ test('REST operations share durable IDs after real process-state restart; the sp
     (await post(runtime.url + 'v1/messages/ask', { ...ask, question: 'Changed' })).status,
   ).toBe(409);
 });
-test('REST validates optional idempotency header, bounds and returns short handles for polling without MCP Tasks', async () => {
+test('REST validates idempotency, keeps long notices and returns handles for polling', async () => {
   const runtime = launch(setup());
   const input = { ...notice };
   delete (input as { idempotency_key?: string }).idempotency_key;
@@ -101,9 +101,15 @@ test('REST validates optional idempotency header, bounds and returns short handl
     (await post(runtime.url + 'v1/messages/notify', notice, { 'Idempotency-Key': 'different' }))
       .status,
   ).toBe(400);
-  expect(
-    (await post(runtime.url + 'v1/messages/notify', { ...notice, text: 'x'.repeat(32001) })).status,
-  ).toBe(400);
+  const text = 'Grüße'.repeat(7000);
+  const long = await read(
+    await post(runtime.url + 'v1/messages/notify', {
+      ...notice,
+      text,
+      idempotency_key: 'long-notice',
+    }),
+  );
+  expect(long.details.text).toBe(text);
   expect((await post(runtime.url + 'v1/messages/get', { message_id: 'invalid' })).status).toBe(400);
   const before = Date.now();
   const question = await read(

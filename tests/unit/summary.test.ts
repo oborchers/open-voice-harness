@@ -621,13 +621,13 @@ test('known unsent failures refund reservations and exponential retry spacing bo
   f.summary.transcript('user', 'decisions: Preserve it');
   await f.run();
   expect(calls).toBe(1);
-  await f.run(60000);
+  await f.run(999);
   expect(calls).toBe(1);
-  await f.run(60000);
+  await f.run(1);
   expect(calls).toBe(2);
-  await f.run(120000);
+  await f.run(1999);
   expect(calls).toBe(2);
-  await f.run(120000);
+  await f.run(1);
   expect(calls).toBe(3);
   expect(f.store.conversation.reserve(0.01, 0.01)).toBeDefined();
   f.summary.close();
@@ -639,6 +639,38 @@ test('known unsent failures refund reservations and exponential retry spacing bo
   expect(g.store.conversation.reserve(0.001, 0.01)).toBeUndefined();
   g.summary.close();
   g.store.close();
+});
+
+test('summary retries at the provider delay and keeps work pending through permanent rejection', async () => {
+  const model = new FakeSummarizer();
+  const summarize = model.summarize.bind(model);
+  let attempts = 0;
+  model.summarize = (input, signal) => {
+    attempts++;
+    if (attempts === 1)
+      return Promise.reject(Object.assign(new Error('busy'), { retryAfterMs: 20000 }));
+    if (attempts === 2)
+      return Promise.reject(Object.assign(new Error('rejected'), { retryable: false }));
+    return summarize(input, signal);
+  };
+  const f = worker(model);
+  try {
+    f.summary.transcript('user', 'decisions: Keep this');
+    await f.run();
+    await f.run(19999);
+    expect(attempts).toBe(1);
+    expect(f.store.conversation.hasPending(f.id)).toBe(true);
+    await f.run(1);
+    await f.run(900000);
+    expect(attempts).toBe(2);
+    expect(f.store.conversation.hasPending(f.id)).toBe(true);
+    f.summary.refresh();
+    await f.run(0);
+    expect(f.store.conversation.read(f.id).summary?.important).toContain('Keep this');
+  } finally {
+    f.summary.close();
+    f.store.close();
+  }
 });
 
 test('transient summary material and deduplicated recovery reads do not copy transcript into the event log', async () => {
@@ -653,7 +685,7 @@ test('transient summary material and deduplicated recovery reads do not copy tra
   f.store.close();
 });
 
-test('journal inserts are atomic, preserve surrogate pairs and stay bounded without a successful update', () => {
+test('journal inserts are atomic, preserve surrogate pairs and retain unsummarized backlog', () => {
   const { store, db } = harness();
   const id = store.resume('/test').id;
   store.conversation.append(id, 'user', 'x'.repeat(499) + '\u{1f642}' + 'y');
@@ -666,8 +698,8 @@ test('journal inserts are atomic, preserve surrogate pairs and stay bounded with
   store.conversation.append(id, 'user', 'x'.repeat(500 * 6001));
   expect(
     db.query('SELECT COUNT(*) AS count FROM conversation_entries WHERE session_id=?').get(id),
-  ).toEqual({ count: 6000 });
-  expect(store.conversation.read(id).journalTruncated).toBe(true);
+  ).toEqual({ count: 6003 });
+  expect(store.conversation.read(id).journalTruncated).toBeUndefined();
   expect(summaryBrief(store, id, 'Internal')).toBeUndefined();
   store.conversation.append(id, 'user', '');
   store.close();
@@ -720,7 +752,7 @@ test('Responses uses the model output allowance and persists the full summary wi
   s.start();
   s.transcript('user', 'Please retain the current situation.');
   await f.run();
-  expect(body['max_output_tokens']).toBe(128_000);
+  expect(body['max_output_tokens']).toBeUndefined();
   const format = (
     body['text'] as { format: { schema: { properties: Record<string, { maxLength: number }> } } }
   ).format;

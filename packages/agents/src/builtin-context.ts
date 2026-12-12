@@ -10,16 +10,12 @@ import { BuiltinFailure, contextError } from './builtin-state';
 /** Keeps original instructions/task and the two latest complete exchanges outside compaction. */
 export class BuiltinContext {
   exchanges: ModelExchange[] = [];
-  revision = 0;
   summary: ExternalEnvelope | undefined;
   private stage = 0;
   private readonly pruned = new WeakSet<ExternalEnvelope>();
   constructor(private readonly envelope: (text: string) => ExternalEnvelope) {}
-  high(usage: BuiltinUsage): boolean {
-    return (usage.contextUsageRatio ?? 0) >= 0.85;
-  }
-  observe(usage: BuiltinUsage): void {
-    if (!this.high(usage)) this.stage = 0;
+  observe(): void {
+    this.stage = 0;
   }
   turn(base: Omit<ModelTurn, 'exchanges'>): ModelTurn {
     return {
@@ -35,10 +31,14 @@ export class BuiltinContext {
   ): Promise<void> {
     if (this.stage === 0) {
       this.stage = 1;
-      if (this.prune(usage)) return;
+      if (this.prune(usage, this.exchanges.slice(0, -2))) return;
     }
-    if (this.stage >= 2 || this.exchanges.length <= 2) throw new BuiltinFailure('context_limit');
-    this.stage = 2;
+    if (this.stage === 1) {
+      this.stage = 2;
+      if (this.prune(usage, this.exchanges.slice(-2))) return;
+    }
+    if (this.stage >= 3 || this.exchanges.length <= 2) throw new BuiltinFailure('context_limit');
+    this.stage = 3;
     const older = this.exchanges.slice(0, -2);
     let summary: ModelStep;
     try {
@@ -70,18 +70,16 @@ export class BuiltinContext {
     );
     this.exchanges = this.exchanges.slice(-2);
     usage.compactions++;
-    this.revision++;
     // Summary usage measures the discarded prefix, not the resumed task context.
     delete usage.contextUsageRatio;
   }
-  private prune(usage: BuiltinUsage): boolean {
+  private prune(usage: BuiltinUsage, exchanges: ModelExchange[]): boolean {
     let changed = false;
-    for (const exchange of this.exchanges.slice(0, -2)) {
+    for (const exchange of exchanges) {
       exchange.results = exchange.results.map((result) => {
         if (this.pruned.has(result)) return result;
         const text = JSON.stringify({
-          marker:
-            'Older tool output removed to free model context. Original evidence remains in the journal.',
+          marker: 'Use task_tool_result to read the complete earlier tool result.',
           originalId: result.id,
           source: result.source,
         });
@@ -93,7 +91,6 @@ export class BuiltinContext {
         return replacement;
       });
     }
-    if (changed) this.revision++;
     return changed;
   }
 }

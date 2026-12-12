@@ -4,6 +4,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_list',
     description: 'List configured agents and their actual capabilities.',
+    effect: 'read',
     parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
   },
   {

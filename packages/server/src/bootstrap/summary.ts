@@ -53,8 +53,12 @@ export function conversationSummary(
     config.adapter === fakeSummaryAdapter
       ? new FakeSummarizer()
       : new ResponsesSummarizer({
-          transport: transport ?? summaryTransport(secret, summaryEndpoint),
-          instructions: profileText(summaryInstructions),
+          transport: transport ?? summaryTransport(secret, summaryEndpoint, config.networkIdleMs),
+          instructions: profileText(config.instructions ?? summaryInstructions),
+          ...(config.reasoningEffort === undefined
+            ? {}
+            : { reasoningEffort: config.reasoningEffort }),
+          ...(config.store === undefined ? {} : { store: config.store }),
           model,
           ...(config.contextWindowTokens === undefined
             ? {}

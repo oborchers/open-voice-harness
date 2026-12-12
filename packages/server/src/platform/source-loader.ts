@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { ResolvedSources } from '@ovh/core/contracts';
 import { absolute } from './runtime';
-import { boundedText, sourceFile, truncationMarker } from './source-files';
+import { sourceFile } from './source-files';
 import { sourceLocations } from './source-locations';
 import type { SourceWorkspace } from './source-locations';
 import { discoverAgents, discoverSkills } from './source-discovery';
@@ -27,9 +27,8 @@ export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
     for (const file of location.rules) {
       if (!existsSync(file)) continue;
       try {
-        const rule = sourceFile(file, options?.rule_file_bytes ?? 32768);
+        const rule = sourceFile(file);
         sources.instructions.push({ path: file, ...rule, source: location.name, trusted: true });
-        if (rule.truncated) diagnostics.push(`${file}: truncated, rule file byte limit`);
       } catch (error) {
         diagnostics.push(`${file}: ${String(error)}`);
       }
@@ -40,18 +39,4 @@ export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
     return { name: location.name, trusted: true, sources };
   });
   return { layers, diagnostics };
-}
-export function boundRules(sources: ResolvedSources, bytes: number): void {
-  let remaining = bytes;
-  sources.instructions = sources.instructions.flatMap((rule) => {
-    if (remaining < Buffer.byteLength(truncationMarker)) {
-      sources.diagnostics?.push(`${rule.path}: omitted, total rule byte limit`);
-      return [];
-    }
-    const bounded = boundedText(rule.text, remaining);
-    remaining -= Buffer.byteLength(bounded.text);
-    if (bounded.truncated)
-      sources.diagnostics?.push(`${rule.path}: truncated, total rule byte limit`);
-    return [{ ...rule, ...bounded, truncated: rule.truncated === true || bounded.truncated }];
-  });
 }

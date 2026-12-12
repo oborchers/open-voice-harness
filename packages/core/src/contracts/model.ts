@@ -1,4 +1,4 @@
-import type { ModelCapabilities, ModelStep, ModelTurn } from './generated';
+import type { LiveTool, ModelCapabilities, ModelStep, ModelTurn } from './generated';
 
 /** One model step only. OVH owns effects, call identity, history and repetition. */
 export interface ModelProvider {
@@ -25,3 +25,10 @@ export interface EffectRunOptions {
   callSignal?: AbortSignal;
   allowedTools?: readonly string[];
 }
+
+/** Ordered execution of one model response through the owning effect gate. */
+export type ToolBatchRunner = <T>(
+  calls: ModelStep['toolCalls'],
+  tools: readonly LiveTool[],
+  run: (call: ModelStep['toolCalls'][number], index: number) => Promise<T>,
+) => Promise<T[]>;

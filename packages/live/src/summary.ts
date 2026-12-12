@@ -4,6 +4,7 @@ import type {
   ExternalEnvelope,
   ProfileText,
   SummaryResult,
+  SummaryConfig,
   SummaryTransport,
   SummaryUsage,
 } from '@ovh/core/contracts';
@@ -23,7 +24,7 @@ function summaryBody(
   input: ExternalEnvelope,
   model: string,
   instructions: string,
-  maxOutputTokens?: number,
+  options: Pick<SummaryConfig, 'maxOutputTokens' | 'reasoningEffort' | 'store'>,
 ): string {
   return JSON.stringify({
     model: model,
@@ -34,9 +35,13 @@ function summaryBody(
         content: [{ type: 'input_text', text: JSON.stringify({ internal: input }) }],
       },
     ],
-    ...(model === summaryDefaults.model ? { reasoning: { effort: 'none' } } : {}),
-    store: false,
-    ...(maxOutputTokens === undefined ? {} : { max_output_tokens: maxOutputTokens }),
+    ...(options.reasoningEffort === undefined
+      ? {}
+      : { reasoning: { effort: options.reasoningEffort } }),
+    store: options.store ?? false,
+    ...(options.maxOutputTokens === undefined
+      ? {}
+      : { max_output_tokens: options.maxOutputTokens }),
     text: {
       format: {
         type: 'json_schema',
@@ -65,6 +70,8 @@ export class ResponsesSummarizer implements ConversationSummarizer {
       outputUsdPerMillion: number;
       contextWindowTokens?: number;
       maxOutputTokens?: number;
+      reasoningEffort?: string;
+      store?: boolean;
     },
   ) {
     if (options.model !== summaryDefaults.model && options.contextWindowTokens === undefined)
@@ -78,7 +85,7 @@ export class ResponsesSummarizer implements ConversationSummarizer {
     );
   }
   private body(input: ExternalEnvelope): string {
-    return summaryBody(input, this.model, this.options.instructions, this.outputTokens);
+    return summaryBody(input, this.model, this.options.instructions, this.options);
   }
   fits(input: ExternalEnvelope): boolean {
     const window = this.options.contextWindowTokens ?? lunaContextTokens;

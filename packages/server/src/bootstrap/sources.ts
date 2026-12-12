@@ -2,7 +2,7 @@ import type { EffectiveConfig } from '@ovh/core/contracts';
 import { resolveSources, sourcePrompt } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { mcpSources } from './mcp-sources';
-import { sourceLayers, boundRules } from '../platform/source-loader';
+import { sourceLayers } from '../platform/source-loader';
 
 function originBase(
   loaded: { cwd: string; home: string; config: EffectiveConfig },
@@ -43,8 +43,6 @@ export function loadSources(
         `${name}: translate_sources enables Codex source overrides; native harness settings may be replaced`,
       );
   }
-  const options = loaded.config.values.profile.sources;
-  boundRules(sources, options?.rule_total_bytes ?? 65536);
   const prompt = sourcePrompt(sources);
   return { sources, prompt };
 }

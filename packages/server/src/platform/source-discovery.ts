@@ -98,7 +98,6 @@ export function discoverAgents(location: SourceLocation, diagnostics: string[]) 
 }
 
 function tomlDefinition(path: string) {
-  const content = sourceFile(path, 65536);
-  if (content.truncated) throw new Error('Agent definition exceeds 65536 bytes');
+  const content = sourceFile(path, 65536, 'Agent definition');
   return parseToml(content.text);
 }

@@ -41,7 +41,8 @@ export function httpPeer(
     tools?: { name: string; description?: string; inputSchema: JsonValue }[];
     result?: JsonValue;
     callGate?: Promise<void>;
-    onCall?: () => void;
+    onCall?: (args: JsonValue | undefined) => void;
+    agentAttachments?: boolean;
     oauth?: boolean;
     hang?: boolean;
     mode?: 'paged' | 'repeated' | 'oversized' | 'call-error' | 'agent';
@@ -162,18 +163,21 @@ export function httpPeer(
           return Response.json({ jsonrpc: '2.0', id: value.id, result: { tools: options.tools } });
         if (options.mode === 'agent') {
           const tools = ['submit', 'status', 'result'].map((name) => {
-            const properties = Object.fromEntries(
+            const properties: Record<string, JsonValue> = Object.fromEntries(
               (name === 'submit'
                 ? ['session', 'taskId', 'prompt', 'idempotencyKey']
                 : ['session', 'taskId']
               ).map((key) => [key, { type: 'string' }]),
             );
+            const required = Object.keys(properties);
+            if (name === 'submit' && options.agentAttachments)
+              properties['attachments'] = { type: 'array', items: { type: 'object' } };
             return {
               name,
               inputSchema: {
                 type: 'object',
                 properties,
-                required: Object.keys(properties),
+                required,
                 additionalProperties: false,
               },
             };
@@ -207,7 +211,7 @@ export function httpPeer(
         };
       } else {
         counts.call++;
-        options.onCall?.();
+        options.onCall?.(value.params?.arguments);
         await options.callGate;
         if (options.result !== undefined)
           return Response.json({ jsonrpc: '2.0', id: value.id, result: options.result });

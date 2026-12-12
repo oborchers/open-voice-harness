@@ -1,36 +1,18 @@
-import { openSync, closeSync, fstatSync, readSync, realpathSync } from 'node:fs';
+import { openSync, closeSync, fstatSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
-export const truncationMarker = '\n[truncated: source byte limit]\n';
-function bytePrefix(text: string, bytes: number): string {
-  return new TextDecoder().decode(new TextEncoder().encode(text).subarray(0, Math.max(0, bytes)), {
-    stream: true,
-  });
-}
-export function boundedText(text: string, bytes: number): { text: string; truncated: boolean } {
-  const truncated = Buffer.byteLength(text) > bytes;
-  return {
-    text: truncated
-      ? bytePrefix(text, bytes - Buffer.byteLength(truncationMarker)) + truncationMarker
-      : text,
-    truncated,
-  };
-}
-/** Read a bounded prefix, never an entire arbitrarily large file or a special file. */
-export function sourceFile(path: string, bytes: number) {
+/** Read a regular source in full, or reject it when its format has a configured ceiling. */
+export function sourceFile(path: string, maxBytes?: number, label = 'Source'): { text: string } {
   const fd = openSync(path, 'r');
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) throw new Error('Source must be a regular file');
-    const data = Buffer.alloc(Math.min(stat.size, bytes + 1));
+    if (maxBytes === undefined) return { text: readFileSync(fd, 'utf8') };
+    if (stat.size > maxBytes) throw new Error(`${label} exceeds ${maxBytes} bytes`);
+    const data = Buffer.alloc(maxBytes + 1);
     const length = readSync(fd, data, 0, data.length, 0);
-    const text = new TextDecoder().decode(data.subarray(0, length), { stream: true });
-    if (stat.size > bytes)
-      return {
-        text: bytePrefix(text, bytes - Buffer.byteLength(truncationMarker)) + truncationMarker,
-        truncated: true,
-      };
-    return { text, truncated: false };
+    if (length > maxBytes) throw new Error(`${label} exceeds ${maxBytes} bytes`);
+    return { text: data.toString('utf8', 0, length) };
   } finally {
     closeSync(fd);
   }

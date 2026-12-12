@@ -94,6 +94,34 @@ Selectors for extensible components (adapter, detector, transport and idle polic
 are open strings. Their implementation registry validates them at runtime.
 Closed enums must not prevent adding another implementation later.
 
+## Text conversation and task attachments
+
+Use the composer interrupt control or POST
+`/v1/conversations/{id}/messages/{message}/cancel` to stop one queued or running
+text message. The message remains visible with state `interrupted`. The next
+message can run even if an adapter takes longer to release the cancelled request.
+
+The text provider can request another round of tools whenever it needs one.
+Consecutive reads marked in the tool catalog may run together. Writes and
+calls with unknown effects run in order. Authorization and journalling still
+apply per call. The model receives results in its original call order. A built-in
+task compacts only after the provider reports a context error. It can read earlier
+results from its own journal with `task_tool_result`, without running the
+original tools again.
+
+Text attachments and JSON enter the model as quoted text. Previous messages
+retain the original attachments. OpenAI Chat Completions sends images, PDFs and
+MP3 or WAV audio as file inputs when the selected model accepts them.
+Compatible endpoints also receive video file parts when selected. Anthropic
+Messages receives images and PDFs. An unsupported attachment stays available to
+download and receives an explanation before the model request. The supported
+audio and video forms follow the [OpenAI Chat Completions reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
+the [Anthropic file formats](https://platform.claude.com/docs/en/build-with-claude/files)
+and the installed [OpenAI-compatible SDK provider](https://ai-sdk.dev/providers/openai-compatible-providers),
+checked 2026-12-12. For external agents, the configured MCP submit tool must
+accept an `attachments` array of attachment metadata, base64 `data` and an
+`external` envelope.
+
 ## Optional conversation memory
 
 Conversation summaries are off by default. Enable them in a trusted profile:
@@ -103,8 +131,12 @@ Conversation summaries are off by default. Enable them in a trusted profile:
 adapter = "responses"
 model = "gpt-6-luna"
 debounceSeconds = 5
-intervalSeconds = 60
+# intervalSeconds = 60 # optional spacing between requests
 # maxUsdPerHour = 0.10 # optional across summaries sharing this database
+# reasoningEffort = "low" # optional, use a value supported by the selected model
+# store = true # opt into OpenAI response storage
+# networkIdleMs = 30000 # optional inactivity deadline
+# instructions = "Summarize unresolved decisions and current work."
 ```
 
 `summary.adapter` and `summary.model` are open string selectors. The composition
@@ -116,7 +148,8 @@ independent credential. The default Responses summary slot uses
 A different model requires
 `inputUsdPerMillion` and `outputUsdPerMillion` in the summary configuration.
 Prices are USD per million tokens, including output reasoning tokens. Defaults
-come from adapter metadata. The default model uses no reasoning effort.
+come from adapter metadata. The provider chooses the reasoning effort unless the
+profile supplies it. OpenAI response storage is off unless the profile enables it.
 
 The dependency-free `ConversationSummarizer` port accepts one branded internal
 envelope and an AbortSignal, and returns a structured summary plus token usage.
@@ -127,17 +160,16 @@ Each update contains the previous summary and new transcript entries. Adjacent
 deltas with the same role coalesce for inference. If the input and output
 allowance would exceed the summary model's context window, only the entries
 that fit are submitted. The rest remain pending. Successful updates atomically
-save the cursor and prune covered journal rows. The journal keeps at most 6,000
-rows of up to 500 UTF-16 units per session to bound storage during an outage.
-Long entries split at Unicode character boundaries. The durable
-`journal_truncated` flag discloses any unsummarized rows dropped due to that
-storage limit.
+save the cursor and prune covered journal rows. Pending rows remain available
+through outages. Long entries split at Unicode character boundaries.
 
-The service debounces new entries and enforces a minimum interval. One request
-runs at a time in the background. The HTTP transport aborts a connection after 30 seconds without progress.
-Receiving data resets that idle timer. Closing the worker aborts the request. Late
-results do not advance the cursor. Failure leaves the previous summary and
-journal available for retry. Retries back off exponentially to at most 15 minutes.
+The worker debounces new entries and processes remaining batches as soon as the
+previous batch completes. One request runs at a time in the background. An
+optional network inactivity deadline resets on progress. Closing the worker
+aborts the request. Late results do not advance the cursor. Transient failures
+leave the previous summary and journal available, then retry with the provider's
+`Retry-After` delay or exponential backoff. A rejected request with a permanent
+HTTP error is held until the worker is refreshed or restarted.
 Summary input and recovery reads use transient branded envelopes.
 
 GPT-6 Luna provides a 1,050,000-token context window and a 128,000-token
@@ -1275,16 +1307,10 @@ config_version = 1
 skills = ["example"] # omission selects all discovered skills
 [profile.sources]
 skill_paths = ["skills"] # optional additional skill roots
-rule_file_bytes = 32768
-rule_total_bytes = 65536
-skill_bytes = 20000
 ```
 
 Relative `skill_paths` resolve from their owning TOML file, including profile
-folders. Absolute paths and `~/` work. Operational byte limits accept 256 to
-1,048,576. Rule text is capped per file and in total, with complete UTF-8
-characters and `[truncated: source byte limit]` inside the cap. Omitted rules
-produce diagnostics and `rule_sources_truncated` in the prompt.
+folders. Absolute paths and `~/` work. Trusted rule files enter the prompt in full.
 
 Skills follow the Agent Skills standard: a lowercase hyphenated name up to 64
 characters matching the installed directory entry, and a nonempty description up to 1024
@@ -1299,7 +1325,7 @@ with these sources. `skills_list({"offset":0})` returns
 all metadata. Its existing `nextOffset`, `truncated` and `skipped` fields remain
 `null`, `false` and `[]`. A nonzero offset returns the remaining entries.
 Startup excludes skill bodies. `skill_load({"name":"example","resource":null})`
-loads the body up to `skill_bytes`; `resource` loads a relative file. Absolute
+loads the full body. `resource` loads a full relative file. Absolute
 resources, parent segments and symlinks escaping the real skill directory fail.
 An installed skill directory itself may be a symlink outside its catalog root.
 

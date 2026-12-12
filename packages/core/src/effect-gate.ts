@@ -49,6 +49,14 @@ export class EffectGate {
       ...(signal ? { signal } : {}),
     });
   }
+  /** Server-side model tools use their canonical argument schemas. */
+  invokeModel(name: string, input: JsonValue, signal?: AbortSignal) {
+    return this.execution.invoke(name, input, undefined, {
+      background: true,
+      model: true,
+      ...(signal ? { signal } : {}),
+    });
+  }
   async run(
     input: Omit<ToolCallData, 'result'>,
     acceptsResult: () => boolean = () => true,
@@ -79,6 +87,7 @@ export class EffectGate {
       ...options,
       model: options.canonical === true || input.taskId !== undefined,
       background: backgroundCall(input),
+      ...(input.taskId ? { taskId: input.taskId } : {}),
       ...(options.callSignal ? { onStart, signal: options.callSignal } : {}),
     });
   }

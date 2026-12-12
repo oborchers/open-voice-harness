@@ -71,6 +71,15 @@ function Waiting({ ws, panels }: { ws: Workspace; panels: Panels }) {
 function Content({ ws, panels, ports, answer }: ContentProps) {
   const { state, call, viewed, live, calling } = ws;
   const { draft, attach, asked } = useInput(ports, ws, answer);
+  const [stopError, setStopError] = useState<string>();
+  const interrupt = () => {
+    setStopError(undefined);
+    if (viewed && ws.currentTyped) {
+      void ports.api.cancelMessage(viewed, ws.currentTyped.id).catch(() => {
+        setStopError('The message could not be stopped. Try again.');
+      });
+    } else call.stopPlayback();
+  };
   const input = {
     draft,
     ...(asked ? { asked } : {}),
@@ -101,9 +110,9 @@ function Content({ ws, panels, ports, answer }: ContentProps) {
   const writable = here || !calling;
   return (
     <DropZone add={writable ? attach : undefined}>
-      {ws.notice && (
+      {(stopError ?? ws.notice) && (
         <p role="alert" className="px-4 py-1 text-center text-sm text-warn">
-          {ws.notice}
+          {stopError ?? ws.notice}
         </p>
       )}
       <Thread
@@ -119,7 +128,8 @@ function Content({ ws, panels, ports, answer }: ContentProps) {
           {...input}
           state={state}
           inCall={here}
-          interrupt={() => call.stopPlayback()}
+          interrupt={interrupt}
+          typedPending={ws.working}
           start={() => ws.resume(viewed)}
           finish={finish}
         />

@@ -64,6 +64,10 @@ export function useWorkspace(ports: Ports) {
     [session.tasks, session.requests],
   );
   const listed = conversations.page?.conversations.find((entry) => entry.id === viewed);
+  const pending = Object.values(typed).filter(
+    (message) => message.conversationId === viewed && ['queued', 'running'].includes(message.state),
+  );
+  const currentTyped = pending.find(({ state }) => state === 'running') ?? pending[0];
   return {
     state,
     call,
@@ -80,10 +84,8 @@ export function useWorkspace(ports: Ports) {
     board,
     conversations,
     deliver,
-    working: Object.values(typed).some(
-      (message) =>
-        message.conversationId === viewed && ['queued', 'running'].includes(message.state),
-    ),
+    working: currentTyped !== undefined,
+    currentTyped,
     ...microphone,
     ...actions,
   };

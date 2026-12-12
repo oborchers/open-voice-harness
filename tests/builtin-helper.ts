@@ -1,5 +1,12 @@
 import { BuiltinAgent } from '@ovh/agents';
-import { conversationId, EffectGate, externalEnvelope, profileText, taskText } from '@ovh/core';
+import {
+  conversationId,
+  EffectGate,
+  externalEnvelope,
+  taskToolResults,
+  profileText,
+  taskText,
+} from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
   BuiltinLimits,
@@ -8,7 +15,7 @@ import type {
   TaskEffectGate,
   ToolBoundary,
 } from '@ovh/core/contracts';
-import { Tools, definition } from '@ovh/tools';
+import { Tools, definition, registerTaskResult } from '@ovh/tools';
 import { harness } from './unit/helpers';
 
 export const completed = { text: 'Done', toolCalls: [], finish: 'stop' } as const;
@@ -24,6 +31,7 @@ export function builtinHarness(
   options: {
     model?: ModelProvider;
     before?: ToolBoundary['before'];
+    effectClass?: 'read' | 'write';
     effect?: () => Promise<JsonValue>;
     limits?: BuiltinLimits;
   } = {},
@@ -56,11 +64,15 @@ export function builtinHarness(
     },
   };
   const registry = new Tools(boundary);
-  registry.register(definition('effect', 'A gated effect', {}), () => {
-    proof.effects++;
-    if (store.calls(sessionId).at(-1)?.state === 'running') proof.journaledBefore++;
-    return options.effect?.() ?? Promise.resolve('effect-result');
-  });
+  registry.register(
+    { ...definition('effect', 'A gated effect', {}), effect: options.effectClass ?? 'unknown' },
+    () => {
+      proof.effects++;
+      if (store.calls(sessionId).at(-1)?.state === 'running') proof.journaledBefore++;
+      return options.effect?.() ?? Promise.resolve('effect-result');
+    },
+  );
+  registerTaskResult(registry, (id) => taskToolResults(store, sessionId, id));
   const effectsGate = new EffectGate({
     store,
     sessionId,
@@ -100,7 +112,7 @@ export function builtinHarness(
         text,
       }),
     instructions: profileText('Trusted profile'),
-    tools: () => registry.modelDefinitions(),
+    tools: () => registry.modelDefinitions(true),
     effects: Object.assign<TaskEffectGate, { invoke(): never }>(
       {
         run: (call, signal, allowedTools) =>

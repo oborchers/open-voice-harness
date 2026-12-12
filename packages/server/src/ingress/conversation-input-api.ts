@@ -1,12 +1,18 @@
 import { Conflict, parseAttachmentUpload, parseTypedMessageInput } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { InputError, parseId } from '@ovh/core/contracts';
-import type { SessionId, TypedMessageInput, TypedMessage } from '@ovh/core/contracts';
+import type {
+  SessionId,
+  TypedMessageInput,
+  TypedMessage,
+  TypedMessageId,
+} from '@ovh/core/contracts';
 import type { ConversationAttachments } from '@ovh/core/contracts';
 
 export interface ConversationInputControl {
   attachments: ConversationAttachments;
   digest: import('@ovh/core/contracts').Digest;
+  cancel(id: SessionId, message: TypedMessageId): TypedMessage;
   submit(id: SessionId, input: TypedMessageInput, principal: string, key: string): TypedMessage;
 }
 /** Bound encoded bytes before JSON decoding. A declared length alone is insufficient. */
@@ -47,11 +53,17 @@ export function conversationInputApi(
 ) {
   return async (request: Request, principal: string): Promise<Response | undefined> => {
     const path = new URL(request.url).pathname;
-    const match = /^\/v1\/conversations\/([^/]+)\/(messages|attachments)(?:\/([^/]+))?$/.exec(path);
+    const match =
+      /^\/v1\/conversations\/([^/]+)\/(messages|attachments)(?:\/([^/]+))?(\/cancel)?$/.exec(path);
     if (!match) return;
     const conversation = store.conversations.get(folder, parseId('conv', match[1]!));
     const id = conversation.sessionId;
     const item = match[3];
+    if (match[4]) {
+      if (request.method === 'POST' && match[2] === 'messages' && item)
+        return Response.json(control.cancel(id, parseId('txt', item)));
+      return;
+    }
     if (request.method === 'GET' && item)
       return readItem(store, control, conversation, { kind: match[2]!, item });
     if (request.method !== 'POST' || item) return;
@@ -100,7 +112,8 @@ async function postMessage(
   control: ConversationInputControl,
   target: { id: SessionId; principal: string; key: string },
 ) {
-  const input = parseTypedMessageInput(await boundedJson(request, 150000));
+  const limit = Math.max(150_000, control.attachments.policy.maxBytes!);
+  const input = parseTypedMessageInput(await boundedJson(request, limit));
   if (!input.text.trim() && !input.attachments?.length) throw new InputError('Message is empty');
   if ((input.attachments?.length ?? 0) > control.attachments.policy.maxPerMessage!)
     throw new InputError('Too many attachments');

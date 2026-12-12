@@ -23,8 +23,8 @@ const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & 
   'x-message-tools': Record<string, { input: string; description: string }>;
   'x-agent-job-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string }>;
-  'x-builtins': Record<string, { input: string; description: string }>;
-  'x-agent-tools': Record<string, { input: string; description: string }>;
+  'x-builtins': Record<string, { input: string; description: string; effect?: string }>;
+  'x-agent-tools': Record<string, { input: string; description: string; effect?: string }>;
   'x-routes': Record<string, Record<string, Route>>;
   'x-audio-framing': Record<string, string | number>;
 };
@@ -51,6 +51,7 @@ await output(
       Object.entries(schema['x-builtins']).map(([name, entry]) => ({
         name,
         description: entry.description,
+        effect: entry.effect,
         parameters: schema.$defs[entry.input],
       })),
     ) +
@@ -76,6 +77,7 @@ await output(
 const agentDefinitions = Object.entries(schema['x-agent-tools']).map(([name, entry]) => ({
   name,
   description: entry.description,
+  effect: entry.effect,
   parameters: schema.$defs[entry.input],
 }));
 await output(

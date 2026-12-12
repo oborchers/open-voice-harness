@@ -8,34 +8,45 @@ export interface DiscoverableMcp extends McpCall {
 }
 export function discoveringMcp(client: DiscoverableMcp): McpCall {
   const discovered = new Map<string, Promise<unknown>>();
-  return {
-    invoke: async (name, input) => {
-      if (client.discover) {
-        const server = client.serverFor ? client.serverFor(name) : plainMcpServer(name);
-        if (!server) throw new Error('External MCP operation requires a qualified tool name');
-        let ready = discovered.get(server);
-        if (!ready) {
-          ready = Promise.resolve()
-            .then(async () => {
-              const result = await client.discover!(server);
-              if (
-                result &&
-                typeof result === 'object' &&
-                'status' in result &&
-                result.status !== 'ready'
-              )
-                throw new Error('MCP discovery is not ready');
-              return result;
-            })
-            .catch((error: unknown) => {
-              discovered.delete(server);
-              throw error;
-            });
-          discovered.set(server, ready);
-        }
-        await ready;
+  const prepare = async (name: string) => {
+    if (client.discover) {
+      const server = client.serverFor ? client.serverFor(name) : plainMcpServer(name);
+      if (!server) throw new Error('External MCP operation requires a qualified tool name');
+      let ready = discovered.get(server);
+      if (!ready) {
+        ready = Promise.resolve()
+          .then(async () => {
+            const result = await client.discover!(server);
+            if (
+              result &&
+              typeof result === 'object' &&
+              'status' in result &&
+              result.status !== 'ready'
+            )
+              throw new Error('MCP discovery is not ready');
+            return result;
+          })
+          .catch((error: unknown) => {
+            discovered.delete(server);
+            throw error;
+          });
+        discovered.set(server, ready);
       }
-      return client.invoke(name, input);
+      await ready;
+    }
+  };
+  return {
+    ...(client.accepts
+      ? {
+          accepts: async (name, input) => {
+            await prepare(name);
+            return client.accepts!(name, input);
+          },
+        }
+      : {}),
+    invoke: async (name, input, signal, options) => {
+      await prepare(name);
+      return client.invoke(name, input, signal, options);
     },
   };
 }

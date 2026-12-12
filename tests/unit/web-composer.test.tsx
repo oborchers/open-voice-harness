@@ -351,6 +351,9 @@ test('typed messages show their attachments, progress and failure', async () => 
   });
   await push(() => app.events().event(state('running') as never));
   expect(page()).toContain('Working on it');
+  await click('Interrupt the answer');
+  expect(app.log).toContain('cancel message 1 txt_1');
+  expect(app.log).not.toContain('stop');
   await push(() => app.events().event(state('failed', 'Text response failed') as never));
   expect(page()).not.toContain('Working on it');
   expect(page()).toContain('Text response failed');

@@ -7,7 +7,7 @@ export const messageTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
-        text: { type: 'string', minLength: 1, maxLength: 32000 },
+        text: { type: 'string', minLength: 1 },
         priority: { enum: ['now', 'pause', 'silent'] },
         sender: { type: 'string', minLength: 1, maxLength: 200 },
         key: { type: 'string', minLength: 1, maxLength: 200 },
@@ -25,7 +25,7 @@ export const messageTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
-        question: { type: 'string', minLength: 1, maxLength: 32000 },
+        question: { type: 'string', minLength: 1 },
         sender: { type: 'string', minLength: 1, maxLength: 200 },
         idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
         options: {

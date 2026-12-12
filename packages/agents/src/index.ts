@@ -82,3 +82,4 @@ export { AcpPool } from './acp-pool';
 export { AcpAdmission } from './acp-admission';
 
 export { admittedAgent } from './admitted-agent';
+export { runToolBatch } from './tool-batch';

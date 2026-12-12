@@ -10,7 +10,6 @@ function price(value: unknown): number | undefined {
 interface CatalogModel {
   id?: string;
   context_length?: number;
-  top_provider?: { context_length?: number; max_completion_tokens?: number };
   pricing?: { prompt?: string; completion?: string };
 }
 const catalogs = new WeakMap<ModelHttp, { expiresAt: number; models: CatalogModel[] }>();
@@ -47,12 +46,8 @@ function windowCapabilities(
   entry: CatalogModel | undefined,
   config: ModelConfig,
 ): ModelCapabilities {
-  const contextWindowTokens =
-    positive(entry?.top_provider?.context_length) ??
-    positive(entry?.context_length) ??
-    config.context_window_tokens;
-  const maxOutputTokens =
-    positive(entry?.top_provider?.max_completion_tokens) ?? config.max_output_tokens;
+  const contextWindowTokens = config.context_window_tokens ?? positive(entry?.context_length);
+  const maxOutputTokens = config.max_output_tokens;
   return {
     ...(contextWindowTokens === undefined
       ? { warning: 'Model context window unknown; provider context errors trigger compaction.' }

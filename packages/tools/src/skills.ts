@@ -56,9 +56,6 @@ export function sourcePrompt(sources: ResolvedSources): string {
   return [
     ...sources.instructions.filter((rule) => rule.trusted).map((rule) => rule.text),
     JSON.stringify({
-      rule_sources_truncated:
-        sources.instructions.some((rule) => rule.truncated) ||
-        sources.diagnostics?.some((entry) => entry.includes('total rule byte limit')) === true,
       skill_catalog: skillCatalog(sources),
       agent_catalog: (sources.agentDefinitions ?? [])
         .filter((entry) => entry.trusted)

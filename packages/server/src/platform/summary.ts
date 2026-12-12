@@ -1,13 +1,10 @@
 import type { SlotResolver, SummaryTransport } from '@ovh/core/contracts';
 import { scheduler } from './provider';
 
-// Give the connection time to make progress while releasing a stalled request.
-const summaryNetworkIdleMs = 30_000;
-
 export function summaryTransport(
   secret: SlotResolver,
   endpoint: string,
-  idleMs = summaryNetworkIdleMs,
+  idleMs = 0,
 ): SummaryTransport {
   return {
     async send(body, signal) {
@@ -16,7 +13,8 @@ export function summaryTransport(
       let cancel: (() => void) | undefined;
       const progress = () => {
         cancel?.();
-        cancel = scheduler.after(idleMs, () => idle.abort(new Error('Summary transport idle')));
+        if (idleMs)
+          cancel = scheduler.after(idleMs, () => idle.abort(new Error('Summary transport idle')));
       };
       progress();
       try {
@@ -29,7 +27,7 @@ export function summaryTransport(
         });
         if (!response.ok) {
           await response.body?.cancel();
-          throw notSent('Summary request failed');
+          throw responseError(response);
         }
         progress();
         const stream = response.body?.pipeThrough(
@@ -54,7 +52,9 @@ async function summaryKey(secret: SlotResolver, signal: AbortSignal): Promise<st
   try {
     key = await secret('api_key')();
   } catch {
-    throw notSent('Configured summary API key reference is missing');
+    throw Object.assign(notSent('Configured summary API key reference is missing'), {
+      retryable: false,
+    });
   }
   if (signal.aborted) throw notSent('Summary request aborted before sending');
   return key;
@@ -62,4 +62,15 @@ async function summaryKey(secret: SlotResolver, signal: AbortSignal): Promise<st
 
 function notSent(message: string): Error & { chargeable: false } {
   return Object.assign(new Error(message), { chargeable: false as const });
+}
+
+function responseError(response: Response) {
+  const retryable = [408, 409, 429].includes(response.status) || response.status >= 500;
+  const header = response.headers.get('retry-after');
+  const delay = header === null ? NaN : Number(header) * 1000;
+  const retryAfterMs = Number.isFinite(delay) ? delay : Date.parse(header ?? '') - Date.now();
+  return Object.assign(notSent('Summary request failed'), {
+    retryable,
+    ...(Number.isFinite(retryAfterMs) ? { retryAfterMs: Math.max(0, retryAfterMs) } : {}),
+  });
 }

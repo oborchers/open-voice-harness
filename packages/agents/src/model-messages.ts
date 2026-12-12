@@ -1,5 +1,6 @@
 import type { ModelMessage } from 'ai';
-import type { AttachmentContent, ModelExchange, ModelTurn } from '@ovh/core/contracts';
+import { InputError } from '@ovh/core/contracts';
+import type { AttachmentContent, ModelConfig, ModelExchange, ModelTurn } from '@ovh/core/contracts';
 
 function assistant(exchange: ModelExchange, step: number): ModelMessage[] {
   if (exchange.response.messages) return exchange.response.messages as unknown as ModelMessage[];
@@ -18,7 +19,11 @@ function assistant(exchange: ModelExchange, step: number): ModelMessage[] {
     },
   ];
 }
-function attachmentMessage({ attachment, data, external }: AttachmentContent): ModelMessage {
+function attachmentMessage(
+  { attachment, data, external, historical }: AttachmentContent,
+  adapter: ModelConfig['adapter'],
+  canDelegate: boolean,
+): ModelMessage {
   // Chat providers differ in text-file support. Quote text documents explicitly.
   if (
     attachment.kind === 'file' &&
@@ -35,16 +40,12 @@ function attachmentMessage({ attachment, data, external }: AttachmentContent): M
       }),
     };
   }
-  if (attachment.kind === 'file' && attachment.mediaType !== 'application/pdf') {
+  if (!supportsNative(attachment, adapter)) {
+    const reason = `${attachment.name} (${attachment.mediaType}) is unavailable as a file input for ${adapter}. The original remains downloadable.`;
+    if (!historical && !canDelegate) throw new InputError(reason);
     return {
       role: 'user',
-      content: JSON.stringify({
-        external: {
-          envelope: external,
-          resource: attachment,
-          agentAttachmentId: attachment.id,
-        },
-      }),
+      content: JSON.stringify({ external, attachment, agentAttachmentId: attachment.id, reason }),
     };
   }
   return {
@@ -62,12 +63,26 @@ function attachmentMessage({ attachment, data, external }: AttachmentContent): M
   };
 }
 
+function supportsNative(
+  { kind, mediaType }: AttachmentContent['attachment'],
+  adapter: ModelConfig['adapter'],
+): boolean {
+  if (kind === 'image' || mediaType === 'application/pdf') return true;
+  if (adapter === 'openai-compatible' && mediaType.startsWith('video/')) return true;
+  return adapter !== 'anthropic' && ['audio/wav', 'audio/mp3', 'audio/mpeg'].includes(mediaType);
+}
+
 /** Replay the SDK's complete assistant messages, including signed reasoning and tool identities. */
-export function modelMessages(input: ModelTurn): ModelMessage[] {
+export function modelMessages(
+  input: ModelTurn,
+  adapter: ModelConfig['adapter'] = 'openai',
+): ModelMessage[] {
   const result: ModelMessage[] = [{ role: 'user', content: input.task }];
   if (input.summary)
     result.push({ role: 'user', content: JSON.stringify({ external: input.summary }) });
-  for (const attachment of input.attachments ?? []) result.push(attachmentMessage(attachment));
+  const canDelegate = input.tools.some(({ name }) => name === 'agent_submit');
+  for (const attachment of input.attachments ?? [])
+    result.push(attachmentMessage(attachment, adapter, canDelegate));
   for (const [step, exchange] of input.exchanges.entries()) {
     if (exchange.results.length !== exchange.response.toolCalls.length)
       throw new Error('Model history requires one envelope per call');
@@ -92,7 +107,7 @@ export function modelMessages(input: ModelTurn): ModelMessage[] {
   return result;
 }
 
-/** Compatible APIs can carry opaque signed reasoning outside the SDK's normalized content. */
+/** Some endpoints carry opaque signed reasoning outside the SDK's normalized content. */
 export function captureMessages(
   messages: ModelMessage[],
   raw: unknown,

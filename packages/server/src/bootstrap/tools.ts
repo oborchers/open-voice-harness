@@ -1,4 +1,4 @@
-import { externalEnvelope, parseHooks, EffectGate } from '@ovh/core';
+import { externalEnvelope, taskToolResults, parseHooks, EffectGate } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   EffectiveConfig,
@@ -10,7 +10,7 @@ import type {
   ResolvedSources,
   PendingInput,
 } from '@ovh/core/contracts';
-import { Tools, builtins, skillTools, McpTools } from '@ovh/tools';
+import { Tools, builtins, skillTools, McpTools, registerTaskResult } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { clock, identity, readLayer } from '../platform/runtime';
 import { ToolRuntime } from '../platform/tool-runtime';
@@ -123,7 +123,14 @@ export function toolServices(
   const tools = new Tools(boundary, profile.tools?.enabled);
   const mcp = new McpTools(sources, mcpRuntime(cwd, `${loaded.home}/state`));
   let gate: EffectGate;
-  if (sources.mcpServers.length) mcp.install(tools, { invoke: (...args) => gate.invoke(...args) });
+  if (sources.mcpServers.length)
+    mcp.install(
+      tools,
+      { invoke: (...args) => gate.invoke(...args) },
+      {
+        invoke: (name, input, _id, _background, signal) => gate.invokeModel(name, input, signal),
+      },
+    );
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
   builtins(
     tools,
@@ -131,16 +138,7 @@ export function toolServices(
     builtinExecutor({ profile, store, sessionId, home: loaded.home, ports, mcp, runtime }),
   );
   const http = installHttp(tools, loaded, { home: loaded.home, ...ports.secrets });
-  skillTools(tools, sources, {
-    load: (skill, resource) => {
-      const path = skillResource(skill.path, resource ?? 'SKILL.md');
-      return Promise.resolve({
-        path,
-        ...sourceFile(path, profile.sources?.skill_bytes ?? 20000),
-        trusted: resource === null && skill.trusted === true,
-      });
-    },
-  });
+  installSourceTools(tools, store, sessionId, sources);
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
     envelope: (text: string) =>
@@ -183,6 +181,25 @@ export function toolServices(
       prompt,
     },
   };
+}
+
+function installSourceTools(
+  tools: Tools,
+  store: Store,
+  sessionId: SessionId,
+  sources: ResolvedSources,
+): void {
+  registerTaskResult(tools, (taskId) => taskToolResults(store, sessionId, taskId));
+  skillTools(tools, sources, {
+    load: (skill, resource) => {
+      const path = skillResource(skill.path, resource ?? 'SKILL.md');
+      return Promise.resolve({
+        path,
+        ...sourceFile(path),
+        trusted: resource === null && skill.trusted === true,
+      });
+    },
+  });
 }
 
 function searchCatalog(

@@ -86,10 +86,12 @@ test('uploads travel as base64 and a refusal keeps the server explanation', asyn
   expect(await api.upload('conv_1', file, 'upload-key')).toBe('upl_1' as never);
   await api.send('conv_1', { text: 'hi' }, 'message-key');
   await api.message('conv_1', 'txt_1');
+  await api.cancelMessage('conv_1', 'txt_1');
   expect(sent.map((call) => [call.path, call.key])).toEqual([
     ['/v1/conversations/conv_1/attachments', 'upload-key'],
     ['/v1/conversations/conv_1/messages', 'message-key'],
     ['/v1/conversations/conv_1/messages/txt_1', undefined],
+    ['/v1/conversations/conv_1/messages/txt_1/cancel', 'key-1'],
   ]);
   const body = JSON.parse(sent[0]!.body as string) as { data: string };
   expect(Buffer.from(body.data, 'base64')).toEqual(Buffer.alloc(40000, 65));

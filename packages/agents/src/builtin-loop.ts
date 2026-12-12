@@ -1,3 +1,4 @@
+import { runToolBatch } from './tool-batch';
 import type {
   ModelCapabilities,
   ExternalEnvelope,
@@ -7,27 +8,21 @@ import type {
 } from '@ovh/core/contracts';
 import { BuiltinContext } from './builtin-context';
 import { BuiltinBudget } from './builtin-budget';
-import {
-  abortLoop,
-  bounded,
-  builtinDefaults,
-  BuiltinFailure,
-  contextError,
-  loopFailure,
-} from './builtin-state';
+import { abortLoop, bounded, BuiltinFailure, contextError, loopFailure } from './builtin-state';
 import type { LoopOutcome, LoopPorts, LoopRun, UsageObserver } from './builtin-state';
 export { abortLoop, builtinDefaults, loopFailure } from './builtin-state';
 export type { LoopOutcome, LoopPorts, LoopRun } from './builtin-state';
 
 async function modelWork<T>(ports: LoopPorts, run: LoopRun, work: () => Promise<T>): Promise<T> {
-  const stop = ports.scheduler.after(
-    ports.limits?.stepTimeoutMs ?? builtinDefaults.stepTimeoutMs,
-    () => abortLoop(ports, run, 'step_timeout'),
-  );
+  const timeout = ports.limits?.stepTimeoutMs;
+  const stop =
+    timeout === undefined
+      ? undefined
+      : ports.scheduler.after(timeout, () => abortLoop(ports, run, 'step_timeout'));
   try {
     return await bounded(work(), run.controller.signal);
   } finally {
-    stop();
+    stop?.();
   }
 }
 async function effects(
@@ -40,16 +35,14 @@ async function effects(
   run.effectPending = true;
   const signal = run.controller.signal;
   const results = await bounded(
-    Promise.all(
-      response.toolCalls.map((call, index) => {
-        signal.throwIfAborted();
-        return ports.effects.run(
-          { taskId: run.input.taskId, step, index, name: call.name, input: call.input },
-          signal,
-          tools.map((tool) => tool.name),
-        );
-      }),
-    ),
+    runToolBatch(response.toolCalls, tools, (call, index) => {
+      signal.throwIfAborted();
+      return ports.effects.run(
+        { taskId: run.input.taskId, step, index, name: call.name, input: call.input },
+        signal,
+        tools.map((tool) => tool.name),
+      );
+    }),
     signal,
   );
   signal.throwIfAborted();
@@ -102,13 +95,12 @@ export async function builtinLoop(
   const pending = session(ports, run, observe);
   const { budget, infer } = pending instanceof Promise ? await pending : pending;
   const context = new BuiltinContext(ports.envelope);
-  let observedRevision = -1;
-  const base = (compact = false) => ({
+  const base = () => ({
     instructions: ports.instructions,
     task: run.input.prompt,
     ...(run.input.attachments ? { attachments: run.input.attachments } : {}),
     tools,
-    ...budget.outputSettings(compact || context.revision !== observedRevision),
+    ...budget.outputSettings(),
   });
   let calls = 0,
     uncertain = false,
@@ -118,19 +110,17 @@ export async function builtinLoop(
       signal.throwIfAborted();
       explicitLimit(ports.limits?.maxSteps, step + 1, 'step_limit');
       budget.check();
-      if (context.high(budget.usage)) await context.relieve(base(true), budget.usage, infer);
       let response: ModelStep;
       try {
         response = await infer(context.turn(base()));
       } catch (error) {
         if (!contextError(error)) throw error;
-        await context.relieve(base(true), budget.usage, infer);
+        await context.relieve(base(), budget.usage, infer);
         step--;
         continue;
       }
-      observedRevision = context.revision;
       partial = response.text;
-      context.observe(budget.usage);
+      context.observe();
       if (response.finish === 'limit') return loopFailure('output_limit', partial);
       if (!response.toolCalls.length)
         return { state: uncertain ? 'unknown' : 'completed', output: partial };

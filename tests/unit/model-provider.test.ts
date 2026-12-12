@@ -131,3 +131,39 @@ test('compaction history keeps its external summary separate from profile instru
     store.close();
   }
 });
+
+test('model inference retries a transient provider response before returning tool calls', async () => {
+  let requests = 0;
+  const provider = sdkModelProvider({
+    config: { adapter: 'openai', model: 'fixture' },
+    key: () => Promise.resolve('fixture'),
+    http: () => {
+      requests++;
+      if (requests === 1)
+        return Promise.resolve(
+          Response.json(
+            { error: { message: 'Temporary rate limit' } },
+            { status: 429, headers: { 'Retry-After': '0' } },
+          ),
+        );
+      return Promise.resolve(
+        Response.json({
+          id: 'fixture',
+          object: 'chat.completion',
+          created: 0,
+          model: 'fixture',
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Ready' },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+      );
+    },
+  });
+  const result = await provider.turn(modelTurn(), new AbortController().signal);
+  expect(result.text).toBe('Ready');
+  expect(requests).toBe(2);
+});

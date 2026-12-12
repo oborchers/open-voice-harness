@@ -35,6 +35,7 @@ export interface Api {
     key: string,
   ): Promise<AttachmentId>;
   message(conversation: string, id: string): Promise<TypedMessage>;
+  cancelMessage(conversation: string, id: string): Promise<TypedMessage>;
   /** Accepted at once; progress arrives on the event stream. */
   send(conversation: string, input: TypedMessageInput, key: string): Promise<void>;
   /** Whether agents currently act without asking. */
@@ -128,6 +129,8 @@ export function httpApi(
       return (await json<ConversationAttachment>(path, 'POST', body, idempotency)).id;
     },
     message: (conversation, id) => json(`${base}/${conversation}/messages/${id}`),
+    cancelMessage: (conversation, id) =>
+      json(`${base}/${conversation}/messages/${id}/cancel`, 'POST'),
     async send(conversation, input, idempotency) {
       await json(`${base}/${conversation}/messages`, 'POST', input, idempotency);
     },

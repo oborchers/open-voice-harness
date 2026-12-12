@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { taskText } from '@ovh/core';
+import { conversationId, taskText } from '@ovh/core';
+import type { AttachmentId, ConversationAttachment, JsonValue } from '@ovh/core/contracts';
 import { qualifiedMcpName } from '@ovh/tools';
 import { createHash } from 'node:crypto';
 import { cleanup, workspace, put, launch, httpPeer, outcome } from './mcp-helpers';
@@ -17,7 +18,13 @@ for (const server of ['sessions', 'sessions__extended_' + 's'.repeat(60)]) {
       qualifiedMcpName(server, tool, {
         hash: (text) => createHash('sha256').update(text).digest('hex'),
       });
-    const peer = httpPeer({ mode: 'agent' });
+    const withFile = server === 'sessions';
+    const calls: (JsonValue | undefined)[] = [];
+    const peer = httpPeer({
+      mode: 'agent',
+      agentAttachments: withFile,
+      onCall: (args) => calls.push(args),
+    });
     const opts = workspace(
       `[profile.agents.existing]\nbackend="external-mcp"\nsessionRef="fixture-session"\n[profile.agents.existing.operations]\nsubmit="${name('submit')}"\nstatus="${name('status')}"\nresult="${name('result')}"`,
     );
@@ -40,9 +47,37 @@ for (const server of ['sessions', 'sessions__extended_' + 's'.repeat(60)]) {
         }
       });
     });
-    const accepted = app.agents.submit('existing', taskText('Run fixture task'), 'external-once');
+    const attachments: AttachmentId[] = [];
+    const bytes = 'AAECAw==';
+    if (withFile) {
+      const session = app.store.events(0)[0]!.sessionId;
+      const response = await fetch(
+        new URL(`/v1/conversations/${conversationId(session)}/attachments`, app.url),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'fixture-file' },
+          body: JSON.stringify({
+            name: 'data.bin',
+            mediaType: 'application/octet-stream',
+            data: bytes,
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      attachments.push(((await response.json()) as ConversationAttachment).id);
+    }
+    const accepted = app.agents.submit(
+      'existing',
+      taskText('Run fixture task'),
+      'external-once',
+      attachments,
+    );
     await sent;
     expect(peer.counts.list).toBe(1);
+    if (withFile)
+      expect(calls[0]).toMatchObject({
+        attachments: [{ data: bytes, attachment: { id: attachments[0] } }],
+      });
     const status = await app.agents.status(accepted.taskId);
     expect(status.state).toBe('completed');
     expect((await app.agents.fetchResult(accepted.taskId)).output).toBe('MCP agent completed');

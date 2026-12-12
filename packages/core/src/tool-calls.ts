@@ -76,3 +76,17 @@ export class ToolCalls {
     }
   }
 }
+
+export function taskToolResults(
+  store: Store,
+  sessionId: SessionId,
+  taskId: ToolCallData['taskId'],
+) {
+  return store
+    .calls(sessionId)
+    .flatMap(({ data }) =>
+      validData(data) && data.taskId === taskId && data.result
+        ? [{ name: data.name, result: data.result }]
+        : [],
+    );
+}

@@ -1,4 +1,4 @@
-import type { JsonValue, ToolBoundary } from './contracts';
+import type { JsonValue, TaskId, ToolBoundary } from './contracts';
 import type { EffectExecutor, EffectPermit, ToolEffect } from './contracts/effect-executor';
 
 interface ExecutionContext {
@@ -7,6 +7,7 @@ interface ExecutionContext {
   signal?: AbortSignal;
   allowedTools?: readonly string[];
   onStart?: () => void;
+  taskId?: TaskId;
 }
 function entrySource(
   entry: ToolEffect | undefined,
@@ -62,7 +63,7 @@ export class EffectExecution {
   }
   private lookup(name: string, context: ExecutionContext): ToolEffect | undefined {
     if (context.allowedTools && !context.allowedTools.includes(name)) return undefined;
-    return this.executor.lookup(this.permit, name, context.model);
+    return this.executor.lookup(this.permit, name, context.model, context.taskId !== undefined);
   }
   private context(context: ExecutionContext): ExecutionContext {
     return !context.background && !context.signal
@@ -96,7 +97,7 @@ export class EffectExecution {
         result = { status: state, reason: decision.reason };
       } else {
         this.start(id, name, context);
-        result = await entry.handler(input, context.signal, context.model);
+        result = await entry.handler(input, context.signal, context.model, context.taskId);
         state = timedOut(result) ? 'timeout' : resultState(result);
       }
     } catch (error) {

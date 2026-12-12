@@ -6,6 +6,7 @@ import { modelMessages } from '../../packages/agents/src/model-messages';
 import { typedModel } from '../../packages/server/src/bootstrap/typed-model';
 import { scriptedAgent, launch, submission } from './agent-helper';
 import { modelTurn } from '../model-turn';
+import { rejects } from '../rejections';
 
 function attachments(): AttachmentContent[] {
   return ['image', 'file'].map((kind) => ({
@@ -149,19 +150,76 @@ for (const adapter of ['openai', 'openai-compatible']) {
   }
 }
 
-test('binary attachments reach the model as external agent resources instead of unsupported native file parts', () => {
-  const file = attachments()[1]!;
-  const messages = modelMessages({
-    ...modelTurn(),
-    attachments: [
-      { ...file, attachment: { ...file.attachment, mediaType: 'application/octet-stream' } },
-    ],
+test('unavailable binary attachments fail before inference and keep their download reference', () => {
+  const pdf = attachments()[1]!;
+  const file = { ...pdf, attachment: { ...pdf.attachment, mediaType: 'application/octet-stream' } };
+  expect(() => modelMessages({ ...modelTurn(), attachments: [file] })).toThrow(
+    'memo.pdf (application/octet-stream) is unavailable as a file input for openai',
+  );
+  expect(
+    JSON.stringify(
+      modelMessages({
+        ...modelTurn(),
+        attachments: [{ ...file, historical: true }],
+      }),
+    ),
+  ).toContain(file.attachment.reference);
+});
+
+test('audio and video reach the supported text routes as file content', () => {
+  const pdf = attachments()[1]!;
+  for (const [adapter, mediaType, name] of [
+    ['openai', 'audio/mpeg', 'clip.mp3'],
+    ['openai-compatible', 'video/mp4', 'clip.mp4'],
+  ] as const) {
+    const file = { ...pdf, attachment: { ...pdf.attachment, mediaType, name } };
+    expect(modelMessages({ ...modelTurn(), attachments: [file] }, adapter)).toContainEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: JSON.stringify({ external: file.external }) },
+        { type: 'file', data: file.data, mediaType, filename: name },
+      ],
+    });
+  }
+});
+
+test('external agent sends real bytes through its submit tool and rejects files before invoking an unsupported tool', async () => {
+  const { ExternalAgent } = await import('@ovh/agents');
+  const sent: import('@ovh/core/contracts').JsonValue[] = [];
+  let accepts = false;
+  const agent = new ExternalAgent({
+    agentId: submission.agentId,
+    operations: { submit: 'fixture__submit' },
+    scheduler: { after: () => () => {} },
+    call: {
+      accepts: () => accepts,
+      invoke(_name, args) {
+        sent.push(args);
+        return Promise.resolve({ state: 'accepted' });
+      },
+    },
   });
-  const content = JSON.stringify(messages);
-  expect(content).toContain('agentAttachmentId');
-  expect(content).toContain(file.attachment.id);
-  expect(content).toContain('external');
-  expect(content).not.toContain('YWJj');
+  const input = { ...submission, attachments: attachments() };
+  try {
+    await agent.attach(submission.agentId, 'fixture');
+    await rejects(agent.submit(input), 'cannot accept these attachments');
+    expect(sent).toHaveLength(0);
+    accepts = true;
+    await agent.submit(input);
+    await agent.submit(input);
+    await rejects(agent.submit({ ...input, attachments: [] }), 'Idempotency conflict');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      session: 'fixture',
+      attachments: input.attachments.map(({ attachment, data, external }) => ({
+        attachment,
+        data,
+        external,
+      })),
+    });
+  } finally {
+    agent.close();
+  }
 });
 
 test('agent attachment admission fails synchronously when the backend has no attachment resolver', async () => {

@@ -1061,9 +1061,6 @@ export interface WebFetchConfig {
  */
 export interface SourceConfig {
   skill_paths?: string[];
-  rule_file_bytes?: number;
-  rule_total_bytes?: number;
-  skill_bytes?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1209,6 +1206,16 @@ export interface AgentSessionMetadata {
 export interface SummaryConfig {
   adapter: string;
   model?: string;
+  instructions?: string;
+  reasoningEffort?: string;
+  /**
+   * Allow OpenAI to store summary responses for later retrieval.
+   */
+  store?: boolean;
+  /**
+   * Network inactivity deadline in milliseconds. Omit or set zero to disable.
+   */
+  networkIdleMs?: number;
   debounceSeconds?: number;
   intervalSeconds?: number;
   maxUsdPerHour?: number;
@@ -1729,6 +1736,7 @@ export interface LiveConnect {
 export interface LiveTool {
   name: string;
   description: string;
+  effect?: "read" | "write" | "unknown";
   parameters: JsonValue;
 }
 /**
@@ -1779,6 +1787,7 @@ export interface AgentSubmission {
 export interface AttachmentContent {
   attachment: ConversationAttachment;
   data: string;
+  historical?: boolean;
   external: ExternalEnvelope;
 }
 /**
@@ -1804,6 +1813,15 @@ export interface AgentAcceptance {
   startState?: "starting" | "confirmed" | "unconfirmed" | "queued";
   backendSessionId?: string;
   taskGeneration?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TaskToolResultInput".
+ */
+export interface TaskToolResultInput {
+  id: string | null;
+  offset: number;
+  length: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

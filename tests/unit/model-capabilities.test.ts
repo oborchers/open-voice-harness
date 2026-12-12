@@ -17,7 +17,7 @@ function provider(http: ModelHttp, extra: Partial<ModelConfig> = {}) {
   });
 }
 
-test('exact provider metadata precedes profile fallback and includes prices', async () => {
+test('profile limits apply independently of OpenRouter routing metadata and prices', async () => {
   const urls: string[] = [];
   const model = provider(
     (url) => {
@@ -39,8 +39,8 @@ test('exact provider metadata precedes profile fallback and includes prices', as
     { context_window_tokens: 8000, max_output_tokens: 2000 },
   );
   expect(await model.capabilities!(signal())).toEqual({
-    contextWindowTokens: 900000,
-    maxOutputTokens: 64000,
+    contextWindowTokens: 8000,
+    maxOutputTokens: 2000,
     inputCostPerToken: 0.000001,
     outputCostPerToken: 0,
   });

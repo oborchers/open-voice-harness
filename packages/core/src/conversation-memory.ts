@@ -33,22 +33,6 @@ export class ConversationMemory {
         chunk += character;
       }
       insert.run(id, role, chunk);
-      // Bound the storage of unsummarized entries, including while the model is unavailable.
-      const cutoff = this.db
-        .query(
-          'SELECT sequence FROM conversation_entries WHERE session_id=? ORDER BY sequence DESC LIMIT 1 OFFSET 6000',
-        )
-        .get(id) as { sequence: number } | null;
-      if (cutoff) {
-        this.db
-          .query('DELETE FROM conversation_entries WHERE session_id=? AND sequence<=?')
-          .run(id, cutoff.sequence);
-        this.db
-          .query(
-            'INSERT INTO conversation_memory VALUES(?,?) ON CONFLICT(session_id) DO UPDATE SET value=excluded.value',
-          )
-          .run(id, JSON.stringify({ ...this.read(id), journalTruncated: true, stale: true }));
-      }
     });
   }
   read(id: SessionId): Memory {

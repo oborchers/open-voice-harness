@@ -1,3 +1,4 @@
+import { InputError } from '@ovh/core/contracts';
 import type {
   AgentBackend,
   McpCall,
@@ -63,7 +64,11 @@ export class ExternalAgent implements AgentBackend {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
-  private invoke(operation: string, args: { [key: string]: JsonValue }): Promise<JsonValue> {
+  private invoke(
+    operation: string,
+    args: { [key: string]: JsonValue },
+    attachmentSubmission = false,
+  ): Promise<JsonValue> {
     const name = this.ports.operations[operation];
     if (!name || !this.reference)
       return Promise.reject(new Error('External operation unavailable'));
@@ -73,26 +78,39 @@ export class ExternalAgent implements AgentBackend {
             reject(new Error('External operation timed out')),
           )
         : () => {};
-      void this.ports.call.invoke(name, { session: this.reference, ...args }).then(
-        (value) => {
-          cancel();
-          resolve(value);
-        },
-        (error: unknown) => {
-          cancel();
-          reject(error instanceof Error ? error : new Error('External operation failed'));
-        },
-      );
+      void this.ports.call
+        .invoke(
+          name,
+          { session: this.reference, ...args },
+          undefined,
+          attachmentSubmission ? { attachmentSubmission: true } : undefined,
+        )
+        .then(
+          (value) => {
+            cancel();
+            resolve(value);
+          },
+          (error: unknown) => {
+            cancel();
+            reject(error instanceof Error ? error : new Error('External operation failed'));
+          },
+        );
     });
   }
   async submit(input: AgentSubmission): Promise<AgentAcceptance> {
     if (input.agentId !== this.ports.agentId) throw new Error('Unknown agent');
-    const fingerprint = JSON.stringify([input.agentId, input.sessionId, input.prompt]);
-    const prior = this.keys.get(input.idempotencyKey);
-    if (prior) {
-      if (prior.fingerprint !== fingerprint) throw new Error('Idempotency conflict');
-      return prior.value;
-    }
+    const fingerprint = JSON.stringify([
+      input.agentId,
+      input.sessionId,
+      input.prompt,
+      input.attachments,
+    ]);
+    const previous = this.accepted(input.idempotencyKey, fingerprint);
+    if (previous) return previous;
+    const args = this.submitArgs(input);
+    if (input.attachments?.length) await this.validateAttachments(args);
+    const concurrent = this.accepted(input.idempotencyKey, fingerprint);
+    if (concurrent) return concurrent;
     // Record before the network effect. An uncertain submit is never repeated automatically.
     const value: AgentAcceptance = {
       state: 'accepted',
@@ -103,13 +121,7 @@ export class ExternalAgent implements AgentBackend {
     this.keys.set(input.idempotencyKey, { fingerprint, value });
     this.tasks.set(input.taskId, { taskId: input.taskId, state: 'accepted', output: '' });
     try {
-      const result = object(
-        await this.invoke('submit', {
-          taskId: input.taskId,
-          prompt: input.prompt,
-          idempotencyKey: input.idempotencyKey,
-        }),
-      );
+      const result = object(await this.invoke('submit', args, args['attachments'] !== undefined));
       if (result['state'] !== 'accepted') throw new Error('Unexpected submit response');
       if (generation !== this.backendGen) return value;
       const sessionId = result['sessionId'];
@@ -129,6 +141,40 @@ export class ExternalAgent implements AgentBackend {
       });
     }
     return value;
+  }
+  private submitArgs(input: AgentSubmission): { [key: string]: JsonValue } {
+    const args: { [key: string]: JsonValue } = {
+      taskId: input.taskId,
+      prompt: input.prompt,
+      idempotencyKey: input.idempotencyKey,
+    };
+    if (input.attachments?.length) {
+      args['attachments'] = input.attachments.map(({ attachment, data, external }) => ({
+        attachment: { ...attachment },
+        data,
+        external: {
+          id: external.id,
+          source: external.source,
+          kind: external.kind,
+          time: external.time,
+          text: external.text,
+        },
+      }));
+    }
+    return args;
+  }
+  private accepted(key: string, fingerprint: string): AgentAcceptance | undefined {
+    const prior = this.keys.get(key);
+    if (prior && prior.fingerprint !== fingerprint) throw new Error('Idempotency conflict');
+    return prior?.value;
+  }
+  private async validateAttachments(args: { [key: string]: JsonValue }): Promise<void> {
+    const tool = this.ports.operations['submit'];
+    if (
+      tool &&
+      (await this.ports.call.accepts?.(tool, { session: this.reference, ...args })) === false
+    )
+      throw new InputError('The configured MCP task tool cannot accept these attachments');
   }
   async status(taskId: TaskId): Promise<AgentStatus> {
     const cached = this.cached(taskId);

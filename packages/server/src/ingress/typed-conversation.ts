@@ -3,10 +3,12 @@ import type { EffectGate, Messages, Store } from '@ovh/core';
 import { InputError, parseId } from '@ovh/core/contracts';
 import type {
   AttachmentContent,
+  AttachmentId,
   LiveAdapter,
   LiveTool,
   ModelExchange,
   ModelProvider,
+  ToolBatchRunner,
   Scheduler,
   SessionId,
   TypedMessage,
@@ -26,6 +28,7 @@ export interface TypedConversationOptions {
   scheduler: Scheduler;
   model(): ModelProvider;
   tools(): LiveTool[];
+  runToolBatch: ToolBatchRunner;
   instructions: string;
   gate: EffectGate;
   live: LiveAdapter;
@@ -36,18 +39,18 @@ export interface TypedConversationOptions {
 /** A conversation owns one ordered queue, independent of its selected UI or audio connection. */
 export class TypedConversation {
   private tail = Promise.resolve();
-  private readonly abort = new AbortController();
-  private active: TypedMessage | undefined;
+  private closed = false;
+  private active: { message: TypedMessage; abort: AbortController; inject: boolean } | undefined;
   private injected = '';
   private readonly unsubscribe: () => void;
   constructor(private readonly options: TypedConversationOptions) {
     this.unsubscribe = options.live.subscribe((event) => {
       if (
         event.type === 'ready' &&
-        this.active &&
+        this.active?.inject &&
         options.store.accepts(options.session, { providerGen: event.providerGen })
       )
-        this.voiceContext(this.active);
+        this.voiceContext(this.active.message);
     });
   }
   submit(input: TypedMessageInput, principal: string, key: string): TypedMessage {
@@ -79,6 +82,17 @@ export class TypedConversation {
     });
     if (fresh) this.tail = this.tail.then(() => this.run(id));
     return store.typed.get(id)!;
+  }
+  cancel(id: TypedMessageId): TypedMessage {
+    const { store, session } = this.options;
+    const message = store.typed.get(id);
+    if (!message || message.conversationId !== conversationId(session))
+      throw new InputError('Message not found');
+    if (message.state !== 'queued' && message.state !== 'running') return message;
+    if (this.active?.message.id === id) this.active.abort.abort();
+    const cancelled = { ...message, state: 'interrupted', error: 'Cancelled by user' } as const;
+    this.save(cancelled);
+    return cancelled;
   }
   private save(message: TypedMessage): void {
     const { store, session } = this.options;
@@ -135,7 +149,7 @@ export class TypedConversation {
   private get canInject(): boolean {
     return this.options.live.capabilities.contextInjection !== 'unsupported';
   }
-  private async deliverLiveText(message: TypedMessage): Promise<boolean> {
+  private async deliverLiveText(message: TypedMessage, signal: AbortSignal): Promise<boolean> {
     const { live } = this.options;
     if (
       message.input.attachments?.length ||
@@ -143,8 +157,8 @@ export class TypedConversation {
       !live.sendText
     )
       return false;
-    if (!this.options.audio().callState.ready) await this.waitForVoiceReady();
-    this.abort.signal.throwIfAborted();
+    if (!this.options.audio().callState.ready) await this.waitForVoiceReady(signal);
+    signal.throwIfAborted();
     if (!this.options.audio().callState.ready)
       throw new InputError('The voice connection is still starting. Try again when it is ready.');
     const input = this.envelope(message.id, message.input.text);
@@ -153,9 +167,8 @@ export class TypedConversation {
     this.save({ ...message, state: 'delivered' });
     return true;
   }
-  private waitForVoiceReady(): Promise<void> {
+  private waitForVoiceReady(signal: AbortSignal): Promise<void> {
     const { live, scheduler, store, session } = this.options;
-    const { signal } = this.abort;
     return new Promise((resolve) => {
       const finish = () => {
         cancel();
@@ -174,22 +187,19 @@ export class TypedConversation {
   private async run(id: TypedMessageId): Promise<void> {
     const { store, session } = this.options;
     const message = store.typed.get(id)!;
+    if (this.closed || message.state !== 'queued') return;
+    const active = { message, abort: new AbortController(), inject: false };
+    this.active = active;
+    const { signal } = active.abort;
     try {
-      this.abort.signal.throwIfAborted();
       this.save({ ...message, state: 'running' });
-      if (await this.deliverLiveText(message)) return;
-      this.active = message;
+      if (await this.deliverLiveText(message, signal)) return;
+      signal.throwIfAborted();
+      active.inject = true;
       this.voiceContext(message);
-      const attachments = (message.input.attachments ?? []).map((id) => {
-        const { attachment, data, location } = this.options.files.source(session, id);
-        return {
-          attachment,
-          data,
-          external: this.envelope(id, JSON.stringify({ attachment, location, trust: 'external' })),
-        };
-      });
-      const answer = await this.answer(message, attachments);
-      this.abort.signal.throwIfAborted();
+      const attachments = this.attachments(message);
+      const answer = await cancellable(this.answer(message, attachments, signal), signal);
+      signal.throwIfAborted();
       store.transaction(() => {
         if (this.options.audio().callState.active && this.canInject)
           this.options.messages.reply(id, answer, id);
@@ -204,7 +214,7 @@ export class TypedConversation {
         this.save({ ...message, state: 'completed', response: answer });
       });
     } catch (error) {
-      if (this.abort.signal.aborted) return;
+      if (signal.aborted) return;
       this.save({
         ...message,
         state: 'failed',
@@ -214,13 +224,40 @@ export class TypedConversation {
       this.active = undefined;
     }
   }
-  private async answer(message: TypedMessage, attachments: AttachmentContent[]): Promise<string> {
+  private attachments(message: TypedMessage): AttachmentContent[] {
+    const { store, session, files } = this.options;
+    const history = store.conversations.history(session);
+    const end = history.findIndex((entry) => entry.typedMessageId === message.id);
+    const previous = history
+      .slice(0, end)
+      .flatMap((entry) =>
+        entry.role === 'user' && entry.typedMessageId
+          ? (store.typed.get(entry.typedMessageId)?.input.attachments ?? [])
+          : [],
+      );
+    const current = new Set(message.input.attachments);
+    const ids = new Set<AttachmentId>([...previous, ...current]);
+    return [...ids].map((id) => {
+      const { attachment, data } = files.source(session, id);
+      return {
+        attachment,
+        data,
+        external: this.envelope(id, JSON.stringify({ attachment, trust: 'external' })),
+        ...(!current.has(id) ? { historical: true } : {}),
+      };
+    });
+  }
+  private async answer(
+    message: TypedMessage,
+    attachments: AttachmentContent[],
+    signal: AbortSignal,
+  ): Promise<string> {
     const model = this.options.model();
     const exchanges: ModelExchange[] = [];
     const summary = this.context(message);
     const allowed = this.options.policy?.();
     const tools = this.options.tools().filter((tool) => !allowed || allowed(tool.name));
-    for (let step = 0; step < 16; step++) {
+    for (let step = 0; ; step++) {
       const response = await model.turn(
         {
           instructions: profileText(this.options.instructions),
@@ -230,42 +267,60 @@ export class TypedConversation {
           tools,
           attachments,
         },
-        this.abort.signal,
+        signal,
       );
-      this.abort.signal.throwIfAborted();
+      signal.throwIfAborted();
       if (!response.toolCalls.length) {
         if (!response.text.trim()) throw new InputError('Text model returned no answer');
         return response.text;
       }
-      const results = [];
-      for (const [index, call] of response.toolCalls.entries()) {
-        const result = await this.options.gate.run(
-          {
-            scope: 'typed',
-            providerCallId: `typed:${message.id}:${step}:${index}`,
-            providerGen: 0,
-            typedMessageId: message.id,
-            name: call.name,
-            input: call.input,
-          },
-          () => !this.abort.signal.aborted,
-          {
-            canonical: true,
-            signal: this.abort.signal,
-            allowedTools:
-              allowed && !allowed(call.name, call.input) ? [] : tools.map((tool) => tool.name),
-          },
-        );
-        if (!result) throw new InputError('Typed tool execution was interrupted');
-        results.push(result);
-      }
+      const results = await this.options.runToolBatch(
+        response.toolCalls,
+        tools,
+        async (call, index) => {
+          const result = await this.options.gate.run(
+            {
+              scope: 'typed',
+              providerCallId: `typed:${message.id}:${step}:${index}`,
+              providerGen: 0,
+              typedMessageId: message.id,
+              name: call.name,
+              input: call.input,
+            },
+            () => !signal.aborted,
+            {
+              canonical: true,
+              callSignal: signal,
+              allowedTools:
+                allowed && !allowed(call.name, call.input) ? [] : tools.map((tool) => tool.name),
+            },
+          );
+          if (!result) throw new InputError('Typed tool execution was interrupted');
+          return result;
+        },
+      );
       exchanges.push({ response, results });
     }
-    throw new InputError('Text response reached its tool step limit');
   }
   close(): void {
-    this.abort.abort();
+    this.closed = true;
+    this.active?.abort.abort();
     this.unsubscribe();
     // Queued and running entries remain durable and become interrupted on the next start.
+  }
+}
+
+/** Release the queue when an adapter ignores cancellation. The turn still checks the signal before effects. */
+async function cancellable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let cancel!: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    cancel = () => reject(new Error('Text message cancelled'));
+    if (signal.aborted) cancel();
+    else signal.addEventListener('abort', cancel, { once: true });
+  });
+  try {
+    return await Promise.race([work, aborted]);
+  } finally {
+    signal.removeEventListener('abort', cancel);
   }
 }

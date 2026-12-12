@@ -22,7 +22,7 @@ export interface BuiltinPorts {
 }
 export function builtinPorts(
   services: {
-    tools: { modelDefinitions(): LiveTool[] };
+    tools: { modelDefinitions(task?: boolean): LiveTool[] };
     prompt: string;
     envelope: (text: string) => ExternalEnvelope;
   },
@@ -45,17 +45,19 @@ export function builtinPorts(
           {
             signal,
             allowedTools: readOnly()
-              ? allowedTools.filter((name) => clientReadTools.includes(name))
+              ? allowedTools.filter((name) => readTools(name))
               : allowedTools,
           },
         ),
       cancel: (taskId) => gate.cancel(taskId),
     },
     tools: () =>
-      services.tools
-        .modelDefinitions()
-        .filter((tool) => !readOnly() || clientReadTools.includes(tool.name)),
+      services.tools.modelDefinitions(true).filter((tool) => !readOnly() || readTools(tool.name)),
     instructions: profileText(services.prompt),
     model: (config) => sdkModelProvider({ config, ...modelAccess(config, secrets) }),
   };
+}
+
+function readTools(name: string): boolean {
+  return name === 'task_tool_result' || clientReadTools.includes(name);
 }

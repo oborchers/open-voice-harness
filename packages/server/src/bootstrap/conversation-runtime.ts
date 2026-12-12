@@ -1,3 +1,4 @@
+import { runToolBatch } from '@ovh/agents';
 import type { agentAdmission } from './agent-admission';
 import type { LiveRegistry } from './live-registry';
 import { replaceableLive } from './replaceable-live';
@@ -220,6 +221,7 @@ function attachTyped(
       ports.dispatcherModel ??
       typedModel(owned.callProfile(), { home: loaded.home, ...ports.secrets }),
     tools: () => services.tools.modelDefinitions(),
+    runToolBatch,
     policy: callToolPolicy,
     instructions: [
       loaded.config.values.profile.backend_prompt ?? loaded.config.values.profile.prompt ?? '',

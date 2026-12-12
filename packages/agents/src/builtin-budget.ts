@@ -59,18 +59,13 @@ export class BuiltinBudget {
     }
     this.check();
   }
-  outputSettings(contextChanged = false): Pick<ModelTurn, 'maxOutputTokens'> {
+  outputSettings(): Pick<ModelTurn, 'maxOutputTokens'> {
     const values = [
       this.capabilities.maxOutputTokens,
       this.limits.maxOutputTokens,
       this.limits.maxTokens === undefined
         ? undefined
         : this.limits.maxTokens - this.usage.totalTokens,
-      contextChanged ||
-      this.capabilities.contextWindowTokens === undefined ||
-      this.usage.inputTokens === undefined
-        ? undefined
-        : Math.max(1, this.capabilities.contextWindowTokens - this.usage.inputTokens),
     ].filter((value): value is number => value !== undefined);
     return values.length ? { maxOutputTokens: Math.min(...values) } : {};
   }

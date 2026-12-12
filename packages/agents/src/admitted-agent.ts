@@ -1,3 +1,4 @@
+import { InputError } from '@ovh/core/contracts';
 import type {
   AgentBackend,
   AgentSubmission,
@@ -114,9 +115,10 @@ class AdmittedAgent implements AgentBackend {
           ? { backendSessionId: accepted.backendSessionId }
           : { state: 'accepted' }),
       });
-    } catch {
-      this.emit(entry, { type: 'failed' });
-      this.settle(entry, { ...entry.result, state: 'failed' });
+    } catch (error) {
+      const output = error instanceof InputError ? error.message : entry.result.output;
+      this.emit(entry, { type: 'failed', output });
+      this.settle(entry, { ...entry.result, state: 'failed', output });
     }
   }
   async result(id: TaskId): Promise<AgentResult> {

@@ -1821,6 +1821,16 @@
         "initializationSeconds"
       ]
     },
+    "TaskToolResultInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": ["string", "null"] },
+        "offset": { "type": "integer", "minimum": 0 },
+        "length": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["id", "offset", "length"]
+    },
     "LiveTool": {
       "type": "object",
       "additionalProperties": false,
@@ -1830,6 +1840,9 @@
         },
         "description": {
           "type": "string"
+        },
+        "effect": {
+          "enum": ["read", "write", "unknown"]
         },
         "parameters": {
           "$ref": "#/$defs/JsonValue"
@@ -3673,24 +3686,6 @@
             "type": "string",
             "minLength": 1
           }
-        },
-        "rule_file_bytes": {
-          "type": "integer",
-          "minimum": 256,
-          "maximum": 1048576,
-          "default": 32768
-        },
-        "rule_total_bytes": {
-          "type": "integer",
-          "minimum": 256,
-          "maximum": 1048576,
-          "default": 65536
-        },
-        "skill_bytes": {
-          "type": "integer",
-          "minimum": 256,
-          "maximum": 1048576,
-          "default": 20000
         }
       },
       "required": []
@@ -4303,8 +4298,7 @@
       "properties": {
         "text": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 32000
+          "minLength": 1
         },
         "priority": {
           "$ref": "#/$defs/MessagePriority"
@@ -4339,8 +4333,7 @@
       "properties": {
         "question": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 32000
+          "minLength": 1
         },
         "sender": {
           "type": "string",
@@ -4702,6 +4695,23 @@
         "model": {
           "type": "string",
           "minLength": 1
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reasoningEffort": {
+          "type": "string",
+          "minLength": 1
+        },
+        "store": {
+          "type": "boolean",
+          "description": "Allow OpenAI to store summary responses for later retrieval."
+        },
+        "networkIdleMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Network inactivity deadline in milliseconds. Omit or set zero to disable."
         },
         "debounceSeconds": {
           "type": "number",
@@ -6045,8 +6055,7 @@
       "properties": {
         "text": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 32000
+          "minLength": 1
         },
         "priority": {
           "$ref": "#/$defs/MessagePriority"
@@ -6081,8 +6090,7 @@
       "properties": {
         "question": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 32000
+          "minLength": 1
         },
         "sender": {
           "type": "string",
@@ -6359,6 +6367,9 @@
         "data": {
           "type": "string"
         },
+        "historical": {
+          "type": "boolean"
+        },
         "external": {
           "$ref": "#/$defs/ExternalEnvelope"
         }
@@ -6370,8 +6381,7 @@
       "additionalProperties": false,
       "properties": {
         "text": {
-          "type": "string",
-          "maxLength": 32000
+          "type": "string"
         },
         "attachments": {
           "type": "array",
@@ -7100,6 +7110,25 @@
         ]
       }
     },
+    "/v1/conversations/{id}/messages/{message}/cancel": {
+      "post": {
+        "response": "TypedMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ConversationId" }
+          },
+          {
+            "in": "path",
+            "name": "message",
+            "required": true,
+            "schema": { "$ref": "#/$defs/TypedMessageId" }
+          }
+        ]
+      }
+    },
     "/v1/conversations/{id}/messages/{message}": {
       "get": {
         "response": "TypedMessage",
@@ -7195,22 +7224,27 @@
       "description": "Run a shell command in the server working folder. Can open files and apps."
     },
     "read": {
+      "effect": "read",
       "input": "ReadInput",
       "description": "Read a UTF-8 file using byte offset and limit. Use nextOffset to continue."
     },
     "write": {
+      "effect": "write",
       "input": "WriteInput",
       "description": "Atomically write a UTF-8 file."
     },
     "edit": {
+      "effect": "write",
       "input": "EditInput",
       "description": "Replace one exact, unique text occurrence in a file."
     },
     "glob": {
+      "effect": "read",
       "input": "GlobInput",
       "description": "List files matching a glob relative to the working folder."
     },
     "grep": {
+      "effect": "read",
       "input": "GrepInput",
       "description": "Search UTF-8 files using a regular expression."
     },
@@ -7218,7 +7252,13 @@
       "input": "WebFetchInput",
       "description": "Fetch a public web page. Returns its final URL and external page text."
     },
+    "task_tool_result": {
+      "input": "TaskToolResultInput",
+      "effect": "read",
+      "description": "Read an earlier tool result from this task without repeating the call. Set id to null to list result references. Use offset and length to page from zero, then follow nextOffset."
+    },
     "http_result": {
+      "effect": "read",
       "input": "HttpResultInput",
       "description": "Read a saved HTTP tool response in pages without repeating the request. Continue with nextOffset until null."
     },
@@ -7229,6 +7269,7 @@
   },
   "x-agent-tools": {
     "agent_list": {
+      "effect": "read",
       "input": "AgentListInput",
       "description": "List configured agents and their actual capabilities."
     },
