@@ -2,7 +2,7 @@ import { Conflict } from '@ovh/core';
 import type { AgentResult, TaskId, HttpMcpBridge } from '@ovh/core/contracts';
 import type { Messages } from '@ovh/core';
 import { McpDispatch } from './mcp-dispatch';
-import { parseMcpRequest, rpcError } from './mcp-framing';
+import { classicHandshake, parseMcpRequest, rpcError } from './mcp-framing';
 import { McpError, object } from './mcp-task';
 import { taskSubscription } from './mcp-subscriptions';
 
@@ -36,6 +36,8 @@ export class MessageMcp {
     }
     let call;
     try {
+      const handshake = classicHandshake(request, body);
+      if (handshake) return handshake;
       call = parseMcpRequest(request, body);
     } catch (error) {
       return Response.json(rpcError(object(body)['id'], error), { status: 400 });
@@ -88,6 +90,9 @@ export class MessageMcp {
         headers: response.headers,
       });
     }
+    return this.stream(response, stop, request.signal);
+  }
+  private stream(response: Response, stop: () => void, signal: AbortSignal): Response {
     // A body cancellation must release the Store subscription as well as the SDK stream.
     const reader = response.body!.getReader();
     const stream = new ReadableStream<Uint8Array>({
@@ -103,7 +108,7 @@ export class MessageMcp {
         await reader.cancel();
       },
     });
-    if (request.signal.aborted) stop();
+    if (signal.aborted) stop();
     return new Response(stream, { headers: response.headers });
   }
   close(): void {

@@ -120,8 +120,12 @@ Never persist or echo it. The client reads that environment variable and sets
 `Authorization: Bearer <value>` on requests. The token defines the principal;
 `sender` is only display attribution. Reuse the same home as the running server.
 
-The incoming server uses the MCP revision `2026-07-28`. Do not assume an older
-client's initialize handshake works. On every `POST /mcp` request include:
+For Claude Code and Codex setup, use the README's "Connect your coding agent"
+section. Classic Streamable HTTP supports `initialize` with revisions
+`2025-03-26`, `2025-06-18` and `2025-11-25`, then ordinary tool calls and message
+handles. These clients do not need the July headers below.
+
+For the incoming MCP revision `2026-07-28`, on every `POST /mcp` request include:
 
 - `Content-Type: application/json` and `Accept: application/json, text/event-stream`.
 - `MCP-Protocol-Version: 2026-07-28` and `Mcp-Method` matching the body method.
@@ -176,8 +180,10 @@ JSON inside `content[].text`; inspect the advertised result and error fields.
 
 Tasks-capable clients may negotiate the Tasks extension instead. Use
 `docs/backchannel.md` for exact capability metadata, `tasks/get` and cancellation.
-Interoperability with deployed coding-agent MCP clients is not certified.
-Plain requests with the framing above are covered by offline integration tests.
+Claude Code 2.1.346 and Codex 0.174.0 list tools and call `notify` and `ask` in
+the repository's real-CLI proof with local fake models. Neither advertised or
+used Tasks in that run. See `docs/mcp-clients.md` for limits and reproduction.
+Plain requests with the framing above are also covered by offline integration tests.
 
 ## Offline acceptance and reports
 

@@ -24,6 +24,7 @@
     "prepare": "git config core.hooksPath .githooks",
     "test:browser-server": "bun tests/browser/voice-server.ts",
     "test:live": "bun tests/live/voice-probe.ts",
+    "test:mcp-clients": "bun tests/live/mcp-clients-probe.ts",
     "test:agent-live": "bun tests/live/agent-probe.ts",
     "test:summary-live": "bun tests/live/summary-probe.ts",
     "build:distribution": "bun run build && bun scripts/distribution.ts",

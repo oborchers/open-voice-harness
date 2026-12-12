@@ -9,7 +9,18 @@ state. A spoken answer grants no permission and triggers no requested action.
 Send MCP requests to `POST /mcp` on the same origin as REST. Authentication and
 Host/Origin checks are identical. `GET /mcp` is not a notification channel.
 The server supports revision `2026-07-28`, with stateless discovery through
-`server/discover`. There is no protocol session or initialization handshake.
+`server/discover`. This path has no protocol session or initialization handshake.
+Classic Streamable HTTP clients may instead use `initialize` and
+`notifications/initialized` with revisions `2025-03-26`, `2025-06-18` or
+`2025-11-25`. An unsupported initialization version selects `2025-11-25` for
+client acceptance. Subsequent requests with an unsupported version are rejected.
+No MCP session ID is issued. An absent version header defaults to `2025-03-26`.
+Classic calls support `ping`, `tools/list` and `tools/call`; they return ordinary
+message handles and do not enable July Tasks. Authentication, Host/Origin checks,
+message ownership, input validation and idempotency apply to both paths.
+See [client setup and proof](mcp-clients.md).
+
+The following framing requirements apply to the July path only.
 
 Each request includes these routing headers and matching metadata:
 

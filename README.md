@@ -146,7 +146,8 @@ omit the transport now select WebRTC.
 The [OVH skill](skills/ovh/SKILL.md) helps coding agents configure profiles,
 agents, MCP servers, HTTP tools and rules, then send updates or questions to
 voice. The [debug skill](skills/ovh-debug/SKILL.md) reads JSON session evidence.
-Both require the separately installed `ovh` command.
+Both discover an installed `ovh` command or use `bun run ovh` from a local
+checkout. See the skill for command selection and prerequisites.
 
 From a local checkout, Claude Code can install both through the bundled plugin:
 
@@ -165,10 +166,90 @@ can read the same `SKILL.md` entry points directly.
 
 The skill uses the authenticated JSON back channel, without scraping screens.
 Its [interface reference](skills/ovh/references/interfaces.md) includes a free
-fake-profile acceptance recipe. Incoming MCP currently requires revision
-`2026-07-28`; compatibility with deployed coding-agent MCP clients is not certified.
+fake-profile acceptance recipe. You can also connect directly through MCP as
+shown below.
 Token creation must be captured in memory and passed through the consuming
 client's environment, never printed or saved in configuration files.
+
+## Connect your coding agent
+
+A running OVH server exposes its Model Context Protocol (MCP) endpoint at `/mcp`.
+Coding agents can list its tools, send a `notify` update, and queue an `ask`
+question. The [OVH skill](skills/ovh/SKILL.md) explains the tools and profile
+configuration. Installing a skill does not register an MCP connection.
+
+Use the home directory and URL of your running server. Set token authentication
+in that home's `config.toml` before starting the server:
+
+```toml
+[auth]
+mode = "token"
+```
+
+In the shell where you will launch your coding agent, capture a sender token in
+memory. Do not enable shell tracing or print the variable:
+
+```sh
+OVH_CONFIG_DIR="$HOME/.ovh"
+export OVH_SENDER_TOKEN="$(ovh token create coding-agent --home "$OVH_CONFIG_DIR")"
+```
+
+From a checkout without an installed `ovh`, replace `ovh token create` with
+`bun run ovh token create`. Keep using the same home as the server. The token
+identifies the sender and owns its messages. For a remote server, create the
+token on that server and provide it through your client's environment. Use a
+reachable HTTPS endpoint for remote connections.
+
+### Claude Code
+
+Run this from the project where you use Claude Code. The single quotes keep the
+variable reference in configuration, so the token value is never saved:
+
+```sh
+claude mcp add --scope local --transport http ovh http://127.0.0.1:7878/mcp \
+  --header 'Authorization: Bearer ${OVH_SENDER_TOKEN}'
+claude mcp list
+claude
+```
+
+`claude mcp list` should show `ovh` as connected. Restart an existing Claude
+session after configuring the connection or changing its environment. In the
+session, inspect `/mcp` for the available tools.
+
+### Codex
+
+Register the endpoint with a reference to the token environment variable:
+
+```sh
+codex mcp add ovh --url http://127.0.0.1:7878/mcp \
+  --bearer-token-env-var OVH_SENDER_TOKEN
+codex mcp list
+codex
+```
+
+`codex mcp list` confirms configuration, rather than a live connection. Start a
+new Codex session and inspect `/mcp` to confirm connection and available tools.
+The saved entry in `~/.codex/config.toml` contains the variable name:
+
+```toml
+[mcp_servers.ovh]
+url = "http://127.0.0.1:7878/mcp"
+bearer_token_env_var = "OVH_SENDER_TOKEN"
+```
+
+In either client, ask the agent to call `notify` with `text: "Checks passed"`
+and `priority: "pause"`. Then ask it to call `ask` with
+`question: "Which task comes next?"`, `idempotency_key: "next-task"` and
+`wait_seconds: 0`. Follow the client's normal tool approval prompts.
+A successful result includes a durable `message.id`. Poll `messages/get` with
+`message_id` to read the spoken answer. An answer alone grants no permission.
+
+[The reproducible client proof](docs/mcp-clients.md) covers Claude Code 2.1.346
+and Codex 0.174.0 with local fake models and an OVH fake voice provider. Both
+clients list tools and call `notify` and `ask`. This proves queue acceptance,
+not physical audio playback or a paid model's tool selection. Neither client
+advertised or used MCP Tasks in that run. Their ordinary tool calls return
+message handles for polling. OVH also retains its July Tasks interface.
 
 ## Install the `ovh` command
 
