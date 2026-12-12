@@ -451,6 +451,14 @@ export type LiveEvent =
       type: "sessionLimit";
       providerGen: number;
       reason: "time_limit" | "cost_limit";
+    }
+  | {
+      type: "outputTurn";
+      providerGen: number;
+      responseId: string;
+      startPosition: number;
+      endPosition: number;
+      interrupted: boolean;
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -701,6 +709,11 @@ export interface ConfigLayer {
        * Experimental client pending-confirmation lifetime in seconds. Defaults to 60.
        */
       confirmationTimeoutSeconds?: number;
+      interruptionSource?: "provider" | "local";
+      startSensitivity?: "low" | "high";
+      endSensitivity?: "low" | "high";
+      prefixPaddingMs?: number;
+      silenceDurationMs?: number;
     };
     recovery?: RecoveryConfig;
     tools?: {
@@ -1129,6 +1142,10 @@ export interface SummaryConfig {
   inputUsdPerMillion?: number;
   outputUsdPerMillion?: number;
   maxCharacters?: number;
+  /**
+   * Optional OpenAI summary credential environment. Gemini defaults to OPENAI_API_KEY. Other adapters inherit the profile credential.
+   */
+  api_key_env?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1273,6 +1290,11 @@ export interface RuntimeConfig {
        * Experimental client pending-confirmation lifetime in seconds. Defaults to 60.
        */
       confirmationTimeoutSeconds?: number;
+      interruptionSource?: "provider" | "local";
+      startSensitivity?: "low" | "high";
+      endSensitivity?: "low" | "high";
+      prefixPaddingMs?: number;
+      silenceDurationMs?: number;
     };
     recovery?: RecoveryConfig;
     tools?: {
@@ -1483,6 +1505,8 @@ export interface LiveCapabilities {
    * Explicitly unsupported live context injection. Omission preserves legacy adapter behavior.
    */
   contextInjection?: "unsupported";
+  interruptionSources?: ("provider" | "local")[];
+  detectionSettings?: ("startSensitivity" | "endSensitivity" | "prefixPaddingMs" | "silenceDurationMs")[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1535,6 +1559,11 @@ export interface LiveConnect {
    * Experimental client pending-confirmation lifetime in seconds. Defaults to 60.
    */
   confirmationTimeoutSeconds?: number;
+  interruptionSource?: "provider" | "local";
+  startSensitivity?: "low" | "high";
+  endSensitivity?: "low" | "high";
+  prefixPaddingMs?: number;
+  silenceDurationMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1698,6 +1727,7 @@ export interface AudioWelcome {
   resumed?: boolean;
   language?: string;
   transport?: string;
+  interruptionSource?: "provider" | "local";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2735,6 +2765,8 @@ export interface TranscriptInput {
   taskId?: TaskId;
   messageId?: MessageId;
   typedMessageId?: TypedMessageId;
+  responseId?: string;
+  providerGen?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2754,6 +2786,8 @@ export interface TranscriptEntry {
   taskId?: TaskId;
   messageId?: MessageId;
   typedMessageId?: TypedMessageId;
+  responseId?: string;
+  providerGen?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3415,6 +3449,11 @@ export interface LiveSettingsInput {
   model?: string;
   voice?: string;
   transport?: "websocket" | "webrtc";
+  interruptionSource?: "provider" | "local";
+  startSensitivity?: "low" | "high";
+  endSensitivity?: "low" | "high";
+  prefixPaddingMs?: number;
+  silenceDurationMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3426,6 +3465,8 @@ export interface LiveSettingsCatalog {
   models: string[];
   voices: string[];
   transports: ("websocket" | "webrtc")[];
+  interruptionSources?: ("provider" | "local")[];
+  detectionSettings?: ("startSensitivity" | "endSensitivity" | "prefixPaddingMs" | "silenceDurationMs")[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -39,7 +39,14 @@ export function conversationSummary(
     config.adapter === 'fake'
       ? new FakeSummarizer(config.maxCharacters ?? 6000)
       : new ResponsesSummarizer({
-          transport: transport ?? summaryTransport(key ?? profile.api_key_env ?? 'OPENAI_API_KEY'),
+          transport:
+            transport ??
+            summaryTransport(
+              config.api_key_env ??
+                (profile.live?.adapter === 'gemini-live'
+                  ? 'OPENAI_API_KEY'
+                  : (key ?? profile.api_key_env ?? 'OPENAI_API_KEY')),
+            ),
           instructions: profileText(summaryInstructions),
           model,
           maxCharacters: config.maxCharacters ?? 6000,

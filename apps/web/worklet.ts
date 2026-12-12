@@ -16,6 +16,7 @@ class VoiceAudio extends AudioWorkletProcessor {
   private lastProgress = 0;
   private configured = false;
   private streaming = true;
+  private interruptionSource: 'provider' | 'local' = 'local';
   private wakeFrame: number | undefined;
   constructor() {
     super();
@@ -30,6 +31,7 @@ class VoiceAudio extends AudioWorkletProcessor {
         const w = control.welcome;
         this.player = new Player(sampleRate, w.player);
         this.player.configure(w.clientGen, w.providerGen, w.playbackEpoch);
+        this.interruptionSource = w.interruptionSource ?? 'local';
         this.configured = true;
         break;
       }
@@ -43,7 +45,8 @@ class VoiceAudio extends AudioWorkletProcessor {
         this.player.suspect(control.speaking, control.time);
         break;
       case 'speech':
-        this.player.speech(control.event.speaking, control.event.time, control.event.mode);
+        if (this.interruptionSource === 'local')
+          this.player.speech(control.event.speaking, control.event.time, control.event.mode);
         break;
       case 'stop':
         this.player.stop(control.requestedFrame);

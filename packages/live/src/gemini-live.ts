@@ -17,6 +17,8 @@ import { GeminiInput } from './gemini-media';
 import { GeminiBudget } from './gemini-budget';
 
 export const geminiLiveCapabilities: LiveCapabilities = {
+  interruptionSources: ['provider', 'local'],
+  detectionSettings: ['startSensitivity', 'endSensitivity', 'prefixPaddingMs', 'silenceDurationMs'],
   duplex: 'full',
   imageInput: false,
   toolMode: 'none',
@@ -43,6 +45,11 @@ export class GeminiLive implements LiveAdapter {
   private segment = 0;
   private position = 0;
   private turn = 0;
+  private turnStart = 0;
+  private turnInterrupted = false;
+  private localActivity = false;
+  private speaking = false;
+  private prefix = '';
   private outputActive = false;
   private input = new GeminiInput();
   constructor(
@@ -71,7 +78,10 @@ export class GeminiLive implements LiveAdapter {
     if (!this.budget.start()) return;
     this.active = true;
     this.input = new GeminiInput();
-    this.position = this.segment = this.turn = 0;
+    this.position = this.segment = this.turn = this.turnStart = 0;
+    this.turnInterrupted = this.speaking = false;
+    this.localActivity = input.interruptionSource === 'local';
+    this.prefix = '';
     const token = ++this.token;
     this.socket = this.factory.open({
       open: () => {
@@ -88,7 +98,17 @@ export class GeminiLive implements LiveAdapter {
             systemInstruction: { parts: [{ text: input.instructions }] },
             inputAudioTranscription: {},
             outputAudioTranscription: {},
-            realtimeInputConfig: { activityHandling: 'START_OF_ACTIVITY_INTERRUPTS' },
+            realtimeInputConfig: {
+              activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
+              automaticActivityDetection: this.localActivity
+                ? { disabled: true }
+                : {
+                    startOfSpeechSensitivity: `START_SENSITIVITY_${(input.startSensitivity ?? 'low').toUpperCase()}`,
+                    endOfSpeechSensitivity: `END_SENSITIVITY_${(input.endSensitivity ?? 'high').toUpperCase()}`,
+                    prefixPaddingMs: input.prefixPaddingMs ?? 100,
+                    silenceDurationMs: input.silenceDurationMs ?? 300,
+                  },
+            },
           },
         });
       },
@@ -136,6 +156,7 @@ export class GeminiLive implements LiveAdapter {
   private content(content: { [key: string]: unknown }): void {
     if (content['interrupted'] === true) {
       this.outputActive = false;
+      this.turnInterrupted = true;
       this.emit({
         type: 'outputInterrupted',
         providerGen: this.generation,
@@ -164,6 +185,16 @@ export class GeminiLive implements LiveAdapter {
       }
     if (content['turnComplete'] === true) {
       this.outputActive = false;
+      this.emit({
+        type: 'outputTurn',
+        providerGen: this.generation,
+        responseId: `gemini_${this.generation}_${this.turn}`,
+        startPosition: this.turnStart,
+        endPosition: this.position,
+        interrupted: this.turnInterrupted,
+      });
+      this.turnStart = this.position;
+      this.turnInterrupted = false;
       this.turn++;
       this.emit({ type: 'outputEnded', providerGen: this.generation, observation: 'observed' });
     }
@@ -192,9 +223,23 @@ export class GeminiLive implements LiveAdapter {
   sendAudio(frame: AudioPacket): boolean {
     if (!this.ready || !this.active || frame.header.providerGen !== this.generation) return false;
     const data = this.input.convert(frame.samples);
-    return (
-      !data || this.send({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=16000' } } })
-    );
+    if (this.localActivity && !this.speaking) {
+      // 200 ms at 16 kHz PCM16. Provider padding settings do not affect local detection.
+      this.prefix = (this.prefix + atob(data)).slice(-6400);
+      return true;
+    }
+    return !data || this.sendInputAudio(data);
+  }
+  private sendInputAudio(data: string): boolean {
+    return this.send({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=16000' } } });
+  }
+  activity(speaking: boolean): void {
+    if (!this.ready || !this.active || !this.localActivity || this.speaking === speaking) return;
+    this.speaking = speaking;
+    if (!this.send({ realtimeInput: speaking ? { activityStart: {} } : { activityEnd: {} } }))
+      return;
+    if (speaking && this.prefix) this.sendInputAudio(btoa(this.prefix));
+    this.prefix = '';
   }
   inject(_input: ExternalEnvelope | ProfileText, _mode: InjectionMode): void {
     throw new Error('Experimental Gemini has no context injection');

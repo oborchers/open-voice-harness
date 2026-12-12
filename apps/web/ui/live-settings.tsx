@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { LiveSettings, LiveSettingsInput } from '@ovh/core/contracts';
 import type { Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
+import { LiveDetectionSettings } from './live-detection-settings';
 import { SettingSelect } from './setting-select';
 import { SettingsFooter, useSaveStatus } from './settings-status';
 
@@ -29,6 +30,9 @@ function useLiveOptions(initial: LiveSettings, api: Api, env: BrowserEnv) {
         ...(next.models[0] ? { model: next.models[0] } : {}),
         ...(next.voices[0] ? { voice: next.voices[0] } : {}),
         transport: next.transports[0]!,
+        ...(next.interruptionSources?.length
+          ? { interruptionSource: next.interruptionSources[0]! }
+          : {}),
       });
     },
   };
@@ -49,6 +53,7 @@ function Advanced({ state }: { state: ReturnType<typeof useLiveOptions> }) {
           change={(transport) => update({ transport: transport as 'webrtc' | 'websocket' })}
           disabled={status.busy}
         />
+        <LiveDetectionSettings settings={settings} update={update} disabled={status.busy} />
         <div>
           <h4 className="mb-2 text-xs font-medium text-muted">Where these settings come from</h4>
           <dl className="grid grid-cols-2 gap-3 text-xs text-muted">

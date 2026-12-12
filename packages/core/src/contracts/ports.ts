@@ -66,6 +66,8 @@ export interface LiveAdapter {
   reportPlayed(progress: PlaybackProgress): void;
   submitToolResult(callId: string, envelope: ExternalEnvelope, providerGen?: number): void;
   cancelResponse(): void;
+  /** Confirmed local speech boundaries, used only when the adapter selects local detection. */
+  activity?(speaking: boolean): void;
   /** Best-effort behavioral correction, never cancellation or playback proof. */
   steer?(
     instruction: ProfileText,

@@ -285,6 +285,13 @@ export class Store {
       this.append(session, 'conversation.transcript', 'runtime', [id], entry);
     });
   }
+  confirmTranscriptPlayback(id: SessionId, providerGen: number, responseId: string): void {
+    this.atomic(() => {
+      const session = this.readSession(id);
+      for (const entry of this.conversations.confirmPlayback(id, providerGen, responseId))
+        this.append(session, 'conversation.transcript', 'runtime', [id], entry);
+    });
+  }
   recordEvent(id: SessionId, type: string, data: unknown): void {
     this.atomic(() => this.append(this.readSession(id), type, 'audio', [id], data));
   }

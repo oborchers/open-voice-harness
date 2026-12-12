@@ -583,6 +583,25 @@
                   "minimum": 1,
                   "maximum": 3600,
                   "description": "Experimental client pending-confirmation lifetime in seconds. Defaults to 60."
+                },
+                "interruptionSource": {
+                  "enum": ["provider", "local"]
+                },
+                "startSensitivity": {
+                  "enum": ["low", "high"]
+                },
+                "endSensitivity": {
+                  "enum": ["low", "high"]
+                },
+                "prefixPaddingMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2000
+                },
+                "silenceDurationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2000
                 }
               },
               "required": ["adapter"]
@@ -1048,6 +1067,25 @@
                   "minimum": 1,
                   "maximum": 3600,
                   "description": "Experimental client pending-confirmation lifetime in seconds. Defaults to 60."
+                },
+                "interruptionSource": {
+                  "enum": ["provider", "local"]
+                },
+                "startSensitivity": {
+                  "enum": ["low", "high"]
+                },
+                "endSensitivity": {
+                  "enum": ["low", "high"]
+                },
+                "prefixPaddingMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2000
+                },
+                "silenceDurationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2000
                 }
               },
               "required": ["adapter"]
@@ -1371,6 +1409,20 @@
         "contextInjection": {
           "enum": ["unsupported"],
           "description": "Explicitly unsupported live context injection. Omission preserves legacy adapter behavior."
+        },
+        "interruptionSources": {
+          "type": "array",
+          "items": {
+            "enum": ["provider", "local"]
+          },
+          "uniqueItems": true
+        },
+        "detectionSettings": {
+          "type": "array",
+          "items": {
+            "enum": ["startSensitivity", "endSensitivity", "prefixPaddingMs", "silenceDurationMs"]
+          },
+          "uniqueItems": true
         }
       },
       "required": ["duplex", "toolMode", "protocolRevision"]
@@ -1447,6 +1499,25 @@
           "minimum": 1,
           "maximum": 3600,
           "description": "Experimental client pending-confirmation lifetime in seconds. Defaults to 60."
+        },
+        "interruptionSource": {
+          "enum": ["provider", "local"]
+        },
+        "startSensitivity": {
+          "enum": ["low", "high"]
+        },
+        "endSensitivity": {
+          "enum": ["low", "high"]
+        },
+        "prefixPaddingMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000
+        },
+        "silenceDurationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000
         }
       },
       "required": ["instructions", "history", "providerGen"]
@@ -2867,6 +2938,41 @@
             }
           },
           "required": ["type", "providerGen", "reason"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "outputTurn"
+            },
+            "providerGen": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "responseId": {
+              "type": "string"
+            },
+            "startPosition": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "endPosition": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "interrupted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "providerGen",
+            "responseId",
+            "startPosition",
+            "endPosition",
+            "interrupted"
+          ]
         }
       ]
     },
@@ -2925,6 +3031,9 @@
         },
         "transport": {
           "type": "string"
+        },
+        "interruptionSource": {
+          "enum": ["provider", "local"]
         }
       },
       "required": [
@@ -4511,6 +4620,11 @@
           "minimum": 1000,
           "maximum": 12000,
           "default": 6000
+        },
+        "api_key_env": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional OpenAI summary credential environment. Gemini defaults to OPENAI_API_KEY. Other adapters inherit the profile credential."
         }
       },
       "required": ["adapter"]
@@ -5762,6 +5876,13 @@
         },
         "typedMessageId": {
           "$ref": "#/$defs/TypedMessageId"
+        },
+        "responseId": {
+          "type": "string"
+        },
+        "providerGen": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "required": ["role", "text", "origin", "hearing"]
@@ -5814,6 +5935,13 @@
         },
         "typedMessageId": {
           "$ref": "#/$defs/TypedMessageId"
+        },
+        "responseId": {
+          "type": "string"
+        },
+        "providerGen": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "required": ["sequence", "conversationId", "time", "role", "text", "origin", "hearing"]
@@ -6332,6 +6460,25 @@
         },
         "transport": {
           "enum": ["websocket", "webrtc"]
+        },
+        "interruptionSource": {
+          "enum": ["provider", "local"]
+        },
+        "startSensitivity": {
+          "enum": ["low", "high"]
+        },
+        "endSensitivity": {
+          "enum": ["low", "high"]
+        },
+        "prefixPaddingMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000
+        },
+        "silenceDurationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000
         }
       },
       "required": []
@@ -6366,6 +6513,20 @@
           "items": {
             "enum": ["websocket", "webrtc"]
           }
+        },
+        "interruptionSources": {
+          "type": "array",
+          "items": {
+            "enum": ["provider", "local"]
+          },
+          "uniqueItems": true
+        },
+        "detectionSettings": {
+          "type": "array",
+          "items": {
+            "enum": ["startSensitivity", "endSensitivity", "prefixPaddingMs", "silenceDurationMs"]
+          },
+          "uniqueItems": true
         }
       },
       "required": ["adapter", "label", "models", "voices", "transports"]

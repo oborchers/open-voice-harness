@@ -18,6 +18,8 @@ import { ClientDispatcher } from './client-dispatcher';
 import type { ClientDispatcherPorts } from './client-dispatcher';
 
 export const gptLiveCapabilities: LiveCapabilities = {
+  interruptionSources: ['local'],
+  detectionSettings: ['startSensitivity'],
   duplex: 'full',
   imageInput: false,
   toolMode: 'responses',

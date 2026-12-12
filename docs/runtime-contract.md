@@ -2340,3 +2340,17 @@ voice options use adapter data with readable labels and raw-value fallbacks.
 Automatic approval is shown as a radio choice. It remains unselected until the
 operator confirms the warning and the server accepts the write. The warning
 focuses Cancel first. Failed writes leave the previous mode selected.
+
+Live adapters may advertise `interruptionSources` and `detectionSettings` in
+capabilities and the settings catalog. Profile Live values and the existing Live
+browser override carry `interruptionSource`, `startSensitivity`, `endSensitivity`,
+`prefixPaddingMs` and `silenceDurationMs`. The welcome frame carries the selected
+source so provider detection does not also trigger a local hard stop.
+
+Gemini `outputTurn` events correlate `responseId` with a completed source audio
+range `[startPosition, endPosition)` at 24 kHz. Transcript entries may carry the
+same response ID and provider generation. A subsequent `conversation.transcript`
+event with the same sequence updates playback evidence, without appending text.
+`hearing: heard` denotes full correlated device rendering, never human perception.
+Interrupted turns and incomplete or absent playback receipts remain uncertain.
+`SummaryConfig.api_key_env` selects an independent OpenAI summary credential.

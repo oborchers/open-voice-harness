@@ -21,6 +21,7 @@ export function replaceableLive(create: () => LiveAdapter) {
     submitToolResult: (id, envelope, generation) =>
       current.submitToolResult(id, envelope, generation),
     cancelResponse: () => current.cancelResponse(),
+    activity: (speaking) => current.activity?.(speaking),
     subscribe(listener) {
       listeners.add(listener);
       return () => {

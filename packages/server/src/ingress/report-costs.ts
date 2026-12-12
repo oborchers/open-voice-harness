@@ -11,6 +11,10 @@ interface GenerationRate {
   rate: number | null;
   usageKnown: boolean;
   rateSource: string;
+  tokenEstimatedUsd?: number;
+  promptTokens?: number;
+  responseTokens?: number;
+  thoughtsTokens?: number;
 }
 function initialRate(config: ReportConfig, metadata?: ReportRate): GenerationRate {
   return {
@@ -54,6 +58,7 @@ export function reportCosts(events: Event[], config: ReportConfig = {}, metadata
         item.seconds = Math.max(item.seconds, d['seconds']);
         item.usageKnown = true;
       }
+      if (e.type === 'live.usage') observeTokens(item, d);
       generations.set(e.providerGen, item);
     }
     if (e.type === 'summary.updated' && typeof d['usd'] === 'number') summaryUsd += d['usd'];
@@ -61,8 +66,15 @@ export function reportCosts(events: Event[], config: ReportConfig = {}, metadata
   const rows = [...generations].map(([providerGen, item]) => ({
     providerGen,
     ...item,
-    rateSource: item.rate === null ? 'unknown' : item.rateSource,
-    estimatedUsd: item.rate === null || !item.usageKnown ? null : (item.seconds * item.rate) / 60,
+    rateSource:
+      item.tokenEstimatedUsd !== undefined
+        ? 'provider_token_usage'
+        : item.rate === null
+          ? 'unknown'
+          : item.rateSource,
+    estimatedUsd:
+      item.tokenEstimatedUsd ??
+      (item.rate === null || !item.usageKnown ? null : (item.seconds * item.rate) / 60),
   }));
   const known = rows.every((r) => r.estimatedUsd !== null);
   return {
@@ -78,6 +90,20 @@ export function reportCosts(events: Event[], config: ReportConfig = {}, metadata
         model: metadata!.model,
         note: 'The current profile supplies this model and rate. This provider generation in the log does not confirm the same model.',
       })),
-    note: 'Estimate from reported cumulative seconds and configured/recorded rates. Missing usage, backend tokens, tool costs and unknown outcomes are excluded. This is not an invoice or a complete total.',
+    note: 'Estimate from provider token usage or reported cumulative seconds and configured/recorded rates. Missing usage, backend tokens, tool costs and unknown outcomes are excluded. This is not an invoice or a complete total.',
   };
+}
+
+function observeTokens(item: GenerationRate, data: { [key: string]: unknown }): void {
+  const details = data['details'] as { [key: string]: unknown } | undefined;
+  if (details?.['provider'] === 'gemini-live') {
+    for (const key of ['promptTokens', 'responseTokens', 'thoughtsTokens'] as const)
+      if (typeof details[key] === 'number') item[key] = (item[key] ?? 0) + details[key];
+    const delta = details['estimatedTurnUsd'];
+    if (typeof delta === 'number') item.tokenEstimatedUsd = (item.tokenEstimatedUsd ?? 0) + delta;
+    if (item.tokenEstimatedUsd !== undefined) {
+      item.usageKnown = true;
+      item.rateSource = 'provider_token_usage';
+    }
+  }
 }

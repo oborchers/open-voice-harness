@@ -108,6 +108,57 @@ test('experimental profile connects through local Gemini socket, clears playback
     );
     // Observe the server ledger as well as a real socket output.
     await audio;
+    const ended = nextMessage(connection.ws, (value) => isType(value, 'outputTurn'));
+    remote!.send(
+      JSON.stringify({
+        serverContent: { outputTranscription: { text: 'Hallo zurück.' }, turnComplete: true },
+      }),
+    );
+    await ended;
+    const id = runtime.store.events(0)[0]!.sessionId;
+    const playing = runtime.store.snapshot(id).session;
+    expect(runtime.store.conversations.history(id).at(-1)?.hearing).toBe('uncertain');
+    const receipt = new Promise<void>((resolve) => {
+      const stop = runtime.store.subscribe((event) => {
+        if (
+          event.type === 'conversation.transcript' &&
+          (event.data as { hearing?: string }).hearing === 'heard'
+        ) {
+          stop();
+          resolve();
+        }
+      });
+    });
+    connection.ws.send(
+      JSON.stringify({
+        type: 'receipt',
+        progress: {
+          clientGen: playing.clientGen,
+          providerGen: playing.providerGen,
+          playbackEpoch: playing.playbackEpoch,
+          segment: 0,
+          received: 240,
+          rendered: 240,
+          discarded: 0,
+          missing: 0,
+          concealed: 0,
+          samplePosition: 240,
+          state: 'running',
+          status: 'uncertain',
+          evidence: {
+            attribution: 'unknown',
+            endConfirmed: false,
+            deviceKnown: true,
+            uninterrupted: true,
+          },
+        },
+      }),
+    );
+    await receipt;
+    expect(
+      runtime.store.conversations.history(id).find((entry) => entry.responseId === 'gemini_1_0')
+        ?.hearing,
+    ).toBe('heard');
     const change = nextMessage(
       connection.ws,
       (value) =>

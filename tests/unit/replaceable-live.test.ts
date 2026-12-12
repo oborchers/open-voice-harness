@@ -11,6 +11,8 @@ test('provider replacement retains subscriptions and forwards optional and requi
   second.negotiate = (offer) => Promise.resolve(offer + '-answer');
   second.power = () => true;
   second.steer = () => true;
+  const activity: boolean[] = [];
+  second.activity = (speaking) => activity.push(speaking);
   let count = 0;
   const owned = replaceableLive(() => (count++ ? second : first));
   const live = owned.adapter;
@@ -63,8 +65,12 @@ test('provider replacement retains subscriptions and forwards optional and requi
   store.close();
   live.inject(profileText('fixture'), 'silent');
   live.cancelResponse();
+  live.activity?.(true);
   owned.refresh();
   expect(owned.current()).toBe(second);
+  live.activity?.(true);
+  live.activity?.(false);
+  expect(activity).toEqual([true, false]);
   expect(await live.negotiate?.('offer')).toBe('offer-answer');
   expect(live.power?.('standby')).toBe(true);
   expect(live.steer?.(profileText('listen'))).toBe(true);

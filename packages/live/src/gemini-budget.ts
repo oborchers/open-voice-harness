@@ -56,11 +56,13 @@ export class GeminiBudget {
     const output = number(usage['responseTokenCount']) ?? 0;
     const thoughts = number(usage['thoughtsTokenCount']) ?? 0;
     const extra = Math.max(0, (number(usage['totalTokenCount']) ?? 0) - input - output - thoughts);
-    this.usd +=
+    const estimatedTurnUsd =
       modalityCost(usage['promptTokensDetails'], input, 0.75, 3) +
       modalityCost(usage['responseTokensDetails'], output, 4.5, 12) +
       ((thoughts + extra) * 12) / 1_000_000;
+    this.usd += estimatedTurnUsd;
     return {
+      estimatedTurnUsd,
       provider: 'gemini-live',
       promptTokens: input,
       responseTokens: output,

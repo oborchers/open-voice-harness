@@ -20,6 +20,10 @@ export type { ClientFragment, ClientOrder } from './client-formation';
 
 export class FakeLive implements LiveAdapter {
   readonly capabilities = {
+    interruptionSources: [] as ('provider' | 'local')[],
+    detectionSettings: [] as (
+      'startSensitivity' | 'endSensitivity' | 'prefixPaddingMs' | 'silenceDurationMs'
+    )[],
     duplex: 'full',
     protocolRevision: 'ovh.fake.v1',
     toolMode: 'none',

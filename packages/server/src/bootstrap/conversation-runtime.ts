@@ -105,8 +105,7 @@ export function prepareVoice(
   const makeAudio = () =>
     voiceRelay(store, sessionId, structuredClone(loaded.config.values), live, {
       ...services.voiceTools,
-      key: profileSecrets(loaded.config.values.profile, { home: loaded.home, ...ports.secrets })
-        .key,
+      ...summaryAccess(loaded, ports),
       attention: agentControl.attention,
       endSession: () => agentControl.inputs.endSession(),
       earconAssets:
@@ -281,4 +280,13 @@ function runtimeLive(
         },
       ),
   );
+}
+
+function summaryAccess(loaded: ReturnType<typeof configuration>, ports: RuntimePorts) {
+  const profile = loaded.config.values.profile;
+  return profile.live?.adapter === 'gemini-live'
+    ? {}
+    : {
+        summaryKey: profileSecrets(profile, { home: loaded.home, ...ports.secrets }).key,
+      };
 }

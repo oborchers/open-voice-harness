@@ -93,7 +93,15 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
       },
       inputAudioTranscription: {},
       outputAudioTranscription: {},
-      realtimeInputConfig: { activityHandling: 'START_OF_ACTIVITY_INTERRUPTS' },
+      realtimeInputConfig: {
+        activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
+        automaticActivityDetection: {
+          startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
+          endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
+          prefixPaddingMs: 100,
+          silenceDurationMs: 300,
+        },
+      },
     },
   });
   expect(s.live.sendAudio(packet(undefined, 2))).toBe(false);
@@ -137,7 +145,11 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
       modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm', data: btoa('\0\0') } }] },
     },
   });
-  expect(s.events.slice(-2).map((e) => e.type)).toEqual(['outputInterrupted', 'outputEnded']);
+  expect(s.events.slice(-3).map((e) => e.type)).toEqual([
+    'outputInterrupted',
+    'outputTurn',
+    'outputEnded',
+  ]);
   s.receive({ serverContent: { outputTranscription: { text: 'Neu' } } });
   expect(s.events.at(-1)).toMatchObject({ responseId: 'gemini_1_1' });
   s.live.reportPlayed({} as never);
@@ -376,4 +388,163 @@ test('Gemini defaults resolve only its own environment key, with explicit refere
   await profileSecrets({ ...profile, api_key_env: 'CUSTOM_GEMINI' }, options).key();
   await profileSecrets({ ...profile, api_key: 'env:EXPLICIT_GEMINI' }, options).key();
   expect(reads).toEqual(['GEMINI_API_KEY', 'CUSTOM_GEMINI', 'EXPLICIT_GEMINI']);
+});
+
+test('local Gemini detection sends bounded speech prefix and client boundaries, provider mode ignores them', () => {
+  const s = fixture();
+  s.live.activity(true);
+  s.live.connect({ ...input, interruptionSource: 'local', prefixPaddingMs: 2000 });
+  s.ready();
+  expect(s.connections[0]!.sent[0]).toMatchObject({
+    setup: {
+      realtimeInputConfig: {
+        activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
+        automaticActivityDetection: { disabled: true },
+      },
+    },
+  });
+  for (let i = 0; i < 20; i++) s.live.sendAudio(packet(new Int16Array(480).fill(100)));
+  expect(s.connections[0]!.sent).toHaveLength(1);
+  s.live.activity(false);
+  s.live.activity(true);
+  s.live.activity(true);
+  expect(s.connections[0]!.sent[1]).toEqual({ realtimeInput: { activityStart: {} } });
+  const prefix = s.connections[0]!.sent[2] as { realtimeInput: { audio: { data: string } } };
+  expect(atob(prefix.realtimeInput.audio.data)).toHaveLength(6400);
+  s.live.sendAudio(packet());
+  s.live.activity(false);
+  expect(s.connections[0]!.sent.at(-1)).toEqual({ realtimeInput: { activityEnd: {} } });
+  s.live.activity(true); // empty prefix is not resent
+  expect(s.connections[0]!.sent.at(-1)).toEqual({ realtimeInput: { activityStart: {} } });
+  s.live.close();
+  s.start();
+  const before = s.connections[1]!.sent.length;
+  s.live.activity(true);
+  s.live.activity(false);
+  expect(s.connections[1]!.sent).toHaveLength(before);
+  s.live.close();
+});
+
+test('provider detection values are independent and completed turn spans cover all output fragments', () => {
+  const s = fixture();
+  s.live.connect({
+    ...input,
+    startSensitivity: 'high',
+    endSensitivity: 'low',
+    prefixPaddingMs: 200,
+    silenceDurationMs: 500,
+  });
+  s.ready();
+  expect(s.connections[0]!.sent[0]).toMatchObject({
+    setup: {
+      realtimeInputConfig: {
+        activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
+        automaticActivityDetection: {
+          startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+          endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
+          prefixPaddingMs: 200,
+          silenceDurationMs: 500,
+        },
+      },
+    },
+  });
+  for (const text of ['Eine ', 'lange ', 'Antwort.'])
+    s.receive({
+      serverContent: {
+        outputTranscription: { text },
+        modelTurn: {
+          parts: [{ inlineData: { mimeType: 'audio/pcm', data: btoa('\0'.repeat(480)) } }],
+        },
+      },
+    });
+  s.receive({ serverContent: { generationComplete: true } });
+  expect(s.events.filter((e) => e.type === 'outputTurn')).toHaveLength(0);
+  s.receive({ serverContent: { turnComplete: true } });
+  expect(s.events.filter((e) => e.type === 'outputTurn')).toEqual([
+    {
+      type: 'outputTurn',
+      providerGen: 1,
+      responseId: 'gemini_1_0',
+      startPosition: 0,
+      endPosition: 720,
+      interrupted: false,
+    },
+  ]);
+  s.live.close();
+});
+
+test('Gemini local defaults really use LOW Silero sensitivity and preserve explicit choices', async () => {
+  const { welcomeFrame } = await import('../../packages/server/src/ingress/relay-output');
+  const { store, db } = harness();
+  const session = store.create('/test');
+  const profile = effectiveConfig([], false).values.profile;
+  profile.live = { adapter: 'gemini-live', interruptionSource: 'local' };
+  expect(welcomeFrame(session, profile, 'token', false).detector.startThreshold).toBe(0.8);
+  profile.live.startSensitivity = 'high';
+  expect(welcomeFrame(session, profile, 'token', false).detector.startThreshold).toBe(0.65);
+  profile.live = { adapter: 'gpt-live' };
+  profile.detector = { implementation: 'silero', startThreshold: 0.9 };
+  expect(welcomeFrame(session, profile, 'token', false).detector.startThreshold).toBe(0.9);
+  db.close();
+});
+
+test('local speech ends on microphone pause, client loss and provider shutdown', () => {
+  for (const cause of ['paused', 'off', 'detach', 'finish'] as const) {
+    const s = fixture();
+    const h = harness(undefined, s.time.clock),
+      id = h.store.create('/test').id;
+    const profile = effectiveConfig([], false).values.profile;
+    profile.live = { adapter: 'gemini-live', transport: 'websocket', interruptionSource: 'local' };
+    const relay = new VoiceRelay({
+      store: h.store,
+      sessionId: id,
+      live: s.live,
+      lease: new LastClient(),
+      profile,
+      input: () => input,
+      scheduler: s.time.scheduler,
+      digest: { hash: (text) => text },
+      token: () => 'token',
+    });
+    const link = { send: () => true, close() {} };
+    try {
+      relay.attach(link);
+      relay.receive(link, JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+      s.ready();
+      const state = h.store.snapshot(id).session;
+      const generations = {
+        clientGen: state.clientGen,
+        providerGen: state.providerGen,
+        playbackEpoch: state.playbackEpoch,
+      };
+      relay.receive(
+        link,
+        JSON.stringify({
+          type: 'activity',
+          ...generations,
+          speaking: true,
+          probability: 1,
+          time: 0,
+        }),
+      );
+      expect(s.connections[0]!.sent.at(-1)).toEqual({ realtimeInput: { activityStart: {} } });
+      // A healthy microphone diagnostic must not end speech.
+      relay.receive(
+        link,
+        JSON.stringify({ type: 'diagnostic', ...generations, time: 1, microphoneState: 'on' }),
+      );
+      expect(s.connections[0]!.sent.at(-1)).toEqual({ realtimeInput: { activityStart: {} } });
+      if (cause === 'detach') relay.detach(link);
+      else if (cause === 'finish') relay.receive(link, JSON.stringify({ type: 'finish' }));
+      else
+        relay.receive(
+          link,
+          JSON.stringify({ type: 'diagnostic', ...generations, time: 2, microphoneState: cause }),
+        );
+      expect(s.connections[0]!.sent.at(-1)).toEqual({ realtimeInput: { activityEnd: {} } });
+    } finally {
+      relay.close();
+      h.store.close();
+    }
+  }
 });

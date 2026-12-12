@@ -20,6 +20,7 @@ import {
   webRtcSession,
   webRtcIdleTimeout,
   gptLiveCapabilities,
+  liveSettingsCatalog,
 } from '@ovh/live';
 import { VoiceRelay } from '../ingress/audio';
 import { LastClient } from '../ingress/lease';
@@ -39,6 +40,7 @@ export function liveAdapter(
   const profile = config.profile;
   const name = profile.live?.adapter ?? profile.adapter;
   if (name === 'fake') return new FakeLive();
+  validateDetection(profile);
   if (name === 'gemini-live')
     return experimentalGemini(profile, sockets, key, options.geminiBudget);
   if (name !== 'gpt-live') throw new Error('Unknown Live adapter');
@@ -114,7 +116,7 @@ export function voiceRelay(
     attention?: AttentionSignal;
     endSession?: () => void;
     callState?: (active: boolean) => void;
-    key?: () => Promise<string>;
+    summaryKey?: () => Promise<string>;
     earconAssets?: RuntimeConfig['profile']['earcon_assets'];
   },
 ) {
@@ -132,7 +134,7 @@ export function voiceRelay(
     summary:
       live.capabilities.contextInjection === 'unsupported'
         ? undefined
-        : conversationSummary(store, sessionId, config.profile, undefined, tools.key),
+        : conversationSummary(store, sessionId, config.profile, undefined, tools.summaryKey),
     ...(tools.attention && live.capabilities.contextInjection !== 'unsupported'
       ? { attention: tools.attention }
       : {}),
@@ -184,4 +186,22 @@ function rtcOptions(profile: RuntimeConfig['profile'], client?: ClientDispatcher
       : { contextLimit: profile.live.contextLimit }),
     ...(client ? { client } : {}),
   };
+}
+
+function validateDetection(profile: RuntimeConfig['profile']): void {
+  const name = profile.live?.adapter ?? profile.adapter;
+  const catalog = liveSettingsCatalog.find((item) => item.adapter === name);
+  if (
+    profile.live?.interruptionSource &&
+    !catalog?.interruptionSources?.includes(profile.live.interruptionSource)
+  )
+    throw new Error('Unsupported interruption source');
+  for (const key of [
+    'startSensitivity',
+    'endSensitivity',
+    'prefixPaddingMs',
+    'silenceDurationMs',
+  ] as const)
+    if (profile.live?.[key] !== undefined && !catalog?.detectionSettings?.includes(key))
+      throw new Error('Unsupported speech detection setting');
 }

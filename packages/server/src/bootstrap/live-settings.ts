@@ -17,6 +17,7 @@ function selection(config: EffectiveConfig): LiveSettingsInput {
     ...(profile.model ? { model: profile.model } : {}),
     ...(profile.voice ? { voice: profile.voice } : {}),
     transport: profile.live?.transport === 'webrtc' ? 'webrtc' : 'websocket',
+    ...detectionSelection(profile),
   };
 }
 export function liveSettings(config: EffectiveConfig, path: string, paths: Record<string, string>) {
@@ -40,7 +41,7 @@ export function liveSettings(config: EffectiveConfig, path: string, paths: Recor
     defaults: selection(base),
     overrides: { ...overrides },
     origins: Object.fromEntries(
-      ['adapter', 'model', 'voice', 'transport'].map((key) => [
+      Object.keys(selection(config)).map((key) => [
         key,
         config.origins[
           key === 'adapter' && !config.values.profile.live ? 'profile.adapter' : originPath(key)
@@ -79,7 +80,7 @@ export function liveSettings(config: EffectiveConfig, path: string, paths: Recor
   };
 }
 function originPath(key: string): string {
-  return ['adapter', 'transport'].includes(key) ? `profile.live.${key}` : `profile.${key}`;
+  return ['model', 'voice'].includes(key) ? `profile.${key}` : `profile.live.${key}`;
 }
 function voiceProfileReady(profile: EffectiveConfig['values']['profile']): boolean {
   return Boolean(
@@ -101,6 +102,7 @@ function validateSelection(value: LiveSettingsInput, base: EffectiveConfig): voi
   const changed = (key: keyof LiveSettingsInput) => value[key] !== undefined || switched;
   if (changed('transport') && !adapter.transports.includes(next.transport!))
     throw new InputError('Unsupported Live adapter or transport');
+  validateDetection(value, adapter);
   if (adapter.adapter === 'fake') return;
   if (switched && !voiceProfileReady(base.values.profile))
     throw new InputError(
@@ -153,6 +155,15 @@ function applySettings(
       adapter: profile.live?.adapter ?? profile.adapter,
       transport: overrides.transport,
     };
+  for (const key of detectionKeys) {
+    const value = overrides[key];
+    if (value !== undefined)
+      profile.live = {
+        ...profile.live,
+        adapter: profile.live?.adapter ?? profile.adapter,
+        [key]: value,
+      };
+  }
   if (overrides.model) profile.model = overrides.model;
   if (overrides.voice) profile.voice = overrides.voice;
   for (const key of Object.keys(overrides)) origins[originPath(key)] = 'browser-settings';
@@ -168,4 +179,48 @@ function applySettings(
 function selectableAdapter(adapter: string, base: EffectiveConfig): boolean {
   const gemini = base.values.profile.live?.adapter === 'gemini-live';
   return adapter === 'fake' || (gemini ? adapter === 'gemini-live' : adapter !== 'gemini-live');
+}
+
+const detectionKeys = [
+  'interruptionSource',
+  'startSensitivity',
+  'endSensitivity',
+  'prefixPaddingMs',
+  'silenceDurationMs',
+] as const;
+function detectionSelection(profile: EffectiveConfig['values']['profile']): LiveSettingsInput {
+  const adapter = liveSettingsCatalog.find(
+    (item) => item.adapter === (profile.live?.adapter ?? profile.adapter),
+  );
+  if (!adapter?.interruptionSources?.length) return {};
+  return {
+    interruptionSource: profile.live?.interruptionSource ?? adapter.interruptionSources[0]!,
+    ...Object.fromEntries(
+      (adapter.detectionSettings ?? []).map((key) => [
+        key,
+        profile.live?.[key] ??
+          {
+            startSensitivity: adapter.adapter === 'gemini-live' ? 'low' : 'high',
+            endSensitivity: 'high',
+            prefixPaddingMs: 100,
+            silenceDurationMs: 300,
+          }[key],
+      ]),
+    ),
+  };
+}
+function validateDetection(
+  value: LiveSettingsInput,
+  adapter: import('@ovh/core/contracts').LiveSettingsCatalog,
+): void {
+  if (value.interruptionSource && !adapter.interruptionSources?.includes(value.interruptionSource))
+    throw new InputError('Unsupported interruption source');
+  for (const key of detectionKeys.slice(1))
+    if (
+      value[key] !== undefined &&
+      !adapter.detectionSettings?.includes(
+        key as NonNullable<typeof adapter.detectionSettings>[number],
+      )
+    )
+      throw new InputError('Unsupported speech detection setting');
 }

@@ -127,6 +127,27 @@ test('real worklet wrapper shares capture, renders stereo, reports flush frame a
     Object.assign(globalThis, { currentFrame: 48000 });
     processor.process([], []);
     expect(messages.at(-1)).toMatchObject({ type: 'progress', quantum: 0 });
+    // Provider mode reports local speech without giving it ownership of the hard stop.
+    for (const interruptionSource of ['provider', 'local'] as const) {
+      port.onmessage!({ data: { type: 'configure', welcome: { ...welcome, interruptionSource } } });
+      port.onmessage!({ data: { type: 'packet', packet, time: 2000 } });
+      Object.assign(globalThis, { currentFrame: 48000 });
+      processor.process([], [output]);
+      const stops = messages.filter((event) => event.type === 'stop').length;
+      port.onmessage!({
+        data: {
+          type: 'speech',
+          event: { speaking: true, probability: 1, time: 2000, mode: 'barge-in' },
+        },
+      });
+      Object.assign(globalThis, { currentFrame: 48128 });
+      processor.process([], [output]);
+      expect(messages.filter((event) => event.type === 'stop').length - stops).toBe(
+        interruptionSource === 'local' ? 1 : 0,
+      );
+      if (interruptionSource === 'provider')
+        expect(output[0]!.some((sample) => sample > 0)).toBe(true);
+    }
   } finally {
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

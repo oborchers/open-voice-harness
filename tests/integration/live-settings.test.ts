@@ -89,6 +89,8 @@ test('Live choices persist per folder and profile, report origins, reset and rej
       model: 'gpt-live-1.1',
       voice: 'nuri',
       transport: 'websocket',
+      interruptionSource: 'local',
+      startSensitivity: 'high',
     });
     expect(initial.origins.voice).toBe('global');
     expect(initial.catalog[0]?.voices).toContain('juni');
@@ -448,5 +450,61 @@ test('an unreadable settings location warns and starts with profile defaults', a
   } finally {
     warning.mockRestore();
     f.close();
+  }
+});
+
+test('adapter capabilities constrain detection overrides and persist local Gemini choice for the next call', async () => {
+  const config = `config_version=1
+[profile]
+model="gemini-4-live"
+voice="Kore"
+prompt="Sprich Deutsch."
+[profile.live]
+adapter="gemini-live"
+transport="websocket"
+`;
+  const f = fixtureRuntime('', config);
+  try {
+    const initial = await f.read();
+    expect(initial.values.interruptionSource).toBe('provider');
+    expect(initial.values.startSensitivity).toBe('low');
+    expect(initial.catalog[0]?.interruptionSources).toEqual(['provider', 'local']);
+    const response = await f.request({
+      interruptionSource: 'local',
+      startSensitivity: 'high',
+      endSensitivity: 'low',
+      prefixPaddingMs: 200,
+      silenceDurationMs: 500,
+    });
+    expect(response.status).toBe(200);
+    expect(f.runtime.config.values.profile.live).toMatchObject({
+      interruptionSource: 'local',
+      startSensitivity: 'high',
+      endSensitivity: 'low',
+      prefixPaddingMs: 200,
+      silenceDurationMs: 500,
+    });
+    expect((await f.read()).origins.interruptionSource).toBe('browser-settings');
+    f.restart();
+    expect((await f.read()).values.interruptionSource).toBe('local');
+    const reset = (await (await f.request({})).json()) as LiveSettings;
+    expect(reset.values.interruptionSource).toBe('provider');
+    expect((await f.request({ prefixPaddingMs: -1 })).status).toBe(400);
+    expect((await f.request({ silenceDurationMs: 2001 })).status).toBe(400);
+    expect(
+      (await f.request({ adapter: 'fake', transport: 'websocket', interruptionSource: 'local' }))
+        .status,
+    ).toBe(400);
+  } finally {
+    f.close();
+  }
+  const gpt = fixtureRuntime();
+  try {
+    expect((await gpt.read()).catalog[0]?.interruptionSources).toEqual(['local']);
+    expect((await gpt.request({ interruptionSource: 'provider' })).status).toBe(400);
+    expect((await gpt.request({ silenceDurationMs: 100 })).status).toBe(400);
+    expect((await gpt.request({ startSensitivity: 'low' })).status).toBe(200);
+  } finally {
+    gpt.close();
   }
 });

@@ -41,6 +41,9 @@ command argument, log or a second credential file.
   including reconnect delays. It also closes when reported token usage reaches
   an estimated USD 1. Neither a new socket, another Start, a browser setting change nor a different
   conversation resets this server's allowance. Restarting the server creates a new allowance.
+- `ovh report` includes Gemini token counts and estimated USD per provider
+  generation and for the retained session. New usage reports carry a per-report
+  `details.estimatedTurnUsd`, separate from the process-wide budget.
 - `live.usage` records raw usage, modality counts and `details.estimatedUsd`.
   Every report adds its billed prompt history again. Text/audio rates per million
   tokens are 0.75/3 USD input and 4.5/12 USD output. Missing modality details use
@@ -54,11 +57,17 @@ command argument, log or a second credential file.
 - Browser input stays PCM16LE mono at 24 kHz. A streaming area resampler converts
   it to 16 kHz for Gemini. Gemini output stays at 24 kHz. Large output chunks are
   split to fit the relay's one-second packet limit.
-- Gemini's automatic speech detection interrupts generation. An observed
+- Interruption detection is configurable under Settings, Voice, Advanced. The
+  adapter advertises supported sources and controls. Gemini defaults to `provider`,
+  GPT-Live supports `local` only. Browser overrides apply on the next call and
+  Reset restores the profile. Gemini's automatic speech detection interrupts generation. An observed
   `live.outputInterrupted` clears the relay recovery buffer and changes the
   playback epoch, causing the browser player to discard queued audio. The
-  microphone continues streaming. The existing local speech detector also stops
-  playback independently.
+  microphone continues streaming. In `provider` mode Silero still reports activity
+  and controls temporary ducking, but only Gemini interrupts playback. In `local`
+  mode automatic provider detection is disabled; confirmed Silero boundaries send
+  `activityStart` and `activityEnd`. A bounded 200 ms audio prefix preserves speech
+  onset. Only speech and this prefix enter the local-mode provider turn.
 - The manual stop button stops local playback. It sends no Gemini cancel command
   or behavioral update. The log therefore reports steering as unaccepted. Speech
   can still interrupt the provider through automatic detection. A manual stop
@@ -105,3 +114,44 @@ bun run build
 bun test tests/integration/gemini-live.test.ts
 bun run check
 ```
+
+## Detection and response length
+
+The example uses the exact prompt from `examples/german/profile.toml` for a fair
+comparison. Both prompts ask for concise answers. There is no `maxOutputTokens`
+cap or explicit thinking budget in the Gemini setup. Ask for detail when comparing
+explanations. The model's default thinking mode stays unchanged. `generationComplete`
+does not finish a turn in the adapter; only `turnComplete` does. Interruption is
+recorded separately as `live.outputInterrupted`.
+
+Profile detection controls live in `[profile.live]`:
+
+```toml
+interruptionSource = "provider" # or "local"
+startSensitivity = "low"       # low or high, independent of interruption timing
+endSensitivity = "high"       # provider only
+prefixPaddingMs = 100          # provider only
+silenceDurationMs = 300        # provider only
+```
+
+The default keeps `START_OF_ACTIVITY_INTERRUPTS`. Low start sensitivity asks
+Gemini to detect speech less often. It adds no client delay. End sensitivity and
+silence duration control turn completion rather than the interruption trigger.
+Local start sensitivity selects a Silero probability threshold (low: 0.8,
+high: 0.65), while preserving its existing 64 ms confirmation and 800 ms release.
+Without an explicit sensitivity, existing detector thresholds remain effective.
+
+Each completed Gemini turn carries a response ID and a source audio range.
+Transcripts arrive independently of audio, so the complete range is joined only
+at turn completion. Correlated transcript fragments lose the hearing warning
+only after a matching client, provider and playback epoch reports full rendering,
+without dropped or missing samples. Interrupted, partial or unobserved playback
+stays uncertain. This is device playback evidence, never proof of human hearing.
+
+For Gemini profiles, Responses summaries use `profile.summary.api_key_env`,
+default `OPENAI_API_KEY`, and never inherit the Gemini Live credential. The
+OpenAI text dispatcher also uses `OPENAI_API_KEY` for Gemini profiles. GPT profiles
+retain their configured profile credential for summaries and the text dispatcher.
+Configure `profile.live.dispatcher` with its own credential reference for another
+text backend. Search already requires its own reference.
+The experimental Gemini voice adapter still does not inject summaries or tools.

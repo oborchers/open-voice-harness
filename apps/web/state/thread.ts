@@ -28,6 +28,8 @@ function continues(previous: TranscriptEntry, next: TranscriptEntry): boolean {
   return (
     previous.role === next.role &&
     previous.origin === 'voice' &&
+    previous.responseId === next.responseId &&
+    previous.providerGen === next.providerGen &&
     next.origin === 'voice' &&
     Date.parse(next.time) - Date.parse(previous.time) <= fragmentGapMs
   );
@@ -59,6 +61,7 @@ export function threadItems(
     if (last && previous && continues(previous, entry)) {
       last.text += entry.text;
       last.fresh ||= fresh;
+      last.uncertain ||= entry.hearing === 'uncertain';
     } else
       items.push({
         id: String(entry.sequence),

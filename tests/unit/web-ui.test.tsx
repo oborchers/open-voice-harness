@@ -704,3 +704,67 @@ test('new adapter-reported models and voices render with their raw fallback labe
   await choose('Live model', 'future-next');
   expect(saves.at(-1)).toEqual({ model: 'future-next' });
 });
+
+test('Voice Advanced uses adapter detection capabilities, saves source and sensitivity and hides inactive provider controls', async () => {
+  const value = fakes();
+  const { initial, saves } = voiceSettings(value);
+  initial.catalog[0]!.interruptionSources = ['local'];
+  initial.catalog[0]!.detectionSettings = ['startSensitivity'];
+  initial.values.interruptionSource = initial.defaults.interruptionSource = 'local';
+  initial.values.startSensitivity = initial.defaults.startSensitivity = 'high';
+  await settings(value);
+  await click('Advanced');
+  await choose('Speech start sensitivity', 'low');
+  expect(saves.at(-1)).toMatchObject({ startSensitivity: 'low' });
+  expect(combo('Interruption detection').textContent).toContain('Silero');
+  expect(activePanel().textContent).not.toContain('Speech end sensitivity');
+  await choose('Provider', 'fake');
+  expect(activePanel().textContent).not.toContain('Speech start sensitivity');
+});
+
+test('Gemini Advanced offers both sources and provider timing, with numeric persisted values', async () => {
+  const value = fakes();
+  const { initial, saves } = voiceSettings(value);
+  initial.catalog[0] = {
+    adapter: 'gemini-live',
+    label: 'Gemini Live',
+    models: ['gemini-4-live'],
+    voices: ['Kore'],
+    transports: ['websocket'],
+    interruptionSources: ['provider', 'local'],
+    detectionSettings: [
+      'startSensitivity',
+      'endSensitivity',
+      'prefixPaddingMs',
+      'silenceDurationMs',
+    ],
+  };
+  initial.values = initial.defaults = {
+    adapter: 'gemini-live',
+    model: 'gemini-4-live',
+    voice: 'Kore',
+    transport: 'websocket',
+    interruptionSource: 'provider',
+    startSensitivity: 'low',
+    endSensitivity: 'high',
+    prefixPaddingMs: 100,
+    silenceDurationMs: 300,
+  };
+  await settings(value);
+  await click('Advanced');
+  await choose('Speech start sensitivity', 'high');
+  await choose('Speech end sensitivity', 'low');
+  await choose('Speech prefix', '200');
+  await choose('Silence before speech ends', '500');
+  expect(saves.at(-1)).toMatchObject({
+    startSensitivity: 'high',
+    endSensitivity: 'low',
+    prefixPaddingMs: 200,
+    silenceDurationMs: 500,
+  });
+  await choose('Interruption detection', 'local');
+  expect(saves.at(-1)).toMatchObject({ interruptionSource: 'local' });
+  expect(activePanel().textContent).not.toContain('Speech end sensitivity');
+  await choose('Interruption detection', 'provider');
+  expect(combo('Speech end sensitivity').dataset['value']).toBe('low');
+});

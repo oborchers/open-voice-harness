@@ -923,3 +923,35 @@ test('normal hangup stops capture immediately and lets the full end tone finish 
   expect(f.counts.closes).toBe(1);
   expect(f.client.phase).toBe('idle');
 });
+
+test('local detector loading and inference failures visibly end the call instead of leaving Gemini waiting', async () => {
+  for (const failure of ['loading', 'inference']) {
+    const f = fixture();
+    let reject!: () => void;
+    if (failure === 'loading')
+      f.deferConfigure(
+        new Promise<void>((_resolve, fail) => {
+          reject = () => fail(new Error('Silero unavailable'));
+        }),
+      );
+    await f.client.start();
+    f.network.open();
+    f.network.data(
+      JSON.stringify({
+        ...welcome,
+        interruptionSource: 'local',
+        detector: { implementation: 'silero' },
+      }),
+    );
+    await settle();
+    if (failure === 'loading') reject();
+    else f.audio.error();
+    await settle();
+    expect(f.client.phase).toBe('idle');
+    expect(f.states.at(-1)).toBe('error');
+    expect(
+      f.sent.filter((item) => typeof item === 'string').map((item) => JSON.parse(item) as object),
+    ).toContainEqual({ type: 'finish' });
+    expect(f.counts.closes).toBe(1);
+  }
+});

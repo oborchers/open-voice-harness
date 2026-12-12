@@ -609,3 +609,41 @@ test('report displays linked stop and transport evidence while released stops ar
   for (const text of ['stop_1_1_2', 'answer', 'steer_1', 'rejected', 'unknown', 'stop_released'])
     expect(formatted).toContain(text);
 });
+
+test('Gemini token costs cover every generation without charging cumulative process usage twice', () => {
+  const usage = (
+    seconds: number,
+    providerGen: number,
+    estimatedTurnUsd: number,
+    estimatedUsd: number,
+  ) =>
+    event(
+      'live.usage',
+      seconds,
+      {
+        seconds: null,
+        details: {
+          provider: 'gemini-live',
+          estimatedTurnUsd,
+          estimatedUsd,
+          promptTokens: 10,
+          responseTokens: 20,
+        },
+      },
+      providerGen,
+    );
+  const costs = sessionReport(
+    [usage(0, 1, 0.01, 0.01), usage(1, 1, 0.02, 0.03), usage(2, 2, 0.04, 0.07)],
+    defaults,
+  ).costs;
+  expect(costs.liveEstimatedUsd).toBeCloseTo(0.07);
+  expect(costs.generations.map((g) => g.estimatedUsd)).toEqual([0.03, 0.04]);
+  expect(
+    costs.generations.every((g) => g.rateSource === 'provider_token_usage' && g.usageKnown),
+  ).toBe(true);
+  const missing = sessionReport(
+    [event('live.usage', 0, { details: { provider: 'gemini-live' } })],
+    defaults,
+  ).costs;
+  expect(missing.liveEstimatedUsd).toBeNull();
+});
