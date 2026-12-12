@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Open Voice Harness'
+  short_description: 'Configure OVH and communicate through voice'
+  default_prompt: 'Use $ovh to configure my harness or send an update to its voice session.'

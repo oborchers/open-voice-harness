@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "open-voice-harness",
+  "owner": { "name": "Open Voice Harness maintainers" },
+  "description": "Skills for configuring Open Voice Harness and communicating through its voice back channel.",
+  "plugins": [
+    {
+      "name": "ovh",
+      "source": "./skills",
+      "strict": false,
+      "skills": ["./ovh", "./ovh-debug"],
+      "version": "0.0.0",
+      "description": "Configure OVH, send voice updates and questions, and diagnose sessions through JSON reports. Requires the ovh executable.",
+      "license": "MIT"
+    }
+  ]
+}

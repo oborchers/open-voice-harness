@@ -55,6 +55,35 @@ or generate speech.
 The [HTTP tool example](examples/http-tools/) binds REST APIs directly from
 declarations, with secret references and paged results.
 
+## Agent skill
+
+The [OVH skill](skills/ovh/SKILL.md) helps coding agents configure profiles,
+agents, MCP servers, HTTP tools and rules, then send updates or questions to
+voice. The [debug skill](skills/ovh-debug/SKILL.md) reads JSON session evidence.
+Both require the separately installed `ovh` command.
+
+From a local checkout, Claude Code can install both through the bundled plugin:
+
+```text
+/plugin marketplace add /absolute/path/to/open-voice-harness
+/plugin install ovh@open-voice-harness
+```
+
+Invoke `/ovh:ovh` or `/ovh:ovh-debug`. This registers a local marketplace;
+it does not publish the plugin to a marketplace service.
+
+For Codex, copy `skills/ovh` and `skills/ovh-debug` into your configured skills
+directory (normally `~/.codex/skills/`). Keep both folders together so the debug
+skill can find the shared reference. Invoke `$ovh` or `$ovh-debug`. Other agents
+can read the same `SKILL.md` entry points directly.
+
+The skill uses the authenticated JSON back channel, without scraping screens.
+Its [interface reference](skills/ovh/references/interfaces.md) includes a free
+fake-profile acceptance recipe. Incoming MCP currently requires revision
+`2026-07-28`; compatibility with deployed coding-agent MCP clients is not certified.
+Token creation must be captured in memory and passed through the consuming
+client's environment, never printed or saved in configuration files.
+
 ## Install the `ovh` command
 
 From the built checkout, register the CLI locally:

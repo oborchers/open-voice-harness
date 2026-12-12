@@ -1,0 +1,145 @@
+import { afterEach, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { cleanup, workspace, put, launch } from './mcp-helpers';
+import { rpc } from './mcp-helper';
+
+const cli = resolve('apps/cli/index.ts');
+const documents = new Bun.Glob('skills/**/*.md').scanSync('.');
+const texts = [...documents].map((path) => readFileSync(path, 'utf8'));
+const examples = texts.flatMap((text) =>
+  [...text.matchAll(/```console\n([\s\S]*?)```/g)].flatMap((match) => match[1]!.trim().split('\n')),
+);
+const inline = texts.flatMap((text) =>
+  [...text.matchAll(/`(ovh(?: [^`\n]+)?)`/g)].map((match) => match[1]!),
+);
+const commands = [...new Set([...examples, ...inline])];
+const documentedTools = [
+  ...new Set(
+    texts.flatMap((text) =>
+      [...text.matchAll(/`((?:messages\/|agent_|http_)[a-z_]+|notify|ask)`/g)].map(
+        (match) => match[1]!,
+      ),
+    ),
+  ),
+];
+
+afterEach(() => {
+  cleanup
+    .splice(0)
+    .reverse()
+    .forEach((close) => close());
+});
+
+function run(args: string[], opts: { home: string; cwd: string }) {
+  return Bun.spawnSync([process.execPath, cli, ...args], { cwd: opts.cwd });
+}
+
+// Execute documentation, rather than maintaining a second command inventory.
+// Tokens stay in captured stdout and are never included in assertion diagnostics.
+test('every skill CLI command and option is supported by the executable', async () => {
+  const opts = workspace();
+  put(
+    join(opts.home, 'profiles/offline/profile.toml'),
+    'config_version=1\n[profile.live]\nadapter="fake"',
+  );
+  launch(opts).close();
+  expect(commands.length).toBeGreaterThan(4);
+  const help = run(['--help'], opts).stdout.toString();
+  for (const command of commands) {
+    const args = command
+      .split(/\s+/)
+      .slice(1)
+      .map((arg) => (arg === '<home>' ? opts.home : arg));
+    for (const option of args.filter((arg) => arg.startsWith('--')))
+      expect(help.includes(option)).toBe(true);
+    if (!args.includes('--home')) args.push('--home', opts.home);
+    if (args[0]?.startsWith('--') && args[0] !== '--help') {
+      const process = Bun.spawn([Bun.which('bun')!, cli, ...args], {
+        cwd: opts.cwd,
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+      try {
+        const reader = process.stdout.getReader();
+        const first = await reader.read();
+        if (first.done) throw new Error(await new Response(process.stderr).text());
+        const url = new TextDecoder().decode(first.value).trim();
+        expect(new URL(url).hostname).toBe('127.0.0.1');
+        expect((await fetch(new URL('/v1/session', url))).status).toBe(200);
+        await reader.cancel();
+      } finally {
+        process.kill();
+        await process.exited;
+      }
+    } else {
+      const result = run(args, opts);
+      expect(result.exitCode).toBe(0);
+    }
+  }
+}, 20000);
+
+test('skill MCP tools match discovery, send an offline notice, ask and read a JSON report', async () => {
+  const opts = workspace('[auth]\nmode="token"\n[profile.live]\nadapter="fake"');
+  put(
+    join(opts.home, 'tools/reference.json'),
+    JSON.stringify({
+      name: 'read_reference',
+      description: 'Offline discovery fixture.',
+      method: 'GET',
+      url: 'https://example.com/records/{id}',
+      parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+    }),
+  );
+  const issued = run(['token', 'create', 'coding-agent', '--home', opts.home], opts);
+  expect(issued.exitCode).toBe(0);
+  // Model the consuming client boundary: credential enters only its environment.
+  const clientEnvironment = { OVH_SENDER_TOKEN: issued.stdout.toString().trim() };
+  const headers = { Authorization: `Bearer ${clientEnvironment.OVH_SENDER_TOKEN}` };
+  const app = launch(opts);
+  expect((await rpc(app.url, 'server/discover', {}, false, headers)).result).toMatchObject({
+    supportedVersions: ['2026-07-28'],
+  });
+  const catalog = (await rpc(app.url, 'tools/list', {}, false, headers)).result['tools'] as {
+    name: string;
+  }[];
+  expect(documentedTools).toContain('messages/get');
+  expect(documentedTools).toContain('messages/cancel');
+  expect(documentedTools).toContain('agent_status');
+  expect(documentedTools).toContain('http_result');
+  for (const name of documentedTools) expect(catalog.map((tool) => tool.name)).toContain(name);
+  const payloads = texts.flatMap((text) =>
+    [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(
+      (match) => JSON.parse(match[1]!) as Record<string, unknown>,
+    ),
+  );
+  expect(payloads).toHaveLength(2);
+  for (const payload of payloads) {
+    expect(catalog.some((tool) => tool.name === payload['name'])).toBe(true);
+    const response = await rpc(app.url, 'tools/call', payload, false, headers);
+    expect(response.error).toBeUndefined();
+    const view = response.result['structuredContent'] as { message: { id: string; state: string } };
+    expect(view.message.state).toBe('queued');
+    const polled = await rpc(
+      app.url,
+      'tools/call',
+      { name: 'messages/get', arguments: { message_id: view.message.id } },
+      false,
+      headers,
+    );
+    expect(polled.result).toMatchObject({
+      structuredContent: { message: { id: view.message.id }, details: { sender: 'coding-agent' } },
+    });
+  }
+  app.close();
+  const result = run(['report', '--home', opts.home, '--json'], opts);
+  expect(result.exitCode).toBe(0);
+  const report = JSON.parse(result.stdout.toString()) as {
+    status: string;
+    timeline: { type: string }[];
+    evidence: { mediaOutput: boolean };
+  };
+  expect(report.status).toBe('PASS');
+  expect(report.timeline.some((event) => event.type === 'record.changed')).toBe(true);
+  expect(report.evidence.mediaOutput).toBe(false);
+});

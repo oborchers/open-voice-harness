@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Open Voice Harness Debug'
+  short_description: 'Diagnose OVH with read-only session evidence'
+  default_prompt: 'Use $ovh-debug to diagnose the reported OVH session failure.'
