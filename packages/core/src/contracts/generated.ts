@@ -640,6 +640,19 @@ export interface ConfigLayer {
       timeout_ms?: number;
       output_bytes?: number;
       search_backend?: string;
+      http?: HttpTool[];
+      http_directory?: string;
+      http_secret_origins?: {
+        [k: string]: string[];
+      };
+      http_private_origins?: string[];
+      http_timeout_ms?: number;
+      http_page_chars?: number;
+      http_response_bytes?: number;
+      http_storage_bytes?: number;
+      http_max_redirects?: number;
+      http_redirect_origins?: string[];
+      http_result_ttl_ms?: number;
       search?: SearchConfig;
       web_fetch?: WebFetchConfig;
     };
@@ -665,13 +678,13 @@ export interface ConfigLayer {
     secret_store?: string;
     base_url?: string;
     /**
-     * Maximum events replayed after a browser reconnect. Defaults to 10000.
-     */
-    event_replay_limit?: number;
-    /**
      * Maximum direct ACP child processes across this runtime, including starting and exiting children.
      */
     agent_process_limit?: number;
+    /**
+     * Maximum events replayed after a browser reconnect. Defaults to 10000.
+     */
+    event_replay_limit?: number;
   };
 }
 /**
@@ -809,6 +822,31 @@ export interface RecoveryConfig {
   refreshIntervalSeconds?: number;
   contextRefreshRatio?: number;
   contextRenewalRatio?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "HttpTool".
+ */
+export interface HttpTool {
+  name: string;
+  description: string;
+  parameters: JsonValue;
+  method: "GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" | "PATCH" | "DELETE";
+  url: string;
+  headers?: {
+    [k: string]: string | HttpHeaderSecret;
+  };
+  body?: JsonValue;
+  allow_private_network?: boolean;
+  allow_redirects?: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "HttpHeaderSecret".
+ */
+export interface HttpHeaderSecret {
+  secret: string;
+  prefix?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1124,6 +1162,19 @@ export interface RuntimeConfig {
       timeout_ms?: number;
       output_bytes?: number;
       search_backend?: string;
+      http?: HttpTool[];
+      http_directory?: string;
+      http_secret_origins?: {
+        [k: string]: string[];
+      };
+      http_private_origins?: string[];
+      http_timeout_ms?: number;
+      http_page_chars?: number;
+      http_response_bytes?: number;
+      http_storage_bytes?: number;
+      http_max_redirects?: number;
+      http_redirect_origins?: string[];
+      http_result_ttl_ms?: number;
       search?: SearchConfig;
       web_fetch?: WebFetchConfig;
     };
@@ -1149,13 +1200,13 @@ export interface RuntimeConfig {
     secret_store?: string;
     base_url?: string;
     /**
-     * Maximum events replayed after a browser reconnect. Defaults to 10000.
-     */
-    event_replay_limit?: number;
-    /**
      * Maximum direct ACP child processes across this runtime, including starting and exiting children.
      */
     agent_process_limit?: number;
+    /**
+     * Maximum events replayed after a browser reconnect. Defaults to 10000.
+     */
+    event_replay_limit?: number;
   };
 }
 /**
@@ -2437,6 +2488,15 @@ export interface ModelCapabilities {
   inputCostPerToken?: number;
   outputCostPerToken?: number;
   warning?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "HttpResultInput".
+ */
+export interface HttpResultInput {
+  result_id: string;
+  offset?: number | null;
+  length?: number | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

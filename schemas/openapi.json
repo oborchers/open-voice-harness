@@ -1647,6 +1647,60 @@
                   "search_backend": {
                     "type": "string"
                   },
+                  "http": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/HttpTool"
+                    }
+                  },
+                  "http_directory": {
+                    "type": "string"
+                  },
+                  "http_secret_origins": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "http_private_origins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "http_timeout_ms": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "http_page_chars": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "http_response_bytes": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "http_storage_bytes": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "http_max_redirects": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "http_redirect_origins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "http_result_ttl_ms": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
                   "search": {
                     "$ref": "#/components/schemas/SearchConfig"
                   },
@@ -1726,17 +1780,17 @@
                 "format": "uri",
                 "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
               },
-              "event_replay_limit": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 9007199254740990,
-                "description": "Maximum events replayed after a browser reconnect. Defaults to 10000."
-              },
               "agent_process_limit": {
                 "type": "integer",
                 "minimum": 1,
                 "default": 4,
                 "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
+              },
+              "event_replay_limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740990,
+                "description": "Maximum events replayed after a browser reconnect. Defaults to 10000."
               }
             },
             "required": []
@@ -2036,6 +2090,60 @@
                   "search_backend": {
                     "type": "string"
                   },
+                  "http": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/HttpTool"
+                    }
+                  },
+                  "http_directory": {
+                    "type": "string"
+                  },
+                  "http_secret_origins": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "http_private_origins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "http_timeout_ms": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "http_page_chars": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "http_response_bytes": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "http_storage_bytes": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "http_max_redirects": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "http_redirect_origins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "http_result_ttl_ms": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
                   "search": {
                     "$ref": "#/components/schemas/SearchConfig"
                   },
@@ -2115,17 +2223,17 @@
                 "format": "uri",
                 "pattern": "^https?://[^/@?#]+(?:/[^?#]*)?$"
               },
-              "event_replay_limit": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 9007199254740990,
-                "description": "Maximum events replayed after a browser reconnect. Defaults to 10000."
-              },
               "agent_process_limit": {
                 "type": "integer",
                 "minimum": 1,
                 "default": 4,
                 "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
+              },
+              "event_replay_limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740990,
+                "description": "Maximum events replayed after a browser reconnect. Defaults to 10000."
               }
             },
             "required": [
@@ -6872,6 +6980,107 @@
           "totalTokens",
           "prunedOutputs",
           "compactions"
+        ]
+      },
+      "HttpHeaderSecret": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "secret": {
+            "type": "string",
+            "pattern": "^secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*$"
+          },
+          "prefix": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ]
+      },
+      "HttpTool": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+          },
+          "description": {
+            "type": "string"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "method": {
+            "enum": [
+              "GET",
+              "HEAD",
+              "OPTIONS",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/HttpHeaderSecret"
+                }
+              ]
+            }
+          },
+          "body": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "allow_private_network": {
+            "type": "boolean"
+          },
+          "allow_redirects": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "parameters",
+          "method",
+          "url"
+        ]
+      },
+      "HttpResultInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "result_id": {
+            "type": "string"
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "length": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        },
+        "required": [
+          "result_id"
         ]
       },
       "WebSearchInput": {

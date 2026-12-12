@@ -13,7 +13,10 @@ const network: WebNetwork = {
 };
 export function publicAddress(address: string): boolean {
   if (isIP(address) === 6)
-    return /^[23][0-9a-f]{3}:/i.test(address) && !/^2001:db8:/i.test(address);
+    return (
+      /^[23][0-9a-f]{3}:/i.test(address) &&
+      !/^(?:2001:(?:0?db8|0{1,4}):|2001::|2002:)/i.test(address)
+    );
   if (isIP(address) !== 4) return false;
   const value = address.split('.').reduce((result, part) => result * 256 + Number(part), 0);
   const blocked: [number, number][] = [

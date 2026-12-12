@@ -19,6 +19,7 @@ import { builtinExecutor } from './search';
 import type { SearchHttp } from '../platform/web-search';
 import type { SecretOptions } from '../platform/secrets';
 import { preTool } from '../platform/tool-process';
+import { installHttp } from './http';
 
 const searchBackends: ReadonlyMap<string, SearchBackend> = new Map([
   ['openai-hosted', () => [{ type: 'web_search' }]],
@@ -127,6 +128,7 @@ export function toolServices(
     profile,
     builtinExecutor({ profile, store, sessionId, home: loaded.home, ports, mcp, runtime }),
   );
+  const http = installHttp(tools, loaded, { home: loaded.home, ...ports.secrets });
   skillTools(tools, sources, {
     load: (skill, resource) => {
       const path = skillResource(skill.path, resource ?? 'SKILL.md');
@@ -151,6 +153,7 @@ export function toolServices(
         text,
       }),
     tools,
+    httpBridge: http.bridge,
     createGate: () => new EffectGate({ store, sessionId, identity, executor: tools, boundary }),
     bind(effectGate: EffectGate) {
       gate = effectGate;
@@ -163,6 +166,7 @@ export function toolServices(
         close() {
           gate.close();
           runtime.close();
+          http.close();
         },
       };
     },

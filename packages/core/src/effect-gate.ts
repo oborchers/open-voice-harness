@@ -74,7 +74,7 @@ export class EffectGate {
     this.journal.running(call);
     const result = await this.execution.invoke(input.name, input.input, call.id, {
       ...options,
-      model: input.taskId !== undefined,
+      model: options.canonical === true || input.taskId !== undefined,
       background: input.taskId !== undefined,
     });
     if (this.closed || !acceptsResult()) return;

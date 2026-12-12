@@ -18,6 +18,8 @@ export interface TaskEffectGate {
   cancel(taskId: import('./generated').TaskId): void;
 }
 export interface EffectRunOptions {
+  /** MCP and model callers use canonical JSON Schema rather than live-provider restrictions. */
+  canonical?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
 }

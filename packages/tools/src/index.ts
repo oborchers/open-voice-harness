@@ -13,3 +13,4 @@ export type { SourceLayer } from './sources';
 export { skillCatalog, skillTools, sourcePrompt } from './skills';
 export { importCodex } from './mcp-import';
 export { McpTools, qualifiedMcpName } from './mcp';
+export { httpTools } from './http';

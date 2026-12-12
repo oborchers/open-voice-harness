@@ -1,6 +1,6 @@
 import { parseId } from '@ovh/core/contracts';
 import { agentStatusTool } from './generated/agent-status';
-import type { AgentResult, TaskId } from '@ovh/core/contracts';
+import type { AgentResult, TaskId, HttpMcpBridge, JsonValue } from '@ovh/core/contracts';
 import type { Messages } from '@ovh/core';
 import { callMessageTool, messageTools } from './mcp-tools';
 import { McpError, complete, requireTasks, taskState, tasksExtension } from './mcp-task';
@@ -9,11 +9,12 @@ export class McpDispatch {
   constructor(
     private readonly messages: Messages,
     private readonly agentStatus?: (id: TaskId, principal: string) => Promise<AgentResult>,
+    private readonly http?: HttpMcpBridge,
   ) {}
   async call(
     method: string,
     params: Record<string, unknown>,
-    context: { sender: string; key: string; signal: AbortSignal },
+    context: { sender: string; key: string; signal: AbortSignal; correlation?: string },
   ): Promise<Record<string, unknown>> {
     switch (method) {
       case 'server/discover':
@@ -28,13 +29,18 @@ export class McpDispatch {
         return complete();
       case 'tools/list':
         return complete({
-          tools: [...messageTools, ...(this.agentStatus ? [agentStatusTool] : [])],
+          tools: [
+            ...messageTools,
+            ...(this.agentStatus ? [agentStatusTool] : []),
+            ...(this.http?.definitions().map((tool) => ({
+              name: tool.name,
+              description: tool.description,
+              inputSchema: tool.parameters,
+            })) ?? []),
+          ],
         });
       case 'tools/call':
-        if (params['name'] === 'agent_status' && this.agentStatus) {
-          return this.statusResult(params['arguments'], context.sender);
-        }
-        return callMessageTool(this.messages, params, context);
+        return this.callTool(params, context);
       case 'tasks/get':
       case 'tasks/cancel':
       case 'tasks/update': {
@@ -53,6 +59,28 @@ export class McpDispatch {
       default:
         throw new McpError(-32601, 'Method not found');
     }
+  }
+  private async callTool(
+    params: Record<string, unknown>,
+    context: { sender: string; key: string; signal: AbortSignal; correlation?: string },
+  ): Promise<Record<string, unknown>> {
+    if (this.http?.definitions().some((tool) => tool.name === params['name'])) {
+      const result = await this.http.invoke({
+        name: String(params['name']),
+        arguments: (params['arguments'] ?? {}) as JsonValue,
+        principal: context.sender,
+        correlation: context.key || context.correlation || crypto.randomUUID(),
+        signal: context.signal,
+      });
+      return complete({
+        content: [{ type: 'text', text: JSON.stringify(result) }],
+        isError: (JSON.parse(result.text) as { status: string }).status !== 'succeeded',
+      });
+    }
+    if (params['name'] === 'agent_status' && this.agentStatus) {
+      return this.statusResult(params['arguments'], context.sender);
+    }
+    return callMessageTool(this.messages, params, context);
   }
   private async statusResult(args: unknown, principal: string): Promise<Record<string, unknown>> {
     if (

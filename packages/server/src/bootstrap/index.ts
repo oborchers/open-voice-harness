@@ -82,7 +82,7 @@ function startLocked(
   });
   const { host, port } = loaded.config.values.server;
   const origins = new Set<string>();
-  const mcp = agentMcp(agentControl);
+  const mcp = agentMcp(agentControl, services.httpBridge(gate));
   const browser = { origins, store, sessionId: session.id, browserAuth };
   const apiOptions = {
     mcp: mcp.handle.bind(mcp),
@@ -208,8 +208,14 @@ function launchSecrets(loaded: ReturnType<typeof configuration>, options: Runtim
   return profileSecrets(loaded.config.values.profile, { home: loaded.home, ...options });
 }
 
-function agentMcp(control: ReturnType<typeof agentRuntime>): MessageMcp {
-  return new MessageMcp(control.messages, mcpTransport, (id, principal) =>
-    control.agents.statusFor(id, principal),
+function agentMcp(
+  control: ReturnType<typeof agentRuntime>,
+  http: import('@ovh/core/contracts').HttpMcpBridge,
+): MessageMcp {
+  return new MessageMcp(
+    control.messages,
+    mcpTransport,
+    (id, principal) => control.agents.statusFor(id, principal),
+    http,
   );
 }

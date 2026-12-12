@@ -1,0 +1,20 @@
+config_version = 1
+
+[profile]
+adapter = "fake"
+
+[profile.tools]
+http_timeout_ms = 120000
+http_page_chars = 16000
+http_response_bytes = 67108864
+http_storage_bytes = 268435456
+http_max_redirects = 10
+http_result_ttl_ms = 3600000
+
+[[profile.tools.http]]
+name = "read_public_repository"
+description = "Read public repository metadata from GitHub."
+method = "GET"
+url = "https://api.github.com/repos/{owner}/{repository}"
+headers = { Accept = "application/vnd.github+json", User-Agent = "open-voice-harness" }
+parameters = { type = "object", additionalProperties = false, properties = { owner = { type = "string" }, repository = { type = "string" } }, required = ["owner", "repository"] }

@@ -6,5 +6,6 @@ export type { IdTypes } from './ids';
 export type * from './tools';
 export type * from './mcp';
 export type * from './model';
+export type * from './http';
 
 export { textPage } from './text';
