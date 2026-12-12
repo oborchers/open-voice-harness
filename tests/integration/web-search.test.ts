@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { configuration, start } from '@ovh/server';
 import { BuiltinAgent } from '@ovh/agents';
 import { parseId } from '@ovh/core/contracts';
-import { taskText } from '@ovh/core';
+import { conversationId, taskText } from '@ovh/core';
 import type { ModelTurn, SecretStore } from '@ovh/core/contracts';
 import { toolServices } from '../../packages/server/src/bootstrap/tools';
 import { builtinPorts } from '../../packages/server/src/bootstrap/builtin';
@@ -121,6 +121,7 @@ test('builtin loop receives search tools and external results while voice keeps 
     agentId,
     taskId,
     sessionId,
+    conversationId: conversationId(sessionId),
     prompt: taskText('Search once'),
     idempotencyKey: 'search-once',
   });

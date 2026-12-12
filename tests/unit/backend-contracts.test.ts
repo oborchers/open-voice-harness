@@ -8,10 +8,9 @@ import {
 } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { EffectGuarantee } from '@ovh/core/contracts';
-import { database, harness } from './helpers';
 
 const sessionId = parseId('ses', 'ses_' + '1'.repeat(26));
-test('legacy conversation identity and speakable title have deterministic fallbacks', () => {
+test('conversation identity and speakable title are deterministic', () => {
   expect(conversationId(sessionId)).toBe(parseId('conv', 'conv_' + '1'.repeat(26)));
   expect(taskTitle(undefined, 'Tests')).toBe('Tests');
   expect(taskTitle('   ', 'Tests')).toBe('Tests');
@@ -48,19 +47,4 @@ test('credential references and delegation modes are schema-checked independentl
     { minimum_effect_guarantee: 'best-effort' },
   ])
     expect(() => parseConfig({ config_version: 1, profile })).toThrow();
-});
-test('base-revision database rows remain readable with lazy conversation identity and title', async () => {
-  const db = database();
-  db.exec(await Bun.file('tests/fixtures/backend-contracts-base.sql').text());
-  const { store } = harness(db);
-  const session = store.resume('/fixture');
-  expect(session.id).toBe(sessionId);
-  expect(session.conversationId).toBeUndefined();
-  expect(conversationId(session.id)).toBe(parseId('conv', 'conv_' + '1'.repeat(26)));
-  const task = store.records(session.id).find((row) => row.id.startsWith('task_'))!;
-  expect(task.state).toBe('completed');
-  expect('conversationId' in task).toBe(false);
-  expect(taskTitle(undefined, 'Legacy task')).toBe('Legacy task');
-  expect(store.records(session.id)).toHaveLength(1);
-  store.close();
 });

@@ -11,9 +11,8 @@ results remain in the transcript and available through `agent_result`.
 A prior call generation on any delivery attempt prevents automatic delivery
 on the new call. The durable call counter advances only for `newStart` without
 a `resumeToken`. Browser reconnection changes `clientGen` but preserves the
-call counter, as does a provider restart. Legacy attempts without a call stamp
-have unknown call attribution and remain quiet. An uncertain attempt also blocks automatic retry in the current
-call. Neither rule claims that the user heard anything. A proven transport or
+call counter, as does a provider restart. Every attempt records its call generation.
+An uncertain attempt also blocks automatic retry in the current call. Neither rule claims that the user heard anything. A proven transport or
 device interruption without hearing uncertainty retains the existing bounded
 retry behavior within the same call. Confirmed speech and manual stops retain
 their durable suppression.

@@ -3395,7 +3395,8 @@
           "clientGen",
           "providerGen",
           "backendGen",
-          "playbackEpoch"
+          "playbackEpoch",
+          "conversationId"
         ]
       },
       "Task": {
@@ -3424,7 +3425,7 @@
             ]
           },
           "data": {
-            "$ref": "#/components/schemas/JsonValue"
+            "$ref": "#/components/schemas/TaskData"
           },
           "conversationId": {
             "$ref": "#/components/schemas/ConversationId"
@@ -3434,8 +3435,29 @@
           "id",
           "sessionId",
           "state",
-          "data"
-        ]
+          "data",
+          "conversationId"
+        ],
+        "if": {
+          "properties": {
+            "state": {
+              "enum": [
+                "completed",
+                "failed",
+                "cancelled"
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "required": [
+                "finishedAt"
+              ]
+            }
+          }
+        }
       },
       "Message": {
         "type": "object",
@@ -3620,7 +3642,7 @@
             ]
           },
           "data": {
-            "$ref": "#/components/schemas/JsonValue"
+            "$ref": "#/components/schemas/AttemptData"
           }
         },
         "required": [
@@ -5110,7 +5132,8 @@
           "taskId",
           "sessionId",
           "prompt",
-          "idempotencyKey"
+          "idempotencyKey",
+          "conversationId"
         ]
       },
       "AgentAcceptance": {
@@ -8381,6 +8404,7 @@
         },
         "required": [
           "messageId",
+          "callGen",
           "clientGen",
           "providerGen",
           "playbackEpoch",
@@ -8505,16 +8529,6 @@
           "arguments"
         ]
       },
-      "ConversationSummary": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/LegacyConversationSummary"
-          },
-          {
-            "$ref": "#/components/schemas/CompactionSummary"
-          }
-        ]
-      },
       "SummaryUsage": {
         "type": "object",
         "additionalProperties": false,
@@ -8538,7 +8552,7 @@
         "additionalProperties": false,
         "properties": {
           "summary": {
-            "$ref": "#/components/schemas/ConversationSummary"
+            "$ref": "#/components/schemas/CompactionSummary"
           },
           "usage": {
             "$ref": "#/components/schemas/SummaryUsage"
@@ -9345,64 +9359,6 @@
             "description": "Device policy for suspicion ducking, default same_group. Unknown groups allow ducking."
           }
         }
-      },
-      "LegacyConversationSummary": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "topics": {
-            "type": "array",
-            "maxItems": 8,
-            "items": {
-              "type": "string",
-              "maxLength": 180
-            },
-            "tsType": "string[]"
-          },
-          "decisions": {
-            "type": "array",
-            "maxItems": 8,
-            "items": {
-              "type": "string",
-              "maxLength": 180
-            },
-            "tsType": "string[]"
-          },
-          "openPoints": {
-            "type": "array",
-            "maxItems": 8,
-            "items": {
-              "type": "string",
-              "maxLength": 180
-            },
-            "tsType": "string[]"
-          },
-          "names": {
-            "type": "array",
-            "maxItems": 8,
-            "items": {
-              "type": "string",
-              "maxLength": 180
-            },
-            "tsType": "string[]"
-          },
-          "numbers": {
-            "type": "array",
-            "maxItems": 8,
-            "items": {
-              "type": "string",
-              "maxLength": 180
-            },
-            "tsType": "string[]"
-          }
-        },
-        "required": [
-          "topics",
-          "decisions",
-          "openPoints",
-          "names",
-          "numbers"
-        ]
       },
       "CompactionSummary": {
         "type": "object",
@@ -11050,6 +11006,31 @@
           "stock",
           "profile",
           "off"
+        ]
+      },
+      "TaskData": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "required": [
+          "agent",
+          "title"
         ]
       }
     }

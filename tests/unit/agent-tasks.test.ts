@@ -101,9 +101,9 @@ test('agent service durably accepts before dispatch, deduplicates, announces com
   expect(s.agents.list()).toMatchObject([{ name: 'worker' }]);
   const accepted = await running(s);
   expect(s.agents.result(accepted.taskId).state).toBe('running');
-  expect(s.store.record(accepted.taskId)?.data).toMatchObject({
-    title: 'Run tests',
-    conversationId: s.session.id.replace('ses_', 'conv_'),
+  expect(s.store.record(accepted.taskId)).toMatchObject({
+    data: { agent: 'worker', title: 'Run tests' },
+    conversationId: s.session.conversationId,
   });
   expect(s.agents.submit('worker', taskText('Run tests'), 'one')).toEqual(accepted);
   expect(() => s.agents.submit('worker', taskText('different'), 'one')).toThrow('different');
@@ -116,12 +116,19 @@ test('agent service durably accepts before dispatch, deduplicates, announces com
   expect(s.agents.steer(accepted.taskId, taskText('new'))).rejects.toThrow('unavailable');
   await s.script.finish();
   expect(s.agents.result(accepted.taskId)).toMatchObject({ state: 'completed', output: 'Passed' });
+  expect(s.store.record(accepted.taskId)?.data).toHaveProperty('finishedAt', clock.now());
   expect(s.signals).toEqual(['pause']);
   expect(await s.agents.cancel(accepted.taskId)).toBe('requested');
   expect(() => s.agents.result(parseId('task', 'task_' + '9'.repeat(26)))).toThrow('Unknown');
   const foreign = s.store.create('/other');
   const foreignTask = parseId('task', s.ids.next('task'));
-  s.store.putRecord({ id: foreignTask, sessionId: foreign.id, state: 'completed', data: {} });
+  s.store.putRecord({
+    id: foreignTask,
+    sessionId: foreign.id,
+    conversationId: foreign.conversationId,
+    state: 'completed',
+    data: { agent: 'worker', title: 'Other task', finishedAt: clock.now() },
+  });
   expect(() => s.agents.result(foreignTask)).toThrow('Unknown');
   s.close();
 });
@@ -172,7 +179,13 @@ test('agent loss expires pending input, rejects stale generation and startup can
     data: {},
   });
   const task = parseId('task', s.ids.next('task'));
-  s.store.putRecord({ id: task, sessionId: s.session.id, state: 'running', data: 'legacy' });
+  s.store.putRecord({
+    id: task,
+    sessionId: s.session.id,
+    conversationId: s.session.conversationId,
+    state: 'running',
+    data: { agent: 'worker', title: 'Existing task' },
+  });
   const again = new AgentTasks({
     store: s.store,
     sessionId: s.session.id,
@@ -320,7 +333,8 @@ test('service fences stale events, handles backend failure, steering and uncerta
     id: other,
     sessionId: s.session.id,
     state: 'running',
-    data: { agentId: 'other' },
+    conversationId: s.session.conversationId,
+    data: { agent: 'other', title: 'Other task', agentId: 'other' },
   });
   listener({ ...event, taskId: other });
   listener(event);
@@ -1378,7 +1392,8 @@ for (const read of ['status', 'fetchResult'] as const) {
       const accepted = s.agents.submit('worker', taskText('Remote task'), 'remote');
       for (let i = 0; i < 10; i++) await flush();
       const task = s.store.record(accepted.taskId)!;
-      s.store.putRecord({ ...task, id: accepted.taskId, state: 'unknown' });
+      if (!('conversationId' in task)) throw new Error('Expected task record');
+      s.store.putRecord({ ...task, state: 'unknown' });
       expect(await s.agents[read](accepted.taskId)).toMatchObject({
         state: 'completed',
         output: 'Reconciled remote result',

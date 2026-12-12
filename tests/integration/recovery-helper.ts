@@ -8,12 +8,12 @@ import type {
   Snapshot,
   Event,
   PendingInput,
-  ConversationSummary,
+  CompactionSummary,
 } from '@ovh/core/contracts';
 
 export interface RecoveryState {
   conversation: {
-    memory: { through: number; summary?: ConversationSummary };
+    memory: { through: number; summary?: CompactionSummary };
     pending: { sequence: number; role: string; text: string }[];
   };
   snapshot: Snapshot;

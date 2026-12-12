@@ -1,17 +1,19 @@
 import { externalEnvelope, profileText, compactState, deliverySuppressed } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import type { ExternalEnvelope, SessionId } from '@ovh/core/contracts';
+import type { Attempt, ExternalEnvelope, SessionId } from '@ovh/core/contracts';
 
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
-  const attempts = store.records(id).filter((record) => record.id.startsWith('att_'));
+  const attempts = store
+    .records(id)
+    .filter((record): record is Attempt => record.id.startsWith('att_'));
   return {
     tasks: snapshot.tasks,
     requests: snapshot.requests,
     messages: snapshot.messages.filter(
       (message) =>
         !deliverySuppressed(
-          attempts.filter((a) => (a.data as { messageId: string }).messageId === message.id),
+          attempts.filter((a) => a.data.messageId === message.id),
           store.voice.callGeneration(id),
         ),
     ),

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Conflict, Messages, PendingInputs, askMessageForRequest } from '@ovh/core';
+import { conversationId, Conflict, Messages, PendingInputs, askMessageForRequest } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue, RequestAnswer, Request as InputRecord } from '@ovh/core/contracts';
 import { messagesFixture } from './messages-fixture';
@@ -222,7 +222,13 @@ test('only a reciprocal ask record in the same session identifies a core-owned p
   expect(lookup(null)).toBeUndefined();
   expect(lookup('missing')).toBeUndefined();
   const taskId = parseId('task', f.ids.next('task'));
-  f.store.putRecord({ id: taskId, sessionId: f.sessionId, state: 'completed', data: {} });
+  f.store.putRecord({
+    id: taskId,
+    sessionId: f.sessionId,
+    conversationId: conversationId(f.sessionId),
+    state: 'completed',
+    data: { agent: 'worker', title: 'Test task', finishedAt: f.time.clock.now() },
+  });
   expect(lookup(taskId)).toBeUndefined();
   expect(lookup(f.messages.notify(notification).message.id)).toBeUndefined();
   const other = f.store.create('/other');

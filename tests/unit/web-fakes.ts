@@ -49,6 +49,7 @@ export const snapshot = (n: number, tasks: Task[] = []): Snapshot =>
   ({
     session: {
       id: session(n),
+      conversationId: conversationId(n),
       folder: '/work/inventory',
       state: 'live',
       clientGen: 0,
@@ -69,6 +70,7 @@ export const task = (state = 'waiting_input') =>
   ({
     id: 'task_00000000000000000000000001',
     sessionId: session(1),
+    conversationId: conversationId(1),
     state,
     data: {
       agent: 'Claude',

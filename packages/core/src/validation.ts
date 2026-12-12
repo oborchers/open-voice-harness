@@ -79,13 +79,11 @@ export const parseNotify = (value: unknown) =>
 export const parseAsk = (value: unknown) => assertValid(validators.AskInput, value, 'question');
 export const parseMessageData = (value: unknown) =>
   assertValid(validators.MessageData, value, 'message data');
-export const parseAttemptData = (value: unknown) =>
-  assertValid(validators.AttemptData, value, 'attempt data');
 export const parseMessageLookup = (value: unknown) =>
   assertValid(validators.MessageLookup, value, 'message lookup');
 
-export const parseConversationSummary = (value: unknown) =>
-  assertValid(validators.ConversationSummary, value, 'conversation summary');
+export const parseCompactionSummary = (value: unknown) =>
+  assertValid(validators.CompactionSummary, value, 'conversation summary');
 export const parseSummaryResult = (value: unknown) =>
   assertValid(validators.SummaryResult, value, 'summary result');
 

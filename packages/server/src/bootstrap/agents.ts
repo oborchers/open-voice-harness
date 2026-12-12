@@ -19,7 +19,6 @@ import type {
   AgentEvent,
   ToolRegistration,
   AgentProcess,
-  JsonValue,
   RuntimeConfig,
   PendingInput,
   SessionId,
@@ -170,8 +169,10 @@ function installAgentTools(
       askAnswer: (id, text) => messages.answer(id, text),
     });
 }
-function data(value: JsonValue): { [key: string]: JsonValue } {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+function data(value: unknown): { [key: string]: unknown } {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as { [key: string]: unknown })
+    : {};
 }
 
 function registerBackends({

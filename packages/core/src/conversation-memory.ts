@@ -1,13 +1,13 @@
-import type { Clock, ConversationSummary, DatabasePort, HistoryItem, SessionId } from './contracts';
+import type { Clock, CompactionSummary, DatabasePort, HistoryItem, SessionId } from './contracts';
 import { compactConversation } from './compaction';
-import { parseConversationSummary } from './validation';
+import { parseCompactionSummary } from './validation';
 
 interface Entry extends HistoryItem {
   sequence: number;
 }
 interface Memory {
   through: number;
-  summary?: import('./contracts').CompactionSummary;
+  summary?: CompactionSummary;
   asOf?: string;
   stale?: boolean;
   budgetReportedAt?: number;
@@ -58,11 +58,7 @@ export class ConversationMemory {
       .get(id) as {
       value: string;
     } | null;
-    const memory = row
-      ? (JSON.parse(row.value) as Omit<Memory, 'summary'> & { summary?: ConversationSummary })
-      : { through: 0 };
-    const { summary, ...metadata } = memory;
-    return { ...metadata, ...(summary ? { summary: compactConversation(summary, 12000) } : {}) };
+    return row ? (JSON.parse(row.value) as Memory) : { through: 0 };
   }
   hasPending(id: SessionId): boolean {
     return !!this.db
@@ -87,8 +83,8 @@ export class ConversationMemory {
     }
     return entries;
   }
-  save(id: SessionId, through: number, summary: ConversationSummary, maxCharacters = 6000): void {
-    const bounded = compactConversation(parseConversationSummary(summary), maxCharacters);
+  save(id: SessionId, through: number, summary: CompactionSummary, maxCharacters = 6000): void {
+    const bounded = compactConversation(parseCompactionSummary(summary), maxCharacters);
     const value = {
       ...this.read(id),
       through,

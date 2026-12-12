@@ -1,4 +1,3 @@
-import { conversationId } from '@ovh/core';
 import { expect, test } from 'bun:test';
 import type { AgentBackend, AgentSubmission } from '@ovh/core/contracts';
 import { assertGuaranteeClaim } from './guarantees';
@@ -44,8 +43,7 @@ export function backendConformance(name: string, create: () => BackendProbe): vo
         if (restored.operations) {
           const result = await restored.operations.reconcile({
             taskId: probe.submission.taskId,
-            conversationId:
-              probe.submission.conversationId ?? conversationId(probe.submission.sessionId),
+            conversationId: probe.submission.conversationId,
             backendReference: 'test-reference',
             backendGen: restored.backendGen,
           });

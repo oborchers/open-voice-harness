@@ -29,6 +29,8 @@ import { parseAgentEvent } from './validation';
 import { activityData } from './agent-presentation';
 import { resolveAgentAttachments } from './agent-attachments';
 
+type StoredTaskResult = AgentResult & Pick<Task['data'], 'agent' | 'title'>;
+
 type Target = {
   id: AgentId;
   backend: AgentBackend;
@@ -64,7 +66,7 @@ export class AgentTasks {
   ) {
     for (const record of ports.store.records(ports.sessionId)) {
       if (
-        record.id.startsWith('task_') &&
+        'conversationId' in record &&
         ['queued', 'accepted', 'starting', 'running', 'waiting_input', 'cancel_requested'].includes(
           record.state,
         )
@@ -73,11 +75,11 @@ export class AgentTasks {
           ...record,
           state: 'unknown',
           data: {
-            ...data(record.data),
-            ...activityData(data(record.data), 'unknown'),
+            ...record.data,
+            ...activityData({ activity: record.data['activity'] }, 'unknown'),
             noticePending: true,
           },
-        } as Task);
+        });
       if (
         record.id.startsWith('req_') &&
         record.state === 'open' &&
@@ -151,7 +153,6 @@ export class AgentTasks {
           ...(origin ? { requester: origin.owner } : {}),
           createdAt: this.ports.clock.now(),
           title: taskTitle(prompt, name),
-          conversationId: conversationId(this.ports.sessionId),
           output: '',
           attachments,
           noticePending: false,
@@ -184,21 +185,22 @@ export class AgentTasks {
       await this.start(name);
       if (this.closed || expired) return;
       if (this.task(taskId).state === 'cancel_requested') {
-        this.write(taskId, 'cancelled', data(this.task(taskId).data));
+        this.write(taskId, 'cancelled', this.task(taskId).data);
         this.ports.attention.ready('pause');
         return;
       }
       const generation = target.backend.backendGen;
-      this.write(taskId, 'starting', { ...data(this.task(taskId).data), backendGen: generation });
+      const task = this.task(taskId);
+      this.write(taskId, 'starting', { ...task.data, backendGen: generation });
       submitted = true;
       const acceptance = await target.backend.submit({
         agentId: target.id,
         taskId,
         sessionId: this.ports.sessionId,
         prompt,
-        title: asText(data(this.task(taskId).data)['title']),
-        conversationId: conversationId(this.ports.sessionId),
-        idempotencyKey: data(this.task(taskId).data)['requester'] ? taskId : key,
+        title: task.data.title,
+        conversationId: task.conversationId,
+        idempotencyKey: task.data['requester'] ? taskId : key,
         attachments,
       });
       if (this.closed || expired) return;
@@ -229,12 +231,9 @@ export class AgentTasks {
     if (terminal(task.state) || task.state === 'unknown') return;
     if (acceptance.taskId !== taskId) throw new Error('Unexpected accepted task');
     if (acceptance.startState === 'queued') {
-      if (
-        data(task.data)['taskGeneration'] === undefined &&
-        ['starting', 'queued'].includes(task.state)
-      )
+      if (task.data['taskGeneration'] === undefined && ['starting', 'queued'].includes(task.state))
         this.write(taskId, 'queued', {
-          ...data(task.data),
+          ...task.data,
           taskGeneration: acceptance.taskGeneration!,
         });
       return;
@@ -244,14 +243,14 @@ export class AgentTasks {
     if (!confirmed && acceptance.startState !== 'unconfirmed')
       throw new Error('Start confirmation missing');
     this.write(taskId, protectedState(task.state, confirmed ? 'running' : 'accepted'), {
-      ...data(task.data),
+      ...task.data,
       startState: confirmed ? 'confirmed' : 'unconfirmed',
       ...(confirmed ? { backendSessionId: reference! } : {}),
     });
   }
   private startFailed(taskId: TaskId, state: 'failed' | 'unknown'): void {
     this.write(taskId, state, {
-      ...data(this.task(taskId).data),
+      ...this.task(taskId).data,
       startError: this.ports.startFailure,
       noticePending: true,
     });
@@ -259,35 +258,36 @@ export class AgentTasks {
     this.ports.attention.ready('pause');
   }
 
-  result(taskId: TaskId): AgentResult {
+  result(taskId: TaskId): StoredTaskResult {
     const task = this.task(taskId);
     return {
       taskId,
       state: task.state,
-      agent: asText(data(task.data)['agent']),
-      title: asText(data(task.data)['title']),
-      output: asText(data(task.data)['output']),
-      ...taskMetadata(data(task.data)),
+      agent: task.data.agent,
+      title: task.data.title,
+      output: asText(task.data['output']),
+      ...taskMetadata(task.data),
       ...(task.state === 'queued' ? { statusNotice: this.ports.queuedNotice ?? '' } : {}),
       ...usageData(task.data),
-      ...silence(data(task.data)['silenceMs']),
-      ...activityData(data(task.data)),
+      ...silence(task.data['silenceMs']),
+      ...activityData({ activity: task.data['activity'] }),
     };
   }
   async tasks(offset = 0): Promise<AgentTaskPage> {
     const tasks = this.ports.store
       .records(this.ports.sessionId)
-      .filter((task) => task.id.startsWith('task_'))
+      .filter((task) => 'conversationId' in task)
       .sort((a, b) => {
-        const done = (state: string) => ['completed', 'failed', 'cancelled'].includes(state);
-        return (
-          Number(done(a.state)) - Number(done(b.state)) ||
-          asText(data(b.data)['finishedAt']).localeCompare(asText(data(a.data)['finishedAt'])) ||
-          b.id.localeCompare(a.id)
-        );
+        const aDone = terminal(a.state);
+        const bDone = terminal(b.state);
+        if (aDone && bDone) {
+          const order = b.data.finishedAt!.localeCompare(a.data.finishedAt!);
+          if (order) return order;
+        }
+        return Number(aDone) - Number(bDone) || b.id.localeCompare(a.id);
       });
     const page = await Promise.all(
-      tasks.slice(offset, offset + 10).map(async (task): Promise<AgentResult> => {
+      tasks.slice(offset, offset + 10).map(async (task): Promise<StoredTaskResult> => {
         const id = parseId('task', task.id);
         try {
           return await this.status(id);
@@ -296,7 +296,7 @@ export class AgentTasks {
             ...this.result(id),
             state: 'unknown',
             statusError: 'Task status unavailable',
-            ...activityData(data(task.data), 'unknown'),
+            ...activityData({ activity: task.data['activity'] }, 'unknown'),
           };
         }
       }),
@@ -318,7 +318,7 @@ export class AgentTasks {
       cancel: () => this.cancel(taskId),
     });
   }
-  async fetchResult(taskId: TaskId): Promise<AgentResult> {
+  async fetchResult(taskId: TaskId): Promise<StoredTaskResult> {
     const task = this.task(taskId),
       target = this.forTask(task);
     if (
@@ -329,13 +329,13 @@ export class AgentTasks {
     const result = await target.backend.result(taskId);
     return this.refresh(task, result);
   }
-  statusFor(taskId: TaskId, principal: string): Promise<AgentResult> {
+  statusFor(taskId: TaskId, principal: string): Promise<StoredTaskResult> {
     const task = this.task(taskId);
-    if (!principal || data(task.data)['requester'] || data(task.data)['principal'] !== principal)
+    if (!principal || task.data['requester'] || task.data['principal'] !== principal)
       throw new Error('Task not found');
     return this.status(taskId);
   }
-  async status(taskId: TaskId): Promise<AgentResult> {
+  async status(taskId: TaskId): Promise<StoredTaskResult> {
     const task = this.task(taskId),
       target = this.forTask(task);
     if (
@@ -343,21 +343,23 @@ export class AgentTasks {
       unrecoverable(task, target)
     )
       return this.result(taskId);
-    if (task.state === 'cancel_requested' && data(task.data)['backendGen'] === undefined)
+    if (task.state === 'cancel_requested' && task.data['backendGen'] === undefined)
       return this.result(taskId);
     const state = await target.backend.status(taskId);
     const result = await target.backend.result(taskId);
     return this.refresh(task, { ...result, state });
   }
-  private refresh(before: Task, result: AgentResult): AgentResult {
+  private refresh(before: Task, result: AgentResult): StoredTaskResult {
     if (this.closed) {
       const terminal = ['completed', 'failed', 'cancelled'].includes(before.state);
       return {
         taskId: before.id,
         state: terminal ? before.state : 'unknown',
-        output: asText(data(before.data)['output']),
+        agent: before.data.agent,
+        title: before.data.title,
+        output: asText(before.data['output']),
         ...usageData(before.data),
-        ...activityData(data(before.data), terminal ? 'historical' : 'unknown'),
+        ...activityData({ activity: before.data['activity'] }, terminal ? 'historical' : 'unknown'),
       };
     }
     const current = this.task(before.id);
@@ -365,7 +367,7 @@ export class AgentTasks {
     if (JSON.stringify(current) !== JSON.stringify(before)) return this.result(before.id);
     const state = protectedState(current.state, observedState(current, result.state));
     this.write(before.id, state, {
-      ...data(current.data),
+      ...current.data,
       output: result.output,
       ...usageFields(result),
       silenceMs: result.silenceMs ?? null,
@@ -377,12 +379,12 @@ export class AgentTasks {
   async cancel(taskId: TaskId): Promise<'requested'> {
     const task = this.task(taskId);
     if (['completed', 'failed', 'cancelled', 'unknown'].includes(task.state)) return 'requested';
-    this.write(taskId, 'cancel_requested', data(task.data));
+    this.write(taskId, 'cancel_requested', task.data);
     this.ports.inputs.expireTask(taskId);
     try {
       await this.forTask(task).backend.cancel(taskId);
     } catch {
-      this.write(taskId, 'unknown', { ...data(task.data), noticePending: true });
+      this.write(taskId, 'unknown', { ...task.data, noticePending: true });
       this.ports.attention.ready('pause');
     }
     return 'requested';
@@ -398,7 +400,7 @@ export class AgentTasks {
     const event = parseAgentEvent(value);
     if (!this.currentGeneration(target, event)) return;
     const task = this.task(event.taskId),
-      prior = data(task.data);
+      prior = task.data;
     if (
       prior['agentId'] !== target.id ||
       prior['backendGen'] !== event.backendGen ||
@@ -415,7 +417,7 @@ export class AgentTasks {
     if (event.silenceMs !== undefined || event.type === 'queued')
       this.ports.attention.ready('pause');
     if (event.type === 'request' && event.request) {
-      this.request(target, event, event.request, asText(prior['agent']));
+      this.request(target, event, event.request, prior.agent);
     } else if (['lost', 'completed', 'failed'].includes(event.type)) {
       this.ports.inputs.expireTask(event.taskId);
       this.ports.attention.ready('pause');
@@ -426,7 +428,7 @@ export class AgentTasks {
       this.disconnect(target);
   }
   private recordEvent(task: Task, event: AgentEvent): void {
-    const prior = data(task.data);
+    const prior = task.data;
     const observed = event.backendSessionId
       ? eventState(event)
       : observedState(task, eventState(event));
@@ -442,7 +444,7 @@ export class AgentTasks {
       ...usageFields(event),
       ...activityData(event),
       ...(startLoss(task, event) ? { startError: this.ports.startFailure } : {}),
-      ...this.notice(event, asText(prior['agent'])),
+      ...this.notice(event, prior.agent),
     });
   }
   private notice(event: AgentEvent, source: string) {
@@ -471,7 +473,7 @@ export class AgentTasks {
       if (
         event.backendGen !== target.backend.backendGen ||
         (event.taskGeneration !== undefined &&
-          data(this.task(event.taskId).data)['taskGeneration'] !== event.taskGeneration)
+          this.task(event.taskId).data['taskGeneration'] !== event.taskGeneration)
       )
         throw new Conflict('Stale backend generation');
       await target.backend.answerRequest(answer);
@@ -482,8 +484,8 @@ export class AgentTasks {
       )
         this.write(
           event.taskId,
-          data(current.data)['backendSessionId'] ? 'running' : 'accepted',
-          data(current.data),
+          current.data['backendSessionId'] ? 'running' : 'accepted',
+          current.data,
         );
     });
   }
@@ -512,24 +514,25 @@ export class AgentTasks {
   }
   private task(id: TaskId): Task {
     const task = this.ports.store.record(id);
-    if (!task || !task.id.startsWith('task_') || task.sessionId !== this.ports.sessionId)
+    if (!task || !('conversationId' in task) || task.sessionId !== this.ports.sessionId)
       throw new Error('Unknown task');
-    return task as Task;
+    return task;
   }
   private forTask(task: Task): Target {
-    return this.target(asText(data(task.data)['agent']));
+    return this.target(task.data.agent);
   }
-  private write(id: TaskId, state: Task['state'], value: JsonValue): void {
-    const details = data(value);
+  private write(id: TaskId, state: Task['state'], details: Task['data']): void {
+    const now = this.ports.clock.now();
     this.ports.store.putRecord({
       id,
       sessionId: this.ports.sessionId,
+      conversationId: conversationId(this.ports.sessionId),
       state,
       data: {
         ...details,
-        updatedAt: this.ports.clock.now(),
-        ...activityData(details, freshness(state)),
-        ...(terminal(state) ? { finishedAt: details['finishedAt'] ?? this.ports.clock.now() } : {}),
+        updatedAt: now,
+        ...activityData({ activity: details['activity'] }, freshness(state)),
+        ...(terminal(state) ? { finishedAt: details.finishedAt ?? now } : {}),
       },
     });
   }
@@ -544,10 +547,6 @@ export class AgentTasks {
     this.closed = true;
   }
 }
-function data(value: JsonValue): { [key: string]: JsonValue } {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-}
-
 function asText(value: JsonValue | undefined): string {
   return typeof value === 'string' ? value : '';
 }
@@ -582,7 +581,7 @@ function freshness(state: Task['state']): import('./contracts').AgentActivity['f
   return state === 'unknown' ? 'unknown' : terminal(state) ? 'historical' : 'current';
 }
 function observedState(task: Task, observed: Task['state']): Task['state'] {
-  if (observed !== 'running' || data(task.data)['backendSessionId']) return observed;
+  if (observed !== 'running' || task.data['backendSessionId']) return observed;
   return task.state === 'running' ? 'accepted' : task.state;
 }
 

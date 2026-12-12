@@ -20,7 +20,8 @@ import { TypedInputs } from './typed-inputs';
 import { Conversations } from './conversations';
 import { ConversationMemory } from './conversation-memory';
 import { VoiceState } from './voice-state';
-import { migrate } from './migrations';
+import { initializeSchema } from './sqlite-schema';
+import { conversationId } from './backend-contracts';
 import { parseEvent, parseRecord, parseSession } from './validation';
 
 export class Conflict extends Error {}
@@ -40,7 +41,7 @@ export class Store {
     private readonly clock: Clock,
     private readonly ids: Identity,
   ) {
-    migrate(db);
+    initializeSchema(db);
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);
     this.conversations = new Conversations(db, clock);
@@ -95,22 +96,14 @@ export class Store {
   resume(folder: string, fresh = false): Session {
     const selected = this.conversations.selected(folder);
     if (selected && !fresh) return this.readSession(selected);
-    const row = this.db
-      .query('SELECT value FROM sessions WHERE folder=? ORDER BY rowid DESC LIMIT 1')
-      .get(folder) as Row | null;
-    if (row && !fresh) {
-      const session = parseSession(JSON.parse(row.value));
-      if (session.state !== 'ended') {
-        this.conversations.select(folder, session.id);
-        return session;
-      }
-    }
     return this.create(folder);
   }
   create(folder: string): Session {
     return this.atomic(() => {
+      const id = parseId('ses', this.ids.next('ses'));
       const session: Session = {
-        id: parseId('ses', this.ids.next('ses')),
+        id,
+        conversationId: conversationId(id),
         folder,
         state: 'created',
         clientGen: 0,
@@ -235,19 +228,15 @@ export class Store {
       if (prior && prior.session_id !== value.sessionId)
         throw new Conflict('Record belongs to another session');
       const session = this.readSession(value.sessionId);
+      const encoded = JSON.stringify(value);
       this.db
         .query(
           'INSERT INTO records VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value',
         )
-        .run(value.id, value.sessionId, JSON.stringify(value));
-      this.append(session, 'record.changed', 'runtime', [value.id], value);
-      if (
-        value.id.startsWith('task_') &&
-        ['completed', 'failed', 'cancelled'].includes(value.state)
-      ) {
-        const data = value.data;
-        const output =
-          data && typeof data === 'object' && !Array.isArray(data) ? data['output'] : undefined;
+        .run(value.id, value.sessionId, encoded);
+      this.append(session, 'record.changed', 'runtime', [value.id], JSON.parse(encoded));
+      if ('conversationId' in value && ['completed', 'failed', 'cancelled'].includes(value.state)) {
+        const output = value.data['output'];
         if (
           typeof output === 'string' &&
           output &&

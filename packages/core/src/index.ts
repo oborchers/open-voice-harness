@@ -1,5 +1,4 @@
 export { Store, Conflict, CursorExpired } from './store';
-export { migrate, migrations } from './migrations';
 export { effectiveConfig, idleDefaults, reportDefaults } from './config';
 export type { Layer } from './config';
 export { Tokens } from './auth';
@@ -30,10 +29,10 @@ export type { PresentationOptions } from './agent-presentation';
 export { parseUserRequestAnswer } from './validation';
 
 export { Messages, askMessageForRequest } from './messages';
-export { MessageDelivery, deliveryStopped, deliverySuppressed } from './message-delivery';
+export { MessageDelivery, deliverySuppressed } from './message-delivery';
 export { parseNotify, parseAsk, parseMessageLookup } from './validation';
 
-export { parseConversationSummary, parseSummaryResult } from './validation';
+export { parseCompactionSummary, parseSummaryResult } from './validation';
 export { BrowserSessions } from './browser-sessions';
 export type { BrowserSession } from './browser-sessions';
 

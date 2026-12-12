@@ -24,7 +24,13 @@ function setup() {
       inputs,
       clock: time.clock,
       ids: h.ids,
-      task: { taskId: parseId('task', h.ids.next('task')), state: 'running' as const, output: '' },
+      task: {
+        taskId: parseId('task', h.ids.next('task')),
+        state: 'running' as const,
+        output: '',
+        agent: 'worker',
+        title: 'Check results',
+      },
       presentation: {
         question: 'Cancel {title} on {agent}?',
         confirm: 'Cancel',
@@ -63,13 +69,13 @@ test('missing or incomplete voice confirmation strings never authorize cancellat
   }
 });
 
-test('legacy task metadata retains an exact target and an unbounded question stays open until answered', async () => {
+test('cancellation names the task and agent and stays open until answered', async () => {
   const s = setup();
   try {
     const result = requestCancellation(s.ports);
     expect(result).toMatchObject({ state: 'confirmation_required' });
     const input = s.inputs.list()[0]!;
-    expect(input.question).toBe(`Cancel ${s.ports.task.taskId} on ?`);
+    expect(input.question).toBe('Cancel Check results on worker?');
     expect(input.details).toMatchObject({ taskId: s.ports.task.taskId });
     expect(s.time.pending).toBe(0);
     s.time.advance(24 * 60 * 60 * 1000);

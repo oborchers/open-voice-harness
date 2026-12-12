@@ -659,7 +659,8 @@ test('active waits for delegated work beyond ten minutes while allowing spoken a
     const task = {
       id: parseId('task', 'task_00000000000000000000000001'),
       sessionId: f.state().id,
-      data: {},
+      conversationId: f.state().conversationId,
+      data: { agent: 'worker', title: 'Pending work' },
     };
     for (const state of ['accepted', 'running', 'waiting_input'] as const) {
       f.store.putRecord({ ...task, state });
@@ -670,7 +671,11 @@ test('active waits for delegated work beyond ten minutes while allowing spoken a
     if (policy === 'active') {
       signal.ready('pause');
       expect(f.injected.some((entry) => entry.mode === 'spoken')).toBe(true);
-      f.store.putRecord({ ...task, state: 'completed' });
+      f.store.putRecord({
+        ...task,
+        state: 'completed',
+        data: { ...task.data, finishedAt: f.time.clock.now() },
+      });
       signal.ready('pause');
       f.time.advance(500);
       expect(f.injected.filter((entry) => entry.mode === 'spoken')).toHaveLength(2);

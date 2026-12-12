@@ -32,7 +32,10 @@ interface JobOptions {
 export function agentJobs(options: JobOptions): AgentJobs {
   const { store } = options;
   return {
-    external: (id) => Boolean(details(store.record(id)?.data ?? null)['requester']),
+    external: (id) => {
+      const record = store.record(id);
+      return Boolean(record && 'conversationId' in record && record.data['requester']);
+    },
     snapshot: (id, requester) => project(owned(options, id, requester)),
     submit: (input, sender, access) => submitJob(options, input, sender, access),
     async read(id, requester, page, operation = 'agent_status') {
@@ -50,22 +53,18 @@ export function agentJobs(options: JobOptions): AgentJobs {
     },
   };
 }
-function details(value: JsonValue): { [key: string]: JsonValue } {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-}
-
 function project(
   task: Task,
   page: { offset?: number | null; length?: number | null } = {},
 ): ExternalAgentResult {
-  const data = details(task.data);
+  const { data } = task;
   const output = asText(data['output']);
   const part = textPage(output, page.offset ?? 0, page.length ?? 16000);
   return {
     taskId: task.id,
     state: task.state,
-    agent: asText(data['agent']),
-    title: asText(data['title']),
+    agent: data.agent,
+    title: data.title,
     output: part.text,
     total: output.length,
     nextOffset: part.end < output.length ? part.end : null,
@@ -91,11 +90,12 @@ function owned(options: JobOptions, id: string, requester: string): Task {
   if (
     !task ||
     !requester ||
-    details(task.data)['requester'] !== requester ||
+    !('conversationId' in task) ||
+    task.data['requester'] !== requester ||
     store.snapshot(task.sessionId).session.folder !== options.folder
   )
     throw new JobAccessError(404);
-  return task as Task;
+  return task;
 }
 
 async function submitJob(
@@ -140,6 +140,7 @@ async function submitJob(
       scope,
     },
   );
+  const task = owned(options, accepted.taskId, access.owner);
   owner.messages.notify(
     {
       text: (options.profile.strings['agent_job_received'] ?? '').replaceAll('{sender}', sender),
@@ -148,7 +149,7 @@ async function submitJob(
       task_id: accepted.taskId,
       idempotency_key: `agent-job-notice:${accepted.taskId}`,
     },
-    asText(details(store.record(accepted.taskId)!.data)['principal']),
+    asText(task.data['principal']),
   );
   return project(owned(options, accepted.taskId, access.owner));
 }

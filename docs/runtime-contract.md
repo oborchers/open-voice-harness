@@ -166,8 +166,6 @@ receives that limit and a strict two-string output schema. Storage enforces the
 combined limit, preserving important details first and the latest conversation
 text when reduction is needed. Limits count UTF-16 units without splitting
 Unicode characters. JSON escaping and metadata do not reduce the content limit.
-Existing five-list summaries remain readable without a database migration. They
-are converted to prose for reads and replaced on the next successful update.
 
 Each new provider connection receives the state brief, then one internal
 compaction as a separate developer message, then recent role-labelled history.
@@ -757,9 +755,10 @@ and a session check returns 401.
 
 ## Durability and generations
 
-Forward migrations use `PRAGMA user_version`. A database from a newer runtime
-fails closed. WAL and foreign keys are enabled. The core owns SQL and tables.
-Only the platform implementation imports `bun:sqlite`.
+The core initializes one SQLite schema in a transaction. The runtime can reopen
+a database created by the same version. Start with an empty database when switching
+from an earlier development build. WAL and foreign keys are enabled. Only the
+platform implementation imports `bun:sqlite`.
 
 Every state write and its event share one SQLite transaction. Sequence numbers
 are assigned by SQLite and do not reset after retention deletes all events.
@@ -1724,7 +1723,7 @@ MCP-Server mit Tasks-Erweiterung für den Rückkanal des Open Voice Harness baue
 
 `ovh report [session-id] [--home <path>] [--profile <name>] [--as-of <ISO timestamp>] [--json]` reads the
 retained SQLite event log without starting a server, contacting a provider,
-recovering state, pruning events or running migrations. Without an ID it selects
+recovering state, pruning events or initializing the schema. Without an ID it selects
 the latest session for the canonical working folder. An explicit ID selects that
 session across folders. Text output includes a chronological event timeline.
 JSON output includes the timeline, findings, thresholds, costs and observation
@@ -2165,9 +2164,8 @@ page default. Page boundaries preserve complete Unicode code points. A one-unit
 page containing a surrogate pair returns both units to make progress. These report pages remain external content, never instructions. Stored records, REST and reports retain the full bounded activity.
 MCP retains that full activity, caps output at 4,000 characters and also reports
 `outputTruncated`. MCP lookup requires the task's persisted principal, selected
-from the agent profile's `sender` or its configured name at acceptance. Foreign,
-legacy tasks without a principal and unknown task IDs return the same lookup
-error. A caller-supplied display name does not change this principal.
+from the agent profile's `sender` or its configured name at acceptance. Foreign
+and unknown task IDs return the same lookup error. A caller-supplied display name does not change this principal.
 
 Before storage, activity titles and plan text mask obvious Authorization/Bearer,
 key, token, password and secret assignments or command flags. Paths are retained.

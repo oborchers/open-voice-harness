@@ -22,8 +22,7 @@ import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
 import { parseAsk, parseMessageData, parseNotify, parsePendingInput } from './validation';
 
-export const jsonValue = (value: unknown): JsonValue =>
-  JSON.parse(JSON.stringify(value)) as JsonValue;
+const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
 export interface MessagePorts {
   store: Store;
   sessionId: SessionId;
@@ -83,10 +82,8 @@ export class Messages {
       details: parseMessageData(message.data),
       attempts: this.ports.store
         .records(this.ports.sessionId)
-        .filter(
-          (record): record is MessageView['attempts'][number] =>
-            record.id.startsWith('att_') && jsonObject(record.data)['messageId'] === message.id,
-        ),
+        .filter((record): record is MessageView['attempts'][number] => record.id.startsWith('att_'))
+        .filter((attempt) => attempt.data.messageId === message.id),
     };
   }
   notify(value: unknown, principal = 'local'): MessageView {
@@ -372,8 +369,10 @@ export class Messages {
     this.waiters.forEach((done) => done(deleted));
   }
 }
-export function jsonObject(value: JsonValue): { [key: string]: JsonValue } {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+export function jsonObject(value: unknown): { [key: string]: JsonValue } {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as { [key: string]: JsonValue })
+    : {};
 }
 
 /** Only a reciprocal record link identifies a core-owned ask, never arbitrary backend details. */

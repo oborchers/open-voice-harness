@@ -5,7 +5,7 @@ import { clock, identity } from '../../packages/server/src/platform/runtime';
 import { scheduler } from '../../packages/server/src/platform/provider';
 import { parseId } from '@ovh/core/contracts';
 import type { AgentEvent, AgentLaunch } from '@ovh/core/contracts';
-import { taskText } from '@ovh/core';
+import { conversationId, taskText } from '@ovh/core';
 
 const agentId = parseId('agt', 'agt_' + '1'.repeat(26));
 function launch(mode: string): AgentLaunch {
@@ -131,10 +131,12 @@ test('real child ACP permission remains pending and closing the backend removes 
   });
   await backend.startAgent(launch('permission'));
   const taskId = parseId('task', identity.next('task'));
+  const sessionId = parseId('ses', identity.next('ses'));
   backend.submit({
     agentId,
     taskId,
-    sessionId: parseId('ses', identity.next('ses')),
+    sessionId,
+    conversationId: conversationId(sessionId),
     prompt: taskText('Run tests'),
     idempotencyKey: 'one',
   });
@@ -156,10 +158,12 @@ test('a child crash during work is unknown and never completed', async () => {
   const backend = new AcpAgent({ agentId, process: t.processes, clock, ids: identity, scheduler });
   await backend.startAgent(launch('crash'));
   const taskId = parseId('task', identity.next('task'));
+  const sessionId = parseId('ses', identity.next('ses'));
   backend.submit({
     agentId,
     taskId,
-    sessionId: parseId('ses', identity.next('ses')),
+    sessionId,
+    conversationId: conversationId(sessionId),
     prompt: taskText('Run tests'),
     idempotencyKey: 'one',
   });

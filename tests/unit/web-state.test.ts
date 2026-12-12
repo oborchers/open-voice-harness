@@ -4,20 +4,11 @@ import { fileSize, mediaTypeOf } from '../../apps/web/state/attachments';
 import { callLabel, endNotice, inCall } from '../../apps/web/state/call';
 import { fields, list, text } from '../../apps/web/state/json';
 import { displayTitle } from '../../apps/web/ui/title';
-import { conversationOf, emptySession, sessionReducer } from '../../apps/web/state/session';
+import { emptySession, sessionReducer } from '../../apps/web/state/session';
 import { taskBoard } from '../../apps/web/state/tasks';
 import { threadItems } from '../../apps/web/state/thread';
 import type { Request, Task } from '@ovh/core/contracts';
-import {
-  conversationId,
-  entry,
-  permission,
-  record,
-  session,
-  snapshot,
-  spoken,
-  task,
-} from './web-fakes';
+import { conversationId, entry, permission, record, snapshot, spoken, task } from './web-fakes';
 
 test('unknown JSON never throws', () => {
   expect(fields(null)).toEqual({});
@@ -26,9 +17,9 @@ test('unknown JSON never throws', () => {
   expect(list('no')).toEqual([]);
 });
 test('session state follows records and transcript of one conversation', () => {
-  expect(conversationOf(session(1))).toBe(conversationId(1));
   let state = sessionReducer(emptySession, { type: 'snapshot', snapshot: snapshot(1, [task()]) });
   expect(state.folder).toBe('/work/inventory');
+  expect(state.conversationId).toBe(conversationId(1));
   const apply = (event: Parameters<typeof sessionReducer>[1]) => {
     state = sessionReducer(state, event);
   };
@@ -171,7 +162,9 @@ test('the task board puts waiting work first and never claims stale work is runn
     ...task('completed'),
     id: 'task_00000000000000000000000002',
     data: {
-      title: '',
+      title: 'Archived task',
+      agent: 'Claude',
+      finishedAt: '2026-12-10T12:00:00.000Z',
       activity: {
         freshness: 'historical',
         subagents: [{ id: 'x', title: 'Child', status: 'running' }],
@@ -183,7 +176,7 @@ test('the task board puts waiting work first and never claims stale work is runn
   expect(board.summary).toBe('Claude is waiting for approval');
   expect(board.waiting).toBe(1);
   expect(board.tasks[0]!.tools.map((step) => step.status)).toEqual(['In progress', 'Unknown']);
-  expect(board.tasks[1]!.title).toBe('Agent');
+  expect(board.tasks[1]!.title).toBe('Archived task');
   expect(board.tasks[1]!.subagents[0]!.status).toBe('Last seen running');
   const running = task('running');
   expect(taskBoard({ a: running }, {}).summary).toBe('Claude is working: Fix the import test');

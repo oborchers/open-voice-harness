@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { migrate, migrations, CursorExpired } from '@ovh/core';
+import { CursorExpired } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import { database, harness, clock } from './helpers';
 
@@ -85,8 +85,9 @@ describe('durable state and replay', () => {
     const task = {
       id: parseId('task', 'task_' + '0'.repeat(26)),
       sessionId: session.id,
+      conversationId: session.conversationId,
       state: 'running',
-      data: null,
+      data: { agent: 'worker', title: 'Run checks' },
     } as const;
     store.putRecord(task);
     store.putRecord({
@@ -107,43 +108,44 @@ describe('durable state and replay', () => {
     expect(snapshot.requests).toHaveLength(1);
     expect(snapshot.messages).toHaveLength(1);
     expect(store.events(snapshot.watermark)).toEqual([]);
-    store.putRecord({ ...task, state: 'completed' });
+    store.putRecord({
+      ...task,
+      state: 'completed',
+      data: { ...task.data, finishedAt: clock.now() },
+    });
     expect(store.snapshot(session.id).tasks).toEqual([]);
     const other = store.resume('/other');
-    expect(() => store.putRecord({ ...task, sessionId: other.id })).toThrow('another session');
+    expect(() =>
+      store.putRecord({ ...task, sessionId: other.id, conversationId: other.conversationId }),
+    ).toThrow('another session');
     expect(() => store.snapshot(parseId('ses', 'ses_' + 'Z'.repeat(26)))).toThrow('not found');
     store.close();
   });
-  test('migrates the previous schema without losing records and refuses future versions', () => {
-    const db = database();
-    db.exec(migrations[0]);
-    db.exec('PRAGMA user_version=1');
-    db.query('INSERT INTO sessions VALUES(?,?,?)').run('legacy', '/project', '{"legacy":true}');
-    db.query('INSERT INTO records VALUES(?,?,?)').run('legacy-record', 'legacy', '{"legacy":true}');
-    migrate(db);
-    expect(db.query('SELECT value FROM records WHERE id=?').get('legacy-record')).toEqual({
-      value: '{"legacy":true}',
-    });
-    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: migrations.length });
-    migrate(db);
-    db.exec('PRAGMA user_version=99');
-    expect(() => migrate(db)).toThrow('newer');
-    db.close();
-  });
-  test('retention rejects stale cursors but preserves the watermark after deleting all rows', () => {
+  test('initializing again keeps the stored selection, retry results, retention floor and sequence', () => {
     let now = clock.now();
-    const { store } = harness(database(), { now: () => now });
+    const time = { now: () => now };
+    const { store, db } = harness(database(), time);
     const session = store.resume('/project');
+    const result = store.mutate('local:attach', 'key', 'client', () =>
+      store.connect(session.id, 'client'),
+    );
     now = '2027-01-11T12:00:00.000Z';
     store.prune();
-    expect(() => store.events(0)).toThrow(CursorExpired);
-    expect(store.events(1)).toEqual([]);
-    expect(store.watermark()).toBe(1);
-    expect(() => store.events(-1)).toThrow('cursor');
-    expect(() => store.events(2)).toThrow('cursor');
-    store.connect(session.id, 'client');
-    expect(store.events(1).map((e) => e.seq)).toEqual([2]);
-    store.close();
+    const reopened = harness(db, time).store;
+    expect(reopened.resume('/project')).toEqual(result);
+    expect(
+      reopened.mutate<typeof result>('local:attach', 'key', 'client', () => {
+        throw new Error('Already committed');
+      }),
+    ).toEqual(result);
+    expect(() => reopened.events(0)).toThrow(CursorExpired);
+    expect(reopened.events(2)).toEqual([]);
+    expect(reopened.watermark()).toBe(2);
+    expect(() => reopened.events(-1)).toThrow('cursor');
+    expect(() => reopened.events(3)).toThrow('cursor');
+    reopened.connect(session.id, 'provider');
+    expect(reopened.events(2).map((e) => e.seq)).toEqual([3]);
+    reopened.close();
   });
   test('arbitrary retries and disconnect cursors never lose or duplicate committed effects', () => {
     fc.assert(
@@ -161,14 +163,19 @@ describe('durable state and replay', () => {
       { numRuns: 50, seed: 20261210 },
     );
   });
-  test('resumes the last session in a folder and supports an explicit new session', () => {
-    const { store } = harness();
+  test('resumes the stored selection and creates a new session when it is absent', () => {
+    const { store, db } = harness();
     const first = store.resume('/a');
     expect(store.resume('/a')).toEqual(first);
     const second = store.resume('/a', true);
     expect(second.id).not.toBe(first.id);
     expect(store.resume('/a')).toEqual(second);
     expect(store.resume('/b').id).not.toBe(second.id);
+    db.query('DELETE FROM selected_conversations WHERE folder=?').run('/a');
+    const third = store.resume('/a');
+    expect(third.id).not.toBe(second.id);
+    expect(store.resume('/a')).toEqual(third);
+    expect(store.conversations.list('/a', 10).conversations).toHaveLength(3);
     store.close();
   });
 });

@@ -21,23 +21,17 @@ it is separate from the Agent's own model. The Effect gate owns local effects.
 | Backend reference and `backendGen` | One backend connection, never the task identity             |
 | `task_` task                       | One accepted unit of work, independent of voice lifetime    |
 
-`Session.conversationId`, `Task.conversationId` and
-`AgentSubmission.conversationId` are optional additions. The compatibility
-function `conversationId(sessionId)` derives `conv_` from the legacy session's
-ULID suffix without changing old rows. Current runtime sessions still map one
-to one. Multiple voice sessions sharing one persisted conversation, transcript
-browsing and typed ingress remain future implementation work.
+`Session`, `Task` and `AgentSubmission` carry a required `conversationId`.
+Each session maps to one conversation. The session and conversation IDs share
+the same unique suffix.
 
 `AgentTasks` writes acceptance immediately, before connection or submission.
-New task data and backend submissions carry the derived conversation identity
-and a fallback title. Existing tasks and requests retain their session ownership.
-The base-revision SQL fixture exercises database schema version 5 without these
-fields. It needs no new migration.
+Stored tasks carry the agent name and title. Completed, failed and cancelled
+tasks also carry a finish time. Tasks and requests retain their session ownership.
 
-`AgentSubmission.title` is optional, at most 120 characters. `taskTitle` trims an
-explicit title and otherwise uses the agent name. It never summarizes prompt
-text. Current voice tools use that fallback because their input schema stays
-unchanged. Unique spoken names and ambiguity handling belong to task control.
+`AgentSubmission.title` is optional and accepts at most 120 characters. The
+runtime hands off the title stored with the task. It uses the trimmed prompt
+for the title and falls back to the agent name for a blank prompt.
 
 ## Input provenance
 

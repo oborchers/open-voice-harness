@@ -1,3 +1,4 @@
+import { conversationId } from '@ovh/core';
 import { expect } from 'bun:test';
 import { parseId } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
@@ -21,9 +22,12 @@ export function startQuiet(r: Replay): void {
     f.store.putRecord({
       id: taskId,
       sessionId: f.sessionId,
+      conversationId: conversationId(f.sessionId),
       state: 'cancelled',
       data: {
         title: 'Synthetic task',
+        agent: 'worker',
+        finishedAt: f.time.clock.now(),
         noticePending: true,
         output: 'Full synthetic result remains available',
       },
@@ -78,8 +82,14 @@ export function startQuiet(r: Replay): void {
       f.store.putRecord({
         id: freshId,
         sessionId: f.sessionId,
+        conversationId: conversationId(f.sessionId),
         state: 'completed',
-        data: { title: 'New task', noticePending: true },
+        data: {
+          agent: 'worker',
+          title: 'New task',
+          finishedAt: f.time.clock.now(),
+          noticePending: true,
+        },
       });
       expect(playback.inject('pause')).toBe(true);
       expect(spoken).toHaveLength(priorAttempt ? 1 : 2);

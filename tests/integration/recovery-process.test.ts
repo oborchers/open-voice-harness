@@ -1,4 +1,3 @@
-import { migrations } from '@ovh/core';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
@@ -653,7 +652,6 @@ function summaryAccounting(options: ReturnType<typeof setup>) {
         id: number;
         usd: number;
       }[],
-      migration: (db.query('PRAGMA user_version').get() as { user_version: number }).user_version,
     };
   } finally {
     db.close();
@@ -669,7 +667,6 @@ for (const checkpoint of ['journal', 'reserved', 'saved']) {
     const journal = (await state(child)).conversation;
     const through = journal.pending.at(-1)!.sequence;
     expect(journal.memory.through).toBe(0);
-    expect(summaryAccounting(options).migration).toBe(migrations.length);
     let run: Promise<unknown> | undefined;
     if (checkpoint !== 'journal') {
       await child.command('summary-start', {
@@ -796,7 +793,7 @@ maxConcurrentTasks=2
     expect(restored.snapshot.tasks.find((item) => item.id === task.id)).toMatchObject({
       id: task.id,
       state: 'unknown',
-      data: { taskGeneration: (task.data as { taskGeneration: number }).taskGeneration },
+      data: { taskGeneration: task.data['taskGeneration'] },
     });
   }
   expect(restored.inputs).toHaveLength(0);

@@ -1,0 +1,6 @@
+{
+  "session": ["conversationId"],
+  "task": ["conversationId"],
+  "taskData": ["agent", "title", "finishedAt"],
+  "attemptData": ["callGen"]
+}

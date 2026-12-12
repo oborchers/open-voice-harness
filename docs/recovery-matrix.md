@@ -34,7 +34,7 @@ where relevant, the outbound MCP server or agent backend.
 The execution-state context-pressure case runs with summarization disabled.
 Its column proves restoration of tools, agents and back-channel state only.
 It does not cover the conversation journal or summary introduced by
-DR-1113 (Laufende Gesprächszusammenfassung durch ein zweites, günstiges Modell für lange Sprachsitzungen ergänzen), SQLite migration 5.
+DR-1113 (Laufende Gesprächszusammenfassung durch ein zweites, günstiges Modell für lange Sprachsitzungen ergänzen).
 The following additional process cases cover those persistence boundaries:
 
 | Crash checkpoint                                                      | Persisted evidence after normal bootstrap                                                                                                                                                                                                |
@@ -54,7 +54,7 @@ only test-process objects. Reservations describe internal accounting, not an
 observed provider invoice.
 
 Still not covered by this matrix: a crash inside an uncommitted SQLite
-transaction or during the migration from an existing version-4 database,
+transaction,
 summary work concurrent with voice-client/provider loss, and summary injection
 under context pressure in the same SIGKILL cases. Existing summary suites
 separately cover renewal, idle wake and context-pressure injection. No paid

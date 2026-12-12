@@ -21,7 +21,7 @@ Use Bun 1.4.5 from the repository root. Stop the test server, hash the original
 SQLite database and its existing `-wal` and `-shm` files, then copy all three into
 an untracked scratch directory. Open only the copy. Check the original hashes
 again after analysis. If the source changed during copying, repeat after stopping
-its writer. Do not open the original through Store, which migrates and prunes.
+its writer. Do not open the original through the runtime, which initializes the schema and prunes events.
 
 ```sh
 bun run replay capture restart scratch/copy.sqlite 800 950 scratch/restart.json

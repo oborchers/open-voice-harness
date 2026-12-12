@@ -6,12 +6,12 @@ import type {
   MessageView,
   AttemptData,
   Attempt,
-  JsonValue,
+  Task,
 } from './contracts';
 import type { Messages } from './messages';
-import { askMessageForRequest, jsonObject, jsonValue } from './messages';
+import { askMessageForRequest, jsonObject } from './messages';
 import { externalEnvelope } from './envelope';
-import { parseAttemptData, parsePendingInput } from './validation';
+import { parsePendingInput } from './validation';
 
 /** One durable delivery batch at a time; missing attribution can never become heard. */
 export class MessageDelivery implements AttentionDelivery {
@@ -85,7 +85,7 @@ export class MessageDelivery implements AttentionDelivery {
       playbackEpoch,
       createdAt: clock.now(),
     };
-    store.putRecord({ id: attemptId, sessionId, state: 'pending', data: jsonValue(details) });
+    store.putRecord({ id: attemptId, sessionId, state: 'pending', data: details });
     this.cancel.set(
       attemptId,
       scheduler.after(15000, () => {
@@ -143,7 +143,7 @@ export class MessageDelivery implements AttentionDelivery {
     )
       return;
     const data = {
-      ...parseAttemptData(attempt.data),
+      ...attempt.data,
       ...(receipt.interruptionReason ? { interruptionReason: receipt.interruptionReason } : {}),
     };
     const view = this.messages.get(data.messageId);
@@ -213,7 +213,7 @@ export class MessageDelivery implements AttentionDelivery {
   private evidence(attempt: Attempt, data: AttemptData, view: MessageView): void {
     if (data.progress && this.proven(data, data.progress))
       this.finish(attempt, data, view, 'heard');
-    else this.messages.ports.store.putRecord({ ...attempt, data: jsonValue(data) });
+    else this.messages.ports.store.putRecord({ ...attempt, data });
   }
   private finish(
     attempt: Attempt,
@@ -224,11 +224,11 @@ export class MessageDelivery implements AttentionDelivery {
     const { store, attention } = this.messages.ports;
     // Both records and their events commit before the next injection can start.
     store.transaction(() => {
-      store.putRecord({ ...attempt, state, data: jsonValue(data) });
+      store.putRecord({ ...attempt, state, data });
       store.recordEvent(attempt.sessionId, 'delivery.finished', {
         attemptId: attempt.id,
         messageId: data.messageId,
-        callGen: data.callGen ?? null,
+        callGen: data.callGen,
         state,
       });
       if (!this.messages.terminal(view.message))
@@ -241,11 +241,11 @@ export class MessageDelivery implements AttentionDelivery {
             : state,
         );
       if (state === 'heard' && view.details.originId?.startsWith('task_')) {
-        const origin = store.record(view.details.originId)!;
-        if (JSON.stringify(origin) === view.details.text)
+        const origin = store.record(view.details.originId);
+        if (origin && 'conversationId' in origin && JSON.stringify(origin) === view.details.text)
           store.putRecord({
             ...origin,
-            data: { ...jsonObject(origin.data), noticePending: false },
+            data: { ...origin.data, noticePending: false },
           });
       }
     });
@@ -256,12 +256,11 @@ export class MessageDelivery implements AttentionDelivery {
   private materialize(): void {
     const { store, sessionId } = this.messages.ports;
     for (const record of store.records(sessionId)) {
-      const data = jsonObject(record.data);
       if (record.id.startsWith('req_') && record.state === 'open') {
         if (askMessageForRequest(store, record)) continue;
         let input;
         try {
-          input = parsePendingInput(data['input']);
+          input = parsePendingInput(jsonObject(record.data)['input']);
         } catch {
           store.recordEvent(sessionId, 'request.announcement_invalid', { requestId: record.id });
           continue;
@@ -272,10 +271,10 @@ export class MessageDelivery implements AttentionDelivery {
           requestId: input.requestId,
           ...(input.taskId ? { taskId: input.taskId } : {}),
         });
-      } else if (record.id.startsWith('task_') && data['noticePending'] === true)
+      } else if ('conversationId' in record && record.data['noticePending'] === true)
         this.messages.announcement(record.id, 'agent', JSON.stringify(record), {
           kind: 'task_notice',
-          text: `Agent task${typeof data['title'] === 'string' ? ` (${data['title']})` : ''}: ${record.state.replaceAll('_', ' ')}.`,
+          text: `Agent task (${record.data.title}): ${record.state.replaceAll('_', ' ')}.`,
           taskId: parseId('task', record.id),
         });
     }
@@ -284,11 +283,6 @@ export class MessageDelivery implements AttentionDelivery {
     this.cancel.forEach((cancel) => cancel());
     this.cancel.clear();
   }
-}
-
-/** A user stop suppresses automatic speech, without claiming the content was heard. */
-export function deliveryStopped(attempts: { data: JsonValue }[]): boolean {
-  return attempts.some((a) => parseAttemptData(a.data).interruptionReason !== undefined);
 }
 
 function generations(value: { clientGen: number; providerGen: number; playbackEpoch: number }) {
@@ -310,28 +304,24 @@ function semanticProof(e: import('./contracts').DeliveryEvidence): boolean {
   );
 }
 
-/** Prior-call attempts and unknown hearing never trigger automatic redelivery. */
-export function deliverySuppressed(
-  attempts: { data: JsonValue; state: string }[],
-  callGen: number,
-): boolean {
-  return (
-    deliveryStopped(attempts) ||
-    attempts.some(
-      (attempt) =>
-        attempt.state === 'uncertain' || parseAttemptData(attempt.data).callGen !== callGen,
-    )
+/** A user stop, prior call or unknown hearing suppresses automatic redelivery. */
+export function deliverySuppressed(attempts: Attempt[], callGen: number): boolean {
+  return attempts.some(
+    (attempt) =>
+      attempt.data.interruptionReason !== undefined ||
+      attempt.data.callGen !== callGen ||
+      attempt.state === 'uncertain',
   );
 }
 
 function taskNotice(view: MessageView) {
-  const task = jsonObject(JSON.parse(view.details.text) as JsonValue);
-  const data = jsonObject(task['data'] ?? null);
+  const task = JSON.parse(view.details.text) as Task;
+  const { data } = task;
   return {
     taskId: view.details.originId,
-    agent: typeof data['agent'] === 'string' ? data['agent'] : null,
-    title: typeof data['title'] === 'string' ? data['title'].slice(0, 80) : null,
-    state: typeof task['state'] === 'string' ? task['state'] : 'unknown',
+    agent: data.agent,
+    title: data.title.slice(0, 80),
+    state: task.state,
     ...(typeof data['startError'] === 'string'
       ? { startError: data['startError'].slice(0, 120) }
       : {}),

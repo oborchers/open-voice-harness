@@ -9,7 +9,7 @@ import type {
   Scheduler,
 } from '@ovh/core/contracts';
 import { parseId } from '@ovh/core/contracts';
-import { taskText } from '@ovh/core';
+import { conversationId, taskText } from '@ovh/core';
 import { clock } from './helpers';
 
 export const agentId = parseId('agt', 'agt_' + '1'.repeat(26));
@@ -28,6 +28,7 @@ export const submission: AgentSubmission = {
   agentId,
   taskId,
   sessionId,
+  conversationId: conversationId(sessionId),
   prompt: taskText('Run tests'),
   idempotencyKey: 'one',
 };

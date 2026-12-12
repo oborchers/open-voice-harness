@@ -1,7 +1,7 @@
 /** Explicit paid probe. Defaults to preflight only. No retries and no normal-gate execution. */
 import { writeFileSync } from 'node:fs';
 import { BuiltinAgent, sdkModelProvider } from '@ovh/agents';
-import { Store, profileText, taskText } from '@ovh/core';
+import { conversationId, Store, profileText, taskText } from '@ovh/core';
 import { GptLive, gptLiveCapabilities } from '@ovh/live';
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue, LiveSocketFactory, ModelConfig } from '@ovh/core/contracts';
@@ -182,6 +182,7 @@ async function run() {
       agentId,
       taskId,
       sessionId,
+      conversationId: conversationId(sessionId),
       prompt: taskText(
         'Use web_search exactly once for Open Voice Harness web search documentation. Report one title and URL. Do not fetch pages.',
       ),

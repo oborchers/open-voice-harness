@@ -95,17 +95,15 @@ Selection emits `conversation.selected`; a fresh snapshot and conversation read
 recover state after an expired event cursor.
 
 Transcript storage is independent of summary journal compaction and event
-retention. The additive migration imports available old transcript events, or
-the retained role history when no transcript event remains. Text already
-removed before this feature cannot be reconstructed. Older summaries remain
-available for model restoration.
+retention. Saved transcripts and the current conversation summary remain
+available after the runtime reopens the database.
 
 ## Agent lifetime and deletion
 
 Message IDs and task IDs resolve their owning runtime independently of the
 selected conversation, with the original principal check. Retry keys are scoped
 to the project folder, principal and operation, so a selection change cannot
-create another ask or notification. The migration preserves older retry keys.
+create another ask or notification.
 
 New agent notifications and questions follow that principal's unfinished tasks
 or open questions. Completed tasks alone never bind later messages.
@@ -137,7 +135,7 @@ Inactive runtimes are released once they have neither unfinished tasks nor open
 questions, including when their last background task finishes. Later ID lookups
 or voice selection reconstruct them from durable state.
 
-Offline unit and loopback tests cover migration, pagination, authentication,
+Offline unit and loopback tests cover pagination, authentication,
 selection, real audio restoration, typed history, background completion,
 call-end events, durable deletion and restart. They require no paid provider.
 

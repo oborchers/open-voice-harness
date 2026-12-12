@@ -472,11 +472,6 @@ export type ApprovalScope = "once" | "task" | "session";
 export type MessagePriority = "now" | "pause" | "silent";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ConversationSummary".
- */
-export type ConversationSummary = LegacyConversationSummary | CompactionSummary;
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProviderCloseReason".
  */
 export type ProviderCloseReason =
@@ -510,7 +505,7 @@ export interface Session {
   providerGen: number;
   backendGen: number;
   playbackEpoch: number;
-  conversationId?: ConversationId;
+  conversationId: ConversationId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -530,8 +525,18 @@ export interface Task {
     | "failed"
     | "cancelled"
     | "unknown";
-  data: JsonValue;
-  conversationId?: ConversationId;
+  data: TaskData;
+  conversationId: ConversationId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TaskData".
+ */
+export interface TaskData {
+  agent: string;
+  title: string;
+  finishedAt?: string;
+  [k: string]: JsonValue | string | undefined;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -592,7 +597,70 @@ export interface Attempt {
   id: AttemptId;
   sessionId: SessionId;
   state: "pending" | "heard" | "interrupted" | "uncertain" | "context_accepted";
-  data: JsonValue;
+  data: AttemptData;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AttemptData".
+ */
+export interface AttemptData {
+  messageId: MessageId;
+  callGen: number;
+  clientGen: number;
+  providerGen: number;
+  playbackEpoch: number;
+  createdAt: string;
+  evidence?: DeliveryEvidence;
+  accepted?: boolean;
+  interruptionReason?: "speech" | "manual";
+  progress?: PlaybackProgress;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "DeliveryEvidence".
+ */
+export interface DeliveryEvidence {
+  accepted: boolean;
+  attribution: "unknown" | "estimated" | "observed";
+  endConfirmed: boolean;
+  deviceKnown: boolean;
+  uninterrupted: boolean;
+  segment: number;
+  start: number;
+  end: number;
+  rendered: number;
+}
+/**
+ * received/rendered/discarded/missing count source samples at 24000 Hz. concealed counts render samples at renderSampleRate. Evidence never establishes human perception.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "PlaybackProgress".
+ */
+export interface PlaybackProgress {
+  clientGen: number;
+  providerGen: number;
+  playbackEpoch: number;
+  segment: number;
+  received: number;
+  rendered: number;
+  discarded: number;
+  /**
+   * Subset of discarded source samples removed by quiet backlog trimming.
+   */
+  quietTrimmed?: number;
+  missing: number;
+  concealed: number;
+  state: "running" | "suspended" | "interrupted" | "closed";
+  status: "uncertain" | "interrupted";
+  renderSampleRate?: number;
+  evidence?: {
+    attribution: "unknown" | "estimated" | "observed";
+    endConfirmed: boolean;
+    deviceKnown: boolean;
+    uninterrupted: boolean;
+  };
+  samplePosition?: number;
+  positionConfidence?: "exact" | "estimated";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1574,7 +1642,7 @@ export interface AgentSubmission {
   prompt: TaskText;
   idempotencyKey: string;
   title?: string;
-  conversationId?: ConversationId;
+  conversationId: ConversationId;
   attachments?: AttachmentContent[];
 }
 /**
@@ -1623,53 +1691,6 @@ export interface AudioHeader {
   position: number;
   sampleRate: 24000;
   samples: number;
-}
-/**
- * received/rendered/discarded/missing count source samples at 24000 Hz. concealed counts render samples at renderSampleRate. Evidence never establishes human perception.
- *
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "PlaybackProgress".
- */
-export interface PlaybackProgress {
-  clientGen: number;
-  providerGen: number;
-  playbackEpoch: number;
-  segment: number;
-  received: number;
-  rendered: number;
-  discarded: number;
-  /**
-   * Subset of discarded source samples removed by quiet backlog trimming.
-   */
-  quietTrimmed?: number;
-  missing: number;
-  concealed: number;
-  state: "running" | "suspended" | "interrupted" | "closed";
-  status: "uncertain" | "interrupted";
-  renderSampleRate?: number;
-  evidence?: {
-    attribution: "unknown" | "estimated" | "observed";
-    endConfirmed: boolean;
-    deviceKnown: boolean;
-    uninterrupted: boolean;
-  };
-  samplePosition?: number;
-  positionConfidence?: "exact" | "estimated";
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "DeliveryEvidence".
- */
-export interface DeliveryEvidence {
-  accepted: boolean;
-  attribution: "unknown" | "estimated" | "observed";
-  endConfirmed: boolean;
-  deviceKnown: boolean;
-  uninterrupted: boolean;
-  segment: number;
-  start: number;
-  end: number;
-  rendered: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2346,22 +2367,6 @@ export interface MessageView {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AttemptData".
- */
-export interface AttemptData {
-  messageId: MessageId;
-  callGen?: number;
-  clientGen: number;
-  providerGen: number;
-  playbackEpoch: number;
-  createdAt: string;
-  evidence?: DeliveryEvidence;
-  accepted?: boolean;
-  interruptionReason?: "speech" | "manual";
-  progress?: PlaybackProgress;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "MessageLookup".
  */
 export interface MessageLookup {
@@ -2419,40 +2424,6 @@ export interface McpCallInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "LegacyConversationSummary".
- */
-export interface LegacyConversationSummary {
-  /**
-   * @maxItems 8
-   */
-  topics: string[];
-  /**
-   * @maxItems 8
-   */
-  decisions: string[];
-  /**
-   * @maxItems 8
-   */
-  openPoints: string[];
-  /**
-   * @maxItems 8
-   */
-  names: string[];
-  /**
-   * @maxItems 8
-   */
-  numbers: string[];
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "CompactionSummary".
- */
-export interface CompactionSummary {
-  conversation: string;
-  important: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SummaryUsage".
  */
 export interface SummaryUsage {
@@ -2464,8 +2435,16 @@ export interface SummaryUsage {
  * via the `definition` "SummaryResult".
  */
 export interface SummaryResult {
-  summary: ConversationSummary;
+  summary: CompactionSummary;
   usage: SummaryUsage;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CompactionSummary".
+ */
+export interface CompactionSummary {
+  conversation: string;
+  important: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

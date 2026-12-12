@@ -108,7 +108,8 @@
         "clientGen",
         "providerGen",
         "backendGen",
-        "playbackEpoch"
+        "playbackEpoch",
+        "conversationId"
       ]
     },
     "Task": {
@@ -137,13 +138,27 @@
           ]
         },
         "data": {
-          "$ref": "#/$defs/JsonValue"
+          "$ref": "#/$defs/TaskData"
         },
         "conversationId": {
           "$ref": "#/$defs/ConversationId"
         }
       },
-      "required": ["id", "sessionId", "state", "data"]
+      "required": ["id", "sessionId", "state", "data", "conversationId"],
+      "if": {
+        "properties": {
+          "state": {
+            "enum": ["completed", "failed", "cancelled"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": ["finishedAt"]
+          }
+        }
+      }
     },
     "Message": {
       "type": "object",
@@ -282,7 +297,7 @@
           "enum": ["pending", "heard", "interrupted", "uncertain", "context_accepted"]
         },
         "data": {
-          "$ref": "#/$defs/JsonValue"
+          "$ref": "#/$defs/AttemptData"
         }
       },
       "required": ["id", "sessionId", "state", "data"]
@@ -1582,7 +1597,7 @@
           }
         }
       },
-      "required": ["agentId", "taskId", "sessionId", "prompt", "idempotencyKey"]
+      "required": ["agentId", "taskId", "sessionId", "prompt", "idempotencyKey", "conversationId"]
     },
     "AgentAcceptance": {
       "type": "object",
@@ -4393,7 +4408,7 @@
           "$ref": "#/$defs/PlaybackProgress"
         }
       },
-      "required": ["messageId", "clientGen", "providerGen", "playbackEpoch", "createdAt"]
+      "required": ["messageId", "callGen", "clientGen", "providerGen", "playbackEpoch", "createdAt"]
     },
     "MessageLookup": {
       "type": "object",
@@ -4490,16 +4505,6 @@
       },
       "required": ["name", "arguments"]
     },
-    "ConversationSummary": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/LegacyConversationSummary"
-        },
-        {
-          "$ref": "#/$defs/CompactionSummary"
-        }
-      ]
-    },
     "SummaryUsage": {
       "type": "object",
       "additionalProperties": false,
@@ -4520,7 +4525,7 @@
       "additionalProperties": false,
       "properties": {
         "summary": {
-          "$ref": "#/$defs/ConversationSummary"
+          "$ref": "#/$defs/CompactionSummary"
         },
         "usage": {
           "$ref": "#/$defs/SummaryUsage"
@@ -5235,58 +5240,6 @@
           "description": "Device policy for suspicion ducking, default same_group. Unknown groups allow ducking."
         }
       }
-    },
-    "LegacyConversationSummary": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "topics": {
-          "type": "array",
-          "maxItems": 8,
-          "items": {
-            "type": "string",
-            "maxLength": 180
-          },
-          "tsType": "string[]"
-        },
-        "decisions": {
-          "type": "array",
-          "maxItems": 8,
-          "items": {
-            "type": "string",
-            "maxLength": 180
-          },
-          "tsType": "string[]"
-        },
-        "openPoints": {
-          "type": "array",
-          "maxItems": 8,
-          "items": {
-            "type": "string",
-            "maxLength": 180
-          },
-          "tsType": "string[]"
-        },
-        "names": {
-          "type": "array",
-          "maxItems": 8,
-          "items": {
-            "type": "string",
-            "maxLength": 180
-          },
-          "tsType": "string[]"
-        },
-        "numbers": {
-          "type": "array",
-          "maxItems": 8,
-          "items": {
-            "type": "string",
-            "maxLength": 180
-          },
-          "tsType": "string[]"
-        }
-      },
-      "required": ["topics", "decisions", "openPoints", "names", "numbers"]
     },
     "CompactionSummary": {
       "type": "object",
@@ -6598,6 +6551,28 @@
     },
     "EarconChoice": {
       "enum": ["stock", "profile", "off"]
+    },
+    "TaskData": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "finishedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "required": ["agent", "title"]
     }
   },
   "x-routes": {

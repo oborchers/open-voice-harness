@@ -80,16 +80,14 @@ function observed(activity: Record<string, unknown>) {
   };
 }
 function taskView(task: Task, approvals: ApprovalView[]): TaskView {
-  const data = fields(task.data);
   const [status, tone] = approvals.length ? taskStates.waiting_input : taskStates[task.state];
-  const agent = text(data['agent']) || 'Agent';
   return {
     id: task.id,
-    title: text(data['title']) || agent,
-    agent,
+    title: task.data.title,
+    agent: task.data.agent,
     status,
     tone,
-    ...observed(fields(data['activity'])),
+    ...observed(fields(task.data['activity'])),
     approvals,
   };
 }

@@ -62,8 +62,8 @@ The voice tools share the existing effect gate and durable call journal:
 
 The task list returns `total`, `offset`, and `nextOffset`. Pass `offset: null`
 for the first page, then the returned offset to continue. Only active tasks on
-the selected page are refreshed from the backend. Completed tasks record their
-finish time. Legacy entries without a finish time use newest task identity first.
+the selected page are refreshed from the backend. Finished tasks sort by their
+recorded finish time, most recent first.
 
 Cancellation uses the normal pending permission path. The voice model must read
 back the question, wait for the user's spoken answer, and submit its exact option.

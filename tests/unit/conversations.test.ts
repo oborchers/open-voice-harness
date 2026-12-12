@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { conversationId, migrate, migrations, Store, messageScope } from '@ovh/core';
+import { conversationId, messageScope } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
   ConversationPage,
@@ -9,7 +9,7 @@ import type {
 } from '@ovh/core/contracts';
 import { api } from '../../packages/server/src/ingress/api';
 import { Tokens, effectiveConfig } from '@ovh/core';
-import { database, harness, clock } from './helpers';
+import { harness, clock } from './helpers';
 
 function fixture(live?: RuntimeConfig['profile']['live']) {
   const h = harness();
@@ -117,7 +117,13 @@ test('selection, idempotency, task results and deletion leave no restorable conv
   expect((await f.request(`/${id}/resume`, 'POST', 'resume')).status).toBe(200);
   expect(f.store.resume('/project').id).toBe(f.first.id);
   const taskId = parseId('task', 'task_' + '1'.repeat(26));
-  const task = { id: taskId, sessionId: f.first.id, state: 'running' as const, data: {} };
+  const task = {
+    id: taskId,
+    sessionId: f.first.id,
+    conversationId: id,
+    state: 'running' as const,
+    data: { agent: 'worker', title: 'Produce result' },
+  };
   f.store.putRecord(task);
   const conflict = await f.request(`/${id}`, 'DELETE', 'delete');
   expect(conflict.status).toBe(409);
@@ -125,12 +131,20 @@ test('selection, idempotency, task results and deletion leave no restorable conv
   f.store.putRecord({
     ...task,
     state: 'completed',
-    data: { output: 'The result stays with this conversation.' },
+    data: {
+      ...task.data,
+      finishedAt: clock.now(),
+      output: 'The result stays with this conversation.',
+    },
   });
   f.store.putRecord({
     ...task,
     state: 'completed',
-    data: { output: 'The result stays with this conversation.' },
+    data: {
+      ...task.data,
+      finishedAt: clock.now(),
+      output: 'The result stays with this conversation.',
+    },
   });
   expect(f.store.conversations.history(f.first.id)).toHaveLength(1);
   f.store.transcript(f.first.id, {
@@ -141,7 +155,12 @@ test('selection, idempotency, task results and deletion leave no restorable conv
   });
   const end = f.store.conversation.pending(f.first.id).at(-1)!.sequence;
   f.store.conversation.save(f.first.id, end, { conversation: 'private summary', important: '' });
-  f.store.mutate(`legacy:${f.first.id}`, 'cached', '', () => f.store.snapshot(f.first.id));
+  const messageId = parseId('msg', 'msg_' + '1'.repeat(26));
+  const scope = messageScope('/project', 'notify', 'worker');
+  f.store.putRecord({ id: messageId, sessionId: f.first.id, state: 'heard', data: {} });
+  f.store.mutate(scope, 'notification', '', () => messageId);
+  f.store.mutate(`agent:${f.first.id}`, 'accepted', '', () => ({ taskId }));
+  f.store.mutate(`principal:agent-event:${f.first.id}`, 'event', '', () => ({ accepted: true }));
   expect((await f.request(`/${id}`, 'DELETE', 'delete')).status).toBe(200);
   expect((await f.request(`/${id}`)).status).toBe(404);
   expect((await f.request(`/${id}/resume`, 'POST', 'resume')).status).toBe(404);
@@ -160,6 +179,7 @@ test('selection, idempotency, task results and deletion leave no restorable conv
     ).toEqual({ count: 0 });
   expect(f.store.conversation.read(f.first.id)).toEqual({ through: 0 });
   expect(f.store.voice.history(f.first.id)).toEqual([]);
+  expect(f.store.idempotentResult(scope, 'notification')).toBeUndefined();
   expect(
     f.db
       .query(
@@ -169,87 +189,6 @@ test('selection, idempotency, task results and deletion leave no restorable conv
   ).toEqual({ count: 0 });
   expect((await f.request('/' + created.conversation.id, 'DELETE', 'inactive')).status).toBe(200);
   f.store.close();
-});
-
-test('additive migration retains prior history, summary and available transcript with honest hearing states', () => {
-  const db = database();
-  // This fixture predates the conversation migration (version 6), regardless of later additions.
-  migrations.slice(0, 5).forEach((sql) => db.exec(sql));
-  db.exec('PRAGMA user_version=5');
-  const one = parseId('ses', 'ses_' + '1'.repeat(26));
-  const two = parseId('ses', 'ses_' + '2'.repeat(26));
-  for (const id of [one, two]) {
-    db.query('INSERT INTO sessions VALUES(?,?,?)').run(
-      id,
-      '/project',
-      JSON.stringify({
-        id,
-        folder: '/project',
-        state: 'detached',
-        clientGen: 0,
-        providerGen: 0,
-        backendGen: 0,
-        playbackEpoch: 0,
-      }),
-    );
-    db.query('INSERT INTO voice_state VALUES(?,?)').run(
-      id,
-      JSON.stringify({ history: [{ role: 'user', text: 'retained history' }] }),
-    );
-    db.query('INSERT INTO conversation_memory VALUES(?,?)').run(
-      id,
-      JSON.stringify({
-        through: 0,
-        summary: { conversation: 'Old summary', important: 'Old decision' },
-        asOf: clock.now(),
-      }),
-    );
-  }
-  db.query('INSERT INTO events(session_id,time,value) VALUES(?,?,?)').run(
-    one,
-    clock.now(),
-    JSON.stringify({
-      type: 'live.transcript',
-      data: { role: 'assistant', text: 'Not confirmed heard' },
-    }),
-  );
-  const cached = 'msg_' + '1'.repeat(26);
-  db.query('INSERT INTO idempotency VALUES(?,?,?,?)').run(
-    `${one}:notify:legacy:principal`,
-    'retry',
-    'fingerprint',
-    JSON.stringify(cached),
-  );
-  migrate(db);
-  migrate(db);
-  const store = new Store(db, clock, {
-    next: () => {
-      throw new Error('No new session expected');
-    },
-  });
-  expect(store.resume('/project').id).toBe(two);
-  expect(store.approvals.get('/project')).toBe('ask');
-  expect(
-    store.idempotentResult(messageScope('/project', 'notify', 'legacy:principal'), 'retry'),
-  ).toBe(cached);
-  expect(store.conversations.history(one)).toMatchObject([
-    { role: 'assistant', hearing: 'uncertain' },
-  ]);
-  expect(store.conversations.history(two)).toMatchObject([
-    { role: 'user', hearing: 'received', text: 'retained history' },
-  ]);
-  expect(store.conversation.read(one).summary!.important).toBe('Old decision');
-  store.conversations.select('/project', one);
-  expect(store.resume('/project').id).toBe(one);
-  expect(() =>
-    store.transcript(one, {
-      role: 'user',
-      text: 'x',
-      origin: 'invalid',
-      hearing: 'heard',
-    } as never),
-  ).toThrow('Invalid transcript');
-  store.close();
 });
 
 test('voice selection includes the transport-specific initial handshake', async () => {
@@ -293,8 +232,15 @@ test('open backend requests keep their task principal bound after a task complet
   f.store.putRecord({
     id: taskId,
     sessionId: f.first.id,
+    conversationId: f.first.conversationId,
     state: 'completed',
-    data: { principal: 'worker', output: '' },
+    data: {
+      agent: 'worker',
+      title: 'Answer request',
+      finishedAt: clock.now(),
+      principal: 'worker',
+      output: '',
+    },
   });
   expect(f.store.conversations.taskOwners('/project', 'worker')).toEqual([]);
   f.store.putRecord({

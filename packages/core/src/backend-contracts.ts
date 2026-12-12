@@ -1,7 +1,7 @@
 import { parseId } from './contracts';
 import type { ConversationId, EffectGuarantee, SessionId } from './contracts';
 
-/** Legacy sessions map deterministically without rewriting old rows. */
+/** Each session has a corresponding conversation ID. */
 export function conversationId(sessionId: SessionId): ConversationId {
   return parseId('conv', sessionId.replace(/^ses_/, 'conv_'));
 }

@@ -96,7 +96,6 @@ export function McpLayer(data: unknown): data is import('../contracts/generated'
 export function McpListInput(data: unknown): data is import('../contracts/generated').McpListInput;
 export function McpDiscoverInput(data: unknown): data is import('../contracts/generated').McpDiscoverInput;
 export function McpCallInput(data: unknown): data is import('../contracts/generated').McpCallInput;
-export function ConversationSummary(data: unknown): data is import('../contracts/generated').ConversationSummary;
 export function SummaryUsage(data: unknown): data is import('../contracts/generated').SummaryUsage;
 export function SummaryResult(data: unknown): data is import('../contracts/generated').SummaryResult;
 export function SummaryConfig(data: unknown): data is import('../contracts/generated').SummaryConfig;
@@ -127,7 +126,6 @@ export function AgentLiteral(data: unknown): data is import('../contracts/genera
 export function AgentSessionValue(data: unknown): data is import('../contracts/generated').AgentSessionValue;
 export function AgentSessionMetadata(data: unknown): data is import('../contracts/generated').AgentSessionMetadata;
 export function DuckingConfig(data: unknown): data is import('../contracts/generated').DuckingConfig;
-export function LegacyConversationSummary(data: unknown): data is import('../contracts/generated').LegacyConversationSummary;
 export function CompactionSummary(data: unknown): data is import('../contracts/generated').CompactionSummary;
 export function AgentToolActivity(data: unknown): data is import('../contracts/generated').AgentToolActivity;
 export function AgentPlanEntry(data: unknown): data is import('../contracts/generated').AgentPlanEntry;
@@ -180,3 +178,4 @@ export function EarconSettingsInput(data: unknown): data is import('../contracts
 export function EarconSettings(data: unknown): data is import('../contracts/generated').EarconSettings;
 export function BrowserSettingsInput(data: unknown): data is import('../contracts/generated').BrowserSettingsInput;
 export function EarconChoice(data: unknown): data is import('../contracts/generated').EarconChoice;
+export function TaskData(data: unknown): data is import('../contracts/generated').TaskData;

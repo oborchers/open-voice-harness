@@ -8,11 +8,6 @@ import type {
 } from '@ovh/core/contracts';
 import { fields } from './json';
 
-/** The public conversation ID is the documented mapping of the session ID. */
-export function conversationOf(sessionId: string): string {
-  return sessionId.replace(/^ses_/, 'conv_');
-}
-
 export interface SessionState {
   /** Counts stream (re)connections; history read before one of them may have gaps. */
   snapshots: number;
@@ -44,12 +39,12 @@ const byId = <T extends { id: string }>(values: T[]) =>
   Object.fromEntries(values.map((value) => [value.id, value]));
 
 function applySnapshot(state: SessionState, snapshot: Snapshot): SessionState {
-  const { id, folder } = snapshot.session;
+  const { id, folder, conversationId } = snapshot.session;
   return {
     ...state,
     snapshots: state.snapshots + 1,
     sessionId: id,
-    conversationId: conversationOf(id),
+    conversationId,
     folder,
     tasks: byId(snapshot.tasks),
     requests: byId(snapshot.requests),

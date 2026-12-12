@@ -16,7 +16,8 @@ import { parseId } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
 import { FakeAgent } from '@ovh/agents';
 import { EmptyTools } from '@ovh/tools';
-import { harness } from './helpers';
+import { clock, harness } from './helpers';
+import incomplete from '../fixtures/incomplete-record-fields.json';
 
 const id = (prefix: string) => `${prefix}_${'0'.repeat(26)}`;
 test('schema and branded ID boundaries reject invalid wire data', () => {
@@ -37,6 +38,47 @@ test('schema and branded ID boundaries reject invalid wire data', () => {
   ).toThrow();
   for (const parse of [parseEvent, parseRecord, parseSession, parseExternal])
     expect(() => parse({})).toThrow('Invalid');
+});
+test('current session, task and attempt contracts require complete records', () => {
+  const { store } = harness();
+  const session = store.resume('/test');
+  const task = {
+    id: parseId('task', id('task')),
+    sessionId: session.id,
+    conversationId: session.conversationId,
+    state: 'completed' as const,
+    data: { agent: 'worker', title: 'Run checks', finishedAt: clock.now() },
+  };
+  const attempt = {
+    id: parseId('att', id('att')),
+    sessionId: session.id,
+    state: 'pending' as const,
+    data: {
+      messageId: parseId('msg', id('msg')),
+      callGen: 0,
+      clientGen: 0,
+      providerGen: 0,
+      playbackEpoch: 0,
+      createdAt: clock.now(),
+    },
+  };
+  const omit = (value: object, key: string) =>
+    Object.fromEntries(Object.entries(value).filter(([field]) => field !== key));
+  expect(parseSession(session)).toEqual(session);
+  expect(parseRecord(task)).toEqual(task);
+  expect(parseRecord(attempt)).toEqual(attempt);
+  for (const key of incomplete.session) expect(() => parseSession(omit(session, key))).toThrow();
+  for (const key of incomplete.task) expect(() => parseRecord(omit(task, key))).toThrow();
+  for (const key of incomplete.taskData)
+    expect(() => parseRecord({ ...task, data: omit(task.data, key) })).toThrow();
+  for (const key of incomplete.attemptData)
+    expect(() => parseRecord({ ...attempt, data: omit(attempt.data, key) })).toThrow();
+  expect(
+    parseRecord({ ...task, state: 'running', data: omit(task.data, 'finishedAt') }),
+  ).toMatchObject({
+    state: 'running',
+  });
+  store.close();
 });
 test('configuration precedence preserves per-leaf provenance and replaces arrays', () => {
   const config = effectiveConfig(
@@ -109,6 +151,7 @@ test('fake agent retries preserve task identity, cancellation remains requested'
     agentId,
     taskId,
     sessionId: parseId('ses', id('ses')),
+    conversationId: parseId('conv', id('conv')),
     prompt: taskText('test'),
     idempotencyKey: 'key',
   };
@@ -153,21 +196,4 @@ test('token submission grants are explicit and default to no submission', () => 
     { digest: 'digest:33', sender: 'sender', agent_submit: 1 },
   ]);
   store.close();
-});
-
-test('upgrading a pre-grant database preserves existing tokens without submission rights', async () => {
-  const { database } = await import('./helpers');
-  const { migrations, migrate } = await import('@ovh/core');
-  const db = database();
-  for (const sql of migrations.slice(0, -1)) db.exec(sql);
-  db.exec(`PRAGMA user_version = ${migrations.length - 1}`);
-  db.query('INSERT INTO tokens(digest,sender) VALUES(?,?)').run('old-token-digest', 'old-sender');
-  migrate(db);
-  const tokens = new Tokens(db, { hash: () => 'old-token-digest' });
-  expect(tokens.access('not-a-secret-fixture')).toEqual({
-    owner: 'old-token-digest',
-    submit: false,
-  });
-  expect(tokens.sender('not-a-secret-fixture')).toBe('old-sender');
-  db.close();
 });

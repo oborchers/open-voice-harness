@@ -1,5 +1,5 @@
-import type { BuiltinUsage, JsonValue } from './contracts';
-export function taskMetadata(value: { [key: string]: JsonValue }) {
+import type { BuiltinUsage, JsonValue, Task } from './contracts';
+export function taskMetadata(value: Task['data']) {
   return {
     ...(typeof value['taskGeneration'] === 'number'
       ? { taskGeneration: value['taskGeneration'] }
@@ -10,8 +10,8 @@ export function taskMetadata(value: { [key: string]: JsonValue }) {
   };
 }
 
-export function usageData(value: JsonValue): { usage?: BuiltinUsage } {
-  const usage = (value && typeof value === 'object' && !Array.isArray(value) ? value : {})['usage'];
+export function usageData(value: Task['data']): { usage?: BuiltinUsage } {
+  const usage = value['usage'];
   return usage ? { usage: structuredClone(usage) as unknown as BuiltinUsage } : {};
 }
 

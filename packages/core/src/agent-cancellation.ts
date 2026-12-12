@@ -1,5 +1,5 @@
 import { parseId } from './contracts';
-import type { AgentResult, Clock, Identity, JsonValue, PendingInput } from './contracts';
+import type { AgentResult, Clock, Identity, JsonValue, PendingInput, Task } from './contracts';
 import type { PendingInputs } from './pending-input';
 
 export interface CancellationPresentation {
@@ -11,7 +11,7 @@ export interface CancellationPresentation {
 
 /** Voice-only preparation. Direct cancellation remains an ordinary agent operation. */
 export function requestCancellation(ports: {
-  task: AgentResult;
+  task: AgentResult & Pick<Task['data'], 'agent' | 'title'>;
   inputs: PendingInputs;
   clock: Clock;
   ids: Identity;
@@ -29,16 +29,16 @@ export function requestCancellation(ports: {
       (input) => input.taskId === task.taskId && input.correlationId === `cancel:${task.taskId}`,
     );
   if (existing) return confirmation(existing);
-  const timeoutMs = presentation.timeoutMs?.(task.agent ?? '');
+  const timeoutMs = presentation.timeoutMs?.(task.agent);
   const input: PendingInput = {
     requestId: parseId('req', ports.ids.next('req')),
-    source: task.agent ?? '',
+    source: task.agent,
     taskId: task.taskId,
     correlationId: `cancel:${task.taskId}`,
     kind: 'permission',
     question: presentation.question
-      .replaceAll('{agent}', task.agent ?? '')
-      .replaceAll('{title}', task.title ?? task.taskId),
+      .replaceAll('{agent}', task.agent)
+      .replaceAll('{title}', task.title),
     options: [
       { id: 'cancel', label: presentation.confirm, kind: 'allow_once' },
       { id: 'continue', label: presentation.decline, kind: 'reject_once' },
@@ -46,8 +46,8 @@ export function requestCancellation(ports: {
     details: {
       action: 'agent_cancel',
       taskId: task.taskId,
-      agent: task.agent ?? '',
-      title: task.title ?? task.taskId,
+      agent: task.agent,
+      title: task.title,
     },
     ...(timeoutMs === undefined
       ? {}

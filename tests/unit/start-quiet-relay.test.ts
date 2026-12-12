@@ -23,8 +23,15 @@ for (const attempted of [false, true]) {
     f.store.putRecord({
       id: taskId,
       sessionId: ports.sessionId,
+      conversationId: f.state().conversationId,
       state: 'completed',
-      data: { noticePending: true, title: 'Readme', agent: 'worker', output: 'Full task result' },
+      data: {
+        finishedAt: f.time.clock.now(),
+        noticePending: true,
+        title: 'Readme',
+        agent: 'worker',
+        output: 'Full task result',
+      },
     });
     if (attempted) {
       const attempt = delivery.take('pause')!;

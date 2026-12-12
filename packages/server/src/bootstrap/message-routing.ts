@@ -34,13 +34,7 @@ export function messageRouting(options: {
     if (prior) return owned(prior).sessionId;
     if (input.task_id) {
       const task = owned(input.task_id);
-      const data = task.data;
-      if (
-        !data ||
-        typeof data !== 'object' ||
-        Array.isArray(data) ||
-        data['principal'] !== principal
-      )
+      if (!('conversationId' in task) || task.data['principal'] !== principal)
         throw new InputError('Task not found');
       if (
         input.conversation_id &&

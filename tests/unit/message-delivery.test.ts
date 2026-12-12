@@ -238,8 +238,15 @@ test('shared attention materializes backend questions and agent results without 
   f.store.putRecord({
     id: taskId,
     sessionId: f.sessionId,
+    conversationId: conversationId(f.sessionId),
     state: 'completed',
-    data: { noticePending: true, result: 'done' },
+    data: {
+      agent: 'worker',
+      title: 'Write report',
+      noticePending: true,
+      result: 'done',
+      finishedAt: f.time.clock.now(),
+    },
   });
   const question = f.messages.ask({ question: 'Ask?', sender: 'agent', idempotency_key: 'ask' });
   const first = f.delivery.take('pause')!;
@@ -325,8 +332,9 @@ test('approval questions retain options while task announcements contain only sh
   const task = {
     id: taskId,
     sessionId: f.sessionId,
+    conversationId: conversationId(f.sessionId),
     state: 'unknown' as const,
-    data: { noticePending: true, title: 'Verify tests' },
+    data: { agent: 'worker', noticePending: true, title: 'Verify tests' },
   };
   f.store.putRecord(task);
   const first = f.delivery.take('pause')!;
@@ -364,14 +372,23 @@ test('approval questions retain options while task announcements contain only sh
   const second = f.delivery.take('pause')!;
   expect(JSON.parse(second.envelope.text)).toEqual({
     taskId,
-    agent: null,
+    agent: 'worker',
     title: 'Verify tests',
     state: 'unknown',
   });
   f.delivery.settle(second.attemptId, { outcome: 'interrupted' });
   f.delivery.take('pause');
   expect(page().entries).toHaveLength(2);
-  const completed = { ...task, state: 'completed' as const, data: { output: 'Tests passed' } };
+  const completed = {
+    ...task,
+    state: 'completed' as const,
+    data: {
+      ...task.data,
+      noticePending: false,
+      finishedAt: f.time.clock.now(),
+      output: 'Tests passed',
+    },
+  };
   f.store.putRecord(completed);
   f.store.putRecord(completed);
   expect(page().entries).toHaveLength(3);
@@ -406,14 +423,15 @@ test('malformed requests are logged and skipped while blank questions and later 
     f.store.putRecord({
       id: taskId,
       sessionId: f.sessionId,
+      conversationId: conversationId(f.sessionId),
       state: 'unknown',
-      data: { noticePending: true },
+      data: { agent: 'worker', title: 'Write report', noticePending: true },
     });
     const item = f.delivery.take('pause')!;
     expect((JSON.parse(item.envelope.text) as { quote: string }).quote).toBe(JSON.stringify(input));
     expect(f.store.conversations.history(f.sessionId)).toMatchObject([
       { kind: 'input_request', requestId, text: 'Input requested.' },
-      { kind: 'task_notice', taskId, text: 'Agent task: unknown.' },
+      { kind: 'task_notice', taskId, text: 'Agent task (Write report): unknown.' },
     ]);
     expect(
       f.store.events(0).filter((event) => event.type === 'request.announcement_invalid'),

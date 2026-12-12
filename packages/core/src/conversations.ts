@@ -175,12 +175,21 @@ export class Conversations {
       'conversations',
     ])
       this.db.query(`DELETE FROM ${table} WHERE session_id=?`).run(id);
-    // Legacy idempotency scopes and responses can contain full records and summaries.
     this.db
       .query(
-        'DELETE FROM idempotency WHERE instr(scope,?)>0 OR instr(result,?)>0 OR instr(result,?)>0',
+        `
+      DELETE FROM idempotency
+      WHERE scope=? OR scope GLOB ? OR scope GLOB ? OR scope GLOB ?
+        OR instr(result,?)>0 OR instr(result,?)>0`,
       )
-      .run(id, id, conversationId(id));
+      .run(
+        `agent:${id}`,
+        `*:agent-event:${id}`,
+        `*:typed:${id}`,
+        `*:upload:${id}`,
+        id,
+        conversationId(id),
+      );
     this.db.query('DELETE FROM sessions WHERE id=?').run(id);
   }
 }

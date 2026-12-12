@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { MessageDelivery } from '@ovh/core';
+import { conversationId, MessageDelivery } from '@ovh/core';
 import type { Attempt } from '@ovh/core/contracts';
 import { parseId } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
@@ -12,9 +12,12 @@ function task(f: ReturnType<typeof messagesFixture>, title = 'Readme') {
   f.store.putRecord({
     id,
     sessionId: f.sessionId,
+    conversationId: conversationId(f.sessionId),
     state: 'completed',
     data: {
       title,
+      agent: 'worker',
+      finishedAt: f.time.clock.now(),
       noticePending: true,
       output: 'Detailed result '.repeat(400),
     },
@@ -121,7 +124,7 @@ test('new long task results yield a bounded status with details retained for ret
     const item = f.delivery.take('pause')!;
     expect(JSON.parse(item.envelope.text)).toEqual({
       taskId,
-      agent: null,
+      agent: 'worker',
       title: 'Readme',
       state: 'completed',
     });
@@ -156,11 +159,7 @@ test('resuming a call preserves interrupted retries while an explicit new call s
     expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(1);
     const retry = f.delivery.take('pause')!;
     expect(retry).toBeDefined();
-    expect(
-      f.messages
-        .list()[0]!
-        .attempts.map((attempt) => (attempt.data as { callGen: number }).callGen),
-    ).toEqual([1, 1]);
+    expect(f.messages.list()[0]!.attempts.map((attempt) => attempt.data.callGen)).toEqual([1, 1]);
     f.delivery.settle(retry.attemptId, { outcome: 'interrupted' });
     f.store.claimVoice(f.sessionId, 2, { token: 'third', newStart: true }, digest);
     expect(f.store.voice.callGeneration(f.sessionId)).toBe(2);

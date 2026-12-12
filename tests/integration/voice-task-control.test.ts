@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { FakeAgent } from '@ovh/agents';
-import { taskText } from '@ovh/core';
+import { conversationId, taskText } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import { start } from '@ovh/server';
 import type {
@@ -389,6 +389,7 @@ test('task pages put active work first, retain recent finished work and read onl
       s.runtime.store.putRecord({
         id: parseId('task', `task_${String(100 - index).padStart(26, '0')}`),
         sessionId,
+        conversationId: conversationId(sessionId),
         state: 'completed',
         data: {
           agent: 'worker',
@@ -402,6 +403,7 @@ test('task pages put active work first, retain recent finished work and read onl
     s.runtime.store.putRecord({
       id: parseId('task', 'task_' + '9'.repeat(26)),
       sessionId: foreign.id,
+      conversationId: foreign.conversationId,
       state: 'running',
       data: { agent: 'worker', title: 'Foreign task' },
     });

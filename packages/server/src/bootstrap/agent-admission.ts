@@ -29,11 +29,7 @@ export function agentAdmission(store: Store, profile: RuntimeConfig['profile']) 
     admission,
     ready: (input: AgentSubmission) => {
       const record = store.record(input.taskId);
-      const external =
-        record?.data &&
-        typeof record.data === 'object' &&
-        !Array.isArray(record.data) &&
-        record.data['requester'];
+      const external = record && 'conversationId' in record && record.data['requester'];
       return !closed && (!external || !profile.agent_jobs?.require_idle_voice || calls.size === 0);
     },
   };

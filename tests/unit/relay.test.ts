@@ -388,8 +388,9 @@ test('state refresh preserves bounded external details within the provider byte 
   f.store.putRecord({
     id: parseId('task', 'task_00000000000000000000000001'),
     sessionId: id,
+    conversationId: f.state().conversationId,
     state: 'running',
-    data: { text: 'ä\\"😀'.repeat(1000) },
+    data: { agent: 'worker', title: 'Pending work', text: 'ä\\"😀'.repeat(1000) },
   });
   const expected = voiceContext(f.store, id).text;
   const parts = stateUpdates(f.store, id);
@@ -493,8 +494,9 @@ test('periodic refresh skips unchanged state and audio-only events, but includes
   f.store.putRecord({
     id: parseId('task', 'task_00000000000000000000000001'),
     sessionId: f.state().id,
+    conversationId: f.state().conversationId,
     state: 'running',
-    data: { text: 'Pending work' },
+    data: { agent: 'worker', title: 'Pending work', text: 'Pending work' },
   });
   f.store.putRecord({
     id: parseId('call', 'call_00000000000000000000000002'),
@@ -526,8 +528,9 @@ test('large runtime state remains valid JSON with recent tasks and omission coun
     f.store.putRecord({
       id: parseId('task', `task_${String(i).padStart(26, '0')}`),
       sessionId: id,
+      conversationId: f.state().conversationId,
       state: 'running',
-      data: { output: 'ä\\"😀'.repeat(1000), index: i },
+      data: { agent: 'worker', title: 'Pending work', output: 'ä\\"😀'.repeat(1000), index: i },
     });
   const context = voiceContext(f.store, id);
   expect(context.text.length).toBeLessThanOrEqual(8000);

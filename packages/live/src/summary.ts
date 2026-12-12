@@ -154,15 +154,7 @@ export class FakeSummarizer implements ConversationSummarizer {
       previous?: SummaryResult['summary'];
       entries: { text: string }[];
     };
-    const old = material.previous;
-    const previous = !old
-      ? { conversation: '', important: '' }
-      : 'conversation' in old
-        ? old
-        : {
-            conversation: [...old.topics, ...old.decisions].join('\n'),
-            important: [...old.openPoints, ...old.names, ...old.numbers].join('\n'),
-          };
+    const previous = material.previous ?? { conversation: '', important: '' };
     const text = material.entries.map((entry) => entry.text).join('\n');
     const important = [...text.matchAll(/^(?:decisions|openPoints|names|numbers): (.+)$/gm)]
       .map((match) => match[1]!)

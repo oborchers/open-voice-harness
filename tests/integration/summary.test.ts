@@ -19,11 +19,8 @@ test('summary, journal cursor and worst-case reservation survive SQLite reopen',
     store.conversation.append(id, 'user', 'Early decision');
     const entry = store.conversation.pending(id)[0]!;
     store.conversation.save(id, entry.sequence, {
-      topics: [],
-      decisions: ['Early decision'],
-      openPoints: ['Who owns it?'],
-      names: [],
-      numbers: [],
+      conversation: 'Early decision',
+      important: 'Who owns it?',
     });
     store.conversation.append(id, 'assistant', 'Unconfirmed output');
     expect(store.conversation.reserve(0.01, 0.01)).toBeDefined();

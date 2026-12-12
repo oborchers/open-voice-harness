@@ -1,5 +1,5 @@
 import { BuiltinAgent } from '@ovh/agents';
-import { EffectGate, externalEnvelope, profileText, taskText } from '@ovh/core';
+import { conversationId, EffectGate, externalEnvelope, profileText, taskText } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
   BuiltinLimits,
@@ -84,6 +84,7 @@ export function builtinHarness(
     agentId,
     taskId,
     sessionId,
+    conversationId: conversationId(sessionId),
     prompt: taskText('Perform work'),
     idempotencyKey: 'once',
   };
