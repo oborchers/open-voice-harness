@@ -16,6 +16,9 @@ import { foreignSlot } from '../fixtures/live-guardrails/foreign-slot';
 import invalidField from '../fixtures/live-guardrails/bad-descriptor.json';
 import missingAppendLimits from '../fixtures/live-guardrails/missing-append-limits.json';
 import missingConformance from '../fixtures/live-guardrails/missing-conformance.json';
+import missingCapability from '../fixtures/live-guardrails/missing-capability.json';
+import { matrixRows } from '../conformance/live-matrix';
+import { requireLiveCapabilities } from '../conformance/live-capability-coverage';
 import { requireLiveConformance } from '../conformance/live-suite';
 
 const signal = new AbortController().signal;
@@ -232,4 +235,22 @@ test('conformance guard fails for a registered ID with no suite', () => {
   } finally {
     fixture.close();
   }
+});
+
+test('conformance guard fails when a declared capability lacks a probe on one transport', () => {
+  const registry = liveRegistry();
+  const descriptor = registry.definitions.find(
+    ({ descriptor }) => descriptor.id === 'gpt-live',
+  )!.descriptor;
+  registry.close();
+  expect(() => requireLiveCapabilities(descriptor, missingCapability)).toThrow(
+    'Missing Live capability probe for gpt-live on webrtc: hosted:web_search',
+  );
+});
+
+test('the capability matrix rejects differences without a reason', async () => {
+  const markdown = await Bun.file('tests/fixtures/live-guardrails/missing-matrix-reason.md').text();
+  expect(() => matrixRows(markdown, 'sample')).toThrow(
+    'Missing reason in Live matrix for sample: Transports',
+  );
 });

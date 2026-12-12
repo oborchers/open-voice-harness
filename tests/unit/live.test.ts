@@ -1,5 +1,7 @@
 import {
+  countAppendTokens,
   fitsAppend,
+  gptAppendTokens,
   preloadTokenizer,
   splitForAppend,
 } from '../../packages/live/src/gpt-injection';
@@ -100,6 +102,23 @@ function envelope() {
   store.close();
   return value;
 }
+test('append splitting preserves the payload exactly at the packet limit and splits one token above', () => {
+  preloadTokenizer();
+  const serialize = (text: string) => JSON.stringify({ content: text });
+  const base = countAppendTokens(serialize(' a'));
+  const atLimit = ' a'.repeat(gptAppendTokens - base + 1);
+  const aboveLimit = atLimit + ' a';
+  expect(countAppendTokens(serialize(atLimit))).toBe(gptAppendTokens);
+  expect(countAppendTokens(serialize(aboveLimit))).toBe(gptAppendTokens + 1);
+  expect(splitForAppend(atLimit, serialize)).toEqual([serialize(atLimit)]);
+  const packets = splitForAppend(aboveLimit, serialize);
+  expect(packets).toHaveLength(2);
+  expect(packets.every((packet) => countAppendTokens(packet) <= gptAppendTokens)).toBe(true);
+  expect(
+    packets.map((packet) => (JSON.parse(packet) as { content: string }).content).join(''),
+  ).toBe(aboveLimit);
+});
+
 test('append splitting rejects metadata that cannot fit even without text', () => {
   preloadTokenizer();
   const serialize = (text: string) => JSON.stringify({ metadata: '日本語 🎤 '.repeat(450), text });

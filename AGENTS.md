@@ -6,6 +6,19 @@ The check is the delivery gate and is also `.githooks/pre-push`.
 A normal `git push` then runs the full check. Preserve any existing repository
 hook policy before installing. Never skip an existing hook. No active GitHub workflow is part of this increment.
 
+Keep the provider's full capability. Maintain a checked capability matrix by
+endpoint, model and transport. Justify each restriction with an official limit,
+a concrete security reason or a documented way to turn it off. Omit unset
+provider fields so provider defaults apply. Optional cost, time, length and
+saving modes need an off state.
+
+Keep all content accessible across bounded packets or buffers through splitting,
+pagination or retrievable references. Preserve the session and in-flight work
+on reconnect as far as the provider allows. Distinguish network loss, provider
+expiry, user cancellation and unknown tool outcomes. Exercise each declared
+capability through the actual provider payload and report why unsupported
+combinations are unavailable.
+
 ## Boundaries
 
 - Wire payloads are authored only in `schemas/runtime.json`. Run `bun run generate`.

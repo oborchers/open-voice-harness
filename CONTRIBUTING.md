@@ -40,6 +40,19 @@ Read [AGENTS.md](AGENTS.md), the [architecture](docs/architecture.md),
 - Preserve the typed boundaries for external content, profiles, and task text.
 - Keep production packages free of owner-specific names, paths, and hosts.
 
+## Add or change an adapter
+
+Update the [Live capability matrix](docs/live-capabilities.md) for each affected
+endpoint, model and transport. Cite official limits, explain concrete security
+boundaries and document how to turn optional limits and saving modes off. Leave
+provider defaults in effect when the user has supplied no value.
+
+Preserve complete content across packet boundaries and preserve the session and
+in-flight work across reconnects where supported. Add conformance cases that
+inspect the requests or events actually sent. Cover lossless splitting,
+resumption and disabled limits when those capabilities apply. Give unsupported
+combinations a specific model or protocol reason.
+
 ## Verify changes
 
 Add focused regression tests for behavior changes. Tests must use free protocol

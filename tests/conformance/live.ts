@@ -6,6 +6,7 @@ import type {
   AudioPacket,
   ClientDispatcherPorts,
   LiveAdapterPorts,
+  LiveTransport,
   LiveEvent,
   LiveSocketEvents,
   SlotResolver,
@@ -13,14 +14,16 @@ import type {
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { harness } from '../unit/helpers';
 import { virtualTime } from '../unit/time';
+import { VoiceLimits } from '../../packages/server/src/ingress/voice-limits';
 
 type LivePeer = ReturnType<typeof livePeer>;
+export type LiveProbe = (capability: string, verify: () => void | Promise<void>) => Promise<void>;
 export type LiveCase = {
   settings: Record<string, AdapterSettingValue>;
   ready(peer: LivePeer): void;
   acknowledge?(peer: LivePeer, part: Record<string, unknown>): void;
   observeInjection?(fixture: LiveFixture, position: number): void;
-  exercise?(fixture: LiveFixture): void | Promise<void>;
+  exercise(fixture: LiveFixture, probe: LiveProbe): Promise<void>;
 };
 
 export function livePeer() {
@@ -28,11 +31,13 @@ export function livePeer() {
   const sockets: { events: LiveSocketEvents; closes: number }[] = [];
   const sent: string[] = [];
   const credentials: Promise<string>[] = [];
-  const requests: object[] = [];
+  const requests: { body: object; url: string }[] = [];
+  const urls: string[] = [];
   const ports: Omit<LiveAdapterPorts, 'secret'> = {
     scheduler: time.scheduler,
     digest: { hash: (message) => message },
-    socket({ authorization }) {
+    socket({ authorization, url }) {
+      urls.push(url);
       return {
         open(events) {
           const socket = { events, closes: 0 };
@@ -51,8 +56,8 @@ export function livePeer() {
         },
       };
     },
-    http({ body, authorization }) {
-      requests.push(body);
+    http({ body, authorization, url }) {
+      requests.push({ body, url });
       if (authorization) credentials.push(Promise.resolve(authorization.secret()));
       return Promise.resolve({
         status: 201,
@@ -70,6 +75,7 @@ export function livePeer() {
     sent,
     sockets,
     requests,
+    urls,
     credentials,
     receive(event: object, index = sockets.length - 1) {
       sockets[index]!.events.message(JSON.stringify(event));
@@ -94,6 +100,7 @@ function liveFixture(id: string, settings: LiveCase['settings']) {
   profile.dispatcher = { adapter: 'openai-compatible', model: 'fixture' };
   const registry = liveRegistry();
   const selection = registry.resolveLive(profile);
+  const { resolved } = selection;
   const peer = livePeer();
   const { store } = harness(undefined, peer.clock);
   const sessionId = store.create('/test').id;
@@ -139,6 +146,25 @@ function liveFixture(id: string, settings: LiveCase['settings']) {
     events,
     envelope,
     recorded,
+    checkLimits() {
+      for (const limit of [undefined, 0, 60]) {
+        const { resolved: configured } = registry.resolveLive({
+          ...profile,
+          live: {
+            adapter: id,
+            adapters: {
+              [id]: {
+                ...settings,
+                ...(limit === undefined ? {} : { maxSessionSeconds: limit, maxCostUsd: limit }),
+              },
+            },
+          },
+        });
+        expect(configured.maxSessionSeconds).toBe(limit);
+        expect(configured.maxCostUsd).toBe(limit);
+        verifyLimits({ store, sessionId, scheduler: peer.scheduler, resolved: configured }, limit);
+      }
+    },
     connect(providerGen: number) {
       live.connect({
         instructions: profileText(profile.prompt!),
@@ -146,6 +172,7 @@ function liveFixture(id: string, settings: LiveCase['settings']) {
         history: [],
         ...selection.resolved.connection,
         ...selection.resolved.detection,
+        hostedTools: resolved.hostedTools.map((type) => ({ type })),
         ...(selection.resolved.offerTools
           ? {
               tools: [{ name: 'read', description: 'Read', parameters: { type: 'object' } }],
@@ -163,12 +190,13 @@ function liveFixture(id: string, settings: LiveCase['settings']) {
 
 export type LiveFixture = ReturnType<typeof liveFixture>;
 
+export const sdpOffer =
+  'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+
 async function connectFixture(fixture: LiveFixture, scenario: LiveCase, providerGen: number) {
   fixture.connect(providerGen);
   if (fixture.live.negotiate) {
-    const offer =
-      'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
-    expect(await fixture.live.negotiate(offer)).toBe('answer');
+    expect(await fixture.live.negotiate(sdpOffer)).toBe('answer');
   } else {
     await Promise.resolve();
     scenario.ready(fixture.peer);
@@ -186,14 +214,22 @@ const packet: AudioPacket = {
     segment: 0,
     position: 0,
     sampleRate: 24000,
-    samples: 2,
+    samples: 6,
   },
-  samples: new Int16Array(2),
+  samples: new Int16Array([0x1234, 0x1234, 0x1234, 0x1234, 0x1234, 0x1234]),
 };
 
-export async function conformLive(id: string, scenario: LiveCase): Promise<void> {
+export async function conformLive(
+  id: string,
+  scenario: LiveCase,
+): Promise<{ transport: LiveTransport; capabilities: string[]; endpoint: string }> {
   const f = liveFixture(id, scenario.settings);
   const { descriptor, resolved } = f.selection;
+  const capabilities: string[] = [];
+  const probe: LiveProbe = async (capability, verify) => {
+    await verify();
+    capabilities.push(capability);
+  };
   try {
     expect(f.registry.resolveLive(f.profile).resolved).toEqual(resolved);
     expect(() =>
@@ -226,14 +262,17 @@ export async function conformLive(id: string, scenario: LiveCase): Promise<void>
     }
     const declaredCredentials = descriptor.secrets.map(({ slot }) => 'fixture:' + slot);
     expect(credentials.every((value) => declaredCredentials.includes(value))).toBe(true);
-    verifyInjection(f, scenario);
-    await scenario.exercise?.(f);
-    const usage = f.events.filter((event) => event.type === 'usage');
-    expect(usage.length > 0).toBe(descriptor.usage.unit !== 'none');
-    for (const event of usage) {
-      expect(readLiveUsage(event)).toEqual(event);
-      expect(event).toMatchObject({ providerGen: 7, reporting: descriptor.usage.reporting });
-    }
+    await probe('context:' + descriptor.context.injection, () => verifyInjection(f, scenario));
+    await scenario.exercise(f, probe);
+    f.checkLimits();
+    await probe('usage:' + (descriptor.usage.reporting ?? descriptor.usage.unit), () => {
+      const usage = f.events.filter((event) => event.type === 'usage');
+      expect(usage.length > 0).toBe(descriptor.usage.unit !== 'none');
+      for (const event of usage) {
+        expect(readLiveUsage(event)).toEqual(event);
+        expect(event).toMatchObject({ providerGen: 7, reporting: descriptor.usage.reporting });
+      }
+    });
     const oldSocket = f.peer.sockets[0];
     await connectFixture(f, scenario, 8);
     const previousEvents = f.events.length;
@@ -253,6 +292,9 @@ export async function conformLive(id: string, scenario: LiveCase): Promise<void>
     expect(f.events).toHaveLength(eventCount);
     expect(f.peer.sent).toHaveLength(sends);
     expect(f.peer.sockets.map((socket) => socket.closes)).toEqual(closes);
+    const url = f.peer.requests[0]?.url ?? f.peer.urls[0];
+    const endpoint = url ? '`' + new URL(url).pathname + '`' : 'In-process';
+    return { transport: resolved.transport, capabilities, endpoint };
   } finally {
     f.close();
   }
@@ -267,15 +309,27 @@ function verifyInjection(f: LiveFixture, scenario: LiveCase): void {
     expect(acknowledgements()).toEqual([]);
     return;
   }
-  const position = f.peer.sent.length;
-  f.live.inject(envelope, 'silent');
-  expect(acknowledgements()).toEqual([]);
-  if (mode === 'unacknowledged') {
-    scenario.observeInjection?.(f, position);
+  if (mode === 'acknowledged') {
+    verifyAppend(f, scenario, 'silent', 'session.thinking.append');
+    verifyAppend(f, scenario, 'spoken', 'session.commentary.append');
+  } else {
+    const position = f.peer.sent.length;
+    f.live.inject(envelope, 'silent');
+    if (!scenario.observeInjection) throw new Error('Missing unacknowledged context fixture');
+    scenario.observeInjection(f, position);
     expect(acknowledgements()).toEqual([]);
-    return;
   }
-  const frames = f.peer.sent.slice(position);
+}
+
+function verifyAppend(f: LiveFixture, scenario: LiveCase, mode: 'silent' | 'spoken', type: string) {
+  const offset = f.peer.sent.length;
+  const eventOffset = f.events.length;
+  const envelope = f.envelope(longMaterial);
+  f.live.inject(envelope, mode);
+  const acknowledgements = () =>
+    f.events.slice(eventOffset).filter((event) => event.type === 'injectAck');
+  expect(acknowledgements()).toEqual([]);
+  const frames = f.peer.sent.slice(offset);
   expect(frames.length).toBeGreaterThan(1);
   if (!scenario.acknowledge) throw new Error('Missing append acknowledgement fixture');
   const limit = f.selection.descriptor.context.appendTokens!;
@@ -284,13 +338,15 @@ function verifyInjection(f: LiveFixture, scenario: LiveCase): void {
   const payloads = frames.map((frame) => {
     const payload = JSON.parse(frame) as { content: string; event_id: string };
     expect(countAppendTokens(payload.content)).toBeLessThanOrEqual(limit);
+    expect(payload).toMatchObject({ type, delegation_id: null });
+    expect(typeof payload.event_id).toBe('string');
     return payload;
   });
   expect(
     payloads
       .map(({ content }) => {
         const { external } = JSON.parse(content) as { external: typeof envelope };
-        expect(external.id).toBe(envelope.id);
+        expect(external).toEqual({ ...envelope, text: external.text });
         return external.text;
       })
       .join(''),
@@ -304,6 +360,36 @@ function verifyInjection(f: LiveFixture, scenario: LiveCase): void {
   scenario.acknowledge(f.peer, last);
   scenario.acknowledge(f.peer, last);
   expect(acknowledgements()).toEqual([
-    { type: 'injectAck', providerGen: 7, id: envelope.id, mode: 'silent' },
+    { type: 'injectAck', providerGen: 7, id: envelope.id, mode },
   ]);
+}
+
+function verifyLimits(
+  options: ConstructorParameters<typeof VoiceLimits>[0],
+  limit: number | undefined,
+): void {
+  const { scheduler } = options;
+  // A virtual scheduler records any deadline without opening a real timer.
+  const scheduled: number[] = [];
+  const limits = new VoiceLimits(
+    {
+      ...options,
+      spend: { usd: 60 },
+      scheduler: {
+        ...scheduler,
+        after(ms) {
+          scheduled.push(ms);
+          return () => {};
+        },
+      },
+    },
+    () => {},
+  );
+  expect(limits.remaining()).toBe(limit ? limit * 1000 : Infinity);
+  expect(limits.available()).toBe(!limit);
+  if (!limit) {
+    limits.open(limits.remaining());
+    expect(scheduled).toEqual([]);
+  }
+  limits.close();
 }
