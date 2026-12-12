@@ -152,3 +152,10 @@ See the [lean test strategy](docs/test-strategy.md) and required
 The [neutrality evidence](docs/neutrality.md) describes the isolated process test,
 the scan and their limits. See also [runtime setup and contracts](docs/runtime-contract.md),
 [architecture](docs/architecture.md) and [requirements](docs/core-requirements.md).
+
+## Contributing and license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and pull request guidance
+and the [Code of Conduct](CODE_OF_CONDUCT.md) for community standards.
+Report vulnerabilities privately through [SECURITY.md](SECURITY.md).
+Open Voice Harness is licensed under the [MIT License](LICENSE).

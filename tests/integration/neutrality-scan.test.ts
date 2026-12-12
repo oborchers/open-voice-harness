@@ -94,6 +94,12 @@ test('public repository references exempt only their URL, and generic exceptions
   const url = references.url;
   expect(trackedNeutrality('install/installer.sh', url, config)).toEqual([]);
   expect(trackedNeutrality('packaging/formula.rb', url, config)).toEqual([]);
+  for (const path of ['CONTRIBUTING.md', 'SECURITY.md', '.github/ISSUE_TEMPLATE/config.yml']) {
+    expect(trackedNeutrality(path, url, config)).toEqual([]);
+    expect(trackedNeutrality(path, url + '\n' + references.identity, config)).toContain(
+      `${path}: synthetic identity`,
+    );
+  }
   expect(
     trackedNeutrality('install/installer.sh', url + '\n' + references.identity, config),
   ).toContain('install/installer.sh: synthetic identity');
@@ -112,4 +118,19 @@ test('official model hosts are allowed only in their adapter and do not exempt o
     expect(neutrality('packages/core/src/config.ts', url, { patterns: [] })).toHaveLength(1);
   }
   expect(neutrality(path, 'https://other.example.net/v1', { patterns: [] })).toHaveLength(1);
+});
+
+test('license attribution exempts only the copyright line from private identity checks', () => {
+  const config = { patterns: [{ label: 'synthetic identity', pattern: references.identity }] };
+  const attribution = `Copyright (c) 2026 ${references.identity}\n`;
+  expect(trackedNeutrality('LICENSE', attribution, config)).toEqual([]);
+  expect(trackedNeutrality('LICENSE', attribution + references.identity, config)).toContain(
+    'LICENSE: synthetic identity',
+  );
+  expect(trackedNeutrality('docs/guide.md', attribution, config)).toContain(
+    'docs/guide.md: synthetic identity',
+  );
+  expect(trackedNeutrality('LICENSE', attribution + invalid[0], config)).toContain(
+    'LICENSE: personal home path',
+  );
 });

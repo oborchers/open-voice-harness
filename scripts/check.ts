@@ -101,7 +101,7 @@ const missing = production.filter(
 const failures = [...coverageFailures(rows), ...missing.map((path) => `Missing coverage: ${path}`)];
 console.table(rows);
 if (failures.length) throw new Error(failures.join('\n'));
-console.log(`${productionLicenses()} production dependency licenses allowed`);
+console.log(`${productionLicenses()} production package licenses allowed`);
 audit();
 run([
   'bun',

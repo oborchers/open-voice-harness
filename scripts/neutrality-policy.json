@@ -61,7 +61,7 @@
   ],
   "publicReferences": [
     {
-      "path": "^(?:install/|packaging/|research/|README\\.md$)",
+      "path": "^(?:install/|packaging/|research/|(?:README|CONTRIBUTING|SECURITY)\\.md$|\\.github/(?:pull_request_template\\.md|ISSUE_TEMPLATE/(?:config|bug_report|feature_request)\\.yml)$)",
       "pattern": "https://github\\.com/[a-zA-Z0-9_.-]+/open-voice-harness(?:\\.git)?(?=[/#\\s`\"\\'}]|$)",
       "reason": "Public source and release provenance. Only the repository URL is exempt from private identity matching, not other text in these files."
     },
@@ -69,6 +69,11 @@
       "path": "^docs/distribution\\.md$",
       "pattern": "`[a-zA-Z0-9_.-]+/open-voice-harness`",
       "reason": "Public release repository identifier in the installer documentation."
+    },
+    {
+      "path": "^LICENSE$",
+      "pattern": "(?:^|(?<=\\n))Copyright \\(c\\) [0-9]{4} [^\\r\\n]+(?=\\r?\\n|$)",
+      "reason": "The license must identify its public copyright holder. Only the copyright line is exempt from private identity matching; generic checks still apply."
     }
   ]
 }

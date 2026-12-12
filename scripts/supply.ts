@@ -55,11 +55,14 @@ export function productionLicenses(): number {
     const pkg = JSON.parse(readFileSync(real, 'utf8')) as Manifest;
     if (!licenseAllowed(typeof pkg.license === 'object' ? pkg.license.type : pkg.license))
       throw new Error(`Unknown or disallowed license: ${pkg.name}@${pkg.version}`);
-    for (const dependency of Object.keys(pkg.dependencies ?? {})) {
+    for (const [dependency, version] of Object.entries(pkg.dependencies ?? {})) {
+      if (version.startsWith('workspace:')) continue;
       inspect(dependencyManifest(dependency, dirname(real)));
     }
   }
   for (const directory of [
+    '.',
+    'apps/cli',
     'packages/core',
     'packages/live',
     'packages/tools',
@@ -68,10 +71,7 @@ export function productionLicenses(): number {
     'apps/web',
   ]) {
     const path = resolve(`${directory}/package.json`);
-    const pkg = JSON.parse(readFileSync(path, 'utf8')) as Manifest;
-    for (const [dependency, version] of Object.entries(pkg.dependencies ?? {})) {
-      if (!version.startsWith('workspace:')) inspect(dependencyManifest(dependency, dirname(path)));
-    }
+    inspect(path);
   }
   return visited.size;
 }
