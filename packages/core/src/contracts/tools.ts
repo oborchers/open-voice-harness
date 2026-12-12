@@ -36,7 +36,7 @@ export interface ToolBoundary {
     callId: string,
     name: string,
     input: JsonValue,
-    source: string,
+    origin: { source: string; approvalKey?: string | undefined },
     signal?: AbortSignal,
   ): Promise<{ allowed: boolean; reason: string }>;
   event(type: string, data: JsonValue): void;

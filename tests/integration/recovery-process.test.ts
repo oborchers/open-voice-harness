@@ -584,7 +584,7 @@ test('outbound MCP transport loss after the remote effect returns one failure an
   void remote.stop();
   release();
   const failed = await result;
-  expect(failed.status).toBe('unavailable');
+  expect(failed.status).toBe('unknown');
   await child.command('call', { id: 'lost', name: 'mcp_call', input });
   expect(
     (await state(child)).requests.filter((r) => r['type'] === 'response.item.create'),
@@ -593,7 +593,7 @@ test('outbound MCP transport loss after the remote effect returns one failure an
   await browser.until('ready');
   expect(await invoke(child, 'lost', 'mcp_call', input)).toEqual(failed);
   expect(remote.counts.call).toBe(1);
-  expect((await state(child)).calls.at(-1)?.state).toBe('failed');
+  expect((await state(child)).calls.at(-1)?.state).toBe('unknown');
 });
 
 test('SIGKILL with an unanswered agent request makes the task unknown and expires the orphaned request', async () => {

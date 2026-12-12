@@ -68,7 +68,7 @@ function toolBoundary(
     now: () => clock.now(),
     next: () => identity.next('call'),
     event: (type, data) => store.recordEvent(sessionId, type, data),
-    before: async (callId, name, input, source, signal) => {
+    before: async (callId, name, input, { source, approvalKey }, signal) => {
       const decision = await preTool(
         sources.hooks,
         runtime.processes,
@@ -79,6 +79,7 @@ function toolBoundary(
           toolName: name,
           qualifiedName: name,
           source,
+          ...(approvalKey ? { approvalKey } : {}),
           arguments: input,
           workingFolder: cwd,
         } satisfies PreToolInput,
@@ -152,7 +153,7 @@ export function toolServices(
     tools,
     beforePermission: permissionBoundary(boundary),
     beforeAgentOperation: (name: string, input: JsonValue) =>
-      boundary.before(boundary.next(), name, input, `agent-job:${name}`),
+      boundary.before(boundary.next(), name, input, { source: `agent-job:${name}` }),
     httpBridge: http.bridge,
     createGate: () => new EffectGate({ store, sessionId, identity, executor: tools, boundary }),
     bind(effectGate: EffectGate) {
@@ -227,11 +228,8 @@ function permissionBoundary(boundary: ToolBoundary) {
         : typeof details['kind'] === 'string'
           ? details['kind']
           : 'agent_permission';
-    return boundary.before(
-      input.requestId,
-      name,
-      details['rawInput'] ?? input.details,
-      `agent:${input.source}`,
-    );
+    return boundary.before(input.requestId, name, details['rawInput'] ?? input.details, {
+      source: `agent:${input.source}`,
+    });
   };
 }

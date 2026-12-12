@@ -22,7 +22,7 @@ const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & 
   $defs: Record<string, JSONSchema4>;
   'x-message-tools': Record<string, { input: string; description: string }>;
   'x-agent-job-tools': Record<string, { input: string; description: string }>;
-  'x-mcp': Record<string, { input: string; description: string }>;
+  'x-mcp': Record<string, { input: string; description: string; effect?: string }>;
   'x-builtins': Record<string, { input: string; description: string; effect?: string }>;
   'x-agent-tools': Record<string, { input: string; description: string; effect?: string }>;
   'x-routes': Record<string, Record<string, Route>>;
@@ -67,6 +67,7 @@ await output(
           {
             name,
             description: entry.description,
+            effect: entry.effect,
             parameters: schema.$defs[entry.input],
           },
         ]),

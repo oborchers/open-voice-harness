@@ -310,11 +310,9 @@ up to 24 hours. Large stdout/stderr are streamed to unique files under the file
 root, or the working directory. Results include bounded previews, `outputFiles`,
 byte counts and an explicit notice. Read those files in ranges. Files remain for
 the user to inspect. Hooks retain their bounded output and fail-closed behavior.
-MCP calls default to 30 minutes, with per-server `timeout_ms` up to 24 hours.
-The wrapper, SDK and HTTP transport use that deadline. Native Bun fetch's
-five-minute header/idle timer is disabled for MCP and task-model HTTP; their
-explicit abort controllers own the deadline. Discovery retains a
-shorter default. Abort signals reach hooks, model HTTP, shell process groups
+MCP uses a 30-minute silence deadline by default, configurable per server.
+Progress extends it. Set `timeout_ms` to zero to disable it. MCP and task-model
+HTTP both disable Bun's automatic five-minute timer. Abort signals reach hooks, model HTTP, shell process groups
 and MCP calls. Remote effects may still complete after cancellation, so their
 outcomes remain uncertain. Voice renewal interrupts foreground calls only.
 

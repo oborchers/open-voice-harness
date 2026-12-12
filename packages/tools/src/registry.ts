@@ -1,17 +1,13 @@
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
-import type { AnySchema, ValidateFunction } from 'ajv';
+import type { AnySchema } from 'ajv';
 import type { JsonValue, LiveTool, ToolBoundary, ToolRegistration } from '@ovh/core/contracts';
 
 import type { EffectExecutor, EffectPermit, ToolEffect } from '@ovh/core/effect-executor';
 
-interface Entry {
+interface Entry extends ToolEffect {
   definition: LiveTool;
-  handler: ToolEffect['handler'];
-  validate: ValidateFunction;
   taskOnly: boolean;
-  source: string | ((input: JsonValue, result: JsonValue) => string);
-  target?: (input: JsonValue) => { name: string; input: JsonValue };
 }
 function objectSchema(schema: { [key: string]: unknown }): boolean {
   const props = schema['properties'];
@@ -151,11 +147,19 @@ export class Tools implements ToolRegistration, EffectExecutor {
     );
   }
   removeTool(name: string, source: string): void {
-    if (this.entries.get(name)?.source === source) this.entries.delete(name);
+    const entry = this.entries.get(name);
+    if (entry?.source !== source) return;
+    this.entries.delete(name);
+    this.ajv.removeSchema(entry.definition.parameters as AnySchema);
   }
-  replaceTool(definition: LiveTool, handler: Entry['handler'], source: string): void {
-    if (this.entries.get(definition.name)?.source === source) this.entries.delete(definition.name);
-    this.registerTool(definition, handler, source);
+  replaceTool(
+    definition: LiveTool,
+    handler: Entry['handler'],
+    source: string,
+    target?: Entry['target'],
+  ): void {
+    this.removeTool(definition.name, source);
+    this.registerTool(definition, handler, source, target);
   }
   definitions(): LiveTool[] {
     return this.modelDefinitions()

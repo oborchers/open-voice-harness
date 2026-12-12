@@ -63,7 +63,7 @@ test('HTTP body budgets cover streamed chunks, empty responses and consumer canc
   expect((await runtime.fetch(new URL('/empty', listener.url))).status).toBe(204);
   const small = await runtime.fetch(listener.url, {}, { timeoutMs: 1000, maxBytes: 16 });
   expect(small.url).toBe(listener.url.href);
-  expect(small.arrayBuffer()).rejects.toThrow('MCP response byte limit');
+  expect(small.arrayBuffer()).rejects.toThrow('MCP message byte limit');
   const cancelled = await runtime.fetch(
     listener.url,
     { signal: new AbortController().signal },
@@ -113,4 +113,63 @@ test('native MCP and model fetch disable the hidden five-minute timer and retain
   } finally {
     mock.mockRestore();
   }
+});
+
+test('MCP fetch bounds headers and stalled bodies and lets chunk progress or zero keep a request alive', async () => {
+  const release = Promise.withResolvers<void>();
+  const listener = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === '/headers') {
+        await release.promise;
+        return new Response('late');
+      }
+      if (path === '/slow') {
+        await Bun.sleep(220);
+        return new Response('no deadline');
+      }
+      if (path === '/stalled')
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('partial'));
+            },
+          }),
+        );
+      return new Response(
+        new ReadableStream({
+          async start(controller) {
+            for (let index = 0; index < 4; index++) {
+              controller.enqueue(new TextEncoder().encode('part'));
+              await Bun.sleep(65);
+            }
+            controller.close();
+          },
+        }),
+      );
+    },
+  });
+  cleanup.push(() => {
+    release.resolve();
+    void listener.stop(true);
+  });
+  const opts = workspace();
+  const runtime = mcpRuntime(opts.cwd, join(opts.home, 'state'));
+  const limits = { timeoutMs: 200, maxBytes: 1024 };
+  const outcomes = await Promise.allSettled([
+    runtime.fetch(new URL('/headers', listener.url), { method: 'DELETE' }, limits),
+    runtime
+      .fetch(new URL('/stalled', listener.url), {}, limits)
+      .then((response) => response.text()),
+    runtime
+      .fetch(new URL('/slow', listener.url), {}, { ...limits, timeoutMs: 0 })
+      .then((response) => response.text()),
+    runtime.fetch(new URL('/chunks', listener.url), {}, limits).then((response) => response.text()),
+  ]);
+  expect(outcomes[0]?.status).toBe('rejected');
+  expect(outcomes[1]?.status).toBe('rejected');
+  expect(outcomes[2]).toEqual({ status: 'fulfilled', value: 'no deadline' });
+  expect(outcomes[3]).toEqual({ status: 'fulfilled', value: 'partpartpartpart' });
 });

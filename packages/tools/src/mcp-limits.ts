@@ -1,68 +1,79 @@
-import type { JsonValue } from '@ovh/core/contracts';
+import { textPage } from '@ovh/core/contracts';
+import type { JsonValue, McpResultPage, McpRuntime } from '@ovh/core/contracts';
 
-export const mcpLimits = {
-  descriptionBytes: 2048,
-  schemaBytes: 32768,
-  resultBytes: 65536,
-  catalogBytes: 49152,
-  responseBytes: 1048576,
-  tools: 128,
-};
-export function jsonBytes(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
-}
-export function boundedMcpText(text: string, bytes: number, marker: string): string {
-  const encoded = new TextEncoder().encode(text);
-  if (encoded.byteLength <= bytes) return text;
-  const suffix = `\n[Truncated ${marker}]`;
-  const suffixBytes = new TextEncoder().encode(suffix);
-  if (suffixBytes.byteLength > bytes)
-    return new TextDecoder().decode(suffixBytes.subarray(0, Math.max(0, bytes)), { stream: true });
-  const prefixBytes = Math.max(0, bytes - new TextEncoder().encode(suffix).byteLength);
-  return new TextDecoder().decode(encoded.subarray(0, prefixBytes), { stream: true }) + suffix;
-}
-export function boundedMcpResult(result: JsonValue): JsonValue {
-  const bytes = jsonBytes(result);
-  if (bytes <= mcpLimits.resultBytes) return result;
-  return {
-    content: [
-      {
-        type: 'text',
-        text: boundedMcpText(
-          JSON.stringify(result),
-          Math.floor((mcpLimits.resultBytes - 512) / 2),
-          'MCP result',
-        ),
-      },
-    ],
-    ...(result && typeof result === 'object' && !Array.isArray(result) && result['isError'] === true
-      ? { isError: true }
-      : {}),
-    truncated: true,
-    originalBytes: bytes,
-  };
+export const mcpMessageBytes = 1048576;
+const inlineBytes = 65536;
+const retainedBytes = 16 * mcpMessageBytes;
+const pageChars = 16000;
+
+interface SavedResult {
+  source: string;
+  text: string;
+  bytes: number;
 }
 
-/** Catalog size is a description budget. Names and validation schemas stay intact. */
-export function compactMcpCatalog<T extends { description?: string | undefined }>(tools: T[]) {
-  const originalBytes = jsonBytes(tools);
-  const baseBytes = jsonBytes(tools.map((tool) => ({ ...tool, description: '' })));
-  const descriptionBytes = Math.min(
-    mcpLimits.descriptionBytes,
-    Math.max(0, Math.floor((mcpLimits.catalogBytes - baseBytes) / Math.max(1, tools.length)) - 256),
-  );
-  let shortened = 0;
-  const compact = tools.map((tool) => {
-    const description = boundedMcpText(tool.description ?? '', descriptionBytes, 'MCP description');
-    if (description !== (tool.description ?? '')) shortened++;
-    return { ...tool, description };
-  });
-  return {
-    tools: compact,
-    diagnostic: {
-      originalBytes,
-      shortened,
-      softLimitExceeded: originalBytes > mcpLimits.catalogBytes,
-    },
-  };
+/** Each workspace session owns its continuations. Reading a page never calls the server. */
+export class McpResults {
+  private readonly entries = new Map<string, SavedResult>();
+  private bytes = 0;
+  constructor(private readonly nonce: McpRuntime['nonce']) {}
+
+  pack(result: JsonValue, source: string): JsonValue {
+    const text = JSON.stringify(result);
+    const bytes = new TextEncoder().encode(text).byteLength;
+    if (bytes <= inlineBytes) return result;
+    if (bytes > retainedBytes) throw new Error('MCP result storage capacity');
+    for (const [id, entry] of this.entries) {
+      if (this.bytes + bytes <= retainedBytes) break;
+      this.entries.delete(id);
+      this.bytes -= entry.bytes;
+    }
+    const id = this.nonce();
+    this.entries.set(id, { source, text, bytes });
+    this.bytes += bytes;
+    return {
+      ...this.page(id, 0),
+      ...(result &&
+      typeof result === 'object' &&
+      !Array.isArray(result) &&
+      result['isError'] === true
+        ? { isError: true }
+        : {}),
+    };
+  }
+
+  source(id: string): string {
+    return this.entries.get(id)?.source ?? 'mcp:result';
+  }
+
+  page(id: string, offset: number): McpResultPage & { [key: string]: JsonValue } {
+    const entry = this.entries.get(id);
+    if (!entry) throw new Error('MCP result expired or is outside this session');
+    const { end, text } = textPage(entry.text, offset, pageChars);
+    this.entries.delete(id);
+    this.entries.set(id, entry);
+    return {
+      resultId: id,
+      output: text,
+      total: entry.text.length,
+      nextOffset: end < entry.text.length ? end : null,
+    };
+  }
+
+  resolve(value: JsonValue): JsonValue {
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      Array.isArray(value) ||
+      typeof value['resultId'] !== 'string'
+    )
+      return value;
+    const entry = this.entries.get(value['resultId']);
+    return entry ? (JSON.parse(entry.text) as JsonValue) : value;
+  }
+
+  close(): void {
+    this.entries.clear();
+    this.bytes = 0;
+  }
 }

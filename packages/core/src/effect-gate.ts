@@ -94,7 +94,8 @@ export class EffectGate {
   private finish(call: Call, result: ExternalEnvelope, acceptsResult: () => boolean) {
     if (this.closed || !acceptsResult()) return;
     const status = (JSON.parse(result.text) as { status: string }).status;
-    const state = status === 'succeeded' ? 'succeeded' : status === 'denied' ? 'denied' : 'failed';
+    const state =
+      (['succeeded', 'denied', 'unknown'] as const).find((state) => state === status) ?? 'failed';
     this.journal.finish(call, result, state);
     return result;
   }
@@ -102,6 +103,12 @@ export class EffectGate {
     const data = this.journal.data(call);
     if (data.name !== input.name || JSON.stringify(data.input) !== JSON.stringify(input.input))
       return this.failure(call.id, input.name, 'failed', 'Call correlation conflict');
+    if (
+      call.state === 'unknown' &&
+      data.result &&
+      (JSON.parse(data.result.text) as { status?: string }).status === 'unknown'
+    )
+      return externalEnvelope(this.options.store, this.options.sessionId, data.result);
     if (call.state === 'unknown' || call.state === 'cancelled')
       return this.failure(call.id, input.name, call.state, 'Interrupted call will not be repeated');
     if (data.result)

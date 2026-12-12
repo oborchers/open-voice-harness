@@ -7579,7 +7579,7 @@
           },
           "timeout_ms": {
             "type": "integer",
-            "minimum": 10,
+            "minimum": 0,
             "maximum": 86400000
           }
         },
@@ -7949,6 +7949,10 @@
           },
           "qualifiedName": {
             "type": "string"
+          },
+          "approvalKey": {
+            "type": "string",
+            "description": "Identity of the MCP tool and its advertised definition for approval decisions."
           },
           "source": {
             "type": "string"
@@ -9091,10 +9095,120 @@
         "properties": {
           "server": {
             "type": "string"
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "server"
+        ]
+      },
+      "McpServerInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "server": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "server"
+        ]
+      },
+      "McpContextInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "server": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "resources",
+              "templates",
+              "resource",
+              "prompts",
+              "prompt",
+              "subscribe",
+              "unsubscribe"
+            ]
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "arguments": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "server",
+          "action",
+          "cursor",
+          "target",
+          "arguments"
+        ]
+      },
+      "McpResultInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "result_id": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "result_id",
+          "offset"
+        ]
+      },
+      "McpResultPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resultId": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nextOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "resultId",
+          "output",
+          "total",
+          "nextOffset"
         ]
       },
       "McpCallInput": {

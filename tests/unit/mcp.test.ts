@@ -162,6 +162,8 @@ test('agent execution values decode structured and textual MCP results without l
   expect(mcpValue({ content: [{ type: 'text', text: 'plain text' }] })).toBe('plain text');
   expect(mcpValue({ isError: true, content: [{ type: 'text', text: 'external error' }] })).toEqual({
     status: 'failed',
+    isError: true,
+    content: [{ type: 'text', text: 'external error' }],
   });
   for (const content of [
     [],
@@ -176,25 +178,38 @@ test('agent execution values decode structured and textual MCP results without l
     expect(mcpValue({ content })).toEqual({ content });
 });
 
-test('MCP truncation keeps byte limits and error markers even for escaped or multibyte text', async () => {
-  const { boundedMcpText, boundedMcpResult, jsonBytes, mcpLimits } =
-    await import('../../packages/tools/src/mcp-limits');
-  expect(boundedMcpText('short', 2048, 'text')).toBe('short');
-  expect(boundedMcpText('long', 0, 'text')).toBe('');
-  const text = boundedMcpText('ä'.repeat(5000), 2048, 'text');
-  expect(Buffer.byteLength(text)).toBeLessThanOrEqual(2048);
-  expect(text).not.toContain('�');
-  expect(boundedMcpResult({ content: [] })).toEqual({ content: [] });
-  for (const result of [
-    { isError: true, content: [{ type: 'text', text: '"\\'.repeat(50000) }] },
-    'ä'.repeat(100000),
-    Array.from({ length: 40000 }, () => null),
-  ]) {
-    const bounded = boundedMcpResult(result);
-    expect(jsonBytes(bounded)).toBeLessThanOrEqual(mcpLimits.resultBytes);
-    expect(bounded).toMatchObject({ truncated: true });
+test('MCP pages preserve JSON escapes, error markers and surrogate pairs', async () => {
+  const { McpResults } = await import('../../packages/tools/src/mcp-limits');
+  const results = new McpResults(() => 'result');
+  const result = { isError: true, content: [{ type: 'text', text: 'ä😃'.repeat(50000) }] };
+  const first = results.pack(result, 'mcp:fixture/tool') as ReturnType<typeof results.page>;
+  expect(first).toMatchObject({ isError: true, resultId: 'result' });
+  expect(results.resolve(first)).toEqual(result);
+  expect(results.source(first.resultId)).toBe('mcp:fixture/tool');
+  let output = first.output;
+  let offset = first.nextOffset;
+  while (offset !== null) {
+    const page = results.page(first.resultId, offset);
+    output += page.output;
+    offset = page.nextOffset;
   }
-  expect(
-    boundedMcpResult({ isError: true, content: [{ type: 'text', text: 'x'.repeat(100000) }] }),
-  ).toMatchObject({ isError: true });
+  expect(JSON.parse(output)).toEqual(result);
+  results.close();
+  expect(() => results.page(first.resultId, 0)).toThrow('outside this session');
+});
+
+test('MCP result pages respect session storage capacity and evict the oldest reference', async () => {
+  const { McpResults, mcpMessageBytes } = await import('../../packages/tools/src/mcp-limits');
+  let sequence = 0;
+  const results = new McpResults(() => String(++sequence));
+  const result = 'x'.repeat(mcpMessageBytes - 2);
+  const first = results.pack(result, 'mcp:first/tool') as ReturnType<typeof results.page>;
+  for (let index = 0; index < 16; index++) results.pack(result, 'mcp:second/tool');
+  expect(() => results.page(first.resultId, 0)).toThrow('outside this session');
+  expect(results.resolve(first)).toEqual(first);
+  expect(results.source(first.resultId)).toBe('mcp:result');
+  expect(results.resolve(results.page('17', 0))).toBe(result);
+  expect(() => results.pack('x'.repeat(mcpMessageBytes * 16), 'mcp:large/tool')).toThrow(
+    'MCP result storage capacity',
+  );
 });

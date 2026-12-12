@@ -5,7 +5,8 @@ Voice Harness sends or accepts for the listed model and connection. **Gap**
 marks a feature the integration still lacks. A blank reason means both columns
 match. Offline tests compare the tables with the adapter settings and the
 requests sent by each test adapter. The separate text and summary endpoints
-are described in [the runtime contract](runtime-contract.md).
+are described in [the runtime contract](runtime-contract.md). Model Context Protocol
+and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 
 ## fake
 

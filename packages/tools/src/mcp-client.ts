@@ -6,16 +6,24 @@ import {
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
-import { boundedMcpText, boundedMcpResult, mcpLimits } from './mcp-limits';
-import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import type { JsonValue, McpRuntime, McpSource } from '@ovh/core/contracts';
+import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import {
+  McpError,
+  ErrorCode,
+  ToolListChangedNotificationSchema,
+  ResourceListChangedNotificationSchema,
+  ResourceUpdatedNotificationSchema,
+  PromptListChangedNotificationSchema,
+} from '@modelcontextprotocol/sdk/types.js';
+import type { JsonValue, McpContextInput, McpRuntime, McpSource } from '@ovh/core/contracts';
+import { mcpMessageBytes } from './mcp-limits';
 import { McpOAuth } from './mcp-oauth';
 
 const transportErrors = new Set<number>([ErrorCode.ConnectionClosed, ErrorCode.RequestTimeout]);
 
 export class McpClient {
   private client: Client | undefined;
+  private readonly expired = new WeakSet<Client>();
   private transport: Transport | undefined;
   private connecting: Promise<Client> | undefined;
   private epoch = 0;
@@ -25,16 +33,28 @@ export class McpClient {
   private oauth: McpOAuth | undefined;
   private secrets: string[] = [];
   private readonly requestFetch: McpRuntime['fetch'];
+  private readonly timeout: number;
+  readonly changes = { tools: 0, resources: 0, prompts: 0 };
   status = 'idle';
   constructor(
     readonly source: McpSource,
     private readonly runtime: McpRuntime,
+    private readonly onToolsChanged: () => void,
   ) {
+    this.timeout = source.config.timeout_ms ?? 1800000;
     this.requestFetch = (input, init) =>
       runtime.fetch(input, init, {
-        timeoutMs: source.config.timeout_ms ?? 1800000,
-        maxBytes: mcpLimits.responseBytes,
+        maxBytes: mcpMessageBytes,
+        timeoutMs: this.timeout,
       });
+  }
+  private options(signal?: AbortSignal): RequestOptions {
+    return {
+      ...(signal ? { signal } : {}),
+      timeout: this.timeout,
+      onprogress: () => {},
+      resetTimeoutOnProgress: true,
+    };
   }
   private authorization(): McpOAuth {
     this.oauth ??= new McpOAuth(this.source, { ...this.runtime, fetch: this.requestFetch });
@@ -51,7 +71,7 @@ export class McpClient {
         env,
         cwd: this.runtime.cwd,
         stderr: 'ignore',
-        maxBufferSize: mcpLimits.responseBytes,
+        maxBufferSize: mcpMessageBytes,
       });
     }
     if (config.transport !== 'http' || !config.url) throw new Error('Unsupported MCP transport');
@@ -69,141 +89,165 @@ export class McpClient {
       ...(oauth?.tokens() ? { authProvider: oauth } : {}),
       requestInit: { headers },
       fetch: this.requestFetch,
-      reconnectionOptions: {
-        maxRetries: 0,
-        initialReconnectionDelay: 1000,
-        maxReconnectionDelay: 1000,
-        reconnectionDelayGrowFactor: 1,
-      },
     });
   }
-  private async bounded<T>(
-    work: (signal: AbortSignal) => Promise<T>,
-    timeout = this.source.config.timeout_ms ?? 1800000,
-    signal?: AbortSignal,
-  ): Promise<T> {
-    signal?.throwIfAborted();
-    const controller = new AbortController();
-    let cancel: () => void = () => {};
-    const limit = new Promise<never>((_, reject) => {
-      cancel = this.runtime.scheduler.after(timeout, () => {
-        controller.abort();
-        reject(new Error('MCP timeout'));
+  private watch(client: Client): void {
+    const capabilities = client.getServerCapabilities();
+    if (capabilities?.tools?.listChanged)
+      client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+        this.changes.tools++;
+        this.onToolsChanged();
       });
-    });
-    let rejectAbort!: () => void;
-    const aborted = new Promise<never>((_, reject) => {
-      rejectAbort = () => {
-        controller.abort();
-        reject(new Error('MCP interrupted'));
-      };
-    });
-    signal?.addEventListener('abort', rejectAbort, { once: true });
+    if (capabilities?.prompts?.listChanged)
+      client.setNotificationHandler(PromptListChangedNotificationSchema, () => {
+        this.changes.prompts++;
+      });
+    if (capabilities?.resources?.listChanged)
+      client.setNotificationHandler(ResourceListChangedNotificationSchema, () => {
+        this.changes.resources++;
+      });
+    if (capabilities?.resources?.subscribe)
+      client.setNotificationHandler(ResourceUpdatedNotificationSchema, () => {
+        this.changes.resources++;
+      });
+  }
+  private observe(client: Client, transport: Transport): void {
+    client.onclose = () => {
+      if (this.client === client) this.failure(new Error('MCP connection closed'));
+    };
+    client.onerror = (error) => {
+      if (this.client === client && sessionExpired(error, transport)) {
+        this.expired.add(client);
+        this.changes.tools++;
+        this.onToolsChanged();
+        this.failure(error);
+        this.retryAt = 0;
+      }
+    };
+  }
+  private async connect(signal?: AbortSignal): Promise<Client> {
+    signal?.throwIfAborted();
+    if (this.client) return this.client;
+    if (!this.connecting) {
+      if (
+        this.status === 'needs auth' &&
+        JSON.stringify(this.oauth?.tokens()) === this.blockedTokens
+      )
+        throw new UnauthorizedError();
+      if (this.runtime.now() < this.retryAt) throw new Error('MCP backoff');
+      this.connecting = this.open().finally(() => {
+        this.connecting = undefined;
+      });
+    }
+    if (!signal) return this.connecting;
+    const { promise, reject } = Promise.withResolvers<never>();
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
     try {
-      return await Promise.race([work(controller.signal), limit, aborted]);
+      return await Promise.race([this.connecting, promise]);
     } finally {
-      cancel();
-      signal?.removeEventListener('abort', rejectAbort);
+      signal.removeEventListener('abort', abort);
     }
   }
-  private async connect(): Promise<Client> {
-    if (this.client) return this.client;
-    if (this.status === 'needs auth' && JSON.stringify(this.oauth?.tokens()) === this.blockedTokens)
-      throw new UnauthorizedError();
-    if (this.runtime.now() < this.retryAt) throw new Error('MCP backoff');
-    if (this.connecting) return this.connecting;
+  private async open(): Promise<Client> {
     const epoch = this.epoch;
-    this.connecting = (async () => {
+    try {
       const transport = this.createTransport();
       const client = new Client({ name: 'open-voice-harness', version: '0.1.0' });
       this.transport = transport;
-      await this.bounded(
-        (signal) => client.connect(transport, { signal }),
-        this.source.config.timeout_ms ?? 5000,
-      );
-      if (epoch !== this.epoch) {
-        await client.close();
-        throw new Error('MCP interrupted');
-      }
+      await client.connect(transport, this.options());
+      if (epoch !== this.epoch) throw new Error('MCP interrupted');
+      this.watch(client);
+      this.observe(client, transport);
       this.client = client;
       this.status = 'ready';
       this.failures = 0;
       return client;
-    })();
-    try {
-      return await this.connecting;
-    } finally {
-      this.connecting = undefined;
+    } catch (error) {
+      if (epoch === this.epoch) this.failure(error);
+      throw error;
     }
   }
   redact(value: unknown): JsonValue {
-    let text = JSON.stringify(value);
-    for (const secret of this.secrets) text = text.split(secret).join('[credential]');
-    return JSON.parse(this.oauth?.redact(text) ?? text) as JsonValue;
+    let encoded = JSON.stringify(value);
+    for (const secret of this.secrets) encoded = encoded.split(secret).join('[credential]');
+    return JSON.parse(this.oauth?.redact(encoded) ?? encoded) as JsonValue;
   }
   private failure(error: unknown): void {
-    if (error instanceof Error && error.message === 'MCP backoff') return;
-    const unauthorized =
-      error instanceof UnauthorizedError ||
-      (error instanceof StreamableHTTPError && error.code === 401);
+    const unauthorized = authError(error);
     this.status = unauthorized ? 'needs auth' : 'unavailable';
-    if (this.status === 'needs auth') this.blockedTokens = JSON.stringify(this.oauth?.tokens());
+    if (unauthorized) this.blockedTokens = JSON.stringify(this.oauth?.tokens());
     this.retryAt = this.runtime.now() + Math.min(60000, 1000 * 2 ** this.failures++);
     this.disconnect();
   }
-  async discover(signal?: AbortSignal): Promise<Tool[] | undefined> {
+  async discover(cursor?: string, signal?: AbortSignal) {
     try {
-      const client = await this.bounded(
-        () => this.connect(),
-        this.source.config.timeout_ms ?? 5000,
-        signal,
-      );
-      signal?.throwIfAborted();
-      const tools: Tool[] = [];
-      let cursor: string | undefined;
-      const cursors = new Set<string>();
-      do {
-        const page = await this.bounded(
-          (signal) => client.listTools(cursor ? { cursor } : {}, { signal }),
-          this.source.config.timeout_ms ?? 5000,
-          signal,
-        );
-        tools.push(...page.tools);
-        cursor = page.nextCursor;
-        if (cursor && cursors.has(cursor)) throw new Error('MCP repeated cursor');
-        if (cursor) cursors.add(cursor);
-        if (tools.length > 1000) throw new Error('MCP catalog limit');
-      } while (cursor);
-      return tools;
+      return await this.read(async (client, options) => {
+        if (!client.getServerCapabilities()?.tools) return { status: 'unsupported' };
+        return client.listTools(cursor === undefined ? {} : { cursor }, options);
+      }, signal);
     } catch (error) {
       signal?.throwIfAborted();
-      this.failure(error);
-      return;
+      return this.readError(error);
+    }
+  }
+  private async read<T>(
+    work: (client: Client, options: RequestOptions) => Promise<T>,
+    signal?: AbortSignal,
+  ) {
+    const client = await this.connect(signal);
+    try {
+      return await work(client, this.options(signal));
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (this.client === client && authError(error)) this.failure(error);
+      throw error;
+    }
+  }
+  private readError(error: unknown): { status: string; reason?: string } {
+    if (this.status !== 'ready') return { status: this.status };
+    if (error instanceof McpError && !transportErrors.has(error.code))
+      return this.redact({ status: 'failed', reason: error.message }) as {
+        status: string;
+        reason: string;
+      };
+    return { status: 'unavailable', reason: failureReason(error) };
+  }
+  async context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {
+    try {
+      const result = await this.read(
+        (client, options) => contextRequest(client, input, options),
+        signal,
+      );
+      return this.redact(result);
+    } catch (error) {
+      signal?.throwIfAborted();
+      return this.readError(error);
     }
   }
   async call(name: string, input: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+    let client: Client | undefined;
     try {
-      const client = await this.bounded(() => this.connect(), undefined, signal);
+      client = await this.connect(signal);
       signal?.throwIfAborted();
-      const args = input as { [key: string]: unknown };
-      const result = await this.bounded(
-        (signal) =>
-          client.callTool({ name, arguments: args }, undefined, {
-            signal,
-            timeout: this.source.config.timeout_ms ?? 1800000,
-          }),
-        undefined,
-        signal,
+      return this.redact(
+        await client.callTool(
+          { name, arguments: input as Record<string, unknown> },
+          undefined,
+          this.options(signal),
+        ),
       );
-      return boundedMcpResult(this.redact(result));
     } catch (error) {
       signal?.throwIfAborted();
-      if (error instanceof McpError && !transportErrors.has(error.code)) {
-        const safe = this.redact({ reason: error.message }) as { reason: string };
-        return { status: 'failed', reason: boundedMcpText(safe.reason, 2048, 'MCP error') };
-      }
-      this.failure(error);
-      return { status: this.status };
+      if (!client) return { status: this.status };
+      if (error instanceof McpError && !transportErrors.has(error.code))
+        return this.redact({ status: 'failed', reason: error.message });
+      if (this.client === client && authError(error)) this.failure(error);
+      if (this.status === 'needs auth') return { status: this.status };
+      return {
+        status: 'unknown',
+        reason: this.expired.has(client) ? 'session_expired' : failureReason(error),
+      };
     }
   }
   async login(signal?: AbortSignal): Promise<JsonValue> {
@@ -212,11 +256,7 @@ export class McpClient {
       return { status: 'unavailable' };
     this.retryAt = 0;
     this.disconnect();
-    const result = await this.bounded(
-      (requestSignal) => this.authorization().login(requestSignal),
-      undefined,
-      signal,
-    );
+    const result = await this.authorization().login(signal ?? new AbortController().signal);
     this.status = 'needs auth';
     return result;
   }
@@ -231,4 +271,74 @@ export class McpClient {
     this.disconnect();
     this.oauth?.close();
   }
+}
+
+function failureReason(error: unknown): string {
+  return (error instanceof McpError && error.code === Number(ErrorCode.RequestTimeout)) ||
+    (error instanceof Error && error.name === 'TimeoutError')
+    ? 'idle_timeout'
+    : 'connection_lost';
+}
+
+function authError(error: unknown): boolean {
+  return (
+    error instanceof UnauthorizedError ||
+    (error instanceof StreamableHTTPError && error.code === 401)
+  );
+}
+
+function sessionExpired(error: unknown, transport: Transport): boolean {
+  return (
+    error instanceof StreamableHTTPError &&
+    error.code === 404 &&
+    transport instanceof StreamableHTTPClientTransport &&
+    transport.sessionId !== undefined
+  );
+}
+
+function promptRequest(client: Client, input: McpContextInput, options: RequestOptions) {
+  if (!client.getServerCapabilities()?.prompts) return { status: 'unsupported' };
+  if (input.action === 'prompts')
+    return client.listPrompts(input.cursor === null ? {} : { cursor: input.cursor }, options);
+  if (!input.target) throw new McpError(ErrorCode.InvalidParams, 'MCP prompt name required');
+  return client.getPrompt({ name: input.target, ...promptArguments(input.arguments) }, options);
+}
+
+function promptArguments(value: string | null): { arguments?: Record<string, string> } {
+  if (value === null) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new McpError(ErrorCode.InvalidParams, 'MCP prompt arguments must be JSON');
+  }
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    !Object.values(parsed).every((item) => typeof item === 'string')
+  )
+    throw new McpError(ErrorCode.InvalidParams, 'MCP prompt arguments must be string values');
+  return { arguments: parsed as Record<string, string> };
+}
+
+async function contextRequest(
+  client: Client,
+  input: McpContextInput,
+  options: RequestOptions,
+): Promise<unknown> {
+  const capabilities = client.getServerCapabilities();
+  const cursor = input.cursor === null ? {} : { cursor: input.cursor };
+  const target = input.target;
+  if (input.action === 'prompts' || input.action === 'prompt')
+    return promptRequest(client, input, options);
+  if (!capabilities?.resources) return { status: 'unsupported' };
+  if (input.action === 'resources') return client.listResources(cursor, options);
+  if (input.action === 'templates') return client.listResourceTemplates(cursor, options);
+  if (!target) throw new McpError(ErrorCode.InvalidParams, 'MCP resource URI required');
+  if (input.action === 'resource') return client.readResource({ uri: target }, options);
+  if (!capabilities.resources.subscribe) return { status: 'unsupported' };
+  if (input.action === 'subscribe') await client.subscribeResource({ uri: target }, options);
+  else await client.unsubscribeResource({ uri: target }, options);
+  return { status: 'ready' };
 }

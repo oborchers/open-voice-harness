@@ -250,7 +250,14 @@ url="${broken.url}"`,
   const app = launch(opts);
   expect(await app.mcp.discover('future')).toEqual({ status: 'unavailable' });
   expect(await app.mcp.discover('missing')).toEqual({ status: 'needs auth' });
-  expect(await app.mcp.discover('paged')).toMatchObject({ status: 'ready' });
+  expect(await app.mcp.discover('paged')).toMatchObject({
+    status: 'ready',
+    nextCursor: 'next-page',
+  });
+  expect(paged.counts.list).toBe(1);
+  expect(await app.mcp.discover('paged', undefined, 'next-page')).toMatchObject({
+    nextCursor: null,
+  });
   expect(paged.counts.list).toBe(2);
   expect(await app.mcp.discover('filtered')).toMatchObject({ tools: [] });
   expect(await app.mcp.discover('disabled')).toMatchObject({ tools: [] });
@@ -265,7 +272,7 @@ url="${broken.url}"`,
   expect(broken.counts.initialize).toBe(1);
 });
 
-test('cyclic and oversized catalogs are bounded instead of blocking discovery', async () => {
+test('a repeated cursor is reported and a catalog of 1001 tools is accessible', async () => {
   const opts = workspace();
   const cyclic = httpPeer({ mode: 'repeated' });
   const oversized = httpPeer({ mode: 'oversized' });
@@ -274,9 +281,23 @@ test('cyclic and oversized catalogs are bounded instead of blocking discovery', 
     `config_version=1\n[servers.cyclic]\ntransport="http"\nurl="${cyclic.url}"\n[servers.oversized]\ntransport="http"\nurl="${oversized.url}"`,
   );
   const app = launch(opts);
-  expect(await app.mcp.discover('cyclic')).toEqual({ status: 'unavailable' });
+  expect(await app.mcp.discover('cyclic')).toMatchObject({ nextCursor: 'next-page' });
+  expect(await app.mcp.discover('cyclic', undefined, 'next-page')).toMatchObject({
+    status: 'failed',
+    reason: 'MCP repeated cursor',
+  });
   expect(cyclic.counts.list).toBe(2);
-  expect(await app.mcp.discover('oversized')).toEqual({ status: 'unavailable' });
+  const catalog = await app.mcp.discover('oversized');
+  expect(String(JSON.stringify(catalog))).toContain('resultId');
+  expect(await app.mcp.accepts('oversized__t1000', { text: 'last tool' })).toBe(true);
+  expect(
+    outcome(
+      await app.tools.invoke('mcp_call', {
+        name: 'oversized__t1000',
+        arguments: JSON.stringify({ text: 'last tool' }),
+      }),
+    ).status,
+  ).toBe('succeeded');
 });
 
 test('standalone MCP port can discover and route without a voice registry', async () => {
@@ -328,49 +349,75 @@ test('stdio application errors keep the child available for the next healthy cal
   expect(healthy.text).toContain('healthy');
 });
 
-test('bounded MCP catalog truncates descriptions, rejects oversized schemas and caps all registered routes', async () => {
+async function readMcpPages(app: ReturnType<typeof launch>, first: unknown) {
+  type Page = { resultId: string; output: string; nextOffset: number | null };
+  let page = first as Page;
+  let json = page.output;
+  while (page.nextOffset !== null) {
+    page = outcome(
+      await app.tools.invoke('mcp_result', {
+        result_id: page.resultId,
+        offset: page.nextOffset,
+      }),
+    ).result as Page;
+    json += page.output;
+  }
+  return JSON.parse(json) as unknown;
+}
+
+test('oversized catalog entries stay complete and are callable through the generic route', async () => {
   const opts = workspace();
   const schema = { type: 'object', properties: {}, required: [], additionalProperties: false };
+  const description = 'ä'.repeat(5000);
+  const largeSchema = {
+    ...schema,
+    required: ['value'],
+    properties: { value: { type: 'string', enum: ['x', 'z'.repeat(66000)] } },
+  };
   const peer = httpPeer({
     tools: [
-      { name: 'large_description', description: 'ä'.repeat(5000), inputSchema: schema },
-      { name: 'large_schema', inputSchema: { ...schema, description: 'x'.repeat(33000) } },
+      { name: 'large_description', description, inputSchema: schema },
+      { name: 'large_schema', inputSchema: largeSchema },
     ],
-  });
-  const many = httpPeer({
-    tools: Array.from({ length: 200 }, (_, i) => ({ name: `t${i}`, inputSchema: schema })),
   });
   put(
     join(opts.home, 'mcp.toml'),
-    `config_version=1\n[servers.bounded]\ntransport="http"\nurl="${peer.url}"\n[servers.many]\ntransport="http"\nurl="${many.url}"`,
+    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
   );
   const app = launch(opts);
-  const catalog = (await app.mcp.discover('bounded')) as {
+  const catalog = (await readMcpPages(app, await app.mcp.discover('remote'))) as {
     tools: { description: string }[];
     unavailable: { reason: string }[];
   };
-  const description = JSON.parse(catalog.tools[0]!.description) as { text: string };
-  expect(Buffer.byteLength(description.text)).toBeLessThanOrEqual(2048);
-  expect(description.text).toContain('[Truncated MCP description]');
-  expect(description.text).not.toContain('�');
-  expect(catalog.unavailable[0]?.reason).toBe('MCP schema byte limit');
-  const remaining = (await app.mcp.discover('many')) as {
-    tools: unknown[];
-    unavailable: { reason: string }[];
-    omitted: number;
-  };
+  expect(catalog).toMatchObject({
+    tools: [
+      { name: 'remote__large_description' },
+      { name: 'remote__large_schema', inputSchema: largeSchema },
+    ],
+    unavailable: [{ name: 'remote__large_schema' }],
+  });
+  expect(catalog.tools[0]?.description).toContain(description);
+  expect(catalog.unavailable[0]?.reason).toContain('use mcp_call');
   expect(
-    app.sources.mcpServers.reduce((sum, server) => sum + (server.qualifiedNames?.length ?? 0), 0),
-  ).toBe(128);
-  expect(remaining.tools).toHaveLength(127);
-  expect(remaining.unavailable[0]?.reason).toBe('MCP tool count limit');
-  expect(remaining.omitted).toBeGreaterThan(0);
-  expect(Buffer.byteLength(JSON.stringify(remaining))).toBeLessThanOrEqual(65536);
+    outcome(
+      await app.tools.invoke('mcp_call', {
+        name: 'remote__large_schema',
+        arguments: '{"value":"x"}',
+      }),
+    ).status,
+  ).toBe('succeeded');
 });
 
-test('large MCP results carry truncation metadata and an HTTP response over one MiB is unavailable', async () => {
+test('large MCP results page all blocks and structured data, with one remote invocation', async () => {
   const opts = workspace();
-  const large = httpPeer({ result: { content: [{ type: 'text', text: '"\\'.repeat(50000) }] } });
+  const result = {
+    content: [
+      { type: 'text', text: 'ä😃'.repeat(50000) },
+      { type: 'image', data: 'aA==', mimeType: 'image/png' },
+    ],
+    structuredContent: { count: 50000 },
+  };
+  const large = httpPeer({ result });
   const oversized = httpPeer({
     result: { content: [{ type: 'text', text: 'x'.repeat(1100000) }] },
   });
@@ -380,97 +427,15 @@ test('large MCP results carry truncation metadata and an HTTP response over one 
   );
   const app = launch(opts);
   await app.mcp.discover('large');
-  const response = outcome(await app.tools.invoke('large__echo', { text: 'result' })).result as {
-    truncated: boolean;
-    originalBytes: number;
-  };
-  expect(response.truncated).toBe(true);
-  expect(response.originalBytes).toBeGreaterThan(65536);
-  expect(JSON.stringify(response)).toContain('[Truncated MCP result]');
-  expect(Buffer.byteLength(JSON.stringify(response))).toBeLessThanOrEqual(65536);
+  const response = outcome(await app.tools.invoke('large__echo', { text: 'result' }));
+  expect(response.status).toBe('succeeded');
+  expect(await readMcpPages(app, response.result)).toEqual(result);
+  expect(large.counts.call).toBe(1);
   await app.mcp.discover('oversized');
-  expect(outcome(await app.tools.invoke('oversized__echo', { text: 'result' })).status).toBe(
-    'unavailable',
-  );
-});
-
-test('MCP runtime receives server-specific deadlines, with longer default tool calls than discovery', async () => {
-  const { McpTools } = await import('@ovh/tools');
-  const { mcpRuntime } = await import('../../packages/server/src/platform/mcp-runtime');
-  const opts = workspace();
-  const peer = httpPeer();
-  for (const configured of [undefined, 15000]) {
-    const base = mcpRuntime(opts.cwd, join(opts.home, 'state'));
-    const deadlines: number[] = [];
-    const httpDeadlines: number[] = [];
-    const client = new McpTools(
-      {
-        instructions: [],
-        skills: [],
-        hooks: [],
-        origins: {},
-        mcpServers: [
-          {
-            name: 'remote',
-            source: 'global',
-            config: {
-              transport: 'http',
-              url: peer.url,
-              ...(configured ? { timeout_ms: configured } : {}),
-            },
-          },
-        ],
-      },
-      {
-        ...base,
-        scheduler: {
-          after(ms, work) {
-            deadlines.push(ms);
-            return base.scheduler.after(ms, work);
-          },
-        },
-        fetch(input, init, limits) {
-          httpDeadlines.push(limits!.timeoutMs);
-          return base.fetch(input, init, limits);
-        },
-      },
-    );
-    cleanup.push(() => client.close());
-    await client.discover('remote');
-    expect(deadlines[0]).toBe(configured ?? 5000);
-    await client.invoke('remote__echo', { text: 'deadline' });
-    expect(deadlines[deadlines.length - 1]).toBe(configured ?? 1800000);
-    expect(httpDeadlines.every((ms) => ms === (configured ?? 1800000))).toBe(true);
-  }
-});
-
-test('catalog soft budget keeps valid schemas intact and reports degradation', async () => {
-  const opts = workspace();
-  const schema = {
-    type: 'object',
-    properties: {},
-    required: [],
-    additionalProperties: false,
-    description: 'x'.repeat(20000),
-  };
-  const peer = httpPeer({
-    tools: Array.from({ length: 3 }, (_, i) => ({ name: `large_${i}`, inputSchema: schema })),
+  expect(outcome(await app.tools.invoke('oversized__echo', { text: 'result' }))).toMatchObject({
+    status: 'unknown',
+    result: { reason: 'connection_lost' },
   });
-  put(
-    join(opts.home, 'mcp.toml'),
-    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
-  );
-  const app = launch(opts);
-  const catalog = (await app.mcp.discover('remote')) as {
-    tools: unknown[];
-    unavailable: { reason: string }[];
-    diagnostic: { softLimitExceeded: boolean };
-  };
-  expect(catalog.tools).toHaveLength(3);
-  expect(catalog.unavailable).toHaveLength(0);
-  expect(catalog.diagnostic.softLimitExceeded).toBe(true);
-  expect(outcome(await app.tools.invoke('remote__large_2', {})).status).toBe('succeeded');
-  expect(Buffer.byteLength(JSON.stringify(catalog))).toBeLessThanOrEqual(65536);
 });
 
 test('builtin discovers a user MCP and calls its canonical schema through the same gate', async () => {

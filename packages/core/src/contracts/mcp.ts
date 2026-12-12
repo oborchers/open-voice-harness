@@ -19,7 +19,7 @@ export interface McpRuntime {
     this: void,
     input: string | URL,
     init?: RequestInit,
-    limits?: { timeoutMs: number; maxBytes: number },
+    limits?: { timeoutMs?: number; maxBytes: number },
   ): Promise<Response>;
 }
 

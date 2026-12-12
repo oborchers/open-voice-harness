@@ -2636,6 +2636,10 @@ export interface PreToolInput {
   sessionId: SessionId;
   toolName: string;
   qualifiedName: string;
+  /**
+   * Identity of the MCP tool and its advertised definition for approval decisions.
+   */
+  approvalKey?: string;
   source: string;
   arguments: JsonValue;
   workingFolder: string;
@@ -3222,6 +3226,43 @@ export interface McpListInput {}
  */
 export interface McpDiscoverInput {
   server: string;
+  cursor?: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpServerInput".
+ */
+export interface McpServerInput {
+  server: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpContextInput".
+ */
+export interface McpContextInput {
+  server: string;
+  action: "resources" | "templates" | "resource" | "prompts" | "prompt" | "subscribe" | "unsubscribe";
+  cursor: string | null;
+  target: string | null;
+  arguments: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpResultInput".
+ */
+export interface McpResultInput {
+  result_id: string;
+  offset: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpResultPage".
+ */
+export interface McpResultPage {
+  resultId: string;
+  output: string;
+  total: number;
+  nextOffset: number | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

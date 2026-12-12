@@ -32,7 +32,13 @@ function resultState(result: JsonValue): string {
   if (result && typeof result === 'object' && !Array.isArray(result)) {
     if (result['isError'] === true) return 'failed';
     const status = result['status'];
-    if (status === 'failed' || status === 'unavailable' || status === 'needs auth') return status;
+    if (
+      status === 'failed' ||
+      status === 'unavailable' ||
+      status === 'needs auth' ||
+      status === 'unknown'
+    )
+      return status;
   }
   return 'succeeded';
 }
@@ -90,7 +96,7 @@ export class EffectExecution {
         id,
         target.name,
         target.input,
-        source,
+        { source, approvalKey: target.approvalKey },
         context.signal,
       );
       this.checkpoint(epoch, context);
@@ -99,7 +105,13 @@ export class EffectExecution {
         result = { status: state, reason: decision.reason };
       } else {
         this.start(id, name, context);
-        result = await entry.handler(input, context.signal, context.model, context.taskId);
+        result = await entry.handler(
+          input,
+          context.signal,
+          context.model,
+          context.taskId,
+          target.approvalKey,
+        );
         state = timedOut(result) ? 'timeout' : resultState(result);
       }
     } catch (error) {

@@ -11,10 +11,11 @@ export interface ToolEffect {
     signal?: AbortSignal,
     model?: boolean,
     taskId?: TaskId,
+    approvalKey?: string,
   ): Promise<JsonValue>;
   validate(input: JsonValue): boolean;
   source: string | ((input: JsonValue, result: JsonValue) => string);
-  target?: (input: JsonValue) => { name: string; input: JsonValue };
+  target?: (input: JsonValue) => { name: string; input: JsonValue; approvalKey?: string };
 }
 /** Raw handlers require the gate's permit even when the registry is available for registration. */
 export interface EffectExecutor {

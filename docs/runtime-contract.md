@@ -1223,6 +1223,11 @@ ten-second hook timeout deny the call. Hook output and reasons are external
 content in the log. No hook means no additional approval gate. Hooks use the
 same minimal environment and process-group cleanup as shell tools.
 
+MCP tool calls also supply an `approvalKey` derived from the tool's advertised
+definition. Use it for cached approval decisions. The qualified name and
+source remain stable for policy rules. A hook decision applies only to the
+definition it checked.
+
 ### Extension seams
 
 `ToolRegistration.register(LiveTool, async handler)` registers a function in the
@@ -1463,49 +1468,69 @@ oauth = true
 # disabled_tools = ["delete"]
 ```
 
-Transport selectors are open strings. This adapter implements `stdio` and
-`http`. Other selectors return `unavailable` on use. A process receives a
-minimal host environment plus explicitly named `env_vars`. Stderr is discarded
-rather than copied into the harness log. Tool execution has a configurable
-per-operation deadline: connection and discovery default to 5 seconds, tool calls
-to 30 minutes. Explicit `timeout_ms` applies to both, up to 24 hours. HTTP
-requests and SDK tool calls derive their deadline from that server setting.
-User cancellation reaches the transport without disconnecting unrelated task
-calls. An already started remote effect can still finish after cancellation.
-Unavailable servers
-back off from 1 second to 60 seconds. Application JSON-RPC errors return
-`failed` with a bounded, credential-scrubbed reason and preserve the connection.
-Only transport loss, timeouts and authorization failures affect availability.
-Nothing retries a side effect automatically at the harness level.
+Transport selectors are open strings. This client implements `stdio` and
+Streamable HTTP (`http`). Other selectors report `unavailable`. Child processes
+receive the minimal host environment plus explicitly named `env_vars`. The
+transport discards stderr so it cannot enter the harness log.
 
-MCP limits apply before provider registration: 2 KiB of description text (with a
-truncation marker, plus the external-envelope metadata), 32 KiB per input schema,
-48 KiB per discovered function catalog and 128 MCP routes across all servers.
-Oversized schemas or functions beyond a budget are explicitly unavailable;
-constraints are never silently removed. At most 32 unavailable entries are
-returned with an omitted count. Tool results have a 64 KiB serialized budget,
-a truncation marker and original byte count when shortened. Truncated structured
-results become external text instead of pretending to remain complete JSON.
-Both transports cap a protocol response/message at 1 MiB. HTTP checks streamed
-bytes before the SDK collects JSON or SSE content.
+`timeout_ms` sets the inactivity deadline for initialization, discovery and
+invocation. It defaults to 30 minutes. Set `0` to disable it, or set a value up to
+24 hours. A matching JSON-RPC progress notification extends the deadline when its
+value increases. A server that keeps reporting increasing progress forever
+requires user cancellation to end the wait. HTTP also bounds the silence before
+headers and between body chunks, including for OAuth and session requests.
+Cancelling one request sends an MCP cancellation notification and preserves
+unrelated requests. A remote effect can
+complete after cancellation. JSON-RPC application errors return `failed` and
+keep the connection. Unavailable connections back off from one to sixty seconds.
+A lost invocation returns `unknown` with `connection_lost`, `session_expired`
+or `idle_timeout`. HTTP resumes a response stream by event ID when the server
+provides one. Session expiry allows a later action to initialize a new session.
+An invocation with an unknown outcome is never sent again automatically.
 
-`mcp_list` reports servers without connecting. `mcp_discover(server)` connects
-only that server and returns provider-compatible tool schemas. Unsupported
-schemas are explicitly unavailable. Discovery descriptions and results pass
-through the core external envelope and event log. Successful discovery also
-registers qualified functions for subsequent voice connections.
-`mcp_call(name, arguments)` calls a discovered qualified name in an existing
-voice connection. `arguments` is a JSON string, validated against the original
-schema before execution. Hooks receive the qualified name and decoded
-arguments. Include `mcp_list`, `mcp_discover`, `mcp_call` and `mcp_auth` when
-using a profile tool allowlist. Direct qualified functions can also be selected.
+Both transports protect memory with a 1 MiB protocol message limit. Streamable
+HTTP applies it per event, including while a single response stream keeps
+sending progress. Tool results up to 64 KiB appear inline. Larger results,
+including any structured content and additional blocks, carry `resultId`,
+`output` and `nextOffset`. Call `mcp_result(result_id, offset)` and concatenate
+all pages before parsing the JSON. References stay inside the current harness
+session and expire on session close or when the 16 MiB result buffer needs the
+space. A missing reference reports expiry. Reading a page never repeats an
+upstream call.
+
+`mcp_list` reports server status and catalog revisions without connecting.
+`mcp_discover(server, cursor)` connects to one server and returns a page. Start
+with `cursor = null` and pass each `nextCursor` until it is null. A large page
+uses `mcp_result` to retrieve all descriptors, including their descriptions and
+schemas. Visited pages keep their qualified names active within the current
+catalog revision. An advertised tools list change or an explicit restart from a
+null cursor clears the active catalog.
+
+A bounded set of provider-compatible qualified functions fits in the direct
+provider catalog. This projection has a 48 KiB descriptor budget per server.
+Schema annotations such as titles and descriptions stay in the external catalog
+page. The projection preserves schema constraints. `mcp_call(name, arguments)`
+invokes any tool from the visited pages, including schemas that need the generic route.
+It validates the JSON argument string against the canonical schema. The default
+dialect is JSON Schema 2020-12. Explicit draft-07 schemas also work. Hooks
+receive the qualified name and decoded arguments. Include `mcp_list`,
+`mcp_discover`, `mcp_call`, `mcp_context`, `mcp_result` and `mcp_auth` when a
+profile allowlist should expose all MCP actions.
+
+`mcp_context` lists resources, resource templates and prompts with the server's
+cursor. Select a resource URI or a prompt name explicitly to read it. Prompt
+arguments are a JSON object of string values. Subscription actions require the
+server's advertised resource subscription capability. The resource revision
+changes when a subscribed resource changes, so callers can reread its URI.
+Prompts, resources and tool data enter as external content. Unsupported or
+unadvertised capabilities are reported to the caller.
 
 Ordinary names are `<server>__<tool>`. Components with punctuation, ambiguous
 separators or excessive length get a stable hash suffix. Encoded names have a
 separate separator shape, preventing a collision with ordinary names. Every
 name uses `[a-zA-Z0-9_-]` and at most 64 characters. Routing uses the stored
 server/tool pair, never a split of the exposed name. Result sources are
-`mcp:<server>/<tool>`. Discovered names appear in `ResolvedSources` as additive
+`mcp:<server>/<tool>`. Direct provider names for the active catalog appear in `ResolvedSources` as
 `qualifiedNames`. The composition root exposes the shared `McpCall` port as
 `runtime.mcp`. External session adapters receive this port automatically and
 discover their selected server before the first invocation. Backend operation
@@ -1519,7 +1544,7 @@ not discard a pending background result. Voice calls retain generation fencing. 
 `mcp_call` in the profile tool allowlist for external agents.
 The execution port returns
 `structuredContent` or decodes a single JSON text result for the agent adapter.
-Voice tool calls retain the complete MCP result in their external envelope.
+Voice tool calls expose complete MCP results inline or through a session-local continuation.
 Own ACP agents receive the same selected declarations without mutating them,
 then use their backend's native MCP connection mechanism.
 

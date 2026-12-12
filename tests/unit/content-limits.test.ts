@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import { effectiveConfig, internalEnvelope, profileText } from '@ovh/core';
 import { GptLive, webRtcSession } from '@ovh/live';
 import { configuredLive } from '../live/configured-adapter';
-import { compactMcpCatalog } from '../../packages/tools/src/mcp-limits';
 import type { LiveEvent, LiveSocketEvents } from '@ovh/core/contracts';
 import { startup } from '../../packages/live/src/protocol';
 import { startupContext } from '../../packages/live/src/gpt-context';
@@ -177,24 +176,6 @@ test('live appends preserve Unicode and refuse the whole update if the remaining
     omitted: contents.length,
   });
   live.close();
-});
-
-test('catalog degradation shortens descriptions while preserving tool identities and schemas', () => {
-  const schema = { type: 'object', properties: {}, required: [], additionalProperties: false };
-  const catalog = compactMcpCatalog(
-    Array.from({ length: 40 }, (_, i) => ({
-      name: `tool_${i}`,
-      description: 'ä'.repeat(2000),
-      inputSchema: schema,
-    })),
-  );
-  expect(catalog.diagnostic.shortened).toBe(40);
-  expect(catalog.diagnostic.softLimitExceeded).toBe(true);
-  expect(catalog.tools.every((tool) => tool.inputSchema === schema)).toBe(true);
-  expect(catalog.tools[39]!.name).toBe('tool_39');
-  expect(JSON.stringify(catalog.tools).length).toBeLessThan(49152);
-  expect(compactMcpCatalog([{}]).diagnostic.shortened).toBe(0);
-  expect(compactMcpCatalog([]).tools).toEqual([]);
 });
 
 test('profile accepts larger deliberate limits and configures both live transports', () => {

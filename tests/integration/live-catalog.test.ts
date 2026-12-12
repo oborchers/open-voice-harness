@@ -64,7 +64,7 @@ test('Live builtins and discovered MCP catalog match the pre-provider byte golde
   );
 });
 
-test('canonical-only MCP schemas cannot execute through a guessed Live name or mcp_call', async () => {
+test('canonical-only MCP schemas use the generic call with canonical validation', async () => {
   const options = workspace();
   const peer = httpPeer();
   const { start } = await import('@ovh/server');
@@ -83,7 +83,9 @@ test('canonical-only MCP schemas cannot execute through a guessed Live name or m
     name: 'remote__unsupported',
     arguments: '{}',
   });
-  expect(JSON.parse(wrapped.text)).toMatchObject({ status: 'unavailable' });
-  expect(await app.mcp.invoke('remote__unsupported', {})).toMatchObject({ status: 'unavailable' });
-  expect(peer.counts.call).toBe(0);
+  expect(JSON.parse(wrapped.text)).toMatchObject({ status: 'succeeded' });
+  expect(await app.mcp.invoke('remote__unsupported', { optional: 42 })).toMatchObject({
+    status: 'failed',
+  });
+  expect(peer.counts.call).toBe(1);
 });
