@@ -355,8 +355,9 @@ test('typed messages show their attachments, progress and failure', async () => 
   expect(page()).not.toContain('Working on it');
   expect(page()).toContain('Text response failed');
 });
-test('the input row answers an open question, and can go back to messages', async () => {
+test('the signed-in input row answers an open question, and can go back to messages', async () => {
   const app = fakes();
+  app.auth = 'signed-in';
   await render(app);
   await click('Start conversation');
   const question = (n: number) => ({

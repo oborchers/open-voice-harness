@@ -728,8 +728,10 @@ are ignored. The callback clears its transaction cookie and sets `no-store` and
 
 Both cookies use `__Host-` names, `Path=/`, `HttpOnly`, `Secure` and `SameSite=Lax`.
 Lax allows the provider's top-level callback and links from other applications.
-SameSite alone is not the CSRF defense: cookie audio upgrades and browser POSTs
-require an Origin equal to `public_url`. Reads and the provider callback can lack
+Cookie audio upgrades and browser POSTs require an exact Origin equal to
+`public_url`. Cookie writes to `POST /v1/requests/answer` and
+`PUT /v1/settings/approvals` also require `Sec-Fetch-Site: same-origin` when
+the browser sends that header. Reads and the provider callback can lack
 Origin, as normal browser navigation does. Cookie snapshot and event reads require
 `Sec-Fetch-Site: same-origin` when Origin is absent. `POST /auth/logout` checks Origin,
 deletes the stored session and expires the cookie with the same attributes,
@@ -938,11 +940,14 @@ uses "gekürzt, {remaining} weitere Zeichen". Canonical questions, complete acti
 details and genuine option labels remain in the Store. Presentation never
 changes an option ID.
 
-`POST /v1/requests/answer` exposes the same answer operation for scripted clients.
+`POST /v1/requests/answer` exposes the same answer operation for scripted clients
+and for the signed-in web app. The web app shows the action and available scopes
+before a tap. It sends typed answers to agent questions through the same endpoint.
 It accepts canonical `RequestAnswer` fields (`requestId`, `outcome`, optional
 `optionId`, `text`, `content`). REST accepts `answered` and `declined` only;
-`timeout` belongs to the runtime. Repeating a resolved answer returns the first
-answer. A server restart expires orphaned backend questions and marks disconnected
+`timeout` belongs to the runtime. Repeating the same choice returns the first
+answer. A different choice returns 409 and tells the browser which choice took
+effect. A server restart expires orphaned backend questions and marks disconnected
 running tasks `unknown`, as specified in [the recovery matrix](recovery-matrix.md).
 Durable back-channel `ask_user` questions survive restart and have no expiry by
 default; callers may still set `expires_in`. Voice-provider reconnects preserve

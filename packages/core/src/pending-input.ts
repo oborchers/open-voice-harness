@@ -6,6 +6,7 @@ import type {
   AttentionSignal,
   AttentionDelivery,
   Clock,
+  JsonValue,
   PendingInput,
   PendingInputPort,
   RequestAnswer,
@@ -23,11 +24,18 @@ type Entry = {
   callback: (answer: RequestAnswer) => Promise<void>;
   cancel: () => void;
   answer?: RequestAnswer;
+  submitted?: RequestAnswer;
   forwardFailed?: boolean;
   forwarding?: Promise<void>;
   taskEnded?: boolean;
   agentPermission?: boolean;
 };
+export class RequestAnswerConflict extends Conflict {
+  constructor(readonly choice: string) {
+    super(`Already answered: ${choice}`);
+  }
+}
+
 export class PendingInputs implements PendingInputPort {
   private readonly scopes = new ApprovalScopes();
   private readonly entries = new Map<RequestId, Entry>();
@@ -139,12 +147,7 @@ export class PendingInputs implements PendingInputPort {
     const entry = this.entries.get(answer.requestId);
     if (!entry) throw new InputError('Request is not open');
     if (entry.forwardFailed) throw new Error('Answer forwarding outcome unknown');
-    if (entry.answer) {
-      if (entry.answer.outcome === 'timeout' && answer.outcome !== 'timeout')
-        throw new InputError('Request expired');
-      await entry.forwarding;
-      return structuredClone(entry.answer);
-    }
+    if (entry.answer) return this.replay(entry, answer);
     if (
       answer.outcome !== 'timeout' &&
       entry.input.expiresAt !== undefined &&
@@ -154,6 +157,7 @@ export class PendingInputs implements PendingInputPort {
     this.validate(entry.input, answer);
     const selected = this.decline(entry.input, this.scopes.normalize(entry.input, answer));
     // Commit once before forwarding. A lost forwarding response never repeats an effect.
+    entry.submitted = structuredClone(answer);
     entry.answer = selected;
     entry.cancel();
     entry.forwarding = this.forward(
@@ -164,6 +168,15 @@ export class PendingInputs implements PendingInputPort {
     );
     await entry.forwarding;
     return structuredClone(entry.answer);
+  }
+  private async replay(entry: Entry, answer: RequestAnswer): Promise<RequestAnswer> {
+    await entry.forwarding;
+    const accepted = entry.answer!;
+    if (answer.outcome === 'timeout') return structuredClone(accepted);
+    if (accepted.outcome === 'timeout') throw new InputError('Request expired');
+    if (!sameChoice(entry.submitted ?? accepted, answer))
+      throw new RequestAnswerConflict(describeChoice(entry.input, accepted));
+    return structuredClone(accepted);
   }
   private async forward(
     entry: Entry,
@@ -326,6 +339,36 @@ export class PendingInputs implements PendingInputPort {
         entry.answer = { requestId: entry.input.requestId, outcome: 'timeout' };
     }
   }
+}
+
+function sameChoice(left: RequestAnswer, right: RequestAnswer): boolean {
+  return (
+    left.outcome === right.outcome &&
+    left.optionId === right.optionId &&
+    (left.scope ?? 'once') === (right.scope ?? 'once') &&
+    left.text === right.text &&
+    orderedContent(left.content) === orderedContent(right.content)
+  );
+}
+
+function orderedContent(content: JsonValue | undefined): string | undefined {
+  return JSON.stringify(content, (_key, value: JsonValue) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, value[key]]),
+    );
+  });
+}
+
+function describeChoice(input: PendingInput, answer: RequestAnswer): string {
+  const option = input.options.find(({ id }) => id === answer.optionId);
+  if (option) {
+    const scope = answer.scope;
+    return scope && scope !== 'once' ? `${option.label} (${scope})` : option.label;
+  }
+  return answer.text ?? JSON.stringify(answer.content) ?? answer.outcome;
 }
 
 function validateForm(schema: unknown, content: unknown): void {

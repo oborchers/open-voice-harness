@@ -91,22 +91,23 @@ export class BrowserAuth {
   }
   authorize(request: Request): Response | undefined {
     const path = new URL(request.url).pathname;
+    if (!this.isPublicRequest(request) || !this.allowsOrigin(request, path))
+      return denied(request, 403);
+    return this.session(request) ? undefined : denied(request);
+  }
+  private allowsOrigin(request: Request, path: string): boolean {
+    const origin = request.headers.get('origin');
+    const sameOrigin = origin === this.origin;
+    const site = request.headers.get('sec-fetch-site');
+    const operation = `${request.method} ${path}`;
+    if (operation === 'POST /v1/requests/answer' || operation === 'PUT /v1/settings/approvals')
+      return sameOrigin && (site === null || site === 'same-origin');
+
     const reader =
       request.method === 'GET' &&
       (['/v1/session', '/v1/events'].includes(path) || isConversationPath(path));
-    const origin = request.headers.get('origin');
-    const trustedReader =
-      reader &&
-      (origin === this.origin ||
-        (origin === null && request.headers.get('sec-fetch-site') === 'same-origin'));
-    if (
-      !this.isPublicRequest(request) ||
-      (reader && !trustedReader) ||
-      ((path === '/v1/audio' || !['GET', 'HEAD'].includes(request.method)) &&
-        origin !== this.origin)
-    )
-      return denied(request, 403);
-    return this.session(request) ? undefined : denied(request);
+    if (reader) return sameOrigin || (origin === null && site === 'same-origin');
+    return sameOrigin || (path !== '/v1/audio' && ['GET', 'HEAD'].includes(request.method));
   }
   actor(request: Request): string | undefined {
     const session = this.session(request);

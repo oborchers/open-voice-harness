@@ -63,9 +63,12 @@ test('pending permissions preserve real options, reject invented choices and sen
   ).rejects.toThrow('Unknown option');
   const answer = await s.inputs.answer({ requestId: s.input.requestId, outcome: 'declined' });
   expect(answer).toMatchObject({ outcome: 'answered', optionId: 'no' });
+  expect(await s.inputs.answer({ requestId: s.input.requestId, outcome: 'declined' })).toEqual(
+    answer,
+  );
   expect(
-    await s.inputs.answer({ requestId: s.input.requestId, outcome: 'answered', optionId: 'yes' }),
-  ).toEqual(answer);
+    s.inputs.answer({ requestId: s.input.requestId, outcome: 'answered', optionId: 'yes' }),
+  ).rejects.toThrow('Already answered: ');
   expect(s.answers).toEqual([answer]);
   expect(s.inputs.list()).toEqual([]);
   expect(s.store.snapshot(s.session.id).requests).toEqual([]);
@@ -154,11 +157,18 @@ test('shared input service validates flat forms and multi-round tool questions w
   expect(s.inputs.answer({ requestId: input.requestId, outcome: 'answered' })).rejects.toThrow(
     'required',
   );
-  await s.inputs.answer({
+  const formAnswer = await s.inputs.answer({
     requestId: input.requestId,
     outcome: 'answered',
     content: { target: 'unit', count: 1, flags: ['a'] },
   });
+  expect(
+    await s.inputs.answer({
+      requestId: input.requestId,
+      outcome: 'answered',
+      content: { flags: ['a'], count: 1, target: 'unit' },
+    }),
+  ).toEqual(formAnswer);
   input = { ...input, requestId: parseId('req', s.ids.next('req')) };
   add();
   await s.inputs.answer({ requestId: input.requestId, outcome: 'declined' });

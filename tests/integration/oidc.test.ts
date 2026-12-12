@@ -2,11 +2,12 @@ import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { post } from './mcp-helper';
 import { recoveryProcess } from './recovery-helper';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start, createToken } from '@ovh/server';
+import { parseId } from '@ovh/core/contracts';
 import { fakeIdp, invalidTokens } from '../fixtures/oidc-provider';
 import { oidcProtocol } from '../../packages/server/src/platform/oidc';
 import type {
@@ -14,7 +15,10 @@ import type {
   WebRtcProvider,
   OidcConfig,
   ConversationAttachment,
+  PendingInput,
+  RequestAnswer,
   TypedMessage,
+  UserRequestAnswer,
 } from '@ovh/core/contracts';
 
 const cleanup: (() => void)[] = [];
@@ -89,6 +93,223 @@ async function login(app: { request(path: string, init?: RequestInit): Promise<R
     .find((header) => header.startsWith('__Host-ovh-session='))!;
   return { cookie, response };
 }
+
+const answerPath = '/v1/requests/answer';
+const approvalSettingsPath = '/v1/settings/approvals';
+
+function answerInit(answer: UserRequestAnswer, headers: Record<string, string>): RequestInit {
+  return {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(answer),
+  };
+}
+
+function pendingAnswer(app: ReturnType<typeof launch>) {
+  let next = 0;
+  const answers: RequestAnswer[] = [];
+  const add = (
+    fields: Partial<PendingInput> = {},
+    forward: () => Promise<void> = () => Promise.resolve(),
+  ) => {
+    const requestId = parseId('req', 'req_' + String(++next).padStart(26, '0'));
+    app.runtime.inputs.add(
+      {
+        requestId,
+        source: 'fixture',
+        kind: 'permission',
+        correlationId: String(next),
+        question: 'Run the tests?',
+        details: { command: 'bun test fixture.ts' },
+        options: [
+          { id: 'allow', kind: 'allow_once', label: 'Allow once' },
+          { id: 'deny', kind: 'reject_once', label: 'Deny' },
+        ],
+        ...fields,
+      },
+      (value) => {
+        answers.push(value);
+        return forward();
+      },
+    );
+    return { requestId, outcome: 'answered', optionId: 'allow' } as const;
+  };
+  return { add, answers };
+}
+
+test('only the signed-in same-origin browser can answer on the browser listener', async () => {
+  const s = setup('', 'sub', 'allowed', 'api_scope="local"');
+  const token = createToken(s.options, 'local-agent');
+  const app = launch(s);
+  const { cookie } = await login(app);
+  const pending = pendingAnswer(app);
+  const answer = pending.add();
+  const sameOrigin = { Cookie: cookie, Origin: origin, 'Sec-Fetch-Site': 'same-origin' };
+  for (const [status, headers] of [
+    [401, { Origin: origin }],
+    [403, { Cookie: cookie, 'Sec-Fetch-Site': 'same-origin' }],
+    [403, { ...sameOrigin, Origin: 'null' }],
+    [403, { ...sameOrigin, Origin: 'https://other.harness.example' }],
+    [403, { ...sameOrigin, 'Sec-Fetch-Site': 'cross-site' }],
+    [403, { ...sameOrigin, 'Sec-Fetch-Site': 'same-site' }],
+    [403, { ...sameOrigin, Host: 'foreign.example', 'X-Forwarded-Host': new URL(origin).host }],
+  ] as const) {
+    expect((await app.request(answerPath, answerInit(answer, headers))).status).toBe(status);
+    expect(pending.answers).toEqual([]);
+    expect(app.runtime.store.record(answer.requestId)?.state).toBe('open');
+  }
+  expect(app.runtime.apiUrl).toBeDefined();
+  const local = new URL(answerPath, app.runtime.apiUrl);
+  for (const headers of [{ Cookie: cookie }, { Authorization: `Bearer ${token}` }]) {
+    expect((await fetch(local, answerInit(answer, headers))).status).toBe(404);
+    expect(pending.answers).toEqual([]);
+  }
+  expect((await app.request(answerPath, answerInit(answer, sameOrigin))).status).toBe(200);
+  expect(pending.answers).toEqual([answer]);
+
+  const next = pending.add();
+  expect((await app.request('/auth/logout', { method: 'POST', headers: sameOrigin })).status).toBe(
+    200,
+  );
+  expect((await app.request(answerPath, answerInit(next, sameOrigin))).status).toBe(401);
+  expect(pending.answers).toEqual([answer]);
+});
+
+test('OIDC taps retain scope limits and reject a conflicting second answer', async () => {
+  const s = setup();
+  const app = launch(s);
+  const { cookie } = await login(app);
+  const headers = { Cookie: cookie, Origin: origin };
+  const pending = pendingAnswer(app);
+  const send = (answer: UserRequestAnswer) => app.request(answerPath, answerInit(answer, headers));
+  const taskId = parseId('task', 'task_' + '1'.repeat(26));
+  const approval = { action: 'execute', context: s.root, target: 'bun test' } as const;
+
+  const entered = Promise.withResolvers<void>();
+  const forwarded = Promise.withResolvers<void>();
+  const once = pending.add({ approval, taskId }, () => {
+    entered.resolve();
+    return forwarded.promise;
+  });
+  const first = { ...once, scope: 'once' } as const;
+  const conflict = { requestId: once.requestId, outcome: 'declined' } as const;
+  const competing = Promise.withResolvers<boolean>();
+  const inputs = app.runtime.inputs;
+  const dispatch = inputs.answer.bind(inputs);
+  const observed = spyOn(inputs, 'answer').mockImplementation((value, automatic) => {
+    const result = dispatch(value, automatic);
+    if (value.outcome === 'declined') competing.resolve(true);
+    return result;
+  });
+  const original = send(first);
+  const parallel = entered.promise.then(() => send(conflict));
+  try {
+    // Keep the first callback open until the competing request reaches the dispatcher.
+    const reached = await Promise.race([
+      competing.promise,
+      original.then(() => false),
+      parallel.then(() => false),
+    ]);
+    expect(reached).toBe(true);
+    expect(pending.answers).toEqual([first]);
+  } finally {
+    forwarded.resolve();
+    observed.mockRestore();
+  }
+  const [accepted, rejected] = await Promise.all([original, parallel]);
+  expect(accepted.status).toBe(200);
+  expect(await accepted.json()).toEqual(first);
+  expect(rejected.status).toBe(409);
+  expect(await rejected.json()).toEqual({ error: 'Bereits beantwortet: Allow once' });
+  const replay = await send(first);
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toEqual(first);
+  const wider = await send({ ...once, scope: 'session' });
+  expect(wider.status).toBe(409);
+  expect(await wider.json()).toEqual({ error: 'Bereits beantwortet: Allow once' });
+  expect(pending.answers).toEqual([first]);
+
+  const task = pending.add({ approval, taskId });
+  expect(app.runtime.inputs.list().map((input) => input.requestId)).toEqual([task.requestId]);
+  expect((await send({ ...task, scope: 'task' })).status).toBe(200);
+  const sameTask = pending.add({ approval, taskId });
+  const session = pending.add({ approval, taskId: parseId('task', 'task_' + '2'.repeat(26)) });
+  expect(app.runtime.inputs.list().map((input) => input.requestId)).toEqual([session.requestId]);
+  expect((await send({ ...session, scope: 'session' })).status).toBe(200);
+  const otherTask = pending.add({ approval, taskId: parseId('task', 'task_' + '3'.repeat(26)) });
+  expect(app.runtime.inputs.list()).toEqual([]);
+  expect(pending.answers).toEqual([
+    first,
+    { ...task, scope: 'task' },
+    { ...sameTask, scope: 'task' },
+    { ...session, scope: 'session' },
+    { ...otherTask, scope: 'session' },
+  ]);
+
+  const spoken = pending.add();
+  const voice = await app.runtime.tools.invoke('request_answer', {
+    request_id: spoken.requestId,
+    outcome: 'answered',
+    option_id: 'deny',
+    scope: null,
+    text: null,
+    content_json: null,
+  });
+  expect(JSON.parse(voice.text)).toMatchObject({ status: 'succeeded' });
+  const lateTap = await send(spoken);
+  expect(lateTap.status).toBe(409);
+  expect(await lateTap.json()).toEqual({ error: 'Bereits beantwortet: Deny' });
+  expect(pending.answers.at(-1)).toEqual({ ...spoken, optionId: 'deny' });
+});
+
+test('OIDC accepts a typed agent answer and requires a browser for automatic approval', async () => {
+  const s = setup();
+  const token = createToken(s.options, 'agent');
+  const app = launch(s);
+  const { cookie } = await login(app);
+  const headers = { Cookie: cookie, Origin: origin, 'Sec-Fetch-Site': 'same-origin' };
+  const pending = pendingAnswer(app);
+  const { requestId } = pending.add({ kind: 'input', options: [], question: 'Which shelf?' });
+  const text = { requestId, outcome: 'answered', text: 'Shelf B' } as const;
+  expect((await app.request(answerPath, answerInit(text, headers))).status).toBe(200);
+  expect(pending.answers).toEqual([text]);
+  expect((await app.request(answerPath, answerInit(text, headers))).status).toBe(200);
+  const otherText = await app.request(
+    answerPath,
+    answerInit({ ...text, text: 'Shelf C' }, headers),
+  );
+  expect(otherText.status).toBe(409);
+  expect(await otherText.json()).toEqual({ error: 'Bereits beantwortet: Shelf B' });
+  expect(pending.answers).toEqual([text]);
+
+  const prepared = await app.runtime.tools.invoke('approval_mode', { mode: 'auto' });
+  const { request } = (JSON.parse(prepared.text) as { result: { request: PendingInput } }).result;
+  const confirm = {
+    requestId: request.requestId,
+    outcome: 'answered',
+    optionId: 'confirm-auto',
+  } as const;
+  const update = (mode: string, extra: Record<string, string>) =>
+    app.request(approvalSettingsPath, {
+      method: 'PUT',
+      headers: extra,
+      body: JSON.stringify({ mode }),
+    });
+  const bearer = { Origin: origin, Authorization: `Bearer ${token}` };
+  expect((await update('auto', bearer)).status).toBe(403);
+  expect((await app.request(answerPath, answerInit(confirm, bearer))).status).toBe(403);
+  expect((await update('auto', { ...headers, 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
+  expect(await (await app.request(approvalSettingsPath, { headers })).json()).toEqual({
+    mode: 'ask',
+  });
+  expect((await app.request(answerPath, answerInit(confirm, headers))).status).toBe(200);
+  expect(await (await app.request(approvalSettingsPath, { headers })).json()).toEqual({
+    mode: 'auto',
+  });
+  expect((await update('ask', headers)).status).toBe(200);
+  expect((await update('auto', headers)).status).toBe(200);
+});
+
 function socket(app: ReturnType<typeof launch>, cookie: string, authorization?: string) {
   const Socket = WebSocket as unknown as {
     new (url: string, options: Bun.WebSocketOptions): WebSocket;

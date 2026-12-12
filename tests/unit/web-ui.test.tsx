@@ -2,6 +2,7 @@ import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { entry, fakes, session, snapshot, permission, record, spoken, task } from './web-fakes';
 import type { Fakes } from './web-fakes';
+import { ApiError } from '../../apps/web/platform/api';
 
 beforeAll(registerDom);
 afterAll(unregisterDom);
@@ -269,7 +270,14 @@ test('a signed-in browser answers approvals and finds settings in one menu', asy
   await render(app);
   expect(page()).toContain('No tasks yet');
   await push(() => app.events().event(record(permission())));
-  expect(named('Allow once')).toBeDefined();
+  await click('Allow once');
+  expect(app.answers).toHaveLength(1);
+  expect(app.answers[0]).toMatchObject({
+    requestId: permission().id,
+    outcome: 'answered',
+    optionId: 'allow',
+    scope: 'once',
+  });
   await openMenu(get('Settings'));
   expect(named('Manage sign-in')!.getAttribute('href')).toBe('/auth/session');
   expect(named('Manage keys')!.getAttribute('href')).toBe('/settings/secrets');
@@ -282,6 +290,22 @@ test('without a sign-in the card leaves the answer to the voice', async () => {
   await push(() => app.events().event(record(permission())));
   expect(page()).toContain('Answer by voice');
   expect(named('Allow once')).toBeUndefined();
+});
+test('a late approval conflict reports the accepted choice after the card closes', async () => {
+  const app = fakes();
+  app.auth = 'signed-in';
+  app.env.values.set('ovh.tasks', 'true');
+  const sent = Promise.withResolvers<void>();
+  app.ports.api.answer = () => sent.promise;
+  await render(app);
+  await push(() => app.events().event(record(permission())));
+  await click('Deny');
+  await push(() => app.events().event(record(permission('resolved'))));
+  await push(() => sent.reject(new ApiError(409, 'Bereits beantwortet: Allow once')));
+  expect(page()).toContain('Bereits beantwortet: Allow once');
+  expect(page()).not.toContain('Run a command?');
+  await click('Dismiss');
+  expect(page()).not.toContain('Bereits beantwortet');
 });
 test('automatic approval is always marked', async () => {
   const app = fakes();
@@ -570,6 +594,7 @@ test('Settings explains load failures, retains the old choice on failed writes a
 
 test('automatic approval stays unselected until the focused Cancel confirmation is accepted', async () => {
   const value = fakes();
+  value.auth = 'signed-in';
   const modes: string[] = [];
   value.ports.api.setApprovalMode = (mode) => {
     modes.push(mode);

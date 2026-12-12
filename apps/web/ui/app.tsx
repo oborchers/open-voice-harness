@@ -4,7 +4,9 @@ import { Tooltip } from 'radix-ui';
 import { useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { narrowQuery, touchQuery } from '../platform/browser';
+import { ApiError } from '../platform/api';
 import type { Answer } from './approval-card';
+import { Button } from './button';
 import { CallElsewhere } from './call-elsewhere';
 import { Composer } from './composer';
 import { ConversationList } from './conversation-list';
@@ -198,14 +200,26 @@ interface ActivityProps {
 
 export function App({ ports }: { ports: Ports }) {
   const [settings, setSettings] = useState(false);
+  const [answerNotice, setAnswerNotice] = useState<string>();
   const settingsButton = useRef<HTMLButtonElement>(null);
   const conversationsButton = useRef<HTMLButtonElement>(null);
   const ws = useWorkspace(ports);
   const panels = usePanels(ports);
   const theme = useTheme(ports);
   const auth = useAuth(ports);
-  const answer: Answer | undefined =
-    auth && auth !== 'signed-out' ? (value) => ports.api.answer(value) : undefined;
+  const sendAnswer: Answer = async (value) => {
+    setAnswerNotice(undefined);
+    try {
+      await ports.api.answer(value);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && error.reason) {
+        panels.close();
+        setAnswerNotice(error.reason);
+      }
+      throw error;
+    }
+  };
+  const answer: Answer | undefined = auth && auth !== 'signed-out' ? sendAnswer : undefined;
   // The live transcript carries its own "Waiting for approval" line.
   const viewedLive = ws.viewed && ws.viewed === ws.live;
   return (
@@ -233,6 +247,16 @@ export function App({ ports }: { ports: Ports }) {
             toggleTasks={panels.toggleTasks}
             toggleTheme={theme.toggle}
           />
+          {answerNotice && (
+            <div className="flex items-center justify-between gap-2 px-4 py-1 text-sm text-warn">
+              <p role="alert" className="max-h-24 min-w-0 overflow-auto break-words">
+                {answerNotice}
+              </p>
+              <Button size="sm" variant="ghost" onClick={() => setAnswerNotice(undefined)}>
+                Dismiss
+              </Button>
+            </div>
+          )}
           <Content ws={ws} panels={panels} ports={ports} answer={answer} />
         </main>
         <Activity ws={ws} panels={panels} answer={answer} />

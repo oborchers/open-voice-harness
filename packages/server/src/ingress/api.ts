@@ -10,6 +10,7 @@ import type { AgentJobs } from './mcp-jobs';
 import { messageApi } from './message-api';
 import {
   Conflict,
+  RequestAnswerConflict,
   CursorExpired,
   ConversationMissing,
   parseConnection,
@@ -261,6 +262,8 @@ function apiHandler(
 function apiError(error: unknown): Response {
   if (error instanceof ConversationBusy)
     return json({ error: error.message, tasks: error.tasks }, 409);
+  if (error instanceof RequestAnswerConflict)
+    return json({ error: `Bereits beantwortet: ${error.choice}` }, 409);
   const status =
     error instanceof Conflict
       ? 409

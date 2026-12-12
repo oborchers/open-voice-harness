@@ -16,7 +16,7 @@ export {
   parseAudioControl,
 } from './validation';
 
-export { PendingInputs, StateAttention } from './pending-input';
+export { PendingInputs, RequestAnswerConflict, StateAttention } from './pending-input';
 export { parsePendingInput, parseRequestAnswer, parseAgentEvent } from './validation';
 
 export { AgentTasks } from './agent-tasks';

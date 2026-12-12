@@ -93,9 +93,11 @@ test('questions use shared PendingInputs, return a spoken free-text or option an
   const free = f.messages.ask({ ...question, idempotency_key: 'free', options: input.options });
   await f.messages.answer(free.message.id, 'Use a new branch');
   expect(f.messages.get(free.message.id).details.answer?.text).toBe('Use a new branch');
-  expect(await f.messages.answer(free.message.id, 'duplicate')).toMatchObject({
+  expect(await f.messages.answer(free.message.id, 'Use a new branch')).toMatchObject({
     text: 'Use a new branch',
   });
+  expect(f.messages.answer(free.message.id, 'Use main')).rejects.toThrow(Conflict);
+  expect(f.messages.get(free.message.id).details.answer?.text).toBe('Use a new branch');
   expect(() => f.messages.ask({ ...question, question: 'changed' })).toThrow(Conflict);
   expect(f.messages.answer(f.messages.notify(notification).message.id, 'no')).rejects.toThrow(
     'not a question',
