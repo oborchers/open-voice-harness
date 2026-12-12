@@ -153,7 +153,12 @@ export class AcpAgent implements AgentBackend {
   }
   submit(input: AgentSubmission): AgentAcceptance {
     if (input.agentId !== this.ports.agentId || !this.session) throw new Error('Agent unavailable');
-    const fingerprint = JSON.stringify([input.agentId, input.sessionId, input.prompt]);
+    const fingerprint = JSON.stringify([
+      input.agentId,
+      input.sessionId,
+      input.prompt,
+      input.attachments,
+    ]);
     const prior = this.keys.get(input.idempotencyKey);
     if (prior) {
       if (prior.fingerprint !== fingerprint) throw new Error('Idempotency conflict');
@@ -184,7 +189,25 @@ export class AcpAgent implements AgentBackend {
     void this.rpc
       .request(
         'session/prompt',
-        { sessionId: this.session, prompt: [{ type: 'text', text: input.prompt }] },
+        {
+          sessionId: this.session,
+          prompt: [
+            { type: 'text', text: input.prompt },
+            ...(input.attachments ?? []).flatMap(({ attachment, data, external }) => [
+              { type: 'text', text: JSON.stringify({ external }) },
+              attachment.kind === 'image'
+                ? { type: 'image', data, mimeType: attachment.mediaType }
+                : {
+                    type: 'resource',
+                    resource: {
+                      uri: `ovh:${attachment.id}`,
+                      mimeType: attachment.mediaType,
+                      blob: data,
+                    },
+                  },
+            ]),
+          ],
+        },
         this.operationTimeout,
       )
       .then(

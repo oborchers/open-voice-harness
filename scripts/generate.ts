@@ -12,6 +12,7 @@ interface Route {
   request?: string;
   response: string;
   stream?: boolean;
+  binary?: boolean;
   idempotent?: boolean;
   parameters?: JSONSchema4[];
   conflict?: string;
@@ -209,8 +210,12 @@ const paths = Object.fromEntries(
             '200': {
               description: 'Success',
               content: {
-                [route.stream ? 'text/event-stream' : 'application/json']: {
-                  schema: route.response ? { $ref: `#/components/schemas/${route.response}` } : {},
+                [route.binary ? '*/*' : route.stream ? 'text/event-stream' : 'application/json']: {
+                  schema: route.binary
+                    ? { type: 'string', format: 'binary' }
+                    : route.response
+                      ? { $ref: `#/components/schemas/${route.response}` }
+                      : {},
                 },
               },
             },

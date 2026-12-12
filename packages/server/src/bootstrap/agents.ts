@@ -47,6 +47,9 @@ export function agentRuntime(ports: {
   config: RuntimeConfig;
   cwd: string;
   adapters: AgentPorts;
+  attachments?: (
+    ids: import('@ovh/core/contracts').AttachmentId[],
+  ) => import('@ovh/core/contracts').AttachmentContent[];
   beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
   messageRouting?: Pick<import('@ovh/core').Messages['ports'], 'owner' | 'route'>;
 }) {
@@ -266,6 +269,7 @@ function taskService(
       timeoutMs: (name) => ports.config.profile.agents?.[name]?.requestTimeoutMs,
     },
     silenceNotice: ports.config.profile.strings['agent_silent'] ?? '',
+    ...(ports.attachments ? { attachments: ports.attachments } : {}),
     queuedNotice: ports.config.profile.strings['agent_queued'] ?? '',
   });
 }

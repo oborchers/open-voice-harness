@@ -86,6 +86,8 @@ export function conversationApi(options: {
           }
           const tasks = store.snapshot(conversation.sessionId).tasks;
           if (tasks.length) throw new ConversationBusy(tasks);
+          if (store.typed.pending(conversation.sessionId))
+            throw new Conflict('Conversation has unfinished typed messages');
           rollback = control.prepareDelete?.(conversation.sessionId);
           if (control.current() === conversation.sessionId) replacement = store.create(folder).id;
           removed = conversation.sessionId;

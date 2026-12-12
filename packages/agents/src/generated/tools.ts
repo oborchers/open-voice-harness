@@ -27,6 +27,11 @@ export const agentDefinitions: LiveTool[] = [
         agent: { type: 'string' },
         prompt: { type: 'string' },
         idempotency_key: { type: 'string' },
+        attachments: {
+          type: ['array', 'null'],
+          description: 'Uploaded attachment IDs from this conversation. At most 20 unique IDs.',
+          items: { type: 'string', minLength: 1 },
+        },
       },
       required: ['agent', 'prompt', 'idempotency_key'],
     },

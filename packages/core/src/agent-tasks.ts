@@ -25,7 +25,9 @@ import type {
 } from './contracts';
 import { Conflict, type Store } from './store';
 import type { PendingInputs } from './pending-input';
-import { parseAgentEvent, parseAgentActivity } from './validation';
+import { parseAgentEvent } from './validation';
+import { activityData } from './agent-presentation';
+import { resolveAgentAttachments } from './agent-attachments';
 
 type Target = {
   id: AgentId;
@@ -55,6 +57,9 @@ export class AgentTasks {
       cancellation?: CancellationPresentation;
       silenceNotice?: string;
       queuedNotice?: string;
+      attachments?: (
+        ids: import('./contracts').AttachmentId[],
+      ) => import('./contracts').AttachmentContent[];
     },
   ) {
     for (const record of ports.store.records(ports.sessionId)) {
@@ -122,13 +127,19 @@ export class AgentTasks {
     await target.connection;
     return { agentId: target.id, backendGen: target.backend.backendGen };
   }
-  submit(name: string, prompt: TaskText, key: string): AgentAcceptance {
+  submit(
+    name: string,
+    prompt: TaskText,
+    key: string,
+    attachments: import('./contracts').AttachmentId[] = [],
+  ): AgentAcceptance {
     const target = this.target(name);
+    const content = resolveAgentAttachments(attachments, this.ports.attachments);
     let created = false;
     const accepted = this.ports.store.mutate(
       `agent:${this.ports.sessionId}`,
       key,
-      JSON.stringify([name, prompt]),
+      JSON.stringify(attachments.length ? [name, prompt, attachments] : [name, prompt]),
       () => {
         created = true;
         const taskId = parseId('task', this.ports.ids.next('task'));
@@ -139,12 +150,14 @@ export class AgentTasks {
           title: taskTitle(prompt, name),
           conversationId: conversationId(this.ports.sessionId),
           output: '',
+          attachments,
           noticePending: false,
         });
         return { state: 'accepted', taskId, startState: 'starting' } as const;
       },
     );
-    if (created) void this.run(target, name, accepted.taskId, prompt, key);
+    if (created)
+      void this.run(target, name, accepted.taskId, prompt, { key, attachments: content });
     return accepted;
   }
   private async run(
@@ -152,8 +165,9 @@ export class AgentTasks {
     name: string,
     taskId: TaskId,
     prompt: TaskText,
-    key: string,
+    input: { key: string; attachments: import('./contracts').AttachmentContent[] },
   ): Promise<void> {
+    const { key, attachments } = input;
     let submitted = false,
       expired = false;
     const stop = this.ports.scheduler.after(target.startTimeoutMs, () => {
@@ -182,6 +196,7 @@ export class AgentTasks {
         title: asText(data(this.task(taskId).data)['title']),
         conversationId: conversationId(this.ports.sessionId),
         idempotencyKey: key,
+        attachments,
       });
       if (this.closed || expired) return;
       this.confirmSubmission(target, generation, taskId, acceptance);
@@ -558,22 +573,6 @@ function protectedState(current: Task['state'], observed: Task['state']): Task['
 
 function freshness(state: Task['state']): import('./contracts').AgentActivity['freshness'] {
   return state === 'unknown' ? 'unknown' : terminal(state) ? 'historical' : 'current';
-}
-function activityData(
-  value: { activity?: unknown },
-  state?: import('./contracts').AgentActivity['freshness'],
-) {
-  if (!value.activity) return {};
-  const activity = parseAgentActivity(value.activity);
-  return {
-    activity: {
-      ...activity,
-      subagents: activity.subagents.map((child) => ({ ...child })),
-      toolCalls: activity.toolCalls.map((call) => ({ ...call })),
-      plan: activity.plan.map((entry) => ({ ...entry })),
-      ...(state ? { freshness: state } : {}),
-    },
-  };
 }
 function observedState(task: Task, observed: Task['state']): Task['state'] {
   if (observed !== 'running' || data(task.data)['backendSessionId']) return observed;

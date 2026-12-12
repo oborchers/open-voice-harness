@@ -1,0 +1,110 @@
+import { Conflict, parseAttachmentUpload, parseTypedMessageInput } from '@ovh/core';
+import type { Store } from '@ovh/core';
+import { InputError, parseId } from '@ovh/core/contracts';
+import type { SessionId, TypedMessageInput, TypedMessage } from '@ovh/core/contracts';
+import type { ConversationAttachments } from '@ovh/core/contracts';
+
+export interface ConversationInputControl {
+  attachments: ConversationAttachments;
+  digest: import('@ovh/core/contracts').Digest;
+  submit(id: SessionId, input: TypedMessageInput, principal: string, key: string): TypedMessage;
+}
+/** Bound encoded bytes before JSON decoding. A declared length alone is insufficient. */
+async function boundedJson(request: Request, limit: number): Promise<unknown> {
+  const reader = request.body?.getReader();
+  if (!reader) throw new InputError('Missing JSON body');
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      length += chunk.value.length;
+      if (length > limit) {
+        await reader.cancel();
+        throw new InputError('Request exceeds profile byte limit');
+      }
+      chunks.push(chunk.value);
+    }
+    const bytes = new Uint8Array(length);
+    let position = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, position);
+      position += chunk.length;
+    }
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new InputError('Invalid JSON body');
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+export function conversationInputApi(
+  store: Store,
+  folder: string,
+  control: ConversationInputControl,
+) {
+  return async (request: Request, principal: string): Promise<Response | undefined> => {
+    const path = new URL(request.url).pathname;
+    const match = /^\/v1\/conversations\/([^/]+)\/(messages|attachments)(?:\/([^/]+))?$/.exec(path);
+    if (!match) return;
+    const conversation = store.conversations.get(folder, parseId('conv', match[1]!));
+    const id = conversation.sessionId;
+    const item = match[3];
+    if (request.method === 'GET' && item)
+      return readItem(store, control, conversation, { kind: match[2]!, item });
+    if (request.method !== 'POST' || item) return;
+    const key = request.headers.get('idempotency-key') ?? '';
+    if (!key.trim()) throw new Conflict('Idempotency-Key required');
+    if (match[2] === 'messages') return postMessage(request, control, { id, principal, key });
+    const input = parseAttachmentUpload(
+      await boundedJson(request, Math.ceil(control.attachments.policy.maxBytes! / 3) * 4 + 8192),
+    );
+    return Response.json(
+      store.mutate(
+        `${principal}:upload:${id}`,
+        key,
+        control.digest.hash(JSON.stringify(input)),
+        () => control.attachments.upload(id, input),
+      ),
+    );
+  };
+}
+
+function readItem(
+  store: Store,
+  control: ConversationInputControl,
+  conversation: import('@ovh/core/contracts').Conversation,
+  target: { kind: string; item: string },
+) {
+  const id = conversation.sessionId;
+  if (target.kind === 'messages') {
+    const message = store.typed.get(parseId('txt', target.item));
+    if (!message || message.conversationId !== conversation.id)
+      throw new InputError('Message not found');
+    return Response.json(message);
+  }
+  const attachment = control.attachments.metadata(id, parseId('upl', target.item));
+  return new Response(new Uint8Array(control.attachments.read(id, attachment.id)), {
+    headers: {
+      'Content-Type': attachment.mediaType,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+async function postMessage(
+  request: Request,
+  control: ConversationInputControl,
+  target: { id: SessionId; principal: string; key: string },
+) {
+  const input = parseTypedMessageInput(await boundedJson(request, 150000));
+  if (!input.text.trim() && !input.attachments?.length) throw new InputError('Message is empty');
+  if ((input.attachments?.length ?? 0) > control.attachments.policy.maxPerMessage!)
+    throw new InputError('Too many attachments');
+  for (const attachment of input.attachments ?? [])
+    control.attachments.metadata(target.id, attachment);
+  return Response.json(control.submit(target.id, input, target.principal, target.key));
+}

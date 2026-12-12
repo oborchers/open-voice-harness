@@ -1,5 +1,5 @@
 import type { ModelMessage } from 'ai';
-import type { ModelExchange, ModelTurn } from '@ovh/core/contracts';
+import type { AttachmentContent, ModelExchange, ModelTurn } from '@ovh/core/contracts';
 
 function assistant(exchange: ModelExchange, step: number): ModelMessage[] {
   if (exchange.response.messages) return exchange.response.messages as unknown as ModelMessage[];
@@ -18,11 +18,56 @@ function assistant(exchange: ModelExchange, step: number): ModelMessage[] {
     },
   ];
 }
+function attachmentMessage({ attachment, data, external }: AttachmentContent): ModelMessage {
+  // Chat providers differ in text-file support. Quote text documents explicitly.
+  if (
+    attachment.kind === 'file' &&
+    (attachment.mediaType.startsWith('text/') || attachment.mediaType === 'application/json')
+  ) {
+    const bytes = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+    return {
+      role: 'user',
+      content: JSON.stringify({
+        external: {
+          envelope: external,
+          text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+        },
+      }),
+    };
+  }
+  if (attachment.kind === 'file' && attachment.mediaType !== 'application/pdf') {
+    return {
+      role: 'user',
+      content: JSON.stringify({
+        external: {
+          envelope: external,
+          resource: attachment,
+          agentAttachmentId: attachment.id,
+        },
+      }),
+    };
+  }
+  return {
+    role: 'user',
+    content: [
+      { type: 'text', text: JSON.stringify({ external }) },
+      attachment.kind === 'image'
+        ? {
+            type: 'image',
+            image: `data:${attachment.mediaType};base64,${data}`,
+            mediaType: attachment.mediaType,
+          }
+        : { type: 'file', data, mediaType: attachment.mediaType, filename: attachment.name },
+    ],
+  };
+}
+
 /** Replay the SDK's complete assistant messages, including signed reasoning and tool identities. */
 export function modelMessages(input: ModelTurn): ModelMessage[] {
   const result: ModelMessage[] = [{ role: 'user', content: input.task }];
   if (input.summary)
     result.push({ role: 'user', content: JSON.stringify({ external: input.summary }) });
+  for (const attachment of input.attachments ?? []) result.push(attachmentMessage(attachment));
   for (const [step, exchange] of input.exchanges.entries()) {
     if (exchange.results.length !== exchange.response.toolCalls.length)
       throw new Error('Model history requires one envelope per call');

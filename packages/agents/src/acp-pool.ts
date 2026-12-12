@@ -86,7 +86,12 @@ export class AcpPool implements AgentBackend {
   }
   submit(input: AgentSubmission): AgentAcceptance {
     if (!this.launch || input.agentId !== this.ports.agentId) throw new Error('Agent unavailable');
-    const fingerprint = JSON.stringify([input.agentId, input.sessionId, input.prompt]);
+    const fingerprint = JSON.stringify([
+      input.agentId,
+      input.sessionId,
+      input.prompt,
+      input.attachments,
+    ]);
     const prior = this.keys.get(input.idempotencyKey);
     if (prior) {
       if (prior.fingerprint !== fingerprint) throw new Error('Idempotency conflict');

@@ -163,3 +163,11 @@ export function ApprovalMode(data: unknown): data is import('../contracts/genera
 export function ApprovalSettings(data: unknown): data is import('../contracts/generated').ApprovalSettings;
 export function ApprovalModeChanged(data: unknown): data is import('../contracts/generated').ApprovalModeChanged;
 export function ApprovalModeToolInput(data: unknown): data is import('../contracts/generated').ApprovalModeToolInput;
+export function TypedMessageId(data: unknown): data is import('../contracts/generated').TypedMessageId;
+export function AttachmentId(data: unknown): data is import('../contracts/generated').AttachmentId;
+export function AttachmentPolicy(data: unknown): data is import('../contracts/generated').AttachmentPolicy;
+export function AttachmentUpload(data: unknown): data is import('../contracts/generated').AttachmentUpload;
+export function ConversationAttachment(data: unknown): data is import('../contracts/generated').ConversationAttachment;
+export function AttachmentContent(data: unknown): data is import('../contracts/generated').AttachmentContent;
+export function TypedMessageInput(data: unknown): data is import('../contracts/generated').TypedMessageInput;
+export function TypedMessage(data: unknown): data is import('../contracts/generated').TypedMessage;

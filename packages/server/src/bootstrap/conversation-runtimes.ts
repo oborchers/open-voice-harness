@@ -24,7 +24,8 @@ export function conversationRuntimes<T extends OwnedRuntime>(options: {
     for (const [id, runtime] of runtimes) {
       if (id === selected) continue;
       const snapshot = options.store.snapshot(id);
-      if (snapshot.tasks.length || snapshot.requests.length) continue;
+      if (snapshot.tasks.length || snapshot.requests.length || options.store.typed.pending(id))
+        continue;
       runtimes.delete(id);
       runtime.close();
     }

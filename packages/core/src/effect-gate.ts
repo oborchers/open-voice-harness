@@ -75,7 +75,7 @@ export class EffectGate {
     const result = await this.execution.invoke(input.name, input.input, call.id, {
       ...options,
       model: options.canonical === true || input.taskId !== undefined,
-      background: input.taskId !== undefined,
+      background: backgroundCall(input),
     });
     if (this.closed || !acceptsResult()) return;
     const status = (JSON.parse(result.text) as { status: string }).status;
@@ -103,4 +103,8 @@ export class EffectGate {
     this.closed = true;
     this.execution.close();
   }
+}
+
+function backgroundCall(input: Omit<ToolCallData, 'result'>): boolean {
+  return input.taskId !== undefined || input.typedMessageId !== undefined;
 }

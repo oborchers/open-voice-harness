@@ -108,3 +108,8 @@ export const parseTranscriptInput = (value: unknown) =>
 
 export const parseApprovalSettings = (value: unknown) =>
   assertValid(validators.ApprovalSettings, value, 'approval settings');
+
+export const parseTypedMessageInput = (value: unknown) =>
+  assertValid(validators.TypedMessageInput, value, 'typed message');
+export const parseAttachmentUpload = (value: unknown) =>
+  assertValid(validators.AttachmentUpload, value, 'attachment upload');

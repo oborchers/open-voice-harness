@@ -55,7 +55,7 @@ export class ToolCalls {
     for (const call of this.store.calls(this.sessionId)) {
       const task = this.data(call).taskId;
       if (
-        (!all && task !== taskId) ||
+        (!all && (task !== taskId || this.data(call).typedMessageId !== undefined)) ||
         !['requested', 'running', 'waiting_input'].includes(call.state)
       )
         continue;

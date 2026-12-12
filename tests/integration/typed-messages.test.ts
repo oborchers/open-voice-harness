@@ -1,0 +1,742 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { start, createToken } from '@ovh/server';
+import { FakeLive } from '@ovh/live';
+import { conversationId } from '@ovh/core';
+import type {
+  ConversationAttachment,
+  ConversationSelection,
+  LiveConnect,
+  ModelProvider,
+  ModelTurn,
+  SessionId,
+  TypedMessage,
+  TypedMessageId,
+} from '@ovh/core/contracts';
+
+class RecordingLive extends FakeLive {
+  inputs: LiveConnect[] = [];
+  override connect(input: LiveConnect) {
+    this.inputs.push(input);
+    super.connect(input);
+  }
+}
+function fixture(
+  options: {
+    client?: boolean;
+    model?: ModelProvider;
+    limits?: string;
+    deny?: boolean;
+    modelSource?: 'text' | 'dispatcher' | 'profile';
+  } = {},
+) {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-typed-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1
+[auth]
+mode="token"
+${options.client ? '[profile.live]\nadapter="fake"\ndelegation="client"\n[profile.live.dispatcher]\nadapter="openai-compatible"\nmodel="test"\nbase_url="http://127.0.0.1:1"' : ''}
+${options.limits ?? ''}
+`,
+  );
+  if (options.deny) {
+    const hook = join(home, 'deny.sh');
+    writeFileSync(
+      hook,
+      `#!/bin/sh
+printf '{"reason":"test denial"}'
+exit 2
+`,
+      { mode: 0o700 },
+    );
+    writeFileSync(join(home, 'hooks.toml'), `config_version=1\n[[pre_tool]]\ncommand="${hook}"\n`);
+  }
+  const turns: ModelTurn[] = [];
+  const lives = new Map<SessionId, RecordingLive>();
+  const model = options.model ?? {
+    turn(input: ModelTurn) {
+      turns.push(structuredClone(input));
+      return Promise.resolve({
+        text: `Answer: ${input.task}`,
+        toolCalls: [],
+        finish: 'stop' as const,
+      });
+    },
+  };
+  const ports = {
+    ...(options.modelSource === 'profile'
+      ? {}
+      : options.modelSource === 'dispatcher'
+        ? { dispatcherModel: model }
+        : { textModel: model }),
+    live: (id: SessionId) => {
+      const live = new RecordingLive();
+      lives.set(id, live);
+      return live;
+    },
+  };
+  let runtime = start({ cwd, home, port: 0 }, ports);
+  const token = createToken({ cwd, home }, 'owner');
+  const request = (path: string, method = 'GET', body?: unknown, key = path) =>
+    fetch(new URL(path, runtime.url), {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const initial = runtime.store.events(0)[0]!.sessionId;
+  const base = `/v1/conversations/${conversationId(initial)}`;
+  const complete = async (id: TypedMessageId) => {
+    if (!['queued', 'running'].includes(runtime.store.typed.get(id)!.state))
+      return runtime.store.typed.get(id)!;
+    await new Promise<void>((resolve) => {
+      const stop = runtime.store.subscribe((event) => {
+        if (
+          event.type === 'conversation.message' &&
+          !['queued', 'running'].includes(runtime.store.typed.get(id)!.state)
+        ) {
+          stop();
+          resolve();
+        }
+      });
+    });
+    return runtime.store.typed.get(id)!;
+  };
+  return {
+    cwd,
+    home,
+    initial,
+    base,
+    turns,
+    lives,
+    request,
+    complete,
+    token,
+    get runtime() {
+      return runtime;
+    },
+    restart() {
+      runtime.close();
+      runtime = start({ cwd, home, port: 0 }, ports);
+    },
+    close() {
+      runtime.close();
+      rmSync(cwd, { force: true, recursive: true });
+    },
+  };
+}
+async function submit(
+  f: ReturnType<typeof fixture>,
+  text: string,
+  key = text,
+  attachments?: ConversationAttachment[],
+) {
+  const response = await f.request(
+    `${f.base}/messages`,
+    'POST',
+    { text, ...(attachments ? { attachments: attachments.map((a) => a.id) } : {}) },
+    key,
+  );
+  expect(response.status).toBe(200);
+  return (await response.json()) as TypedMessage;
+}
+async function voice(f: ReturnType<typeof fixture>) {
+  // The token is a local test credential, never a production credential.
+  const Socket = WebSocket as typeof WebSocket & {
+    new (url: URL, options: Bun.WebSocketOptions): WebSocket;
+  };
+  const socket = new Socket(new URL('/v1/audio', f.runtime.url.replace(/^http/, 'ws')), {
+    protocols: ['ovh.audio.v1'],
+    headers: { Authorization: `Bearer ${f.token}` },
+  });
+  await new Promise<void>((resolve, reject) => {
+    socket.onopen = () =>
+      socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+    socket.onerror = () => reject(new Error('Audio socket failed'));
+    socket.onmessage = (event) => {
+      if (
+        typeof event.data === 'string' &&
+        (JSON.parse(event.data) as { type: string }).type === 'ready'
+      )
+        resolve();
+    };
+  });
+  return socket;
+}
+
+test('typed question is answered without a call, retained after restart and restored into the next call', async () => {
+  const f = fixture();
+  try {
+    const message = await submit(f, 'Remember that Ada owns the migration.');
+    expect(await f.complete(message.id)).toMatchObject({
+      state: 'completed',
+      response: 'Answer: Remember that Ada owns the migration.',
+    });
+    expect(f.lives.get(f.initial)!.inputs).toHaveLength(0);
+    expect(f.runtime.store.conversations.history(f.initial)).toMatchObject([
+      { role: 'user', origin: 'typed', typedMessageId: message.id },
+      { role: 'assistant', origin: 'typed', text: 'Answer: Remember that Ada owns the migration.' },
+    ]);
+    expect(f.turns[0]!.summary!.source).toBe('user:typed');
+    const replay = await submit(f, 'Remember that Ada owns the migration.');
+    expect(replay.id).toBe(message.id);
+    expect(f.turns).toHaveLength(1);
+    expect(
+      (
+        await f.request(
+          `${f.base}/messages`,
+          'POST',
+          { text: 'Changed' },
+          'Remember that Ada owns the migration.',
+        )
+      ).status,
+    ).toBe(409);
+    f.restart();
+    const socket = await voice(f);
+    expect(JSON.stringify(f.lives.get(f.initial)!.inputs.at(-1))).toContain(
+      'Ada owns the migration',
+    );
+    expect(
+      (await (await f.request(`${f.base}/messages/${message.id}`)).json()) as TypedMessage,
+    ).toMatchObject({ state: 'completed' });
+    expect((await submit(f, 'Remember that Ada owns the migration.')).id).toBe(message.id);
+    socket.close();
+  } finally {
+    f.close();
+  }
+});
+
+for (const client of [false, true]) {
+  test(`typed input during ${client ? 'client' : 'Responses'} delegation reaches voice context and answer uses now backchannel`, async () => {
+    const f = fixture({ client });
+    try {
+      const socket = await voice(f);
+      const message = await submit(f, 'Can you see my typed test?');
+      expect((await f.complete(message.id)).state).toBe('completed');
+      expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain('callerTyped');
+      expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain(
+        'Can you see my typed test?',
+      );
+      expect(f.runtime.messages.list()).toMatchObject([
+        {
+          details: {
+            priority: 'now',
+            originId: message.id,
+            text: 'Answer: Can you see my typed test?',
+          },
+        },
+      ]);
+      const entry = f.runtime.store.conversations
+        .history(f.initial)
+        .find((entry) => entry.role === 'assistant');
+      expect(entry).toMatchObject({
+        origin: 'typed',
+        typedMessageId: message.id,
+      });
+      expect(typeof entry?.messageId).toBe('string');
+      expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain(
+        'Answer: Can you see my typed test?',
+      );
+      socket.close();
+    } finally {
+      f.close();
+    }
+  });
+}
+
+test('uploads are scoped, bounded, authenticated and passed as real image/file content, then deleted with the conversation', async () => {
+  const f = fixture({
+    limits:
+      '[profile.attachments]\nmaxBytes=12\nmaxPerMessage=2\nmediaTypes=["image/png","text/plain"]',
+  });
+  try {
+    const upload = {
+      name: '../photo.png',
+      mediaType: 'image/png',
+      data: Buffer.from('image bytes').toString('base64'),
+    };
+    const response = await f.request(`${f.base}/attachments`, 'POST', upload);
+    expect(response.status).toBe(200);
+    const image = (await response.json()) as ConversationAttachment;
+    expect(image).toMatchObject({ name: '../photo.png', size: 11, kind: 'image' });
+    expect(await (await f.request(`${f.base}/attachments`, 'POST', upload)).json()).toEqual(image);
+    expect(
+      (await f.request(`${f.base}/attachments`, 'POST', { ...upload, name: 'changed' })).status,
+    ).toBe(409);
+    const download = await f.request(image.reference);
+    expect(download.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(download.headers.get('content-disposition')).toContain('attachment;');
+    expect(await download.text()).toBe('image bytes');
+    const file = (await (
+      await f.request(
+        `${f.base}/attachments`,
+        'POST',
+        { name: 'memo.txt', mediaType: 'text/plain', data: btoa('hello') },
+        'file',
+      )
+    ).json()) as ConversationAttachment;
+    const message = await submit(f, 'Read these attachments', 'with-files', [image, file]);
+    await f.complete(message.id);
+    expect(f.turns[0]!.attachments).toMatchObject([
+      {
+        attachment: { id: image.id },
+        data: upload.data,
+        external: { source: 'user:typed', kind: 'typed' },
+      },
+      { attachment: { id: file.id }, data: btoa('hello') },
+    ]);
+    expect(JSON.stringify(f.turns[0]!.instructions)).not.toContain('image bytes');
+    const other = (await (
+      await f.request('/v1/conversations', 'POST')
+    ).json()) as ConversationSelection;
+    expect(
+      (
+        await f.request(`/v1/conversations/${other.conversation.id}/messages`, 'POST', {
+          text: 'foreign',
+          attachments: [image.id],
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await f.request(`/v1/conversations/${other.conversation.id}/attachments/${image.id}`))
+        .status,
+    ).toBe(400);
+    expect((await fetch(new URL(image.reference, f.runtime.url))).status).toBe(401);
+    for (const [data, mediaType] of [
+      ['', 'image/png'],
+      ['????', 'image/png'],
+      [btoa('1234567890123'), 'image/png'],
+      [btoa('x'), 'image/svg+xml'],
+    ]) {
+      expect(
+        (
+          await f.request(
+            `${f.base}/attachments`,
+            'POST',
+            { name: 'bad', mediaType, data },
+            `bad-${data}-${mediaType}`,
+          )
+        ).status,
+      ).toBe(400);
+    }
+    expect(
+      (
+        await f.request(`${f.base}/messages`, 'POST', {
+          text: '',
+          attachments: [image.id, file.id, 'upl_' + '0'.repeat(26)],
+        })
+      ).status,
+    ).toBe(400);
+    expect((await f.request(f.base, 'DELETE')).status).toBe(200);
+    expect(existsSync(join(f.home, 'state/attachments', f.initial))).toBe(false);
+    expect((await f.request(image.reference)).status).toBe(404);
+  } finally {
+    f.close();
+  }
+});
+
+test('ordered text jobs survive selection; retries never rerun effects and unfinished jobs prevent deletion', async () => {
+  let release!: () => void;
+  const turns: ModelTurn[] = [];
+  const model: ModelProvider = {
+    async turn(input) {
+      turns.push(structuredClone(input));
+      if (input.task === 'first')
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      return { text: `Done ${input.task}`, toolCalls: [], finish: 'stop' };
+    },
+  };
+  const f = fixture({ model });
+  try {
+    const first = await submit(f, 'first');
+    const second = await submit(f, 'second');
+    expect(turns).toHaveLength(1);
+    expect((await submit(f, 'first')).id).toBe(first.id);
+    expect((await f.request(f.base, 'DELETE')).status).toBe(409);
+    await f.request('/v1/conversations', 'POST', undefined, 'switch');
+    release();
+    await f.complete(second.id);
+    expect(turns.map((turn) => String(turn.task))).toEqual(['first', 'second']);
+    expect(turns[1]!.summary!.text).toContain('Done first');
+    expect((await f.request(`${f.base}/messages/${first.id}`)).status).toBe(200);
+    expect((await f.request(f.base, 'DELETE')).status).toBe(200);
+  } finally {
+    f.close();
+  }
+});
+
+test('server restart interrupts uncertain text work without repeating it', async () => {
+  const f = fixture({ model: { turn: () => new Promise(() => {}) } });
+  try {
+    const message = await submit(f, 'pending');
+    f.restart();
+    expect(
+      (await (await f.request(`${f.base}/messages/${message.id}`)).json()) as TypedMessage,
+    ).toMatchObject({ state: 'interrupted' });
+    expect((await submit(f, 'pending')).state).toBe('interrupted');
+  } finally {
+    f.close();
+  }
+});
+
+for (const deny of [false, true]) {
+  test(`typed model tools use the effect gate and ${deny ? 'respect a hook denial' : 'execute once across retries'}`, async () => {
+    const inputs: ModelTurn[] = [];
+    const f = fixture({
+      deny,
+      model: {
+        turn(input) {
+          inputs.push(structuredClone(input));
+          return Promise.resolve(
+            input.exchanges.length
+              ? { text: 'Finished', toolCalls: [], finish: 'stop' }
+              : {
+                  text: '',
+                  toolCalls: [{ name: 'write', input: { path: 'typed.txt', text: 'effect' } }],
+                  finish: 'tools',
+                },
+          );
+        },
+      },
+    });
+    try {
+      const message = await submit(f, 'Write one file');
+      expect((await f.complete(message.id)).state).toBe('completed');
+      expect(f.runtime.store.calls(f.initial)).toHaveLength(1);
+      expect(f.runtime.store.calls(f.initial)[0]!.state).toBe(deny ? 'denied' : 'succeeded');
+      expect(JSON.stringify(inputs[1]!.exchanges[0]!.results)).toContain(
+        deny ? 'test denial' : 'succeeded',
+      );
+      expect(existsSync(join(f.cwd, 'typed.txt'))).toBe(!deny);
+      if (!deny) expect(readFileSync(join(f.cwd, 'typed.txt'), 'utf8')).toBe('effect');
+      expect((await submit(f, 'Write one file')).id).toBe(message.id);
+      expect(inputs).toHaveLength(2);
+      const stream = await f.request('/v1/events?after=0');
+      const reader = stream.body!.getReader();
+      let events = '';
+      while (!events.includes('"state":"completed"')) {
+        const part = await reader.read();
+        if (part.done) throw new Error('Missing completed message event');
+        events += new TextDecoder().decode(part.value);
+      }
+      await reader.cancel();
+      expect(events).toContain('event: conversation.transcript');
+      expect(events).toContain(message.id);
+    } finally {
+      f.close();
+    }
+  });
+}
+
+test('message and upload HTTP validation rejects malformed, empty, missing-key and oversized requests', async () => {
+  const f = fixture({ limits: '[profile.attachments]\nmaxBytes=1' });
+  try {
+    for (const body of [
+      undefined,
+      { text: '' },
+      { text: '  ' },
+      { text: 10 },
+      { text: 'ok', unknown: true },
+    ]) {
+      expect((await f.request(`${f.base}/messages`, 'POST', body)).status).toBe(400);
+    }
+    expect((await f.request(`${f.base}/messages`, 'POST', { text: 'valid' }, '')).status).toBe(409);
+    expect((await f.request(`${f.base}/messages`, 'PUT', { text: 'valid' })).status).toBe(404);
+    expect((await f.request(`${f.base}/messages/txt_${'0'.repeat(26)}`)).status).toBe(400);
+    expect(
+      (await f.request(`${f.base}/messages`, 'POST', { text: 'x'.repeat(160000) })).status,
+    ).toBe(400);
+    const raw = await fetch(new URL(`${f.base}/messages`, f.runtime.url), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${f.token}`, 'Idempotency-Key': 'raw' },
+      body: '{invalid',
+    });
+    expect(raw.status).toBe(400);
+    expect(await raw.json()).toMatchObject({ error: 'Invalid JSON body' });
+    expect(
+      (
+        await f.request(`${f.base}/attachments`, 'POST', {
+          name: 'large',
+          mediaType: 'text/plain',
+          data: 'a'.repeat(9000),
+        })
+      ).status,
+    ).toBe(400);
+    const foreign = await fetch(new URL(`${f.base}/messages`, f.runtime.url), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${f.token}`, Origin: 'https://foreign.example' },
+    });
+    expect(foreign.status).toBe(403);
+  } finally {
+    f.close();
+  }
+});
+
+for (const failure of ['empty', 'error', 'step-limit', 'closed-gate']) {
+  test(`typed failures remain visible: ${failure}`, async () => {
+    const f = fixture({
+      model: {
+        turn() {
+          if (failure === 'error') return Promise.reject(new Error('provider failed'));
+          return Promise.resolve(
+            failure === 'empty'
+              ? { text: '', toolCalls: [], finish: 'stop' }
+              : { text: '', toolCalls: [{ name: 'agent_list', input: {} }], finish: 'tools' },
+          );
+        },
+      },
+    });
+    try {
+      if (failure === 'closed-gate') f.runtime.tools.close();
+      const message = await submit(f, failure);
+      const completed = await f.complete(message.id);
+      expect(completed.state).toBe('failed');
+      expect(completed.error).toContain(
+        {
+          empty: 'no answer',
+          error: 'Text response failed',
+          'step-limit': 'step limit',
+          'closed-gate': 'interrupted',
+        }[failure],
+      );
+    } finally {
+      f.close();
+    }
+  });
+}
+
+test('agent_submit resolves only local conversation attachment IDs into actual backend content', async () => {
+  const { FakeAgent } = await import('@ovh/agents');
+  const { parseId } = await import('@ovh/core/contracts');
+  let received!: import('@ovh/core/contracts').AgentSubmission;
+  let submitted!: () => void;
+  const captured = new Promise<void>((resolve) => {
+    submitted = resolve;
+  });
+  class CapturingAgent extends FakeAgent {
+    override submit(input: import('@ovh/core/contracts').AgentSubmission) {
+      received = input;
+      submitted();
+      return super.submit(input);
+    }
+  }
+  const f = fixture({
+    model: {
+      turn(input) {
+        return Promise.resolve(
+          input.exchanges.length
+            ? { text: 'Delegated to worker', toolCalls: [], finish: 'stop' }
+            : {
+                text: '',
+                toolCalls: [
+                  {
+                    name: 'agent_submit',
+                    input: {
+                      agent: 'worker',
+                      prompt: 'Inspect the attachments',
+                      idempotency_key: 'agent-files',
+                      attachments: input.attachments!.map((part) => part.attachment.id),
+                    },
+                  },
+                ],
+                finish: 'tools',
+              },
+        );
+      },
+    },
+  });
+  try {
+    const id = parseId('agt', 'agt_' + '1'.repeat(26));
+    const backend = new CapturingAgent(id);
+    f.runtime.agents.register('worker', id, backend, () => Promise.resolve());
+    const image = (await (
+      await f.request(`${f.base}/attachments`, 'POST', {
+        name: 'image.png',
+        mediaType: 'image/png',
+        data: btoa('actual bytes'),
+      })
+    ).json()) as ConversationAttachment;
+    const file = (await (
+      await f.request(
+        `${f.base}/attachments`,
+        'POST',
+        {
+          name: 'archive.bin',
+          mediaType: 'application/octet-stream',
+          data: btoa('binary bytes'),
+        },
+        'binary',
+      )
+    ).json()) as ConversationAttachment;
+    const message = await submit(
+      f,
+      'Ask worker to inspect the image and binary file',
+      'delegate-files',
+      [image, file],
+    );
+    expect((await f.complete(message.id)).state).toBe('completed');
+    await captured;
+    expect(received.attachments?.[0]).toMatchObject({
+      data: btoa('actual bytes'),
+      external: { kind: 'attachment', source: `attachment:${image.id}` },
+    });
+    expect(JSON.stringify(received.attachments?.[0]!.external)).toContain('external');
+    expect(received.attachments?.[1]).toMatchObject({
+      data: btoa('binary bytes'),
+      attachment: { id: file.id, mediaType: 'application/octet-stream' },
+    });
+    for (const attachments of [
+      [image.id, image.id],
+      Array.from({ length: 21 }, (_, i) => `upl_${String(i).padStart(26, '0')}`),
+    ]) {
+      expect(
+        JSON.parse(
+          (
+            await f.runtime.tools.invoke('agent_submit', {
+              agent: 'worker',
+              prompt: 'invalid',
+              idempotency_key: 'bad',
+              attachments,
+            })
+          ).text,
+        ) as { status: string },
+      ).toMatchObject({ status: 'failed' });
+    }
+  } finally {
+    f.close();
+  }
+});
+
+for (const modelSource of ['dispatcher', 'profile'] as const) {
+  test(`text runtime resolves its ${modelSource} model without an accidental voice connection`, async () => {
+    const f = fixture({ modelSource });
+    try {
+      const message = await submit(f, 'Which model answers?');
+      const result = await f.complete(message.id);
+      expect(result.state).toBe(modelSource === 'dispatcher' ? 'completed' : 'failed');
+      expect(f.lives.get(f.initial)!.inputs).toHaveLength(0);
+      if (modelSource === 'dispatcher') expect(f.turns).toHaveLength(1);
+    } finally {
+      f.close();
+    }
+  });
+}
+
+test('unknown and foreign agent attachment IDs fail before task admission or backend startup', async () => {
+  const { FakeAgent } = await import('@ovh/agents');
+  const { InputError, parseId } = await import('@ovh/core/contracts');
+  const { taskText } = await import('@ovh/core');
+  const f = fixture();
+  try {
+    const other = (await (
+      await f.request('/v1/conversations', 'POST')
+    ).json()) as ConversationSelection;
+    const foreign = (await (
+      await f.request(`/v1/conversations/${other.conversation.id}/attachments`, 'POST', {
+        name: 'foreign.txt',
+        mediaType: 'text/plain',
+        data: btoa('foreign content'),
+      })
+    ).json()) as ConversationAttachment;
+    await f.request(`${f.base}/resume`, 'POST');
+    let starts = 0;
+    const id = parseId('agt', 'agt_' + '1'.repeat(26));
+    f.runtime.agents.register('worker', id, new FakeAgent(id), () => {
+      starts++;
+      return Promise.resolve();
+    });
+    for (const attachment of [parseId('upl', 'upl_' + '0'.repeat(26)), foreign.id]) {
+      expect(() =>
+        f.runtime.agents.submit('worker', taskText('Inspect the file'), 'invalid-input', [
+          attachment,
+        ]),
+      ).toThrow(InputError);
+      expect(f.runtime.store.snapshot(f.initial).tasks).toHaveLength(0);
+      expect(starts).toBe(0);
+    }
+    const result = await f.runtime.tools.invoke('agent_submit', {
+      agent: 'worker',
+      prompt: 'Inspect the file',
+      idempotency_key: 'invalid-input',
+      attachments: [foreign.id],
+    });
+    expect(JSON.parse(result.text) as { status: string }).toMatchObject({ status: 'failed' });
+    expect(f.runtime.store.snapshot(f.initial).tasks).toHaveLength(0);
+    expect(starts).toBe(0);
+  } finally {
+    f.close();
+  }
+});
+
+test('upload idempotency stores SHA-256 rather than base64, and conversation deletion removes only its rows', async () => {
+  const { Database } = await import('bun:sqlite');
+  const { createHash } = await import('node:crypto');
+  const f = fixture();
+  const db = new Database(join(f.home, 'state/runtime.sqlite'));
+  try {
+    const upload = {
+      name: 'memo.txt',
+      mediaType: 'text/plain',
+      data: btoa('body data '.repeat(4000)),
+    };
+    const uploaded = (await (
+      await f.request(`${f.base}/attachments`, 'POST', upload, 'upload-hash')
+    ).json()) as ConversationAttachment;
+    const rows = () =>
+      db.query('SELECT scope,key,fingerprint FROM idempotency WHERE key=?').all('upload-hash') as {
+        scope: string;
+        key: string;
+        fingerprint: string;
+      }[];
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.fingerprint).toBe(
+      createHash('sha256').update(JSON.stringify(upload)).digest('hex'),
+    );
+    expect(rows()[0]!.fingerprint).toHaveLength(64);
+    expect(
+      (await (
+        await f.request(`${f.base}/attachments`, 'POST', upload, 'upload-hash')
+      ).json()) as ConversationAttachment,
+    ).toEqual(uploaded);
+    expect(
+      (
+        await f.request(
+          `${f.base}/attachments`,
+          'POST',
+          { ...upload, name: 'changed' },
+          'upload-hash',
+        )
+      ).status,
+    ).toBe(409);
+    const other = (await (
+      await f.request('/v1/conversations', 'POST')
+    ).json()) as ConversationSelection;
+    const otherUpload = await f.request(
+      `/v1/conversations/${other.conversation.id}/attachments`,
+      'POST',
+      upload,
+      'upload-hash',
+    );
+    expect(otherUpload.status).toBe(200);
+    expect(rows()).toHaveLength(2);
+    expect((await f.request(f.base, 'DELETE')).status).toBe(200);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.scope).toContain(other.snapshot.session.id);
+    expect(
+      (await f.request(((await otherUpload.json()) as ConversationAttachment).reference)).status,
+    ).toBe(200);
+  } finally {
+    db.close();
+    f.close();
+  }
+});

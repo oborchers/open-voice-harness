@@ -15,6 +15,8 @@ export function listen(
     hostname,
     port,
     idleTimeout: 0,
+    // Accommodate the maximum 100 MiB upload after base64 encoding. Ingress enforces profile limits.
+    maxRequestBodySize: 140 * 1024 * 1024,
     fetch(request, server) {
       if (new URL(request.url).pathname !== '/v1/audio' || !audio)
         return fetch(request, server.requestIP(request)?.address);

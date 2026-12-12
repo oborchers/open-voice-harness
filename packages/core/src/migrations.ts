@@ -33,6 +33,8 @@ export const migrations = [
      FROM idempotency i JOIN sessions s ON instr(i.scope,s.id||':notify:')=1 OR instr(i.scope,s.id||':ask:')=1 ORDER BY s.rowid;
    UPDATE conversations SET title=coalesce((SELECT substr(json_extract(value,'$.text'),1,120) FROM transcript WHERE session_id=conversations.session_id AND json_extract(value,'$.role')='user' ORDER BY sequence LIMIT 1),''),title_open=CASE WHEN EXISTS (SELECT 1 FROM transcript WHERE session_id=conversations.session_id AND json_extract(value,'$.role')='user') THEN 0 ELSE 1 END;`,
   `CREATE TABLE approval_modes (folder TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('ask','auto')));`,
+  `CREATE TABLE typed_inputs (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), value TEXT NOT NULL);
+   CREATE INDEX typed_inputs_session ON typed_inputs(session_id);`,
 ] as const;
 export function migrate(db: DatabasePort): void {
   const row = db.query('PRAGMA user_version').get() as { user_version: number };

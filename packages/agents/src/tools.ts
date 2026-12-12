@@ -1,4 +1,4 @@
-import { parseId, textPage } from '@ovh/core/contracts';
+import { parseId, textPage, InputError } from '@ovh/core/contracts';
 import type {
   JsonValue,
   AgentResult,
@@ -17,7 +17,12 @@ export interface AgentToolService {
   tasks(offset?: number): Promise<AgentTaskPage>;
   requestCancel(taskId: TaskId): Promise<JsonValue>;
   start(name: string): Promise<JsonValue>;
-  submit(name: string, prompt: TaskText, key: string): { taskId: string; state: string };
+  submit(
+    name: string,
+    prompt: TaskText,
+    key: string,
+    attachments?: import('@ovh/core/contracts').AttachmentId[],
+  ): { taskId: string; state: string };
   status(taskId: TaskId): Promise<AgentResult>;
   fetchResult(taskId: TaskId): Promise<AgentResult>;
   cancel(taskId: TaskId): Promise<'requested'>;
@@ -51,6 +56,7 @@ export function registerAgentTools(ports: {
           text(args['agent']),
           ports.prompt(text(args['prompt'])),
           text(args['idempotency_key']),
+          attachmentIds(args['attachments']),
         ),
       }),
     agent_status: async (args) => ({
@@ -74,6 +80,12 @@ export function registerAgentTools(ports: {
     if (definition.name === 'ask_answer' && !ports.askAnswer) continue;
     ports.registry.register(definition, (input) => handlers[definition.name]!(object(input)));
   }
+}
+function attachmentIds(value: JsonValue | undefined) {
+  const ids = (value ?? []) as string[];
+  if (ids.length > 20 || new Set(ids).size !== ids.length)
+    throw new InputError('At most 20 unique attachments are allowed');
+  return ids.map((id) => parseId('upl', id));
 }
 function requestAnswer(args: { [key: string]: JsonValue }): RequestAnswer {
   const outcome = args['outcome'];

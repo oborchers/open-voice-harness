@@ -768,6 +768,9 @@
             },
             "approvals": {
               "$ref": "#/$defs/ApprovalSettings"
+            },
+            "attachments": {
+              "$ref": "#/$defs/AttachmentPolicy"
             }
           },
           "required": []
@@ -1201,6 +1204,9 @@
             },
             "approvals": {
               "$ref": "#/$defs/ApprovalSettings"
+            },
+            "attachments": {
+              "$ref": "#/$defs/AttachmentPolicy"
             }
           },
           "required": ["adapter", "budget", "strings"]
@@ -1300,6 +1306,9 @@
         },
         "idleCapabilities": {
           "$ref": "#/$defs/IdleCapabilities"
+        },
+        "imageInput": {
+          "type": "boolean"
         }
       },
       "required": ["duplex", "toolMode", "protocolRevision"]
@@ -1466,6 +1475,12 @@
         },
         "conversationId": {
           "$ref": "#/$defs/ConversationId"
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AttachmentContent"
+          }
         }
       },
       "required": ["agentId", "taskId", "sessionId", "prompt", "idempotencyKey"]
@@ -3151,6 +3166,9 @@
         "index": {
           "type": "integer",
           "minimum": 0
+        },
+        "typedMessageId": {
+          "$ref": "#/$defs/TypedMessageId"
         }
       },
       "required": ["providerCallId", "providerGen", "name", "input"]
@@ -3894,6 +3912,14 @@
         },
         "idempotency_key": {
           "type": "string"
+        },
+        "attachments": {
+          "type": ["array", "null"],
+          "description": "Uploaded attachment IDs from this conversation. At most 20 unique IDs.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       },
       "required": ["agent", "prompt", "idempotency_key"]
@@ -4778,6 +4804,12 @@
         },
         "compact": {
           "type": "boolean"
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AttachmentContent"
+          }
         }
       },
       "required": ["instructions", "task", "exchanges", "tools"]
@@ -5631,6 +5663,9 @@
         },
         "messageId": {
           "$ref": "#/$defs/MessageId"
+        },
+        "typedMessageId": {
+          "$ref": "#/$defs/TypedMessageId"
         }
       },
       "required": ["role", "text", "origin", "hearing"]
@@ -5680,6 +5715,9 @@
         },
         "messageId": {
           "$ref": "#/$defs/MessageId"
+        },
+        "typedMessageId": {
+          "$ref": "#/$defs/TypedMessageId"
         }
       },
       "required": ["sequence", "conversationId", "time", "role", "text", "origin", "hearing"]
@@ -5927,6 +5965,151 @@
         }
       },
       "required": ["mode"]
+    },
+    "TypedMessageId": {
+      "type": "string",
+      "pattern": "^txt_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: 'TypedMessageId' }"
+    },
+    "AttachmentId": {
+      "type": "string",
+      "pattern": "^upl_[0-9A-HJKMNP-TV-Z]{26}$",
+      "tsType": "string & { readonly __brand: 'AttachmentId' }"
+    },
+    "AttachmentPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 104857600
+        },
+        "maxPerMessage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "mediaTypes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$"
+          }
+        }
+      },
+      "required": []
+    },
+    "AttachmentUpload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "mediaType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "data": {
+          "type": "string",
+          "minLength": 4
+        }
+      },
+      "required": ["name", "mediaType", "data"]
+    },
+    "ConversationAttachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/AttachmentId"
+        },
+        "conversationId": {
+          "$ref": "#/$defs/ConversationId"
+        },
+        "name": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kind": {
+          "enum": ["image", "file"]
+        },
+        "reference": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "conversationId", "name", "mediaType", "size", "kind", "reference"]
+    },
+    "AttachmentContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "attachment": {
+          "$ref": "#/$defs/ConversationAttachment"
+        },
+        "data": {
+          "type": "string"
+        },
+        "external": {
+          "$ref": "#/$defs/ExternalEnvelope"
+        }
+      },
+      "required": ["attachment", "data", "external"]
+    },
+    "TypedMessageInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 32000
+        },
+        "attachments": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/AttachmentId"
+          }
+        }
+      },
+      "required": ["text"]
+    },
+    "TypedMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/TypedMessageId"
+        },
+        "conversationId": {
+          "$ref": "#/$defs/ConversationId"
+        },
+        "input": {
+          "$ref": "#/$defs/TypedMessageInput"
+        },
+        "state": {
+          "enum": ["queued", "running", "completed", "interrupted", "failed"]
+        },
+        "error": {
+          "type": "string"
+        },
+        "response": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "conversationId", "input", "state"]
     }
   },
   "x-routes": {
@@ -6095,6 +6278,87 @@
       "put": {
         "request": "ApprovalSettings",
         "response": "ApprovalSettings"
+      }
+    },
+    "/v1/conversations/{id}/messages": {
+      "post": {
+        "request": "TypedMessageInput",
+        "response": "TypedMessage",
+        "idempotent": true,
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{id}/messages/{message}": {
+      "get": {
+        "response": "TypedMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          },
+          {
+            "in": "path",
+            "name": "message",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/TypedMessageId"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{id}/attachments": {
+      "post": {
+        "request": "AttachmentUpload",
+        "response": "ConversationAttachment",
+        "idempotent": true,
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{id}/attachments/{attachment}": {
+      "get": {
+        "response": "",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attachment",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/AttachmentId"
+            }
+          }
+        ],
+        "binary": true
       }
     }
   },

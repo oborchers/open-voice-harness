@@ -1,5 +1,7 @@
 import { InputError } from '@ovh/core/contracts';
 import { readJson } from './request-json';
+import { conversationInputApi } from './conversation-input-api';
+import type { ConversationInputControl } from './conversation-input-api';
 import { conversationApi, isConversationPath, ConversationBusy } from './conversation-api';
 import type { ConversationControl } from './conversation-api';
 import type { BrowserAuth } from './browser-auth';
@@ -27,6 +29,7 @@ import { eventStream } from './events';
 export interface ApiOptions {
   store: Store;
   conversations?: ConversationControl;
+  conversationInputs?: ConversationInputControl;
   tokens: Tokens;
   config: EffectiveConfig;
   sessionId: SessionId;
@@ -90,8 +93,13 @@ function cursor(request: Request, url: URL, watermark: number): number {
 }
 export function api(options: ApiOptions): (request: Request, peer?: string) => Promise<Response> {
   const state = apiState(options);
+  const inputs = options.conversationInputs
+    ? conversationInputApi(options.store, state.folder, options.conversationInputs)
+    : undefined;
+  const conversations = async (request: Request, sender: string) =>
+    (await inputs?.(request, sender)) ?? state.conversations(request, sender);
   async function route(request: Request, sender: string): Promise<Response> {
-    const conversation = state.conversations(request, sender);
+    const conversation = await conversations(request, sender);
     if (conversation) return conversation;
     const session = state.current();
     const folder = state.folder;

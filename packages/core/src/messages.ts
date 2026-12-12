@@ -193,10 +193,31 @@ export class Messages {
       transcript,
     );
   }
+  /** A typed answer shares durable voice delivery while retaining its assistant identity. */
+  reply(
+    originId: string,
+    text: string,
+    typedMessageId: import('./contracts').TypedMessageId,
+  ): void {
+    this.create(
+      {
+        type: 'notify',
+        sender: 'assistant',
+        principal: 'runtime',
+        priority: 'now',
+        text,
+        originId,
+        createdAt: this.ports.clock.now(),
+      },
+      undefined,
+      { role: 'assistant', origin: 'typed', typedMessageId, text },
+    );
+    this.ports.attention.ready('now');
+  }
   private create(
     details: MessageData,
     ask?: AskInput,
-    transcript?: Pick<TranscriptInput, 'kind' | 'text' | 'requestId' | 'taskId'>,
+    transcript?: Partial<TranscriptInput>,
   ): MessageId {
     const id = parseId('msg', this.ports.ids.next('msg'));
     this.ports.store.putRecord({

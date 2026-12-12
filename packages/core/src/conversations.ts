@@ -148,6 +148,7 @@ export class Conversations {
     for (const table of [
       'selected_conversations',
       'transcript',
+      'typed_inputs',
       'conversation_entries',
       'conversation_memory',
       'voice_state',

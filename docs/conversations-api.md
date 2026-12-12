@@ -1,6 +1,6 @@
 # Conversations API
 
-A conversation is a durable session, shared by voice, agent tasks and future
+A conversation is a durable session, shared by voice, agent tasks and
 text messages. Its public `conv_` ID is the existing deterministic mapping of
 the session's `ses_` ID. Client/provider generations identify connections,
 not conversations. The server has one selected conversation for its project
@@ -66,8 +66,8 @@ The legacy `POST /v1/session` now changes the actual voice selection too.
 
 Entries include stable `sequence`, `conversationId`, UTC `time`, `role`, `text`,
 `origin` and `hearing`. `origin` is `voice`, `typed` or `agent`. Optional
-`attachments` contain image/file reference metadata. This API reserves that
-shape; it does not implement uploads or typed-message execution.
+`attachments` contain image/file reference metadata. `typedMessageId` links a
+typed user input and its assistant answer to their durable processing status.
 
 Runtime announcements carry optional `kind: input_request` or `kind: task_notice`.
 Their `text` is the readable question or task status, never the serialized runtime
@@ -76,8 +76,9 @@ Both retain `messageId` for delivery tracking. Ordinary entries and older stored
 entries can omit `kind`. The voice delivery payload is unchanged.
 
 `hearing: received` means the runtime received user input. `uncertain` means
-there is no complete playback evidence. Assistant text and agent results are
-stored as uncertain. The current provider transcript does not reliably map
+there is no complete playback evidence. Voice assistant text and agent results are
+stored as uncertain. Text answers without a call use `received`, which means
+the text was stored for the client, not that anyone heard it. The current provider transcript does not reliably map
 text to audio samples, so a transcript, append acknowledgement or drained
 player buffer cannot promote it to `heard`. The contract reserves `heard` for
 an adapter with full content and playback evidence. No current transcript path
@@ -144,3 +145,69 @@ Known residual risk: if replacement runtime initialization fails after deletion
 commits, the deleted conversation can remain selected in memory until restart.
 The durable selection already points to the empty replacement. Restart restores
 that selection. The deleted conversation's content stays deleted.
+
+## Typed messages and attachments
+
+`POST /v1/conversations/{id}/messages` accepts JSON with `text` and optional
+`attachments`, an array of uploaded `upl_` IDs. Supply `Idempotency-Key`.
+At least text or one attachment is required. Text is limited to 32,000 characters.
+The server immediately returns a `TypedMessage` with its `txt_` ID, conversation,
+input and state. A retry returns the same ID with its current state. Changed
+content under the same principal, conversation and key returns 409.
+
+Read `GET /v1/conversations/{id}/messages/{message}` for the current state.
+States are `queued`, `running`, `completed`, `failed` and `interrupted`.
+Completed messages include `response`; failures include `error`.
+`conversation.message` events publish these changes through `/v1/events`.
+The existing `conversation.transcript` events publish the user input and answer.
+Transcript sequence fixes their order relative to speech. Processing is serial
+within each conversation and continues across selection changes. Deletion
+returns 409 while typed work is unfinished. Restart marks unfinished work
+`interrupted` without repeating a potentially executed effect. Send a new key
+to explicitly continue after inspecting the previous result.
+
+Without a call, the configured text backend answers without opening audio.
+The backend uses `profile.live.dispatcher` when present. Otherwise it uses
+`profile.dispatcher_model`, or its alias `profile.backend_model`, with the
+existing OpenAI credential. Tool calls use the core effect gate and existing
+hooks, tool policies and agent permission requests. Experimental client
+mode retains its read-only tool policy.
+
+During a call, OVH appends the typed input as external context to the current
+voice session. The text backend produces the answer. OVH stores it as
+`role: assistant`, `origin: typed`, then submits it to the existing durable
+backchannel with priority `now`. This works for Responses and client delegation.
+Voice connection changes do not cancel typed tool work. The next call restores
+the shared transcript and summary, including the typed portion.
+
+GPT-Live reports `imageInput: false`. Images always go to the text backend,
+including during calls. OVH does not send an undocumented image event to the
+voice model. The official [typed-input guide](https://developers.openai.com/api/docs/guides/live-delegation#accept-typed-input)
+documents context append for typed input. The [GPT-Live model card](https://developers.openai.com/api/docs/models/gpt-live-1.1)
+marks direct image input unsupported. These were checked on 2026-12-12.
+
+Upload a file with `POST /v1/conversations/{id}/attachments`, using
+`Idempotency-Key` and JSON `{ "name": "photo.png", "mediaType": "image/png",
+"data": "<base64 bytes>" }`. The response contains `id`, `conversationId`,
+`reference`, `kind`, `name`, `mediaType` and decoded `size`.
+`GET /v1/conversations/{id}/attachments/{attachment}` returns the bytes with
+attachment disposition and `nosniff`. It uses the same authentication and
+Origin rules. Another conversation cannot reference this upload.
+
+`profile.attachments.maxBytes` defaults to 20 MiB per file.
+`profile.attachments.maxPerMessage` defaults to 10. `mediaTypes` defaults to
+PNG, JPEG, WebP, GIF, PDF, plain text, Markdown, CSV, JSON and generic binary.
+Encoded request bytes and decoded file bytes are bounded. The server stores
+files below its local state directory, under generated conversation and upload
+IDs. Supplied filenames are metadata. Conversation deletion removes the files.
+
+The text model receives actual image/file content accompanied by an external
+envelope. An `agent_submit` tool call can include `attachments` with upload IDs.
+OVH resolves them only within that conversation. ACP receives image content
+parts or embedded file resources. Builtin agents receive the same model
+attachment parts. No attachment becomes a trusted profile instruction.
+Text documents, including JSON, enter the model as quoted external text. PDF
+and images use native content parts. Other binary formats enter as external
+resource metadata with an `agentAttachmentId`, allowing the backend to delegate
+the actual bytes through `agent_submit`. Inspecting such files requires a
+suitable configured agent. Provider limits and file-format support still apply.

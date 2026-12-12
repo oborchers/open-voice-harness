@@ -55,3 +55,4 @@ export { messageScope } from './messages';
 
 export { voiceApprovalMode } from './approval-mode';
 export { parseApprovalSettings } from './validation';
+export { parseTypedMessageInput, parseAttachmentUpload } from './validation';

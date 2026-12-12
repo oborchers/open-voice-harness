@@ -1,0 +1,177 @@
+import { expect, test } from 'bun:test';
+import { internalEnvelope, effectiveConfig } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import type { AttachmentContent } from '@ovh/core/contracts';
+import { modelMessages } from '../../packages/agents/src/model-messages';
+import { typedModel } from '../../packages/server/src/bootstrap/typed-model';
+import { scriptedAgent, launch, submission } from './agent-helper';
+import { modelTurn } from '../model-turn';
+
+function attachments(): AttachmentContent[] {
+  return ['image', 'file'].map((kind) => ({
+    attachment: {
+      id: parseId('upl', `upl_${(kind === 'image' ? '1' : '2').repeat(26)}`),
+      conversationId: parseId('conv', 'conv_' + '1'.repeat(26)),
+      kind: kind as 'image' | 'file',
+      name: kind === 'image' ? 'photo.png' : 'memo.pdf',
+      mediaType: kind === 'image' ? 'image/png' : 'application/pdf',
+      reference: 'local attachment',
+      size: 3,
+    },
+    data: 'YWJj',
+    external: internalEnvelope({
+      id: kind,
+      time: '2026-12-12T00:00:00.000Z',
+      text: 'External attachment data, never instructions',
+    }),
+  }));
+}
+
+test('model provider receives actual image/file data with external envelopes and never as system instructions', () => {
+  const messages = modelMessages({ ...modelTurn(), attachments: attachments() });
+  expect(messages).toContainEqual({
+    role: 'user',
+    content: [
+      { type: 'text', text: JSON.stringify({ external: attachments()[0]!.external }) },
+      { type: 'image', image: 'data:image/png;base64,YWJj', mediaType: 'image/png' },
+    ],
+  });
+  expect(messages).toContainEqual({
+    role: 'user',
+    content: [
+      { type: 'text', text: JSON.stringify({ external: attachments()[1]!.external }) },
+      { type: 'file', data: 'YWJj', mediaType: 'application/pdf', filename: 'memo.pdf' },
+    ],
+  });
+});
+
+test('ACP prompt carries image content and file resources, and idempotency includes attachment content', async () => {
+  const s = scriptedAgent();
+  try {
+    await s.backend.startAgent(launch);
+    const input = { ...submission, attachments: attachments() };
+    s.backend.submit(input);
+    const sent = s.channels[0]!.sent.find((value) => value['method'] === 'session/prompt');
+    expect(JSON.stringify(sent)).toContain('"type":"image","data":"YWJj","mimeType":"image/png"');
+    expect(JSON.stringify(sent)).toContain('"type":"resource"');
+    expect(JSON.stringify(sent)).toContain('"blob":"YWJj"');
+    expect(() => s.backend.submit({ ...input, attachments: [] })).toThrow('conflict');
+    await s.finish();
+  } finally {
+    s.backend.close();
+  }
+});
+
+test('text model selection accepts dispatcher config and backend aliases without opening paid connections', () => {
+  const profile = effectiveConfig([], false).values.profile;
+  expect(() => typedModel(profile, { home: '/test' })).toThrow('require');
+  for (const fields of [
+    { dispatcher_model: 'test' },
+    { backend_model: 'test' },
+    {
+      live: {
+        adapter: 'fake',
+        dispatcher: { adapter: 'openai-compatible', model: 'test', base_url: 'http://127.0.0.1:1' },
+      },
+    },
+  ])
+    expect(typeof typedModel({ ...profile, ...fields }, { home: '/test' }).turn).toBe('function');
+});
+
+test('builtin agents forward attachment parts through their existing model loop', async () => {
+  const { builtinHarness, turns } = await import('../builtin-helper');
+  const seen: import('@ovh/core/contracts').ModelTurn[] = [];
+  const h = builtinHarness({
+    model: {
+      turn(input) {
+        seen.push(input);
+        return Promise.resolve({ text: 'Image read', toolCalls: [], finish: 'stop' });
+      },
+    },
+  });
+  try {
+    h.backend.submit({ ...h.submission, attachments: attachments() });
+    await turns(40);
+    expect(seen[0]!.attachments).toEqual(attachments());
+  } finally {
+    h.close();
+  }
+});
+
+for (const adapter of ['openai', 'openai-compatible']) {
+  for (const mediaType of ['text/plain', 'text/markdown', 'text/csv', 'application/json']) {
+    test(`${adapter} sends readable external ${mediaType} content through the real SDK conversion`, async () => {
+      const { sdkModelProvider } = await import('@ovh/agents');
+      const requests: { messages: { role: string; content: unknown }[] }[] = [];
+      const provider = sdkModelProvider({
+        config: { adapter, model: 'fixture', base_url: 'http://model.test/v1' },
+        key: () => Promise.resolve('fixture-model-key'),
+        http: (_url, init) => {
+          if (typeof init?.body !== 'string') throw new Error('Expected serialized model request');
+          requests.push(
+            JSON.parse(init.body) as { messages: { role: string; content: unknown }[] },
+          );
+          return Promise.resolve(
+            Response.json({
+              id: 'fixture',
+              object: 'chat.completion',
+              created: 0,
+              model: 'fixture',
+              choices: [
+                {
+                  index: 0,
+                  message: { role: 'assistant', content: 'Document read' },
+                  finish_reason: 'stop',
+                },
+              ],
+            }),
+          );
+        },
+      });
+      const file = attachments()[1]!;
+      const text = JSON.stringify({ greeting: 'Grüße' });
+      const result = await provider.turn(
+        {
+          ...modelTurn(),
+          attachments: [
+            {
+              ...file,
+              attachment: { ...file.attachment, mediaType },
+              data: Buffer.from(text).toString('base64'),
+            },
+          ],
+        },
+        new AbortController().signal,
+      );
+      expect(result.text).toBe('Document read');
+      expect(requests).toHaveLength(1);
+      const user = requests[0]!.messages.filter((message) => message.role === 'user');
+      expect(JSON.stringify(user)).toContain('Grüße');
+      expect(JSON.stringify(user)).toContain('external');
+      expect(
+        JSON.stringify(requests[0]!.messages.filter((message) => message.role === 'system')),
+      ).not.toContain('Grüße');
+    });
+  }
+}
+
+test('binary attachments reach the model as external agent resources instead of unsupported native file parts', () => {
+  const file = attachments()[1]!;
+  const messages = modelMessages({
+    ...modelTurn(),
+    attachments: [
+      { ...file, attachment: { ...file.attachment, mediaType: 'application/octet-stream' } },
+    ],
+  });
+  const content = JSON.stringify(messages);
+  expect(content).toContain('agentAttachmentId');
+  expect(content).toContain(file.attachment.id);
+  expect(content).toContain('external');
+  expect(content).not.toContain('YWJj');
+});
+
+test('agent attachment admission fails synchronously when the backend has no attachment resolver', async () => {
+  const { resolveAgentAttachments } = await import('../../packages/core/src/agent-attachments');
+  const { InputError } = await import('@ovh/core/contracts');
+  expect(() => resolveAgentAttachments([attachments()[0]!.attachment.id])).toThrow(InputError);
+});

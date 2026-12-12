@@ -19,6 +19,7 @@ import type { ClientDispatcherPorts } from './client-dispatcher';
 
 export const gptLiveCapabilities: LiveCapabilities = {
   duplex: 'full',
+  imageInput: false,
   toolMode: 'responses',
   protocolRevision: 'live.primary.2026-12-11',
   audio: { encoding: 'pcm16le', sampleRate: 24000, channels: 1 },

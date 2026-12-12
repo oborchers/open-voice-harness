@@ -39,6 +39,22 @@ const defaults: ConfigLayer = {
   server: { host: '127.0.0.1', port: 7878 },
   auth: { mode: 'none' },
   profile: {
+    attachments: {
+      maxBytes: 20971520,
+      maxPerMessage: 10,
+      mediaTypes: [
+        'image/png',
+        'image/jpeg',
+        'image/webp',
+        'image/gif',
+        'application/pdf',
+        'text/plain',
+        'text/markdown',
+        'text/csv',
+        'application/json',
+        'application/octet-stream',
+      ],
+    },
     approvals: { mode: 'ask' },
     adapter: 'fake',
     delegation: 'responses',

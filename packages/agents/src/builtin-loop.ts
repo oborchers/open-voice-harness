@@ -106,6 +106,7 @@ export async function builtinLoop(
   const base = (compact = false) => ({
     instructions: ports.instructions,
     task: run.input.prompt,
+    ...(run.input.attachments ? { attachments: run.input.attachments } : {}),
     tools,
     ...budget.outputSettings(compact || context.revision !== observedRevision),
   });

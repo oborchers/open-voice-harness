@@ -591,6 +591,9 @@ export class VoiceRelay implements AudioRelay {
     this.signal('conversation_changed');
     this.close();
   }
+  get callState() {
+    return { active: this.started && !this.stopped, ready: this.active && this.ready };
+  }
   close(): void {
     this.finish('shutdown');
     for (const link of this.pending.keys()) link.close();

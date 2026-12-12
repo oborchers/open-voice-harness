@@ -1,5 +1,6 @@
 import { InputError } from '@ovh/core/contracts';
 import { messageRouting } from './message-routing';
+import { AttachmentFiles } from '../platform/attachments';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import { prepareVoice } from './conversation-runtime';
 import type { RuntimePorts } from './conversation-runtime';
@@ -42,15 +43,19 @@ function startLocked(
   const loaded = secureConfiguration(options);
   const { store, tokens, browserSessions, session } = runtimeState(loaded, options.fresh);
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
+  const attachments = attachmentFiles(loaded);
   const runtimes = conversationRuntimes({
     store,
     folder: loaded.cwd,
     initial: session.id,
     create: (id) =>
       createOwnedRuntime(loaded, ports, store, id, {
-        owner: (ownerId) => routing.owner(ownerId),
-        route: (input, principal, kind) => routing.route(input, principal, kind),
-        status: (taskId, principal) => routing.status(taskId, principal),
+        attachments,
+        routing: {
+          owner: (ownerId) => routing.owner(ownerId),
+          route: (input, principal, kind) => routing.route(input, principal, kind),
+          status: (taskId, principal) => routing.status(taskId, principal),
+        },
       }),
   });
   const routing: ReturnType<typeof messageRouting> = messageRouting({
@@ -60,7 +65,13 @@ function startLocked(
     load: runtimes.load,
   });
   const { host, port } = loaded.config.values.server;
-  const apiOptions = runtimeApi(loaded, ports, runtimes, { store, tokens, session }, browserAuth);
+  const apiOptions = runtimeApi(
+    loaded,
+    ports,
+    runtimes,
+    { store, tokens, session },
+    { browserAuth, attachments },
+  );
   const listener = listen(host, port, lock.handler(api(apiOptions)), {
     relay: runtimes.relay,
     authorize: (request) => rejection(request, apiOptions),
@@ -71,34 +82,33 @@ function startLocked(
   );
   const close = closeRuntime([browserAuth, runtimes, store], listener, lock);
   publishListener(lock, listener.url.toString(), close);
-  const current = runtimes.current;
   return {
     url: listener.url.toString(),
     store,
     get live() {
-      return current().live;
+      return runtimes.current().live;
     },
     get tools() {
-      return current().tools;
+      return runtimes.current().tools;
     },
     get sources() {
-      return current().services.sources;
+      return runtimes.current().services.sources;
     },
     get mcp() {
-      return current().services.mcp;
+      return runtimes.current().services.mcp;
     },
     config: loaded.config,
     get agents() {
-      return current().agentControl.agents;
+      return runtimes.current().agentControl.agents;
     },
     get inputs() {
-      return current().agentControl.inputs;
+      return runtimes.current().agentControl.inputs;
     },
     get attention() {
-      return current().agentControl.attention;
+      return runtimes.current().agentControl.attention;
     },
     get messages() {
-      return current().agentControl.messages;
+      return runtimes.current().agentControl.messages;
     },
     event: apiOptions.agentEvents,
     close,
@@ -109,9 +119,13 @@ function createOwnedRuntime(
   ports: RuntimePorts,
   store: Store,
   id: import('@ovh/core/contracts').SessionId,
-  routing: ReturnType<typeof messageRouting>,
+  context: { attachments: AttachmentFiles; routing: ReturnType<typeof messageRouting> },
 ) {
-  const voice = prepareVoice(loaded, ports, store, id, routing);
+  const { attachments, routing } = context;
+  const voice = prepareVoice(loaded, ports, store, id, {
+    files: attachments,
+    messageRouting: routing,
+  });
   const mcp = agentMcp(voice.agentControl, voice.services.httpBridge(voice.gate), routing.status);
   return {
     ...voice,
@@ -131,9 +145,10 @@ function runtimeApi(
   ports: RuntimePorts,
   runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>,
   state: Pick<ReturnType<typeof runtimeState>, 'store' | 'tokens' | 'session'>,
-  browserAuth: BrowserAuth | undefined,
+  access: { browserAuth: BrowserAuth | undefined; attachments: AttachmentFiles },
 ) {
   const { store, tokens, session } = state;
+  const { browserAuth, attachments } = access;
   const current = runtimes.current;
   const recordOwner = (id: string) => {
     const record = store.record(id);
@@ -157,7 +172,20 @@ function runtimeApi(
       current: runtimes.id,
       select: runtimes.select,
       prepareDelete: runtimes.prepareDelete,
-      remove: runtimes.remove,
+      remove: (id: import('@ovh/core/contracts').SessionId) => {
+        runtimes.remove(id);
+        attachments.remove(id);
+      },
+    },
+    conversationInputs: {
+      attachments,
+      digest,
+      submit: (
+        id: import('@ovh/core/contracts').SessionId,
+        input: import('@ovh/core/contracts').TypedMessageInput,
+        principal: string,
+        key: string,
+      ) => runtimes.load(id).typed.submit(input, principal, key),
     },
     store,
     tokens,
@@ -185,7 +213,7 @@ function runtimeApi(
     requestAnswer: (answer: import('@ovh/core/contracts').RequestAnswer) =>
       recordOwner(answer.requestId).agentControl.inputs.answer(answer),
     get messages() {
-      return current().agentControl.messages;
+      return runtimes.current().agentControl.messages;
     },
   };
 }
@@ -243,6 +271,8 @@ function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean)
     throw new Error('Configured token environment variable is missing');
   }
   if (token) tokens.register(token, 'configured');
+  for (const recovered of store.typed.recover())
+    store.recordEvent(recovered.session, 'conversation.message', recovered.message);
   const session = store.resume(loaded.cwd, fresh);
   store.voice.recover(session.id);
   store.prune();
@@ -262,4 +292,11 @@ function agentMcp(
   status: ReturnType<typeof messageRouting>['status'],
 ): MessageMcp {
   return new MessageMcp(control.messages, mcpTransport, status, http);
+}
+
+function attachmentFiles(loaded: ReturnType<typeof configuration>) {
+  return new AttachmentFiles(
+    `${loaded.home}/state/attachments`,
+    loaded.config.values.profile.attachments!,
+  );
 }

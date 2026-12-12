@@ -112,6 +112,11 @@ export type InjectionMode = "spoken" | "silent";
 export type TaskText = string & {readonly __taskBrand: unique symbol};
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AttachmentId".
+ */
+export type AttachmentId = string & {readonly __brand: "AttachmentId"};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AgentStatus".
  */
 export type AgentStatus =
@@ -439,6 +444,11 @@ export type LiveEvent =
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TypedMessageId".
+ */
+export type TypedMessageId = string & {readonly __brand: "TypedMessageId"};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ApprovalScope".
  */
 export type ApprovalScope = "once" | "task" | "session";
@@ -728,6 +738,7 @@ export interface ConfigLayer {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
+    attachments?: AttachmentPolicy;
   };
 }
 /**
@@ -1136,6 +1147,18 @@ export interface ApprovalSettings {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AttachmentPolicy".
+ */
+export interface AttachmentPolicy {
+  maxBytes?: number;
+  maxPerMessage?: number;
+  /**
+   * @minItems 1
+   */
+  mediaTypes?: [string, ...string[]];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "EffectiveConfig".
  */
 export interface EffectiveConfig {
@@ -1275,6 +1298,7 @@ export interface RuntimeConfig {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
+    attachments?: AttachmentPolicy;
   };
 }
 /**
@@ -1415,6 +1439,7 @@ export interface LiveCapabilities {
   contextLimit?: number;
   autoRollover?: "supported" | "unsupported" | "unverified";
   idleCapabilities?: IdleCapabilities;
+  imageInput?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1516,6 +1541,29 @@ export interface AgentSubmission {
   idempotencyKey: string;
   title?: string;
   conversationId?: ConversationId;
+  attachments?: AttachmentContent[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AttachmentContent".
+ */
+export interface AttachmentContent {
+  attachment: ConversationAttachment;
+  data: string;
+  external: ExternalEnvelope;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationAttachment".
+ */
+export interface ConversationAttachment {
+  id: AttachmentId;
+  conversationId: ConversationId;
+  name: string;
+  mediaType: string;
+  size: number;
+  kind: "image" | "file";
+  reference: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1641,6 +1689,7 @@ export interface ToolCallData {
   taskId?: TaskId;
   step?: number;
   index?: number;
+  typedMessageId?: TypedMessageId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1951,6 +2000,10 @@ export interface AgentSubmitInput {
   agent: string;
   prompt: string;
   idempotency_key: string;
+  /**
+   * Uploaded attachment IDs from this conversation. At most 20 unique IDs.
+   */
+  attachments?: string[] | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2480,6 +2533,7 @@ export interface ModelTurn {
   maxOutputTokens?: number;
   summary?: ExternalEnvelope;
   compact?: boolean;
+  attachments?: AttachmentContent[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2637,6 +2691,7 @@ export interface TranscriptInput {
   attachments?: TranscriptAttachment[];
   taskId?: TaskId;
   messageId?: MessageId;
+  typedMessageId?: TypedMessageId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2655,6 +2710,7 @@ export interface TranscriptEntry {
   attachments?: TranscriptAttachment[];
   taskId?: TaskId;
   messageId?: MessageId;
+  typedMessageId?: TypedMessageId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3029,4 +3085,243 @@ export interface ApprovalModeChanged {
  */
 export interface ApprovalModeToolInput {
   mode: "get" | "ask" | "auto";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AttachmentUpload".
+ */
+export interface AttachmentUpload {
+  name: string;
+  mediaType: string;
+  data: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TypedMessageInput".
+ */
+export interface TypedMessageInput {
+  text: string;
+  /**
+   * @maxItems 20
+   */
+  attachments?:
+    | []
+    | [AttachmentId]
+    | [AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TypedMessage".
+ */
+export interface TypedMessage {
+  id: TypedMessageId;
+  conversationId: ConversationId;
+  input: TypedMessageInput;
+  state: "queued" | "running" | "completed" | "interrupted" | "failed";
+  error?: string;
+  response?: string;
 }

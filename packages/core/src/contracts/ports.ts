@@ -1,6 +1,7 @@
 import type {
   ApprovalTarget,
   AgentId,
+  SessionId,
   TaskId,
   JsonValue,
   ExternalEnvelope,
@@ -209,4 +210,23 @@ export interface SummaryTransport {
 export interface SecretStore {
   get(name: string): Promise<string | undefined>;
   set(name: string, value: string): Promise<void>;
+}
+
+/** Local attachment storage is supplied by the platform and scoped to a conversation. */
+export interface ConversationAttachments {
+  readonly policy: import('./generated').AttachmentPolicy;
+  upload(
+    session: SessionId,
+    input: import('./generated').AttachmentUpload,
+  ): import('./generated').ConversationAttachment;
+  metadata(
+    session: SessionId,
+    id: import('./generated').AttachmentId,
+  ): import('./generated').ConversationAttachment;
+  read(session: SessionId, id: import('./generated').AttachmentId): Uint8Array;
+  source(
+    session: SessionId,
+    id: import('./generated').AttachmentId,
+  ): { attachment: import('./generated').ConversationAttachment; data: string; location: string };
+  remove(session: SessionId): void;
 }
