@@ -1,4 +1,4 @@
-import { profileKeyEnvironment } from './secrets';
+import { profileKeyEnvironment } from '../platform/provider';
 import { browserAssets } from './browser';
 import type { Store } from '@ovh/core';
 import type { BrowserAuth } from '../ingress/browser-auth';

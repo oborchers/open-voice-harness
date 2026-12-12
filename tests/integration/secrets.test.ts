@@ -147,21 +147,24 @@ test('bootstrap reference resolves lazily for provider use, values stay out of r
   );
   expect(missing.key()).rejects.toThrow('Credential unavailable: secret:missing');
 });
-test('legacy api_key_env and credentials reference still resolve without modifying config', async () => {
+test('environment and store credential references resolve without modifying config', async () => {
   const options = setup();
-  process.env['OVH_TEST_LEGACY'] = 'legacy-sentinel';
+  process.env['OVH_TEST_ENV'] = 'env-sentinel';
   clean.push(() => {
-    delete process.env['OVH_TEST_LEGACY'];
+    delete process.env['OVH_TEST_ENV'];
   });
   const config = effectiveConfig(
-    [{ name: 'test', value: { config_version: 1, profile: { api_key_env: 'OVH_TEST_LEGACY' } } }],
+    [{ name: 'test', value: { config_version: 1, profile: { api_key: 'env:OVH_TEST_ENV' } } }],
     false,
   );
-  expect(await profileSecrets(config.values.profile, options).key()).toBe('legacy-sentinel');
+  expect(await profileSecrets(config.values.profile, options).key()).toBe('env-sentinel');
   await secretStore('file', options).set('openai', 'file-sentinel');
   expect(
     await profileSecrets(
-      { ...config.values.profile, credentials: { api_key: { store: 'file', name: 'openai' } } },
+      {
+        ...effectiveConfig([], false).values.profile,
+        credentials: { api_key: { store: 'file', name: 'openai' } },
+      },
       options,
     ).key(),
   ).toBe('file-sentinel');
@@ -333,7 +336,7 @@ test('bootstrap sends the resolved key only in the provider header and sanitizes
   await secretStore('file', options).set('openai', sentinel);
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile]\napi_key="secret:openai"\nsecret_store="file"\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test"\nprompt="Be brief"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n',
+    'config_version=1\n[profile]\napi_key="secret:openai"\nsecret_store="file"\nmodel="gpt-live-1.1"\nvoice="nuri"\ndispatcher_model="test"\nprompt="Be brief"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n',
   );
   const events: unknown[] = [];
   const printed: unknown[] = [];

@@ -11,7 +11,7 @@ export function report(options: LaunchOptions, sessionId?: string, asOf?: string
   const events = readReportLog(loaded.statePath, loaded.cwd, sessionId);
   const profile = loaded.config.values.profile;
   const knownRate =
-    (profile.live?.adapter ?? profile.adapter) === 'gpt-live' && profile.model === 'gpt-live-1.1'
+    profile.live.adapter === 'gpt-live' && profile.model === 'gpt-live-1.1'
       ? gptLiveCapabilities.idleCapabilities?.activeBilling.perMinute
       : null;
   return sessionReport(events, profile, {

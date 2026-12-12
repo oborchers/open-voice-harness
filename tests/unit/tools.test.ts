@@ -37,7 +37,7 @@ function setup(
   });
   return { tools, store, ids, session, boundary };
 }
-const profile: RuntimeConfig['profile'] = { adapter: 'fake', budget: 4000, strings: {} };
+const profile: RuntimeConfig['profile'] = { live: { adapter: 'fake' }, budget: 4000, strings: {} };
 const describe = (name = 'counter') =>
   definition(name, 'Count calls', { text: { type: 'string' } });
 function result(envelope: { text: string }) {

@@ -17,15 +17,17 @@ const packet: AudioPacket = {
   },
   samples: new Int16Array([-32768, 0, 32767]),
 };
-test('new live selection wins over deprecated adapter and retains its origin', () => {
-  expect(effectiveConfig([], false).selectedAdapter).toEqual({ name: 'fake', origin: 'defaults' });
+test('live adapter selection retains its layer origin', () => {
+  const defaults = effectiveConfig([], false);
+  expect(defaults.selectedAdapter).toEqual({ name: 'fake', origin: 'defaults' });
+  expect(defaults.values.profile.live).toEqual({ adapter: 'fake', transport: 'websocket' });
   const config = effectiveConfig(
     [
       {
         name: 'profile:example',
         value: { config_version: 1, profile: { live: { adapter: 'gpt-live' } } },
       },
-      { name: 'project', value: { config_version: 1, profile: { adapter: 'fake' } } },
+      { name: 'project', value: { config_version: 1, profile: { budget: 2000 } } },
     ],
     true,
   );

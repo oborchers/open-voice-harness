@@ -9,12 +9,6 @@ import { discoverAgents, discoverSkills } from './source-discovery';
 export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
   const diagnostics: string[] = [];
   const options = loaded.config.values.profile.sources;
-  if (options?.instruction_paths !== undefined)
-    diagnostics.push('instruction_paths is deprecated and ignored; use the standard rule files');
-  if (options?.catalog_bytes !== undefined)
-    diagnostics.push(
-      'catalog_bytes is deprecated and ignored; the complete skill catalog is included',
-    );
   const locations = sourceLocations(loaded);
   locations.push({
     name: 'profile',

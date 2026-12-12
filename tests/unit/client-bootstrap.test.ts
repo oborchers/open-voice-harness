@@ -3,14 +3,10 @@ import { effectiveConfig } from '@ovh/core';
 import { clientDispatcherPorts } from '../../packages/server/src/bootstrap/client-dispatcher';
 import { harness } from './helpers';
 
-test('client configuration rejects missing dispatcher and reserved legacy modes', () => {
+test('client configuration requires a dispatcher', () => {
   const config = effectiveConfig([], false).values;
   const parseRuntimeConfig = (value: unknown) =>
     effectiveConfig([{ name: 'test', value }], false).values;
-  for (const delegation of ['client', 'cascade'] as const)
-    expect(() =>
-      parseRuntimeConfig({ ...config, profile: { ...config.profile, delegation } }),
-    ).toThrow('profile.live.delegation');
   expect(() =>
     parseRuntimeConfig({
       ...config,

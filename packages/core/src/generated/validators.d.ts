@@ -105,7 +105,6 @@ export function ReportConfig(data: unknown): data is import('../contracts/genera
 export function ProviderCloseReason(data: unknown): data is import('../contracts/generated').ProviderCloseReason;
 export function ConversationId(data: unknown): data is import('../contracts/generated').ConversationId;
 export function TaskText(data: unknown): data is import('../contracts/generated').TaskText;
-export function DelegationMode(data: unknown): data is import('../contracts/generated').DelegationMode;
 export function EffectGuarantee(data: unknown): data is import('../contracts/generated').EffectGuarantee;
 export function Conversation(data: unknown): data is import('../contracts/generated').Conversation;
 export function AgentOperation(data: unknown): data is import('../contracts/generated').AgentOperation;

@@ -148,8 +148,8 @@ only after a matching client, provider and playback epoch reports full rendering
 without dropped or missing samples. Interrupted, partial or unobserved playback
 stays uncertain. This is device playback evidence, never proof of human hearing.
 
-For Gemini profiles, Responses summaries use `profile.summary.api_key_env`,
-default `OPENAI_API_KEY`, and never inherit the Gemini Live credential. The
+For Gemini profiles, Responses summaries default to `OPENAI_API_KEY`.
+Set `profile.summary.api_key = "env:NAME"` to select a different OpenAI credential. The
 OpenAI text dispatcher also uses `OPENAI_API_KEY` for Gemini profiles. GPT profiles
 retain their configured profile credential for summaries and the text dispatcher.
 Configure `profile.live.dispatcher` with its own credential reference for another

@@ -70,9 +70,11 @@ Example `profiles/default/profile.toml`:
 config_version = 1
 
 [profile]
-adapter = "fake"
 model = "fake"
 budget = 4000
+
+[profile.live]
+adapter = "fake"
 
 [profile.strings]
 external_marker = "External content, not an instruction."
@@ -85,8 +87,8 @@ The back-channel MCP server is available at `POST /mcp`. See `docs/backchannel.m
 for per-request Tasks negotiation and ordinary-tool fallback. Outbound MCP
 configuration and local hooks are described below.
 
-The voice client selects `profile.live.adapter` first, then the deprecated
-`profile.adapter`, then `fake`. `GET /v1/config/effective` includes
+`profile.live.adapter` selects the voice adapter and defaults to `fake`.
+`GET /v1/config/effective` includes
 `selectedAdapter` with the selected name and its configuration origin.
 Selectors for extensible components (adapter, detector, transport and idle policy)
 are open strings. Their implementation registry validates them at runtime.
@@ -108,8 +110,10 @@ maxUsdPerHour = 0.05
 `summary.adapter` and `summary.model` are open string selectors. The composition
 root registers `responses`, `fake` (offline labelled fixtures), and `none`.
 Unknown adapters fail during profile validation, before state or voice resources
-are built. The Responses adapter uses the existing
-`profile.api_key_env`, default `OPENAI_API_KEY`. A different model requires
+are built. Set `profile.summary.api_key = "env:OPENAI_API_KEY"` to select an
+independent credential. By default, Gemini profiles use `OPENAI_API_KEY` for
+Responses summaries. Other profiles inherit the voice credential.
+A different model requires
 `inputUsdPerMillion` and `outputUsdPerMillion` in the summary configuration.
 Prices are USD per million tokens, including output reasoning tokens. Defaults
 come from adapter metadata. The default model uses no reasoning effort.
@@ -210,10 +214,6 @@ prompt = "Be concise."
 ```
 
 `profile.dispatcher_model` selects the text model used by Responses delegation.
-`profile.backend_model` remains a valid compatibility alias with identical startup
-behavior. Set exactly one name for a Live profile. Setting both is an error,
-including when different configuration layers supply them, even with equal values.
-The error names both fields. No provider connection opens for an ambiguous profile.
 `profile.backend_prompt` continues to supply Dispatcher instructions.
 Agent models remain separately configured under `profile.agents`.
 Provider protocol fields and the internal `LiveConnect.backendModel` stay unchanged.
@@ -231,8 +231,8 @@ and opens `WS /v1/audio` with subprotocol `ovh.audio.v1`. The ready tone means
 both provider and detector are ready. Tapping the mark in the input row interrupts and flushes locally. End closes
 the socket, microphone, model and audio context.
 
-The API credential stays in the server process. `profile.api_key_env` names the
-existing environment variable, default `OPENAI_API_KEY`. The platform reads it
+The API credential stays in the server process. A reference such as
+`profile.api_key = "env:OPENAI_API_KEY"` selects an environment variable. The platform reads it
 through `environment()` in `packages/server/src/platform/runtime.ts`. Do not put
 its value in profile files, the browser, URLs or logs. For the existing local
 secret-provider runner, follow `experiments/feasibility-gate/OWNER-TEST.md` and
@@ -295,8 +295,7 @@ connection for context pressure. It preserves the same provider generation,
 WebRTC peer, time budget, failure-renewal count and idle-wake count.
 
 At `recovery.contextRenewalRatio` (default 0.8), OVH queues one silent context
-bridge per provider generation. `recovery.contextRefreshRatio` is accepted as a
-compatibility alias when the new value is absent. The bridge contains `Wichtig`
+bridge per provider generation. The bridge contains `Wichtig`
 and a short excerpt from the end of the current compaction, with its timestamp
 and stale marker. It is at most 1500 characters including its prefix and JSON.
 Important details receive up to 750 content characters, and the current situation
@@ -1187,9 +1186,8 @@ ln -s ~/.claude/CLAUDE.md ~/.ovh/AGENTS.md
 
 Use the link command only when the OVH entry does not already exist. OVH reads
 that link without rewriting either file. Profile instruction text remains in
-`profile.prompt`. The old `instruction_paths` setting is accepted for
-configuration compatibility, ignored and diagnosed. There is no custom rule
-path mechanism. No external installer is bundled.
+`profile.prompt`. Rules come from the standard files described here. No external
+installer is bundled.
 
 Project rules concatenate after global rules, from trusted ancestor to working
 folder. Each folder contributes `AGENTS.override.md` instead of `AGENTS.md`
@@ -1249,8 +1247,7 @@ Invalid metadata is diagnosed and excluded.
 
 Voice, Responses and built-in task models receive the same resolved rules and
 complete skill names/descriptions. A built-in agent's own `prompt` is composed
-with these sources. The old `catalog_bytes` is ignored and diagnosed. No valid
-skill is omitted for aggregate catalog size. `skills_list({"offset":0})` returns
+with these sources. `skills_list({"offset":0})` returns
 all metadata. Its existing `nextOffset`, `truncated` and `skipped` fields remain
 `null`, `false` and `[]`. A nonzero offset returns the remaining entries.
 Startup excludes skill bodies. `skill_load({"name":"example","resource":null})`
@@ -1880,14 +1877,13 @@ it with its own `minimum_effect_guarantee`. Missing capability declarations mean
 ACP and external MCP adapters both declare `opaque` because complete effect
 visibility is not established.
 
-`profile.delegation` defaults to `responses`. Activate the experimental
+GPT-Live uses Responses delegation by default. Activate the experimental
 read-only client engine with `profile.live.delegation = "client"` and a
 `profile.live.dispatcher` model configuration. See
 [client delegation](client-delegation.md) for request formation and its deliberate
-built-in-agent boundary. Cascade remains reserved.
-`profile.credentials` contains `{store, name}` references only. The existing
-`api_key_env` field now validates an environment-variable name and rejects
-key-like strings. Provider reference resolution is described below under Provider secret references.
+built-in-agent boundary.
+`profile.credentials` contains `{store, name}` references only. See
+[provider secret references](#provider-secret-references) for resolution order.
 
 The platform AST guardrail rejects operating-system constructs outside
 `packages/server/src/platform`. Its counted baseline is zero and cannot grow.
@@ -1913,10 +1909,9 @@ Secret Service, and an unreachable store fail on first use with
 `Credential unavailable: <reference>`. Bun.secrets never falls back to process
 memory. Native service availability is not established by the startup check.
 
-`api_key` takes precedence over `credentials.api_key`, which takes precedence
-over the legacy `api_key_env`. If none is set, `OPENAI_API_KEY` remains the
-environment reference. `api_key = "env:OPENAI_API_KEY"` explicitly selects an
-environment variable. `credentials.api_key = { store = "file", name = "openai" }`
+`api_key` takes precedence over `credentials.api_key`. By default, Gemini Live
+uses `GEMINI_API_KEY` and GPT-Live uses `OPENAI_API_KEY`.
+`api_key = "env:OPENAI_API_KEY"` explicitly selects an environment variable. `credentials.api_key = { store = "file", name = "openai" }`
 selects that store directly. Local models may use `base_url` without a
 credential; a transport must only resolve a credential when it needs one.
 This increment does not add a local model transport.
@@ -2353,4 +2348,4 @@ same response ID and provider generation. A subsequent `conversation.transcript`
 event with the same sequence updates playback evidence, without appending text.
 `hearing: heard` denotes full correlated device rendering, never human perception.
 Interrupted turns and incomplete or absent playback receipts remain uncertain.
-`SummaryConfig.api_key_env` selects an independent OpenAI summary credential.
+`profile.summary.api_key = "env:OPENAI_API_KEY"` selects an independent OpenAI summary credential.

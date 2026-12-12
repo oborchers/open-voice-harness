@@ -11,12 +11,10 @@ export function settingsPath(home: string, cwd: string, profile: string): string
 function selection(config: EffectiveConfig): LiveSettingsInput {
   const profile = config.values.profile;
   return {
-    adapter: (profile.live?.adapter ?? profile.adapter) as NonNullable<
-      LiveSettingsInput['adapter']
-    >,
+    adapter: profile.live.adapter as NonNullable<LiveSettingsInput['adapter']>,
     ...(profile.model ? { model: profile.model } : {}),
     ...(profile.voice ? { voice: profile.voice } : {}),
-    transport: profile.live?.transport === 'webrtc' ? 'webrtc' : 'websocket',
+    transport: profile.live.transport === 'webrtc' ? 'webrtc' : 'websocket',
     ...detectionSelection(profile),
   };
 }
@@ -43,9 +41,7 @@ export function liveSettings(config: EffectiveConfig, path: string, paths: Recor
     origins: Object.fromEntries(
       Object.keys(selection(config)).map((key) => [
         key,
-        config.origins[
-          key === 'adapter' && !config.values.profile.live ? 'profile.adapter' : originPath(key)
-        ] ?? 'defaults',
+        config.origins[originPath(key)] ?? 'defaults',
       ]),
     ),
     catalog: structuredClone(
@@ -85,10 +81,9 @@ function originPath(key: string): string {
 function voiceProfileReady(profile: EffectiveConfig['values']['profile']): boolean {
   return Boolean(
     profile.prompt &&
-    (profile.live?.adapter === 'gemini-live' ||
-      profile.live?.delegation === 'client' ||
-      profile.dispatcher_model ||
-      profile.backend_model),
+    (profile.live.adapter === 'gemini-live' ||
+      profile.live.delegation === 'client' ||
+      profile.dispatcher_model),
   );
 }
 function validateSelection(value: LiveSettingsInput, base: EffectiveConfig): void {
@@ -148,21 +143,11 @@ function applySettings(
 ): void {
   const profile = structuredClone(base.values.profile);
   const origins = { ...base.origins };
-  if (overrides.adapter) profile.live = { ...profile.live, adapter: overrides.adapter };
-  if (overrides.transport)
-    profile.live = {
-      ...profile.live,
-      adapter: profile.live?.adapter ?? profile.adapter,
-      transport: overrides.transport,
-    };
+  if (overrides.adapter) profile.live.adapter = overrides.adapter;
+  if (overrides.transport) profile.live.transport = overrides.transport;
   for (const key of detectionKeys) {
     const value = overrides[key];
-    if (value !== undefined)
-      profile.live = {
-        ...profile.live,
-        adapter: profile.live?.adapter ?? profile.adapter,
-        [key]: value,
-      };
+    if (value !== undefined) Object.assign(profile.live, { [key]: value });
   }
   if (overrides.model) profile.model = overrides.model;
   if (overrides.voice) profile.voice = overrides.voice;
@@ -171,13 +156,13 @@ function applySettings(
   config.values.profile = profile;
   config.origins = origins;
   config.selectedAdapter = {
-    name: profile.live?.adapter ?? profile.adapter,
-    origin: origins[profile.live ? 'profile.live.adapter' : 'profile.adapter']!,
+    name: profile.live.adapter,
+    origin: origins['profile.live.adapter']!,
   };
 }
 
 function selectableAdapter(adapter: string, base: EffectiveConfig): boolean {
-  const gemini = base.values.profile.live?.adapter === 'gemini-live';
+  const gemini = base.values.profile.live.adapter === 'gemini-live';
   return adapter === 'fake' || (gemini ? adapter === 'gemini-live' : adapter !== 'gemini-live');
 }
 
@@ -189,16 +174,14 @@ const detectionKeys = [
   'silenceDurationMs',
 ] as const;
 function detectionSelection(profile: EffectiveConfig['values']['profile']): LiveSettingsInput {
-  const adapter = liveSettingsCatalog.find(
-    (item) => item.adapter === (profile.live?.adapter ?? profile.adapter),
-  );
+  const adapter = liveSettingsCatalog.find((item) => item.adapter === profile.live.adapter);
   if (!adapter?.interruptionSources?.length) return {};
   return {
-    interruptionSource: profile.live?.interruptionSource ?? adapter.interruptionSources[0]!,
+    interruptionSource: profile.live.interruptionSource ?? adapter.interruptionSources[0]!,
     ...Object.fromEntries(
       (adapter.detectionSettings ?? []).map((key) => [
         key,
-        profile.live?.[key] ??
+        profile.live[key] ??
           {
             startSensitivity: adapter.adapter === 'gemini-live' ? 'low' : 'high',
             endSensitivity: 'high',

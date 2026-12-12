@@ -34,7 +34,7 @@ function options(extra = '', profile?: string) {
   writeFileSync(
     join(home, 'config.toml'),
     profile ??
-      `config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test-backend"\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\ntransport="webrtc"\n`,
+      `config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\ndispatcher_model="test-backend"\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\ntransport="webrtc"\n`,
   );
   return { cwd: root, home, port: 0 };
 }
@@ -280,11 +280,10 @@ test('profile transport defaults to WebRTC and an explicit WebSocket selection i
           server: { host: '127.0.0.1', port: 7878 },
           profile: {
             strings: {},
-            adapter: 'fake',
             live: { adapter: 'gpt-live' },
             model: 'gpt-live-1.1',
             voice: 'nuri',
-            backend_model: 'test',
+            dispatcher_model: 'test',
             prompt: 'prompt',
           },
         },

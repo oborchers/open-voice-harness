@@ -482,7 +482,7 @@ test('near-future expiry has a minimum connection interval and a persistent rene
   }
 });
 test('periodic refresh skips unchanged state and audio-only events, but includes new records and unknown calls', () => {
-  const f = fixture({ recovery: { refreshIntervalSeconds: 10, contextRefreshRatio: 0.8 } });
+  const f = fixture({ recovery: { refreshIntervalSeconds: 10, contextRenewalRatio: 0.8 } });
   const a = f.client();
   f.hello(a);
   f.time.advance(10000);

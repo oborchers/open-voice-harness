@@ -24,7 +24,12 @@ import {
 } from '@ovh/live';
 import { VoiceRelay } from '../ingress/audio';
 import { LastClient } from '../ingress/lease';
-import { geminiSockets, providerSockets, scheduler } from '../platform/provider';
+import {
+  geminiSockets,
+  profileKeyEnvironment,
+  providerSockets,
+  scheduler,
+} from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
 import { providerWebRtc } from '../platform/webrtc';
 import type { ClientDispatcherPorts } from '@ovh/live';
@@ -38,28 +43,26 @@ export function liveAdapter(
   options: { client?: ClientDispatcherPorts | undefined; geminiBudget?: GeminiBudget } = {},
 ): LiveAdapter {
   const profile = config.profile;
-  const name = profile.live?.adapter ?? profile.adapter;
+  const name = profile.live.adapter;
   if (name === 'fake') return new FakeLive();
   validateDetection(profile);
   if (name === 'gemini-live')
     return experimentalGemini(profile, sockets, key, options.geminiBudget);
   if (name !== 'gpt-live') throw new Error('Unknown Live adapter');
-  if (profile.live?.transport && !['websocket', 'webrtc'].includes(profile.live.transport))
+  if (profile.live.transport && !['websocket', 'webrtc'].includes(profile.live.transport))
     throw new Error('Unknown audio transport');
   validateGptProfile(profile);
   return configuredLive(profile, sockets, rtc, key, options.client);
 }
 function validateGptProfile(profile: RuntimeConfig['profile']): void {
-  const dispatcherModel = profile.dispatcher_model ?? profile.backend_model;
+  const dispatcherModel = profile.dispatcher_model;
   if (
     !profile.model ||
     !profile.voice ||
-    (profile.live?.delegation !== 'client' && !dispatcherModel) ||
+    (profile.live.delegation !== 'client' && !dispatcherModel) ||
     !profile.prompt
   )
-    throw new Error(
-      'Live profile requires model, voice, dispatcher_model (or backend_model) and prompt',
-    );
+    throw new Error('Live profile requires model, voice, dispatcher_model and prompt');
 }
 function experimentalGemini(
   profile: RuntimeConfig['profile'],
@@ -67,10 +70,10 @@ function experimentalGemini(
   key?: () => Promise<string>,
   budget?: GeminiBudget,
 ): LiveAdapter {
-  if (profile.live?.transport !== 'websocket' || !profile.prompt || profile.live.delegation)
+  if (profile.live.transport !== 'websocket' || !profile.prompt || profile.live.delegation)
     throw new Error('Experimental Gemini requires websocket, a prompt and no delegation');
   return new GeminiLive(
-    sockets ?? geminiSockets(key ?? profile.api_key_env ?? 'GEMINI_API_KEY'),
+    sockets ?? geminiSockets(key ?? profileKeyEnvironment(profile)),
     scheduler,
     budget,
   );
@@ -82,10 +85,10 @@ function configuredLive(
   key?: () => Promise<string>,
   client?: ClientDispatcherPorts,
 ): LiveAdapter {
-  if ((profile.live?.transport ?? 'webrtc') === 'webrtc') {
+  if ((profile.live.transport ?? 'webrtc') === 'webrtc') {
     webRtcIdleTimeout(profile.idle);
     return new GptWebRtc(
-      rtc ?? providerWebRtc(key ?? profile.api_key_env ?? 'OPENAI_API_KEY', webRtcSession),
+      rtc ?? providerWebRtc(key ?? profileKeyEnvironment(profile), webRtcSession),
       scheduler,
       digest,
       (profile.recovery?.renewalMinSeconds ?? 5) * 1000,
@@ -93,11 +96,11 @@ function configuredLive(
     );
   }
   return new GptLive(
-    sockets ?? providerSockets(key ?? profile.api_key_env ?? 'OPENAI_API_KEY'),
+    sockets ?? providerSockets(key ?? profileKeyEnvironment(profile)),
     scheduler,
     {
       ...gptLiveCapabilities,
-      ...(profile.live?.contextLimit === undefined
+      ...(profile.live.contextLimit === undefined
         ? {}
         : { contextLimit: profile.live.contextLimit }),
     },
@@ -120,7 +123,7 @@ export function voiceRelay(
     earconAssets?: RuntimeConfig['profile']['earcon_assets'];
   },
 ) {
-  const dispatcherModel = config.profile.dispatcher_model ?? config.profile.backend_model;
+  const dispatcherModel = config.profile.dispatcher_model;
   return new VoiceRelay({
     store,
     sessionId,
@@ -167,32 +170,30 @@ function voiceToolCatalog(
   profile: RuntimeConfig['profile'],
   tools: { definitions(): LiveTool[]; hostedTools: HostedTool[] },
 ) {
-  if (profile.live?.adapter === 'gemini-live') return { tools: [], hostedTools: [] };
-  const client = profile.live?.delegation === 'client';
+  if (profile.live.adapter === 'gemini-live') return { tools: [], hostedTools: [] };
+  const client = profile.live.delegation === 'client';
   return {
     tools: tools.definitions().filter((tool) => !client || clientToolAllowed(profile, tool.name)),
     hostedTools: client ? [] : tools.hostedTools,
-    ...(profile.live?.confirmationTimeoutSeconds === undefined
+    ...(profile.live.confirmationTimeoutSeconds === undefined
       ? {}
       : { confirmationTimeoutSeconds: profile.live.confirmationTimeoutSeconds }),
-    ...(profile.live?.delegation ? { delegation: profile.live.delegation } : {}),
+    ...(profile.live.delegation ? { delegation: profile.live.delegation } : {}),
   };
 }
 
 function rtcOptions(profile: RuntimeConfig['profile'], client?: ClientDispatcherPorts) {
   return {
-    ...(profile.live?.contextLimit === undefined
-      ? {}
-      : { contextLimit: profile.live.contextLimit }),
+    ...(profile.live.contextLimit === undefined ? {} : { contextLimit: profile.live.contextLimit }),
     ...(client ? { client } : {}),
   };
 }
 
 function validateDetection(profile: RuntimeConfig['profile']): void {
-  const name = profile.live?.adapter ?? profile.adapter;
+  const name = profile.live.adapter;
   const catalog = liveSettingsCatalog.find((item) => item.adapter === name);
   if (
-    profile.live?.interruptionSource &&
+    profile.live.interruptionSource &&
     !catalog?.interruptionSources?.includes(profile.live.interruptionSource)
   )
     throw new Error('Unsupported interruption source');
@@ -202,6 +203,6 @@ function validateDetection(profile: RuntimeConfig['profile']): void {
     'prefixPaddingMs',
     'silenceDurationMs',
   ] as const)
-    if (profile.live?.[key] !== undefined && !catalog?.detectionSettings?.includes(key))
+    if (profile.live[key] !== undefined && !catalog?.detectionSettings?.includes(key))
       throw new Error('Unsupported speech detection setting');
 }

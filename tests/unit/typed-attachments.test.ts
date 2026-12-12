@@ -67,7 +67,7 @@ test('text model selection accepts dispatcher config and backend aliases without
   expect(() => typedModel(profile, { home: '/test' })).toThrow('require');
   for (const fields of [
     { dispatcher_model: 'test' },
-    { backend_model: 'test' },
+    { dispatcher_model: 'test' },
     {
       live: {
         adapter: 'fake',

@@ -53,9 +53,7 @@ export function welcomeFrame(
     earconAssets: earconAssets ?? profile.earcon_assets ?? {},
     resumeToken: token,
     resumed,
-    transport:
-      profile.live?.transport ??
-      ((profile.live?.adapter ?? profile.adapter) === 'fake' ? 'websocket' : 'webrtc'),
+    transport: profile.live.transport ?? (profile.live.adapter === 'fake' ? 'websocket' : 'webrtc'),
   };
 }
 
@@ -146,12 +144,11 @@ export function reserveProvider(
 
 function detectionWelcome(profile: RuntimeConfig['profile']) {
   const sensitivity =
-    profile.live?.startSensitivity ??
-    ((profile.live?.adapter ?? profile.adapter) === 'gemini-live' ? 'low' : undefined);
+    profile.live.startSensitivity ?? (profile.live.adapter === 'gemini-live' ? 'low' : undefined);
   return {
     interruptionSource:
-      profile.live?.interruptionSource ??
-      ((profile.live?.adapter ?? profile.adapter) === 'gemini-live' ? 'provider' : 'local'),
+      profile.live.interruptionSource ??
+      (profile.live.adapter === 'gemini-live' ? 'provider' : 'local'),
     detector: {
       ...(profile.detector ?? { implementation: 'silero' }),
       ...(sensitivity ? { startThreshold: sensitivity === 'low' ? 0.8 : 0.65 } : {}),

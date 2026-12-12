@@ -82,11 +82,6 @@ export type AgentLiteral = string;
 export type AgentSessionValue = AgentLiteral | number | boolean | null | AgentSessionValue[] | AgentSessionMetadata;
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "DelegationMode".
- */
-export type DelegationMode = "responses" | "client" | "cascade";
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ApprovalMode".
  */
 export type ApprovalMode = "ask" | "auto";
@@ -664,11 +659,6 @@ export interface ConfigLayer {
     oidc?: OidcConfig;
   };
   profile?: {
-    /**
-     * @deprecated
-     * Deprecated. live.adapter takes precedence, then adapter, then fake.
-     */
-    adapter?: "fake";
     model?: string;
     voice?: string;
     prompt?: string;
@@ -677,15 +667,10 @@ export interface ConfigLayer {
     };
     budget?: number;
     /**
-     * Text model delegated to by the voice model. Cannot be combined with backend_model.
+     * Text model delegated to by the voice model.
      */
     dispatcher_model?: string;
-    /**
-     * Compatibility alias for dispatcher_model. Cannot be combined with dispatcher_model.
-     */
-    backend_model?: string;
     backend_prompt?: string;
-    api_key_env?: string;
     detector?: DetectorConfig;
     player?: PlayerConfig;
     earcons?: boolean;
@@ -753,7 +738,6 @@ export interface ConfigLayer {
     };
     summary?: SummaryConfig;
     report?: ReportConfig;
-    delegation?: DelegationMode;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
       [k: string]: SecretReference;
@@ -943,7 +927,6 @@ export interface RecoveryConfig {
   renewalMinSeconds?: number;
   maxRenewals?: number;
   refreshIntervalSeconds?: number;
-  contextRefreshRatio?: number;
   contextRenewalRatio?: number;
 }
 /**
@@ -1006,19 +989,9 @@ export interface WebFetchConfig {
  * via the `definition` "SourceConfig".
  */
 export interface SourceConfig {
-  /**
-   * @deprecated
-   * Ignored compatibility setting. Native source discovery and the complete skill catalog are always used.
-   */
-  instruction_paths?: string[];
   skill_paths?: string[];
   rule_file_bytes?: number;
   rule_total_bytes?: number;
-  /**
-   * @deprecated
-   * Ignored compatibility setting. Native source discovery and the complete skill catalog are always used.
-   */
-  catalog_bytes?: number;
   skill_bytes?: number;
 }
 /**
@@ -1143,9 +1116,9 @@ export interface SummaryConfig {
   outputUsdPerMillion?: number;
   maxCharacters?: number;
   /**
-   * Optional OpenAI summary credential environment. Gemini defaults to OPENAI_API_KEY. Other adapters inherit the profile credential.
+   * Optional OpenAI summary credential reference (env:NAME). Gemini defaults to OPENAI_API_KEY. Other adapters inherit the profile credential.
    */
-  api_key_env?: string;
+  api_key?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1245,11 +1218,6 @@ export interface RuntimeConfig {
     oidc?: OidcConfig;
   };
   profile: {
-    /**
-     * @deprecated
-     * Deprecated. live.adapter takes precedence, then adapter, then fake.
-     */
-    adapter: "fake";
     model?: string;
     voice?: string;
     prompt?: string;
@@ -1258,15 +1226,10 @@ export interface RuntimeConfig {
     };
     budget: number;
     /**
-     * Text model delegated to by the voice model. Cannot be combined with backend_model.
+     * Text model delegated to by the voice model.
      */
     dispatcher_model?: string;
-    /**
-     * Compatibility alias for dispatcher_model. Cannot be combined with dispatcher_model.
-     */
-    backend_model?: string;
     backend_prompt?: string;
-    api_key_env?: string;
     detector?: DetectorConfig;
     player?: PlayerConfig;
     earcons?: boolean;
@@ -1274,7 +1237,7 @@ export interface RuntimeConfig {
       [k: string]: string;
     };
     max_session_seconds?: number;
-    live?: {
+    live: {
       adapter: string;
       transport?: string;
       /**
@@ -1334,7 +1297,6 @@ export interface RuntimeConfig {
     };
     summary?: SummaryConfig;
     report?: ReportConfig;
-    delegation?: DelegationMode;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
       [k: string]: SecretReference;

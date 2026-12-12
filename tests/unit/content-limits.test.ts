@@ -99,7 +99,7 @@ test('profile accepts larger deliberate limits and configures both live transpor
         ...config.profile,
         model: 'test',
         voice: 'test',
-        backend_model: 'test',
+        dispatcher_model: 'test',
         prompt: 'test',
         live: { ...config.profile.live, adapter: 'gpt-live', transport },
       },

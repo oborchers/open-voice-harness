@@ -7,8 +7,7 @@ validators and OpenAPI remain reproducible through `bun run generate`.
 
 The [role glossary](architecture.md#role-glossary) defines Voice, Dispatcher,
 Agent and Effect gate. The Dispatcher is the text model selected by
-`profile.dispatcher_model`; `backend_model` remains its compatibility alias.
-Setting both names is an error, even across configuration layers.
+`profile.dispatcher_model`.
 Agents are the executing backends configured in `profile.agents` and exposed
 through `AgentBackend` and `agent_submit`. The Dispatcher chooses an Agent tool;
 it is separate from the Agent's own model. The Effect gate owns local effects.
@@ -55,19 +54,13 @@ bootstrap, so generated model arguments no longer become `ProfileText`.
 
 ## Delegation and selectors
 
-`profile.delegation` is a closed contract: `responses`, `client`, `cascade`.
-The default is `responses`. Activate experimental read-only client delegation
-with `profile.live.delegation` and `profile.live.dispatcher`, as described in
-[client delegation](client-delegation.md). Cascade remains reserved.
-The new field is metadata in this increment. Selecting a reserved value does
-not activate that path. Runtime mode activation must validate support before
-opening a provider connection in the implementing increment.
+`profile.live.delegation` accepts `responses` (the default for GPT-Live) or
+`client`. Configure `profile.live.dispatcher` to use experimental read-only
+[client delegation](client-delegation.md).
 
 Implementation selectors such as `profile.live.adapter`, transport and agent
-backend remain open strings, validated by registries. The deprecated
-`profile.adapter` retains its existing `fake` enum to preserve its response
-contract. New implementations use `profile.live.adapter`. Security modes and
-effect guarantees remain closed lists.
+backend are open strings validated by registries. Security modes and effect
+guarantees remain closed lists.
 
 ## Effect guarantees
 
@@ -151,9 +144,8 @@ sequence and interruption during a pending hook without an effect.
 
 ## Credentials and platform boundary
 
-`profile.api_key_env` is an environment-variable name, checked with a schema
-pattern. `profile.credentials` maps logical names to `{store, name}` references.
-Both fields reject key-like values in the named negative fixtures. The server resolves provider references lazily through the `SecretStore` port.
+`profile.credentials` maps logical names to `{store, name}` references.
+The server resolves provider references lazily through the `SecretStore` port.
 `profile.api_key` accepts `secret:<name>` or `env:<name>`, and `secret_store` selects
 an open adapter. See [provider secret references](runtime-contract.md#provider-secret-references).
 Existing runtime credentials keep their owning stores. Raw values do not belong in

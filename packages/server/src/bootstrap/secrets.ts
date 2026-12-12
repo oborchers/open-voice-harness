@@ -1,3 +1,4 @@
+import { profileKeyEnvironment } from '../platform/provider';
 import type { RuntimeConfig, SecretStore } from '@ovh/core/contracts';
 import { secretStore, SecretStoreError } from '../platform/secrets';
 import type { SecretOptions } from '../platform/secrets';
@@ -52,11 +53,4 @@ export async function setSecret(
     home: loaded.home,
   });
   await store.set(name, await secretInput(stdin));
-}
-
-export function profileKeyEnvironment(profile: RuntimeConfig['profile']): string {
-  return (
-    profile.api_key_env ??
-    (profile.live?.adapter === 'gemini-live' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY')
-  );
 }

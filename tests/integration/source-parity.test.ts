@@ -119,7 +119,7 @@ test('voice and builtin receive the same complete 100-skill catalog and rules, t
   const opts = workspace(`[profile]
 model="gpt-live-1.1"
 voice="nuri"
-backend_model="fixture"
+dispatcher_model="fixture"
 prompt="Voice routing"
 [profile.live]
 adapter="gpt-live"
@@ -127,7 +127,6 @@ transport="websocket"
 [profile.idle]
 policy="active"
 [profile.sources]
-catalog_bytes=256
 [profile.agents.worker]
 backend="builtin"
 prompt="TASK_SPECIFIC_INSTRUCTIONS"

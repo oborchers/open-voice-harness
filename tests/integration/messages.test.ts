@@ -175,7 +175,7 @@ test('one Live dispatcher exposes ask_answer, returns the spoken answer and does
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile]\nmodel="test"\nvoice="nuri"\nbackend_model="test"\nprompt="Test"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n',
+    'config_version=1\n[profile]\nmodel="test"\nvoice="nuri"\ndispatcher_model="test"\nprompt="Test"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n',
   );
   let provider!: LiveSocketEvents;
   let ready!: () => void, answered!: (value: ExternalInput) => void;

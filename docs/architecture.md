@@ -37,8 +37,7 @@ Status: revision 3, 2026-12-10. Applies the completed feasibility gate, audio re
 | Effect gate | The core `EffectGate` that journals and authorizes local tool effects before execution. Native tools inside external Agents remain outside this gate. |
 
 These roles are distinct from the local tool dispatch code, which routes calls
-from the Dispatcher to the Effect gate. The compatibility alias `backend_model`
-is still accepted. See [profile configuration](runtime-contract.md#dispatcher-model).
+from the Dispatcher to the Effect gate. See [profile configuration](runtime-contract.md#dispatcher-model).
 
 ## 2. Architecture
 

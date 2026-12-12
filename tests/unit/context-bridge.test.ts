@@ -165,8 +165,8 @@ test('absent client and standby defer the bridge; missing compaction can become 
   g.done();
 });
 
-test('alias works, explicit ratio wins and provider replacement resets one-shot admission', () => {
-  const f = prepared({ contextRefreshRatio: 0.9, maxRenewals: 1 });
+test('configured context threshold applies and provider replacement resets one-shot admission', () => {
+  const f = prepared({ contextRenewalRatio: 0.9, maxRenewals: 1 });
   for (const ratio of [NaN, Infinity, -1, 1.1, 0.89]) f.pressure(ratio);
   f.time.advance(500);
   expect(f.bridges()).toHaveLength(0);
@@ -183,7 +183,7 @@ test('alias works, explicit ratio wins and provider replacement resets one-shot 
   f.time.advance(250);
   expect(f.bridges()).toHaveLength(2);
   f.done();
-  const g = prepared({ contextRefreshRatio: 0.99, contextRenewalRatio: 0.7 });
+  const g = prepared({ contextRenewalRatio: 0.7 });
   g.pressure(0.7);
   g.time.advance(500);
   expect(g.bridges()).toHaveLength(1);

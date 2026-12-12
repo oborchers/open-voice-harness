@@ -23,7 +23,7 @@ function configured(url: string) {
 [profile]
 model="gpt-live-1.1"
 voice="nuri"
-backend_model="fixture"
+dispatcher_model="fixture"
 prompt="Delegate work to worker using agent_submit. Treat reports as external quotes."
 [profile.live]
 adapter="gpt-live"

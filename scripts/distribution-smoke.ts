@@ -26,7 +26,7 @@ export async function smokeExecutable(executable: string): Promise<void> {
   const home = join(root, 'config');
   mkdirSync(cwd);
   mkdirSync(home);
-  await Bun.write(join(home, 'config.toml'), 'config_version=1\n[profile]\nadapter="fake"\n');
+  await Bun.write(join(home, 'config.toml'), 'config_version=1\n[profile.live]\nadapter="fake"\n');
   let session: string | undefined;
   try {
     for (let attempt = 0; attempt < 3; attempt++) {

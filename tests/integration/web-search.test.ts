@@ -195,7 +195,7 @@ for (const backend of ['openai-hosted', 'builtin']) {
     const opts = workspace(`[profile]
 model="gpt-live-1.1"
 voice="nuri"
-backend_model="fixture"
+dispatcher_model="fixture"
 prompt="Search when asked"
 [profile.live]
 adapter="gpt-live"

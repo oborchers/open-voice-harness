@@ -193,7 +193,7 @@ function searchCatalog(
 ) {
   const install = backends.get(profile.tools?.search_backend ?? 'openai-hosted');
   if (!install) throw new Error('Unknown search backend');
-  return profile.live?.delegation === 'client'
+  return profile.live.delegation === 'client'
     ? []
     : !profile.tools?.enabled || profile.tools.enabled.includes('web_search')
       ? install(tools)

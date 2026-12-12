@@ -9,18 +9,16 @@ export function typedModel(
   profile: RuntimeConfig['profile'],
   secrets: SecretOptions,
 ): ModelProvider {
-  if (profile.live?.dispatcher) {
+  if (profile.live.dispatcher) {
     const config = profile.live.dispatcher;
     return sdkModelProvider({ config, ...modelAccess(config, secrets) });
   }
-  const model = profile.dispatcher_model ?? profile.backend_model;
-  if (!model)
-    throw new Error('Text messages require dispatcher_model, backend_model or live.dispatcher');
+  const model = profile.dispatcher_model;
+  if (!model) throw new Error('Text messages require dispatcher_model or live.dispatcher');
   const access = modelAccess({ adapter: 'openai', model, api_key: 'env:OPENAI_API_KEY' }, secrets);
   return sdkModelProvider({
     config: { adapter: 'openai', model },
     http: access.http,
-    key:
-      profile.live?.adapter === 'gemini-live' ? access.key : profileSecrets(profile, secrets).key,
+    key: profile.live.adapter === 'gemini-live' ? access.key : profileSecrets(profile, secrets).key,
   });
 }

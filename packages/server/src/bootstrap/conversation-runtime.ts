@@ -74,7 +74,7 @@ export function prepareVoice(
     services,
     gate,
     { home: loaded.home, ...ports.secrets },
-    loaded.config.values.profile.live?.delegation === 'client',
+    loaded.config.values.profile.live.delegation === 'client',
   );
   const agentControl = agentRuntime({
     store,
@@ -95,7 +95,7 @@ export function prepareVoice(
     gate,
     now: () => clock.now(),
     stop: () => stopTools(services, gate),
-    ...(loaded.config.values.profile.live?.delegation === 'client'
+    ...(loaded.config.values.profile.live.delegation === 'client'
       ? {
           allowed: (name: string, input: import('@ovh/core/contracts').JsonValue) =>
             clientToolAllowed(loaded.config.values.profile, name, input),
@@ -161,10 +161,10 @@ function attachTyped(
         .modelDefinitions()
         .filter(
           (tool) =>
-            loaded.config.values.profile.live?.delegation !== 'client' ||
+            loaded.config.values.profile.live.delegation !== 'client' ||
             clientToolAllowed(loaded.config.values.profile, tool.name),
         ),
-    ...(loaded.config.values.profile.live?.delegation === 'client'
+    ...(loaded.config.values.profile.live.delegation === 'client'
       ? {
           allowed: (name: string, input: import('@ovh/core/contracts').JsonValue) =>
             clientToolAllowed(loaded.config.values.profile, name, input),
@@ -284,7 +284,7 @@ function runtimeLive(
 
 function summaryAccess(loaded: ReturnType<typeof configuration>, ports: RuntimePorts) {
   const profile = loaded.config.values.profile;
-  return profile.live?.adapter === 'gemini-live'
+  return profile.live.adapter === 'gemini-live'
     ? {}
     : {
         summaryKey: profileSecrets(profile, { home: loaded.home, ...ports.secrets }).key,

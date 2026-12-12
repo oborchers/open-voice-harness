@@ -5,7 +5,7 @@ language = "de-DE"
 model = "gpt-live-1.1"
 voice = "nuri"
 dispatcher_model = "gpt-5.6-luna"
-api_key_env = "OPENAI_API_KEY"
+api_key = "env:OPENAI_API_KEY"
 budget = 4000
 max_session_seconds = 7200
 earcons = true
@@ -34,7 +34,7 @@ graceSeconds = 120
 renewalMinSeconds = 5
 maxRenewals = 12
 refreshIntervalSeconds = 60
-contextRefreshRatio = 0.9
+contextRenewalRatio = 0.9
 
 [profile.detector]
 implementation = "silero"

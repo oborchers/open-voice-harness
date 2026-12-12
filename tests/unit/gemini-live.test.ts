@@ -385,9 +385,8 @@ test('Gemini defaults resolve only its own environment key, with explicit refere
   expect(await profileSecrets(profile, options).key()).toBe('fixture');
   expect(reads).toEqual(['GEMINI_API_KEY']);
   expect(secretSlots(profile, options).get('api_key')!.name).toBe('GEMINI_API_KEY');
-  await profileSecrets({ ...profile, api_key_env: 'CUSTOM_GEMINI' }, options).key();
   await profileSecrets({ ...profile, api_key: 'env:EXPLICIT_GEMINI' }, options).key();
-  expect(reads).toEqual(['GEMINI_API_KEY', 'CUSTOM_GEMINI', 'EXPLICIT_GEMINI']);
+  expect(reads).toEqual(['GEMINI_API_KEY', 'EXPLICIT_GEMINI']);
 });
 
 test('local Gemini detection sends bounded speech prefix and client boundaries, provider mode ignores them', () => {

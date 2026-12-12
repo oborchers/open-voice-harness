@@ -27,10 +27,6 @@ function assertValid<T>(
   return value;
 }
 function validateHarnessModels<T extends ConfigLayer | RuntimeConfig>(config: T): T {
-  if (config.profile?.dispatcher_model !== undefined && config.profile.backend_model !== undefined)
-    throw new Error(
-      'Set only profile.dispatcher_model or its alias profile.backend_model, not both',
-    );
   for (const agent of Object.values(config.profile?.agents ?? {})) {
     if (agent.harness_model !== undefined && !['acp', 'codex-acp'].includes(agent.backend))
       throw new Error('harness_model requires an ACP backend (acp or codex-acp)');
@@ -55,11 +51,7 @@ export const parseRuntimeConfig = (value: unknown): RuntimeConfig =>
   );
 function validateClientMode(config: RuntimeConfig): RuntimeConfig {
   const profile = config.profile;
-  if (profile.delegation !== 'responses')
-    throw new Error(
-      'Use profile.live.delegation for experimental client mode; cascade remains reserved',
-    );
-  if (profile.live?.delegation === 'client' && !profile.live.dispatcher)
+  if (profile.live.delegation === 'client' && !profile.live.dispatcher)
     throw new Error('Experimental client delegation requires live.dispatcher');
   return config;
 }

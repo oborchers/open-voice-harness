@@ -51,10 +51,10 @@ function launch(opts: ReturnType<typeof workspace>) {
   return runtime;
 }
 
-test('rules use OVH global and trusted project conventions, ignoring legacy paths and foreign globals', () => {
-  const opts = workspace('[profile.sources]\ninstruction_paths=["extra.md"]');
+test('rules use OVH global and trusted project conventions, excluding foreign globals', () => {
+  const opts = workspace();
   put(join(opts.home, 'AGENTS.md'), 'GLOBAL');
-  put(join(opts.home, 'extra.md'), 'LEGACY');
+  put(join(opts.home, 'extra.md'), 'NONSTANDARD_RULE');
   put(join(opts.root, '.claude/CLAUDE.md'), 'FOREIGN_GLOBAL');
   put(join(opts.root, '.codex/AGENTS.md'), 'FOREIGN_CODEX_GLOBAL');
   put(join(opts.root, '.config/opencode/AGENTS.md'), 'FOREIGN_OPENCODE_GLOBAL');
@@ -72,8 +72,7 @@ test('rules use OVH global and trusted project conventions, ignoring legacy path
   ]);
   expect(prompt).not.toContain('FORBIDDEN_ANCESTOR');
   expect(prompt).not.toContain('FOREIGN_');
-  expect(prompt).not.toContain('LEGACY');
-  expect(sources.diagnostics?.join()).toContain('instruction_paths is deprecated and ignored');
+  expect(prompt).not.toContain('NONSTANDARD_RULE');
   expect(sources.origins[`instructions.${opts.cwd}/AGENTS.md`]).toBe('project');
 });
 test('untrusted project configuration, rules, hooks and skills are ignored; explicit reads stay external', async () => {
@@ -248,11 +247,10 @@ test('skill tools share pre_tool denial and profile tool selection', async () =>
   expect(launch(disabled).tools.definitions()).toEqual([]);
 });
 
-test('startup logs malformed, dangling and truncated sources plus ignored legacy settings', () => {
+test('startup logs malformed, dangling and truncated sources', () => {
   const opts = workspace(
-    '[profile.sources]\ninstruction_paths=["directory"]\nskill_paths=["not-a-root"]\nrule_file_bytes=256\nrule_total_bytes=256\ncatalog_bytes=256',
+    '[profile.sources]\nskill_paths=["not-a-root"]\nrule_file_bytes=256\nrule_total_bytes=256',
   );
-  mkdirSync(join(opts.home, 'directory'));
   put(join(opts.home, 'not-a-root'), 'regular file');
   put(join(opts.home, 'AGENTS.md'), 'x'.repeat(500));
   const skills = join(opts.home, 'skills');
@@ -263,14 +261,7 @@ test('startup logs malformed, dangling and truncated sources plus ignored legacy
   const runtime = launch(opts);
   const events = runtime.store.events(0).filter((event) => event.type === 'sources.diagnostic');
   const text = JSON.stringify(events);
-  for (const fragment of [
-    'rule file byte limit',
-    'instruction_paths is deprecated and ignored',
-    'not-a-root',
-    'dangling',
-    'bad/SKILL.md',
-    'catalog_bytes is deprecated and ignored',
-  ])
+  for (const fragment of ['rule file byte limit', 'not-a-root', 'dangling', 'bad/SKILL.md'])
     expect(text).toContain(fragment);
   expect(events).toHaveLength(runtime.sources.diagnostics!.length);
 });

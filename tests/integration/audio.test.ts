@@ -27,7 +27,7 @@ function options(live = false) {
   if (live)
     writeFileSync(
       join(home, 'config.toml'),
-      'config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n',
+      'config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\ndispatcher_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n',
     );
   return { cwd: root, home, port: 0 };
 }
@@ -368,7 +368,7 @@ test('real client socket survives idle closure and delivers the local onset once
   const launch = options(true);
   writeFileSync(
     join(launch.home, 'config.toml'),
-    'config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=1\ninputBufferSeconds=1\n[profile.recovery]\nrenewalMinSeconds=1\n',
+    'config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\ndispatcher_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=1\ninputBufferSeconds=1\n[profile.recovery]\nrenewalMinSeconds=1\n',
   );
   const audio: string[] = [];
   let connections = 0;
@@ -475,7 +475,7 @@ test('agent completion wakes a closed provider through the shared signal and inj
   const launch = options(true);
   writeFileSync(
     join(launch.home, 'config.toml'),
-    'config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=1\nwakeMinSeconds=0\n[profile.recovery]\nrenewalMinSeconds=1\n[profile.agents.worker]\nbackend="synthetic-completion"\n',
+    'config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\ndispatcher_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n[profile.idle]\npolicy="auto"\ncloseAfterSeconds=1\nwakeMinSeconds=0\n[profile.recovery]\nrenewalMinSeconds=1\n[profile.agents.worker]\nbackend="synthetic-completion"\n',
   );
   let connections = 0;
   let complete!: () => void;

@@ -1,4 +1,4 @@
-import type { LiveSocketFactory, Scheduler } from '@ovh/core/contracts';
+import type { LiveSocketFactory, RuntimeConfig, Scheduler } from '@ovh/core/contracts';
 import { environment } from './runtime';
 
 export const scheduler: Scheduler = {
@@ -11,6 +11,13 @@ export const scheduler: Scheduler = {
 /** Credentials stay in the platform. Live only receives its socket port. */
 export const liveSessionEndpoint = 'wss://api.openai.com/v1/live/sessions';
 export type CredentialSource = string | (() => Promise<string>);
+export function profileKeyEnvironment(profile: RuntimeConfig['profile']): string {
+  return profile.api_key?.startsWith('env:')
+    ? profile.api_key.slice(4)
+    : profile.live.adapter === 'gemini-live'
+      ? 'GEMINI_API_KEY'
+      : 'OPENAI_API_KEY';
+}
 export async function providerKey(source: CredentialSource): Promise<string> {
   const key = typeof source === 'string' ? environment(source) : await source();
   if (!key) throw new Error('Configured API key reference is missing');

@@ -201,8 +201,8 @@ function apiState(options: ApiOptions) {
 
 function voiceTransport(options: ApiOptions): 'websocket' | 'webrtc' {
   const profile = options.config.values.profile;
-  return (profile.live?.adapter ?? profile.adapter) === 'gpt-live'
-    ? profile.live?.transport === 'websocket'
+  return profile.live.adapter === 'gpt-live'
+    ? profile.live.transport === 'websocket'
       ? 'websocket'
       : 'webrtc'
     : 'websocket';

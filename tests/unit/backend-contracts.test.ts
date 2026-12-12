@@ -34,17 +34,17 @@ test('credential references and delegation modes are schema-checked independentl
     parseConfig({
       config_version: 1,
       profile: {
-        live: { adapter: 'future-adapter' },
+        live: { adapter: 'future-adapter', delegation: 'client' },
         credentials: { model: { store: 'keyring', name: 'MODEL_KEY' } },
-        delegation: 'client',
         minimum_effect_guarantee: 'observed',
       },
-    }).profile?.delegation,
+    }).profile?.live?.delegation,
   ).toBe('client');
   for (const profile of [
     { credentials: { model: { store: 'environment', name: 'sk_fixture_value' } } },
-    { api_key_env: 'sk-fixture-value' },
-    { delegation: 'unreviewed-mode' },
+    { api_key: 'sk-fixture-value' },
+    { summary: { adapter: 'responses', api_key: 'sk-fixture-value' } },
+    { live: { adapter: 'fake', delegation: 'unreviewed-mode' } },
     { minimum_effect_guarantee: 'best-effort' },
   ])
     expect(() => parseConfig({ config_version: 1, profile })).toThrow();

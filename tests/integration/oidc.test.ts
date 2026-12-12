@@ -357,7 +357,7 @@ test('logout closes an authenticated WebRTC provider session through the leased 
 [profile]
 model="gpt-live-1.1"
 voice="nuri"
-backend_model="test-backend"
+dispatcher_model="test-backend"
 prompt="Fixture"
 [profile.live]
 adapter="gpt-live"

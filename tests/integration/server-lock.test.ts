@@ -19,7 +19,7 @@ import {
 
 function setup() {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-lock-')));
-  writeFileSync(join(home, 'config.toml'), 'config_version=1\n[profile]\nadapter="fake"\n');
+  writeFileSync(join(home, 'config.toml'), 'config_version=1\n[profile.live]\nadapter="fake"\n');
   return { home, cwd: home, port: 0 };
 }
 test('same home and aliases reject a second runtime before database access; independent homes run', async () => {

@@ -23,7 +23,7 @@ function config() {
   mkdirSync(home);
   writeFileSync(
     join(home, 'config.toml'),
-    'config_version=1\n[profile]\nmodel="test-live"\nvoice="nuri"\nbackend_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n[profile.agents.worker]\nbackend="codex-acp"\ncommand="scripted-acp"\n',
+    'config_version=1\n[profile]\nmodel="test-live"\nvoice="nuri"\ndispatcher_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n[profile.agents.worker]\nbackend="codex-acp"\ncommand="scripted-acp"\n',
   );
   return { cwd, home, port: 0 };
 }

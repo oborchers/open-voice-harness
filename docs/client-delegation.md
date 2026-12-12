@@ -13,8 +13,7 @@ Flash with thinking explicitly disabled. No OpenAI text Dispatcher is required.
 The audio model still needs its own Live credential.
 
 The mode is fixed when the voice session connects. Start a new session after
-changing it. The former reserved `profile.delegation` field remains
-`responses`; use `profile.live.delegation` to activate this experiment.
+changing `profile.live.delegation`.
 
 ## Request formation
 

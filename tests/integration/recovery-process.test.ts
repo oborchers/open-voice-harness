@@ -51,7 +51,7 @@ function setup(extra = '') {
 model="gpt-live-1.1"
 voice="nuri"
 prompt="Recovery test"
-backend_model="test-backend"
+dispatcher_model="test-backend"
 [profile.live]
 adapter="gpt-live"
 transport="websocket"

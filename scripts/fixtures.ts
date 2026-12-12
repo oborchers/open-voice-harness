@@ -193,7 +193,12 @@ export async function fixtures(): Promise<number> {
   }
   rejected(invalid, 'wire schema');
   count++;
-  for (const fixture of ['inline-profile-secret.json', 'inline-credential-secret.json']) {
+  for (const fixture of [
+    'inline-profile-secret.json',
+    'inline-credential-secret.json',
+    'profile-env-secret.json',
+    'summary-env-secret.json',
+  ]) {
     let rejectedSecret = false;
     try {
       parseConfig(await Bun.file(base + fixture).json());

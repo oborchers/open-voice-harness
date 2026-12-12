@@ -32,7 +32,7 @@ async function liveCatalog() {
     before: () => Promise.resolve({ allowed: true, reason: '' }),
     event() {},
   });
-  const profile = { adapter: 'fake' as const, budget: 4000, strings: {} };
+  const profile = { live: { adapter: 'fake' }, budget: 4000, strings: {} };
   builtins(tools, profile, () => Promise.resolve(null));
   const mcp = new McpTools(
     {

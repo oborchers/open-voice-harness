@@ -49,7 +49,7 @@ if (mode === 'gpt-live') {
   const rate = gptLiveCapabilities.idleCapabilities!.activeBilling.perMinute;
   if (rate === null) throw new Error('Live billing rate unavailable');
   budget.reserve(rate);
-  if (!profile.model || !profile.voice || !(profile.dispatcher_model ?? profile.backend_model))
+  if (!profile.model || !profile.voice || !profile.dispatcher_model)
     throw new Error('GPT-Live profile requires model, voice and dispatcher model');
 }
 const secrets = { home: loaded.home };
@@ -263,7 +263,7 @@ async function run() {
       history: [],
       model: profile.model!,
       voice: profile.voice!,
-      backendModel: profile.dispatcher_model ?? profile.backend_model!,
+      backendModel: profile.dispatcher_model!,
       tools: services.voiceTools.definitions(),
       hostedTools: [],
     });

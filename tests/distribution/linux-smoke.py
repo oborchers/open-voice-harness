@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix="ovh-headless-") as temporary:
     home = root / "config"
     project.mkdir()
     home.mkdir()
-    (home / "config.toml").write_text('config_version=1\n[profile]\nadapter="fake"\n')
+    (home / "config.toml").write_text('config_version=1\n[profile.live]\nadapter="fake"\n')
     previous = None
     for _ in range(2):
         child = subprocess.Popen(

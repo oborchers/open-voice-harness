@@ -3856,14 +3856,6 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "adapter": {
-                "type": "string",
-                "deprecated": true,
-                "description": "Deprecated. live.adapter takes precedence, then adapter, then fake.",
-                "enum": [
-                  "fake"
-                ]
-              },
               "model": {
                 "type": "string"
               },
@@ -3885,21 +3877,10 @@
               },
               "dispatcher_model": {
                 "type": "string",
-                "description": "Text model delegated to by the voice model. Cannot be combined with backend_model."
-              },
-              "backend_model": {
-                "type": "string",
-                "description": "Compatibility alias for dispatcher_model. Cannot be combined with dispatcher_model."
+                "description": "Text model delegated to by the voice model."
               },
               "backend_prompt": {
                 "type": "string"
-              },
-              "api_key_env": {
-                "type": "string",
-                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-                "not": {
-                  "pattern": "^(sk_|ghp_|github_pat_)"
-                }
               },
               "detector": {
                 "$ref": "#/components/schemas/DetectorConfig"
@@ -4131,9 +4112,6 @@
               "report": {
                 "$ref": "#/components/schemas/ReportConfig"
               },
-              "delegation": {
-                "$ref": "#/components/schemas/DelegationMode"
-              },
               "minimum_effect_guarantee": {
                 "$ref": "#/components/schemas/EffectGuarantee"
               },
@@ -4145,7 +4123,10 @@
               },
               "api_key": {
                 "type": "string",
-                "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$"
+                "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$",
+                "not": {
+                  "pattern": "^env:(sk_|ghp_|github_pat_)"
+                }
               },
               "secret_store": {
                 "type": "string",
@@ -4391,14 +4372,6 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "adapter": {
-                "type": "string",
-                "deprecated": true,
-                "description": "Deprecated. live.adapter takes precedence, then adapter, then fake.",
-                "enum": [
-                  "fake"
-                ]
-              },
               "model": {
                 "type": "string"
               },
@@ -4420,21 +4393,10 @@
               },
               "dispatcher_model": {
                 "type": "string",
-                "description": "Text model delegated to by the voice model. Cannot be combined with backend_model."
-              },
-              "backend_model": {
-                "type": "string",
-                "description": "Compatibility alias for dispatcher_model. Cannot be combined with dispatcher_model."
+                "description": "Text model delegated to by the voice model."
               },
               "backend_prompt": {
                 "type": "string"
-              },
-              "api_key_env": {
-                "type": "string",
-                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-                "not": {
-                  "pattern": "^(sk_|ghp_|github_pat_)"
-                }
               },
               "detector": {
                 "$ref": "#/components/schemas/DetectorConfig"
@@ -4666,9 +4628,6 @@
               "report": {
                 "$ref": "#/components/schemas/ReportConfig"
               },
-              "delegation": {
-                "$ref": "#/components/schemas/DelegationMode"
-              },
               "minimum_effect_guarantee": {
                 "$ref": "#/components/schemas/EffectGuarantee"
               },
@@ -4680,7 +4639,10 @@
               },
               "api_key": {
                 "type": "string",
-                "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$"
+                "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$",
+                "not": {
+                  "pattern": "^env:(sk_|ghp_|github_pat_)"
+                }
               },
               "secret_store": {
                 "type": "string",
@@ -4738,7 +4700,7 @@
               }
             },
             "required": [
-              "adapter",
+              "live",
               "budget",
               "strings"
             ]
@@ -6906,11 +6868,6 @@
             "minimum": 1,
             "maximum": 3600
           },
-          "contextRefreshRatio": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
-          },
           "contextRenewalRatio": {
             "type": "number",
             "exclusiveMinimum": 0,
@@ -7362,15 +7319,6 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "instruction_paths": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "deprecated": true,
-            "description": "Ignored compatibility setting. Native source discovery and the complete skill catalog are always used."
-          },
           "skill_paths": {
             "type": "array",
             "items": {
@@ -7389,14 +7337,6 @@
             "minimum": 256,
             "maximum": 1048576,
             "default": 65536
-          },
-          "catalog_bytes": {
-            "type": "integer",
-            "minimum": 256,
-            "maximum": 1048576,
-            "default": 8192,
-            "deprecated": true,
-            "description": "Ignored compatibility setting. Native source discovery and the complete skill catalog are always used."
           },
           "skill_bytes": {
             "type": "integer",
@@ -8646,10 +8586,13 @@
             "maximum": 12000,
             "default": 6000
           },
-          "api_key_env": {
+          "api_key": {
             "type": "string",
-            "minLength": 1,
-            "description": "Optional OpenAI summary credential environment. Gemini defaults to OPENAI_API_KEY. Other adapters inherit the profile credential."
+            "pattern": "^env:[A-Za-z_][A-Za-z0-9_]*$",
+            "not": {
+              "pattern": "^env:(sk_|ghp_|github_pat_)"
+            },
+            "description": "Optional OpenAI summary credential reference (env:NAME). Gemini defaults to OPENAI_API_KEY. Other adapters inherit the profile credential."
           }
         },
         "required": [
@@ -8804,14 +8747,6 @@
       "TaskText": {
         "type": "string",
         "tsType": "string & { readonly __taskBrand: unique symbol }"
-      },
-      "DelegationMode": {
-        "type": "string",
-        "enum": [
-          "responses",
-          "client",
-          "cascade"
-        ]
       },
       "EffectGuarantee": {
         "type": "string",

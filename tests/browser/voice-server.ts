@@ -10,7 +10,7 @@ const home = join(root, 'global');
 mkdirSync(home);
 writeFileSync(
   join(home, 'config.toml'),
-  'config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\nbackend_model="fake"\nprompt="Synthetic browser probe"\nmax_session_seconds=300\n[profile.live]\nadapter="gpt-live"\n',
+  'config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\ndispatcher_model="fake"\nprompt="Synthetic browser probe"\nmax_session_seconds=300\n[profile.live]\nadapter="gpt-live"\n',
 );
 const sockets: LiveSocketFactory = {
   open(events) {

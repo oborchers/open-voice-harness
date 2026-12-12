@@ -169,16 +169,16 @@ test('Gemini profiles use an independent OpenAI summary credential, including ex
     ),
   );
   try {
-    for (const api_key_env of [undefined, 'OVH_SUMMARY_TEST_KEY']) {
+    for (const api_key of [undefined, 'env:OVH_SUMMARY_TEST_KEY']) {
       const h = harness();
       const id = h.store.create('/test').id;
       const profile = effectiveConfig([], false).values.profile;
       profile.live = { adapter: 'gemini-live', transport: 'websocket' };
-      profile.api_key_env = 'GEMINI_API_KEY';
+      profile.api_key = 'env:GEMINI_API_KEY';
       profile.summary = {
         adapter: 'responses',
         debounceSeconds: 0,
-        ...(api_key_env ? { api_key_env } : {}),
+        ...(api_key ? { api_key } : {}),
       };
       const called = new Promise<void>((resolve) => {
         requested = resolve;
@@ -242,7 +242,6 @@ test('GPT profile credentials remain effective for summaries and the text dispat
   const selections: Partial<import('@ovh/core/contracts').RuntimeConfig['profile']>[] = [
     { api_key: 'secret:profile-key', secret_store: 'file' },
     { credentials: { api_key: { name: 'profile-key', store: 'file' } } },
-    { api_key_env: 'OVH_SUMMARY_TEST_KEY' },
     { api_key: 'env:OVH_SUMMARY_TEST_KEY' },
   ];
   try {

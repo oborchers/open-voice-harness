@@ -39,7 +39,7 @@ function workspace() {
   mkdirSync(join(root, 'work'));
   return { root, cwd: join(root, 'work') };
 }
-const profile: RuntimeConfig['profile'] = { adapter: 'fake', budget: 4000, strings: {} };
+const profile: RuntimeConfig['profile'] = { live: { adapter: 'fake' }, budget: 4000, strings: {} };
 function asObject(value: JsonValue) {
   return value as { [key: string]: JsonValue };
 }
@@ -437,7 +437,7 @@ test('hooks already terminated when spawn returns settle for exit codes and sign
 test('large shell output is saved byte for byte while previews stay bounded', async () => {
   const { cwd } = workspace();
   const runtime = new ToolRuntime(cwd, {
-    adapter: 'fake',
+    live: { adapter: 'fake' },
     strings: {},
     budget: 1,
     tools: { output_bytes: 256 },

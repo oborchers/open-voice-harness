@@ -38,8 +38,7 @@ export class VoiceRefresh {
     }
     if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1 || this.bridged) return;
     const recovery = this.options.profile.recovery;
-    if (ratio >= (recovery?.contextRenewalRatio ?? recovery?.contextRefreshRatio ?? 0.8))
-      this.pending = true;
+    if (ratio >= (recovery?.contextRenewalRatio ?? 0.8)) this.pending = true;
   }
   bridge(): void {
     if (this.options.live.capabilities.contextInjection === 'unsupported') return;

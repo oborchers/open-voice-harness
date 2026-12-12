@@ -56,8 +56,7 @@ const defaults: ConfigLayer = {
       ],
     },
     approvals: { mode: 'ask' },
-    adapter: 'fake',
-    delegation: 'responses',
+    live: { adapter: 'fake' },
     minimum_effect_guarantee: 'opaque',
     idle: idleDefaults,
     report: reportDefaults,
@@ -153,19 +152,18 @@ export function effectiveConfig(layers: Layer[], projectTrusted: boolean): Effec
       parsed.server.public_url && parsed.auth.mode !== 'none' ? 'local' : 'public';
     origins['server.api_scope'] = 'defaults';
   }
-  if (parsed.profile.live && parsed.profile.live.transport === undefined) {
+  if (parsed.profile.live.transport === undefined) {
     parsed.profile.live.transport =
       parsed.profile.live.adapter === 'gpt-live' ? 'webrtc' : 'websocket';
     origins['profile.live.transport'] = 'defaults';
   }
-  const selector = parsed.profile.live ? 'profile.live.adapter' : 'profile.adapter';
   return {
     values: parsed,
     origins,
     projectTrusted,
     selectedAdapter: {
-      name: parsed.profile.live?.adapter ?? parsed.profile.adapter,
-      origin: origins[selector]!,
+      name: parsed.profile.live.adapter,
+      origin: origins['profile.live.adapter']!,
     },
   };
 }

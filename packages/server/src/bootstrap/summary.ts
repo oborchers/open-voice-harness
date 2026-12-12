@@ -8,7 +8,7 @@ import {
   summaryDefaults,
 } from '@ovh/live';
 import { ConversationSummaryWorker } from '../ingress/conversation-summary';
-import { scheduler } from '../platform/provider';
+import { profileKeyEnvironment, scheduler } from '../platform/provider';
 import { summaryTransport } from '../platform/summary';
 
 export function validateSummaryProfile(profile: RuntimeConfig['profile']): void {
@@ -42,10 +42,10 @@ export function conversationSummary(
           transport:
             transport ??
             summaryTransport(
-              config.api_key_env ??
-                (profile.live?.adapter === 'gemini-live'
+              config.api_key?.slice(4) ??
+                (profile.live.adapter === 'gemini-live'
                   ? 'OPENAI_API_KEY'
-                  : (key ?? profile.api_key_env ?? 'OPENAI_API_KEY')),
+                  : (key ?? profileKeyEnvironment(profile))),
             ),
           instructions: profileText(summaryInstructions),
           model,

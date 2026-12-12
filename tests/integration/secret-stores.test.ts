@@ -52,7 +52,7 @@ test('open registry, unknown adapter and environment read-only', async () => {
     custom,
   );
 });
-test('api_key wins over credentials and legacy environment without resolving eagerly', async () => {
+test('api_key wins over credentials without resolving eagerly', async () => {
   let calls = 0;
   const profile = effectiveConfig(
     [
@@ -62,7 +62,6 @@ test('api_key wins over credentials and legacy environment without resolving eag
           config_version: 1,
           profile: {
             api_key: 'secret:openai',
-            api_key_env: 'OLD_KEY',
             secret_store: 'custom',
             credentials: { api_key: { store: 'absent', name: 'ignored' } },
           },

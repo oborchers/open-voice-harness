@@ -168,7 +168,7 @@ to explicitly continue after inspecting the previous result.
 
 Without a call, the configured text backend answers without opening audio.
 The backend uses `profile.live.dispatcher` when present. Otherwise it uses
-`profile.dispatcher_model`, or its alias `profile.backend_model`, with the
+`profile.dispatcher_model` with the
 existing OpenAI credential. Tool calls use the core effect gate and existing
 hooks, tool policies and agent permission requests. Experimental client
 mode retains its read-only tool policy.

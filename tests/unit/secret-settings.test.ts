@@ -242,7 +242,7 @@ test('profile slots retain their selected store without fallback, env is read-on
     secretSlots({ ...config.profile, api_key: 'env:VOICE' }, { home: '.' }).get('api_key')!.store,
   ).toBe('env');
   expect(
-    secretSlots({ ...config.profile, api_key_env: 'VOICE' }, { home: '.' }).get('api_key')!.name,
+    secretSlots({ ...config.profile, api_key: 'env:VOICE' }, { home: '.' }).get('api_key')!.name,
   ).toBe('VOICE');
   expect(secretSlots(config.profile, { home: '.' }).get('api_key')!.name).toBe('OPENAI_API_KEY');
   const f = fixture();

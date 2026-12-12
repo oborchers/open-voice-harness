@@ -17,7 +17,7 @@ export function clientDispatcherPorts(options: {
   model?: ModelProvider;
 }): ClientDispatcherPorts | undefined {
   const { profile, store, sessionId } = options;
-  if (profile.live?.delegation !== 'client') return;
+  if (profile.live.delegation !== 'client') return;
   const config = profile.live.dispatcher;
   if (!config) throw new Error('Experimental client delegation requires live.dispatcher');
   return {
