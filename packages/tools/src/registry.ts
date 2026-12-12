@@ -165,6 +165,9 @@ export class Tools implements ToolRegistration, EffectExecutor {
   modelDefinitions(): LiveTool[] {
     return [...this.entries.values()].map(({ definition }) => definition);
   }
+  validateArguments(name: string, input: JsonValue): boolean {
+    return this.entries.get(name)?.validate(input) === true;
+  }
   lookup(_permit: EffectPermit, name: string, model = false): Entry | undefined {
     const entry = this.entries.get(name);
     return entry && (model || providerSchema(strictProjection(entry.definition).parameters))

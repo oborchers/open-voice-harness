@@ -1740,8 +1740,11 @@ it with its own `minimum_effect_guarantee`. Missing capability declarations mean
 ACP and external MCP adapters both declare `opaque` because complete effect
 visibility is not established.
 
-`profile.delegation` defaults to `responses`. `client` and `cascade` are reserved
-contract values and do not activate an engine in this increment.
+`profile.delegation` defaults to `responses`. Activate the experimental
+read-only client engine with `profile.live.delegation = "client"` and a
+`profile.live.dispatcher` model configuration. See
+[client delegation](client-delegation.md) for request formation and its deliberate
+built-in-agent boundary. Cascade remains reserved.
 `profile.credentials` contains `{store, name}` references only. The existing
 `api_key_env` field now validates an environment-variable name and rejects
 key-like strings. Provider reference resolution is described below under Provider secret references.

@@ -24,12 +24,15 @@ import { LastClient } from '../ingress/lease';
 import { providerSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
 import { providerWebRtc } from '../platform/webrtc';
+import type { ClientDispatcherPorts } from '@ovh/live';
+import { clientToolAllowed } from './client-policy';
 
 export function liveAdapter(
   config: RuntimeConfig,
   sockets?: LiveSocketFactory,
   rtc?: WebRtcProvider,
   key?: () => Promise<string>,
+  client?: ClientDispatcherPorts,
 ): LiveAdapter {
   const profile = config.profile;
   const name = profile.live?.adapter ?? profile.adapter;
@@ -38,17 +41,23 @@ export function liveAdapter(
   if (profile.live?.transport && !['websocket', 'webrtc'].includes(profile.live.transport))
     throw new Error('Unknown audio transport');
   const dispatcherModel = profile.dispatcher_model ?? profile.backend_model;
-  if (!profile.model || !profile.voice || !dispatcherModel || !profile.prompt)
+  if (
+    !profile.model ||
+    !profile.voice ||
+    (profile.live?.delegation !== 'client' && !dispatcherModel) ||
+    !profile.prompt
+  )
     throw new Error(
       'Live profile requires model, voice, dispatcher_model (or backend_model) and prompt',
     );
-  return configuredLive(profile, sockets, rtc, key);
+  return configuredLive(profile, sockets, rtc, key, client);
 }
 function configuredLive(
   profile: RuntimeConfig['profile'],
   sockets?: LiveSocketFactory,
   rtc?: WebRtcProvider,
   key?: () => Promise<string>,
+  client?: ClientDispatcherPorts,
 ): LiveAdapter {
   if ((profile.live?.transport ?? 'webrtc') === 'webrtc') {
     webRtcIdleTimeout(profile.idle);
@@ -57,7 +66,7 @@ function configuredLive(
       scheduler,
       digest,
       (profile.recovery?.renewalMinSeconds ?? 5) * 1000,
-      profile.live?.contextLimit,
+      rtcOptions(profile, client),
     );
   }
   return new GptLive(
@@ -69,6 +78,7 @@ function configuredLive(
         ? {}
         : { contextLimit: profile.live.contextLimit }),
     },
+    client,
   );
 }
 export function voiceRelay(
@@ -104,8 +114,7 @@ export function voiceRelay(
       ),
       providerGen: 0,
       history: [],
-      tools: tools.definitions(),
-      hostedTools: tools.hostedTools,
+      ...voiceToolCatalog(config.profile, tools),
       ...(config.profile.model ? { model: config.profile.model } : {}),
       ...(config.profile.voice ? { voice: config.profile.voice } : {}),
       ...(dispatcherModel ? { backendModel: dispatcherModel } : {}),
@@ -118,4 +127,28 @@ export function voiceRelay(
         : {}),
     }),
   });
+}
+
+function voiceToolCatalog(
+  profile: RuntimeConfig['profile'],
+  tools: { definitions(): LiveTool[]; hostedTools: HostedTool[] },
+) {
+  const client = profile.live?.delegation === 'client';
+  return {
+    tools: tools.definitions().filter((tool) => !client || clientToolAllowed(profile, tool.name)),
+    hostedTools: client ? [] : tools.hostedTools,
+    ...(profile.live?.confirmationTimeoutSeconds === undefined
+      ? {}
+      : { confirmationTimeoutSeconds: profile.live.confirmationTimeoutSeconds }),
+    ...(profile.live?.delegation ? { delegation: profile.live.delegation } : {}),
+  };
+}
+
+function rtcOptions(profile: RuntimeConfig['profile'], client?: ClientDispatcherPorts) {
+  return {
+    ...(profile.live?.contextLimit === undefined
+      ? {}
+      : { contextLimit: profile.live.contextLimit }),
+    ...(client ? { client } : {}),
+  };
 }

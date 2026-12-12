@@ -11,6 +11,7 @@ import type {
 } from '@ovh/core/contracts';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
 import { object, startup } from './protocol';
+import type { ClientDispatcherPorts } from './client-dispatcher';
 
 type MediaSession = Awaited<ReturnType<WebRtcProvider['create']>>;
 export const webRtcCapabilities: LiveCapabilities = {
@@ -64,9 +65,18 @@ export class GptWebRtc extends GptLive {
     private readonly timers: Scheduler,
     private readonly digest: Digest,
     private readonly reattachDelayMs = 5000,
-    contextLimit = webRtcCapabilities.contextLimit,
+    options:
+      | number
+      | {
+          contextLimit?: number;
+          client?: ClientDispatcherPorts;
+        } = webRtcCapabilities.contextLimit!,
   ) {
     const bridge: GptWebRtc['bridge'] = {};
+    const contextLimit =
+      typeof options === 'number'
+        ? options
+        : (options.contextLimit ?? webRtcCapabilities.contextLimit);
     super(
       {
         open(events) {
@@ -84,6 +94,7 @@ export class GptWebRtc extends GptLive {
       },
       timers,
       { ...webRtcCapabilities, ...(contextLimit === undefined ? {} : { contextLimit }) },
+      typeof options === 'number' ? undefined : options.client,
     );
     this.bridge = bridge;
   }
@@ -191,6 +202,7 @@ export class GptWebRtc extends GptLive {
     return false;
   }
   private lost(): void {
+    this.suspendClient();
     const old = this.attachment;
     this.attachment = undefined;
     this.ready = false;

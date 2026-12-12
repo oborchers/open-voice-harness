@@ -635,6 +635,15 @@ export interface ConfigLayer {
        * Live model context window in tokens. Defaults to the adapter compatibility value.
        */
       contextLimit?: number;
+      /**
+       * Experimental client delegation is read-only. Fixed for the voice session.
+       */
+      delegation?: "responses" | "client";
+      dispatcher?: ModelConfig;
+      /**
+       * Experimental client pending-confirmation lifetime in seconds. Defaults to 60.
+       */
+      confirmationTimeoutSeconds?: number;
     };
     recovery?: RecoveryConfig;
     tools?: {
@@ -820,6 +829,35 @@ export interface DuckingConfig {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelConfig".
+ */
+export interface ModelConfig {
+  adapter: string;
+  model: string;
+  api_key?: string;
+  secret_store?: string;
+  /**
+   * OpenAI-compatible endpoints only: send reasoning.enabled when explicitly configured.
+   */
+  reasoning_enabled?: boolean;
+  base_url?: string;
+  context_window_tokens?: number;
+  max_output_tokens?: number;
+  input_cost_per_token?: number;
+  output_cost_per_token?: number;
+  /**
+   * Explicit AI SDK provider options, including reasoning controls.
+   */
+  provider_options?: {
+    [k: string]: JsonValue;
+  };
+  /**
+   * OpenAI-compatible endpoints only: explicitly send thinking.type enabled or disabled (DeepSeek).
+   */
+  thinking_enabled?: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "RecoveryConfig".
  */
 export interface RecoveryConfig {
@@ -974,31 +1012,6 @@ export interface AgentProfile {
    * Maximum ACP tasks waiting for a profile or runtime process slot.
    */
   queueLimit?: number;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ModelConfig".
- */
-export interface ModelConfig {
-  adapter: string;
-  model: string;
-  api_key?: string;
-  secret_store?: string;
-  /**
-   * OpenAI-compatible endpoints only: send reasoning.enabled when explicitly configured.
-   */
-  reasoning_enabled?: boolean;
-  base_url?: string;
-  context_window_tokens?: number;
-  max_output_tokens?: number;
-  input_cost_per_token?: number;
-  output_cost_per_token?: number;
-  /**
-   * Explicit AI SDK provider options, including reasoning controls.
-   */
-  provider_options?: {
-    [k: string]: JsonValue;
-  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1161,6 +1174,15 @@ export interface RuntimeConfig {
        * Live model context window in tokens. Defaults to the adapter compatibility value.
        */
       contextLimit?: number;
+      /**
+       * Experimental client delegation is read-only. Fixed for the voice session.
+       */
+      delegation?: "responses" | "client";
+      dispatcher?: ModelConfig;
+      /**
+       * Experimental client pending-confirmation lifetime in seconds. Defaults to 60.
+       */
+      confirmationTimeoutSeconds?: number;
     };
     recovery?: RecoveryConfig;
     tools?: {
@@ -1407,6 +1429,11 @@ export interface LiveConnect {
   summaryBrief?: ExternalEnvelope;
   historyBoundary?: ProfileText;
   historyBrief?: ExternalEnvelope;
+  delegation?: "responses" | "client";
+  /**
+   * Experimental client pending-confirmation lifetime in seconds. Defaults to 60.
+   */
+  confirmationTimeoutSeconds?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

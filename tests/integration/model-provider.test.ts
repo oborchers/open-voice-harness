@@ -343,3 +343,23 @@ for (const adapter of ['anthropic', 'openai-compatible']) {
     }
   });
 }
+
+test('DeepSeek thinking is explicitly disabled through the existing compatible provider port', async () => {
+  const peer = modelPeer('openai-compatible', 'tools');
+  try {
+    const provider = sdkModelProvider({
+      config: {
+        adapter: 'openai-compatible',
+        model: 'fixture',
+        base_url: peer.url,
+        thinking_enabled: false,
+      },
+      http: fetch,
+      key: () => Promise.resolve(undefined),
+    });
+    await provider.turn(modelTurn(), new AbortController().signal);
+    expect(peer.requests[0]!.body).toMatchObject({ thinking: { type: 'disabled' } });
+  } finally {
+    peer.close();
+  }
+});

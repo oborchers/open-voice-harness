@@ -128,5 +128,10 @@ function providerOptions(
       ...options['compatible'],
       reasoning: { enabled: config.reasoning_enabled },
     };
+  if (config.adapter === 'openai-compatible' && config.thinking_enabled !== undefined)
+    options['compatible'] = {
+      ...options['compatible'],
+      thinking: { type: config.thinking_enabled ? 'enabled' : 'disabled' },
+    };
   return options;
 }

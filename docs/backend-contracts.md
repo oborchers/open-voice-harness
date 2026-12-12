@@ -56,8 +56,9 @@ bootstrap, so generated model arguments no longer become `ProfileText`.
 ## Delegation and selectors
 
 `profile.delegation` is a closed contract: `responses`, `client`, `cascade`.
-The default is `responses`. Only Responses delegation is implemented. Client
-delegation is reserved for its spike, and cascade for a later voice adapter.
+The default is `responses`. Activate experimental read-only client delegation
+with `profile.live.delegation` and `profile.live.dispatcher`, as described in
+[client delegation](client-delegation.md). Cascade remains reserved.
 The new field is metadata in this increment. Selecting a reserved value does
 not activate that path. Runtime mode activation must validate support before
 opening a provider connection in the implementing increment.

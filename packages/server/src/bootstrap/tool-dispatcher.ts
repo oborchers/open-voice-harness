@@ -21,6 +21,7 @@ export class ToolDispatcher {
       gate: EffectGate;
       now: () => string;
       stop: () => void;
+      allowed?: (name: string, input: JsonValue) => boolean;
     },
   ) {
     this.unsubscribers = [
@@ -72,6 +73,11 @@ export class ToolDispatcher {
         input,
       },
       () => !this.closed,
+      {
+        ...(this.options.allowed && !this.options.allowed(event.name, input)
+          ? { allowedTools: [] }
+          : {}),
+      },
     );
     if (!result || this.closed) return;
     this.submit(event, result);

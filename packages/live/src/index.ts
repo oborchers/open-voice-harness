@@ -11,6 +11,10 @@ import type {
 } from '@ovh/core/contracts';
 
 export { GptLive, gptLiveCapabilities } from './gpt-live';
+export { ClientDispatcher } from './client-dispatcher';
+export type { ClientDispatcherPorts } from './client-dispatcher';
+export { ClientFormation } from './client-formation';
+export type { ClientFragment, ClientOrder } from './client-formation';
 
 export class FakeLive implements LiveAdapter {
   readonly capabilities = {

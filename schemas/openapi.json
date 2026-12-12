@@ -1605,6 +1605,23 @@
                     "type": "integer",
                     "minimum": 1,
                     "description": "Live model context window in tokens. Defaults to the adapter compatibility value."
+                  },
+                  "delegation": {
+                    "type": "string",
+                    "enum": [
+                      "responses",
+                      "client"
+                    ],
+                    "description": "Experimental client delegation is read-only. Fixed for the voice session."
+                  },
+                  "dispatcher": {
+                    "$ref": "#/components/schemas/ModelConfig"
+                  },
+                  "confirmationTimeoutSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3600,
+                    "description": "Experimental client pending-confirmation lifetime in seconds. Defaults to 60."
                   }
                 },
                 "required": [
@@ -2057,6 +2074,23 @@
                     "type": "integer",
                     "minimum": 1,
                     "description": "Live model context window in tokens. Defaults to the adapter compatibility value."
+                  },
+                  "delegation": {
+                    "type": "string",
+                    "enum": [
+                      "responses",
+                      "client"
+                    ],
+                    "description": "Experimental client delegation is read-only. Fixed for the voice session."
+                  },
+                  "dispatcher": {
+                    "$ref": "#/components/schemas/ModelConfig"
+                  },
+                  "confirmationTimeoutSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3600,
+                    "description": "Experimental client pending-confirmation lifetime in seconds. Defaults to 60."
                   }
                 },
                 "required": [
@@ -2462,6 +2496,19 @@
           },
           "historyBrief": {
             "$ref": "#/components/schemas/ExternalEnvelope"
+          },
+          "delegation": {
+            "type": "string",
+            "enum": [
+              "responses",
+              "client"
+            ]
+          },
+          "confirmationTimeoutSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Experimental client pending-confirmation lifetime in seconds. Defaults to 60."
           }
         },
         "required": [
@@ -6371,6 +6418,10 @@
               "$ref": "#/components/schemas/JsonValue"
             },
             "description": "Explicit AI SDK provider options, including reasoning controls."
+          },
+          "thinking_enabled": {
+            "type": "boolean",
+            "description": "OpenAI-compatible endpoints only: explicitly send thinking.type enabled or disabled (DeepSeek)."
           }
         },
         "required": [

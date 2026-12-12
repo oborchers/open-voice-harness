@@ -47,18 +47,25 @@ export function startup(input: LiveConnect): object {
             ]
           : []),
       ],
-      delegation: {
-        type: 'responses',
-        responses: {
-          model: input.backendModel,
-          instructions: input.backendInstructions ?? input.instructions,
-          parallel_tool_calls: false,
-          tools: [
-            ...(input.tools ?? []).map((tool) => ({ ...tool, type: 'function', strict: true })),
-            ...(input.hostedTools ?? []),
-          ],
-        },
-      },
+      delegation:
+        input.delegation === 'client'
+          ? { type: 'client' }
+          : {
+              type: 'responses',
+              responses: {
+                model: input.backendModel,
+                instructions: input.backendInstructions ?? input.instructions,
+                parallel_tool_calls: false,
+                tools: [
+                  ...(input.tools ?? []).map((tool) => ({
+                    ...tool,
+                    type: 'function',
+                    strict: true,
+                  })),
+                  ...(input.hostedTools ?? []),
+                ],
+              },
+            },
     },
   };
 }

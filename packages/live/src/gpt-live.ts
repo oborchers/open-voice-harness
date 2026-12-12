@@ -14,6 +14,8 @@ import type {
 } from '@ovh/core/contracts';
 import { base64, number, object, quoted, startup, text } from './protocol';
 import { Responses } from './responses';
+import { ClientDispatcher } from './client-dispatcher';
+import type { ClientDispatcherPorts } from './client-dispatcher';
 
 export const gptLiveCapabilities: LiveCapabilities = {
   duplex: 'full',
@@ -39,7 +41,7 @@ export const gptLiveCapabilities: LiveCapabilities = {
 export class GptLive implements LiveAdapter {
   readonly capabilities: LiveCapabilities;
   get immediateWork(): boolean {
-    return this.responses?.pending ?? false;
+    return this.client?.pending ?? this.responses?.pending ?? false;
   }
   private readonly listeners = new Set<(event: LiveEvent) => void>();
   private socket: LiveSocket | undefined;
@@ -53,12 +55,14 @@ export class GptLive implements LiveAdapter {
   private injection = 0;
   private readonly injections = new Map<string, { mode: InjectionMode; id: string }>();
   private responses: Responses | undefined;
+  private client: ClientDispatcher | undefined;
   constructor(
     private readonly factory: LiveSocketFactory,
     private readonly scheduler?: Scheduler,
     capabilities = gptLiveCapabilities,
+    private readonly clientPorts?: ClientDispatcherPorts,
   ) {
-    this.capabilities = capabilities;
+    this.capabilities = clientPorts ? { ...capabilities, toolMode: 'client' } : capabilities;
   }
   subscribe(listener: (event: LiveEvent) => void): () => void {
     this.listeners.add(listener);
@@ -68,8 +72,10 @@ export class GptLive implements LiveAdapter {
     this.listeners.forEach((listener) => listener(event));
   }
   connect(input: LiveConnect): void {
-    if (!input.model || !input.voice || !input.backendModel)
+    if (!input.model || !input.voice || (input.delegation !== 'client' && !input.backendModel))
       throw new Error('Live model, voice and backend model are required');
+    if (input.delegation === 'client' && (!this.clientPorts || !this.scheduler))
+      throw new Error('Client delegation requires a dispatcher and scheduler');
     this.close();
     this.generation = input.providerGen;
     this.position = 0;
@@ -79,17 +85,30 @@ export class GptLive implements LiveAdapter {
     this.ready = false;
     this.injections.clear();
     const token = ++this.token;
-    this.responses = new Responses(
-      (event) => this.emit({ ...event, providerGen: this.generation }),
-      (event) => this.send(event),
-      this.scheduler && input.idle?.continuationTimeoutSeconds !== undefined
-        ? {
-            scheduler: this.scheduler,
-            timeoutMs: input.idle.continuationTimeoutSeconds * 1000,
-            expired: () => this.error('continuation_timeout'),
-          }
-        : undefined,
-    );
+    this.responses =
+      input.delegation === 'client'
+        ? undefined
+        : new Responses(
+            (event) => this.emit({ ...event, providerGen: this.generation }),
+            (event) => this.send(event),
+            this.scheduler && input.idle?.continuationTimeoutSeconds !== undefined
+              ? {
+                  scheduler: this.scheduler,
+                  timeoutMs: input.idle.continuationTimeoutSeconds * 1000,
+                  expired: () => this.error('continuation_timeout'),
+                }
+              : undefined,
+          );
+    this.client =
+      input.delegation === 'client'
+        ? new ClientDispatcher({
+            ports: this.clientPorts!,
+            scheduler: this.scheduler!,
+            input,
+            emit: (event) => this.emit({ ...event, providerGen: this.generation }),
+            send: (event) => this.send(event),
+          })
+        : undefined;
     this.socket = this.factory.open({
       open: () => {
         if (token === this.token && this.active) this.send(startup(input), true);
@@ -116,6 +135,7 @@ export class GptLive implements LiveAdapter {
     if (!this.active && !this.ready) return;
     this.active = false;
     this.ready = false;
+    this.client?.close();
     this.emit({
       type: 'closed',
       providerGen: this.generation,
@@ -137,6 +157,7 @@ export class GptLive implements LiveAdapter {
       return;
     }
     if (!this.active) return;
+    this.client?.event(event);
     if (type === 'session.started') {
       this.expiresAt = number(object(event['session'])['expires_at']);
       this.ready = true;
@@ -149,17 +170,20 @@ export class GptLive implements LiveAdapter {
     else if (this.powerEvent(type)) return;
     else if (type === 'session.output_audio.delta') this.audio(text(event['delta']));
     else if (['session.input_transcript.delta', 'session.output_transcript.delta'].includes(type))
-      this.emit({
-        type: 'transcript',
-        providerGen: this.generation,
-        role: type === 'session.input_transcript.delta' ? 'user' : 'assistant',
-        text: text(event['delta']),
-      });
+      this.transcript(type, event);
     else if (type === 'response.event')
       this.responses?.event(event['event'], text(event['delegation_id']));
     else if (type === 'session.commentary.appended' || type === 'session.thinking.appended')
       this.ack(text(event['client_event_id']));
     else if (type === 'error') this.error('provider_error');
+  }
+  private transcript(type: string, event: { [key: string]: unknown }): void {
+    this.emit({
+      type: 'transcript',
+      providerGen: this.generation,
+      role: type === 'session.input_transcript.delta' ? 'user' : 'assistant',
+      text: text(event['delta']),
+    });
   }
   private powerEvent(type: string): boolean {
     if (!['session.paused', 'session.resumed'].includes(type)) return false;
@@ -256,6 +280,7 @@ export class GptLive implements LiveAdapter {
     if (providerGen !== this.generation) return;
     if (!this.ready || !this.active) throw new Error('Provider is disconnected');
     this.responses?.result(callId, envelope);
+    this.client?.result(callId, envelope);
   }
   reportPlayed(_progress: PlaybackProgress): void {
     // Primary Live has no playback-feedback command. The OVH ledger owns receipts.
@@ -263,8 +288,12 @@ export class GptLive implements LiveAdapter {
   cancelResponse(): void {
     // Unsupported. Local stop sends no provider command and leaves input flowing.
   }
+  protected suspendClient(): void {
+    this.client?.suspend();
+  }
   close(reason = 'close_requested'): void {
     this.responses?.close();
+    this.client?.close();
     if (!this.active) return;
     this.socket?.send(JSON.stringify({ type: 'session.close' }));
     this.socket?.close();

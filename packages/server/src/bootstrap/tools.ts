@@ -139,10 +139,7 @@ export function toolServices(
       });
     },
   });
-  const install = backends.get(profile.tools?.search_backend ?? 'openai-hosted');
-  if (!install) throw new Error('Unknown search backend');
-  const hostedTools =
-    !profile.tools?.enabled || profile.tools.enabled.includes('web_search') ? install(tools) : [];
+  const hostedTools = searchCatalog(profile, tools, backends);
   return {
     envelope: (text: string) =>
       boundary.envelope({
@@ -182,4 +179,18 @@ export function toolServices(
       prompt,
     },
   };
+}
+
+function searchCatalog(
+  profile: EffectiveConfig['values']['profile'],
+  tools: Tools,
+  backends: ReadonlyMap<string, SearchBackend>,
+) {
+  const install = backends.get(profile.tools?.search_backend ?? 'openai-hosted');
+  if (!install) throw new Error('Unknown search backend');
+  return profile.live?.delegation === 'client'
+    ? []
+    : !profile.tools?.enabled || profile.tools.enabled.includes('web_search')
+      ? install(tools)
+      : [];
 }

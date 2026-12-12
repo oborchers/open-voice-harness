@@ -11,6 +11,7 @@ import type {
 } from '@ovh/core/contracts';
 import { modelAccess } from '../platform/model';
 import type { SecretOptions } from '../platform/secrets';
+import { clientReadTools } from './client-policy';
 
 export interface BuiltinPorts {
   envelope: (text: string) => ExternalEnvelope;
@@ -27,6 +28,7 @@ export function builtinPorts(
   },
   gate: EffectGate,
   secrets: SecretOptions,
+  readOnly = false,
 ): BuiltinPorts {
   return {
     envelope: services.envelope,
@@ -39,11 +41,19 @@ export function builtinPorts(
             providerGen: 0,
           },
           () => !signal.aborted,
-          { signal, allowedTools },
+          {
+            signal,
+            allowedTools: readOnly
+              ? allowedTools.filter((name) => clientReadTools.includes(name))
+              : allowedTools,
+          },
         ),
       cancel: (taskId) => gate.cancel(taskId),
     },
-    tools: () => services.tools.modelDefinitions(),
+    tools: () =>
+      services.tools
+        .modelDefinitions()
+        .filter((tool) => !readOnly || clientReadTools.includes(tool.name)),
     instructions: profileText(services.prompt),
     model: (config) => sdkModelProvider({ config, ...modelAccess(config, secrets) }),
   };

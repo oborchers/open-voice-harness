@@ -24,10 +24,13 @@ import { browserWatch, browserLogin, browserOrigins } from './browser';
 import { agentRuntime } from './agents';
 import type { AgentPorts } from './agents';
 import { builtinPorts } from './builtin';
+import { clientDispatcherPorts } from './client-dispatcher';
+import { clientToolAllowed } from './client-policy';
 
 export { trust, configuration } from './configuration';
 export type { LaunchOptions } from './configuration';
 interface RuntimePorts {
+  dispatcherModel?: import('@ovh/core/contracts').ModelProvider;
   liveSockets?: LiveSocketFactory;
   webRtc?: WebRtcProvider;
   searchHttp?: import('../platform/web-search').SearchHttp;
@@ -51,36 +54,15 @@ function startLocked(
   lock: ReturnType<typeof serverLock>,
 ) {
   const loaded = secureConfiguration(options);
-  const secrets = launchSecrets(loaded, ports.secrets);
-  const live = liveAdapter(loaded.config.values, ports.liveSockets, ports.webRtc, secrets.key);
   const { store, tokens, browserSessions, session } = runtimeState(loaded, options.fresh);
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
-  const services = toolServices(store, session.id, loaded, ports.searchBackends, ports);
-  const gate = services.createGate();
-  const tools = services.bind(gate);
-  const adapters = agentAdapters(services, ports.agents);
-  adapters.builtin ??= builtinPorts(services, gate, { home: loaded.home, ...ports.secrets });
-  const agentControl = agentRuntime({
+  const { live, services, tools, agentControl, dispatcher, audio, gate } = prepareVoice(
+    loaded,
+    ports,
     store,
-    sessionId: session.id,
-    config: loaded.config.values,
-    cwd: loaded.cwd,
-    adapters,
-  });
-  const dispatcher = new ToolDispatcher({
-    store,
-    sessionId: session.id,
-    live,
-    gate,
-    now: () => clock.now(),
-    stop: () => stopTools(services, gate),
-  });
-  const audio = voiceRelay(store, session.id, loaded.config.values, live, {
-    ...services.voiceTools,
-    key: secrets.key,
-    attention: agentControl.attention,
-    endSession: () => agentControl.inputs.endSession(),
-  });
+    session.id,
+  );
+
   const { host, port } = loaded.config.values.server;
   const origins = new Set<string>();
   const mcp = agentMcp(agentControl, services.httpBridge(gate));
@@ -205,10 +187,6 @@ function secureConfiguration(options: LaunchOptions) {
   return loaded;
 }
 
-function launchSecrets(loaded: ReturnType<typeof configuration>, options: RuntimePorts['secrets']) {
-  return profileSecrets(loaded.config.values.profile, { home: loaded.home, ...options });
-}
-
 function agentMcp(
   control: ReturnType<typeof agentRuntime>,
   http: import('@ovh/core/contracts').HttpMcpBridge,
@@ -219,4 +197,64 @@ function agentMcp(
     (id, principal) => control.agents.statusFor(id, principal),
     http,
   );
+}
+
+function prepareVoice(
+  loaded: ReturnType<typeof configuration>,
+  ports: RuntimePorts,
+  store: Store,
+  sessionId: import('@ovh/core/contracts').SessionId,
+) {
+  const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
+  const gate = services.createGate();
+  const tools = services.bind(gate);
+  const adapters = agentAdapters(services, ports.agents);
+  adapters.builtin ??= builtinPorts(
+    services,
+    gate,
+    { home: loaded.home, ...ports.secrets },
+    loaded.config.values.profile.live?.delegation === 'client',
+  );
+  const agentControl = agentRuntime({
+    store,
+    sessionId: sessionId,
+    config: loaded.config.values,
+    cwd: loaded.cwd,
+    adapters,
+  });
+  const live = liveAdapter(
+    loaded.config.values,
+    ports.liveSockets,
+    ports.webRtc,
+    profileSecrets(loaded.config.values.profile, { home: loaded.home, ...ports.secrets }).key,
+    clientDispatcherPorts({
+      profile: loaded.config.values.profile,
+      store,
+      sessionId: sessionId,
+      secrets: { home: loaded.home, ...ports.secrets },
+      validate: (name, input) => services.tools.validateArguments(name, input),
+      ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
+    }),
+  );
+  const dispatcher = new ToolDispatcher({
+    store,
+    sessionId: sessionId,
+    live,
+    gate,
+    now: () => clock.now(),
+    stop: () => stopTools(services, gate),
+    ...(loaded.config.values.profile.live?.delegation === 'client'
+      ? {
+          allowed: (name: string, input: import('@ovh/core/contracts').JsonValue) =>
+            clientToolAllowed(loaded.config.values.profile, name, input),
+        }
+      : {}),
+  });
+  const audio = voiceRelay(store, sessionId, loaded.config.values, live, {
+    ...services.voiceTools,
+    key: profileSecrets(loaded.config.values.profile, { home: loaded.home, ...ports.secrets }).key,
+    attention: agentControl.attention,
+    endSession: () => agentControl.inputs.endSession(),
+  });
+  return { live, services, tools, agentControl, dispatcher, audio, gate };
 }
