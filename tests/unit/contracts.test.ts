@@ -106,7 +106,7 @@ test('configuration precedence preserves per-leaf provenance and replaces arrays
   expect(config.values.server).toEqual({
     host: '127.0.0.1',
     port: 4,
-    api_scope: 'public',
+    api_scope: 'loopback',
     api_port: 0,
   });
   expect(config.values.trusted_folders).toEqual(['/b']);
@@ -192,6 +192,7 @@ test('token submission grants are explicit and default to no submission', () => 
   tokens.register('x'.repeat(32), 'sender');
   expect(tokens.access('x'.repeat(32))).toEqual({ owner: 'digest:32', submit: false });
   expect(tokens.access('unknown')).toBeUndefined();
+  expect(() => tokens.register('x'.repeat(32), 'oauth:client')).toThrow('reserved');
   tokens.register('y'.repeat(33), 'sender', true);
   expect(tokens.access('y'.repeat(33))).toEqual({ owner: 'digest:33', submit: true });
   const rows = db.query('SELECT digest,sender,agent_submit FROM tokens ORDER BY digest').all();

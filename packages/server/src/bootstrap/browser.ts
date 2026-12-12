@@ -1,5 +1,5 @@
 import { allowedOrigins } from '../ingress/security';
-import type { Tokens, BrowserSessions } from '@ovh/core';
+import type { BrowserSessions } from '@ovh/core';
 import type { RuntimeConfig } from '@ovh/core/contracts';
 import { oidcProtocol } from '../platform/oidc';
 import { BrowserAuth } from '../ingress/browser-auth';
@@ -15,16 +15,9 @@ export function browserAssets(
     return response;
   };
 }
-export function browserWatch(browserAuth: BrowserAuth | undefined, tokens: Tokens) {
+export function browserWatch(browserAuth: BrowserAuth | undefined) {
   if (!browserAuth) return {};
-  return {
-    watch(request: Request, expired: () => void) {
-      const header = request.headers.get('authorization');
-      return header?.startsWith('Bearer ') && tokens.sender(header.slice(7))
-        ? () => {}
-        : browserAuth.watch(request, expired);
-    },
-  };
+  return { watch: (request: Request, expired: () => void) => browserAuth.watch(request, expired) };
 }
 
 export function browserLogin(config: RuntimeConfig) {

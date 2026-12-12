@@ -22,6 +22,28 @@ Loopback conformance exercises the actual protocol messages in
 [MCP capability fixtures](../tests/integration/mcp-capabilities.test.ts) and
 [tool routing fixtures](../tests/integration/mcp.test.ts).
 
+## Inbound remote MCP authorization
+
+The [MCP authorization specification, revision 2026-07-28][mcp-auth] was
+checked on 2026-12-12. This capability applies to the advertised HTTPS `/mcp`
+endpoint for every configured model. The same OAuth access token can authorize
+the [listed REST operations](runtime-contract.md#remote-oauth-for-rest-and-mcp).
+
+| Capability | OVH uses | Reason for any difference |
+| --- | --- | --- |
+| Transport and discovery | Streamable HTTP, protected resource metadata, authorization server metadata and the bearer challenge. | Remote access starts disabled. The loopback API keeps the existing personal bearer tokens. |
+| Client registration | Dynamic Client Registration with configured HTTPS and native loopback redirects. | Client ID Metadata Documents would add outbound document fetching. This flow uses registered client metadata. |
+| Authorization | Authorization Code with S256 PKCE, RFC 9207 issuer identification and session-bound OIDC consent. | OAuth clients receive a harness grant. OpenID Connect supplies identity. |
+| Client authentication | Public clients and `client_secret_post` through the official MCP SDK. | The SDK router supports these token authentication methods. |
+| Token use | A short-lived access token for the public MCP resource, refresh rotation and revocation. | The configured public MCP service is the single audience. It rejects a different resource. |
+| Agent operations | Explicit message and agent job operations with sender ownership across MCP and REST. | Submission requires an operator grant. Configured HTTP tools, internal agent events and browser operations are outside the public OAuth API. |
+
+The [loopback integration test](../tests/integration/remote-oauth.test.ts) uses
+the actual server endpoints and a local OIDC provider. Live Claude and ChatGPT
+connector verification belongs to the tunnel test.
+
+[mcp-auth]: https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization
+
 ## Agent Client Protocol (ACP) v1
 
 ACP v1 sources below were read on 2026-12-12. The harness negotiates

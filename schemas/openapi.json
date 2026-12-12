@@ -3848,10 +3848,10 @@
               "api_scope": {
                 "type": "string",
                 "enum": [
-                  "public",
+                  "loopback",
                   "local"
                 ],
-                "description": "Agent API exposure. Defaults to local with authenticated public_url, otherwise public."
+                "description": "Use a shared loopback listener or a separate local API port. Defaults to local for an external origin or non-loopback bind."
               },
               "api_port": {
                 "type": "integer",
@@ -3879,6 +3879,9 @@
               },
               "oidc": {
                 "$ref": "#/components/schemas/OidcConfig"
+              },
+              "remote_oauth": {
+                "$ref": "#/components/schemas/RemoteOAuthConfig"
               }
             },
             "required": []
@@ -4266,10 +4269,10 @@
               "api_scope": {
                 "type": "string",
                 "enum": [
-                  "public",
+                  "loopback",
                   "local"
                 ],
-                "description": "Agent API exposure. Defaults to local with authenticated public_url, otherwise public."
+                "description": "Use a shared loopback listener or a separate local API port. Defaults to local for an external origin or non-loopback bind."
               },
               "api_port": {
                 "type": "integer",
@@ -4300,6 +4303,9 @@
               },
               "oidc": {
                 "$ref": "#/components/schemas/OidcConfig"
+              },
+              "remote_oauth": {
+                "$ref": "#/components/schemas/RemoteOAuthConfig"
               }
             },
             "required": [
@@ -9574,6 +9580,60 @@
           "adapter"
         ]
       },
+      "RemoteOAuthConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Enable OAuth access to the public agent API and MCP. Defaults to false."
+          },
+          "redirect_uris": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Allowed HTTPS callback URLs and native HTTP loopback callback URLs."
+          },
+          "encryption_key_env": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "description": "Name of the environment variable containing the stable 32-byte base64url OAuth database key."
+          },
+          "agent_submit_clients": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Registered client IDs explicitly allowed to submit agent jobs."
+          }
+        },
+        "if": {
+          "properties": {
+            "enabled": {
+              "const": true
+            }
+          },
+          "required": [
+            "enabled"
+          ]
+        },
+        "then": {
+          "required": [
+            "redirect_uris",
+            "encryption_key_env"
+          ],
+          "properties": {
+            "redirect_uris": {
+              "minItems": 1
+            }
+          }
+        }
+      },
       "OidcConfig": {
         "type": "object",
         "additionalProperties": false,
@@ -11907,10 +11967,10 @@
                   "api_scope": {
                     "type": "string",
                     "enum": [
-                      "public",
+                      "loopback",
                       "local"
                     ],
-                    "description": "Agent API exposure. Defaults to local with authenticated public_url, otherwise public."
+                    "description": "Use a shared loopback listener or a separate local API port. Defaults to local for an external origin or non-loopback bind."
                   },
                   "api_port": {
                     "type": "integer",

@@ -157,27 +157,36 @@ test('rejects unauthenticated public binds and tunnels before opening a listener
   expect(() => start(options)).toThrow('Authentication');
 });
 
-test('token mode authenticates the real public listener and binds idempotency to sender', async () => {
+test('tokens authenticate the loopback API and bind idempotency to sender', async () => {
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[auth]\nmode="token"\n[server]\npublic_url="https://example.org"\napi_scope="public"\n',
+    'config_version=1\n[auth]\nmode="token"\n[server]\npublic_url="https://example.org"\n',
   );
   const a = createToken(options, 'agent:a');
   const b = createToken(options, 'agent:b');
   const runtime = start({ ...options, host: '0.0.0.0' });
   cleanup.push(() => runtime.close());
-  const url = `http://127.0.0.1:${new URL(runtime.url).port}/v1/session/connections`;
-  const publicHeaders = { Host: 'example.org', Origin: 'https://example.org' };
-  expect((await fetch(url, { headers: publicHeaders })).status).toBe(401);
+  const path = '/v1/session/connections';
+  const publicUrl = `http://127.0.0.1:${new URL(runtime.url).port}${path}`;
   expect(
-    (await fetch(url, { headers: { ...publicHeaders, Authorization: 'Bearer invalid' } })).status,
-  ).toBe(401);
+    (
+      await fetch(publicUrl, {
+        method: 'POST',
+        headers: { Host: 'example.org', Authorization: `Bearer ${a}` },
+      })
+    ).status,
+  ).toBe(404);
+  const localUrl = new URL(path, runtime.apiUrl);
+  expect((await fetch(localUrl)).status).toBe(401);
+  expect((await fetch(localUrl, { headers: { Authorization: 'Bearer invalid' } })).status).toBe(
+    401,
+  );
   for (const token of [a, b]) {
     const request = body('client');
-    const response = await fetch(url, {
+    const response = await fetch(localUrl, {
       ...request,
-      headers: { ...request.headers, ...publicHeaders, Authorization: `Bearer ${token}` },
+      headers: { ...request.headers, Authorization: `Bearer ${token}` },
     });
     expect(response.status).toBe(200);
   }

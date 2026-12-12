@@ -1309,9 +1309,9 @@ export interface ConfigLayer {
     port?: number;
     public_url?: string;
     /**
-     * Agent API exposure. Defaults to local with authenticated public_url, otherwise public.
+     * Use a shared loopback listener or a separate local API port. Defaults to local for an external origin or non-loopback bind.
      */
-    api_scope?: "public" | "local";
+    api_scope?: "loopback" | "local";
     /**
      * Loopback API listener port in local scope. Zero selects an available port.
      */
@@ -1321,6 +1321,7 @@ export interface ConfigLayer {
     mode?: "none" | "token" | "oidc";
     token_env?: string;
     oidc?: OidcConfig;
+    remote_oauth?: RemoteOAuthConfig;
   };
   profile?: {
     prompt?: string;
@@ -1421,6 +1422,28 @@ export interface OidcConfig {
   ];
   session_seconds?: number;
   max_session_seconds?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RemoteOAuthConfig".
+ */
+export interface RemoteOAuthConfig {
+  /**
+   * Enable OAuth access to the public agent API and MCP. Defaults to false.
+   */
+  enabled?: boolean;
+  /**
+   * Allowed HTTPS callback URLs and native HTTP loopback callback URLs.
+   */
+  redirect_uris?: string[];
+  /**
+   * Name of the environment variable containing the stable 32-byte base64url OAuth database key.
+   */
+  encryption_key_env?: string;
+  /**
+   * Registered client IDs explicitly allowed to submit agent jobs.
+   */
+  agent_submit_clients?: string[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2018,9 +2041,9 @@ export interface RuntimeConfig {
     port: number;
     public_url?: string;
     /**
-     * Agent API exposure. Defaults to local with authenticated public_url, otherwise public.
+     * Use a shared loopback listener or a separate local API port. Defaults to local for an external origin or non-loopback bind.
      */
-    api_scope?: "public" | "local";
+    api_scope?: "loopback" | "local";
     /**
      * Loopback API listener port in local scope. Zero selects an available port.
      */
@@ -2030,6 +2053,7 @@ export interface RuntimeConfig {
     mode: "none" | "token" | "oidc";
     token_env?: string;
     oidc?: OidcConfig;
+    remote_oauth?: RemoteOAuthConfig;
   };
   profile: {
     prompt?: string;
@@ -4438,9 +4462,9 @@ export interface PublicConfig {
     server: {
       port: number;
       /**
-       * Agent API exposure. Defaults to local with authenticated public_url, otherwise public.
+       * Use a shared loopback listener or a separate local API port. Defaults to local for an external origin or non-loopback bind.
        */
-      api_scope?: "public" | "local";
+      api_scope?: "loopback" | "local";
       /**
        * Loopback API listener port in local scope. Zero selects an available port.
        */

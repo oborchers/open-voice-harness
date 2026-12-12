@@ -47,9 +47,11 @@ export class MessageMcp {
     const subscription = call.method === 'subscriptions/listen';
     const transport = this.transport(subscription);
     let unsubscribe = () => {};
+    let unwatch = () => {};
     let status = 200;
     const stop = () => {
       unsubscribe();
+      unwatch();
       request.signal.removeEventListener('abort', stop);
       this.active.delete(stop);
       void transport.close();
@@ -101,6 +103,7 @@ export class MessageMcp {
         headers: response.headers,
       });
     }
+    unwatch = access?.watch?.(stop) ?? (() => {});
     return this.stream(response, stop, request.signal);
   }
   private stream(response: Response, stop: () => void, signal: AbortSignal): Response {

@@ -24,3 +24,11 @@ client_secret_env = "OVH_OIDC_CLIENT_SECRET"
 allowed_users = [{ claim = "email", value = "your-account@example.org" }]
 session_seconds = 604800
 max_session_seconds = 2592000
+
+# Remote REST and MCP access is optional and disabled by default.
+# If you enable it, fill in redirect_uris with the exact connector callbacks.
+# For native clients, allow the HTTP loopback host and path without a fixed port.
+[auth.remote_oauth]
+enabled = false
+# encryption_key_env = "OVH_OAUTH_ENCRYPTION_KEY"
+# redirect_uris = ["https://connector.example/callback", "http://127.0.0.1/client/callback"]

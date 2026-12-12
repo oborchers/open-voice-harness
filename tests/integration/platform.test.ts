@@ -358,7 +358,7 @@ test('unauthenticated loopback public_url keeps one listener unless local scope 
   writeFileSync(path, text);
   const runtime = start(config);
   try {
-    expect(runtime.config.values.server.api_scope).toBe('public');
+    expect(runtime.config.values.server.api_scope).toBe('loopback');
     expect(runtime.apiUrl).toBeUndefined();
     expect((await fetch(runtime.url + 'v1/config/effective')).status).toBe(200);
   } finally {

@@ -114,6 +114,7 @@ export function McpCallInput(data: unknown): data is import('../contracts/genera
 export function SummaryUsage(data: unknown): data is import('../contracts/generated').SummaryUsage;
 export function SummaryResult(data: unknown): data is import('../contracts/generated').SummaryResult;
 export function SummaryConfig(data: unknown): data is import('../contracts/generated').SummaryConfig;
+export function RemoteOAuthConfig(data: unknown): data is import('../contracts/generated').RemoteOAuthConfig;
 export function OidcConfig(data: unknown): data is import('../contracts/generated').OidcConfig;
 export function ReportConfig(data: unknown): data is import('../contracts/generated').ReportConfig;
 export function ProviderCloseReason(data: unknown): data is import('../contracts/generated').ProviderCloseReason;

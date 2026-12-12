@@ -14,11 +14,13 @@ interface Protocol {
   begin(redirectUri: string): Promise<{ transaction: Transaction; url: string }>;
   complete(url: URL, transaction: Transaction): Promise<Record<string, unknown>>;
 }
+type LoginContinuation = (request: Request, sessionId: string) => string;
+
 const sessionCookie = '__Host-ovh-session';
 const transactionCookie = '__Host-ovh-login';
 const transactionSeconds = 300;
 const maxPendingTransactions = 128;
-function cookie(request: Request, name: string): string {
+export function cookie(request: Request, name: string): string {
   return (
     request.headers
       .get('cookie')
@@ -28,7 +30,7 @@ function cookie(request: Request, name: string): string {
       ?.slice(name.length + 1) ?? ''
   );
 }
-function cookieHeader(name: string, value: string, seconds: number): string {
+export function cookieHeader(name: string, value: string, seconds: number): string {
   return `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${seconds}`;
 }
 function redirect(location: string, setCookie: string): Response {
@@ -57,7 +59,10 @@ function denied(request: Request, status = 401): Response {
   );
 }
 export class BrowserAuth {
-  private readonly pending = new Map<string, { transaction?: Transaction; expires: number }>();
+  private readonly pending = new Map<
+    string,
+    { transaction?: Transaction; expires: number; resume?: LoginContinuation }
+  >();
   private readonly active = new Map<string, Map<() => void, () => void>>();
   private readonly idle: number;
   private readonly maximum: number;
@@ -97,10 +102,14 @@ export class BrowserAuth {
     return undefined;
   }
   authorize(request: Request): Response | undefined {
+    const result = this.authenticate(request);
+    if (result instanceof Response) return result;
+  }
+  authenticate(request: Request): BrowserSession | Response {
     const path = new URL(request.url).pathname;
     if (!this.isPublicRequest(request) || !this.allowsOrigin(request, path))
       return denied(request, 403);
-    return this.session(request) ? undefined : denied(request);
+    return this.session(request) ?? denied(request);
   }
   private allowsOrigin(request: Request, path: string): boolean {
     const origin = request.headers.get('origin');
@@ -119,6 +128,14 @@ export class BrowserAuth {
   actor(request: Request): string | undefined {
     const session = this.session(request);
     return session ? `${session.claim}:${session.value}` : undefined;
+  }
+  authenticatedSession(request: Request) {
+    const id = cookie(request, sessionCookie);
+    const session = this.isPublicRequest(request) ? this.currentSession(id) : undefined;
+    return session ? { id, ...session } : undefined;
+  }
+  startLogin(resume: LoginContinuation): Promise<Response> {
+    return this.login(resume);
   }
   private isPublicRequest(request: Request): boolean {
     // The configured TLS terminator preserves Host. Forwarding headers confer no authority.
@@ -155,7 +172,7 @@ export class BrowserAuth {
         return new Response('Route not found', { status: 404 });
     }
   }
-  private async login(): Promise<Response> {
+  private async login(resume?: LoginContinuation): Promise<Response> {
     this.prune();
     if (this.pending.size >= maxPendingTransactions) {
       const oldest = this.pending.keys().next().value!;
@@ -163,8 +180,9 @@ export class BrowserAuth {
     }
     const id = this.protocol.random();
     // Reserve capacity before asynchronous discovery.
-    const pending: { transaction?: Transaction; expires: number } = {
+    const pending: { transaction?: Transaction; expires: number; resume?: LoginContinuation } = {
       expires: this.protocol.now() + transactionSeconds * 1000,
+      ...(resume ? { resume } : {}),
     };
     this.pending.set(id, pending);
     try {
@@ -196,12 +214,16 @@ export class BrowserAuth {
       callback.search = url.search;
       const claims = await this.protocol.complete(callback, transaction);
       if (this.pending.get(id) !== pending) throw new Error('Login transaction cancelled');
-      return this.signIn(request, claims);
+      return this.signIn(request, claims, pending.resume);
     } finally {
       this.pending.delete(id);
     }
   }
-  private signIn(request: Request, claims: Record<string, unknown>): Response {
+  private signIn(
+    request: Request,
+    claims: Record<string, unknown>,
+    resume?: LoginContinuation,
+  ): Response {
     const user = this.settings.allowed_users.find(({ claim, value }) => {
       if (claim !== 'email') return claims[claim] === value;
       return (
@@ -211,8 +233,9 @@ export class BrowserAuth {
       );
     });
     if (!user) throw new Error('User not allowed');
-    this.invalidate(cookie(request, sessionCookie));
     const token = this.protocol.random();
+    const location = resume?.(request, token) ?? '/';
+    this.invalidate(cookie(request, sessionCookie));
     const deadline = this.protocol.now() + this.maximum;
     const expires = Math.min(this.protocol.now() + this.idle, deadline);
     this.sessions.put(token, {
@@ -222,7 +245,7 @@ export class BrowserAuth {
       expires,
     });
     const response = redirect(
-      '/',
+      location,
       cookieHeader(sessionCookie, token, Math.floor(this.maximum / 1000)),
     );
     response.headers.append('Set-Cookie', cookieHeader(transactionCookie, '', 0));

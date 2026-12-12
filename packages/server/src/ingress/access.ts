@@ -37,13 +37,44 @@ export function browserAccess(request: Request): boolean {
     path.startsWith('/mcp/')
   );
 }
+const remoteOperations = new Set([
+  'POST /v1/messages/notify',
+  'POST /v1/messages/ask',
+  'POST /v1/messages/get',
+  'POST /v1/agents/submit',
+  'POST /v1/agents/status',
+  'POST /v1/agents/result',
+  'POST /v1/agents/cancel',
+]);
+
+export function remoteOperation(request: Request): boolean {
+  const path = new URL(request.url).pathname;
+  return path === '/mcp' || remoteOperations.has(`${request.method} ${path}`);
+}
+
+export function oauthRoute(request: Request): boolean {
+  const path = new URL(request.url).pathname;
+  return (
+    path === '/oauth' ||
+    path.startsWith('/oauth/') ||
+    path.startsWith('/.well-known/oauth-') ||
+    /^\/(authorize|register|token|revoke)(?:\/|$)/.test(path)
+  );
+}
+
 export function listenerRejection(
   request: Request,
   access: ListenerAccess = 'shared',
+  remote = false,
 ): Response | undefined {
-  if (access === 'shared') return;
-  const browser = browserAccess(request);
-  if ((access === 'browser' && !browser) || (access === 'api' && browser))
-    return Response.json({ error: 'Route not found' }, { status: 404 });
-  return undefined;
+  const oauth = oauthRoute(request);
+  if (oauth ? access === 'browser' && remote : access === 'shared') return;
+  if (!oauth && access === 'api' && !browserAccess(request)) return;
+  if (
+    !oauth &&
+    access === 'browser' &&
+    (browserAccess(request) || (remote && remoteOperation(request)))
+  )
+    return;
+  return Response.json({ error: 'Route not found' }, { status: 404 });
 }

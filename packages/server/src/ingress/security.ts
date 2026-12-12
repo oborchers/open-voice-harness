@@ -1,3 +1,4 @@
+import { requiresLocalApi } from '@ovh/core';
 import type { ConfigLayer } from '@ovh/core/contracts';
 
 function isLoopback(host: string): boolean {
@@ -9,10 +10,22 @@ export function bindPolicy(config: ConfigLayer): void {
   if (mode === 'none' && !isLoopback(host))
     throw new Error('Authentication is required for a non-loopback bind');
   if (!['none', 'token', 'oidc'].includes(mode)) throw new Error('Unsupported auth mode');
-  if (config.server?.api_scope === 'local' && mode === 'none')
-    throw new Error('Authentication is required for local API scope (bearer token)');
+  validateApiScope(config, host, mode);
   if (mode === 'oidc') validateOidc(config);
   if (config.server?.public_url) validatePublicUrl(config.server.public_url, mode);
+}
+function validateApiScope(config: ConfigLayer, host: string, mode: string): void {
+  if (
+    config.auth?.remote_oauth?.enabled &&
+    (mode !== 'oidc' || config.server?.api_scope !== 'local')
+  )
+    throw new Error(
+      'Remote OAuth requires OIDC with an HTTPS public_url and a separate local API port',
+    );
+  if (config.server?.api_scope === 'loopback' && requiresLocalApi({ ...config.server, host }))
+    throw new Error('Public servers require a separate local API port');
+  if (config.server?.api_scope === 'local' && mode === 'none')
+    throw new Error('Authentication is required for local API scope (bearer token)');
 }
 function validateOidc(config: ConfigLayer): void {
   if (!config.auth?.oidc) throw new Error('OIDC configuration required');

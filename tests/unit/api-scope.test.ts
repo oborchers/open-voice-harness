@@ -8,7 +8,7 @@ const request = (path: string, method = 'GET') =>
 
 test('API exposure defaults follow the final public URL and retain explicit profile choices', () => {
   const local = effectiveConfig([], false);
-  expect(local.values.server.api_scope).toBe('public');
+  expect(local.values.server.api_scope).toBe('loopback');
   expect(local.values.server.api_port).toBe(0);
   const layers = [
     {
@@ -32,9 +32,9 @@ test('API exposure defaults follow the final public URL and retain explicit prof
     ],
     false,
   );
-  expect(unauthenticated.values.server.api_scope).toBe('public');
+  expect(unauthenticated.values.server.api_scope).toBe('loopback');
   expect(() => bindPolicy(unauthenticated.values)).not.toThrow();
-  for (const api_scope of ['local', 'public'] as const) {
+  for (const api_scope of ['local', 'loopback'] as const) {
     const config = effectiveConfig(
       [
         ...layers,
@@ -43,12 +43,15 @@ test('API exposure defaults follow the final public URL and retain explicit prof
       false,
     );
     expect(config.values.server.api_scope).toBe(api_scope);
+    if (api_scope === 'loopback')
+      expect(() => bindPolicy(config.values)).toThrow('separate local API');
     expect(config.origins['server.api_scope']).toBe('profile');
     expect(config.values.server.api_port).toBe(7879);
     expect(config.origins['server.api_port']).toBe('profile');
   }
   for (const server of [
     { api_scope: 'private' },
+    { api_scope: 'public' },
     { api_port: -1 },
     { api_port: 65536 },
     { api_port: '7879' },

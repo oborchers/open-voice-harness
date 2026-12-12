@@ -6,8 +6,8 @@ vulnerabilities privately through [SECURITY.md](SECURITY.md).
 
 ## Set up development
 
-Use Git and Bun **1.4.5**. The delivery gate also requires `gitleaks` and
-`oasdiff` on PATH. Clone the repository and verify the baseline:
+Use Git and Bun **1.4.5**. The delivery gate also requires Python 3.9 or later, `gitleaks`, `oasdiff` and
+`openssl` on PATH. Clone the repository and verify the baseline:
 
 ```sh
 git clone https://github.com/oborchers/open-voice-harness.git

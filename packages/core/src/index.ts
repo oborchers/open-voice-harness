@@ -1,5 +1,5 @@
 export { Store, Conflict, CursorExpired } from './store';
-export { effectiveConfig, idleDefaults, reportDefaults } from './config';
+export { effectiveConfig, idleDefaults, reportDefaults, requiresLocalApi } from './config';
 export type { Layer } from './config';
 export { Tokens } from './auth';
 export { externalEnvelope, internalEnvelope, profileText, taskText } from './envelope';

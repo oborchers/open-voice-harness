@@ -8,7 +8,7 @@ first-agent setup.
 
 ## Run
 
-Use Bun 1.4.5. Install `gitleaks` and `oasdiff` using your package manager, then:
+Use Bun 1.4.5. Install Python 3.9 or later, `gitleaks`, `oasdiff` and `openssl` using your package manager, then:
 
 ```sh
 bun install --frozen-lockfile
@@ -625,18 +625,17 @@ SHA-256 digest and sender are stored in SQLite. Set `auth.mode = "token"` and se
 variable that enrolls a bearer at startup. Effective configuration exposes the
 variable name, never its value. Database files use mode 600.
 
-A non-loopback listener requires token or OIDC mode. A public origin must be an HTTPS
-origin in `server.public_url`. The HTTPS proxy must preserve the configured public
-Host and Origin. On a non-loopback bind, token mode still accepts only the bound
-Host or the explicitly configured `public_url`. TLS termination is outside this increment. A public URL never
-makes unauthenticated mode acceptable.
+A non-loopback listener requires authentication and a separate loopback API
+port. A public browser uses OpenID Connect (OIDC). Its advertised origin must use
+HTTPS. The HTTPS proxy must preserve the configured public Host and Origin.
+A public URL never makes unauthenticated remote access acceptable.
 
 ### Browser OIDC login
 
 Set `auth.mode = "oidc"` to protect the voice page, every static asset and
-`/v1/audio` with a browser login. The browser operations listed below also accept
-that cookie. Other REST routes and `/mcp` require their existing bearer token.
-Bearer authentication remains available on audio and browser event readers too.
+`/v1/audio` with a browser login. The browser operations listed below also use
+that cookie. Local REST and MCP operations use personal bearer tokens on the
+loopback API port. The public agent API is off by default.
 
 ```toml
 [server]
@@ -688,33 +687,31 @@ Provider endpoints require HTTPS, except HTTP loopback for local identity fixtur
 
 ### Separate local API listener
 
-`server.api_scope` accepts `local` or `public`. Without an explicit value, a
-configured `server.public_url` selects `local` when `auth.mode` is `token` or
-`oidc`. Without `public_url`, or with `auth.mode = "none"`, the default is `public`,
-preserving the existing single-listener loopback setup. Unauthenticated mode still
-rejects non-loopback public URLs. Explicit `local` without authentication fails at
-startup with a bearer-authentication error. Effective
-configuration includes the resolved scope and its provenance. Existing remote API
-clients must explicitly set `api_scope = "public"` to keep using the public URL.
-This deliberate default change prevents publishing agent interfaces when only the
-browser should be public.
+`server.api_scope` accepts `local` and `loopback`. `local` is the default for
+a non-loopback bind or an advertised HTTPS origin and requires authentication.
+A directly bound loopback server without a public origin uses one listener by
+default. An HTTP loopback URL can also use this mode. Effective configuration
+includes the resolved scope and its provenance. Local software uses the
+separate loopback port whenever the server has a public origin.
 
 In `local` scope, the server opens two listeners:
 
-| Listener  | Address                                                 | Operations                                                     | Authentication                                                                            |
-| --------- | ------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Browser   | `server.host:server.port`, reached through `public_url` | Page, assets, login, settings and the browser operations below | Existing OIDC cookie or existing bearer access. Secret settings still require the cookie. |
-| Agent API | `127.0.0.1:server.api_port`                             | Other `/v1` operations and `/mcp`                              | Bearer token only. Browser cookies grant no API access.                                   |
+| Listener  | Address                                                 | Operations                                                     | Authentication                             |
+| --------- | ------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------ |
+| Browser   | `server.host:server.port`, reached through `public_url` | Page, assets, login, settings and the browser operations below | OIDC session cookie on the public listener |
+| Agent API | `127.0.0.1:server.api_port`                             | Local REST operations and MCP                                  | Personal bearer token                      |
 
-The browser listener returns 404 for agent API paths before checking Host, Origin
-or credentials. Forging a loopback Host or forwarding header cannot reach the
-agent API through this listener, even when the HTTPS proxy shares its machine.
-The agent listener binds only to IPv4 loopback. It accepts loopback Host aliases
-(`127.0.0.1`, `localhost`, `[::1]`) with its own actual port, and either no Origin
-or an allowed loopback Origin with that port. The IPv6 Host alias does not create
-an IPv6 listener. A public or foreign Host/Origin returns 403. Forwarding headers
-grant no authority. Browser operations on the agent port return 404, including
-with a cookie or bearer. Local scope requires `auth.mode = "token"` or `"oidc"`.
+By default, the browser listener returns 404 for agent API paths before checking
+Host, Origin or credentials. Set up [remote OAuth](#remote-oauth-for-rest-and-mcp)
+to expose the listed external agent operations. A loopback Host or forwarding
+header grants no authority on the public listener.
+
+The local API listener binds to IPv4 loopback. It accepts `127.0.0.1`,
+`localhost` and `[::1]` as Host aliases with its actual port. The IPv6 alias
+does not create an IPv6 listener. Origin may be absent or match an allowed
+loopback origin with that port. A public or foreign Host or Origin returns 403.
+Browser operations on the agent port return 404. Local scope requires
+`auth.mode = "token"` or `"oidc"`.
 
 Browser exceptions are explicit method/path pairs:
 
@@ -744,10 +741,6 @@ Local hooks and REST clients use the same base address, for example
 `bun run ovh token create <sender>` and keep it in the client's credential store.
 Only the browser listener goes through the HTTPS proxy or tunnel. Keep the
 agent listener on the local machine.
-
-With explicit `api_scope = "public"`, only the original listener opens. All
-operations keep their previous authentication and Host/Origin rules. In OIDC
-mode, local agents then use `public_url`, and a loopback Host receives 403.
 
 The unauthenticated page responds with 401 and a sign-in link. `GET /auth/login`
 redirects to the provider. `GET /auth/callback` consumes a browser-bound, one-use,
@@ -794,6 +787,72 @@ with code 4401, releases their lease and closes the active provider session,
 including WebRTC media. Normal network disconnects retain the existing recovery
 policy. The web client returns to sign-in on code 4401, or when an upgrade fails
 and a session check returns 401.
+
+### Remote OAuth for REST and MCP
+
+Enable remote access with the single `auth.remote_oauth.enabled` switch. Its
+default is false. Use an OIDC profile with an HTTPS `server.public_url` and
+the separate local API port. Proxy only the browser listener and keep its
+origin private when the proxy enforces request limits.
+
+```toml
+[auth.remote_oauth]
+enabled = true
+encryption_key_env = "OVH_OAUTH_ENCRYPTION_KEY"
+redirect_uris = ["https://connector.example/callback", "http://127.0.0.1/client/callback"]
+# Add a registered client ID here to let that client submit agent jobs.
+agent_submit_clients = []
+```
+
+Set the named environment variable to a stable 32-byte random key encoded as
+unpadded base64url. Store the key separately from the database. Keep it across
+restarts. An absent, invalid or mismatched key prevents startup with remote
+OAuth enabled. Client metadata, client secrets, authorization code data and
+grant identities use authenticated encryption. Access tokens, refresh tokens
+and authorization codes are indexed by their digests.
+
+Copy the exact HTTPS callback from the connector's setup page into
+`redirect_uris`. For native clients, configure an HTTP loopback URI with the
+client's exact host and path. Its port may vary. The authorization code records
+the actual callback, including the port. The client presents that same URI
+when exchanging the code. See the [ChatGPT connector authentication guide](https://developers.openai.com/plugins/build/auth)
+and [Claude custom connectors guide](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)
+for their setup flows.
+
+The [MCP authorization revision 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+defines discovery and token usage. The public `/mcp` path uses
+`/.well-known/oauth-protected-resource/mcp` and
+`/.well-known/oauth-authorization-server`. The latter advertises dynamic client
+registration, Authorization Code with S256 Proof Key for Code Exchange (PKCE),
+refresh and revocation. Registration supports public clients and client secrets
+in the token form body. The browser signs in through the configured OIDC
+provider and explicitly approves the particular client before OVH issues a code.
+The token audience is the configured HTTPS `/mcp` URL. The same access token
+opens the following operations on that service:
+
+- MCP over Streamable HTTP on `/mcp`, including discovery, own messages and
+  own agent jobs. Task subscriptions stop when the access token expires or its
+  grant is revoked. Reconnect with a current access token.
+- REST `POST /v1/messages/notify`, `/v1/messages/ask` and `/v1/messages/get`.
+- REST `POST /v1/agents/submit`, `/v1/agents/status`, `/v1/agents/result` and
+  `/v1/agents/cancel`.
+
+Each registration has its own sender and job owner. Refresh preserves both.
+The `oauth:` sender prefix is reserved for these registrations.
+Set `agent_submit_clients` to explicitly grant both transports the right to submit
+jobs for that client. The profile's agent and approval rules still apply. The
+public API has no access to effective configuration, incoming agent events,
+configured HTTP tools, browser settings or secrets.
+
+Unconfirmed registrations expire after five minutes. OVH accepts up to 64 pending
+and 512 confirmed registrations. Confirmed registrations expire after 30 days
+without a successful authorization-code or refresh exchange. Authorization
+codes last up to two minutes and work once. A repeated exchange with valid proof
+revokes the grant created by the original exchange. Access tokens last up to five minutes.
+Refresh tokens rotate after each successful exchange. A grant expires after
+seven days without refresh or 30 days after authorization, whichever comes first.
+Reusing a rotated refresh token revokes the grant and its access tokens. Clients
+request `refresh_token` in the registration's grant types to receive refresh tokens.
 
 ### Deploy with Google Workspace and Cloudflare Tunnel
 

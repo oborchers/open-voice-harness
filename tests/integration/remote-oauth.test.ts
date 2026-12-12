@@ -1,0 +1,731 @@
+import { afterEach, expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createToken, start } from '@ovh/server';
+import { fakeIdp } from '../fixtures/oidc-provider';
+import { post, rpc } from './mcp-helper';
+
+const origin = 'https://oauth.harness.example';
+const resource = origin + '/mcp';
+const cloudCallback = 'https://connector.example/callback';
+const loopbackCallback = 'http://127.0.0.1:38473/client/callback';
+const discovery = '/.well-known/oauth-protected-resource/mcp';
+const issuerMetadata = '/.well-known/oauth-authorization-server';
+const cleanup: (() => void)[] = [];
+const keyName = 'OVH_REMOTE_OAUTH_TEST_KEY';
+afterEach(() => {
+  cleanup.reverse().forEach((fn) => fn());
+  cleanup.length = 0;
+  delete process.env[keyName];
+});
+
+function fixture(enabled = true) {
+  const idp = fakeIdp();
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-remote-oauth-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  cleanup.push(() => {
+    void idp.stop();
+    rmSync(cwd, { force: true, recursive: true });
+  });
+  const state = join(cwd, 'test.sqlite');
+  const config = `config_version=1
+state_path=${JSON.stringify(state)}
+[server]
+public_url="${origin}"
+[auth]
+mode="oidc"
+[auth.oidc]
+issuer="${idp.issuer}"
+client_id="test-client"
+allowed_users=[{claim="sub",value="allowed"}]
+[auth.remote_oauth]
+enabled=${enabled}
+encryption_key_env="${keyName}"
+redirect_uris=["${cloudCallback}", "http://127.0.0.1/client/callback"]
+[profile.agent_jobs]
+agents=["worker"]
+require_idle_voice=false
+[profile.agents.worker]
+backend="acp"
+command=${JSON.stringify(process.execPath)}
+args=${JSON.stringify([resolve('tests/fixtures/acp-pool-peer.mjs'), join(cwd, 'agent.log')])}
+`;
+  function configure(client?: string) {
+    const updated = client
+      ? config.replace(
+          '[profile.agent_jobs]',
+          `agent_submit_clients=["${client}"]\n[profile.agent_jobs]`,
+        )
+      : config;
+    writeFileSync(join(home, 'config.toml'), updated);
+  }
+  configure();
+  process.env[keyName] = randomBytes(32).toString('base64url');
+  const options = { cwd, home, port: 0 };
+  return { idp, options, state, configure };
+}
+function launch(f: ReturnType<typeof fixture>) {
+  const runtime = start(f.options);
+  cleanup.push(runtime.close);
+  const base = runtime.url;
+  const request = (path: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    headers.set('host', new URL(origin).host);
+    headers.set('x-forwarded-proto', 'https');
+    return fetch(new URL(path, base), { ...init, headers, redirect: 'manual' });
+  };
+  return { base, runtime, request };
+}
+type App = ReturnType<typeof launch>;
+type Client = { client_id: string; client_secret?: string };
+type Tokens = { access_token: string; refresh_token: string; expires_in: number; scope: string };
+const json = (body: object): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+const form = (data: Record<string, string>, headers?: Record<string, string>): RequestInit => ({
+  method: 'POST',
+  ...(headers ? { headers } : {}),
+  body: new URLSearchParams(data),
+});
+const authorization = (token: string) => ({ Authorization: `Bearer ${token}` });
+const mcpAuth = (token: string) => ({ Host: new URL(origin).host, ...authorization(token) });
+
+function register(app: App, redirectUri: string, method = 'none') {
+  return app.request(
+    '/register',
+    json({
+      client_name: '<fixture client>',
+      redirect_uris: [redirectUri],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      token_endpoint_auth_method: method,
+    }),
+  );
+}
+async function client(app: App, redirectUri = loopbackCallback, method = 'none'): Promise<Client> {
+  const response = await register(app, redirectUri, method);
+  expect(response.status).toBe(201);
+  return (await response.json()) as Client;
+}
+const cookie = (response: Response, prefix: string) =>
+  response.headers
+    .getSetCookie()
+    .find((item) => item.startsWith(prefix + '='))!
+    .split(';')[0]!;
+
+function authorizationRequest(id: string, redirectUri: string, verifier: string) {
+  const parameters = new URLSearchParams({
+    client_id: id,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    code_challenge_method: 'S256',
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    scope: 'ovh',
+    state: 'test-state',
+    resource,
+  });
+  return '/authorize?' + parameters.toString();
+}
+async function transaction(app: App, request: string) {
+  const start = await app.request(request);
+  expect(start.status).toBe(303);
+  const flow = cookie(start, '__Host-ovh-oauth');
+  expect(start.headers.get('location')).toBe('/oauth/login');
+  const login = await app.request('/oauth/login', { headers: { Cookie: flow } });
+  expect(login.status).toBe(303);
+  const loginCookie = cookie(login, '__Host-ovh-login');
+  const provider = await fetch(login.headers.get('location')!, { redirect: 'manual' });
+  expect(provider.status).toBe(302);
+  return { flow, loginCookie, redirect: new URL(provider.headers.get('location')!) };
+}
+async function signedIn(app: App, flow: Awaited<ReturnType<typeof transaction>>) {
+  const result = await app.request(flow.redirect.pathname + flow.redirect.search, {
+    headers: { Cookie: `${flow.flow}; ${flow.loginCookie}` },
+  });
+  expect(result.status).toBe(303);
+  expect(result.headers.get('location')).toBe('/oauth/consent');
+  const session = cookie(result, '__Host-ovh-session');
+  const cookies = `${flow.flow}; ${session}`;
+  const consent = await app.request('/oauth/consent', { headers: { Cookie: cookies } });
+  expect(consent.status).toBe(200);
+  const html = await consent.text();
+  expect(html).toContain('&lt;fixture client&gt;');
+  const confirmation = /name="confirm" value="([^"]+)"/.exec(html)![1]!;
+  return { cookies, session, confirmation };
+}
+async function approve(
+  app: App,
+  consent: Awaited<ReturnType<typeof signedIn>>,
+  decision = 'allow',
+) {
+  const answer = await app.request(
+    '/oauth/consent',
+    form(
+      { decision, confirm: consent.confirmation },
+      {
+        Cookie: consent.cookies,
+        Origin: origin,
+      },
+    ),
+  );
+  expect(answer.status).toBe(303);
+  const redirect = new URL(answer.headers.get('location')!);
+  expect(redirect.searchParams.get('iss')).toBe(origin + '/');
+  expect(redirect.searchParams.get('state')).toBe('test-state');
+  return redirect;
+}
+async function authorize(app: App, registered: Client, redirectUri = loopbackCallback) {
+  const verifier = randomBytes(32).toString('base64url');
+  const flow = await transaction(
+    app,
+    authorizationRequest(registered.client_id, redirectUri, verifier),
+  );
+  const consent = await signedIn(app, flow);
+  const redirect = await approve(app, consent);
+  const code = redirect.searchParams.get('code');
+  expect(code).toBeTruthy();
+  expect(redirect.pathname).toBe(new URL(redirectUri).pathname);
+  return {
+    client_id: registered.client_id,
+    ...(registered.client_secret ? { client_secret: registered.client_secret } : {}),
+    code: code!,
+    code_verifier: verifier,
+    redirect_uri: redirectUri,
+    resource,
+    grant_type: 'authorization_code',
+  };
+}
+async function tokens(response: Response): Promise<Tokens> {
+  expect(response.status).toBe(200);
+  const issued = (await response.json()) as Tokens;
+  expect(issued.access_token).toBeTruthy();
+  expect(issued.refresh_token).toBeTruthy();
+  expect(issued.scope).toBe('ovh');
+  return issued;
+}
+function rest(app: App, path: string, token: string, body: object) {
+  return app.request(path, {
+    ...json(body),
+    headers: { 'Content-Type': 'application/json', ...authorization(token) },
+  });
+}
+function refresh(c: Client, token: string, target = resource) {
+  return form({
+    client_id: c.client_id,
+    ...(c.client_secret ? { client_secret: c.client_secret } : {}),
+    grant_type: 'refresh_token',
+    refresh_token: token,
+    resource: target,
+  });
+}
+
+function publicAudioRejected(app: App, token: string): Promise<boolean> {
+  const Socket = WebSocket as unknown as {
+    new (url: string, options: Bun.WebSocketOptions): WebSocket;
+  };
+  const url = new URL('/v1/audio', app.base);
+  url.protocol = 'ws:';
+  return new Promise((resolve) => {
+    const socket = new Socket(url.href, {
+      protocols: ['ovh.audio.v1'],
+      headers: { ...mcpAuth(token), Origin: origin },
+    });
+    socket.onerror = () => resolve(true);
+    socket.onopen = () => {
+      socket.close();
+      resolve(false);
+    };
+  });
+}
+test('disabled OAuth hides discovery, authorization and both public APIs', async () => {
+  const f = fixture(false);
+  delete process.env[keyName];
+  const local = createToken(f.options, 'local');
+  const app = launch(f);
+  for (const [path, method] of [
+    [discovery, 'GET'],
+    [issuerMetadata, 'GET'],
+    ['/authorize', 'GET'],
+    ['/register', 'POST'],
+    ['/token', 'POST'],
+    ['/revoke', 'POST'],
+    ['/oauth/login', 'GET'],
+    ['/oauth/consent', 'GET'],
+    ['/mcp', 'POST'],
+    ['/v1/messages/notify', 'POST'],
+  ] as const) {
+    expect((await app.request(path, { method, headers: authorization(local) })).status).toBe(404);
+  }
+  expect(
+    (await post(app.runtime.apiUrl!, 'server/discover', {}, true, authorization(local))).status,
+  ).toBe(200);
+});
+
+test('one OAuth access token reaches MCP and REST through discovery, registration, OIDC, consent and PKCE', async () => {
+  const f = fixture();
+  const local = createToken(f.options, 'local');
+  const app = launch(f);
+  const denied = await post(app.base, 'server/discover', {}, true, { Host: new URL(origin).host });
+  expect(denied.status).toBe(401);
+  expect(denied.headers.get('www-authenticate')).toContain(
+    `resource_metadata="${origin}${discovery}"`,
+  );
+  expect(await (await app.request(discovery)).json()).toMatchObject({
+    resource,
+    authorization_servers: [origin + '/'],
+    scopes_supported: ['ovh'],
+  });
+  expect(await (await app.request(issuerMetadata)).json()).toMatchObject({
+    issuer: origin + '/',
+    registration_endpoint: origin + '/register',
+    authorization_endpoint: origin + '/authorize',
+    token_endpoint: origin + '/token',
+    revocation_endpoint: origin + '/revoke',
+    authorization_response_iss_parameter_supported: true,
+    code_challenge_methods_supported: ['S256'],
+  });
+  const primary = await client(app);
+  const exchange = await authorize(app, primary);
+  for (const invalid of [
+    { ...exchange, code_verifier: '' },
+    { ...exchange, code_verifier: randomBytes(32).toString('base64url') },
+    { ...exchange, redirect_uri: loopbackCallback.replace('38473', '38474') },
+    { ...exchange, resource: origin + '/other' },
+  ])
+    expect((await app.request('/token', form(invalid))).status).toBe(400);
+  const issued = await tokens(await app.request('/token', form(exchange)));
+  expect(issued.expires_in).toBeLessThanOrEqual(300);
+  expect(await publicAudioRejected(app, local)).toBe(true);
+  expect((await post(app.base, 'server/discover', {}, true, mcpAuth(local))).status).toBe(401);
+  expect(
+    (
+      await post(
+        app.runtime.apiUrl!,
+        'server/discover',
+        {},
+        true,
+        authorization(issued.access_token),
+      )
+    ).status,
+  ).toBe(401);
+  for (const path of ['/v1/session', '/v1/events', '/v1/settings/approvals', '/settings/secrets'])
+    expect(
+      (
+        await app.request(path, {
+          headers: { ...authorization(issued.access_token), Origin: origin },
+        })
+      ).status,
+    ).toBe(401);
+  for (const path of ['/v1/config/effective', '/v1/openapi.json', '/mcp/private'])
+    expect((await app.request(path, { headers: authorization(issued.access_token) })).status).toBe(
+      404,
+    );
+  expect((await rest(app, '/v1/agents/events', issued.access_token, {})).status).toBe(404);
+  expect((await rest(app, '/v1/agents/submit', issued.access_token, {})).status).toBe(403);
+  const remote = mcpAuth(issued.access_token);
+  const tools = await rpc(app.base, 'tools/list', {}, false, remote);
+  expect(tools.result['tools']).toBeArray();
+  expect(JSON.stringify(tools.result)).not.toContain('agent_submit');
+  expect(
+    (await rpc(app.base, 'tools/call', { name: 'agent_submit' }, false, remote)).error?.code,
+  ).toBe(-32003);
+  const message = await rest(app, '/v1/messages/ask', issued.access_token, {
+    question: 'Which branch?',
+    sender: 'Fixture client',
+    idempotency_key: 'remote-ask',
+    wait_seconds: 0,
+  });
+  expect(message.status).toBe(200);
+  const {
+    message: { id },
+  } = (await message.json()) as { message: { id: string } };
+  expect((await rpc(app.base, 'tasks/get', { taskId: id }, true, remote)).result).toMatchObject({
+    taskId: id,
+  });
+  const other = await client(app, cloudCallback, 'client_secret_post');
+  const otherExchange = await authorize(app, other, cloudCallback);
+  const withoutSecret = { ...otherExchange };
+  delete withoutSecret.client_secret;
+  expect((await app.request('/token', form(withoutSecret))).status).toBe(400);
+  const foreign = await tokens(await app.request('/token', form(otherExchange)));
+  expect(
+    (await rest(app, '/v1/messages/get', foreign.access_token, { message_id: id })).status,
+  ).toBe(400);
+  expect(
+    (await rpc(app.base, 'tasks/get', { taskId: id }, true, mcpAuth(foreign.access_token))).error,
+  ).toBeDefined();
+  const foreignStream = await post(
+    app.base,
+    'subscriptions/listen',
+    { notifications: { taskIds: [id] } },
+    true,
+    mcpAuth(foreign.access_token),
+  );
+  expect(await foreignStream.text()).toContain('"error"');
+
+  expect(
+    (await app.request('/token', refresh(primary, issued.refresh_token, origin + '/other'))).status,
+  ).toBe(400);
+  const rotated = await tokens(await app.request('/token', refresh(primary, issued.refresh_token)));
+  expect(rotated.refresh_token).not.toBe(issued.refresh_token);
+  const stream = await post(
+    app.base,
+    'subscriptions/listen',
+    { notifications: { taskIds: [id] } },
+    true,
+    mcpAuth(rotated.access_token),
+  );
+  const reader = stream.body!.getReader();
+  expect(new TextDecoder().decode((await reader.read()).value)).toContain(
+    'subscriptions/acknowledged',
+  );
+  expect((await app.request('/token', refresh(primary, issued.refresh_token))).status).toBe(400);
+  expect((await reader.read()).done).toBe(true);
+  expect(
+    (await post(app.base, 'server/discover', {}, true, mcpAuth(rotated.access_token))).status,
+  ).toBe(401);
+  expect((await app.request('/token', refresh(primary, rotated.refresh_token))).status).toBe(400);
+});
+
+test('callback rules and the bound browser session gate consent', async () => {
+  const f = fixture();
+  const app = launch(f);
+  for (const invalid of [
+    'https://foreign.example/callback',
+    'https://connector.example/callback/other',
+    'http://127.0.0.1/other',
+    'http://localhost/client/callback',
+  ])
+    expect((await register(app, invalid)).status).toBe(400);
+  const registered = await client(app);
+  const verifier = randomBytes(32).toString('base64url');
+  for (const target of [
+    'http://127.0.0.1:38473/client/callback#unexpected',
+    'http://fixture@127.0.0.1:38473/client/callback',
+    'http://127.0.0.1:38473/client/callback?other=yes',
+  ]) {
+    const invalid = await app.request(authorizationRequest(registered.client_id, target, verifier));
+    expect(invalid.status).toBe(400);
+    expect(invalid.headers.get('location')).toBeNull();
+  }
+  const parameters = authorizationRequest(registered.client_id, loopbackCallback, verifier);
+  const badResource = new URL(parameters, origin);
+  badResource.searchParams.set('resource', origin + '/different');
+  const rejected = await app.request(badResource.pathname + badResource.search);
+  expect(new URL(rejected.headers.get('location')!).searchParams.get('error')).toBe(
+    'invalid_target',
+  );
+  const wrongState = await transaction(app, parameters);
+  wrongState.redirect.searchParams.set('state', 'foreign');
+  expect(
+    (
+      await app.request(wrongState.redirect.pathname + wrongState.redirect.search, {
+        headers: { Cookie: `${wrongState.flow}; ${wrongState.loginCookie}` },
+      })
+    ).status,
+  ).toBe(403);
+  const unrelated = await signedIn(app, await transaction(app, parameters));
+  const flow = await transaction(app, parameters);
+  expect(
+    (
+      await app.request('/oauth/consent', {
+        headers: { Cookie: `${flow.flow}; ${unrelated.session}` },
+      })
+    ).status,
+  ).toBe(403);
+  const consent = await signedIn(app, flow);
+  for (const headers of [
+    { Cookie: `${flow.flow}; ${unrelated.session}`, Origin: origin },
+    { Cookie: consent.cookies, Origin: 'https://foreign.example' },
+  ])
+    expect(
+      (
+        await app.request(
+          '/oauth/consent',
+          form({ decision: 'allow', confirm: consent.confirmation }, headers),
+        )
+      ).status,
+    ).toBe(403);
+  expect((await approve(app, consent, 'deny')).searchParams.get('error')).toBe('access_denied');
+  expect(
+    (
+      await app.request(
+        '/oauth/consent',
+        form(
+          { decision: 'allow', confirm: consent.confirmation },
+          {
+            Cookie: consent.cookies,
+            Origin: origin,
+          },
+        ),
+      )
+    ).status,
+  ).toBe(403);
+});
+
+test('encrypted grants survive restart, can be approved for agent submission, and revoke atomically', async () => {
+  const f = fixture();
+  let app = launch(f);
+  const registered = await client(app, cloudCallback, 'client_secret_post');
+  const first = await tokens(
+    await app.request('/token', form(await authorize(app, registered, cloudCallback))),
+  );
+  app.runtime.close();
+  f.configure(registered.client_id);
+  const key = process.env[keyName]!;
+  process.env[keyName] = randomBytes(32).toString('base64url');
+  expect(() => start(f.options)).toThrow('does not match');
+  delete process.env[keyName];
+  expect(() => start(f.options)).toThrow('32-byte');
+  process.env[keyName] = key;
+  app = launch(f);
+  const headers = mcpAuth(first.access_token);
+  const toolList = await rpc(app.base, 'tools/list', {}, false, headers);
+  expect(JSON.stringify(toolList.result)).toContain('agent_submit');
+  const submit = await rest(app, '/v1/agents/submit', first.access_token, {
+    agent: 'worker',
+    prompt: 'Check the fixture',
+    idempotency_key: 'test-submit',
+  });
+  expect(submit.status).toBe(200);
+  const { taskId } = (await submit.json()) as { taskId: string };
+  const second = await client(app);
+  const unrelated = await tokens(await app.request('/token', form(await authorize(app, second))));
+  expect(
+    (await rest(app, '/v1/agents/status', unrelated.access_token, { task_id: taskId })).status,
+  ).toBe(404);
+  const forbiddenStream = await post(
+    app.base,
+    'subscriptions/listen',
+    { notifications: { taskIds: [taskId] } },
+    true,
+    mcpAuth(unrelated.access_token),
+  );
+  expect(await forbiddenStream.text()).toContain('"error"');
+  const next = await tokens(await app.request('/token', refresh(registered, first.refresh_token)));
+  expect(
+    (await rest(app, '/v1/agents/status', next.access_token, { task_id: taskId })).status,
+  ).toBe(200);
+  const revoked = await app.request(
+    '/revoke',
+    form({
+      client_id: registered.client_id,
+      client_secret: registered.client_secret!,
+      token: next.refresh_token,
+    }),
+  );
+  expect(revoked.status).toBe(200);
+  expect(
+    (await rest(app, '/v1/agents/status', next.access_token, { task_id: taskId })).status,
+  ).toBe(401);
+
+  const concurrent = await Promise.all([
+    app.request('/token', refresh(second, unrelated.refresh_token)),
+    app.request('/token', refresh(second, unrelated.refresh_token)),
+  ]);
+  expect(concurrent.map((r) => r.status).sort()).toEqual([200, 400]);
+  const successor = await tokens(concurrent.find((r) => r.ok)!);
+  expect(
+    (await post(app.base, 'server/discover', {}, true, mcpAuth(successor.access_token))).status,
+  ).toBe(401);
+  const db = new Database(f.state, { readonly: true });
+  try {
+    const saved = JSON.stringify(db.query('SELECT sealed FROM oauth_clients').all());
+    expect(saved).not.toContain(registered.client_secret!);
+    expect(saved).not.toContain(cloudCallback);
+    expect(JSON.stringify(db.query('SELECT * FROM oauth_tokens').all())).not.toContain(
+      first.access_token,
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('unused registrations expire, pending registration capacity recovers, and expired tokens fail', async () => {
+  const f = fixture();
+  const app = launch(f);
+  const old = await client(app);
+  const grant = await tokens(await app.request('/token', form(await authorize(app, old))));
+  const pending = await client(app);
+  const database = new Database(f.state);
+  try {
+    const { remaining } = database
+      .query('SELECT expires-unixepoch() AS remaining FROM oauth_clients WHERE id=?')
+      .get(pending.client_id) as { remaining: number };
+    expect(remaining).toBeGreaterThan(0);
+    expect(remaining).toBeLessThanOrEqual(300);
+
+    database.query('UPDATE oauth_clients SET expires=? WHERE id=?').run(1, pending.client_id);
+    const expired = authorizationRequest(
+      pending.client_id,
+      loopbackCallback,
+      randomBytes(32).toString('base64url'),
+    );
+    expect((await app.request(expired)).status).toBe(400);
+    database.query("UPDATE oauth_tokens SET expires=? WHERE kind='access'").run(1);
+    expect(
+      (await post(app.base, 'server/discover', {}, true, mcpAuth(grant.access_token))).status,
+    ).toBe(401);
+    const renewed = await tokens(await app.request('/token', refresh(old, grant.refresh_token)));
+    expect(
+      (await post(app.base, 'server/discover', {}, true, mcpAuth(renewed.access_token))).status,
+    ).toBe(200);
+    database.query('UPDATE oauth_families SET expires=?').run(1);
+    expect((await app.request('/token', refresh(old, renewed.refresh_token))).status).toBe(400);
+    for (let count = 0; count < 64; count++)
+      expect((await register(app, loopbackCallback)).status).toBe(201);
+    const full = await register(app, loopbackCallback);
+    expect(await full.json()).toHaveProperty('error', 'temporarily_unavailable');
+    database.query('UPDATE oauth_clients SET expires=? WHERE confirmed=0').run(1);
+    expect((await register(app, loopbackCallback)).status).toBe(201);
+    expect(
+      (
+        await app.request(
+          authorizationRequest(
+            old.client_id,
+            loopbackCallback,
+            randomBytes(32).toString('base64url'),
+          ),
+        )
+      ).status,
+    ).toBe(303);
+  } finally {
+    database.close();
+  }
+});
+
+test('dynamic registration supports SDK defaults and rejects unsupported protocol choices', async () => {
+  const f = fixture();
+  const app = launch(f);
+  for (const metadata of [
+    { token_endpoint_auth_method: 'private_key_jwt' },
+    { grant_types: ['client_credentials'] },
+    { grant_types: ['authorization_code', 'client_credentials'] },
+    { response_types: ['token'] },
+    { response_types: ['code', 'token'] },
+    { scope: 'different' },
+    { redirect_uris: [] },
+  ]) {
+    const invalid = await app.request(
+      '/register',
+      json({ redirect_uris: [cloudCallback], ...metadata }),
+    );
+    expect(invalid.status).toBe(400);
+  }
+  expect(
+    (
+      await app.request('/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{',
+      })
+    ).status,
+  ).toBe(400);
+  const c = await app.request('/register', json({ redirect_uris: [cloudCallback] }));
+  expect(c.status).toBe(201);
+  const { client_id, client_secret } = (await c.json()) as Required<Client>;
+  expect(client_secret).toBeTruthy();
+  const verifier = randomBytes(32).toString('base64url');
+  const standard = new URL(authorizationRequest(client_id, cloudCallback, verifier), origin);
+  for (const invalid of [
+    { code_challenge: 'short' },
+    { scope: 'different' },
+    { code_challenge_method: 'plain' },
+  ]) {
+    const url = new URL(standard);
+    for (const [field, value] of Object.entries(invalid)) url.searchParams.set(field, value);
+    const rejected = await app.request(url.pathname + url.search);
+    const callback = new URL(rejected.headers.get('location')!);
+    expect(callback.searchParams.get('iss')).toBe(origin + '/');
+    expect(callback.searchParams.get('state')).toBe('test-state');
+    expect(callback.searchParams.get('error')).toBeTruthy();
+  }
+  for (const field of ['state', 'scope', 'resource']) standard.searchParams.delete(field);
+  const tx = await transaction(app, standard.pathname + standard.search);
+  const result = await app.request(tx.redirect.pathname + tx.redirect.search, {
+    headers: { Cookie: `${tx.flow}; ${tx.loginCookie}` },
+  });
+  const session = cookie(result, '__Host-ovh-session');
+  const cookies = `${tx.flow}; ${session}`;
+  const consent = await app.request('/oauth/consent', { headers: { Cookie: cookies } });
+  const html = await consent.text();
+  expect(html).toContain(client_id);
+  const confirm = /name="confirm" value="([^"]+)"/.exec(html)![1]!;
+  const headers = { Cookie: cookies, Origin: origin };
+  for (const invalid of [{ ...headers, 'Content-Type': 'text/plain' }, headers])
+    expect(
+      (
+        await app.request(
+          '/oauth/consent',
+          form({ decision: 'allow', confirm: 'incorrect' }, invalid),
+        )
+      ).status,
+    ).toBe(403);
+  const accepted = await app.request(
+    '/oauth/consent',
+    form({ decision: 'allow', confirm }, headers),
+  );
+  expect(accepted.status).toBe(303);
+  const callback = new URL(accepted.headers.get('location')!);
+  expect(callback.searchParams.has('state')).toBe(false);
+  const token = await app.request(
+    '/token',
+    form({
+      client_id,
+      client_secret,
+      grant_type: 'authorization_code',
+      code: callback.searchParams.get('code')!,
+      redirect_uri: cloudCallback,
+      code_verifier: verifier,
+    }),
+  );
+  expect(token.status).toBe(200);
+  expect(await token.json()).not.toHaveProperty('refresh_token');
+});
+
+test('a verified authorization code replay revokes every token issued for the code', async () => {
+  const app = launch(fixture());
+  const registered = await client(app);
+  const grant = await authorize(app, registered);
+  const exchanges = await Promise.all([
+    app.request('/token', form(grant)),
+    app.request('/token', form(grant)),
+  ]);
+  expect(exchanges.map((result) => result.status).sort()).toEqual([200, 400]);
+  const issued = await tokens(exchanges.find((result) => result.ok)!);
+  const refused = exchanges.find((result) => !result.ok)!;
+  expect(await refused.json()).toHaveProperty('error', 'invalid_grant');
+  expect(
+    (await post(app.base, 'server/discover', {}, true, mcpAuth(issued.access_token))).status,
+  ).toBe(401);
+  expect((await app.request('/token', refresh(registered, issued.refresh_token))).status).toBe(400);
+});
+
+test('enabling remote OAuth requires the dedicated local API port and a public HTTPS origin', () => {
+  const f = fixture();
+  const path = join(f.options.home, 'config.toml');
+  const config = readFileSync(path, 'utf8');
+  writeFileSync(path, config.replace('[server]', '[server]\napi_scope="loopback"'));
+  expect(() => start(f.options)).toThrow('separate local API port');
+  writeFileSync(path, config.replace(`public_url="${origin}"`, ''));
+  expect(() => start(f.options)).toThrow('HTTPS public_url');
+});
+
+test('OAuth startup removes abandoned socket directories and keeps live owners', () => {
+  const orphan = mkdtempSync('/tmp/ovh-oauth-2147483647-');
+  const active = mkdtempSync(`/tmp/ovh-oauth-${process.pid}-`);
+  cleanup.push(() => {
+    rmSync(orphan, { force: true, recursive: true });
+    rmSync(active, { force: true, recursive: true });
+  });
+  const app = launch(fixture());
+  expect(existsSync(orphan)).toBe(false);
+  expect(existsSync(active)).toBe(true);
+  app.runtime.close();
+});

@@ -31,7 +31,8 @@ import type {
   ResolvedLive,
 } from '@ovh/core/contracts';
 import { checkWebBoundary } from './security';
-import { browserAccess, listenerRejection } from './access';
+import { browserAccess, listenerRejection, oauthRoute, remoteOperation } from './access';
+import { credential, jobCredential, type RequestIdentity, type RemoteOAuth } from './credentials';
 import type { ListenerAccess } from './access';
 import { eventStream } from './events';
 
@@ -49,7 +50,8 @@ export interface ApiOptions {
   openapi: object;
   messages?: Messages;
   jobs?: AgentJobs;
-  mcp?: (request: Request, sender: string) => Promise<Response>;
+  mcp?: (request: Request, identity: RequestIdentity) => Promise<Response>;
+  remoteOAuth?: RemoteOAuth;
   agentEvents?: (event: AgentEvent, sender: string) => void;
   requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
   earconSettings?: {
@@ -72,7 +74,14 @@ export interface ApiOptions {
 class ServiceUnavailable extends Error {}
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 export function rejection(request: Request, options: ApiOptions): Response | undefined {
-  const hidden = listenerRejection(request, options.access);
+  const boundary = boundaryRejection(request, options);
+  if (boundary) return boundary;
+  const result = authenticate(request, options);
+  if (result instanceof Response) return result;
+}
+
+function boundaryRejection(request: Request, options: ApiOptions): Response | undefined {
+  const hidden = listenerRejection(request, options.access, Boolean(options.remoteOAuth));
   if (hidden) return hidden;
   if (!checkWebBoundary(request, options.origins))
     return json({ error: 'Foreign Host or Origin' }, 403);
@@ -83,16 +92,35 @@ export function rejection(request: Request, options: ApiOptions): Response | und
     )
   )
     return json({ error: 'Unauthenticated proxy requests are forbidden' }, 403);
-  if (options.browserAuth && browserAccess(request))
-    return authenticate(request, options) ? undefined : options.browserAuth.authorize(request);
-  if (options.config.values.auth.mode !== 'none' && !authenticate(request, options))
-    return json({ error: 'Bearer token required' }, 401);
-  return undefined;
 }
-function authenticate(request: Request, options: ApiOptions): string | undefined {
-  const header = request.headers.get('authorization');
-  if (!header?.startsWith('Bearer ')) return undefined;
-  return options.tokens.sender(header.slice(7));
+function authenticate(request: Request, options: ApiOptions): RequestIdentity | Response {
+  const access = credential(request, options);
+  if (access) return access;
+  if (options.access === 'browser' && options.remoteOAuth && remoteOperation(request)) {
+    const challenge = options.remoteOAuth.challenge(request.headers.has('authorization'));
+    return Response.json(
+      { error: 'OAuth access token required' },
+      {
+        status: 401,
+        headers: { 'WWW-Authenticate': challenge, 'Cache-Control': 'no-store' },
+      },
+    );
+  }
+  if (options.browserAuth && browserAccess(request)) {
+    const session = options.browserAuth.authenticate(request);
+    return session instanceof Response
+      ? session
+      : { kind: 'operator', sender: `${session.claim}:${session.value}` };
+  }
+  if (options.config.values.auth.mode !== 'none')
+    return json({ error: 'Bearer token required' }, 401);
+  return { kind: 'local', sender: 'local' };
+}
+
+function routeSender(request: Request, identity: RequestIdentity): string {
+  return identity.kind === 'operator' && !isConversationPath(new URL(request.url).pathname)
+    ? 'local'
+    : identity.sender;
 }
 function cursor(request: Request, url: URL, watermark: number): number {
   const raw =
@@ -107,7 +135,8 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
     : undefined;
   const conversations = async (request: Request, sender: string) =>
     (await inputs?.(request, sender)) ?? state.conversations(request, sender);
-  async function route(request: Request, sender: string): Promise<Response> {
+  async function route(request: Request, identity: RequestIdentity): Promise<Response> {
+    const sender = routeSender(request, identity);
     const conversation = await conversations(request, sender);
     if (conversation) return conversation;
     const session = state.current();
@@ -122,7 +151,7 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
           throw new ServiceUnavailable('Effective configuration unavailable');
         return json(options.publicConfig());
       case 'GET /v1/session':
-        return json(options.store.snapshot(state.read(request)));
+        return json(options.store.snapshot(state.read(identity)));
       case 'POST /v1/session/connections': {
         const input = parseConnection(await readJson(request));
         return json(
@@ -152,7 +181,7 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
       case 'POST /v1/requests/answer':
         return answerRequest(request, options);
       case 'GET /v1/events':
-        return readEvents(request, url, options, state.current);
+        return readEvents(request, url, options, identity, state.current);
       default:
         return (await options.assets?.(request)) ?? json({ error: 'Route not found' }, 404);
     }
@@ -175,10 +204,8 @@ function apiState(options: ApiOptions) {
   return {
     current,
     folder,
-    read: (request: Request) =>
-      options.browserAuth && !options.conversations && !authenticate(request, options)
-        ? options.sessionId
-        : current(),
+    read: (identity: RequestIdentity) =>
+      identity.kind === 'operator' && !options.conversations ? options.sessionId : current(),
     conversations: conversationApi({
       store: options.store,
       folder,
@@ -193,10 +220,10 @@ function readEvents(
   request: Request,
   url: URL,
   options: ApiOptions,
+  identity: RequestIdentity,
   current: () => SessionId,
 ): Response {
-  const auth =
-    options.browserAuth && !authenticate(request, options) ? options.browserAuth : undefined;
+  const auth = identity.kind === 'operator' ? options.browserAuth : undefined;
   return eventStream(
     options.store,
     cursor(request, url, options.store.watermark()),
@@ -214,24 +241,23 @@ function readEvents(
 }
 function apiHandler(
   options: ApiOptions,
-  route: (request: Request, sender: string) => Promise<Response>,
+  route: (request: Request, identity: RequestIdentity) => Promise<Response>,
 ) {
   return async (request: Request, peer?: string) => {
     try {
-      const rejected = await accessRejection(request, options, peer);
-      if (rejected) return rejected;
-      const sender =
-        authenticate(request, options) ??
-        (isConversationPath(new URL(request.url).pathname)
-          ? options.browserAuth?.actor(request)
-          : undefined);
+      const boundary = boundaryRejection(request, options);
+      if (boundary) return boundary;
+      const special = await specialRoute(request, options, peer);
+      if (special) return special;
+      const identity = authenticate(request, options);
+      if (identity instanceof Response) return identity;
       return (
         (await earconSettingsRoute(request, options)) ??
         (await liveSettingsRoute(request, options)) ??
         (await approvalSettingsRoute(request, options)) ??
-        (await jobsRoute(request, options, sender ?? 'local')) ??
-        (await messagesRoute(request, options, sender ?? 'local')) ??
-        (await route(request, sender ?? 'local'))
+        (await jobsRoute(request, options, identity)) ??
+        (await messagesRoute(request, options, identity)) ??
+        (await route(request, identity))
       );
     } catch (error) {
       return apiError(error);
@@ -266,19 +292,14 @@ function apiError(error: unknown): Response {
 async function messagesRoute(
   request: Request,
   options: ApiOptions,
-  sender: string,
+  identity: RequestIdentity,
 ): Promise<Response | undefined> {
-  if (new URL(request.url).pathname === '/mcp' && options.mcp) return options.mcp(request, sender);
+  if (new URL(request.url).pathname === '/mcp' && options.mcp)
+    return options.mcp(request, identity);
   const paths = ['/v1/messages/notify', '/v1/messages/ask', '/v1/messages/get'];
   if (request.method !== 'POST' || !paths.includes(new URL(request.url).pathname)) return;
   if (!options.messages) throw new ServiceUnavailable('Back-channel unavailable');
-  return messageApi(request, options.messages, sender);
-}
-
-async function browserRoute(request: Request, options: ApiOptions): Promise<Response | undefined> {
-  if (options.browserAuth && checkWebBoundary(request, options.origins))
-    return options.browserAuth.route(request);
-  return undefined;
+  return messageApi(request, options.messages, routeSender(request, identity));
 }
 
 async function approvalSettingsRoute(
@@ -317,31 +338,22 @@ async function answerRequest(request: Request, options: ApiOptions): Promise<Res
   return json(await options.requestAnswer(answer));
 }
 
-function jobAccess(request: Request, tokens: Tokens) {
-  const header = request.headers.get('authorization');
-  const access = header?.startsWith('Bearer ') ? tokens.access(header.slice(7)) : undefined;
-  return access ? { access } : {};
-}
-
-function jobsRoute(request: Request, options: ApiOptions, sender: string) {
+function jobsRoute(request: Request, options: ApiOptions, identity: RequestIdentity) {
+  const access = jobCredential(identity);
   return agentJobApi(request, {
     ...(options.jobs ? { jobs: options.jobs } : {}),
-    sender,
-    ...jobAccess(request, options.tokens),
+    sender: routeSender(request, identity),
+    ...(access ? { access } : {}),
   });
 }
 
-async function accessRejection(
+async function specialRoute(
   request: Request,
   options: ApiOptions,
   peer?: string,
 ): Promise<Response | undefined> {
-  return (
-    listenerRejection(request, options.access) ??
-    (await options.settings?.(request, peer)) ??
-    (await browserRoute(request, options)) ??
-    rejection(request, options)
-  );
+  if (oauthRoute(request)) return options.remoteOAuth?.route(request);
+  return (await options.settings?.(request, peer)) ?? (await options.browserAuth?.route(request));
 }
 
 async function liveSettingsRoute(

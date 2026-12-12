@@ -17,6 +17,8 @@ export class JobAccessError extends McpError {
 export interface JobAccess {
   owner: string;
   submit: boolean;
+  remote?: true;
+  watch?(expired: () => void): () => void;
 }
 export interface AgentJobs {
   external(id: string): boolean;

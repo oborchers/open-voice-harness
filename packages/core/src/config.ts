@@ -146,6 +146,14 @@ function overlay(
     }
   }
 }
+const loopbackHosts = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
+
+export function requiresLocalApi(server: { host: string; public_url?: string }): boolean {
+  if (!loopbackHosts.has(server.host)) return true;
+  if (!server.public_url) return false;
+  const url = new URL(server.public_url);
+  return url.protocol !== 'http:' || !loopbackHosts.has(url.hostname);
+}
 export function effectiveConfig(layers: Layer[], projectTrusted: boolean): EffectiveConfig {
   const values: { [key: string]: unknown } = {};
   const origins: { [key: string]: string } = {};
@@ -154,8 +162,7 @@ export function effectiveConfig(layers: Layer[], projectTrusted: boolean): Effec
   }
   const parsed = parseRuntimeConfig(values);
   if (parsed.server.api_scope === undefined) {
-    parsed.server.api_scope =
-      parsed.server.public_url && parsed.auth.mode !== 'none' ? 'local' : 'public';
+    parsed.server.api_scope = requiresLocalApi(parsed.server) ? 'local' : 'loopback';
     origins['server.api_scope'] = 'defaults';
   }
   const adapter = parsed.profile.live.adapter;

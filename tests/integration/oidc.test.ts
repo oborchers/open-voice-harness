@@ -30,7 +30,7 @@ afterEach(() => {
 const origin = 'https://harness.example';
 const subject = [{ claim: 'sub', value: 'allowed' }];
 const email = [{ claim: 'email', value: 'person@example.test' }];
-function setup(extra = '', allowed = subject, server = 'api_scope="public"') {
+function setup(extra = '', allowed = subject, server = '') {
   const idp = fakeIdp();
   cleanup.push(() => {
     void idp.stop();
@@ -298,8 +298,8 @@ test('OIDC accepts a typed agent answer and requires a browser for automatic app
       body: JSON.stringify({ mode }),
     });
   const bearer = { Origin: origin, Authorization: `Bearer ${token}` };
-  expect((await update('auto', bearer)).status).toBe(403);
-  expect((await app.request(answerPath, answerInit(confirm, bearer))).status).toBe(403);
+  expect((await update('auto', bearer)).status).toBe(401);
+  expect((await app.request(answerPath, answerInit(confirm, bearer))).status).toBe(401);
   expect((await update('auto', { ...headers, 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
   expect(await (await app.request(approvalSettingsPath, { headers })).json()).toEqual({
     mode: 'ask',
@@ -352,7 +352,7 @@ function socket(app: ReturnType<typeof launch>, cookie: string, authorization?: 
   };
 }
 
-test('hosted OIDC protects assets/audio and cookie event readers, keeping other REST bearer-only', async () => {
+test('hosted OIDC uses cookies for assets, audio and events and hides the local API', async () => {
   const s = setup();
   const bearer = createToken(s.options, 'agent');
   const app = launch(s);
@@ -367,7 +367,7 @@ test('hosted OIDC protects assets/audio and cookie event readers, keeping other 
   expect((await app.request('/', { headers: { Cookie: cookie } })).status).toBe(200);
   expect((await app.request('/client.js', { headers: { Cookie: cookie } })).status).toBe(200);
   for (const path of ['/v1/config/effective', '/mcp']) {
-    expect((await app.request(path, { headers: { Cookie: cookie } })).status).toBe(401);
+    expect((await app.request(path, { headers: { Cookie: cookie } })).status).toBe(404);
   }
   for (const path of ['/v1/session', '/v1/events']) {
     expect((await app.request(path, { headers: { Cookie: cookie } })).status).toBe(403);
@@ -382,13 +382,9 @@ test('hosted OIDC protects assets/audio and cookie event readers, keeping other 
     await response.body?.cancel();
   }
   expect(
-    (await app.request('/v1/session', { headers: { Authorization: `Bearer ${bearer}` } })).status,
-  ).toBe(200);
-  expect(
     (
-      await post(app.base, 'server/discover', {}, true, {
-        Host: new URL(origin).host,
-        Cookie: cookie,
+      await app.request('/v1/session', {
+        headers: { Origin: origin, Authorization: `Bearer ${bearer}` },
       })
     ).status,
   ).toBe(401);
@@ -396,10 +392,18 @@ test('hosted OIDC protects assets/audio and cookie event readers, keeping other 
     (
       await post(app.base, 'server/discover', {}, true, {
         Host: new URL(origin).host,
+        Cookie: cookie,
+      })
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await post(app.base, 'server/discover', {}, true, {
+        Host: new URL(origin).host,
         Authorization: `Bearer ${bearer}`,
       })
     ).status,
-  ).toBe(200);
+  ).toBe(404);
 
   expect((await app.request('/v1/audio', { headers: { Cookie: cookie } })).status).toBe(403);
   expect(
@@ -416,8 +420,8 @@ test('hosted OIDC protects assets/audio and cookie event readers, keeping other 
   expect(welcome.type).toBe('welcome');
   expect(welcome.clientGen).toBe(1);
   const bearerClient = socket(app, '', `Bearer ${bearer}`);
-  await bearerClient.opened;
-  bearerClient.ws.close();
+  expect(bearerClient.opened).rejects.toThrow();
+  await bearerClient.closed;
   expect(
     (await app.request('/auth/logout', { method: 'GET', headers: { Cookie: cookie } })).status,
   ).toBe(404);
@@ -672,9 +676,10 @@ test('confidential clients consume the secret only from the environment, and eff
     /^__Host-ovh-session=[^;]+; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000$/,
   );
   expect(cookies[1]).toBe('__Host-ovh-login=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
-  const response = await app.request('/v1/config/effective', {
+  const response = await fetch(app.runtime.apiUrl! + 'v1/config/effective', {
     headers: { Authorization: `Bearer ${token}` },
   });
+  expect(response.status).toBe(200);
   const config = await response.text();
   expect(config).not.toContain('OVH_OIDC_TEST_SECRET');
   expect(config).not.toContain('fixture-secret');

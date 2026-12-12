@@ -21,9 +21,11 @@ import openapi from '../../../../schemas/openapi.json';
 import { openDatabase } from '../platform/database';
 import { clock, digest, environment, identity, newToken } from '../platform/runtime';
 import { runtimeListeners } from './listeners';
-import { rejection } from '../ingress/api';
+import { rejection, type ApiOptions } from '../ingress/api';
 import { MessageMcp } from '../ingress/mcp';
 import { mcpTransport } from '../platform/mcp-transport';
+import { jobCredential, type RequestIdentity } from '../ingress/credentials';
+import { remoteOAuth } from './oauth';
 import { bindPolicy } from '../ingress/security';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
@@ -62,7 +64,7 @@ function startLocked(
   const settings = configuredLiveSettings(loaded, earcons, registry, ports);
   registry.resolveLive(loaded.config.values.profile);
   const state = runtimeState(loaded, options.fresh);
-  const { store, tokens, browserSessions, session } = state;
+  const { store, browserSessions, session } = state;
   const admission = agentAdmission(store, loaded.config.values.profile);
   const voicePorts = bindVoicePorts(ports, registry, admission);
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
@@ -108,8 +110,9 @@ function startLocked(
     load: runtimes.load,
   });
   const access = { browserAuth, attachments, earcons, settings };
-  const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { ...state, jobs }, access);
   const resources = [admission, browserAuth, runtimes, registry, store];
+  const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { ...state, jobs }, access);
+  const lifecycle = installRemoteOAuth(apiOptions, state.db, resources);
   const listener = startListeners(
     loaded.config,
     apiOptions,
@@ -117,11 +120,11 @@ function startLocked(
     {
       relay: runtimes.relay,
       authorize: (request) => rejection(request, apiOptions),
-      ...browserWatch(browserAuth, tokens),
+      ...browserWatch(browserAuth),
     },
-    resources,
+    lifecycle,
   );
-  const close = closeRuntime(resources, listener, lock);
+  const close = closeRuntime(lifecycle, listener, lock);
   publishListener(lock, listener.url, close);
   return runtimeView({ runtimes, listener, loaded, store, apiOptions, close });
 }
@@ -209,7 +212,8 @@ function runtimeApi(
     browserAuth,
   };
   return {
-    mcp: authenticatedMcp(current, tokens),
+    mcp: (request: Request, identity: RequestIdentity) =>
+      current().mcp.handle(request, identity.sender, jobCredential(identity)),
     conversations: {
       current: runtimes.id,
       select: runtimes.select,
@@ -318,7 +322,7 @@ function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean)
   const session = store.resume(loaded.cwd, fresh);
   store.voice.recover(session.id);
   store.prune();
-  return { store, tokens, session, browserSessions: new BrowserSessions(db, digest) };
+  return { db, store, tokens, session, browserSessions: new BrowserSessions(db, digest) };
 }
 
 function secureConfiguration(options: LaunchOptions) {
@@ -388,12 +392,19 @@ function attachmentFiles(loaded: ReturnType<typeof configuration>) {
   );
 }
 
-function authenticatedMcp(current: () => ReturnType<typeof createOwnedRuntime>, tokens: Tokens) {
-  return (request: Request, sender: string) => {
-    const header = request.headers.get('authorization');
-    const access = header?.startsWith('Bearer ') ? tokens.access(header.slice(7)) : undefined;
-    return current().mcp.handle(request, sender, access);
-  };
+function installRemoteOAuth(
+  options: ApiOptions,
+  db: Parameters<typeof remoteOAuth>[2],
+  resources: ({ close(): void } | undefined)[],
+) {
+  try {
+    const oauth = remoteOAuth(options.config.values, options.browserAuth, db);
+    if (oauth) options.remoteOAuth = oauth;
+    return [oauth, ...resources];
+  } catch (error) {
+    for (const resource of resources) resource?.close();
+    throw error;
+  }
 }
 
 function startListeners(

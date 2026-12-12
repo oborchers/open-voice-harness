@@ -32,9 +32,10 @@ With an authenticated `public_url`, `server.api_scope` defaults to `local` and
 MCP uses the separate `Local API` address printed at startup, with `mcp` appended.
 Set `server.api_port = 7879` for a stable URL, `http://127.0.0.1:7879/mcp`, in both
 Claude Code and Codex. The local API still requires the sender's bearer token.
-Forward only the browser listener through the HTTPS proxy. Explicit
-`server.api_scope = "public"` preserves the single listener and public HTTPS MCP
-URL. See [the listener contract](runtime-contract.md#separate-local-api-listener).
+Forward only the browser listener through the HTTPS proxy. To offer MCP on a
+public HTTPS URL, enable [remote OAuth for REST and MCP](runtime-contract.md#remote-oauth-for-rest-and-mcp).
+Personal bearer tokens stay on the loopback API. See
+[the listener contract](runtime-contract.md#separate-local-api-listener).
 
 ## Observed on 2026-12-12
 
