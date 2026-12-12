@@ -285,7 +285,7 @@ export class TypedConversation {
             () => !signal.aborted,
             {
               canonical: true,
-              callSignal: signal,
+              signal,
               allowedTools:
                 allowed && !allowed(call.name, call.input) ? [] : tools.map((tool) => tool.name),
             },

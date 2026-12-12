@@ -3,6 +3,12 @@ import type { Call, ExternalEnvelope, Identity, SessionId, ToolCallData } from '
 import { ToolCallData as validData } from './generated/validators.js';
 import type { Store } from './store';
 
+function interruptedState(state: Call['state']): 'cancelled' | 'unknown' | undefined {
+  if (state === 'running') return 'unknown';
+  if (state === 'requested' || state === 'waiting_input') return 'cancelled';
+  return undefined;
+}
+
 /** Durable deduplication is scoped to the OVH session, not a provider connection. */
 export class ToolCalls {
   constructor(
@@ -30,19 +36,21 @@ export class ToolCalls {
       return { call, fresh: true };
     });
   }
-  running(call: Call): void {
+  running(call: Call): boolean {
+    const current = this.store.callState(this.sessionId, call.id);
+    if (current !== 'requested' && current !== 'waiting_input') return false;
     call.state = 'running';
     this.store.putRecord(call);
+    return true;
   }
   cancel(id: Call['id']): void {
     const call = this.store.record(id) as Call | undefined;
     if (call?.sessionId !== this.sessionId) return;
-    if (call.state === 'requested') call.state = 'cancelled';
-    else if (call.state === 'running') call.state = 'unknown';
-    else return;
-    this.store.putRecord(call);
+    this.markInterrupted(call);
   }
-  finish(call: Call, result: ExternalEnvelope, state: Call['state']): void {
+  finish(call: Call, result: ExternalEnvelope, state: Call['state']): boolean {
+    const current = this.store.callState(this.sessionId, call.id);
+    if (!current || !interruptedState(current)) return false;
     call.data = {
       ...this.data(call),
       result: {
@@ -53,16 +61,20 @@ export class ToolCalls {
         text: result.text,
       },
     };
-    // An interrupted effect stays unknown even if it eventually returns.
-    const current = this.store.callState(this.sessionId, call.id);
-    call.state = current === 'unknown' ? 'unknown' : state;
+    call.state = state;
     this.store.putRecord(call);
+    return true;
   }
   interrupt(all = false, taskId?: import('./contracts').TaskId): void {
     for (const call of this.store.interruptedCalls(this.sessionId, all, taskId)) {
-      call.state = 'unknown';
-      this.store.putRecord(call);
+      this.markInterrupted(call);
     }
+  }
+  private markInterrupted(call: Call): void {
+    const state = interruptedState(call.state);
+    if (!state) return;
+    call.state = state;
+    this.store.putRecord(call);
   }
 }
 

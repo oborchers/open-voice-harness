@@ -48,3 +48,37 @@ test('cancellation ignores a missing call and keeps an already cancelled call te
     store.close();
   }
 });
+
+test('restart cancels pending effects and marks only started effects unknown', () => {
+  const { store, ids } = harness();
+  const id = store.create('/test').id;
+  const journal = new ToolCalls(store, id, ids);
+  const input = {
+    scope: 'live:fixture',
+    providerGen: 1,
+    name: 'effect',
+    input: {},
+  };
+  try {
+    const states = ['requested', 'waiting_input', 'running', 'denied'] as const;
+    const calls = states.map((state) => {
+      const { call } = journal.prepare({ ...input, providerCallId: state });
+      store.putRecord({ ...call, state });
+      return call;
+    });
+    const restarted = new ToolCalls(store, id, ids);
+    expect(store.calls(id).map(({ state }) => state)).toEqual([
+      'cancelled',
+      'cancelled',
+      'unknown',
+      'denied',
+    ]);
+    expect(restarted.running(calls[0]!)).toBe(false);
+    for (const [index, providerCallId] of states.entries()) {
+      const prior = restarted.prepare({ ...input, providerCallId });
+      expect(prior).toMatchObject({ fresh: false, call: { id: calls[index]!.id } });
+    }
+  } finally {
+    store.close();
+  }
+});

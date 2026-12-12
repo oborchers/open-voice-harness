@@ -93,90 +93,159 @@ function fixture(
   };
 }
 
-test('native search uses the effect gate and independently drops calls cancelled before and after handler start', async () => {
-  const queries: string[] = [];
-  let started!: () => void;
-  let finish!: (value: Response) => void;
-  const handlerStarted = new Promise<void>((resolve) => (started = resolve));
-  const s = fixture(
-    '\n[profile.tools.search]\nprovider="searxng"\nbase_url="http://127.0.0.1:8080"',
-    (root) => {
-      const code = [
-        'const { arguments: { query } } = JSON.parse(await Bun.stdin.text());',
-        "if (query === 'deny') process.exit(1);",
-        "if (query === 'wait') { await Bun.write('hook-started', 'ready'); await Bun.sleep(3000); }",
-      ].join('\n');
-      writeFileSync(join(root, 'hook.mjs'), code);
-      writeFileSync(
-        join(root, 'hooks.toml'),
-        `config_version=1\n[[pre_tool]]\ncommand=${JSON.stringify(process.execPath)}\nargs=["hook.mjs"]`,
-      );
-    },
-    {
-      searchHttp(url) {
-        const query = new URL(url).searchParams.get('q')!;
-        queries.push(query);
-        if (query === 'running') {
-          started();
-          return new Promise((resolve) => (finish = resolve));
-        }
-        return Promise.resolve(
-          Response.json({ results: [{ title: 'Result', url: 'https://example.org/' }] }),
+for (const interruption of ['provider cancellation', 'generation change']) {
+  test(`native search distinguishes pending and running effects after ${interruption}`, async () => {
+    const queries: string[] = [];
+    let started!: () => void;
+    let finish!: (value: Response) => void;
+    const handlerStarted = new Promise<void>((resolve) => (started = resolve));
+    const s = fixture(
+      '\n[profile.tools.search]\nprovider="searxng"\nbase_url="http://127.0.0.1:8080"',
+      (root) => {
+        const code = [
+          'const { arguments: { query } } = JSON.parse(await Bun.stdin.text());',
+          "if (query === 'deny') process.exit(1);",
+          "if (query === 'wait') { await Bun.write('hook-started', 'ready'); await Bun.sleep(3000); }",
+        ].join('\n');
+        writeFileSync(join(root, 'hook.mjs'), code);
+        writeFileSync(
+          join(root, 'hooks.toml'),
+          `config_version=1\n[[pre_tool]]\ncommand=${JSON.stringify(process.execPath)}\nargs=["hook.mjs"]`,
         );
       },
-    },
-  );
+      {
+        searchHttp(url) {
+          const query = new URL(url).searchParams.get('q')!;
+          queries.push(query);
+          if (query === 'running') {
+            started();
+            return new Promise((resolve) => (finish = resolve));
+          }
+          return Promise.resolve(
+            Response.json({ results: [{ title: 'Result', url: 'https://example.org/' }] }),
+          );
+        },
+      },
+    );
+    const { provider, runtime } = s;
+    try {
+      await s.audio();
+      const search = (id: string, query: string): FunctionCall => ({
+        id,
+        name: 'web_search',
+        args: { query, count: null },
+      });
+      const deny = provider.result('deny');
+      provider.call(search('deny', 'deny'));
+      expect(await deny).toMatchObject({
+        id: 'deny',
+        name: 'web_search',
+        response: { error: 'denied', output: { status: 'denied' } },
+      });
+      expect(queries).toEqual([]);
+
+      const other = provider.result('other');
+      provider.call(
+        search('waiting', 'wait'),
+        search('other', 'result'),
+        search('running', 'running'),
+      );
+      await handlerStarted;
+      const marker = join(s.root, 'hook-started');
+      for (let i = 0; i < 100 && !existsSync(marker); i++) await Bun.sleep(10);
+      expect(existsSync(marker)).toBe(true);
+      expect(await other).toMatchObject({
+        id: 'other',
+        name: 'web_search',
+        scheduling: 'WHEN_IDLE',
+        response: { output: { status: 'succeeded', result: { results: [{ title: 'Result' }] } } },
+      });
+      const sessionId = runtime.store.events(0)[0]!.sessionId;
+      if (interruption === 'generation change') runtime.store.connect(sessionId, 'provider');
+      else provider.emit({ toolCallCancellation: { ids: ['waiting', 'running'] } });
+      finish(Response.json({ results: [] }));
+      expect(runtime.store.calls(sessionId).map(({ state }) => state)).toEqual([
+        'denied',
+        'cancelled',
+        'succeeded',
+        'unknown',
+      ]);
+      expect([...queries].sort()).toEqual(['result', 'running']);
+      expect(
+        provider.frames
+          .flatMap((frame) => frame.toolResponse?.functionResponses ?? [])
+          .map(({ id }) => id),
+      ).toEqual(['deny', 'other']);
+      expect(runtime.store.events(0).filter((event) => event.type === 'tool.running')).toHaveLength(
+        2,
+      );
+    } finally {
+      s.close();
+    }
+  });
+}
+
+test('native shell and read calls stay ordered across packets and report shell outcomes', async () => {
+  const s = fixture('\n[profile.tools]\ntimeout_ms=1000\n');
   const { provider, runtime } = s;
+  const shell = (id: string, command: string): FunctionCall => ({
+    id,
+    name: 'bash',
+    args: { command },
+  });
   try {
     await s.audio();
-    const search = (id: string, query: string): FunctionCall => ({
-      id,
-      name: 'web_search',
-      args: { query, count: null },
-    });
-    const deny = provider.result('deny');
-    provider.call(search('deny', 'deny'));
-    expect(await deny).toMatchObject({
-      id: 'deny',
-      name: 'web_search',
-      response: { error: 'denied', output: { status: 'denied' } },
-    });
-    expect(queries).toEqual([]);
-
-    const other = provider.result('other');
-    provider.call(
-      search('waiting', 'wait'),
-      search('other', 'result'),
-      search('running', 'running'),
-    );
-    await handlerStarted;
-    const marker = join(s.root, 'hook-started');
-    for (let i = 0; i < 100 && !existsSync(marker); i++) await Bun.sleep(10);
-    expect(existsSync(marker)).toBe(true);
-    provider.emit({ toolCallCancellation: { ids: ['waiting', 'running'] } });
-    finish(Response.json({ results: [] }));
-    expect(await other).toMatchObject({
-      id: 'other',
-      name: 'web_search',
-      scheduling: 'WHEN_IDLE',
-      response: { output: { status: 'succeeded', result: { results: [{ title: 'Result' }] } } },
-    });
     const sessionId = runtime.store.events(0)[0]!.sessionId;
-    expect(runtime.store.calls(sessionId).map(({ state }) => state)).toEqual([
-      'denied',
-      'cancelled',
-      'succeeded',
-      'unknown',
-    ]);
-    expect([...queries].sort()).toEqual(['result', 'running']);
-    expect(
-      provider.frames
-        .flatMap((frame) => frame.toolResponse?.functionResponses ?? [])
-        .map(({ id }) => id),
-    ).toEqual(['deny', 'other']);
-    expect(runtime.store.events(0).filter((event) => event.type === 'tool.running')).toHaveLength(
-      2,
+    const entered = Promise.withResolvers<void>();
+    const unsubscribe = runtime.store.subscribe((event) => {
+      if (event.type === 'tool.running') entered.resolve();
+    });
+    const read = provider.result('read');
+    const last = provider.result('last');
+    provider.call(
+      shell('first', 'until test -f continue; do sleep 0.01; done; printf first > ordered'),
+      shell('second', 'printf second >> ordered'),
+      { id: 'read', name: 'read', args: { path: 'ordered', offset: 0, limit: 128 } },
     );
+    provider.call(shell('last', 'printf last >> ordered'));
+    await entered.promise;
+    unsubscribe();
+    expect(runtime.store.calls(sessionId)).toMatchObject([
+      { data: { providerCallId: 'first' }, state: 'running' },
+      { data: { providerCallId: 'second' }, state: 'requested' },
+      { data: { providerCallId: 'read' }, state: 'requested' },
+      { data: { providerCallId: 'last' }, state: 'requested' },
+    ]);
+    writeFileSync(join(s.root, 'continue'), '');
+    expect((await read).response.output).toMatchObject({
+      status: 'succeeded',
+      result: { text: 'firstsecond' },
+    });
+    expect((await last).response.output.status).toBe('succeeded');
+    expect(readFileSync(join(s.root, 'ordered'), 'utf8')).toBe('firstsecondlast');
+
+    const failed = provider.result('shell-failed');
+    const timedOut = provider.result('shell-timeout');
+    const timedCall = shell('shell-timeout', 'printf started >> timed-effect; sleep 10');
+    provider.call(shell('shell-failed', 'printf failed >&2; exit 7'));
+    provider.call(timedCall);
+    expect((await failed).response).toMatchObject({
+      error: 'failed',
+      output: { status: 'failed', result: { exitCode: 7, stderr: 'failed', timedOut: false } },
+    });
+    const timedResult = await timedOut;
+    expect(timedResult.response).toMatchObject({
+      error: 'unknown',
+      output: { status: 'unknown', result: { timedOut: true } },
+    });
+    const replay = provider.result('shell-timeout');
+    provider.call(timedCall);
+    expect(await replay).toEqual(timedResult);
+    expect(readFileSync(join(s.root, 'timed-effect'), 'utf8')).toBe('started');
+    expect(runtime.store.calls(sessionId).slice(-2)).toMatchObject([
+      { data: { providerCallId: 'shell-failed' }, state: 'failed' },
+      { data: { providerCallId: 'shell-timeout' }, state: 'unknown' },
+    ]);
   } finally {
     s.close();
   }

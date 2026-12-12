@@ -85,7 +85,7 @@ function startLocked(
           attachments,
           routing: {
             owner: (ownerId) => routing.owner(ownerId),
-            route: (input, principal, kind) => routing.route(input, principal, kind),
+            route: (...args) => routing.route(...args),
             status: (taskId, principal) => routing.status(taskId, principal),
           },
           jobs: {
@@ -103,13 +103,14 @@ function startLocked(
     folder: loaded.cwd,
     current: runtimes.id,
     load: runtimes.load,
+    use: runtimes.use,
   });
   const jobs = agentJobs({
     store,
     folder: loaded.cwd,
     profile: loaded.config.values.profile,
     current: runtimes.id,
-    load: runtimes.load,
+    use: runtimes.use,
   });
   const access = { browserAuth, attachments, earcons, settings };
   const resources = [retention, admission, browserAuth, runtimes, registry, store];
@@ -197,14 +198,7 @@ function runtimeApi(
 ) {
   const { store, tokens, session } = state;
   const { browserAuth, attachments } = access;
-  const current = runtimes.current;
-  const recordOwner = (id: string) => {
-    const record = store.record(id);
-    if (!record) return current();
-    if (store.session(record.sessionId).folder !== loaded.cwd)
-      throw new InputError('Record not found');
-    return runtimes.load(record.sessionId);
-  };
+  const recordSession = (id: string) => owningSession(store, loaded.cwd, id) ?? runtimes.id();
   const origins = new Set<string>();
   const browser = {
     origins,
@@ -216,7 +210,9 @@ function runtimeApi(
   };
   return {
     mcp: (request: Request, identity: RequestIdentity) =>
-      current().mcp.handle(request, identity.sender, jobCredential(identity)),
+      runtimes.use(runtimes.id(), (runtime) =>
+        runtime.mcp.handle(request, identity.sender, jobCredential(identity)),
+      ),
     conversations: {
       current: runtimes.id,
       select: runtimes.select,
@@ -258,13 +254,22 @@ function runtimeApi(
       customAssets: access.earcons.asset,
     }),
     agentEvents: (event: import('@ovh/core/contracts').AgentEvent, sender: string) =>
-      recordOwner(event.taskId).agentControl.event(event, sender),
+      runtimes.load(recordSession(event.taskId)).agentControl.event(event, sender),
     requestAnswer: (answer: import('@ovh/core/contracts').RequestAnswer) =>
-      recordOwner(answer.requestId).agentControl.inputs.answer(answer),
+      runtimes.use(recordSession(answer.requestId), (runtime) =>
+        runtime.agentControl.inputs.answer(answer),
+      ),
     get messages() {
       return runtimes.current().agentControl.messages;
     },
   };
+}
+
+function owningSession(store: Store, folder: string, id: string) {
+  const record = store.record(id);
+  if (record && store.session(record.sessionId).folder !== folder)
+    throw new InputError('Record not found');
+  return record?.sessionId;
 }
 
 function publishListener(

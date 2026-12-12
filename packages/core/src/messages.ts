@@ -32,7 +32,12 @@ export interface MessagePorts {
   inputs: PendingInputs;
   attention: AttentionSignal;
   owner?: (id: SessionId) => Messages;
-  route?: (input: NotifyInput | AskInput, principal: string, kind: 'notify' | 'ask') => Messages;
+  route?: (
+    input: NotifyInput | AskInput,
+    principal: string,
+    kind: 'notify' | 'ask',
+    operation: (owner: Messages) => MessageView,
+  ) => MessageView;
 }
 /** Durable application identity is shared by REST, ordinary tools and MCP Tasks. */
 export class Messages {
@@ -79,8 +84,10 @@ export class Messages {
   }
   notify(value: unknown, principal = 'local'): MessageView {
     const input = parseNotify(value);
-    const owner = this.ports.route?.(input, principal, 'notify') ?? this;
-    if (owner !== this) return owner.notify(input, principal);
+    const deliver = (owner: Messages) => owner.notifyInSession(input, principal);
+    return this.ports.route?.(input, principal, 'notify', deliver) ?? deliver(this);
+  }
+  private notifyInSession(input: NotifyInput, principal: string): MessageView {
     const id = this.ports.store.mutate(
       this.scope('notify', principal),
       input.idempotency_key ?? this.ports.ids.next('msg'),
@@ -117,8 +124,10 @@ export class Messages {
   }
   ask(value: unknown, principal = 'local'): MessageView {
     const input = parseAsk(value);
-    const owner = this.ports.route?.(input, principal, 'ask') ?? this;
-    if (owner !== this) return owner.ask(input, principal);
+    const deliver = (owner: Messages) => owner.askInSession(input, principal);
+    return this.ports.route?.(input, principal, 'ask', deliver) ?? deliver(this);
+  }
+  private askInSession(input: AskInput, principal: string): MessageView {
     // A changed wait duration is a retry of the same question, not a second question.
     const content = { ...input };
     delete content.wait_seconds;

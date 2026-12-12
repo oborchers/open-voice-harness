@@ -36,10 +36,12 @@ export interface EffectRunOptions {
   canonical?: boolean;
   retainResultSource?: boolean;
   signal?: AbortSignal;
-  /** Cancellation for one journalled native call, including loss of its connection. */
-  callSignal?: AbortSignal;
   allowedTools?: readonly string[];
+  /** Queue a fresh effect while the journal can already report its requested state. */
+  schedule?: ToolSchedule;
 }
+
+export type ToolSchedule = <T>(run: () => Promise<T>) => Promise<T>;
 
 /** Ordered execution of one model response through the owning effect gate. */
 export type ToolBatchRunner = <T>(

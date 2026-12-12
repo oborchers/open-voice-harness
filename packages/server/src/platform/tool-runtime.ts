@@ -23,16 +23,22 @@ export class ToolRuntime {
     this.files = new ToolFiles(cwd, this.bytes, profile.tools?.files?.root);
   }
   async execute(name: string, input: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
-    if (name === 'bash')
-      return {
-        ...(await this.processes.run(
-          ['bash', '--noprofile', '--norc', '-c', stringArgument(input, 'command')],
-          '',
-          this.timeout,
-          signal,
-          true,
-        )),
-      };
+    if (name === 'bash') {
+      const result = await this.processes.run(
+        ['bash', '--noprofile', '--norc', '-c', stringArgument(input, 'command')],
+        '',
+        this.timeout,
+        signal,
+        true,
+      );
+      const status =
+        result.timedOut || result.exitCode < 0
+          ? 'unknown'
+          : result.exitCode === 0
+            ? 'succeeded'
+            : 'failed';
+      return { ...result, status };
+    }
     if (name === 'glob' || name === 'grep') return this.files.search(name, input);
     if (name === 'web_fetch')
       return fetchPage({

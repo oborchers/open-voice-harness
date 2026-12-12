@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { JsonValue, ModelTurn } from '@ovh/core/contracts';
 import { builtinHarness, completed, effectStep, turns } from '../builtin-helper';
-import { rejects } from '../rejections';
 
 const result = (envelope: { text: string } | undefined) =>
   JSON.parse(envelope!.text) as { status: string };
@@ -74,9 +73,8 @@ test('a pending task hook and journal survive voice cancellation and continue on
   try {
     h.backend.submit(h.submission);
     await turns();
-    h.gate.interrupt();
     h.gate.cancel();
-    expect(h.store.calls(h.sessionId)[0]!.state).toBe('running');
+    expect(h.store.calls(h.sessionId)[0]!.state).toBe('requested');
     allow({ allowed: true, reason: '' });
     await turns(40);
     expect(h.backend.status(h.submission.taskId)).toBe('completed');
@@ -131,7 +129,7 @@ test('a replayed unknown task call reaches the model as an envelope and cannot b
     expect(h.proof.effects).toBe(1);
     expect(result(seen[1]!.exchanges[0]!.results[0]).status).toBe('unknown');
     release('late');
-    await rejects(pending, 'abort');
+    expect(await pending).toBeUndefined();
     expect(h.store.calls(h.sessionId)[0]!.state).toBe('unknown');
   } finally {
     h.close();

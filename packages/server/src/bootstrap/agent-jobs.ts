@@ -28,7 +28,7 @@ interface JobOptions {
   folder: string;
   profile: RuntimeConfig['profile'];
   current(): SessionId;
-  load(id: SessionId): Owner;
+  use<R>(id: SessionId, operation: (runtime: Owner) => Promise<R>): Promise<R>;
 }
 export function agentJobs(options: JobOptions): AgentJobs {
   const { store } = options;
@@ -41,21 +41,23 @@ export function agentJobs(options: JobOptions): AgentJobs {
     submit: (input, sender, access) => submitJob(options, input, sender, access),
     async read(id, requester, page, operation = 'agent_status') {
       const task = owned(options, id, requester);
-      const runtime = options.load(task.sessionId);
-      await authorize(runtime, operation, { task_id: id, ...page });
-      await runtime.agentControl.agents.status(task.id);
-      return {
-        ...project(owned(options, id, requester), page),
-        ...(page?.view === 'acp'
-          ? store.acpOutput.page(task.id, page.offset ?? 0, page.length ?? 16000)
-          : {}),
-      };
+      return options.use(task.sessionId, async (runtime) => {
+        await authorize(runtime, operation, { task_id: id, ...page });
+        await runtime.agentControl.agents.status(task.id);
+        return {
+          ...project(owned(options, id, requester), page),
+          ...(page?.view === 'acp'
+            ? store.acpOutput.page(task.id, page.offset ?? 0, page.length ?? 16000)
+            : {}),
+        };
+      });
     },
     async cancel(id, requester) {
       const task = owned(options, id, requester);
-      const runtime = options.load(task.sessionId);
-      await authorize(runtime, 'agent_cancel', { task_id: id });
-      await runtime.agentControl.agents.cancel(task.id);
+      await options.use(task.sessionId, async (runtime) => {
+        await authorize(runtime, 'agent_cancel', { task_id: id });
+        await runtime.agentControl.agents.cancel(task.id);
+      });
     },
   };
 }
@@ -122,37 +124,38 @@ async function submitJob(
     prior ? owned(options, prior.taskId, access.owner).sessionId : undefined,
     previous?.sessionId,
   );
-  const runtime = options.load(sessionId);
-  await authorize(runtime, 'agent_submit', {
-    agent: input.agent,
-    prompt: input.prompt,
-    idempotency_key: input.idempotency_key,
-    ...(input.resume_task_id ? { resume_task_id: input.resume_task_id } : {}),
+  return options.use(sessionId, async (runtime) => {
+    await authorize(runtime, 'agent_submit', {
+      agent: input.agent,
+      prompt: input.prompt,
+      idempotency_key: input.idempotency_key,
+      ...(input.resume_task_id ? { resume_task_id: input.resume_task_id } : {}),
+    });
+    const owner = runtime.agentControl;
+    const accepted = owner.agents.submit(
+      input.agent,
+      taskText(input.prompt),
+      input.idempotency_key,
+      [],
+      {
+        owner: access.owner,
+        scope,
+        ...(previous ? { resumeTaskId: previous.id } : {}),
+      },
+    );
+    const task = owned(options, accepted.taskId, access.owner);
+    owner.messages.notify(
+      {
+        text: (options.profile.strings['agent_job_received'] ?? '').replaceAll('{sender}', sender),
+        sender,
+        priority: 'pause',
+        task_id: accepted.taskId,
+        idempotency_key: `agent-job-notice:${accepted.taskId}`,
+      },
+      asText(task.data['principal']),
+    );
+    return project(owned(options, accepted.taskId, access.owner));
   });
-  const owner = runtime.agentControl;
-  const accepted = owner.agents.submit(
-    input.agent,
-    taskText(input.prompt),
-    input.idempotency_key,
-    [],
-    {
-      owner: access.owner,
-      scope,
-      ...(previous ? { resumeTaskId: previous.id } : {}),
-    },
-  );
-  const task = owned(options, accepted.taskId, access.owner);
-  owner.messages.notify(
-    {
-      text: (options.profile.strings['agent_job_received'] ?? '').replaceAll('{sender}', sender),
-      sender,
-      priority: 'pause',
-      task_id: accepted.taskId,
-      idempotency_key: `agent-job-notice:${accepted.taskId}`,
-    },
-    asText(task.data['principal']),
-  );
-  return project(owned(options, accepted.taskId, access.owner));
 }
 
 function jobSession(

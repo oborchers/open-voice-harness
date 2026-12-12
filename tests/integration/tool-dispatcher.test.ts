@@ -42,7 +42,7 @@ function outcome(output: Output) {
   return JSON.parse(envelope(output).text) as { status: string; result: JsonValue };
 }
 
-test('a provider round overlaps reads and submits ordered results before continuation', async () => {
+test('GPT submits finished reads immediately and continues after the full round', async () => {
   const peer = provider();
   const runtime = start(options(), { liveSockets: peer.factory });
   cleanup.push(() => runtime.close());
@@ -70,6 +70,7 @@ test('a provider round overlaps reads and submits ordered results before continu
     },
   );
   await client(runtime.url, cleanup);
+  const secondOutput = peer.result('second');
   const result = peer.result('third');
   const ids = ['first', 'second', 'third'];
   const tools = ['read_first', 'read_second', 'write_third'];
@@ -85,6 +86,12 @@ test('a provider round overlaps reads and submits ordered results before continu
   await started.promise;
   expect(order).toEqual(['first', 'second']);
   second.resolve('second result');
+  expect(outcome(await secondOutput)).toMatchObject({
+    status: 'succeeded',
+    result: 'second result',
+  });
+  expect(order).toEqual(['first', 'second']);
+  expect(peer.requests.some(({ type }) => type === 'response.create')).toBe(false);
   first.resolve('first result');
   expect(outcome(await result)).toMatchObject({ status: 'succeeded', result: 'saved' });
   expect(order).toEqual(['first', 'second', 'write']);
@@ -93,7 +100,7 @@ test('a provider round overlaps reads and submits ordered results before continu
     .map((event) =>
       event['type'] === 'response.create' ? 'continue' : (event['item'] as Output['item']).call_id,
     );
-  expect(out).toEqual([...ids, 'continue']);
+  expect(out).toEqual(['second', 'first', 'third', 'continue']);
 });
 
 test('real voice websocket dispatches file/shell functions, logs envelopes before results, and continues the configured backend', async () => {
@@ -343,7 +350,7 @@ test('search backend registry supports a local extension through the same hook a
   expect(JSON.stringify(disabledPeer.requests)).not.toContain('"type":"web_search"');
 });
 
-test('a late interrupted call cannot disable the next generation or interrupt its pending effects', async () => {
+test('a new generation waits for the interrupted handler and then runs its own effects', async () => {
   const opts = options();
   const peer = provider();
   const runtime = start(opts, { liveSockets: peer.factory });
@@ -376,24 +383,34 @@ test('a late interrupted call cannot disable the next generation or interrupt it
   const first = await client(runtime.url, cleanup);
   peer.call('old', 'slow_old', {});
   await oldStarted;
+  peer.call('old-queued', 'after_old', {});
   first.ws.send(JSON.stringify({ type: 'finish' }));
   await first.closed;
   await client(runtime.url, cleanup);
   const current = peer.result('new');
   peer.call('new', 'slow_new', {});
-  await newStarted;
-  finishOld('late');
   await new Promise<void>((resolve) => setImmediate(resolve));
   const sessionId = runtime.store.events(0)[0]!.sessionId;
-  expect(runtime.store.calls(sessionId).map((call) => call.state)).toEqual(['unknown', 'running']);
+  expect(runtime.store.calls(sessionId).map((call) => call.state)).toEqual([
+    'unknown',
+    'cancelled',
+    'requested',
+  ]);
+  finishOld('late');
+  await newStarted;
+  expect(runtime.store.calls(sessionId).map((call) => call.state)).toEqual([
+    'unknown',
+    'cancelled',
+    'running',
+  ]);
   const next = peer.result('next');
   peer.call('next', 'after_old', {});
-  expect(outcome(await next)).toMatchObject({ status: 'succeeded', result: 'still ready' });
   finishNew('new connection result');
   expect(outcome(await current)).toMatchObject({
     status: 'succeeded',
     result: 'new connection result',
   });
+  expect(outcome(await next)).toMatchObject({ status: 'succeeded', result: 'still ready' });
   expect(peer.requests.filter((value) => value['type'] === 'response.item.create')).toHaveLength(2);
 });
 

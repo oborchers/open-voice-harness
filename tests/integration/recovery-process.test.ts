@@ -737,10 +737,10 @@ test('SIGKILL after call journal commit but before the effect starts never execu
   expect(await child.kill()).toEqual({ code: null, signal: 'SIGKILL' });
   await requested;
   child = await launch(options);
-  expect((await state(child)).calls).toMatchObject([{ id: prepared.id, state: 'unknown' }]);
+  expect((await state(child)).calls).toMatchObject([{ id: prepared.id, state: 'cancelled' }]);
   await connect(child);
   expect(await invoke(child, 'prepared', 'counter', { mode: 'complete' })).toMatchObject({
-    status: 'unknown',
+    status: 'cancelled',
   });
   expect(existsSync(join(options.cwd, 'effects'))).toBe(false);
   expect(await invoke(child, 'new-after-prepared', 'counter', { mode: 'complete' })).toMatchObject({

@@ -1,7 +1,14 @@
 import { InputError } from '@ovh/core/contracts';
 import { Conflict, messageScope } from '@ovh/core';
 import type { Messages, Store } from '@ovh/core';
-import type { AskInput, NotifyInput, SessionId, TaskId, AgentResult } from '@ovh/core/contracts';
+import type {
+  AgentResult,
+  AskInput,
+  MessageView,
+  NotifyInput,
+  SessionId,
+  TaskId,
+} from '@ovh/core/contracts';
 
 interface Owner {
   agentControl: {
@@ -15,6 +22,7 @@ export function messageRouting(options: {
   folder: string;
   current(): SessionId;
   load(id: SessionId): Owner;
+  use<R>(id: SessionId, operation: (runtime: Owner) => R): R;
 }) {
   const owned = (id: string) => {
     const record = options.store.record(id);
@@ -53,9 +61,18 @@ export function messageRouting(options: {
   };
   return {
     owner: (id: SessionId) => options.load(id).agentControl.messages,
-    route: (input: NotifyInput | AskInput, principal: string, kind: 'notify' | 'ask') =>
-      options.load(target(input, principal, kind)).agentControl.messages,
+    route: (
+      input: NotifyInput | AskInput,
+      principal: string,
+      kind: 'notify' | 'ask',
+      operation: (owner: Messages) => MessageView,
+    ) =>
+      options.use(target(input, principal, kind), (runtime) =>
+        operation(runtime.agentControl.messages),
+      ),
     status: (id: TaskId, principal: string) =>
-      options.load(owned(id).sessionId).agentControl.agents.statusFor(id, principal),
+      options.use(owned(id).sessionId, (runtime) =>
+        runtime.agentControl.agents.statusFor(id, principal),
+      ),
   };
 }

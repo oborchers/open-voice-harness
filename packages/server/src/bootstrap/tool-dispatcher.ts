@@ -1,5 +1,5 @@
 import { externalEnvelope } from '@ovh/core';
-import { runToolBatch } from '@ovh/agents';
+import { ToolOrder } from '@ovh/agents';
 import type { EffectGate, Store } from '@ovh/core';
 import type {
   LiveAdapter,
@@ -8,6 +8,7 @@ import type {
   ExternalEnvelope,
   JsonValue,
   LiveTool,
+  ToolSchedule,
 } from '@ovh/core/contracts';
 
 type ToolRequest = Extract<LiveEvent, { type: 'toolRequested' }>;
@@ -20,6 +21,7 @@ interface PendingCall {
 export class ToolDispatcher {
   private generation: number | undefined;
   private closed = false;
+  private order = new ToolOrder();
   private readonly pending = new Map<string, PendingCall>();
   private readonly batches = new Map<string, PendingCall[]>();
   private readonly unsubscribers: (() => void)[];
@@ -64,9 +66,12 @@ export class ToolDispatcher {
     else if (event.type === 'toolRequested' && this.generation === event.providerGen)
       this.request(event);
     else if (event.type === 'toolCancelled') {
-      for (const { event: request, abort } of this.pending.values())
-        if (request.providerGen === event.providerGen && request.callId === event.callId)
-          abort.abort();
+      for (const entry of this.pending.values()) {
+        if (entry.event.providerGen !== event.providerGen || entry.event.callId !== event.callId)
+          continue;
+        entry.abort.abort();
+        this.release(entry);
+      }
     } else if (event.type === 'hostedToolResult') {
       this.options.store.hostedOnce(this.options.sessionId, event.id, () => {
         this.envelope(
@@ -101,20 +106,18 @@ export class ToolDispatcher {
       input: parseArguments(event.arguments),
     }));
     try {
-      const results = await runToolBatch(
+      await this.order.batch(
         calls,
         this.options.tools?.() ?? [],
-        ({ input }, index) => {
-          const { event, abort } = group[index]!;
-          return abort.signal.aborted
-            ? Promise.resolve(undefined)
-            : this.dispatch(event, input, abort.signal);
+        async ({ input }, index, schedule) => {
+          const entry = group[index]!;
+          const { event, abort } = entry;
+          if (abort.signal.aborted) return;
+          const result = await this.dispatch(event, input, abort.signal, schedule);
+          this.release(entry);
+          if (result && !abort.signal.aborted) this.submit(event, result);
         },
       );
-      for (const [index, result] of results.entries()) {
-        const { event, abort } = group[index]!;
-        if (result && !abort.signal.aborted) this.submit(event, result);
-      }
     } catch {
       if (
         group.some(
@@ -123,11 +126,18 @@ export class ToolDispatcher {
       )
         this.interrupt();
     } finally {
-      for (const entry of group)
-        if (this.pending.get(entry.key) === entry) this.pending.delete(entry.key);
+      for (const entry of group) this.release(entry);
     }
   }
-  private dispatch(event: ToolRequest, input: JsonValue, signal: AbortSignal) {
+  private release(entry: PendingCall): void {
+    if (this.pending.get(entry.key) === entry) this.pending.delete(entry.key);
+  }
+  private dispatch(
+    event: ToolRequest,
+    input: JsonValue,
+    signal: AbortSignal,
+    schedule: ToolSchedule,
+  ) {
     return this.options.gate.run(
       {
         scope: `live:${event.callScope}`,
@@ -138,7 +148,8 @@ export class ToolDispatcher {
       },
       () => !this.closed && !signal.aborted,
       {
-        callSignal: signal,
+        signal,
+        schedule,
         ...(this.options.canonical?.() ? { canonical: true, retainResultSource: true } : {}),
         ...(this.options.allowed && !this.options.allowed(event.name, input)
           ? { allowedTools: [] }
@@ -159,10 +170,10 @@ export class ToolDispatcher {
   }
   private interrupt(): void {
     this.generation = undefined;
-    this.options.gate.interrupt();
     for (const { abort } of this.pending.values()) abort.abort();
     this.pending.clear();
     this.batches.clear();
+    this.order = this.order.follow();
     this.options.stop();
   }
   close(): void {

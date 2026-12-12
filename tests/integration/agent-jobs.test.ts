@@ -13,6 +13,7 @@ import { connect } from 'node:net';
 import { join, resolve } from 'node:path';
 import { start, createToken } from '@ovh/server';
 import { taskText } from '@ovh/core';
+import type { TaskId } from '@ovh/core/contracts';
 import { rpc } from './mcp-helper';
 import { waitAgentTask } from './agent-wait';
 
@@ -232,6 +233,36 @@ test('idempotency and profile capacity survive conversation switches and changed
     'waiting_input',
   );
   expect(f.processes()).toBe(2);
+});
+
+test('a job submitted to an inactive conversation survives asynchronous authorization', async () => {
+  const f = fixture(false, 20, 'await Bun.stdin.text();');
+  const background = f.app.store.resume(f.options.cwd);
+  const created = await fetch(f.app.url + 'v1/conversations', {
+    method: 'POST',
+    headers: { ...f.a, 'Idempotency-Key': 'select-another-conversation' },
+  });
+  expect(created.status).toBe(200);
+  expect(f.app.store.conversations.selected(f.options.cwd)).not.toBe(background.id);
+  const submitted = await f.call('agent_submit', {
+    agent: 'worker',
+    prompt: 'Run in the earlier conversation',
+    idempotency_key: 'submit-in-background',
+    conversation_id: background.conversationId,
+  });
+  expect(submitted.error).toBeUndefined();
+  const { taskId } = submitted.result['structuredContent'] as { taskId: TaskId };
+  expect(f.app.store.record(taskId)?.sessionId).toBe(background.id);
+  await waitAgentTask(f.app.store, taskId, 'waiting_input');
+  expect(f.processes()).toBe(1);
+  expect((await f.call('agent_status', { task_id: taskId })).result).toMatchObject({
+    structuredContent: { taskId, state: 'waiting_input' },
+  });
+  expect((await f.call('agent_cancel', { task_id: taskId })).error).toBeUndefined();
+  await waitAgentTask(f.app.store, taskId, 'cancelled');
+  expect((await f.call('agent_result', { task_id: taskId })).result).toMatchObject({
+    structuredContent: { taskId, state: 'cancelled' },
+  });
 });
 
 test('subscriptions send only the selected task state and its terminal result', async () => {

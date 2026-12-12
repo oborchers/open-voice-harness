@@ -100,6 +100,8 @@ Use the composer interrupt control or POST
 `/v1/conversations/{id}/messages/{message}/cancel` to stop one queued or running
 text message. The message remains visible with state `interrupted`. The next
 message can run even if an adapter takes longer to release the cancelled request.
+With separate listeners, send this request to the browser listener. The public
+browser listener requires an OpenID Connect operator session for this action.
 
 While a reply streams, `conversation.message_delta` replaces its response suffix
 at a UTF-16 position. Normal fragments append at the end. `GET /v1/session` pairs

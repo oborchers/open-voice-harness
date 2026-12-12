@@ -19,11 +19,12 @@ export function conversationRuntimes<T extends OwnedRuntime>(options: {
   let closed = false,
     queued = false;
   const runtimes = new Map<SessionId, T>();
+  const reservations = new Map<T, number>();
   runtimes.set(selected, options.create(selected));
   const current = () => runtimes.get(selected)!;
   const reap = () => {
     for (const [id, runtime] of runtimes) {
-      if (id === selected) continue;
+      if (id === selected || reservations.has(runtime)) continue;
       const snapshot = options.store.snapshot(id);
       if (snapshot.tasks.length || snapshot.requests.length || options.store.typed.pending(id))
         continue;
@@ -60,6 +61,7 @@ export function conversationRuntimes<T extends OwnedRuntime>(options: {
     current,
     id: () => selected,
     load,
+    use: reserveRuntime(load, reservations, deferReap),
     relay,
     select(this: void, id: SessionId) {
       if (id === selected) return;
@@ -85,6 +87,34 @@ export function conversationRuntimes<T extends OwnedRuntime>(options: {
       runtime?.close(true);
     },
     close: () => relay.close(),
+  };
+}
+
+function reserveRuntime<T>(
+  load: (id: SessionId) => T,
+  reservations: Map<T, number>,
+  deferReap: () => void,
+) {
+  return <R>(id: SessionId, operation: (runtime: T) => R): R => {
+    const runtime = load(id);
+    reservations.set(runtime, (reservations.get(runtime) ?? 0) + 1);
+    const release = () => {
+      const remaining = reservations.get(runtime)! - 1;
+      if (remaining) reservations.set(runtime, remaining);
+      else reservations.delete(runtime);
+      deferReap();
+    };
+    let pending = false;
+    try {
+      const result = operation(runtime);
+      if (result instanceof Promise) {
+        pending = true;
+        void result.then(release, release);
+      }
+      return result;
+    } finally {
+      if (!pending) release();
+    }
   };
 }
 

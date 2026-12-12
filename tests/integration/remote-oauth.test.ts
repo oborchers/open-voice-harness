@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import type { ModelStep, TypedMessage } from '@ovh/core/contracts';
 import { createToken, start } from '@ovh/server';
 import { fakeIdp } from '../fixtures/oidc-provider';
 import { post, rpc } from './mcp-helper';
@@ -68,8 +69,8 @@ args=${JSON.stringify([resolve('tests/fixtures/acp-pool-peer.mjs'), join(cwd, 'a
   const options = { cwd, home, port: 0 };
   return { idp, options, state, configure };
 }
-function launch(f: ReturnType<typeof fixture>) {
-  const runtime = start(f.options);
+function launch(f: ReturnType<typeof fixture>, ports: Parameters<typeof start>[1] = {}) {
+  const runtime = start(f.options, ports);
   cleanup.push(runtime.close);
   const base = runtime.url;
   const request = (path: string, init?: RequestInit) => {
@@ -181,6 +182,9 @@ async function approve(
   return redirect;
 }
 async function authorize(app: App, registered: Client, redirectUri = loopbackCallback) {
+  return (await authorizeOperator(app, registered, redirectUri)).exchange;
+}
+async function authorizeOperator(app: App, registered: Client, redirectUri = loopbackCallback) {
   const verifier = randomBytes(32).toString('base64url');
   const flow = await transaction(
     app,
@@ -192,13 +196,16 @@ async function authorize(app: App, registered: Client, redirectUri = loopbackCal
   expect(code).toBeTruthy();
   expect(redirect.pathname).toBe(new URL(redirectUri).pathname);
   return {
-    client_id: registered.client_id,
-    ...(registered.client_secret ? { client_secret: registered.client_secret } : {}),
-    code: code!,
-    code_verifier: verifier,
-    redirect_uri: redirectUri,
-    resource,
-    grant_type: 'authorization_code',
+    session: consent.session,
+    exchange: {
+      client_id: registered.client_id,
+      ...(registered.client_secret ? { client_secret: registered.client_secret } : {}),
+      code: code!,
+      code_verifier: verifier,
+      redirect_uri: redirectUri,
+      resource,
+      grant_type: 'authorization_code',
+    },
   };
 }
 async function tokens(response: Response): Promise<Tokens> {
@@ -265,6 +272,68 @@ test('disabled OAuth hides discovery, authorization and both public APIs', async
   expect(
     (await post(app.runtime.apiUrl!, 'server/discover', {}, true, authorization(local))).status,
   ).toBe(200);
+});
+
+test('only the signed-in browser operator can cancel a running text response', async () => {
+  const f = fixture();
+  const localToken = createToken(f.options, 'local-agent', true);
+  const started = Promise.withResolvers<AbortSignal>();
+  const blocked = Promise.withResolvers<ModelStep>();
+  const app = launch(f, {
+    textModel: {
+      turn(_input, signal) {
+        started.resolve(signal);
+        return blocked.promise;
+      },
+    },
+  });
+  const { session, exchange } = await authorizeOperator(app, await client(app));
+  const issued = await tokens(await app.request('/token', form(exchange)));
+  const operator = { Cookie: session, Origin: origin, 'Sec-Fetch-Site': 'same-origin' };
+  const conversations = await app.request('/v1/conversations', { headers: operator });
+  expect(conversations.status).toBe(200);
+  const { selectedId } = (await conversations.json()) as { selectedId: string };
+  const messages = `/v1/conversations/${selectedId}/messages`;
+  const submitted = await app.request(messages, {
+    ...json({ text: 'Start a text response' }),
+    headers: {
+      ...operator,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': 'blocked-text-response',
+    },
+  });
+  expect(submitted.status).toBe(200);
+  const { id } = (await submitted.json()) as TypedMessage;
+  const signal = await started.promise;
+  const cancel = `${messages}/${id}/cancel`;
+  for (const token of [localToken, issued.access_token]) {
+    expect(
+      (
+        await app.request(cancel, {
+          method: 'POST',
+          headers: { ...authorization(token), Origin: origin },
+        })
+      ).status,
+    ).toBe(401);
+  }
+  expect((await app.request(cancel, { method: 'POST', headers: { Cookie: session } })).status).toBe(
+    403,
+  );
+  expect(app.runtime.apiUrl).toBeDefined();
+  for (const headers of [{ Cookie: session }, authorization(localToken)]) {
+    const response = await fetch(new URL(cancel, app.runtime.apiUrl), { method: 'POST', headers });
+    expect(response.status).toBe(404);
+  }
+  expect(signal.aborted).toBe(false);
+  expect(app.runtime.store.typed.get(id)?.state).toBe('running');
+
+  const response = await app.request(cancel, { method: 'POST', headers: operator });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ id, state: 'interrupted' });
+  expect(signal.aborted).toBe(true);
+  blocked.resolve({ text: 'Late answer', finish: 'stop', toolCalls: [] });
+  const message = await app.request(`${messages}/${id}`, { headers: operator });
+  expect(await message.json()).toMatchObject({ id, state: 'interrupted' });
 });
 
 test('one OAuth access token reaches MCP and REST through discovery, registration, OIDC, consent and PKCE', async () => {

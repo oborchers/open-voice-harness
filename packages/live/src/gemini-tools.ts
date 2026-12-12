@@ -34,13 +34,14 @@ export class GeminiTools {
   request(value: unknown, providerGen: number, responseId: string): void {
     const calls = object(value)['functionCalls'];
     if (!Array.isArray(calls)) return;
+    const group: Extract<LiveEvent, { type: 'toolRequested' }>[] = [];
     for (const raw of calls) {
       const call = object(raw);
       const id = text(call['id']);
       const name = text(call['name']);
       if (!id || !name || this.pending.has(id)) continue;
       this.pending.set(id, name);
-      this.emit({
+      group.push({
         type: 'toolRequested',
         providerGen,
         callId: id,
@@ -50,6 +51,8 @@ export class GeminiTools {
         arguments: JSON.stringify(call['args'] ?? {}),
       });
     }
+    for (const event of group)
+      this.emit({ ...event, ...(group.length > 1 ? { batchSize: group.length } : {}) });
   }
 
   cancel(value: unknown, providerGen: number): void {

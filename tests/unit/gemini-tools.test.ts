@@ -57,6 +57,8 @@ test('native calls keep their identity, suppress duplicates and discard cancelle
   const calls = {
     functionCalls: [
       { id: 'one', name: 'read', args: { note: null } },
+      { id: 'one', name: 'duplicate' },
+      { id: '', name: 'invalid' },
       { id: 'two', name: 'other' },
     ],
   };
@@ -70,8 +72,10 @@ test('native calls keep their identity, suppress duplicates and discard cancelle
       callId: 'one',
       callScope: expect.stringMatching(/^gemini-live:/) as unknown,
       responseId: 'turn',
+      batchSize: 2,
       arguments: '{"note":null}',
     });
+    expect(events[1]).toMatchObject({ callId: 'two', batchSize: 2 });
     tools.cancel({ ids: ['one', 'missing', 'one'] }, 7);
     expect(events[2]).toEqual({ type: 'toolCancelled', providerGen: 7, callId: 'one' });
     expect(tools.result('one', result('succeeded'))).toBeUndefined();

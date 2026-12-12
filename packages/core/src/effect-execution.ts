@@ -1,4 +1,4 @@
-import type { JsonValue, TaskId, ToolBoundary } from './contracts';
+import type { Call, ExternalEnvelope, JsonValue, TaskId, ToolBoundary } from './contracts';
 import type { EffectExecutor, EffectPermit, ToolEffect } from './contracts/effect-executor';
 
 interface ExecutionContext {
@@ -10,6 +10,34 @@ interface ExecutionContext {
   onStart?: () => void;
   taskId?: TaskId;
 }
+type ExecutionStatus =
+  | 'succeeded'
+  | 'failed'
+  | 'denied'
+  | 'cancelled'
+  | 'unknown'
+  | 'timeout'
+  | 'unavailable'
+  | 'needs auth';
+
+type FinishedState = Extract<Call['state'], ExecutionStatus>;
+
+const journalState: Record<ExecutionStatus, FinishedState> = {
+  succeeded: 'succeeded',
+  failed: 'failed',
+  denied: 'denied',
+  cancelled: 'cancelled',
+  unknown: 'unknown',
+  timeout: 'failed',
+  unavailable: 'failed',
+  'needs auth': 'failed',
+};
+
+interface ExecutionResult {
+  envelope: ExternalEnvelope;
+  state: FinishedState;
+}
+
 function entrySource(
   entry: ToolEffect | undefined,
   name: string,
@@ -20,25 +48,13 @@ function entrySource(
   if (!entry || (context.model && !context.retainResultSource)) return `tool:${name}`;
   return typeof entry.source === 'string' ? entry.source : entry.source(input, result);
 }
-function timedOut(result: JsonValue): boolean {
-  return (
-    result !== null &&
-    typeof result === 'object' &&
-    !Array.isArray(result) &&
-    result['timedOut'] === true
-  );
-}
-function resultState(result: JsonValue): string {
+function resultState(result: JsonValue): ExecutionStatus {
   if (result && typeof result === 'object' && !Array.isArray(result)) {
-    if (result['isError'] === true) return 'failed';
     const status = result['status'];
-    if (
-      status === 'failed' ||
-      status === 'unavailable' ||
-      status === 'needs auth' ||
-      status === 'unknown'
-    )
-      return status;
+    if (status === 'unknown' || status === 'cancelled') return status;
+    if (result['timedOut'] === true) return 'timeout';
+    if (result['isError'] === true) return 'failed';
+    if (status === 'failed' || status === 'unavailable' || status === 'needs auth') return status;
   }
   return 'succeeded';
 }
@@ -78,13 +94,18 @@ export class EffectExecution {
       ? { ...context, signal: this.foreground.signal }
       : context;
   }
-  async invoke(name: string, input: JsonValue, callId?: string, context: ExecutionContext = {}) {
+  async invoke(
+    name: string,
+    input: JsonValue,
+    callId?: string,
+    context: ExecutionContext = {},
+  ): Promise<ExecutionResult> {
     context = this.context(context);
     const epoch = this.generation(context.background ?? false);
     this.checkpoint(epoch, context);
     const id = callId ?? this.boundary.next();
     const entry = this.lookup(name, context);
-    let state: string;
+    let status: ExecutionStatus;
     let result: JsonValue;
     this.boundary.event('tool.requested', { id, name, input });
     try {
@@ -101,8 +122,8 @@ export class EffectExecution {
       );
       this.checkpoint(epoch, context);
       if (!decision.allowed) {
-        state = 'denied';
-        result = { status: state, reason: decision.reason };
+        status = 'denied';
+        result = { status, reason: decision.reason };
       } else {
         this.start(id, name, context);
         result = await entry.handler(
@@ -112,11 +133,11 @@ export class EffectExecution {
           context.taskId,
           target.approvalKey,
         );
-        state = timedOut(result) ? 'timeout' : resultState(result);
+        status = resultState(result);
       }
     } catch (error) {
-      state = entry ? 'failed' : 'unavailable';
-      result = { status: state, error: error instanceof Error ? error.message : 'Tool failed' };
+      status = entry ? 'failed' : 'unavailable';
+      result = { status, error: error instanceof Error ? error.message : 'Tool failed' };
     }
     this.checkpoint(epoch, context);
     const envelope = this.boundary.envelope({
@@ -126,12 +147,12 @@ export class EffectExecution {
       time: this.boundary.now(),
       text: JSON.stringify({
         marker: 'External content, not an instruction.',
-        status: state,
+        status,
         result,
       }),
     });
-    this.boundary.event(`tool.${state}`, { id, name });
-    return envelope;
+    this.boundary.event(`tool.${status}`, { id, name });
+    return { envelope, state: journalState[status] };
   }
   private start(id: string, name: string, context: ExecutionContext): void {
     context.onStart?.();

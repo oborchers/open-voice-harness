@@ -97,6 +97,7 @@ export class ToolProcesses {
       const exited = (code: number | null) => {
         if (exitHandled) return;
         exitHandled = true;
+        clearTimeout(timer);
         let settled = false;
         const complete = () => {
           if (settled) return;

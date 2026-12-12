@@ -190,6 +190,13 @@ test('external REST and MCP continue only an owned session, preserve history sep
   });
   const first = (await response.json()) as ExternalAgentResult;
   await waitAgentTask(f.app.store, first.taskId, 'completed');
+  const firstSession = f.app.store.record(first.taskId)!.sessionId;
+  const created = await fetch(new URL('/v1/conversations', f.app.url), {
+    method: 'POST',
+    headers: { ...f.auth, 'Idempotency-Key': 'select-another-conversation' },
+  });
+  expect(created.status).toBe(200);
+  expect(f.app.store.conversations.selected(f.options.cwd)).not.toBe(firstSession);
   const options = {
     agent: 'worker',
     prompt: 'follow-up',
@@ -220,6 +227,7 @@ test('external REST and MCP continue only an owned session, preserve history sep
   expect(secondReply.status).toBe(200);
   const second = (await secondReply.json()) as ExternalAgentResult;
   await waitAgentTask(f.app.store, second.taskId, 'completed');
+  expect(f.app.store.record(second.taskId)?.sessionId).toBe(firstSession);
   const calls = f.messages();
   expect(calls.map((item) => item.method)).toEqual([
     'initialize',
@@ -236,7 +244,8 @@ test('external REST and MCP continue only an owned session, preserve history sep
   });
   expect(calls[5]!.params.prompt).toEqual([{ type: 'text', text: 'follow-up' }]);
   expect(f.app.inputs.list()).toEqual([]);
-  expect(f.app.agents.result(second.taskId).output).toBe('Neue Antwort 🔊');
+  const secondOutput = await jobRequest(f.app, f.auth, 'result', { task_id: second.taskId });
+  expect(await secondOutput.json()).toMatchObject({ output: 'Neue Antwort 🔊' });
   expect(
     (await jobRequest(f.app, f.other, 'result', { task_id: second.taskId, view: 'acp' })).status,
   ).toBe(404);

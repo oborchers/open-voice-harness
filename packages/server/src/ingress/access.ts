@@ -22,7 +22,7 @@ export function browserAccess(request: Request): boolean {
     return true;
   if (
     request.method === 'POST' &&
-    /^\/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/.test(path)
+    /^\/v1\/conversations\/[^/]+\/(resume|messages(\/[^/]+\/cancel)?|attachments)$/.test(path)
   )
     return true;
   if (

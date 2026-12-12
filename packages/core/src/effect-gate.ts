@@ -37,25 +37,27 @@ export class EffectGate {
     this.execution = new EffectExecution(options.executor, executionPermit(), options.boundary);
   }
   /** Direct calls retain their original unjournalled identity and cancellation scopes. */
-  invoke(
+  async invoke(
     name: string,
     input: JsonValue,
     callId?: string,
     background = false,
     signal?: AbortSignal,
   ) {
-    return this.execution.invoke(name, input, callId, {
+    const result = await this.execution.invoke(name, input, callId, {
       background,
       ...(signal ? { signal } : {}),
     });
+    return result.envelope;
   }
   /** Server-side model tools use their canonical argument schemas. */
-  invokeModel(name: string, input: JsonValue, signal?: AbortSignal) {
-    return this.execution.invoke(name, input, undefined, {
+  async invokeModel(name: string, input: JsonValue, signal?: AbortSignal) {
+    const result = await this.execution.invoke(name, input, undefined, {
       background: true,
       model: true,
       ...(signal ? { signal } : {}),
     });
+    return result.envelope;
   }
   async run(
     input: Omit<ToolCallData, 'result'>,
@@ -63,41 +65,46 @@ export class EffectGate {
     options: EffectRunOptions = {},
   ): Promise<ExternalEnvelope | undefined> {
     if (this.closed) return;
-    options.signal?.throwIfAborted();
-    const signal = options.callSignal;
+    const signal = options.signal;
     signal?.throwIfAborted();
     const { call, fresh } = this.journal.prepare(input);
     if (!fresh) return this.repeat(call, input);
-    const cancel = () => this.journal.cancel(call.id);
+    const cancel = () => {
+      if (!this.closed) this.journal.cancel(call.id);
+    };
     signal?.addEventListener('abort', cancel, { once: true });
     try {
       const result = await this.execute(call, input, options);
-      if (signal?.aborted) return;
-      return this.finish(call, result, acceptsResult);
+      if (this.closed) return;
+      if (!result || !acceptsResult()) {
+        cancel();
+        return;
+      }
+      if (this.journal.finish(call, result.envelope, result.state)) return result.envelope;
     } catch (error) {
+      cancel();
       if (!signal?.aborted) throw error;
     } finally {
       signal?.removeEventListener('abort', cancel);
     }
   }
   private execute(call: Call, input: Omit<ToolCallData, 'result'>, options: EffectRunOptions) {
-    const onStart = () => this.journal.running(call);
-    if (!options.callSignal) onStart();
-    return this.execution.invoke(input.name, input.input, call.id, {
-      ...options,
-      model: options.canonical === true || input.taskId !== undefined,
-      background: backgroundCall(input),
-      ...(input.taskId ? { taskId: input.taskId } : {}),
-      ...(options.callSignal ? { onStart, signal: options.callSignal } : {}),
-    });
-  }
-  private finish(call: Call, result: ExternalEnvelope, acceptsResult: () => boolean) {
-    if (this.closed || !acceptsResult()) return;
-    const status = (JSON.parse(result.text) as { status: string }).status;
-    const state =
-      (['succeeded', 'denied', 'unknown'] as const).find((state) => state === status) ?? 'failed';
-    this.journal.finish(call, result, state);
-    return result;
+    const run = async () => {
+      try {
+        return await this.execution.invoke(input.name, input.input, call.id, {
+          ...options,
+          model: options.canonical === true || input.taskId !== undefined,
+          background: options.signal !== undefined || backgroundCall(input),
+          ...(input.taskId ? { taskId: input.taskId } : {}),
+          onStart: () => {
+            if (!this.journal.running(call)) throw new Error('Tool execution interrupted');
+          },
+        });
+      } catch (error) {
+        if (!options.signal?.aborted) throw error;
+      }
+    };
+    return options.schedule ? options.schedule(run) : run();
   }
   private repeat(call: Call, input: Omit<ToolCallData, 'result'>): ExternalEnvelope | undefined {
     const data = this.journal.data(call);
@@ -123,15 +130,13 @@ export class EffectGate {
       text: JSON.stringify({ status, error }),
     });
   }
-  interrupt(): void {
-    this.journal.interrupt();
-  }
   cancel(taskId?: TaskId): void {
     if (taskId) this.journal.interrupt(false, taskId);
     else this.execution.cancel();
   }
   close(): void {
     this.closed = true;
+    this.journal.interrupt(true);
     this.execution.close();
   }
 }
