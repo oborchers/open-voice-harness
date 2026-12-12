@@ -364,7 +364,7 @@ test('agent submission identity is owned by OVH and each result part is a comple
     let restored = '';
     for (const part of parts) {
       const content = String(part['content']);
-      expect(fitsAppend(JSON.stringify(part))).toBe(true);
+      expect(fitsAppend(String(part['content']))).toBe(true);
       restored += (JSON.parse(content) as { external: { text: string } }).external.text;
     }
     expect(restored).toBe('"quoted" ä '.repeat(200));

@@ -55,7 +55,7 @@ export interface LiveAdapter {
   readonly capabilities: LiveCapabilities;
   readonly immediateWork?: boolean;
   connect(input: LiveConnect): void;
-  inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): void;
+  inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): boolean | void;
   sendAudio(frame: AudioPacket): boolean;
   /** Submit user text to the open channel. Success means acceptance by the transport. */
   sendText?(input: ExternalEnvelope): boolean;
@@ -187,6 +187,7 @@ export interface AttentionDelivery {
 
 /** No tool execution or voice lifetime dependency. Only branded server material enters the model. */
 export interface ConversationSummarizer {
+  fits?(input: ExternalEnvelope): boolean;
   summarize(
     input: ExternalEnvelope,
     signal: AbortSignal,

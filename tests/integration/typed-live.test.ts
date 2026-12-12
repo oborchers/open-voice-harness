@@ -106,9 +106,9 @@ base_url="http://127.0.0.1:1"
         responsePending: true,
       });
       expect(JSON.stringify(commentary)).toContain('I received your typed test and image.');
-      expect([...thinking, ...commentary].every((value) => fitsAppend(JSON.stringify(value)))).toBe(
-        true,
-      );
+      expect(
+        [...thinking, ...commentary].every((value) => fitsAppend(String(value['content']))),
+      ).toBe(true);
       expect(JSON.stringify(peer.requests)).not.toContain(btoa('backend-only-binary'));
       expect(inputs[0]!.attachments![0]!.data).toBe(btoa('backend-only-binary'));
       expect(runtime.messages.list()[0]!.details.priority).toBe('now');

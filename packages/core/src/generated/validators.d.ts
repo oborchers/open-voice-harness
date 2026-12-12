@@ -77,7 +77,6 @@ export function RequestAnswer(data: unknown): data is import('../contracts/gener
 export function AgentEvent(data: unknown): data is import('../contracts/generated').AgentEvent;
 export function AgentProfile(data: unknown): data is import('../contracts/generated').AgentProfile;
 export function AgentEventAck(data: unknown): data is import('../contracts/generated').AgentEventAck;
-export function InputPresentation(data: unknown): data is import('../contracts/generated').InputPresentation;
 export function UserRequestAnswer(data: unknown): data is import('../contracts/generated').UserRequestAnswer;
 export function AgentListInput(data: unknown): data is import('../contracts/generated').AgentListInput;
 export function AgentStartInput(data: unknown): data is import('../contracts/generated').AgentStartInput;

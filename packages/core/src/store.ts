@@ -268,7 +268,7 @@ export class Store {
       const entry = this.conversations.append(id, input);
       if (!entry) return;
       if (input.role !== 'agent') {
-        this.voice.transcript(id, input.role, input.text);
+        this.voice.checkpoint(id);
         this.conversation.append(id, input.role, input.text);
       }
       this.append(session, 'conversation.transcript', 'runtime', [id], entry);

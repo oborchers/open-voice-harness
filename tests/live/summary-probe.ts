@@ -42,7 +42,6 @@ try {
           text: 'decisions: Use PostgreSQL.\nopenPoints: Who owns the migration?\nnames: Ada\nnumbers: 42 servers',
         },
       ],
-      maxCharacters: 6000,
       assistantPlayback: 'unknown',
     }),
   });
@@ -50,6 +49,8 @@ try {
     ? new FakeSummarizer()
     : new ResponsesSummarizer({
         ...summaryDefaults,
+        // This paid probe opts into a per-request USD ceiling.
+        maxOutputTokens: 18512,
         instructions: profileText(summaryInstructions),
         transport: summaryTransport(
           () => () =>

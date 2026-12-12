@@ -1,5 +1,4 @@
 import type { Clock, CompactionSummary, DatabasePort, HistoryItem, SessionId } from './contracts';
-import { compactConversation } from './compaction';
 import { parseCompactionSummary } from './validation';
 
 interface Entry extends HistoryItem {
@@ -34,7 +33,7 @@ export class ConversationMemory {
         chunk += character;
       }
       insert.run(id, role, chunk);
-      // Even an exhausted budget cannot grow an unsummarized journal indefinitely.
+      // Bound the storage of unsummarized entries, including while the model is unavailable.
       const cutoff = this.db
         .query(
           'SELECT sequence FROM conversation_entries WHERE session_id=? ORDER BY sequence DESC LIMIT 1 OFFSET 6000',
@@ -66,29 +65,17 @@ export class ConversationMemory {
       .get(id, this.read(id).through);
   }
   pending(id: SessionId): Entry[] {
-    const rows = this.db
+    return this.db
       .query(
-        'SELECT sequence,role,text FROM conversation_entries WHERE session_id=? AND sequence>? ORDER BY sequence LIMIT 6000',
+        'SELECT sequence,role,text FROM conversation_entries WHERE session_id=? AND sequence>? ORDER BY sequence',
       )
       .all(id, this.read(id).through) as Entry[];
-    const entries: Entry[] = [];
-    for (const row of rows) {
-      const previous = entries.at(-1);
-      const merged = previous?.role === row.role && previous.text.length + row.text.length <= 2000;
-      const candidate = merged
-        ? [...entries.slice(0, -1), { ...row, text: previous.text + row.text }]
-        : [...entries, row];
-      if (JSON.stringify(candidate).length > 6000) break;
-      entries.splice(0, entries.length, ...candidate);
-    }
-    return entries;
   }
-  save(id: SessionId, through: number, summary: CompactionSummary, maxCharacters = 6000): void {
-    const bounded = compactConversation(parseCompactionSummary(summary), maxCharacters);
+  save(id: SessionId, through: number, summary: CompactionSummary): void {
     const value = {
       ...this.read(id),
       through,
-      summary: bounded,
+      summary: parseCompactionSummary(summary),
       asOf: this.clock.now(),
       stale: false,
     };

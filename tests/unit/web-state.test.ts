@@ -130,12 +130,12 @@ test('approval choices respect what the request allows', () => {
   ]);
   expect(make({ options: [] })!.choices).toEqual([]);
   const question = make(
-    { question: '', presentation: { question: 'Which?', details: 'Two files' }, approval: null },
+    { question: 'Which?', details: { text: 'Two files' }, approval: null },
     { kind: 'input' },
   )!;
   expect([question.question, question.detail, question.choices[0]!.label]).toEqual([
     'Which?',
-    'Two files',
+    '{"text":"Two files"}',
     'Allow',
   ]);
   expect(make({ question: '' })!.question).toBe('Input needed');
@@ -150,10 +150,10 @@ test('an approval shows the exact action and what a wider grant would also allow
   expect([push.detail, push.grant]).toEqual(['git push --force\nin /work', 'bun test']);
   expect(make({ details: { rawInput: { command: 'ls' } } }).detail).toBe('ls');
   expect(make({ details: { rawInput: { url: 'x' } } }).detail).toContain('"url": "x"');
-  const shown = { presentation: { details: 'rm file' }, approval: undefined };
+  const shown = { details: { rawInput: { command: 'rm file' } }, approval: undefined };
   expect([make(shown).detail, make(shown).grant]).toEqual(['rm file', undefined]);
-  expect(make({ presentation: { details: '{}' } }).detail).toBe('');
-  expect(make({ presentation: { details: '{"messageId":"msg_1"}' } }).detail).toBe('');
+  expect(make({ details: {} }).detail).toBe('');
+  expect(make({ details: { messageId: 'msg_1' } }).detail).toBe('');
 });
 test('the task board puts waiting work first and never claims stale work is running', () => {
   const requests = { r: permission() as unknown as Request };

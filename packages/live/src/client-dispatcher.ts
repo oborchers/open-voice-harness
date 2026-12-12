@@ -133,7 +133,6 @@ export class ClientDispatcher {
           ),
           exchanges: pending.exchanges,
           tools: [...(input.tools ?? []), clarifyTool],
-          maxOutputTokens: 512,
         },
         controller.signal,
       );
@@ -248,17 +247,19 @@ export class ClientDispatcher {
     eventId: string,
     input: ExternalEnvelope | string,
   ): void {
-    for (const payload of splitForAppend(
-      typeof input === 'string' ? input : input.text,
-      (text, part) =>
+    const contents = splitForAppend(typeof input === 'string' ? input : input.text, (text) =>
+      appendContent(input, text),
+    );
+    contents.forEach((content, part) =>
+      this.options.send(
         JSON.stringify({
           type,
           delegation_id: id,
           event_id: eventId + '_' + part,
-          content: appendContent(input, text),
+          content,
         }),
-    ))
-      this.options.send(payload);
+      ),
+    );
   }
   suspend(): void {
     this.paused = true;

@@ -362,7 +362,7 @@ export class VoiceIdle {
       time: new Date(this.now()).toISOString(),
       text: snapshot.summary,
     });
-    o.live.inject(envelope, 'silent');
+    if (o.live.inject(envelope, 'silent') === false) return;
     if (priority !== 'silent') this.announce(snapshot.count);
     this.activity();
   }

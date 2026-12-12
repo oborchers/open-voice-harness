@@ -350,19 +350,6 @@ test('recovery profile thresholds must be ordered', () => {
   );
 });
 
-test('voice memory bounds transcript deltas and never restores generated assistant text as heard', () => {
-  const f = fixture();
-  const id = f.state().id;
-  f.store.voice.transcript(id, 'user', 'one');
-  f.store.voice.transcript(id, 'user', 'two');
-  expect(f.store.voice.history(id)).toEqual([{ role: 'user', text: 'onetwo' }]);
-  for (let i = 0; i < 80; i++)
-    f.store.voice.transcript(id, i % 2 ? 'user' : 'assistant', 'x'.repeat(4096));
-  expect(f.store.voice.history(id).length).toBeLessThanOrEqual(64);
-  expect(f.store.voice.history(id).every((item) => item.text.length <= 4096)).toBe(true);
-  f.done();
-});
-
 test('near-full context bridges compacted memory without provider replacement', () => {
   const f = fixture();
   const a = f.client();
@@ -523,7 +510,7 @@ test('periodic refresh skips unchanged state and audio-only events, but includes
   f.done();
 });
 
-test('large runtime state remains valid JSON with recent tasks and omission counts', () => {
+test('large runtime state preserves every record and full Unicode fields', () => {
   const f = fixture();
   const id = f.state().id;
   for (let i = 0; i < 100; i++)
@@ -535,15 +522,13 @@ test('large runtime state remains valid JSON with recent tasks and omission coun
       data: { agent: 'worker', title: 'Pending work', output: 'ä\\"😀'.repeat(1000), index: i },
     });
   const context = voiceContext(f.store, id);
-  expect(context.text.length).toBeLessThanOrEqual(8000);
   const decoded = JSON.parse(context.text) as {
-    entries: { tasks: { data: { index: number } }[] };
-    totals: { tasks: number };
-    omitted: { tasks: number };
+    tasks: { data: { index: number; output: string } }[];
   };
-  expect(decoded.totals.tasks).toBe(100);
-  expect(decoded.omitted.tasks + decoded.entries.tasks.length).toBe(100);
-  expect(decoded.entries.tasks.at(-1)!.data.index).toBe(99);
+  expect(decoded.tasks).toHaveLength(100);
+  expect(decoded.tasks[0]!.data.index).toBe(0);
+  expect(decoded.tasks.at(-1)!.data.index).toBe(99);
+  expect(decoded.tasks[0]!.data.output).toBe(f.store.snapshot(id).tasks[0]!.data.output as string);
   expect(f.store.snapshot(id).tasks).toHaveLength(100);
   f.done();
 });

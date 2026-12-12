@@ -92,7 +92,6 @@ const defaults: ConfigLayer = {
       agent_queued: 'The task is waiting for a free slot.',
       agent_start_failed: 'The start could not be confirmed.',
       agent_silent: '{agent} has sent no events for {minutes} minutes. Should I cancel it?',
-      agent_truncated: 'truncated, {remaining} more characters',
       resume_gap: 'The connection was lost for {seconds} seconds. {messages} messages are waiting.',
       resume_brief:
         'We are connected again after {seconds} seconds. Summarize the current state briefly. There are {tasks} open tasks, {requests} questions and {messages} messages.',

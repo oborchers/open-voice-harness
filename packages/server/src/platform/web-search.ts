@@ -14,8 +14,8 @@ function object(value: unknown): Record<string, unknown> {
     ? (value as Record<string, unknown>)
     : {};
 }
-function text(value: unknown, length: number): string {
-  return typeof value === 'string' ? value.slice(0, length) : '';
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '';
 }
 /** Only search metadata crosses this adapter. Full page content belongs to web_fetch. */
 export function searchResults(value: unknown, count: number): SearchResult[] {
@@ -31,9 +31,9 @@ export function searchResults(value: unknown, count: number): SearchResult[] {
     }
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) continue;
     results.push({
-      title: text(result['title'], 500),
+      title: text(result['title']),
       url: url.href,
-      snippet: text(result['snippet'], 1000),
+      snippet: text(result['snippet']),
     });
     if (results.length >= count) break;
   }
@@ -139,7 +139,7 @@ function request(
               query: input.query,
               type: 'auto',
               numResults: count,
-              contents: { highlights: { maxCharacters: 1000 } },
+              contents: { highlights: true },
             },
       ),
     },

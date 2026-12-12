@@ -129,7 +129,7 @@ export class TypedConversation {
       `${message.id}_voice`,
       JSON.stringify({ callerTyped: message.input, responsePending: true }),
     );
-    this.options.live.inject(context, 'silent');
+    if (this.options.live.inject(context, 'silent') === false) return;
     this.injected = identity;
   }
   private get canInject(): boolean {

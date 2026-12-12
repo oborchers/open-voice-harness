@@ -88,5 +88,5 @@ export async function callJobTool(
   }
   const input = parseAgentTaskInput(params['arguments']);
   if (name === 'agent_cancel') await jobs.cancel(input.task_id, access.owner);
-  return jobResult(await jobs.read(input.task_id, access.owner, { length: 4000 }));
+  return jobResult(await jobs.read(input.task_id, access.owner));
 }

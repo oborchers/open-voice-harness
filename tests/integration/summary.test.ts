@@ -291,3 +291,40 @@ test('summary and dispatcher each resolve their own credentials independently of
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('summary HTTP aborts a stalled stream and lets a progressing response outlive the idle interval', async () => {
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch(request) {
+      const stalled = new URL(request.url).pathname === '/stalled';
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          controller.enqueue(encoder.encode('{"status":'));
+          if (stalled) return;
+          for (let i = 0; i < 4; i++) {
+            await Bun.sleep(125);
+            controller.enqueue(encoder.encode(' '));
+          }
+          controller.enqueue(encoder.encode('"completed"}'));
+          controller.close();
+        },
+      });
+      return new Response(stream);
+    },
+  });
+  const key = () => () => 'fixture';
+  const signal = new AbortController().signal;
+  try {
+    const stalled = await summaryTransport(key, new URL('stalled', server.url).href, 400)
+      .send('{}', signal)
+      .catch((error: unknown) => error);
+    expect(stalled).toBeInstanceOf(Error);
+    expect(await summaryTransport(key, server.url.href, 400).send('{}', signal)).toEqual({
+      status: 'completed',
+    });
+  } finally {
+    await server.stop(true);
+  }
+});

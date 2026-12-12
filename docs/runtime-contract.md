@@ -104,7 +104,7 @@ adapter = "responses"
 model = "gpt-6-luna"
 debounceSeconds = 5
 intervalSeconds = 60
-maxUsdPerHour = 0.05
+# maxUsdPerHour = 0.10 # optional across summaries sharing this database
 ```
 
 `summary.adapter` and `summary.model` are open string selectors. The composition
@@ -123,55 +123,45 @@ envelope and an AbortSignal, and returns a structured summary plus token usage.
 It has no tool, audio or provider lifetime dependency. A cascade adapter can reuse
 it. Provider mapping belongs in `live`, HTTP and credentials in `server/platform`.
 
-Each update contains only the previous compaction (within the profile limit) and
-new transcript entries (at most 6,000 JSON characters). SQLite retains a monotonic
-journal cursor independently of the bounded provider history. Adjacent transcript
-deltas with the same role coalesce for inference. Successful updates atomically
-save the cursor and prune covered journal rows. Unprocessed entries survive
-failure and restart. Inserts are transactional and preserve Unicode code points.
-The journal retains at most 6,000 rows per session, including during an outage
-or exhausted budget. If older unsummarized rows must be dropped, the durable
-`journal_truncated` flag makes that gap explicit in recovery context. Conversation
-prose and important details share one content limit. Generated assistant text
-always has uncertain playback.
+Each update contains the previous summary and new transcript entries. Adjacent
+deltas with the same role coalesce for inference. If the input and output
+allowance would exceed the summary model's context window, only the entries
+that fit are submitted. The rest remain pending. Successful updates atomically
+save the cursor and prune covered journal rows. The journal keeps at most 6,000
+rows of up to 500 UTF-16 units per session to bound storage during an outage.
+Long entries split at Unicode character boundaries. The durable
+`journal_truncated` flag discloses any unsummarized rows dropped due to that
+storage limit.
 
-The summary service debounces new entries and enforces a minimum interval. Continuous
-speech cannot postpone the first update beyond that interval. One request runs
-at a time, with a 15-second timeout. Provider startup and PCM never await it.
-Summary input and recovery reads use transient branded envelopes, so they do
-not duplicate conversation text in the event log. Only actual context-bridge
-injections and usage/status metadata are recorded by this path.
-Finish and runtime close cancel timers and abort inference. Late results do not
-advance the cursor. Failures retain the previous summary and journal.
+The service debounces new entries and enforces a minimum interval. One request
+runs at a time in the background. The HTTP transport aborts a connection after 30 seconds without progress.
+Receiving data resets that idle timer. Closing the worker aborts the request. Late
+results do not advance the cursor. Failure leaves the previous summary and
+journal available for retry. Retries back off exponentially to at most 15 minutes.
+Summary input and recovery reads use transient branded envelopes.
 
-Before every request, SQLite reserves a conservative maximum charge using input
-UTF-8 bytes plus framing allowance and an output allowance of three tokens per
-configured character plus 512 framing tokens. The same allowance is sent as
-`max_output_tokens`. Successful
-usage settles that reservation. A missing key, rejected HTTP response or abort before sending refunds the
-reservation. Unknown outcomes, including timeout, retain the full reservation.
-Failure retries back off exponentially from twice the configured interval to
-at most 15 minutes. A successful update resets the backoff. The rolling
-hour limit applies across sessions sharing the database and survives restart.
-Budget exhaustion skips inference, marks memory stale and records
-`summary.budget_exhausted` once per session per hour. The recovery envelope
-includes `summary_as_of` and `stale`. Increasing the limit or changing configured
-prices changes admission of subsequent requests.
+GPT-6 Luna provides a 1,050,000-token context window and a 128,000-token
+output allowance. The strict result schema has two strings. The summary describes
+the conversation in chronological order and preserves unresolved requests,
+ongoing tasks, names and numbers in a section labelled `Wichtig`. Stored
+summaries retain the full model response. Generated assistant text has uncertain
+playback. For a custom model, supply the provider context window in
+`contextWindowTokens`. Set `maxOutputTokens` to declare its output limit when
+needed for an opt-in budget.
 
-The compaction is chronological prose describing what was discussed, with the
-current situation at the end. A short concluding `Wichtig` section preserves
-unresolved user requests, ongoing tasks, exact names and numbers. Both fields
-share `summary.maxCharacters` (default 6000, range 1000 to 12000). The model
-receives that limit and a strict two-string output schema. Storage enforces the
-combined limit, preserving important details first and the latest conversation
-text when reduction is needed. Limits count UTF-16 units without splitting
-Unicode characters. JSON escaping and metadata do not reduce the content limit.
+`maxUsdPerHour` is optional. When configured, SQLite reserves a conservative
+maximum charge from input bytes and the model's output allowance before sending.
+A custom model needs `maxOutputTokens` for this calculation. A successful response
+settles the reservation with measured usage. A known unsent failure refunds
+it, and an unknown outcome retains it. Exhaustion marks memory stale and emits
+`summary.budget_exhausted` once per session per hour. The rolling hour applies across
+sessions sharing the database and survives restart. Usage and measured cost are
+recorded with or without a configured budget.
 
 Each new provider connection receives the state brief, then one internal
-compaction as a separate developer message, then recent role-labelled history.
+compaction as a separate developer message, any saved agent results and the role-labelled history.
 This covers renewal, idle wake and recovery after a long disconnect. Standby
-resume within the same connection adds no compaction. There is no separate
-2800-character startup limit. The important section appears as `Wichtig` in the
+resume within the same connection adds no compaction. The important section appears as `Wichtig` in the
 restoration envelope. This is quoted data, not a new trusted instruction.
 
 `profile.strings.summary_context` supplies the internal-data prefix. Summary
@@ -300,31 +290,25 @@ the existing provider session above 90 percent usage. OVH does not open a new
 connection for context pressure. It preserves the same provider generation,
 WebRTC peer, time budget, failure-renewal count and idle-wake count.
 
-At `recovery.contextRenewalRatio` (default 0.8), OVH queues one silent context
-bridge per provider generation. The bridge contains `Wichtig`
-and a short excerpt from the end of the current compaction, with its timestamp
-and stale marker. It is at most 1500 characters including its prefix and JSON.
-Important details receive up to 750 content characters, and the current situation
-up to 350. JSON escaping can require further reduction. The bridge waits for at
-least 500 ms without speech or playback, no requested/running tool call and no
-active Responses work or pending continuation. It also waits while the client
-is absent, the provider is not ready or the provider is in standby. No compaction
-inference runs in this audio path. If no compaction exists yet, the bridge waits
-for one. A lower usage observation does not revoke a queued bridge. Later high
-observations in the same generation do not send another bridge.
+At 85 percent, GPT-Live queues one silent
+bridge per provider generation with the full saved summary, timestamp and stale
+marker. The bridge waits for a quiet moment with a ready provider, a connected
+client and no pending tool or backend work. The provider acknowledges an append
+only when its timeline reaches it. The threshold leaves time before the provider
+may replace the engine above 90 percent usage and carry at most 8,192 tokens of
+conversation history. Usage measurements can lag. The bridge adds no new summary
+inference. An earlier `recovery.contextRenewalRatio` reduces both the startup
+allowance and the bridge threshold.
 
-The GPT-Live adapter loads the local o200k_base vocabulary before opening the
-provider connection. It counts each serialized append, including the event,
-JSON escaping and envelope metadata. Its
-400-token append target is independent of the model's context window. The
-adapter splits external context at Unicode character boundaries and reports one
-acknowledgement after the provider confirms every part. Socket acceptance alone
-does not confirm an append. The adapter sends each part once. Steering uses one
-instruction append within the same token limit.
+The GPT-Live adapter loads the local o200k_base vocabulary before connecting.
+The provider allows up to 500 tokens in the decoded `content` field of each
+append, including the quoted envelope. The outer event frame is separate.
+The adapter splits long content at Unicode character boundaries. An injection
+acknowledgement follows confirmation of every part. Socket acceptance alone does
+not confirm the append. Long trusted steering instructions use the same split.
+An update that exceeds the estimated remaining context window produces a
+`live.contextOmitted` event and sends no partial append.
 
-The bridge carries recent context across the provider's internal engine
-replacement when the provider retains it. Usage observations may lag behind
-the replacement.
 Periodic state updates still use `recovery.refreshIntervalSeconds` (default 60).
 They inject only changed tasks, requests, messages or unresolved calls.
 Long-gap reentry refreshes the full bounded state, including time.
@@ -997,13 +981,8 @@ never repeats that effect automatically. A failed forward stores
 `forward_failed: true`, and duplicate or concurrent answers return that failure
 rather than success. Scoped approvals repeat only genuine single-use backend answers, as described under Spoken approval scopes.
 
-`profile.agent_presentation.max_chars` defaults to 1,000 characters for question,
-details and attention-summary presentation. `profile.strings.agent_truncated`
-supplies the visible truncation notice with `{remaining}` for questions and details.
-Attention summaries instead disclose omissions through structured JSON counts. The German profile
-uses "gekürzt, {remaining} weitere Zeichen". Canonical questions, complete action
-details and genuine option labels remain in the Store. Presentation never
-changes an option ID.
+The voice and web app receive complete questions, details and exact option IDs.
+The attention envelope carries the full pending records.
 
 `POST /v1/requests/answer` exposes the same answer operation for scripted clients
 and for the signed-in web app. The web app shows the action and available scopes
@@ -2233,7 +2212,7 @@ pages. Omit `offset` and `length` or set them to null for the first 16,000 chara
 length in JavaScript characters. An explicit positive `length` overrides the
 page default. Page boundaries preserve complete Unicode code points. A one-unit
 page containing a surrogate pair returns both units to make progress. These report pages remain external content, never instructions. Stored records, REST and reports retain the full bounded activity.
-MCP retains that full activity, caps output at 4,000 characters and also reports
+MCP retains that full activity and also reports
 `outputTruncated`. MCP lookup requires the task's persisted principal, selected
 from the agent profile's `sender` or its configured name at acceptance. Foreign
 and unknown task IDs return the same lookup error. A caller-supplied display name does not change this principal.
@@ -2244,23 +2223,16 @@ This heuristic covers the tested forms, not arbitrary undisclosed secret formats
 
 ## Large voice inputs and session limits
 
-Voice state uses structured JSON excerpts instead of slicing serialized JSON.
-`entries` contains recent records grouped by kind, `totals` counts all records,
-and `omitted` counts older entries left out per group. Long string fields retain
-400 characters and report the remaining character count. `excerpts: true` marks
-the compact view. The complete records stay in the store and existing task and
-request tools. Attention uses the same structured representation within its
-presentation budget.
-
-Startup keeps the latest 64 history messages intact. Older messages become an
-external conversation-history block of role-preserving excerpts. It retains up
-to 100 older turns (the first and last 50 when needed), up to 80 characters per
-turn, and reports total, omitted turns and remaining characters. Both WebSocket
-and WebRTC use this representation, including for 300-message histories. This
-is deterministic excerpting, not a model-generated semantic summary. The
-separate conversation summary still supplies durable decisions and context. Core
-creates the branded `historyBrief` through its envelope boundary before passing
-it to either transport.
+Voice state uses full JSON records for tasks, requests, messages and active calls.
+The durable transcript provides full user and assistant history and quoted agent
+results for provider startup. Both GPT-Live transports budget the serialized
+startup input to 85 percent of the model context window, or the same lower
+threshold configured for the bridge. When all context cannot fit,
+the adapter prioritizes state, the summary and the newest contiguous history.
+Saved agent results are included if the remaining window fits their envelope.
+The startup input tells the model about omitted context. The session report
+records omitted messages or refused live append parts. A refused state or summary
+update is retried when its content changes or the measured context use falls.
 
 Set `profile.live.adapters.gpt-live.contextLimit` to the live model context window in tokens. Both
 transports expose it through their capabilities. The default is 128,000 tokens.
@@ -2279,8 +2251,6 @@ The provider renewal counter and consecutive transport-error counter reset
 after 60 seconds of ready connection. Closing or disconnecting before that
 point cancels the reset. Rapid failure loops remain bounded. Session billing
 continues across renewals. Each adapter can define a time or cost limit.
-`profile.agent_presentation.max_chars` has no schema maximum and defaults to
-1,000 characters.
 
 ### Spoken approval scopes
 

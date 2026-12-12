@@ -138,11 +138,7 @@ export class McpDispatch {
     } catch {
       throw new JobAccessError(404);
     }
-    result = {
-      ...result,
-      output: result.output.slice(0, 4000),
-      outputTruncated: result.output.length > 4000,
-    };
+    result = { ...result, outputTruncated: result.outputTruncated ?? false };
     return complete({
       content: [{ type: 'text', text: JSON.stringify(result) }],
       structuredContent: result,

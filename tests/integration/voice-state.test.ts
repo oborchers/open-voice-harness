@@ -20,11 +20,20 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     expect(first.store.voice.reserveProvider(id, 1)).toBe(true);
     expect(first.store.voice.connectionDelay(id, 5000)).toBe(5000);
     expect(first.store.voice.reserveIdleProvider(id, 1)).toBe(true);
-    first.store.voice.transcript(id, 'user', 'Question');
-    first.store.voice.transcript(id, 'assistant', 'Uncertain generated output');
+    first.store.transcript(id, {
+      role: 'user',
+      origin: 'voice',
+      hearing: 'uncertain',
+      text: 'Question',
+    });
     first.store.voice.budget(id, true);
     time.advance(5000);
-    first.store.voice.budget(id, true);
+    first.store.transcript(id, {
+      role: 'assistant',
+      origin: 'voice',
+      hearing: 'uncertain',
+      text: 'Uncertain generated output',
+    });
     first.store.voice.away(id);
     const row = first.db.query('SELECT value FROM voice_state WHERE session_id=?').get(id) as {
       value: string;
@@ -37,7 +46,7 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     expect(second.store.voice.callGeneration(id)).toBe(1);
     expect(second.store.voice.budget(id, false)).toBe(5000);
     expect(second.store.voice.reserveIdleProvider(id, 1)).toBe(false);
-    expect(second.store.voice.history(id)).toMatchObject([
+    expect(second.store.conversations.history(id)).toMatchObject([
       { role: 'user', text: 'Question' },
       { role: 'assistant' },
     ]);

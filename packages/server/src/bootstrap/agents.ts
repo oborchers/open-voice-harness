@@ -8,7 +8,6 @@ import {
   askMessageForRequest,
   MessageDelivery,
   taskText,
-  compactState,
   voiceApprovalMode,
 } from '@ovh/core';
 import type { Store } from '@ovh/core';
@@ -56,12 +55,8 @@ export function agentRuntime(ports: {
 }) {
   const { store, sessionId } = ports;
   let closed = false;
-  const presentation = {
-    maxChars: ports.config.profile.agent_presentation?.max_chars ?? 1000,
-    truncated: ports.config.profile.strings['agent_truncated'] ?? '',
-  };
-  const attention = stateAttention(store, sessionId, presentation);
-  const inputs = runtimeInputs(ports, attention, presentation);
+  const attention = stateAttention(store, sessionId);
+  const inputs = runtimeInputs(ports, attention);
   const unsubscribeMode = store.approvals.subscribe(() => inputs.modeChanged());
   const messages = new Messages({
     ...ports.messageRouting,
@@ -124,7 +119,6 @@ export function agentRuntime(ports: {
 function runtimeInputs(
   ports: Parameters<typeof agentRuntime>[0],
   attention: StateAttention,
-  presentation: { maxChars: number; truncated: string },
 ): PendingInputs {
   const { store, sessionId } = ports;
   const fallback = ports.config.profile.approvals?.mode ?? 'ask';
@@ -134,7 +128,6 @@ function runtimeInputs(
     clock,
     scheduler,
     attention,
-    presentation,
     mode: () => store.approvals.get(ports.cwd, fallback),
     automaticText: ports.config.profile.strings['approval_auto_transcript'] ?? '',
     ...(ports.beforePermission ? { beforePermission: ports.beforePermission } : {}),
@@ -221,11 +214,7 @@ function registerBackends({
   }
 }
 
-function stateAttention(
-  store: Store,
-  sessionId: SessionId,
-  presentation: { maxChars: number; truncated: string },
-) {
+function stateAttention(store: Store, sessionId: SessionId) {
   return new StateAttention(() => {
     const records = store
       .records(sessionId)
@@ -238,7 +227,7 @@ function stateAttention(
       );
     return {
       count: new Set(records.map((record) => attentionIdentity(store, record))).size,
-      summary: compactState({ records }, presentation.maxChars),
+      summary: JSON.stringify({ records }),
     };
   });
 }

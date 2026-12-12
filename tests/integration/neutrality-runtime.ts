@@ -73,7 +73,7 @@ function command(op: string, args: Record<string, unknown>) {
         startup,
         injected,
         audio: live.audio.map((packet) => [...packet.samples]),
-        history: runtime.store.voice.history(sessionId),
+        history: runtime.store.conversations.history(sessionId),
         snapshot: runtime.store.snapshot(sessionId),
         events: runtime.store.events(0),
         calls: runtime.store.calls(sessionId),

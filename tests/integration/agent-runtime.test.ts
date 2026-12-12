@@ -234,7 +234,7 @@ test('unconfigured ingress returns 503 and malformed wire payloads never enter s
   ).toThrow();
   expect(runtime.attention.snapshot().count).toBe(0);
   expect(JSON.parse(runtime.attention.snapshot().summary)).toMatchObject({
-    totals: { records: 0 },
+    records: [],
   });
   runtime.close();
   h.store.close();
@@ -339,10 +339,8 @@ test('agent registry accepts a new backend string and consumes selected sources 
   rmSync(options.cwd, { recursive: true, force: true });
 });
 
-test('attention summaries are bounded while full pending requests remain available', () => {
-  const options = folder(
-    '[profile.agent_presentation]\nmax_chars=128\n[profile.strings]\nagent_truncated="gekürzt, {remaining} weitere Zeichen"\n',
-  );
+test('attention summaries carry the full pending request', () => {
+  const options = folder('');
   const runtime = start(options);
   try {
     const input: PendingInput = {
@@ -356,12 +354,10 @@ test('attention summaries are bounded while full pending requests remain availab
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
     };
     runtime.inputs.add(input, () => Promise.resolve());
-    expect(runtime.attention.snapshot().summary.length).toBeLessThanOrEqual(128);
     expect(JSON.parse(runtime.attention.snapshot().summary)).toMatchObject({
-      omitted: { records: 1 },
+      records: [{ data: { input: { question: input.question, details: input.details } } }],
     });
     expect(runtime.inputs.list()[0]?.question).toBe(input.question);
-    expect(runtime.inputs.list()[0]?.presentation?.question).toContain('gekürzt');
   } finally {
     runtime.close();
     rmSync(options.cwd, { recursive: true, force: true });

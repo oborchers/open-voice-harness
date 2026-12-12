@@ -66,7 +66,7 @@ for (const provider of ['brave', 'tavily', 'exa', 'searxng'] as const) {
           expect(new Headers(init.headers).get('x-api-key')).toBe('fixture-key');
           expect(body).toMatchObject({
             numResults: 1,
-            contents: { highlights: { maxCharacters: 1000 } },
+            contents: { highlights: true },
           });
         }
       }
@@ -214,13 +214,13 @@ test('search credentials and provider failures stay bounded and do not expose se
   await rejects(() => searchWeb(config, { query: 'x' }, { secret }, abort.signal), 'stopped');
 });
 
-test('normalization rejects non-web links and caps snippets without retaining provider fields', () => {
+test('normalization rejects non-web links and keeps full snippets and discards unrelated provider fields', () => {
   expect(
     searchResults(
       [{ ...result, title: 'a'.repeat(600), snippet: 'b'.repeat(1500), raw: 'discard' }],
       5,
     )[0],
-  ).toEqual({ title: 'a'.repeat(500), url: result.url, snippet: 'b'.repeat(1000) });
+  ).toEqual({ title: 'a'.repeat(600), url: result.url, snippet: 'b'.repeat(1500) });
   expect(searchResults([{ url: result.url }], 5)).toEqual([
     { url: result.url, title: '', snippet: '' },
   ]);

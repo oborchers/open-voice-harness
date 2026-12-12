@@ -19,7 +19,9 @@ export const gptCases: LiveCase[] = (['websocket', 'webrtc'] as const).flatMap((
       expect(startup).toMatchObject({ session: { delegation: { type: delegation } } });
       expect(f.selection.resolved.interruptionSource).toBe('local');
       expect(f.live.steer?.(profileText('Keep the current result.'))).toBe(true);
-      expect(fitsAppend(f.peer.sent.at(-1)!)).toBe(true);
+      expect(fitsAppend((JSON.parse(f.peer.sent.at(-1)!) as { content: string }).content)).toBe(
+        true,
+      );
       if (delegation === 'client') await clientTool(f);
       else responsesTool(f);
       finishUsage(f);
@@ -49,7 +51,9 @@ async function clientTool(f: LiveFixture) {
   f.live.submitToolResult(call!.callId, f.envelope(longMaterial), 7);
   const frames = peer.sent.slice(offset);
   expect(frames.length).toBeGreaterThan(1);
-  expect(frames.every(fitsAppend)).toBe(true);
+  expect(
+    frames.every((frame) => fitsAppend((JSON.parse(frame) as { content: string }).content)),
+  ).toBe(true);
   const restored = frames
     .map((frame) => {
       const { content } = JSON.parse(frame) as { content: string };

@@ -14,9 +14,10 @@ import type {
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
-import { base64, number, object, startup, text } from './protocol';
+import { base64, number, object, text } from './protocol';
 import { Responses } from './responses';
-import { appendContent, fitsAppend, preloadTokenizer, splitForAppend } from './gpt-injection';
+import { appendContent, countAppendTokens, splitForAppend } from './gpt-injection';
+import { startupContext } from './gpt-context';
 import { ClientDispatcher } from './client-dispatcher';
 
 export const gptPriceVersion = '2026-12-11';
@@ -71,6 +72,8 @@ export class GptLive implements LiveAdapter {
   private segment = 0;
   private expiresAt: number | undefined;
   private injection = 0;
+  private contextUsed = 0;
+  protected startupFrame: ReturnType<typeof startupContext>['event'] | undefined;
   private readonly injections = new Map<string, PendingInjection>();
   private responses: Responses | undefined;
   private client: ClientDispatcher | undefined;
@@ -94,8 +97,10 @@ export class GptLive implements LiveAdapter {
       throw new Error('Live model, voice and backend model are required');
     if (input.delegation === 'client' && (!this.clientPorts || !this.scheduler))
       throw new Error('Client delegation requires a dispatcher and scheduler');
-    preloadTokenizer();
+    const context = startupContext(input, this.capabilities.contextLimit!);
     this.close();
+    this.startupFrame = context.event;
+    this.contextUsed = context.used;
     this.generation = input.providerGen;
     this.position = 0;
     this.segment = 0;
@@ -128,9 +133,10 @@ export class GptLive implements LiveAdapter {
             send: (event) => this.send(event),
           })
         : undefined;
+    if (context.omitted) this.omitted('startup', context.omitted);
     this.socket = this.factory.open({
       open: () => {
-        if (token === this.token && this.active) this.send(startup(input), true);
+        if (token === this.token && this.active) this.send(context.event, true);
       },
       message: (data) => {
         if (token === this.token) this.receive(data);
@@ -229,6 +235,9 @@ export class GptLive implements LiveAdapter {
       (used !== undefined && this.capabilities.contextLimit
         ? used / this.capabilities.contextLimit
         : undefined);
+    if (used !== undefined) this.contextUsed = Math.ceil(used);
+    else if (ratio !== undefined && ratio <= 1)
+      this.contextUsed = Math.ceil(ratio * this.capabilities.contextLimit!);
     const seconds = number(object(event['usage'])['seconds']);
     this.emit({
       type: 'usage',
@@ -280,34 +289,53 @@ export class GptLive implements LiveAdapter {
     }
     return true;
   }
-  inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode): void {
+  private omitted(id: string, omitted: number): void {
+    this.emit({ type: 'contextOmitted', providerGen: this.generation, id, omitted });
+  }
+  private fitAppends(id: string, contents: string[]): boolean {
+    const tokens = contents.reduce((total, content) => total + countAppendTokens(content), 0);
+    if (this.contextUsed + tokens > this.capabilities.contextLimit!) {
+      this.omitted(id, contents.length);
+      return false;
+    }
+    this.contextUsed += tokens;
+    return true;
+  }
+  inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode): boolean {
     if (!this.ready || !this.active) throw new Error('Provider is disconnected');
     const id = `inject_${++this.injection}`;
     const partId = (part: number) => (part === 0 ? id : `${id}_${part}`);
-    const payloads = splitForAppend(typeof input === 'string' ? input : input.text, (text, part) =>
+    const contents = splitForAppend(typeof input === 'string' ? input : input.text, (text) =>
+      appendContent(input, text),
+    );
+    const contextId = typeof input === 'string' ? id : input.id;
+    if (!this.fitAppends(contextId, contents)) return false;
+    const payloads = contents.map((content, part) =>
       JSON.stringify({
         type:
           mode === 'spoken' ? gptProviderEvents.appendCommentary : gptProviderEvents.appendThinking,
         event_id: partId(part),
         delegation_id: null,
-        content: appendContent(input, text),
+        content,
       }),
     );
     const pending = {
       mode,
-      id: typeof input === 'string' ? id : input.id,
+      id: contextId,
       remaining: payloads.length,
     };
     payloads.forEach((_, part) => this.injections.set(partId(part), pending));
-    this.sendInjection(payloads, partId);
+    return this.sendInjection(payloads, partId);
   }
-  private sendInjection(payloads: string[], partId: (part: number) => string): void {
+  private sendInjection(payloads: string[], partId: (part: number) => string): boolean {
     try {
       for (const payload of payloads)
         if (!this.socket?.send(payload)) throw new Error('Provider rejected append');
+      return true;
     } catch {
       payloads.forEach((_, part) => this.injections.delete(partId(part)));
       this.error('provider_backpressure');
+      return false;
     }
   }
   private ack(id: string): void {
@@ -346,15 +374,22 @@ export class GptLive implements LiveAdapter {
     const eventId = `steer_${++this.injection}`;
     let transportResult: 'accepted' | 'rejected' | 'unavailable' = 'unavailable';
     if (this.ready && this.active) {
-      const payload = JSON.stringify({
-        type: gptProviderEvents.appendInstructions,
-        event_id: eventId,
-        delegation_id: null,
-        content: instruction,
-      });
       try {
+        const contents = splitForAppend(instruction, (value) => value);
         transportResult =
-          fitsAppend(payload) && this.socket?.send(payload) ? 'accepted' : 'rejected';
+          this.fitAppends(eventId, contents) &&
+          contents.every((content, part) =>
+            this.socket?.send(
+              JSON.stringify({
+                type: gptProviderEvents.appendInstructions,
+                event_id: part === 0 ? eventId : `${eventId}_${part}`,
+                delegation_id: null,
+                content,
+              }),
+            ),
+          )
+            ? 'accepted'
+            : 'rejected';
       } catch {
         transportResult = 'rejected';
       }

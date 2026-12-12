@@ -48,7 +48,7 @@ function restart(r: Replay) {
       }
       if (e.type === 'live.closed') f.relay.receive(c.link, JSON.stringify({ type: 'finish' }));
       if (e.type !== 'live.ready') continue;
-      const history = f.store.voice.history(f.state().id);
+      const history = f.store.conversations.history(f.state().id);
       expect(history.at(-1)?.role).toBe('user');
       c = f.client();
       f.hello(c, { newStart: true });
@@ -58,7 +58,9 @@ function restart(r: Replay) {
         type: string;
         session: { input: { role: string; content: { text: string }[] }[] };
       };
-      expect(input.history).toEqual(history);
+      expect(input.history.map((item) => item.text).join('')).toEqual(
+        history.map((item) => item.text).join(''),
+      );
       expect(input.historyBoundary).toBe(
         profileText(effectiveConfig([], false).values.profile.strings['history_boundary']!),
       );

@@ -12,7 +12,7 @@ export function text(value: unknown): string {
 export function number(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
-export function startup(input: LiveConnect): object {
+export function startup(input: LiveConnect) {
   return {
     type: gptProviderEvents.startSession,
     session: {

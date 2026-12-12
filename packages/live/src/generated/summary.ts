@@ -2,9 +2,6 @@
 export const summarySchema = {
   type: 'object',
   additionalProperties: false,
-  properties: {
-    conversation: { type: 'string', maxLength: 12000 },
-    important: { type: 'string', maxLength: 12000 },
-  },
+  properties: { conversation: { type: 'string' }, important: { type: 'string' } },
   required: ['conversation', 'important'],
 } as const;

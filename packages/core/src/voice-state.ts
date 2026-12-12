@@ -1,10 +1,9 @@
-import type { Clock, DatabasePort, HistoryItem, SessionId, Digest } from './contracts';
+import type { Clock, DatabasePort, SessionId, Digest } from './contracts';
 
 interface VoiceData {
   token: string;
   callGen: number;
   awayAt: number | null;
-  history: HistoryItem[];
   spentMs: number;
   openAt: number | null;
   providerOpens: number;
@@ -28,7 +27,6 @@ export class VoiceState {
     return {
       token: '',
       awayAt: null,
-      history: [],
       spentMs: 0,
       openAt: null,
       ...data,
@@ -108,6 +106,12 @@ export class VoiceState {
     data.spentMs += Math.max(0, now - data.openAt);
     data.openAt = now;
   }
+  checkpoint(id: SessionId): void {
+    const data = this.read(id);
+    if (data.openAt === null) return;
+    this.accrue(data);
+    this.write(id, data);
+  }
   budget(id: SessionId, open: boolean): number {
     const data = this.read(id);
     this.accrue(data);
@@ -119,20 +123,5 @@ export class VoiceState {
     const data = this.read(id);
     data.awayAt = this.now();
     this.write(id, data);
-  }
-  transcript(id: SessionId, role: HistoryItem['role'], text: string): void {
-    const data = this.read(id);
-    this.accrue(data);
-    const previous = data.history.at(-1);
-    if (previous?.role === role) previous.text = (previous.text + text).slice(-4096);
-    else data.history.push({ role, text: text.slice(-4096) });
-    // Bound restoration by characters as well as messages.
-    data.history = data.history.slice(-64);
-    while (data.history.reduce((size, item) => size + item.text.length, 0) > 16000)
-      data.history.shift();
-    this.write(id, data);
-  }
-  history(id: SessionId): HistoryItem[] {
-    return this.read(id).history;
   }
 }

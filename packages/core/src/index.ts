@@ -23,9 +23,6 @@ export { AgentTasks } from './agent-tasks';
 export { ToolCalls } from './tool-calls';
 export { IdlePolicy } from './idle-policy';
 
-export { boundedText } from './agent-presentation';
-export type { PresentationOptions } from './agent-presentation';
-
 export { parseUserRequestAnswer } from './validation';
 
 export { Messages, askMessageForRequest } from './messages';
@@ -42,11 +39,7 @@ export { EffectGate } from './effect-gate';
 
 export { parseSecretWrite } from './validation';
 
-export { compactConversation } from './compaction';
 export { parseAgentActivity } from './validation';
-
-export { compactState } from './compact-state';
-export { compactHistory } from './history-context';
 
 export { ConversationMissing } from './conversations';
 

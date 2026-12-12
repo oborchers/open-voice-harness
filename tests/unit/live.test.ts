@@ -1,4 +1,8 @@
-import { preloadTokenizer, splitForAppend } from '../../packages/live/src/gpt-injection';
+import {
+  fitsAppend,
+  preloadTokenizer,
+  splitForAppend,
+} from '../../packages/live/src/gpt-injection';
 import { resolvedLive } from '../live/configured-adapter';
 import { expect, test } from 'bun:test';
 import { GptLive, FakeLive, gptLiveCapabilities } from '@ovh/live';
@@ -10,7 +14,7 @@ import type {
   AudioPacket,
   HistoryItem,
 } from '@ovh/core/contracts';
-import { effectiveConfig, externalEnvelope, profileText, compactHistory } from '@ovh/core';
+import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { virtualTime } from './time';
@@ -114,7 +118,14 @@ test('trusted steering uses the Live instruction event without claiming cancella
     delegation_id: null,
     content: 'Stop and listen.',
   });
-  expect(s.live.steer(profileText('漢字😀'.repeat(500)))).toBe(false);
+  const sent = s.connections[0]!.sent;
+  const before = sent.length;
+  const instruction = profileText('漢字😀'.repeat(500));
+  expect(s.live.steer(instruction)).toBe(true);
+  const parts = sent.slice(before) as { content: string }[];
+  expect(parts.length).toBeGreaterThan(1);
+  expect(parts.every(({ content }) => fitsAppend(content))).toBe(true);
+  expect(parts.map(({ content }) => content).join('')).toBe(instruction);
   expect(gptLiveCapabilities.cancel).toBe('unsupported');
   s.live.close();
 });
@@ -322,22 +333,15 @@ test('GPT-Live preserves startup roles and separates state context from speech h
   ).toThrow('required');
   s.live.connect({
     ...input,
-    ...compactHistory(
-      Array.from({ length: 300 }, (_, i) => ({ role: 'user', text: `message ${i}` })),
-      '2026-12-12T00:00:00Z',
-    ),
+    history: Array.from({ length: 300 }, (_, i) => ({ role: 'user', text: `message ${i}` })),
   });
   s.connections.at(-1)!.events.open();
   const restored = s.connections.at(-1)!.sent[0] as {
     session: { input: { content: { text: string }[] }[] };
   };
-  expect(restored.session.input.length).toBeLessThan(128);
-  expect(JSON.stringify(restored)).toContain('message 0');
-  expect(JSON.stringify(restored)).toContain('message 299');
-  const historyEnvelope = JSON.parse(restored.session.input[0]!.content[0]!.text) as {
-    external: { text: string };
-  };
-  expect(JSON.parse(historyEnvelope.external.text)).toMatchObject({ total: 236 });
+  expect(restored.session.input).toHaveLength(300);
+  expect(restored.session.input[0]!.content[0]!.text).toBe('message 0');
+  expect(restored.session.input.at(-1)!.content[0]!.text).toBe('message 299');
   s.live.close();
 });
 test('empty startup history adds no resumption boundary', () => {

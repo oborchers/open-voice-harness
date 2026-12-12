@@ -882,8 +882,8 @@ test('voice status is compact and active-first while canonical records and MCP r
       { name: 'agent_status', arguments: { task_id: taskId } },
       context,
     )) as { structuredContent: import('@ovh/core/contracts').AgentResult };
-    expect(full.structuredContent.output).toHaveLength(4000);
-    expect(full.structuredContent.outputTruncated).toBe(true);
+    expect(full.structuredContent.output).toBe(restoredReport);
+    expect(full.structuredContent.outputTruncated).toBe(false);
     expect(full.structuredContent.activity?.toolCalls).toHaveLength(20);
     expect(
       mcp.call(

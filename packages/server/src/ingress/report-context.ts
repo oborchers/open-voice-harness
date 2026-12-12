@@ -29,6 +29,7 @@ export function reportContext(events: Event[]) {
   return {
     maximumUsageRatio: measured.length ? Math.max(...measured) : null,
     bridges,
+    omissions: contextOmissions(events),
     generations: [...generations].map(([providerGen, row]) => ({
       providerGen,
       maximumUsageRatio: row.maximumUsageRatio,
@@ -37,4 +38,14 @@ export function reportContext(events: Event[]) {
     possibleProviderSwitches: reductions.length,
     note: 'Observed ratio drops of at least 0.2 within one provider generation may indicate an internal provider engine switch. They do not confirm a switch. Missing context measurements are unknown.',
   };
+}
+
+function contextOmissions(events: Event[]) {
+  return events.flatMap((event) => {
+    if (event.type !== 'live.contextOmitted') return [];
+    const { id, omitted } = eventData(event);
+    return typeof id === 'string' && typeof omitted === 'number'
+      ? [{ providerGen: event.providerGen, seq: event.seq, id, omitted }]
+      : [];
+  });
 }

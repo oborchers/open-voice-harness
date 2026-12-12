@@ -506,12 +506,14 @@ test('context report retains per-generation maxima and labels large drops as obs
     event('live.usage', 10, { contextUsageRatio: -1 }, 2),
     event('live.usage', 11, { contextUsageRatio: 1.5 }, 2),
     event('connection.provider', 12, {}, 3),
+    event('live.contextOmitted', 13, { id: 'startup', omitted: 7 }, 3),
   ];
   const result = sessionReport(events, profile);
   expect(result.context).toMatchObject({
     maximumUsageRatio: 0.95,
     bridges: 1,
     possibleProviderSwitches: 1,
+    omissions: [{ providerGen: 3, id: 'startup', omitted: 7 }],
     generations: [
       { providerGen: 1, maximumUsageRatio: 0.95 },
       { providerGen: 2, maximumUsageRatio: 0.25 },

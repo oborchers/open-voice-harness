@@ -13,6 +13,12 @@ import type {
 import type { ModelProvider } from './model';
 import type { Digest, LiveAdapter, LiveSocketFactory, Scheduler, WebRtcProvider } from './ports';
 
+// A rollover bridge needs time to reach the provider before its context threshold.
+const defaultContextBridgeRatio = 0.85;
+export function contextBridgeRatio(configured?: number): number {
+  return Math.min(configured ?? defaultContextBridgeRatio, defaultContextBridgeRatio);
+}
+
 export type LiveTransport = LiveAdapterDescriptor['transports'][number];
 export type LiveDetection = Pick<
   LiveConnect,

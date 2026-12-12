@@ -1,59 +1,182 @@
 import { expect, test } from 'bun:test';
-import { compactState, compactHistory, effectiveConfig, profileText } from '@ovh/core';
+import { effectiveConfig, internalEnvelope, profileText } from '@ovh/core';
 import { GptLive, webRtcSession } from '@ovh/live';
 import { configuredLive } from '../live/configured-adapter';
 import { compactMcpCatalog } from '../../packages/tools/src/mcp-limits';
 import type { LiveEvent, LiveSocketEvents } from '@ovh/core/contracts';
+import { startup } from '../../packages/live/src/protocol';
+import { startupContext } from '../../packages/live/src/gpt-context';
+import { countAppendTokens, fitsAppend } from '../../packages/live/src/gpt-injection';
+import { restoration } from '../../packages/server/src/ingress/summary-context';
+import { voiceContext } from '../../packages/server/src/ingress/voice-context';
 import { fixture } from './relay-fixture';
 
-test('structured state preserves recent records and accounts for every omitted older entry', () => {
-  const records = Array.from({ length: 300 }, (_, id) => ({ id, text: '\\"ä😀'.repeat(1000) }));
-  const encoded = compactState({ tasks: records, requests: [], calls: [], messages: [] });
-  const result = JSON.parse(encoded) as {
-    entries: { tasks: { id: number; text: { remaining: number } }[] };
-    totals: { tasks: number };
-    omitted: { tasks: number };
-  };
-  expect(encoded.length).toBeLessThanOrEqual(8000);
-  expect(result.entries.tasks.at(-1)!.id).toBe(299);
-  expect(result.totals.tasks).toBe(300);
-  expect(result.omitted.tasks + result.entries.tasks.length).toBe(300);
-  expect(result.entries.tasks[0]!.text.remaining).toBeGreaterThan(0);
-  expect(JSON.parse(compactState({ records: [null, 3, ['short', true]] }))).toMatchObject({
-    entries: { records: [null, 3, ['short', true]] },
-    omitted: { records: 0 },
-  });
-  expect(JSON.parse(compactState({}, 0))).toMatchObject({ entries: {} });
-});
+const connection = {
+  providerGen: 1,
+  instructions: profileText('trusted'),
+  model: 'test',
+  voice: 'test',
+  backendModel: 'test',
+};
 
-test('300 history turns start through WebRTC with old excerpts and current full turns', () => {
+test('300 full history turns and long UTF-8 messages survive GPT WebRTC startup', () => {
   const history = Array.from({ length: 300 }, (_, i) => ({
     role: 'user' as const,
-    text: `turn ${i} ` + 'x'.repeat(200),
+    text: `turn ${i} ` + 'ä😀'.repeat(100),
   }));
-  const session = webRtcSession({
-    ...compactHistory(history, '2026-12-12T00:00:00Z'),
-    providerGen: 1,
-    instructions: profileText('trusted'),
-    model: 'test',
-    voice: 'test',
-    backendModel: 'test',
-  }) as { input: { role: string; content: { text: string }[] }[] };
-  expect(session.input).toHaveLength(65);
-  const envelope = JSON.parse(session.input[0]!.content[0]!.text) as {
-    external: { text: string; kind: string; source: string };
+  const session = webRtcSession({ ...connection, history }) as {
+    input: { role: string; content: { text: string }[] }[];
   };
-  const compact = JSON.parse(envelope.external.text) as { messages: { text: string }[] };
-  expect(envelope.external).toMatchObject({ kind: 'internal', source: 'runtime' });
-  expect(compact).toMatchObject({ kind: 'conversation-history', total: 236, omitted: 136 });
-  expect(compact.messages[0]!.text).toStartWith('turn 0 ');
-  expect(session.input.at(-1)!.content[0]!.text).toBe(history.at(-1)!.text);
-  const smaller = webRtcSession({
-    ...compactHistory(history.slice(0, 70), '2026-12-12T00:00:00Z'),
-    providerGen: 1,
-    instructions: profileText('trusted'),
+  expect(session.input.map((item) => item.content[0]!.text)).toEqual(
+    history.map((item) => item.text),
+  );
+});
+
+test('startup context overflow keeps recent history and reports omitted messages', () => {
+  const history = Array.from({ length: 100 }, (_, i) => ({
+    role: 'user' as const,
+    text: `turn ${i}: ` + 'ä😀'.repeat(50),
+  }));
+  const input = {
+    ...connection,
+    history,
+    historyBoundary: profileText('Wait for a new question.'),
+    stateBrief: profileText('Current state'),
+    historyBrief: internalEnvelope({
+      id: 'large-result',
+      time: '2026-12-12T00:00:00Z',
+      text: 'result ä😀'.repeat(1000),
+    }),
+  };
+  const limit = 900;
+  const { event, used, omitted } = startupContext(input, limit);
+  const texts = event.session.input.map((item) => item.content[0]!.text);
+  expect(texts[0]).toContain('did not fit');
+  expect(texts[1]).toBe('Current state');
+  expect(texts.at(-2)).toBe(history.at(-1)!.text);
+  expect(texts.at(-1)).toBe(input.historyBoundary);
+  expect(texts).not.toContain(history[0]!.text);
+  expect(texts).not.toContain(input.historyBrief.text);
+  const fullTurns = history.filter((turn) => texts.includes(turn.text));
+  expect(omitted).toBe(history.length - fullTurns.length + 1);
+  expect(used).toBeLessThanOrEqual(limit);
+  expect(countAppendTokens(JSON.stringify(event))).toBeLessThanOrEqual(limit);
+  expect(() => startupContext(input, 1)).toThrow('setup exceeds');
+});
+
+test('startup below model rollover preserves the bridge headroom even at 95 percent input', () => {
+  const window = 1000;
+  const input = {
+    ...connection,
+    history: [{ role: 'user' as const, text: ' apple'.repeat(880) + ' current question' }],
+  };
+  const full = countAppendTokens(JSON.stringify(startup(input)));
+  expect(full).toBeGreaterThan(900);
+  expect(full).toBeLessThan(window);
+  const { event, used, omitted } = startupContext(input, window);
+  expect(used).toBeLessThanOrEqual(850);
+  expect(countAppendTokens(JSON.stringify(event))).toBeLessThanOrEqual(850);
+  expect(event.session.input[0]!.content[0]!.text).toContain('did not fit');
+  expect(event.session.input.at(-1)!.content[0]!.text).toEndWith('current question');
+  expect(omitted).toBe(1);
+  expect(startupContext({ ...input, contextRenewalRatio: 0.8 }, window).used).toBeLessThanOrEqual(
+    800,
+  );
+});
+
+test('a long recent turn uses the remaining startup window without splitting Unicode', () => {
+  const text = 'ä😀 '.repeat(1000) + 'recent question';
+  const limit = 500;
+  const { event, used, omitted } = startupContext(
+    {
+      ...connection,
+      history: [{ role: 'user', text }],
+    },
+    limit,
+  );
+  const suffix = event.session.input.at(-1)!.content[0]!.text;
+  expect(suffix).toEndWith('recent question');
+  expect(suffix.length).toBeLessThan(text.length);
+  expect(text.endsWith(suffix)).toBe(true);
+  expect(suffix).not.toContain('\uFFFD');
+  expect(omitted).toBe(1);
+  expect(used).toBeLessThanOrEqual(limit);
+  expect(countAppendTokens(JSON.stringify(event))).toBeLessThanOrEqual(limit);
+});
+
+test('restoration includes full durable transcript and agent results', () => {
+  const f = fixture();
+  const id = f.state().id;
+  const text = 'ä😀'.repeat(6000);
+  f.store.transcript(id, { role: 'user', text, origin: 'voice', hearing: 'received' });
+  f.store.transcript(id, { role: 'agent', text, origin: 'agent', hearing: 'uncertain' });
+  const result = restoration(f.store, id, effectiveConfig([], false).values.profile);
+  expect(result.history).toEqual([{ role: 'user', text }]);
+  expect(JSON.parse(result.historyBrief!.text)).toEqual({ agentResults: [{ text }] });
+  expect(JSON.parse(voiceContext(f.store, id).text)).toMatchObject({
+    tasks: [],
+    requests: [],
+    messages: [],
+    calls: [],
   });
-  expect(JSON.stringify(smaller)).toContain('turn 0');
+  f.done();
+});
+
+test('GPT-Live accepts 500 content tokens in a single append and splits 501', () => {
+  const part = ' apple'.repeat(500);
+  expect(countAppendTokens(part)).toBe(500);
+  expect(fitsAppend(part)).toBe(true);
+  expect(fitsAppend(part + ' apple')).toBe(false);
+});
+
+test('live appends preserve Unicode and refuse the whole update if the remaining window is too small', () => {
+  const frames: { content?: string }[] = [];
+  const events: LiveEvent[] = [];
+  let socket!: LiveSocketEvents;
+  const live = new GptLive({
+    open(value) {
+      socket = value;
+      return {
+        send: (frame) => {
+          frames.push(JSON.parse(frame) as { content?: string });
+          return true;
+        },
+        close() {},
+      };
+    },
+  });
+  live.subscribe((event) => events.push(event));
+  live.connect({ ...connection, history: [] });
+  socket.open();
+  socket.message(JSON.stringify({ type: 'session.started' }));
+  const input = internalEnvelope({
+    id: 'long-state',
+    time: '2026-12-12T00:00:00Z',
+    text: 'ä😀"'.repeat(3000),
+  });
+  expect(live.inject(input, 'silent')).toBe(true);
+  const contents = frames.flatMap((frame) => (frame.content ? [frame.content] : []));
+  expect(contents.length).toBeGreaterThan(1);
+  expect(contents.every(fitsAppend)).toBe(true);
+  expect(
+    contents
+      .map((content) => (JSON.parse(content) as { external: { text: string } }).external.text)
+      .join(''),
+  ).toBe(input.text);
+  socket.message(
+    JSON.stringify({
+      type: 'session.usage.updated',
+      context_window: { used_tokens: 127_999 },
+    }),
+  );
+  expect(live.inject(input, 'silent')).toBe(false);
+  expect(frames).toHaveLength(contents.length + 1);
+  expect(events.at(-1)).toMatchObject({
+    type: 'contextOmitted',
+    id: input.id,
+    omitted: contents.length,
+  });
+  live.close();
 });
 
 test('catalog degradation shortens descriptions while preserving tool identities and schemas', () => {
@@ -82,7 +205,6 @@ test('profile accepts larger deliberate limits and configures both live transpor
         value: {
           config_version: 1,
           profile: {
-            agent_presentation: { max_chars: 20000 },
             live: {
               adapter: 'gpt-live',
               adapters: { 'gpt-live': { contextLimit: 256000, maxSessionSeconds: 90000 } },
@@ -177,22 +299,4 @@ test('stable ready connections reset renewal and error budgets while rapid failu
   f.time.advance(500);
   expect(c.controls().some((event) => event.reason === 'provider_limit')).toBe(true);
   f.done();
-});
-
-test('history and state excerpts preserve whole emoji at character boundaries', () => {
-  const value = 'a'.repeat(399) + '😀' + 'z';
-  const state = JSON.parse(compactState({ records: [value] })) as {
-    entries: { records: { text: string; remaining: number }[] };
-  };
-  expect(state.entries.records[0]).toEqual({ text: 'a'.repeat(399), remaining: 3 });
-  const history = compactHistory(
-    Array.from({ length: 65 }, () => ({ role: 'user' as const, text: 'a'.repeat(79) + '😀z' })),
-    '2026-12-12T00:00:00Z',
-  );
-  expect(history.historyBrief!.text).not.toContain('\\ud83d');
-  const data = JSON.parse(history.historyBrief!.text) as {
-    messages: { text: string; remaining: number }[];
-  };
-  expect(data.messages[0]).toMatchObject({ text: 'a'.repeat(79), remaining: 3 });
-  expect(compactHistory([], '2026-12-12T00:00:00Z')).toEqual({ history: [] });
 });

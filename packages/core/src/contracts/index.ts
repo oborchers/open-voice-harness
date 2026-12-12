@@ -13,3 +13,5 @@ export type * from './http';
 export { textPage } from './text';
 
 export { InputError } from './input-error';
+
+export { contextBridgeRatio } from './live-adapter';

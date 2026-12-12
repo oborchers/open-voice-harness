@@ -12,7 +12,8 @@ import type {
   IdleConfig,
 } from '@ovh/core/contracts';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
-import { object, startup } from './protocol';
+import { object } from './protocol';
+import { startupContext } from './gpt-context';
 
 type MediaSession = Awaited<ReturnType<WebRtcProvider['create']>>;
 export const webRtcStandbyUsdPerMinute = 0.02;
@@ -111,7 +112,10 @@ export class GptWebRtc extends GptLive {
     this.negotiating = true;
     const revision = this.revision;
     try {
-      const session = await this.provider.create(webRtcSession(this.input), offer);
+      const session = await this.provider.create(
+        webRtcSession(this.input, this.startupFrame!.session),
+        offer,
+      );
       if (revision !== this.revision) {
         void session.close().catch(() => {});
         throw new Error('Stale WebRTC negotiation');
@@ -275,8 +279,10 @@ export class GptWebRtc extends GptLive {
   }
 }
 
-export function webRtcSession(input: LiveConnect): object {
-  const session = object(object(startup(input))['session']);
+export function webRtcSession(
+  input: LiveConnect,
+  session = startupContext(input, gptLiveCapabilities.contextLimit!).event.session,
+): object {
   const timeout = webRtcIdleTimeout(input.idle);
   return {
     ...session,

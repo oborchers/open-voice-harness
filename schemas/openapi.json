@@ -3933,17 +3933,6 @@
                   "$ref": "#/components/schemas/AgentProfile"
                 }
               },
-              "agent_presentation": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "max_chars": {
-                    "type": "integer",
-                    "minimum": 128
-                  }
-                },
-                "required": []
-              },
               "summary": {
                 "$ref": "#/components/schemas/SummaryConfig"
               },
@@ -4366,17 +4355,6 @@
                 "additionalProperties": {
                   "$ref": "#/components/schemas/AgentProfile"
                 }
-              },
-              "agent_presentation": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "max_chars": {
-                    "type": "integer",
-                    "minimum": 128
-                  }
-                },
-                "required": []
               },
               "summary": {
                 "$ref": "#/components/schemas/SummaryConfig"
@@ -5021,6 +4999,11 @@
               "responses",
               "client"
             ]
+          },
+          "contextRenewalRatio": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
           },
           "confirmationTimeoutSeconds": {
             "type": "integer",
@@ -6322,6 +6305,32 @@
             "additionalProperties": false,
             "properties": {
               "type": {
+                "const": "contextOmitted"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "id": {
+                "type": "string"
+              },
+              "omitted": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "id",
+              "omitted"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
                 "const": "ready"
               },
               "providerGen": {
@@ -6973,7 +6982,7 @@
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 1,
-            "default": 0.8
+            "description": "Optional earlier context bridge and startup fraction. The technical maximum is selected by the runtime."
           }
         },
         "required": []
@@ -7724,9 +7733,6 @@
             "type": "integer",
             "minimum": 0
           },
-          "presentation": {
-            "$ref": "#/components/schemas/InputPresentation"
-          },
           "approval": {
             "$ref": "#/components/schemas/ApprovalTarget"
           }
@@ -7987,32 +7993,6 @@
         },
         "required": [
           "accepted"
-        ]
-      },
-      "InputPresentation": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "question": {
-            "type": "string"
-          },
-          "details": {
-            "type": "string"
-          },
-          "questionRemaining": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "detailsRemaining": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "question",
-          "details",
-          "questionRemaining",
-          "detailsRemaining"
         ]
       },
       "UserRequestAnswer": {
@@ -8672,11 +8652,15 @@
             "minimum": 0,
             "maximum": 1000
           },
-          "maxCharacters": {
+          "contextWindowTokens": {
             "type": "integer",
-            "minimum": 1000,
-            "maximum": 12000,
-            "default": 6000
+            "minimum": 1,
+            "description": "Provider context window in tokens, required for custom summary models."
+          },
+          "maxOutputTokens": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Provider output limit for a custom model, required with an hourly budget."
           },
           "api_key": {
             "type": "string",
@@ -9316,12 +9300,10 @@
         "additionalProperties": false,
         "properties": {
           "conversation": {
-            "type": "string",
-            "maxLength": 12000
+            "type": "string"
           },
           "important": {
-            "type": "string",
-            "maxLength": 12000
+            "type": "string"
           }
         },
         "required": [

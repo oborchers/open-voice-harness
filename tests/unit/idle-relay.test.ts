@@ -57,7 +57,12 @@ function power(
 test('idle closes only the provider, speech wakes within the original cumulative budget', () => {
   const f = fixture({ ...profile, maxSessionSeconds: 3 }, undefined, gptLiveCapabilities);
   const c = f.client();
-  f.store.voice.transcript(f.state().id, 'user', 'Old question');
+  f.store.transcript(f.state().id, {
+    role: 'user',
+    origin: 'voice',
+    hearing: 'uncertain',
+    text: 'Old question',
+  });
   f.hello(c);
   f.time.advance(2000);
   expect(f.live.accepts(1)).toBe(false);
@@ -388,7 +393,12 @@ test('fresh relay restores pending attention from durable state without a new re
   signal.ready('pause');
   const f = idleFixture(signal);
   const c = f.client();
-  f.store.voice.transcript(f.state().id, 'user', 'Old unanswered question');
+  f.store.transcript(f.state().id, {
+    role: 'user',
+    origin: 'voice',
+    hearing: 'uncertain',
+    text: 'Old unanswered question',
+  });
   f.hello(c);
   expect(f.inputs[0]!.historyBoundary).toBe(profileText(profile.strings.history_boundary));
   expect(f.injected.some((item) => item.mode === 'spoken')).toBe(true);

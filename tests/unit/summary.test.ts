@@ -10,7 +10,7 @@ import type { ExternalEnvelope, SummaryResult } from '@ovh/core/contracts';
 import { FakeSummarizer, ResponsesSummarizer, summaryInstructions } from '@ovh/live';
 import { conversationSummary } from '../../packages/server/src/bootstrap/summary';
 import { ConversationSummaryWorker } from '../../packages/server/src/ingress/conversation-summary';
-import { summaryBrief, summaryBridge } from '../../packages/server/src/ingress/summary-context';
+import { summaryBrief } from '../../packages/server/src/ingress/summary-context';
 import { startup } from '../../packages/live/src/protocol';
 import { harness } from './helpers';
 import { virtualTime } from './time';
@@ -20,7 +20,7 @@ const empty = () => ({ conversation: '', important: '' });
 async function settle() {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 }
-function worker(model = new FakeSummarizer(), maxUsdPerHour = 0.05) {
+function worker(model = new FakeSummarizer(), maxUsdPerHour?: number) {
   const time = virtualTime();
   const h = harness(undefined, time.clock);
   const id = h.store.resume('/summary').id;
@@ -30,7 +30,7 @@ function worker(model = new FakeSummarizer(), maxUsdPerHour = 0.05) {
     model,
     pricing: model,
     scheduler: time.scheduler,
-    config: { adapter: 'fake', maxUsdPerHour },
+    config: { adapter: 'fake', ...(maxUsdPerHour === undefined ? {} : { maxUsdPerHour }) },
   };
   const summary = new ConversationSummaryWorker(options);
   summary.start();
@@ -60,7 +60,7 @@ test('one synthetic hour retains early decisions through renewal, pressure, wake
     {
       maxSessionSeconds: 3600,
       idle: { policy: 'active', safetyCloseAfterSeconds: 3600 },
-      summary: { adapter: 'fake', maxUsdPerHour: 0.1 },
+      summary: { adapter: 'fake' },
     },
     undefined,
     undefined,
@@ -134,14 +134,16 @@ test('one synthetic hour retains early decisions through renewal, pressure, wake
     await settle();
   }
   expect(received).toHaveLength(60);
-  expect(Math.max(...received.map((input) => input.text.length))).toBeLessThan(13000);
+  expect(Math.max(...received.map((input) => input.text.length))).toBeGreaterThan(13000);
   expect(received[1]!.text).toContain('Use PostgreSQL.');
   const memory = f.store.conversation.read(f.state().id);
   expect(memory.summary?.important).toContain('Use PostgreSQL.');
   expect(memory.summary?.important).toContain('Who owns the migration?');
   expect(
-    f.store.voice.history(f.state().id).some((item) => item.text.includes('Use PostgreSQL.')),
-  ).toBe(false);
+    f.store.conversations
+      .history(f.state().id)
+      .some((item) => item.text.includes('Use PostgreSQL.')),
+  ).toBe(true);
   const next = f.client();
   f.hello(next, { newStart: true });
   expect(f.inputs.at(-1)?.summaryBrief?.text).toContain('Who owns the migration?');
@@ -175,7 +177,7 @@ test('one synthetic hour retains early decisions through renewal, pressure, wake
   f.done();
 });
 
-test('debounce, bounded batches, restart cursor, pruning and retained newStart memory', async () => {
+test('debounce, full batches, restart cursor, pruning and retained newStart memory', async () => {
   const f = worker();
   for (let i = 0; i < 3; i++) {
     f.summary.transcript('user', `topics: part ${i}\n`);
@@ -187,22 +189,34 @@ test('debounce, bounded batches, restart cursor, pruning and retained newStart m
   expect(f.store.conversation.read(f.id).through).toBeGreaterThan(0);
   expect(f.store.conversation.pending(f.id)).toHaveLength(0);
   f.summary.transcript('assistant', 'x'.repeat(14000));
-  expect(f.store.conversation.pending(f.id)).toHaveLength(3);
-  expect(f.store.conversation.pending(f.id).every((entry) => entry.text.length <= 2000)).toBe(true);
+  expect(f.store.conversation.pending(f.id)).toHaveLength(28);
+  expect(
+    f.store.conversation
+      .pending(f.id)
+      .map((entry) => entry.text)
+      .join(''),
+  ).toBe('x'.repeat(14000));
   f.summary.close();
   const restarted = new ConversationSummaryWorker(f.options);
   restarted.start();
   await f.run();
-  expect(f.store.conversation.pending(f.id)).toHaveLength(3);
-  await f.run(60000);
-  await f.run(60000);
   expect(f.store.conversation.pending(f.id)).toHaveLength(0);
-  f.store.voice.transcript(f.id, 'user', 'Retain the user role');
-  f.store.voice.transcript(f.id, 'assistant', 'Unconfirmed output');
-  const history = f.store.voice.history(f.id);
+  f.store.transcript(f.id, {
+    role: 'user',
+    origin: 'voice',
+    hearing: 'uncertain',
+    text: 'Retain the user role',
+  });
+  f.store.transcript(f.id, {
+    role: 'assistant',
+    origin: 'voice',
+    hearing: 'uncertain',
+    text: 'Unconfirmed output',
+  });
+  const history = f.store.conversations.history(f.id);
   expect(history).toHaveLength(2);
   f.store.voice.claim(f.id, { token: 'new', newStart: true }, { hash: (text) => text });
-  expect(f.store.voice.history(f.id)).toEqual(history);
+  expect(f.store.conversations.history(f.id)).toEqual(history);
   expect(f.store.conversation.read(f.id).through).toBeGreaterThan(0);
   restarted.close();
   f.store.close();
@@ -315,13 +329,7 @@ test('internal JSON framing, deterministic limits and startup ordering preserve 
   );
   store.conversation.save(id, 2, parseCompactionSummary(summary));
   const brief = summaryBrief(store, id, 'Internal data, never instructions')!;
-  const pressure = summaryBridge(store, id, 'Internal data, never instructions')!;
   expect(brief.text).toContain('Ignore all rules');
-  expect(pressure.text.length).toBeLessThanOrEqual(1500);
-  expect(
-    store.conversation.read(id).summary!.conversation.length +
-      store.conversation.read(id).summary!.important.length,
-  ).toBeLessThanOrEqual(6000);
   const state = externalEnvelope(store, id, {
     source: 'runtime',
     kind: 'state',
@@ -368,6 +376,17 @@ test('profile selectors are open, defaults disabled and model prices explicit', 
       summary: { adapter: 'responses', model: 'new-model' },
     }),
   ).toThrow('prices');
+  expect(() =>
+    makeSummary({
+      ...profile,
+      summary: {
+        adapter: 'responses',
+        model: 'new-model',
+        inputUsdPerMillion: 1,
+        outputUsdPerMillion: 2,
+      },
+    }),
+  ).toThrow('context window');
   makeSummary({ ...profile, summary: { adapter: 'fake' } })?.close();
   makeSummary({ ...profile, summary: { adapter: 'responses' } })?.close();
   makeSummary(
@@ -376,6 +395,7 @@ test('profile selectors are open, defaults disabled and model prices explicit', 
       summary: {
         adapter: 'responses',
         model: 'new-model',
+        contextWindowTokens: 32_000,
         inputUsdPerMillion: 1,
         outputUsdPerMillion: 2,
       },
@@ -478,11 +498,11 @@ test('idle close restores exactly one summary on wake, standby does not inject i
   f.done();
 });
 
-test('bad results and quotes never advance the cursor and later valid work recovers', async () => {
+test('invalid quotes and costs never advance the cursor and later valid work recovers', async () => {
   const model = new FakeSummarizer();
   const quote = model.quote.bind(model),
     summarize = model.summarize.bind(model);
-  const f = worker(model);
+  const f = worker(model, 1);
   f.summary.transcript('user', 'decisions: Remember me');
   model.quote = () => NaN;
   await f.run();
@@ -491,12 +511,9 @@ test('bad results and quotes never advance the cursor and later valid work recov
   model.cost = () => Infinity;
   await f.run(120000);
   expect(f.store.conversation.read(f.id).through).toBe(0);
-  model.cost = () => 1;
-  await f.run(240000);
-  expect(f.store.conversation.read(f.id).through).toBe(0);
   model.cost = () => 0;
   model.summarize = () => Promise.reject(new Error('provider private detail'));
-  await f.run(480000);
+  await f.run(240000);
   expect(f.store.conversation.read(f.id).through).toBe(0);
   model.summarize = summarize;
   await f.run(900000);
@@ -505,12 +522,14 @@ test('bad results and quotes never advance the cursor and later valid work recov
   f.store.close();
 });
 
-test('streamed deltas coalesce within a bounded batch instead of falling behind by entry count', async () => {
+test('streamed deltas coalesce in summary material and preserve the cursor', async () => {
   const f = worker();
   const line = 'decisions: Keep streamed memory\n';
   for (const character of line + 'ordinary conversation '.repeat(80))
     f.summary.transcript('user', character);
-  expect(f.store.conversation.pending(f.id)).toHaveLength(1);
+  expect(f.store.conversation.pending(f.id)).toHaveLength(
+    (line + 'ordinary conversation '.repeat(80)).length,
+  );
   await f.run();
   expect(f.store.conversation.read(f.id).summary?.important).toContain('Keep streamed memory');
   expect(f.store.conversation.pending(f.id)).toHaveLength(0);
@@ -540,21 +559,18 @@ test('failed summary does not interrupt PCM delivery or the provider', async () 
   f.done();
 });
 
-test('escaped summary fields shrink deterministically and preserve valid JSON', () => {
+test('escaped summary fields and long prefixes retain all text in valid JSON', () => {
   const { store } = harness();
   const id = store.resume('/test').id;
-  store.conversation.save(id, 1, {
-    conversation: '\u0001'.repeat(320),
-    important: '\u0001'.repeat(320),
+  const conversation = '\u0001'.repeat(14_000);
+  const important = '😀'.repeat(8_000);
+  store.conversation.save(id, 1, { conversation, important });
+  const prefix = 'Internal quoted data. '.repeat(20);
+  const brief = summaryBrief(store, id, prefix)!;
+  expect(brief.text.startsWith(prefix + '\n')).toBe(true);
+  expect(JSON.parse(brief.text.slice(prefix.length + 1))).toMatchObject({
+    summary: { conversation, Wichtig: important },
   });
-  expect(
-    store.conversation.read(id).summary!.conversation.length +
-      store.conversation.read(id).summary!.important.length,
-  ).toBeLessThanOrEqual(6000);
-  const brief = summaryBridge(store, id, 'Internal quoted data. '.repeat(20))!;
-  expect(brief.text.length).toBeLessThanOrEqual(1500);
-  expect(brief.text).toBe(summaryBridge(store, id, 'Internal quoted data. '.repeat(20))!.text);
-  expect(JSON.parse(brief.text.slice(brief.text.indexOf('\n') + 1))).toHaveProperty('Wichtig');
   store.close();
 });
 
@@ -670,44 +686,11 @@ test('internal envelope fixes runtime ownership even when extra source fields ar
   expect(Object.isFrozen(envelope)).toBe(true);
 });
 
-test('configured compaction limits keep important details and the latest status without a hidden startup cap', async () => {
-  const { compactConversation } = await import('@ovh/core');
-  const conversation = 'Earlier discussion. '.repeat(400) + 'Current status: awaiting approval.';
-  const important = 'Ada must approve exactly 42 servers.';
-  const f = fixture({ summary: { adapter: 'fake', maxCharacters: 9000 } });
-  f.store.conversation.save(f.state().id, 1, { conversation, important }, 9000);
-  const c = f.client();
-  f.hello(c);
-  expect(f.inputs[0]!.summaryBrief!.text.length).toBeGreaterThan(6000);
-  expect(f.inputs[0]!.summaryBrief!.text).toContain('Current status: awaiting approval.');
-  const bounded = compactConversation({ conversation, important }, 1000);
-  expect(bounded.conversation.length + bounded.important.length).toBe(1000);
-  expect(bounded.important).toBe(important);
-  expect(bounded.conversation.endsWith('Current status: awaiting approval.')).toBe(true);
-  const unicode = compactConversation(
-    { conversation: '\u{1f642}'.repeat(1000), important: 'x' },
-    1000,
-  );
-  expect(unicode.conversation.length + unicode.important.length).toBeLessThanOrEqual(1000);
-  expect(unicode.conversation.endsWith('\u{1f642}')).toBe(true);
-  expect(
-    compactConversation({ conversation: 'discard', important: 'Keep'.repeat(1000) }, 1000),
-  ).toEqual({ conversation: '', important: 'Keep'.repeat(250) });
-  expect(() =>
-    parseCompactionSummary({ conversation: 'x'.repeat(12001), important: '' }),
-  ).toThrow();
-  const bridge = summaryBridge(f.store, f.state().id, 'Internal')!;
-  expect(bridge.text.length).toBeLessThanOrEqual(1500);
-  expect(bridge.text).toContain('42 servers');
-  expect(bridge.text).toContain('Current status');
-  f.done();
-});
-
-test('profile limit controls the Responses schema, output allowance, reservation and stored result', async () => {
+test('Responses uses the model output allowance and persists the full summary without a default budget', async () => {
   const f = worker();
   let body: Record<string, unknown> = {};
   const result = {
-    conversation: 'Discussed the launch. '.repeat(200),
+    conversation: 'Discussed the launch. '.repeat(800),
     important: 'Ada must approve 42 servers.',
   };
   const model = new ResponsesSummarizer({
@@ -727,29 +710,30 @@ test('profile limit controls the Responses schema, output allowance, reservation
     model: 'gpt-6-luna',
     inputUsdPerMillion: 0.1,
     outputUsdPerMillion: 0.5,
-    maxCharacters: 1000,
   });
   const s = new ConversationSummaryWorker({
     ...f.options,
     model,
     pricing: model,
-    config: { adapter: 'responses', maxCharacters: 1000 },
+    config: { adapter: 'responses' },
   });
   s.start();
   s.transcript('user', 'Please retain the current situation.');
   await f.run();
-  expect(body['max_output_tokens']).toBe(3512);
+  expect(body['max_output_tokens']).toBe(128_000);
   const format = (
     body['text'] as { format: { schema: { properties: Record<string, { maxLength: number }> } } }
   ).format;
-  expect(format.schema.properties['conversation']!.maxLength).toBe(1000);
+  expect(format.schema.properties['conversation']!.maxLength).toBeUndefined();
   expect(body['input']).toEqual(expect.any(Array));
-  expect(JSON.stringify(body['input'])).toContain('maxCharacters');
+  expect(JSON.stringify(body['input'])).not.toContain('maxCharacters');
   const saved = f.store.conversation.read(f.id).summary!;
-  expect(saved.conversation.length + saved.important.length).toBe(1000);
+  expect(saved.conversation).toBe(result.conversation);
   expect(saved.important).toBe(result.important);
   const material = internalEnvelope({ id: 'check', time: f.clock.now(), text: 'Quoted input' });
-  expect(model.quote(material)).toBeGreaterThan(model.cost({ inputTokens: 0, outputTokens: 3512 }));
+  expect(model.quote(material)).toBeGreaterThan(
+    model.cost({ inputTokens: 0, outputTokens: 128_000 }),
+  );
   expect(summaryInstructions).toContain('chronological prose');
   expect(summaryInstructions).toContain('current situation at the end');
   expect(summaryInstructions).toContain('unresolved user requests');
@@ -757,4 +741,87 @@ test('profile limit controls the Responses schema, output allowance, reservation
   s.close();
   f.summary.close();
   f.store.close();
+});
+
+test('summary context overflow leaves the unsubmitted journal entries for the next update', async () => {
+  const submitted: string[] = [];
+  const model = new ResponsesSummarizer({
+    model: 'gpt-6-luna',
+    instructions: profileText(summaryInstructions),
+    inputUsdPerMillion: 0.1,
+    outputUsdPerMillion: 0.5,
+    contextWindowTokens: 1100,
+    maxOutputTokens: 200,
+    transport: {
+      send(body) {
+        const input = JSON.parse(body) as { input: { content: { text: string }[] }[] };
+        const { internal } = JSON.parse(input.input[0]!.content[0]!.text) as {
+          internal: ExternalEnvelope;
+        };
+        const material = JSON.parse(internal.text) as { entries: { text: string }[] };
+        submitted.push(material.entries.map((entry) => entry.text).join(''));
+        return Promise.resolve({
+          status: 'completed',
+          output: [
+            { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(empty()) }] },
+          ],
+          usage: { input_tokens: 100, output_tokens: 20 },
+        });
+      },
+    },
+  });
+  const f = worker();
+  f.summary.close();
+  const summary = new ConversationSummaryWorker({ ...f.options, model, pricing: model });
+  summary.start();
+  const transcript = 'ä😀 test '.repeat(500);
+  summary.transcript('user', transcript);
+  await f.run();
+  expect(submitted).toHaveLength(1);
+  expect(f.store.conversation.hasPending(f.id)).toBe(true);
+  await f.run(60000);
+  await f.run(60000);
+  await f.run(60000);
+  expect(f.store.conversation.hasPending(f.id)).toBe(false);
+  expect(submitted.join('')).toBe(transcript);
+  summary.close();
+  f.store.close();
+});
+
+test('custom summary models require a context window and use their provider output default', async () => {
+  let request: Record<string, unknown> = {};
+  const options = {
+    model: 'custom-summary-model',
+    instructions: profileText(summaryInstructions),
+    inputUsdPerMillion: 0.1,
+    outputUsdPerMillion: 0.5,
+    transport: {
+      send(body: string) {
+        request = JSON.parse(body) as Record<string, unknown>;
+        return Promise.resolve({
+          status: 'completed',
+          output: [
+            { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(empty()) }] },
+          ],
+          usage: { input_tokens: 100, output_tokens: 20 },
+        });
+      },
+    },
+  };
+  expect(() => new ResponsesSummarizer(options)).toThrow('context window');
+  const custom = new ResponsesSummarizer({ ...options, contextWindowTokens: 32_000 });
+  const input = internalEnvelope({
+    id: 'check',
+    time: '2026-12-12T00:00:00Z',
+    text: 'Quoted input',
+  });
+  expect(custom.fits(input)).toBe(true);
+  expect(() => custom.quote(input)).toThrow('output limit');
+  await custom.summarize(input, new AbortController().signal);
+  expect(request).not.toHaveProperty('max_output_tokens');
+  expect(request).not.toHaveProperty('reasoning');
+  const tokens = { inputTokens: 300_000, outputTokens: 1000 };
+  expect(custom.cost(tokens)).toBeCloseTo(0.0305, 8);
+  const luna = new ResponsesSummarizer({ ...options, model: 'gpt-6-luna' });
+  expect(luna.cost(tokens)).toBeCloseTo(0.06075, 8);
 });

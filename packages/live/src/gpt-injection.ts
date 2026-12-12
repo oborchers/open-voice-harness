@@ -2,7 +2,10 @@ import type { ExternalEnvelope } from '@ovh/core/contracts';
 import type * as Tokenizer from 'gpt-tokenizer/encoding/o200k_base';
 import { quoted } from './protocol';
 
-export const gptAppendTokens = 400;
+// The provider limits the decoded content string, independent of the event frame.
+
+// Source: docs/runtime-contract.md.
+export const gptAppendTokens = 500;
 let tokenizer: typeof Tokenizer | undefined;
 
 export function preloadTokenizer(): void {
@@ -26,11 +29,8 @@ export function countAppendTokens(payload: string): number {
   return encoding().countTokens(payload, encodingOptions);
 }
 
-export function splitForAppend(
-  text: string,
-  serialize: (text: string, part: number) => string,
-): string[] {
-  const whole = serialize(text, 0);
+export function splitForAppend(text: string, serialize: (text: string) => string): string[] {
+  const whole = serialize(text);
   if (fitsAppend(whole)) return [whole];
 
   const characters = Array.from(text);
@@ -42,8 +42,8 @@ export function splitForAppend(
     }
     if (end - start <= 1) throw new Error('Append metadata exceeds token limit');
     const middle = Math.floor((start + end) / 2);
-    add(start, middle, serialize(characters.slice(start, middle).join(''), payloads.length));
-    add(middle, end, serialize(characters.slice(middle, end).join(''), payloads.length));
+    add(start, middle, serialize(characters.slice(start, middle).join('')));
+    add(middle, end, serialize(characters.slice(middle, end).join('')));
   }
   add(0, characters.length, whole);
   return payloads;

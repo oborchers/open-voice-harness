@@ -277,8 +277,9 @@ function verifyInjection(f: LiveFixture, scenario: LiveCase): void {
   expect(limit).toBeGreaterThan(0);
   expect(f.selection.descriptor.context.windowTokens).toBeGreaterThan(limit);
   const payloads = frames.map((frame) => {
-    expect(countAppendTokens(frame)).toBeLessThanOrEqual(limit);
-    return JSON.parse(frame) as { content: string; event_id: string };
+    const payload = JSON.parse(frame) as { content: string; event_id: string };
+    expect(countAppendTokens(payload.content)).toBeLessThanOrEqual(limit);
+    return payload;
   });
   expect(
     payloads

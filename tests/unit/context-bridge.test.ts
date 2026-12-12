@@ -44,12 +44,11 @@ function prepared(recovery = {}) {
 
 test('threshold bridges exactly once after a pause with no new connection or budget reset', () => {
   const f = prepared();
-  f.pressure(0.79);
+  f.pressure(0.849);
   f.time.advance(500);
   expect(f.bridges()).toHaveLength(0);
   f.control('activity', false);
   f.pressure();
-  f.pressure(0.95);
   f.time.advance(499);
   expect(f.bridges()).toHaveLength(0);
   f.time.advance(1);
@@ -179,10 +178,10 @@ test('absent client and standby defer the bridge; missing compaction can become 
 
 test('configured context threshold applies and provider replacement resets one-shot admission', () => {
   const f = prepared({ contextRenewalRatio: 0.9, maxRenewals: 1 });
-  for (const ratio of [NaN, Infinity, -1, 1.1, 0.89]) f.pressure(ratio);
+  for (const ratio of [NaN, Infinity, -1, 1.1, 0.849]) f.pressure(ratio);
   f.time.advance(500);
   expect(f.bridges()).toHaveLength(0);
-  f.pressure(0.9);
+  f.pressure(0.85);
   f.time.advance(250);
   expect(f.bridges()).toHaveLength(1);
   f.emit({ type: 'error', providerGen: 1, code: 'test', message: 'test' });
@@ -191,7 +190,7 @@ test('configured context threshold applies and provider replacement resets one-s
   f.pressure(0.99, 1);
   f.time.advance(500);
   expect(f.bridges()).toHaveLength(1);
-  f.pressure(0.9);
+  f.pressure(0.85);
   f.time.advance(250);
   expect(f.bridges()).toHaveLength(2);
   f.done();
@@ -200,4 +199,39 @@ test('configured context threshold applies and provider replacement resets one-s
   g.time.advance(500);
   expect(g.bridges()).toHaveLength(1);
   g.done();
+});
+
+test('context updates refused for size retry only on more room or changed content', () => {
+  const f = prepared({ refreshIntervalSeconds: 1 });
+  let stateAttempts = 0;
+  let bridgeAttempts = 0;
+  f.live.inject = (value) => {
+    if (typeof value !== 'string' && value.kind === 'state') stateAttempts++;
+    if (typeof value !== 'string' && value.kind === 'internal') bridgeAttempts++;
+    return false;
+  };
+  const addTask = (taskId: string) =>
+    f.store.putRecord({
+      id: parseId('task', taskId),
+      sessionId: f.state().id,
+      conversationId: f.state().conversationId,
+      state: 'running',
+      data: { agent: 'worker', title: 'Current task' },
+    });
+  addTask('task_' + '1'.repeat(26));
+  f.pressure(0.9);
+  f.time.advance(3000);
+  expect([bridgeAttempts, stateAttempts]).toEqual([1, 1]);
+  f.pressure(0.93);
+  f.time.advance(2000);
+  expect([bridgeAttempts, stateAttempts]).toEqual([1, 1]);
+  f.pressure(0.8);
+  f.time.advance(2000);
+  expect([bridgeAttempts, stateAttempts]).toEqual([2, 2]);
+  f.store.conversation.save(f.state().id, 2, { conversation: 'Changed', important: '' });
+  addTask('task_' + '2'.repeat(26));
+  f.time.advance(2000);
+  expect([bridgeAttempts, stateAttempts]).toEqual([3, 3]);
+  expect(f.bridges()).toHaveLength(0);
+  f.done();
 });

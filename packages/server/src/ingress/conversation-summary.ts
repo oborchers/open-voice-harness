@@ -18,7 +18,6 @@ export interface SummaryPricing {
 /** Background work never delays provider startup, audio or recovery. */
 export class ConversationSummaryWorker {
   private cancel: (() => void) | undefined;
-  private cancelTimeout: (() => void) | undefined;
   private abort: AbortController | undefined;
   private stopped = true;
   private epoch = 0;
@@ -66,10 +65,10 @@ export class ConversationSummaryWorker {
       void this.run();
     });
   }
-  private budget(quote: number): number | undefined {
-    const { store, id, config } = this.options;
+  private budget(quote: number, limit: number): number | undefined {
+    const { store, id } = this.options;
     if (!Number.isFinite(quote) || quote < 0) throw new Error('Invalid summary quote');
-    const charge = store.conversation.reserve(quote, config.maxUsdPerHour ?? 0.05);
+    const charge = store.conversation.reserve(quote, limit);
     if (charge === undefined) {
       if (store.conversation.stale(id)) {
         store.recordEvent(id, 'summary.budget_exhausted', { currency: 'USD' });
@@ -77,55 +76,72 @@ export class ConversationSummaryWorker {
     }
     return charge;
   }
-  private async request(material: ExternalEnvelope): Promise<unknown> {
-    this.abort = new AbortController();
-    const signal = this.abort.signal;
-    const timeout = new Promise<never>((_, reject) => {
-      signal.addEventListener('abort', () => reject(new Error('Summary aborted')), { once: true });
-      this.cancelTimeout = this.options.scheduler.after(15000, () => this.abort?.abort());
-    });
-    return Promise.race([this.options.model.summarize(material, signal), timeout]);
+  private material(entries: ReturnType<Store['conversation']['pending']>) {
+    const { store, id, model } = this.options;
+    const memory = store.conversation.read(id);
+    const time = new Date(this.now()).toISOString();
+    const envelope = (size: number) => {
+      const turns: { role: HistoryItem['role']; text: string }[] = [];
+      for (const entry of entries.slice(0, size)) {
+        const previous = turns.at(-1);
+        if (previous?.role === entry.role) previous.text += entry.text;
+        else turns.push({ role: entry.role, text: entry.text });
+      }
+      return internalEnvelope({
+        id: `summary_input_${entries[size - 1]!.sequence}`,
+        time,
+        text: JSON.stringify({
+          previous: memory.summary,
+          journalTruncated: memory.journalTruncated,
+          entries: turns,
+          assistantPlayback:
+            'unknown; assistant text is generated output, never proof it was heard',
+        }),
+      });
+    };
+    let count = entries.length;
+    let input = envelope(count);
+    if (model.fits && !model.fits(input)) {
+      let low = 0;
+      let high = count;
+      while (high - low > 1) {
+        const middle = Math.floor((high + low) / 2);
+        if (model.fits(envelope(middle))) low = middle;
+        else high = middle;
+      }
+      if (!low) throw new Error('Summary context cannot fit the next journal entry');
+      count = low;
+      input = envelope(count);
+    }
+    return { input, through: entries[count - 1]!.sequence };
   }
   private async run(): Promise<void> {
-    const { store, id, pricing } = this.options;
+    const { store, id, pricing, config, model } = this.options;
     const epoch = this.epoch;
     this.cancel = undefined;
     this.attemptedAt = this.now();
     this.dirtyAt = undefined;
     const entries = store.conversation.pending(id);
-    const through = entries.at(-1)?.sequence;
-    if (through === undefined) return;
+    if (!entries.length) return;
+    let through = entries[0]!.sequence;
     let charge: number | undefined;
     try {
-      const material = internalEnvelope({
-        id: `summary_input_${through}`,
-        time: new Date(this.now()).toISOString(),
-        text: JSON.stringify({
-          previous: store.conversation.read(id).summary,
-          maxCharacters: this.options.config.maxCharacters ?? 6000,
-          journalTruncated: store.conversation.read(id).journalTruncated,
-          entries,
-          assistantPlayback:
-            'unknown; assistant text is generated output, never proof it was heard',
-        }),
-      });
-      const quote = pricing.quote(material);
-      charge = this.budget(quote);
-      if (charge === undefined) return;
-      const result = parseSummaryResult(await this.request(material));
+      const material = this.material(entries);
+      through = material.through;
+      const limit = config.maxUsdPerHour;
+      if (limit !== undefined) {
+        charge = this.budget(pricing.quote(material.input), limit);
+        if (charge === undefined) return;
+      }
+      this.abort = new AbortController();
+      const result = parseSummaryResult(await model.summarize(material.input, this.abort.signal));
       if (this.stopped || epoch !== this.epoch) return;
       const actual = pricing.cost(result.usage);
-      if (!Number.isFinite(actual) || actual < 0 || actual > quote)
-        throw new Error('Summary exceeded quote');
+      if (!Number.isFinite(actual) || actual < 0) throw new Error('Invalid summary cost');
       this.failures = 0;
       this.retryAt = -Infinity;
-      store.conversation.save(
-        id,
-        through,
-        result.summary,
-        this.options.config.maxCharacters ?? 6000,
-      );
-      store.conversation.settle(charge, actual);
+      store.conversation.save(id, through, result.summary);
+      if (charge !== undefined) store.conversation.settle(charge, actual);
       store.recordEvent(id, 'summary.updated', {
         through,
         model: pricing.model,
@@ -136,8 +152,6 @@ export class ConversationSummaryWorker {
       this.failed(error, charge, through, epoch);
     } finally {
       if (epoch === this.epoch) {
-        this.cancelTimeout?.();
-        this.cancelTimeout = undefined;
         this.abort = undefined;
         this.changed();
       }
@@ -166,7 +180,6 @@ export class ConversationSummaryWorker {
     this.stopped = true;
     this.epoch++;
     this.cancel?.();
-    this.cancelTimeout?.();
     this.abort?.abort();
     this.abort = undefined;
   }

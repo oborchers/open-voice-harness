@@ -21,9 +21,21 @@ export function validateSummaryProfile(profile: RuntimeConfig['profile']): void 
   const model = config.model ?? summaryDefaults.model;
   if (
     model !== summaryDefaults.model &&
+    config.maxUsdPerHour !== undefined &&
+    config.maxOutputTokens === undefined
+  )
+    throw new Error('Summary model requires a maximum output token count for an hourly budget');
+  if (
+    model !== summaryDefaults.model &&
     (config.inputUsdPerMillion === undefined || config.outputUsdPerMillion === undefined)
   )
     throw new Error('Summary model requires explicit USD token prices');
+  if (
+    config.adapter === 'responses' &&
+    model !== summaryDefaults.model &&
+    config.contextWindowTokens === undefined
+  )
+    throw new Error('Custom summary model requires its context window in tokens');
 }
 
 export function conversationSummary(
@@ -39,12 +51,17 @@ export function conversationSummary(
   const model = config.model ?? summaryDefaults.model;
   const summarizer =
     config.adapter === fakeSummaryAdapter
-      ? new FakeSummarizer(config.maxCharacters ?? 6000)
+      ? new FakeSummarizer()
       : new ResponsesSummarizer({
           transport: transport ?? summaryTransport(secret, summaryEndpoint),
           instructions: profileText(summaryInstructions),
           model,
-          maxCharacters: config.maxCharacters ?? 6000,
+          ...(config.contextWindowTokens === undefined
+            ? {}
+            : { contextWindowTokens: config.contextWindowTokens }),
+          ...(config.maxOutputTokens === undefined
+            ? {}
+            : { maxOutputTokens: config.maxOutputTokens }),
           inputUsdPerMillion: config.inputUsdPerMillion ?? summaryDefaults.inputUsdPerMillion,
           outputUsdPerMillion: config.outputUsdPerMillion ?? summaryDefaults.outputUsdPerMillion,
         });

@@ -361,6 +361,12 @@ export type AudioControl =
  */
 export type LiveEvent =
   | {
+      type: "contextOmitted";
+      providerGen: number;
+      id: string;
+      omitted: number;
+    }
+  | {
       type: "ready";
       providerGen: number;
       expiresAt?: number;
@@ -789,9 +795,6 @@ export interface ConfigLayer {
     agents?: {
       [k: string]: AgentProfile;
     };
-    agent_presentation?: {
-      max_chars?: number;
-    };
     summary?: SummaryConfig;
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
@@ -979,6 +982,9 @@ export interface RecoveryConfig {
   renewalMinSeconds?: number;
   maxRenewals?: number;
   refreshIntervalSeconds?: number;
+  /**
+   * Optional earlier context bridge and startup fraction. The technical maximum is selected by the runtime.
+   */
   contextRenewalRatio?: number;
 }
 /**
@@ -1195,7 +1201,14 @@ export interface SummaryConfig {
   maxUsdPerHour?: number;
   inputUsdPerMillion?: number;
   outputUsdPerMillion?: number;
-  maxCharacters?: number;
+  /**
+   * Provider context window in tokens, required for custom summary models.
+   */
+  contextWindowTokens?: number;
+  /**
+   * Provider output limit for a custom model, required with an hourly budget.
+   */
+  maxOutputTokens?: number;
   api_key?: string;
 }
 /**
@@ -1341,9 +1354,6 @@ export interface RuntimeConfig {
     idle?: IdleConfig;
     agents?: {
       [k: string]: AgentProfile;
-    };
-    agent_presentation?: {
-      max_chars?: number;
     };
     summary?: SummaryConfig;
     report?: ReportConfig;
@@ -1687,6 +1697,7 @@ export interface LiveConnect {
   historyBoundary?: ProfileText;
   historyBrief?: ExternalEnvelope;
   delegation?: "responses" | "client";
+  contextRenewalRatio?: number;
   /**
    * Experimental client pending-confirmation lifetime in seconds. Defaults to 60.
    */
@@ -2067,18 +2078,7 @@ export interface PendingInput {
   expiresAt?: string;
   taskId?: TaskId;
   backendGen?: number;
-  presentation?: InputPresentation;
   approval?: ApprovalTarget;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "InputPresentation".
- */
-export interface InputPresentation {
-  question: string;
-  details: string;
-  questionRemaining: number;
-  detailsRemaining: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

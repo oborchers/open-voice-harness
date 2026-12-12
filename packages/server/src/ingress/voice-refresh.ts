@@ -1,4 +1,5 @@
 import type { Store } from '@ovh/core';
+import { contextBridgeRatio } from '@ovh/core/contracts';
 import type {
   LiveAdapter,
   LiveEvent,
@@ -6,13 +7,21 @@ import type {
   Scheduler,
   SessionId,
 } from '@ovh/core/contracts';
-import { summaryBridge } from './summary-context';
+import { summaryBrief } from './summary-context';
 import { voiceContext, voiceSnapshot } from './voice-context';
+
+interface RejectedContext {
+  text: string;
+  ratio: number | undefined;
+}
 
 /** Refresh changed execution state or context pressure, without inventing engine events. */
 export class VoiceRefresh {
   private generation = -1;
   private pending = false;
+  private ratio: number | undefined;
+  private rejectedBridge: RejectedContext | undefined;
+  private rejectedState: RejectedContext | undefined;
   private bridged = false;
   private watermark = -1;
   private state = '';
@@ -30,25 +39,40 @@ export class VoiceRefresh {
     if (event.type === 'usage') this.pressure(event.contextUsageRatio);
   }
   pressure(ratio?: number): void {
-    if (ratio === undefined) return;
+    if (ratio === undefined || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) return;
+    this.ratio = ratio;
     const generation = this.options.store.snapshot(this.options.id).session.providerGen;
     if (generation !== this.generation) {
       this.generation = generation;
       this.bridged = false;
     }
-    if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1 || this.bridged) return;
-    const recovery = this.options.profile.recovery;
-    if (ratio >= (recovery?.contextRenewalRatio ?? 0.8)) this.pending = true;
+    const threshold = contextBridgeRatio(this.options.profile.recovery?.contextRenewalRatio);
+    if (!this.bridged && ratio >= threshold) this.pending = true;
+  }
+  private retry(rejected: RejectedContext | undefined, text: string): boolean {
+    return (
+      rejected === undefined ||
+      rejected.text !== text ||
+      (this.ratio !== undefined && (rejected.ratio === undefined || this.ratio < rejected.ratio))
+    );
   }
   bridge(): void {
-    if (this.options.live.capabilities.contextInjection === 'unsupported') return;
+    if (
+      this.options.live.capabilities.contextInjection === 'unsupported' ||
+      this.options.live.capabilities.autoRollover === 'unsupported'
+    )
+      return;
     if (!this.pending || this.bridged) return;
     const { store, id, profile, live } = this.options;
-    const brief = summaryBridge(store, id, profile.strings['summary_context'] ?? '');
-    if (!brief) return;
+    const brief = summaryBrief(store, id, profile.strings['summary_context'] ?? '');
+    if (!brief || !this.retry(this.rejectedBridge, brief.text)) return;
+    if (live.inject(brief, 'silent') === false) {
+      this.rejectedBridge = { text: brief.text, ratio: this.ratio };
+      return;
+    }
+    this.rejectedBridge = undefined;
     this.pending = false;
     this.bridged = true;
-    live.inject(brief, 'silent');
     store.recordEvent(id, 'context.bridge', {});
   }
   refresh(force = true): void {
@@ -56,10 +80,22 @@ export class VoiceRefresh {
     const snapshot = this.options.store.snapshot(this.options.id);
     if (!force && snapshot.watermark === this.watermark) return;
     const state = JSON.stringify(voiceSnapshot(this.options.store, this.options.id));
+    if (!force && state === this.state) {
+      this.watermark = snapshot.watermark;
+      return;
+    }
+    if (!this.retry(this.rejectedState, state)) return;
+    const delivered = this.options.live.inject(
+      voiceContext(this.options.store, this.options.id),
+      'silent',
+    );
+    if (delivered === false) {
+      this.rejectedState = { text: state, ratio: this.ratio };
+      return;
+    }
+    this.rejectedState = undefined;
     this.watermark = snapshot.watermark;
-    if (!force && state === this.state) return;
     this.state = state;
-    this.options.live.inject(voiceContext(this.options.store, this.options.id), 'silent');
   }
   start(): void {
     if (this.options.live.capabilities.contextInjection === 'unsupported') return;
@@ -81,5 +117,7 @@ export class VoiceRefresh {
     this.cancel = undefined;
     this.watermark = -1;
     this.pending = false;
+    this.ratio = undefined;
+    this.rejectedBridge = this.rejectedState = undefined;
   }
 }

@@ -29,7 +29,7 @@ export class AttentionPlayback {
     try {
       if (item.envelope.kind === 'task_notice' && o.noticeInstructions)
         o.live.inject(profileText(o.noticeInstructions), 'silent');
-      o.live.inject(item.envelope, item.mode);
+      if (o.live.inject(item.envelope, item.mode) === false) this.settle({ outcome: 'uncertain' });
     } catch {
       this.settle({ outcome: 'uncertain' });
     }

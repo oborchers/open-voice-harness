@@ -594,7 +594,11 @@ test('agent completion wakes a closed provider through the shared signal and inj
   expect(parts.every((part) => part.kind === 'task_notice' && part.id.startsWith('att_'))).toBe(
     true,
   );
-  expect(commentaryFrames.every(fitsAppend)).toBe(true);
+  expect(
+    commentaryFrames.every((frame) =>
+      fitsAppend((JSON.parse(frame) as { content: string }).content),
+    ),
+  ).toBe(true);
   client.socket.send(JSON.stringify({ type: 'finish' }));
   await client.closed;
 }, 10000);

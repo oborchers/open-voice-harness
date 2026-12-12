@@ -72,14 +72,13 @@ function action(input: Record<string, unknown>): string {
   if (command) return text(raw['cwd']) ? `${command}\nin ${text(raw['cwd'])}` : command;
   if (Object.keys(raw).length) return JSON.stringify(raw, null, 2);
   if (ownWording(input)) return '';
-  const shown = text(fields(input['presentation'])['details']);
   // A question sent as a message carries only its own ID, which says nothing to the reader.
+  const shown = JSON.stringify(fields(input['details']));
   return shown === '{}' || /^\{"messageId":"[^"]*"\}$/.test(shown) ? '' : shown;
 }
 export function approvalView(request: Request): ApprovalView | undefined {
   if (request.state !== 'open') return undefined;
   const input = fields(fields(request.data)['input']);
-  const presentation = fields(input['presentation']);
   const taskId = text(input['taskId']);
   const choices = request.kind === 'permission' ? permissionChoices(input) : inputChoices(input);
   const written = request.kind === 'input' && !choices.length ? reply(input) : undefined;
@@ -88,7 +87,7 @@ export function approvalView(request: Request): ApprovalView | undefined {
     id: request.id,
     ...(taskId ? { taskId } : {}),
     kind: request.kind,
-    question: text(presentation['question']) || text(input['question']) || 'Input needed',
+    question: text(input['question']) || 'Input needed',
     detail: action(input),
     ...grant(input, choices),
     choices,

@@ -16,8 +16,6 @@ import type {
 } from './contracts';
 import type { Store } from './store';
 import { parsePendingInput, parseRequestAnswer } from './validation';
-import { inputPresentation } from './agent-presentation';
-import type { PresentationOptions } from './agent-presentation';
 
 type Entry = {
   input: PendingInput;
@@ -46,7 +44,6 @@ export class PendingInputs implements PendingInputPort {
       clock: Clock;
       scheduler: Scheduler;
       attention: AttentionSignal;
-      presentation?: PresentationOptions;
       mode?: () => ApprovalMode;
       automaticText?: string;
       beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
@@ -63,9 +60,6 @@ export class PendingInputs implements PendingInputPort {
     parsePendingInput(input);
     if (this.entries.has(input.requestId)) throw new Error('Request already exists');
     const value = structuredClone(input);
-    delete value.presentation;
-    if (this.ports.presentation)
-      value.presentation = inputPresentation(input, this.ports.presentation);
     const entry: Entry = { input: value, callback, cancel: () => {}, agentPermission };
     this.entries.set(input.requestId, entry);
     this.persist(entry, 'open');

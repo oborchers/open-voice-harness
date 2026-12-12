@@ -430,16 +430,12 @@ test('periodic state refreshes active calls, agents, notify and Tasks asks witho
       return envelope.external.text;
     });
   expect(parts.length).toBeGreaterThan(0);
-  const refreshed = (
-    JSON.parse(parts.join('')) as {
-      entries: {
-        tasks: { id: string }[];
-        requests: unknown[];
-        messages: { id: string }[];
-        calls: { id: string }[];
-      };
-    }
-  ).entries;
+  const refreshed = JSON.parse(parts.join('')) as {
+    tasks: { id: string }[];
+    requests: unknown[];
+    messages: { id: string }[];
+    calls: { id: string }[];
+  };
   expect(refreshed.tasks.map((t) => t.id)).toEqual([task.taskId]);
   expect(refreshed.requests).toHaveLength(2);
   expect(refreshed.messages.map((m) => m.id).sort()).toEqual(
@@ -489,7 +485,7 @@ test('context pressure bridges compacted conversation silently without replacing
         external: { text: string; kind: string };
       };
       expect(envelope.external.kind).toBe('internal');
-      expect(fitsAppend(JSON.stringify(request))).toBe(true);
+      expect(fitsAppend(String(request['content']))).toBe(true);
       return envelope.external.text;
     });
   expect(parts.join('')).toContain('Ask Ada for approval.');

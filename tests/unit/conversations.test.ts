@@ -189,7 +189,7 @@ test('selection, idempotency, task results and deletion leave no restorable conv
       f.db.query(`SELECT count(*) AS count FROM ${table} WHERE session_id=?`).get(f.first.id),
     ).toEqual({ count: 0 });
   expect(f.store.conversation.read(f.first.id)).toEqual({ through: 0 });
-  expect(f.store.voice.history(f.first.id)).toEqual([]);
+  expect(f.store.conversations.history(f.first.id)).toEqual([]);
   expect(f.store.idempotentResult(scope, 'notification')).toBeUndefined();
   expect(
     f.db
