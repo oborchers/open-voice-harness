@@ -1,11 +1,8 @@
+import { validateSecretName } from '../../packages/server/src/platform/secrets';
 import { expect, test } from 'bun:test';
 import type { SearchConfig } from '@ovh/core/contracts';
-import {
-  searchResults,
-  searchWeb,
-  validateSearchConfig,
-} from '../../packages/server/src/platform/web-search';
-import type { SearchHttp } from '../../packages/server/src/platform/web-search';
+import { searchResults, searchWeb, validateSearchConfig } from '@ovh/live';
+import type { SearchHttp } from '@ovh/core/contracts';
 import { fetchPage } from '../../packages/server/src/platform/tool-web';
 import type { WebNetwork } from '../../packages/server/src/platform/tool-web';
 import { searchHandler } from '../../packages/server/src/bootstrap/search';
@@ -325,14 +322,16 @@ test('MCP accepts ok and absent status while HTTP response bytes are bounded', a
     ).toMatchObject({ results: [result] });
   }
   for (const provider of ['brave', 'tavily', 'exa'] as const) {
-    expect(() => validateSearchConfig({ provider })).toThrow('credential reference');
-    expect(() => validateSearchConfig({ provider, api_key: 'literal' })).toThrow(
+    expect(() => validateSearchConfig({ provider }, validateSecretName)).toThrow(
       'credential reference',
     );
-    validateSearchConfig({ provider, api_key: 'secret:search' });
+    expect(() =>
+      validateSearchConfig({ provider, api_key: 'literal' }, validateSecretName),
+    ).toThrow('credential reference');
+    validateSearchConfig({ provider, api_key: 'secret:search' }, validateSecretName);
   }
-  validateSearchConfig(undefined);
-  validateSearchConfig({ provider: 'searxng' });
+  validateSearchConfig(undefined, validateSecretName);
+  validateSearchConfig({ provider: 'searxng' }, validateSecretName);
   const config: SearchConfig = {
     provider: 'searxng',
     base_url: 'http://localhost:8888',

@@ -82,10 +82,12 @@ export class Responses {
       item['type'] !== 'function_call' &&
       item['type'].endsWith('_call')
     ) {
+      const name = item['type'].slice(0, -'_call'.length);
       this.emit({
         type: 'hostedToolResult',
         id: text(item['id']),
-        name: item['type'].slice(0, -'_call'.length),
+        name,
+        source: name === 'web_search' ? 'web:hosted-search' : name,
         text: JSON.stringify(item),
       });
     }

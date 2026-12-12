@@ -10,12 +10,22 @@ import type {
   AgentProcess,
 } from '@ovh/core/contracts';
 
+export type AgentLaunchEnvironment = (
+  launch: AgentLaunch,
+  env: NodeJS.ProcessEnv,
+  inherited: Readonly<NodeJS.ProcessEnv>,
+  sources: { readRule(path: string): string; skillPath(path: string): string },
+) => NodeJS.ProcessEnv;
+
 type Report = (pid: number, event: 'started' | 'closed', stderr: string) => void;
 /** Launch policy stays separate from ACP. Native credentials stay in their CLI store. */
 export class AgentProcesses implements AgentProcess {
   private readonly children = new Map<ChildProcessWithoutNullStreams, () => void>();
   private closed = false;
-  constructor(private readonly options: { limit?: number; onProcess?: Report } = {}) {}
+  constructor(
+    private readonly launchEnvironment: AgentLaunchEnvironment,
+    private readonly options: { limit?: number; onProcess?: Report } = {},
+  ) {}
   open(launch: AgentLaunch, events: AgentChannelEvents): Promise<AgentChannel> {
     const limit = this.options.limit ?? 4;
     if (this.closed || (limit > 0 && this.children.size >= limit))
@@ -25,7 +35,10 @@ export class AgentProcesses implements AgentProcess {
       cwd,
       detached: process.platform !== 'win32',
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: agentEnvironment(launch, cwd),
+      env: this.launchEnvironment(launch, commandEnvironment(), process.env, {
+        readRule: (path) => readFileSync(resolve(cwd, path), 'utf8'),
+        skillPath: (path) => realpathSync(resolve(cwd, path)),
+      }),
     });
     const lifecycle = channel(child, events, (pid, event, stderr) => {
       if (event === 'closed') this.children.delete(child);
@@ -136,73 +149,4 @@ function frameLines(
       close();
     }
   });
-}
-function launchConfig(launch: AgentLaunch, cwd: string): object {
-  const developer_instructions = launch.translate_sources
-    ? (launch.ruleText ??
-      launch.rules.map((path) => readFileSync(resolve(cwd, path), 'utf8')).join('\n\n'))
-    : '';
-  return {
-    ...(launch.harness_model ? { model: launch.harness_model } : {}),
-    ...(launch.translate_sources
-      ? {
-          developer_instructions,
-          skills: {
-            config: launch.skills.map((path) => ({
-              path: realpathSync(resolve(cwd, path)),
-              enabled: true,
-            })),
-          },
-        }
-      : {}),
-  };
-}
-
-function agentEnvironment(launch: AgentLaunch, cwd: string): NodeJS.ProcessEnv {
-  const env = commandEnvironment();
-  // Direct port callers use Codex native discovery unless translation is explicit.
-  const launcher = launch.launcher ?? 'codex';
-  const codex = launcher === 'codex';
-  if (launch.harness_model && !codex && launcher !== 'claude-code')
-    throw new Error('Model mapping requires a known harness; use args or env for other agents');
-  const names = [
-    'USER',
-    'LOGNAME',
-    'SHELL',
-    'XDG_CONFIG_HOME',
-    'XDG_DATA_HOME',
-    'XDG_CACHE_HOME',
-    'CLAUDE_CONFIG_DIR',
-    'USERPROFILE',
-    'APPDATA',
-    'LOCALAPPDATA',
-    'SystemRoot',
-    'ComSpec',
-    'PATHEXT',
-    'TEMP',
-    'TMP',
-    ...(codex ? ['CODEX_HOME', 'CODEX_PATH'] : []),
-    ...(launch.env_allow ?? []),
-  ];
-  for (const key of names) {
-    assertEnvironmentName(key);
-    if (process.env[key] !== undefined) env[key] = process.env[key];
-  }
-  for (const [name, value] of Object.entries(launch.env ?? {})) {
-    assertEnvironmentName(name);
-    env[name] = value;
-  }
-  if (launch.harness_model && launcher === 'claude-code')
-    env['ANTHROPIC_MODEL'] = launch.harness_model;
-  if (codex) codexEnvironment(env, launch, cwd);
-  return env;
-}
-
-function codexEnvironment(env: NodeJS.ProcessEnv, launch: AgentLaunch, cwd: string): void {
-  if (launch.translate_sources || launch.harness_model)
-    env['CODEX_CONFIG'] = JSON.stringify(launchConfig(launch, cwd));
-}
-
-function assertEnvironmentName(name: string): void {
-  if (/^OVH_|^CODEX_CONFIG$/i.test(name)) throw new Error('Reserved agent environment name');
 }

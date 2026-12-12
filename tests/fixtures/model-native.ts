@@ -5,7 +5,7 @@ import type { ModelHttp } from '@ovh/core/contracts';
 globalThis.fetch = Object.assign(() => Promise.reject(new Error('Network disabled')), {
   preconnect() {},
 });
-const { sdkModelProvider } = await import('@ovh/agents');
+const { sdkModelProvider } = await import('@ovh/live');
 for (const adapter of ['anthropic', 'openai', 'openai-compatible']) {
   const http: ModelHttp = () => Promise.resolve(Response.json(adapter === 'anthropic' ? {
     id:'msg_fixture',type:'message',role:'assistant',model:'fixture',content:[{type:'text',text:'Done'}],stop_reason:'end_turn',stop_sequence:null,usage:{input_tokens:1,output_tokens:1},

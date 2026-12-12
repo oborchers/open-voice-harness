@@ -41,3 +41,5 @@ export interface ToolBoundary {
   ): Promise<{ allowed: boolean; reason: string }>;
   event(type: string, data: JsonValue): void;
 }
+
+export type SearchHttp = (url: URL, init: RequestInit) => Promise<Response>;

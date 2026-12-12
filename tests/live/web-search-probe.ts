@@ -1,6 +1,7 @@
 /** Explicit paid probe. Defaults to preflight only. No retries and no normal-gate execution. */
 import { writeFileSync } from 'node:fs';
-import { BuiltinAgent, sdkModelProvider } from '@ovh/agents';
+import { BuiltinAgent } from '@ovh/agents';
+import { sdkModelProvider } from '@ovh/live';
 import { conversationId, Store, profileText, taskText } from '@ovh/core';
 import { GptLive, gptLiveCapabilities } from '@ovh/live';
 import { parseId } from '@ovh/core/contracts';
@@ -229,6 +230,7 @@ async function run() {
     const live = new GptLive(factory, scheduler);
     const generation = store.connect(sessionId, 'provider').providerGen;
     const dispatcher = new ToolDispatcher({
+      adapterId: () => 'gpt-live',
       store,
       sessionId,
       live,

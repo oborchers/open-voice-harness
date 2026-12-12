@@ -45,6 +45,17 @@ No model, paid endpoint, personal orchestrator or existing agent session is used
 This proves wiring and state transitions with synthetic protocol input, not
 speech recognition, acoustic quality or human perception.
 
+## Provider boundary
+
+The check scans production source, package manifests and runtime schemas for
+provider names, SDK imports, endpoints, protocol events and provider option keys.
+Provider code and dependency declarations live in `packages/live`. The
+composition root may reference them in `packages/server/src/bootstrap/live-registry.ts`.
+The `x-live-provider-defs` section of `schemas/runtime.json` generates contracts
+and validators under `packages/live`. The public schema has no references to
+those definitions. Invalid fixtures exercise each category outside the adapter
+boundary.
+
 ## Tracked-file scan
 
 `scripts/neutrality-policy.json` owns generic patterns and the small, reasoned

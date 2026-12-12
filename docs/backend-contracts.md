@@ -183,7 +183,7 @@ and source. It discards reasoning and provider tool-call identities. History
 uses deterministic OVH exchange/index identities, including for providers that
 return empty or duplicate IDs. Actual effect identity belongs to the task gate.
 
-`sdkModelProvider` in `@ovh/agents` registers `anthropic`, `openai`, and
+`sdkModelProvider` in `@ovh/live` registers `anthropic`, `openai`, and
 `openai-compatible`. The latter requires an explicit `base_url` and supports
 unauthenticated local endpoints. Anthropic and OpenAI require an explicit
 credential source. `platform/model.modelAccess` resolves `secret:` and `env:`

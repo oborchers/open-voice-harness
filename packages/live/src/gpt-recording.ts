@@ -1,7 +1,10 @@
+import { gptConnectionOptions } from './adapter-settings';
 import type {
   GptForkDelegation,
   GptForkWebRtcRequest,
   GptForkWebSocketStart,
+} from './generated/provider-contracts';
+import type {
   LiveConnect,
   LiveRecording,
   LiveRecordingHistory,
@@ -43,11 +46,12 @@ function overrides(input: LiveConnect) {
 }
 
 export function socketForkStart(input: LiveConnect): GptForkWebSocketStart {
+  const { audioFormat } = gptConnectionOptions(input.options);
   return {
     type: events.startSession,
     session: {
       ...overrides(input),
-      ...(input.audioFormat ? { audio: { format: wireAudio[input.audioFormat] } } : {}),
+      ...(audioFormat ? { audio: { format: wireAudio[audioFormat] } } : {}),
     },
   };
 }
@@ -61,26 +65,24 @@ export function forkUrl(endpoint: string, id: string): string {
 }
 
 export function recordingConfiguration(transport: LiveTransport, input: LiveConnect) {
-  const { gptOptions, delegation = 'responses' } = input;
+  const { delegation = 'responses', provider: options } = gptConnectionOptions(input.options);
   const inherited = {
     model: input.model,
     voice: input.voice,
     delegation,
-    safety: gptOptions?.safety_identifier,
-    triggers: gptOptions?.triggers,
-    decisions: delegation === 'decisions' ? gptOptions?.decisions : undefined,
-    delay: delegation === 'responses' ? undefined : gptOptions?.acknowledgement_delay_ms,
+    safety: options?.safety_identifier,
+    triggers: options?.triggers,
+    decisions: delegation === 'decisions' ? options?.decisions : undefined,
+    delay: delegation === 'responses' ? undefined : options?.acknowledgement_delay_ms,
     ...recordingMedia(transport, input),
   };
-  const responses = { ...gptOptions?.responses };
+  const responses = { ...options?.responses };
   delete responses.hostedTools;
   const overrides =
     delegation === 'responses'
       ? [
           ...optionPaths(responses),
-          ...(gptOptions?.acknowledgement_delay_ms === undefined
-            ? []
-            : ['acknowledgement_delay_ms']),
+          ...(options?.acknowledgement_delay_ms === undefined ? [] : ['acknowledgement_delay_ms']),
         ]
       : [];
   return { inherited, overrides };
@@ -88,7 +90,8 @@ export function recordingConfiguration(transport: LiveTransport, input: LiveConn
 
 function recordingMedia(transport: LiveTransport, input: LiveConnect) {
   if (transport !== 'webrtc') return {};
-  const { idle, wakeThreshold } = input;
+  const { idle } = input;
+  const { wakeThreshold } = gptConnectionOptions(input.options);
   return {
     wake: wakeThreshold,
     standby: (idle?.policy ?? 'active') === 'active' ? undefined : (idle?.standbyAfterSeconds ?? 5),

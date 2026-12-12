@@ -1,10 +1,12 @@
+import type {
+  GptForkWebRtcRequest,
+  GptWebRtcSessionResponse,
+} from './generated/provider-contracts';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
   LiveAdapterPorts,
   LiveAuthorization,
-  GptForkWebRtcRequest,
-  GptWebRtcSessionResponse,
   LiveSocket,
   LiveSocketEvents,
   LiveSocketFactory,

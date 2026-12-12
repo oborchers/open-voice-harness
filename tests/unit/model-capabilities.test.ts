@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { sdkModelProvider } from '@ovh/agents';
+import { sdkModelProvider } from '@ovh/live';
 import type { ModelConfig, ModelHttp } from '@ovh/core/contracts';
 import { rejects } from '../rejections';
 
@@ -122,7 +122,7 @@ test('metadata cancellation remains cancellation', async () => {
 });
 
 test('model catalog is shared per HTTP port for one hour and refreshed after expiry', async () => {
-  const { modelCapabilities } = await import('../../packages/agents/src/model-capabilities');
+  const { modelCapabilities } = await import('../../packages/live/src/model-capabilities');
   let requests = 0;
   let now = 0;
   const http: ModelHttp = () => {

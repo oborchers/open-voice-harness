@@ -17,7 +17,12 @@ test('provider replacement retains subscriptions and forwards optional and requi
   let count = 0;
   const profile = effectiveConfig([], false).values.profile;
   const resolved = resolvedLive(profile);
-  const owned = replaceableLive(() => ({ adapter: count++ ? second : first, resolved, profile }));
+  const owned = replaceableLive(() => ({
+    adapter: count++ ? second : first,
+    adapterId: 'fixture',
+    resolved,
+    profile,
+  }));
   const live = owned.adapter;
   const seen: LiveEvent[] = [];
   const unsubscribe = live.subscribe((event) => seen.push(event));

@@ -18,7 +18,7 @@ const input: LiveConnect = {
   history: [],
   model: 'gpt-live-1.1',
   voice: 'nuri',
-  backendModel: 'test-backend',
+  options: { backendModel: 'test-backend' },
 };
 const cleanup: (() => void)[] = [];
 afterEach(() => {

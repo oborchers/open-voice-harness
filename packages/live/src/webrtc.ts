@@ -1,3 +1,4 @@
+import { gptConnectionOptions } from './adapter-settings';
 import { LiveConnectionRejected, retryDelay } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
@@ -349,15 +350,18 @@ export function webRtcSession(
   input: LiveConnect,
   session = startupContext(input, gptLiveCapabilities.contextLimit!).event.session,
 ): object {
+  const startup = { ...session };
+  delete startup.audio;
   const timeout = webRtcIdleTimeout(input.idle);
+  const { wakeThreshold } = gptConnectionOptions(input.options);
   return {
-    ...session,
-    audio: input.voice ? voiceOutput(input.voice) : undefined,
+    ...startup,
+    ...(input.voice ? { audio: voiceOutput(input.voice) } : {}),
     client: webRtcClient,
     ...((input.idle?.policy ?? 'active') === 'active' ? {} : { idle_timeout_s: timeout }),
-    ...(input.wakeThreshold === undefined
+    ...(wakeThreshold === undefined
       ? {}
-      : { wake_policy: { type: 'speech', vad_threshold: input.wakeThreshold } }),
+      : { wake_policy: { type: 'speech', vad_threshold: wakeThreshold } }),
   };
 }
 export function webRtcIdleTimeout(idle?: IdleConfig): number {

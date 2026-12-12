@@ -4,7 +4,10 @@ import type { LiveCase, LiveFixture, LiveProbe } from '../live';
 import { longMaterial, sdpOffer } from '../live';
 import { fitsAppend } from '../../../packages/live/src/gpt-injection';
 import { turns } from '../../builtin-helper';
-import type { GptLiveOptions, GptResponsesOptions } from '@ovh/core/contracts';
+import type {
+  GptLiveOptions,
+  GptResponsesOptions,
+} from '../../../packages/live/src/generated/provider-contracts';
 
 const decisions: NonNullable<GptLiveOptions['decisions']> = {
   model: 'fixture-decisions',
@@ -15,7 +18,7 @@ const hostedTools = [
   { type: 'code_interpreter' },
   { type: 'image_generation' },
 ] satisfies NonNullable<GptResponsesOptions['hostedTools']>;
-const responses: GptResponsesOptions = {
+const responses = {
   parallel_tool_calls: true,
   max_output_tokens: 3072,
   service_tier: 'auto',
@@ -23,30 +26,56 @@ const responses: GptResponsesOptions = {
   text: { verbosity: 'high' },
   tool_choice: { type: 'function', name: 'read' },
   hostedTools,
-};
+} satisfies GptResponsesOptions;
+
+const delegationCases = [
+  { delegation: 'responses', variant: 'default' },
+  { delegation: 'responses', variant: 'configured' },
+  { delegation: 'responses', variant: 'off' },
+  { delegation: 'client', variant: 'default' },
+  { delegation: 'decisions', variant: 'configured' },
+] as const;
+
+const providerOptions = {
+  default: { responses: { hostedTools } },
+  configured: {
+    store: true,
+    safety_identifier: 'fixture-owner',
+    acknowledgement_delay_ms: 100,
+    functionStrict: true,
+    responses,
+    triggers: [
+      {
+        type: 'decisions',
+        direction: 'input',
+        decisions: { questions: decisions.questions },
+      },
+    ],
+  },
+  off: {
+    store: false,
+    functionStrict: false,
+    acknowledgement_delay_ms: 0,
+    responses: { hostedTools, parallel_tool_calls: false, tool_choice: 'none' },
+  },
+} satisfies Record<string, GptLiveOptions>;
 
 export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((model) =>
   (['websocket', 'webrtc'] as const).flatMap((transport) =>
-    (['responses', 'client', 'decisions'] as const).map((delegation): LiveCase => ({
+    delegationCases.map(({ delegation, variant }): LiveCase => ({
       settings: {
         model,
         transport,
         delegation,
-        voice: 'nuri',
-        responsesModel: 'fixture-responses',
-        ...(delegation === 'decisions' ? { gptOptions: { decisions } } : {}),
-        ...(delegation === 'responses' && model === 'gpt-live-1'
+        ...(variant === 'configured'
           ? {
-              gptOptions: {
-                store: false,
-                functionStrict: false,
-                acknowledgement_delay_ms: 0,
-                responses,
-              },
+              voice: 'nuri',
+              ...(transport === 'webrtc' ? { wakeThreshold: 0 } : { audioFormat: 'pcm24' }),
             }
-          : delegation === 'responses'
-            ? { gptOptions: { responses: { hostedTools } } }
-            : {}),
+          : {}),
+        responsesModel: 'fixture-responses',
+        ...(delegation === 'decisions' ? { options: { decisions } } : {}),
+        ...(delegation === 'responses' ? { options: providerOptions[variant] } : {}),
       },
       ready(peer) {
         peer.receive({ type: 'session.started' });
@@ -61,7 +90,7 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
         });
       },
       async exercise(f, probe) {
-        await verifyWire(f, transport, probe);
+        await verifyWire(f, transport, probe, variant === 'configured');
         await probe('interruption:local', () => {
           expect(f.selection.resolved.interruptionSource).toBe('local');
           expect(f.selection.resolved.localDetector.startThreshold).toBe(0.65);
@@ -92,11 +121,16 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
           });
           if (delegation === 'responses') {
             expect(wireTools(startup)[0]).toMatchObject({ type: 'function', name: 'read' });
-            verifyOptions(startup, model);
           }
           return delegation === 'client' ? clientTool(f) : responsesTool(f);
         });
-        if (delegation === 'responses') await probe('hosted:web_search', () => hostedSearch(f));
+        if (delegation === 'responses') {
+          await probe('responses-options:' + variant, () =>
+            verifyOptions(startupRequest(f), variant),
+          );
+          await probe('responses-options:invalid', () => verifyInvalidOptions(f));
+          await probe('hosted:web_search', () => hostedSearch(f));
+        }
         if (delegation === 'responses')
           for (const { type } of hostedTools)
             await probe('hosted:' + type, () => {
@@ -187,24 +221,73 @@ async function verifyFork(
   expect(lifecycle).toEqual([{ id: 'provider-child', forked: true }, context.id, true]);
 }
 
-function verifyOptions(startup: object, model: string) {
-  if (model === 'gpt-live-1.1') {
-    expect(startup).not.toHaveProperty('session.delegation.responses.parallel_tool_calls');
-    expect(startup).not.toHaveProperty('session.delegation.responses.tools.0.strict');
-  } else {
+function verifyOptions(startup: object, variant: keyof typeof providerOptions) {
+  if (variant === 'configured') {
     const { hostedTools, ...fields } = responses;
+    expect(startup).toMatchObject({
+      session: {
+        store: true,
+        safety_identifier: 'fixture-owner',
+        triggers: [
+          {
+            type: 'decisions',
+            event_type: 'session.input_transcript.delta',
+            decisions: { questions: decisions.questions },
+          },
+        ],
+        delegation: { acknowledgement_delay_ms: 100, responses: fields },
+      },
+    });
+    expect(wireTools(startup)[0]).toMatchObject({ type: 'function', name: 'read', strict: true });
+    for (const tool of hostedTools) expect(wireTools(startup)).toContainEqual(tool);
+    return;
+  }
+  expect(startup).not.toHaveProperty('session.safety_identifier');
+  expect(startup).not.toHaveProperty('session.triggers');
+  if (variant === 'off') {
     expect(startup).toMatchObject({
       session: {
         store: false,
         delegation: {
           acknowledgement_delay_ms: 0,
-          responses: fields,
+          responses: { parallel_tool_calls: false, tool_choice: 'none' },
         },
       },
     });
     expect(wireTools(startup)[0]).toMatchObject({ type: 'function', name: 'read', strict: false });
-    for (const tool of hostedTools ?? []) expect(wireTools(startup)).toContainEqual(tool);
+    return;
   }
+  expect(startup).not.toHaveProperty('session.store');
+  expect(startup).not.toHaveProperty('session.delegation.acknowledgement_delay_ms');
+  expect(wireTools(startup)[0]).not.toHaveProperty('strict');
+  for (const key of Object.keys(responses).filter((key) => key !== 'hostedTools'))
+    expect(startup).not.toHaveProperty('session.delegation.responses.' + key);
+}
+
+function verifyInvalidOptions(f: LiveFixture) {
+  const { profile, peer } = f;
+  const settings = profile.live.adapters?.['gpt-live'];
+  const settingsWith = (options: Record<string, import('@ovh/core/contracts').JsonValue>) => ({
+    ...profile,
+    live: { adapter: 'gpt-live', adapters: { 'gpt-live': { ...settings, options } } },
+  });
+  const calls = peer.sockets.length + peer.requests.length;
+  expect(() => f.registry.resolveLive(settingsWith({ store: 'false' }))).toThrow(
+    'Invalid Live adapter options',
+  );
+  expect(() => f.registry.resolveLive(settingsWith({ acknowledgement_delay_ms: 801 }))).toThrow(
+    'Invalid Live adapter options',
+  );
+  expect(() =>
+    f.registry.resolveLive({
+      ...profile,
+      live: {
+        adapter: 'gpt-live',
+        adapters: { 'gpt-live': { ...settings, options: {}, delegation: 'decisions' } },
+      },
+    }),
+  ).toThrow('Decisions delegation requires options.decisions');
+  expect(peer.sockets.length + peer.requests.length).toBe(calls);
 }
 
 function wireTools(startup: object): object[] {
@@ -248,7 +331,12 @@ function startupRequest({ peer }: LiveFixture): object {
   return peer.requests[0]?.body ?? (JSON.parse(peer.sent[0]!) as object);
 }
 
-async function verifyWire(f: LiveFixture, transport: 'websocket' | 'webrtc', probe: LiveProbe) {
+async function verifyWire(
+  f: LiveFixture,
+  transport: 'websocket' | 'webrtc',
+  probe: LiveProbe,
+  configured: boolean,
+) {
   const { peer } = f;
   const startup = startupRequest(f);
   const model = f.selection.resolved.connection.model;
@@ -257,9 +345,20 @@ async function verifyWire(f: LiveFixture, transport: 'websocket' | 'webrtc', pro
       session: {
         model,
         instructions: 'Fixture prompt.',
-        audio: { output: { voice: 'nuri' } },
       },
     });
+  });
+  await probe('audio-options:' + (configured ? 'configured' : 'default'), () => {
+    if (configured) {
+      expect(startup).toHaveProperty('session.audio.output.voice', 'nuri');
+      if (transport === 'webrtc')
+        expect(startup).toHaveProperty('session.wake_policy', { type: 'speech', vad_threshold: 0 });
+      else
+        expect(startup).toHaveProperty('session.audio.format', { type: 'audio/pcm', rate: 24000 });
+    } else {
+      expect(startup).not.toHaveProperty('session.audio');
+      expect(startup).not.toHaveProperty('session.wake_policy');
+    }
   });
   await probe('audio', () => verifyAudio(f, transport, startup));
   if (transport === 'webrtc') {
@@ -284,7 +383,6 @@ function verifyAudio(f: LiveFixture, transport: 'websocket' | 'webrtc', startup:
     expect(startup).toMatchObject({
       type: 'session.start',
     });
-    expect(startup).not.toHaveProperty('session.audio.format');
     expect(JSON.parse(peer.sent[1]!) as object).toEqual({
       type: 'session.input_audio.append',
       audio,

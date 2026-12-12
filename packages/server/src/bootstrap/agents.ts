@@ -1,3 +1,4 @@
+import { agentLaunchEnvironment } from '@ovh/live';
 import { InputError } from '@ovh/core/contracts';
 import {
   AgentTasks,
@@ -73,7 +74,7 @@ export function agentRuntime(ports: {
   const agents = taskService(ports, inputs, attention);
   const processes =
     ports.adapters.processes ??
-    new AgentProcesses({
+    new AgentProcesses(agentLaunchEnvironment, {
       limit: ports.config.profile.agent_process_limit ?? 4,
       onProcess: (pid, event) => {
         if (!closed) store.recordEvent(sessionId, `agent.process.${event}`, { pid });
@@ -217,7 +218,7 @@ function registerBackends({
       id,
       instance.backend,
       instance.connect,
-      config.backend === 'acp' ? 0 : config.startTimeoutMs,
+      instance.managesLifecycle ? 0 : config.startTimeoutMs,
     );
   }
 }

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { start, createToken } from '@ovh/server';
 import { FakeLive } from '@ovh/live';
 import { conversationId } from '@ovh/core';
-import { sdkModelProvider } from '@ovh/agents';
+import { sdkModelProvider } from '@ovh/live';
 import { responsesPeer } from './responses-peer';
 import type {
   ConversationAttachment,

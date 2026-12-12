@@ -7,7 +7,7 @@ const input: LiveConnect = {
   providerGen: 1,
   model: 'gpt-live-1.1',
   voice: 'marin',
-  backendModel: 'test',
+  options: { backendModel: 'test' },
   instructions: profileText('Voice prompt'),
   history: [],
 };
@@ -15,15 +15,18 @@ const input: LiveConnect = {
 test('a fork can change Responses overrides, while voice, delegation and wake rules are inherited', () => {
   const { inherited, overrides } = recordingConfiguration('webrtc', {
     ...input,
-    gptOptions: {
-      acknowledgement_delay_ms: 0,
-      responses: {
-        hostedTools: [{ type: 'web_search' }],
-        reasoning: { effort: 'low' },
-        parallel_tool_calls: false,
+    options: {
+      ...input.options,
+      wakeThreshold: 0,
+      provider: {
+        acknowledgement_delay_ms: 0,
+        responses: {
+          hostedTools: [{ type: 'web_search' }],
+          reasoning: { effort: 'low' },
+          parallel_tool_calls: false,
+        },
       },
     },
-    wakeThreshold: 0,
     idle: { policy: 'standby', standbyAfterSeconds: 20 },
   });
   expect(inherited).toMatchObject({
@@ -42,8 +45,7 @@ test('a fork can change Responses overrides, while voice, delegation and wake ru
 
   const decisions = recordingConfiguration('webrtc', {
     ...input,
-    delegation: 'decisions',
-    gptOptions: { acknowledgement_delay_ms: 100 },
+    options: { delegation: 'decisions', provider: { acknowledgement_delay_ms: 100 } },
     idle: { policy: 'standby' },
   });
   expect(decisions.inherited).toMatchObject({ delegation: 'decisions', delay: 100, standby: 5 });

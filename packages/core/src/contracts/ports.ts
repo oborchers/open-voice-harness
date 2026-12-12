@@ -24,7 +24,6 @@ import type {
   PlaybackProgress,
   ProfileText,
   ProviderCloseReason,
-  GptForkWebRtcRequest,
 } from './generated';
 
 export type ApprovalTargetResolver = (
@@ -117,7 +116,7 @@ export interface WebRtcProvider {
   create(session: object, offer: string, signal?: AbortSignal): Promise<WebRtcSession>;
   fork?(
     source: string,
-    session: NonNullable<GptForkWebRtcRequest['session']>,
+    session: object,
     offer: string,
     signal?: AbortSignal,
   ): Promise<WebRtcSession>;

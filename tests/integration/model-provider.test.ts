@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { sdkModelProvider } from '@ovh/agents';
+import { sdkModelProvider } from '@ovh/live';
 import { externalEnvelope } from '@ovh/core';
 import { modelAccess } from '../../packages/server/src/platform/model';
 import { modelPeer } from './model-peer';
@@ -185,10 +185,9 @@ test('model secret references fail closed without exposing store failures', asyn
     }).key(),
     'Model credential unavailable',
   );
-  await rejects(
-    modelAccess({ adapter: 'openai', model: 'fixture' }, { home: '.' }).key(),
-    'reference required',
-  );
+  expect(
+    await modelAccess({ adapter: 'openai', model: 'fixture' }, { home: '.' }).key(),
+  ).toBeUndefined();
   process.env['OVH_MODEL_TEST_KEY'] = 'fixture-model-env';
   try {
     expect(

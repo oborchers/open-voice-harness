@@ -506,7 +506,13 @@ transport = "websocket"
   try {
     const initial = await f.read();
     expect(state(initial).values.interruptionSource).toBe('provider');
-    expect(state(initial).values.startSensitivity).toBe('low');
+    for (const key of [
+      'startSensitivity',
+      'endSensitivity',
+      'prefixPaddingMs',
+      'silenceDurationMs',
+    ])
+      expect(state(initial).values).not.toHaveProperty(key);
     expect(
       state(initial)
         .descriptor.settings.find((field) => field.key === 'interruptionSource')
@@ -537,6 +543,7 @@ transport = "websocket"
     expect(state(await f.read()).values.interruptionSource).toBe('local');
     const reset = (await (await f.request(patch({}, 'gemini-live'))).json()) as LiveSettings;
     expect(state(reset).values.interruptionSource).toBe('provider');
+    expect(state(reset).values).not.toHaveProperty('startSensitivity');
     expect((await f.request(patch({ prefixPaddingMs: -1 }, 'gemini-live'))).status).toBe(400);
     expect((await f.request(patch({ silenceDurationMs: 2001 }, 'gemini-live'))).status).toBe(400);
     expect(

@@ -1,3 +1,4 @@
+import { agentLaunchEnvironment } from '@ovh/live';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,7 +27,7 @@ args=${JSON.stringify(['-e', 'console.log(JSON.stringify({model:process.env.ANTH
 CUSTOM_MODE="quiet"
 `,
       );
-      const processes = new AgentProcesses();
+      const processes = new AgentProcesses(agentLaunchEnvironment);
       let received: (line: string) => void = () => {};
       const output = new Promise<string>((done) => {
         received = done;
@@ -84,7 +85,7 @@ harness_model="test-model"
 command=${JSON.stringify(process.execPath)}
 `,
   );
-  const processes = new AgentProcesses();
+  const processes = new AgentProcesses(agentLaunchEnvironment);
   const runtime = start({ cwd: root, home, port: 0 }, { agents: { processes } });
   try {
     await runtime.agents.start('worker');

@@ -29,28 +29,16 @@ export type LiveDetection = Pick<
   | 'silenceDurationMs'
 >;
 
-export type LiveConnectionConfig = Pick<
-  LiveConnect,
-  | 'model'
-  | 'voice'
-  | 'backendModel'
-  | 'delegation'
-  | 'confirmationTimeoutSeconds'
-  | 'audioFormat'
-  | 'wakeThreshold'
-  | 'gptOptions'
->;
+export type LiveConnectionConfig = Pick<LiveConnect, 'model' | 'voice' | 'options'>;
 
 export interface LiveAdapterInput {
-  settings?: Readonly<Record<string, AdapterSettingValue>>;
-  transport?: string | undefined;
-  connection: LiveConnectionConfig;
+  settings: Readonly<Record<string, AdapterSettingValue>>;
+  explicitSettings: Readonly<Record<string, AdapterSettingValue>>;
+  options?: LiveConnect['options'];
   hasPrompt: boolean;
-  contextLimit?: number | undefined;
   idle?: IdleConfig | undefined;
   renewalMinSeconds?: number | undefined;
   localDetector?: DetectorConfig | undefined;
-  detection: LiveDetection;
 }
 
 export interface ResolvedLive {
@@ -130,6 +118,7 @@ export interface LiveModelCatalogPorts {
 export interface LiveAdapterDefinition<C> {
   descriptor: LiveAdapterDescriptor;
   listModels?(ports: LiveModelCatalogPorts): Promise<string[]>;
+  validateOptions?(options: LiveAdapterInput['options']): void;
   validate(raw: LiveAdapterInput): C;
   resolve(config: C): ResolvedLive;
   create(config: C, ports: LiveAdapterPorts): LiveAdapter;
@@ -145,6 +134,7 @@ export interface SelectedLive {
 export interface RegisteredLiveAdapter {
   descriptor: LiveAdapterDescriptor;
   listModels?(ports: LiveModelCatalogPorts): Promise<string[]>;
+  validateOptions?(options: LiveAdapterInput['options']): void;
   select(raw: LiveAdapterInput): SelectedLive;
   close?(): void;
 }

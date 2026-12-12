@@ -32,8 +32,10 @@ export function liveRegistry(extra: readonly RegisteredLiveAdapter[] = []) {
     },
     validateProfiles(profile: Profile) {
       for (const [id, block] of Object.entries(profile.live.adapters ?? {})) {
-        const { descriptor } = definitionFor(id);
+        const definition = definitionFor(id);
+        const { descriptor } = definition;
         adapterValues(descriptor, profileValues(block));
+        definition.validateOptions?.(block.options);
         const declared = new Set(descriptor.secrets.map(({ slot }) => slot));
         for (const slot of Object.keys(block.secrets ?? {}))
           if (!declared.has(slot)) throw new InputError(`Unknown secret slot: live.${id}.${slot}`);
@@ -43,13 +45,7 @@ export function liveRegistry(extra: readonly RegisteredLiveAdapter[] = []) {
       const id = profile.live.adapter ?? defaultLiveAdapter;
       const definition = definitionFor(id);
       const fields = profileValues(profile.live.adapters?.[id]);
-      const values = adapterValues(definition.descriptor, fields);
-      if (
-        profile.detector?.startThreshold !== undefined &&
-        !Object.hasOwn(fields, 'startSensitivity')
-      )
-        delete values.startSensitivity;
-      const selection = definition.select(adapterInput(profile, definition.descriptor, values));
+      const selection = definition.select(adapterInput(profile, definition.descriptor, fields));
       if (selection.resolved.needsDispatcher && !profile.dispatcher)
         throw new InputError('Client delegation requires profile.dispatcher');
       const { billing } = selection.resolved;

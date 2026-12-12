@@ -21,7 +21,7 @@ function fixture(transport: LiveTransport, contextLimit = 128000) {
       voice,
       responsesModel: 'backend',
       contextLimit,
-      gptOptions: { store },
+      options: { store },
     };
     writeFileSync(
       join(home, 'config.toml'),
@@ -36,7 +36,7 @@ model="${settings.model}"
 voice="${voice}"
 responsesModel="${settings.responsesModel}"
 contextLimit=${settings.contextLimit}
-[profile.live.adapters.gpt-live.gptOptions]
+[profile.live.adapters.gpt-live.options]
 store=${store}
 `,
     );

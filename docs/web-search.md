@@ -71,7 +71,7 @@ If the profile has a `tools.enabled` allowlist, include `web_search`.
 
 You can also offer OpenAI's hosted search to Responses delegation. Set
 `search_backend = "openai-hosted"` under `profile.tools`, or add
-`{ type = "web_search" }` to the adapter's `gptOptions.responses.hostedTools`.
+`{ type = "web_search" }` to the adapter's `options.responses.hostedTools`.
 Omit both settings to leave hosted search off. The local tool and the hosted
 tool can be used in the same profile.
 

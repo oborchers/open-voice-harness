@@ -70,11 +70,7 @@
       "name": "@ovh/agents",
       "version": "0.0.0",
       "dependencies": {
-        "@ai-sdk/anthropic": "4.0.119",
-        "@ai-sdk/openai": "4.0.133",
-        "@ai-sdk/openai-compatible": "3.0.104",
         "@ovh/core": "workspace:*",
-        "ai": "7.1.4",
       },
     },
     "packages/core": {
@@ -88,7 +84,12 @@
       "name": "@ovh/live",
       "version": "0.0.0",
       "dependencies": {
+        "@ai-sdk/anthropic": "4.0.119",
+        "@ai-sdk/openai": "4.0.133",
+        "@ai-sdk/openai-compatible": "3.0.104",
         "@ovh/core": "workspace:*",
+        "ai": "7.1.4",
+        "ajv": "8.20.0",
         "gpt-tokenizer": "4.1.2",
       },
     },

@@ -3,7 +3,6 @@ import { secretStore, validateSecretName } from './secrets';
 import type { SecretOptions } from './secrets';
 
 // The inference controller owns the deadline, including slow response headers.
-const endpointAdapter = 'openai-compatible';
 const modelHttp: ModelHttp = (url, init) => fetch(url, { ...init, timeout: false });
 
 /** No environment fallback inside SDK adapters, even when the local endpoint is unauthenticated. */
@@ -19,10 +18,7 @@ export function modelAccess(
   return {
     http: modelHttp,
     async key() {
-      if (reference === undefined) {
-        if (config.adapter === endpointAdapter) return undefined;
-        throw new Error('Model credential reference required');
-      }
+      if (reference === undefined) return undefined;
       const match = /^(secret|env):(.+)$/.exec(reference);
       if (!match) throw new Error('Invalid model credential reference');
       const [, kind, name] = match;
@@ -42,7 +38,7 @@ export function dispatcherAccess(config: ModelConfig, secret: SlotResolver) {
   return {
     http: modelHttp,
     async key() {
-      if (config.api_key === undefined && config.adapter === endpointAdapter) return undefined;
+      if (config.api_key === undefined) return undefined;
       return secret('api_key')();
     },
   };

@@ -1,7 +1,17 @@
+import {
+  detectionSettings,
+  gptConnection,
+  gptConnectionOptions,
+  validateGptOptions,
+  modelAndVoice,
+  noOptions,
+} from './adapter-settings';
 import type {
   LiveAdapterDefinition,
   LiveAdapterInput,
   LiveAdapterPorts,
+  LiveConnectionConfig,
+  LiveDetection,
   LiveCapabilities,
   LiveTransport,
   RegisteredLiveAdapter,
@@ -23,7 +33,11 @@ export function registerLiveAdapter<C>(
   return {
     descriptor: definition.descriptor,
     ...(definition.listModels ? { listModels: definition.listModels.bind(definition) } : {}),
+    ...(definition.validateOptions
+      ? { validateOptions: definition.validateOptions.bind(definition) }
+      : {}),
     select(raw) {
+      definition.validateOptions?.(raw.options);
       const config = definition.validate(raw);
       const resolved = definition.resolve(config);
       const { maxSessionSeconds, maxCostUsd } = raw.settings ?? {};
@@ -59,51 +73,73 @@ export function liveAdapterDefinitions(): RegisteredLiveAdapter[] {
 
 const fakeDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   descriptor: fakeDescriptor,
+  validateOptions: noOptions,
   validate: (input) => input,
   resolve: (input) => ({
-    ...resolveDetection(input, 'local'),
+    ...resolveDetection(input, detectionSettings(input), 'local'),
+    connection: modelAndVoice(input),
     transport: 'websocket',
     capabilities: fakeLiveCapabilities,
     offerTools: true,
     hostedTools: [],
-    needsDispatcher: input.connection.delegation === 'client',
+    needsDispatcher: input.settings['delegation'] === 'client',
     summary: true,
   }),
   create: () => new FakeLive(),
 };
 
-type GptConfig = LiveAdapterInput & { transport: LiveTransport };
+type GptConfig = LiveAdapterInput & {
+  transport: LiveTransport;
+  connection: LiveConnectionConfig;
+  optionsResolved: ReturnType<typeof gptConnectionOptions>;
+  detection: LiveDetection;
+  contextLimit?: number;
+};
 
 const gptDefinition: LiveAdapterDefinition<GptConfig> = {
   descriptor: gptDescriptor,
   listModels: listGptLiveModels,
+  validateOptions: validateGptOptions,
   validate(input) {
-    validateDetection(input, gptLiveCapabilities);
-    const transport = input.transport ?? 'webrtc';
+    const detection = detectionSettings(input);
+    validateDetection(detection, gptLiveCapabilities);
+    const transport = input.settings['transport'] ?? 'webrtc';
     if (transport !== 'websocket' && transport !== 'webrtc')
       throw new Error('Unknown audio transport');
-    const { model, delegation, backendModel, gptOptions } = input.connection;
+    const connection = gptConnection(input);
+    const { model } = connection;
+    const optionsResolved = gptConnectionOptions(connection.options);
+    const { delegation, backendModel, provider } = optionsResolved;
     if (!model) throw new Error('GPT-Live requires a model');
-    if (delegation === 'decisions' && !gptOptions?.decisions)
-      throw new Error('Decisions delegation requires gptOptions.decisions');
+    if (delegation === 'decisions' && !provider?.decisions)
+      throw new Error('Decisions delegation requires options.decisions');
     if (delegation !== 'client' && delegation !== 'decisions' && !backendModel)
       throw new Error('Responses delegation requires responsesModel');
     if (transport === 'webrtc') webRtcIdleTimeout(input.idle);
-    return { ...input, transport };
+    const contextLimit = input.settings['contextLimit'];
+    return {
+      ...input,
+      transport,
+      connection,
+      detection,
+      optionsResolved,
+      ...(typeof contextLimit === 'number' ? { contextLimit } : {}),
+    };
   },
   resolve(input) {
-    const client = input.connection.delegation === 'client';
-    const decisions = input.connection.delegation === 'decisions';
+    const client = input.optionsResolved.delegation === 'client';
+    const decisions = input.optionsResolved.delegation === 'decisions';
     return {
-      ...resolveDetection(input, 'local'),
+      ...resolveDetection(input, input.detection, 'local'),
+      connection: input.connection,
       transport: input.transport,
       capabilities: gptCapabilities(input),
       offerTools: !decisions,
       hostedTools: client || decisions ? [] : gptDescriptor.tools.hostedTools,
       needsDispatcher: client,
-      canonicalTools: client || input.connection.gptOptions?.functionStrict !== true,
+      canonicalTools: client || input.optionsResolved.provider?.functionStrict !== true,
       ...(client && input.settings?.['clientReadOnly'] === true ? { readOnlyTools: true } : {}),
-      ...(input.connection.gptOptions?.store === true
+      ...(input.optionsResolved.provider?.store === true
         ? {
             recording: {
               maxAgeMs: 30 * 24 * 60 * 60 * 1000,
@@ -122,8 +158,8 @@ function gptCapabilities(config: GptConfig): LiveCapabilities {
     ...(config.transport === 'webrtc' ? webRtcCapabilities : gptLiveCapabilities),
     ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
     ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
-    ...(config.connection.delegation === 'client' ? { toolMode: 'client' } : {}),
-    ...(config.connection.delegation === 'decisions' ? { toolMode: 'decisions' } : {}),
+    ...(config.optionsResolved.delegation === 'client' ? { toolMode: 'client' } : {}),
+    ...(config.optionsResolved.delegation === 'decisions' ? { toolMode: 'decisions' } : {}),
   };
 }
 
@@ -132,7 +168,7 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
   const socketOptions = {
     ...gptSocketOptions,
     authorization,
-    ...(config.connection.gptOptions?.store === true
+    ...(config.optionsResolved.provider?.store === true
       ? { closeGraceMs: gptStoredCloseGraceMs }
       : {}),
   };
@@ -146,7 +182,7 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
         ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
         ...(ports.dispatcher ? { client: ports.dispatcher } : {}),
         ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
-        ...(config.connection.delegation === 'decisions' ? { toolMode: 'decisions' } : {}),
+        ...(config.optionsResolved.delegation === 'decisions' ? { toolMode: 'decisions' } : {}),
       },
     );
   return new GptLive(
@@ -164,14 +200,16 @@ export const geminiSocketUrl =
 const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   descriptor: geminiDescriptor,
   listModels: listGeminiLiveModels,
+  validateOptions: noOptions,
   validate(input) {
-    validateDetection(input, geminiLiveCapabilities);
-    if (input.transport !== 'websocket' || !input.hasPrompt || input.connection.delegation)
+    validateDetection(detectionSettings(input), geminiLiveCapabilities);
+    if (input.settings['transport'] !== 'websocket' || !input.hasPrompt)
       throw new Error('Experimental Gemini requires websocket, a prompt and no delegation');
     return input;
   },
   resolve: (input) => ({
-    ...resolveDetection(input, 'provider', 'low'),
+    ...resolveDetection(input, detectionSettings(input), 'provider', 'low'),
+    connection: modelAndVoice(input),
     transport: 'websocket',
     capabilities: geminiLiveCapabilities,
     offerTools: true,
@@ -189,8 +227,8 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
     ),
 };
 
-function validateDetection(input: LiveAdapterInput, capabilities: LiveCapabilities): void {
-  const { interruptionSource, ...settings } = input.detection;
+function validateDetection(detection: LiveDetection, capabilities: LiveCapabilities): void {
+  const { interruptionSource, ...settings } = detection;
   if (interruptionSource && !capabilities.interruptionSources?.includes(interruptionSource))
     throw new Error('Unsupported interruption source');
   if (
@@ -203,18 +241,22 @@ function validateDetection(input: LiveAdapterInput, capabilities: LiveCapabiliti
 
 function resolveDetection(
   input: LiveAdapterInput,
+  detection: LiveDetection,
   source: ResolvedLive['interruptionSource'],
   defaultSensitivity?: 'low',
-): Pick<ResolvedLive, 'interruptionSource' | 'localDetector' | 'detection' | 'connection'> {
-  const interruptionSource = input.detection.interruptionSource ?? source;
-  const sensitivity = input.detection.startSensitivity ?? defaultSensitivity;
+): Pick<ResolvedLive, 'interruptionSource' | 'localDetector' | 'detection'> {
+  const interruptionSource = detection.interruptionSource ?? source;
+  const sensitivity =
+    input.localDetector?.startThreshold !== undefined &&
+    !Object.hasOwn(input.explicitSettings, 'startSensitivity')
+      ? undefined
+      : (detection.startSensitivity ?? defaultSensitivity);
   return {
     interruptionSource,
-    connection: input.connection,
     localDetector: {
       ...(input.localDetector ?? { implementation: 'silero' }),
       ...(sensitivity ? { startThreshold: sensitivity === 'low' ? 0.8 : 0.65 } : {}),
     },
-    detection: { ...input.detection, interruptionSource },
+    detection: { ...detection, interruptionSource },
   };
 }

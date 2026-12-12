@@ -1,3 +1,4 @@
+import { gptConnectionOptions } from './adapter-settings';
 import { gptProviderEvents } from './provider-events';
 import type { ExternalEnvelope, LiveConnect, ProfileText } from '@ovh/core/contracts';
 
@@ -24,11 +25,11 @@ export const wireAudio = {
 } as const;
 
 export function gptDelegation(input: LiveConnect) {
-  const { acknowledgement_delay_ms, decisions, functionStrict, responses } = input.gptOptions ?? {};
+  const { backendModel, delegation, provider } = gptConnectionOptions(input.options);
+  const { acknowledgement_delay_ms, decisions, functionStrict, responses } = provider ?? {};
   const settings = acknowledgement_delay_ms === undefined ? {} : { acknowledgement_delay_ms };
-  if (input.delegation === 'client') return { ...settings, type: 'client' as const };
-  if (input.delegation === 'decisions')
-    return { ...settings, type: 'decisions' as const, decisions };
+  if (delegation === 'client') return { ...settings, type: 'client' as const };
+  if (delegation === 'decisions') return { ...settings, type: 'decisions' as const, decisions };
   const { hostedTools, ...options } = responses ?? {};
   const instructions = input.backendInstructions ?? input.instructions;
   const tools = [
@@ -46,7 +47,7 @@ export function gptDelegation(input: LiveConnect) {
     ...settings,
     type: 'responses' as const,
     responses: {
-      model: input.backendModel,
+      model: backendModel,
       ...(instructions ? { instructions } : {}),
       ...options,
       ...(tools.length ? { tools } : {}),
@@ -55,8 +56,9 @@ export function gptDelegation(input: LiveConnect) {
 }
 
 export function startup(input: LiveConnect) {
-  const { audioFormat, voice } = input;
-  const { store, safety_identifier, triggers } = input.gptOptions ?? {};
+  const { voice } = input;
+  const { audioFormat, provider } = gptConnectionOptions(input.options);
+  const { store, safety_identifier, triggers } = provider ?? {};
   return {
     type: gptProviderEvents.startSession,
     session: {

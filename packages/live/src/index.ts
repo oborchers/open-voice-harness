@@ -12,6 +12,7 @@ export {
   summaryDefaults,
   fakeSummaryAdapter,
   summaryEndpoint,
+  summaryKeySlot,
 } from './summary';
 export { FakeSummarizer } from './summary';
 export { liveAdapterDefinitions, registerLiveAdapter, geminiSocketUrl } from './registry';
@@ -19,3 +20,12 @@ export { gptAuthorization, gptSocketOptions } from './gpt-transport';
 export { gptWebRtcProvider } from './gpt-webrtc-provider';
 
 export { geminiProviderKeys, gptProviderEvents } from './provider-events';
+export { sdkModelProvider, modelTools } from './model-provider';
+export {
+  searchWeb,
+  searchNeedsKey,
+  validateSearchConfig,
+  searchResults,
+  searchBackends,
+} from './web-search';
+export { agentLaunchEnvironment } from './agent-launch';

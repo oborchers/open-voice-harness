@@ -111,11 +111,13 @@ test('public repository references exempt only their URL, and generic exceptions
 });
 
 test('official model hosts are allowed only in their adapter and do not exempt other hosts', () => {
-  const path = 'packages/agents/src/model-provider.ts';
+  const path = 'packages/live/src/model-provider.ts';
   for (const host of ['api.anthropic.com', 'api.openai.com']) {
     const url = `https://${host}/v1`;
     expect(neutrality(path, url, { patterns: [] })).toEqual([]);
-    expect(neutrality('packages/core/src/config.ts', url, { patterns: [] })).toHaveLength(1);
+    expect(neutrality('packages/agents/src/model-provider.ts', url, { patterns: [] })).toHaveLength(
+      1,
+    );
   }
   expect(neutrality(path, 'https://other.example.net/v1', { patterns: [] })).toHaveLength(1);
 });

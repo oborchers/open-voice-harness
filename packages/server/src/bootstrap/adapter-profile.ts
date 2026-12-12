@@ -14,7 +14,7 @@ export function profileValues(block: AdapterProfile | undefined): AdapterValues 
   return Object.fromEntries(
     Object.entries(block ?? {}).filter(
       (entry): entry is [string, AdapterSettingValue] =>
-        entry[0] !== 'secrets' && entry[0] !== 'gptOptions',
+        entry[0] !== 'secrets' && entry[0] !== 'options',
     ),
   );
 }
@@ -70,70 +70,22 @@ function choiceAllowed(field: Field, value: AdapterSettingValue): boolean {
 export function adapterInput(
   profile: RuntimeConfig['profile'],
   descriptor: LiveAdapterDescriptor,
-  values: AdapterValues,
+  explicitSettings: AdapterValues,
 ): LiveAdapterInput {
+  const values = adapterValues(descriptor, explicitSettings);
   const active = Object.fromEntries(
     descriptor.settings
       .filter((field) => visibleField(field, values) && Object.hasOwn(values, field.key))
       .map((field) => [field.key, values[field.key]!]),
   );
-  const { model, voice, responsesModel, delegation, confirmationTimeoutSeconds } = active;
-  const { gptOptions } = profile.live.adapters?.[descriptor.id] ?? {};
+  const options = profile.live.adapters?.[descriptor.id]?.options;
   return {
     settings: active,
+    explicitSettings,
+    ...(options === undefined ? {} : { options }),
     hasPrompt: Boolean(profile.prompt),
-    transport: typeof active.transport === 'string' ? active.transport : descriptor.transports[0],
-    contextLimit: typeof active.contextLimit === 'number' ? active.contextLimit : undefined,
     idle: profile.idle,
     localDetector: profile.detector,
     renewalMinSeconds: profile.recovery?.renewalMinSeconds,
-    detection: detection(active),
-    connection: {
-      ...(typeof model === 'string' ? { model } : {}),
-      ...(typeof voice === 'string' ? { voice } : {}),
-      ...(typeof responsesModel === 'string' ? { backendModel: responsesModel } : {}),
-      ...(delegation === 'client' || delegation === 'responses' || delegation === 'decisions'
-        ? { delegation }
-        : {}),
-      ...(typeof confirmationTimeoutSeconds === 'number' ? { confirmationTimeoutSeconds } : {}),
-      ...gptAudioSettings(active),
-      ...(gptOptions ? { gptOptions } : {}),
-    },
-  };
-}
-
-function gptAudioSettings({
-  audioFormat,
-  wakeThreshold,
-}: AdapterValues): Pick<LiveAdapterInput['connection'], 'audioFormat' | 'wakeThreshold'> {
-  const format =
-    audioFormat === 'pcm24' ||
-    audioFormat === 'pcm16' ||
-    audioFormat === 'pcmu' ||
-    audioFormat === 'pcma'
-      ? audioFormat
-      : undefined;
-  return {
-    ...(format ? { audioFormat: format } : {}),
-    ...(typeof wakeThreshold === 'number' ? { wakeThreshold } : {}),
-  };
-}
-
-function detection(active: AdapterValues): LiveAdapterInput['detection'] {
-  const {
-    interruptionSource,
-    startSensitivity,
-    endSensitivity,
-    prefixPaddingMs,
-    silenceDurationMs,
-  } = active;
-  return {
-    ...(interruptionSource === 'local' || interruptionSource === 'provider'
-      ? { interruptionSource }
-      : {}),
-    ...(startSensitivity === 'low' || startSensitivity === 'high' ? { startSensitivity } : {}),
-    ...(endSensitivity === 'low' || endSensitivity === 'high' ? { endSensitivity } : {}),
-    ...(typeof prefixPaddingMs === 'number' ? { prefixPaddingMs } : {}),
-    ...(typeof silenceDurationMs === 'number' ? { silenceDurationMs } : {}),
   };
 }

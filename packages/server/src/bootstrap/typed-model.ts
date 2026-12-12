@@ -1,5 +1,5 @@
 import { InputError } from '@ovh/core/contracts';
-import { sdkModelProvider } from '@ovh/agents';
+import { sdkModelProvider } from '@ovh/live';
 import type { RuntimeConfig, ModelProvider } from '@ovh/core/contracts';
 import { dispatcherAccess } from '../platform/model';
 import { dispatcherSecrets } from './secrets';

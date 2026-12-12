@@ -4,13 +4,14 @@ import type { Store } from '@ovh/core';
 import type {
   JsonValue,
   SearchConfig,
+  SearchHttp,
   SessionId,
   WebSearchInput,
   RuntimeConfig,
   SlotResolver,
 } from '@ovh/core/contracts';
-import { searchWeb } from '../platform/web-search';
-import type { SearchHttp } from '../platform/web-search';
+import { searchWeb } from '@ovh/live';
+import { searchHttp } from '../platform/web-search';
 import type { SecretOptions } from '../platform/secrets';
 import { searchSecrets } from './secrets';
 
@@ -65,7 +66,7 @@ export function builtinExecutor(context: {
       { store, sessionId },
       {
         secret: searchSecrets(profile, { home, ...ports.secrets }).resolve,
-        http: ports.searchHttp,
+        http: ports.searchHttp ?? searchHttp,
         mcp: (input, signal) => {
           if (!search.mcp_server || !search.mcp_tool)
             throw new Error('MCP search server and tool required');

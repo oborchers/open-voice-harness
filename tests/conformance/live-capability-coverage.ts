@@ -17,6 +17,18 @@ export function requireLiveCapabilities(
     ...(interruption.manualStop === 'supported' ? ['manual-stop'] : []),
     ...(resume === 'supported' ? ['resume'] : []),
     ...(fork === 'supported' ? ['fork'] : []),
+    ...(tools.modes.includes('responses')
+      ? [
+          ...['default', 'configured', 'off', 'invalid'].map(
+            (state) => 'responses-options:' + state,
+          ),
+          'audio-options:default',
+          'audio-options:configured',
+        ]
+      : []),
+    ...(interruption.sources.includes('provider')
+      ? ['default', 'configured', 'off', 'invalid'].map((state) => 'speech-detection:' + state)
+      : []),
   ];
   for (const transport of descriptor.transports) {
     for (const model of models) {

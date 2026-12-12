@@ -45,7 +45,7 @@ export interface RuntimePorts {
   dispatcherModel?: import('@ovh/core/contracts').ModelProvider;
   liveSockets?: LiveSocketFactory;
   webRtc?: WebRtcProvider;
-  searchHttp?: import('../platform/web-search').SearchHttp;
+  searchHttp?: import('@ovh/core/contracts').SearchHttp;
   searchBackends?: ReadonlyMap<string, SearchBackend>;
   agents?: AgentPorts;
   secrets?: Omit<SecretOptions, 'home'>;
@@ -132,6 +132,7 @@ export function prepareVoice(
     store,
     sessionId: sessionId,
     live,
+    adapterId: provider.adapterId,
     gate,
     now: () => clock.now(),
     stop: () => stopTools(services, gate),
@@ -346,6 +347,6 @@ function runtimeLive(
           ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
         }),
       });
-    return { adapter, resolved: selection.resolved, profile };
+    return { adapter, adapterId: selection.descriptor.id, resolved: selection.resolved, profile };
   });
 }

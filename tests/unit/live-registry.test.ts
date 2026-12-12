@@ -26,7 +26,7 @@ test('the welcome frame uses the registered adapter’s resolved transport and d
   const fixture = liveRegistry().resolveLive(effectiveConfig([], false).values.profile);
   const extra = registerLiveAdapter({
     descriptor: { ...fixture.descriptor, id: 'fixture', transports: ['webrtc'] },
-    validate: ({ connection }) => connection,
+    validate: ({ settings }) => settings,
     resolve: (connection) => ({
       ...fixture.resolved,
       connection,

@@ -5071,496 +5071,6 @@
           "protocolRevision"
         ]
       },
-      "GptAudioFormat": {
-        "enum": [
-          "pcm24",
-          "pcm16",
-          "pcmu",
-          "pcma"
-        ]
-      },
-      "GptLiveOptions": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "store": {
-            "type": "boolean"
-          },
-          "safety_identifier": {
-            "type": "string",
-            "maxLength": 128
-          },
-          "acknowledgement_delay_ms": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 800
-          },
-          "functionStrict": {
-            "type": "boolean"
-          },
-          "responses": {
-            "$ref": "#/components/schemas/GptResponsesOptions"
-          },
-          "decisions": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "model": {
-                "type": "string",
-                "minLength": 1
-              },
-              "questions": {
-                "$ref": "#/components/schemas/GptDecisionQuestions"
-              }
-            },
-            "required": [
-              "model",
-              "questions"
-            ]
-          },
-          "triggers": {
-            "type": "array",
-            "maxItems": 2,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "type": {
-                  "const": "decisions"
-                },
-                "direction": {
-                  "enum": [
-                    "input",
-                    "output"
-                  ]
-                },
-                "decisions": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "questions": {
-                      "$ref": "#/components/schemas/GptDecisionQuestions"
-                    }
-                  },
-                  "required": [
-                    "questions"
-                  ]
-                }
-              },
-              "required": [
-                "type",
-                "direction",
-                "decisions"
-              ]
-            }
-          }
-        }
-      },
-      "GptDecisionQuestions": {
-        "type": "array",
-        "minItems": 1,
-        "maxItems": 64,
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "type": {
-              "enum": [
-                "choice",
-                "predicate",
-                "score"
-              ]
-            },
-            "name": {
-              "type": "string"
-            },
-            "instructions": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "$ref": "#/components/schemas/JsonValue"
-                  }
-                }
-              ]
-            },
-            "choices": {
-              "type": "array",
-              "minItems": 2,
-              "maxItems": 255,
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "value": {
-                    "type": [
-                      "boolean",
-                      "string"
-                    ]
-                  },
-                  "description": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "value"
-                ]
-              }
-            },
-            "levels": {
-              "type": "array",
-              "minItems": 2,
-              "maxItems": 10,
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "label": {
-                    "type": "string"
-                  },
-                  "description": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "label"
-                ]
-              }
-            }
-          },
-          "required": [
-            "type",
-            "instructions"
-          ]
-        }
-      },
-      "GptResponsesOptions": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "parallel_tool_calls": {
-            "type": "boolean"
-          },
-          "max_output_tokens": {
-            "type": "integer",
-            "minimum": 16
-          },
-          "service_tier": {
-            "enum": [
-              "auto",
-              "default",
-              "fast_tier_temp_pilot",
-              "flex",
-              "priority",
-              "ultrafast"
-            ]
-          },
-          "reasoning": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "effort": {
-                "enum": [
-                  "none",
-                  "minimal",
-                  "low",
-                  "medium",
-                  "high",
-                  "xhigh"
-                ]
-              },
-              "summary": {
-                "enum": [
-                  "auto",
-                  "concise",
-                  "detailed"
-                ]
-              }
-            }
-          },
-          "text": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "verbosity": {
-                "enum": [
-                  "low",
-                  "medium",
-                  "high"
-                ]
-              }
-            }
-          },
-          "tool_choice": {
-            "anyOf": [
-              {
-                "enum": [
-                  "auto",
-                  "none",
-                  "required"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "type"
-                ],
-                "additionalProperties": {
-                  "$ref": "#/components/schemas/JsonValue"
-                }
-              }
-            ]
-          },
-          "hostedTools": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "type": {
-                  "enum": [
-                    "web_search",
-                    "file_search",
-                    "code_interpreter",
-                    "image_generation"
-                  ]
-                }
-              },
-              "required": [
-                "type"
-              ]
-            }
-          }
-        }
-      },
-      "GptForkDelegation": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "const": "responses"
-          },
-          "acknowledgement_delay_ms": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 800
-          },
-          "responses": {
-            "type": "object",
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            }
-          }
-        },
-        "required": [
-          "type",
-          "responses"
-        ]
-      },
-      "GptForkWebSocketStart": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "type": "string",
-            "minLength": 1
-          },
-          "session": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "store": {
-                "type": "boolean"
-              },
-              "delegation": {
-                "$ref": "#/components/schemas/GptForkDelegation"
-              },
-              "audio": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "format": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "type": {
-                            "const": "audio/pcm"
-                          },
-                          "rate": {
-                            "enum": [
-                              16000,
-                              24000
-                            ]
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "rate"
-                        ]
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "type": {
-                            "enum": [
-                              "audio/pcmu",
-                              "audio/pcma"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "type"
-                        ]
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "format"
-                ]
-              }
-            }
-          }
-        },
-        "required": [
-          "type",
-          "session"
-        ]
-      },
-      "GptForkWebRtcRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "session": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "store": {
-                "type": "boolean"
-              },
-              "delegation": {
-                "$ref": "#/components/schemas/GptForkDelegation"
-              },
-              "client": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "data_channel": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "allowed_client_events": {
-                        "type": "array",
-                        "maxItems": 0
-                      },
-                      "allowed_server_events": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "properties": {
-                            "type": {
-                              "type": "string",
-                              "minLength": 1
-                            }
-                          },
-                          "required": [
-                            "type"
-                          ]
-                        }
-                      }
-                    },
-                    "required": [
-                      "allowed_client_events",
-                      "allowed_server_events"
-                    ]
-                  }
-                },
-                "required": [
-                  "data_channel"
-                ]
-              }
-            }
-          },
-          "transport": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "type": {
-                "const": "webrtc"
-              },
-              "sdp": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "type",
-              "sdp"
-            ]
-          }
-        },
-        "required": [
-          "transport"
-        ]
-      },
-      "GptWebRtcSessionResponse": {
-        "type": "object",
-        "properties": {
-          "session": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "minLength": 1
-              },
-              "expires_at": {
-                "type": "number",
-                "minimum": 0
-              },
-              "store": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id"
-            ]
-          },
-          "transport": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "const": "webrtc"
-              },
-              "sdp": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "type",
-              "sdp"
-            ]
-          }
-        },
-        "required": [
-          "session",
-          "transport"
-        ]
-      },
       "LiveConnect": {
         "type": "object",
         "additionalProperties": false,
@@ -5587,22 +5097,14 @@
           "voice": {
             "type": "string"
           },
-          "backendModel": {
-            "type": "string"
-          },
           "backendInstructions": {
             "$ref": "#/components/schemas/ProfileText"
           },
-          "audioFormat": {
-            "$ref": "#/components/schemas/GptAudioFormat"
-          },
-          "gptOptions": {
-            "$ref": "#/components/schemas/GptLiveOptions"
-          },
-          "wakeThreshold": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            }
           },
           "tools": {
             "type": "array",
@@ -5638,24 +5140,10 @@
           "historyBrief": {
             "$ref": "#/components/schemas/ExternalEnvelope"
           },
-          "delegation": {
-            "type": "string",
-            "enum": [
-              "responses",
-              "client",
-              "decisions"
-            ]
-          },
           "contextRenewalRatio": {
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 1
-          },
-          "confirmationTimeoutSeconds": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 3600,
-            "description": "Client pending-confirmation lifetime in seconds. Zero disables it (default)."
           },
           "interruptionSource": {
             "enum": [
@@ -7413,6 +6901,10 @@
               "name": {
                 "type": "string"
               },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
               "text": {
                 "type": "string"
               }
@@ -7422,6 +6914,7 @@
               "providerGen",
               "id",
               "name",
+              "source",
               "text"
             ]
           },
@@ -9532,7 +9025,7 @@
           },
           "store": {
             "type": "boolean",
-            "description": "Allow OpenAI to store summary responses for later retrieval."
+            "description": "Allow the summarizer to store responses for later retrieval."
           },
           "networkIdleMs": {
             "type": "integer",
@@ -9994,7 +9487,7 @@
               "responses",
               "chat-completions"
             ],
-            "description": "OpenAI text endpoint. Defaults to Responses for openai, Chat Completions for openai-compatible."
+            "description": "Text endpoint variant, when the adapter supports a choice."
           },
           "stream": {
             "type": "boolean",
@@ -10034,7 +9527,7 @@
           },
           "store": {
             "type": "boolean",
-            "description": "OpenAI response storage. Omit to use the provider default."
+            "description": "Response storage on supporting adapters. Omit to use the provider default."
           },
           "api_key": {
             "type": "string",
@@ -10046,7 +9539,7 @@
           },
           "reasoning_enabled": {
             "type": "boolean",
-            "description": "OpenAI-compatible endpoints only: send reasoning.enabled when explicitly configured."
+            "description": "Override the reasoning mode on supporting adapters."
           },
           "base_url": {
             "type": "string",
@@ -10078,7 +9571,7 @@
           },
           "thinking_enabled": {
             "type": "boolean",
-            "description": "OpenAI-compatible endpoints only: explicitly send thinking.type enabled or disabled (DeepSeek)."
+            "description": "Override the thinking mode on supporting adapters."
           }
         },
         "required": [
@@ -10866,13 +10359,8 @@
         "additionalProperties": false,
         "properties": {
           "provider": {
-            "enum": [
-              "brave",
-              "tavily",
-              "exa",
-              "searxng",
-              "mcp"
-            ]
+            "type": "string",
+            "minLength": 1
           },
           "api_key": {
             "type": "string",
@@ -11936,8 +11424,11 @@
           "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-zA-Z0-9_]*$"
         },
         "properties": {
-          "gptOptions": {
-            "$ref": "#/components/schemas/GptLiveOptions"
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            }
           },
           "secrets": {
             "type": "object",

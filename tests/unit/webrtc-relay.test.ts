@@ -82,7 +82,7 @@ function fixture(
       providerGen: 0,
       model: 'gpt-live-1.1',
       voice: 'nuri',
-      backendModel: 'test-backend',
+      options: { backendModel: 'test-backend' },
     }),
     scheduler: time.scheduler,
     digest,

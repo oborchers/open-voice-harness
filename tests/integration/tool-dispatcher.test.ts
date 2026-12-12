@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start, trust } from '@ovh/server';
 import { definition } from '@ovh/tools';
-import type { JsonValue } from '@ovh/core/contracts';
+import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
+import type { JsonValue, LiveConnect, LiveEvent } from '@ovh/core/contracts';
 import { provider, client } from './live-tool-helper';
 import type { Output } from './live-tool-helper';
 
@@ -179,11 +180,76 @@ test('real voice websocket dispatches file/shell functions, logs envelopes befor
     .events(0)
     .filter(
       (event) =>
-        event.type === 'external.input' && JSON.stringify(event.data).includes('web:hosted-search'),
+        event.type === 'external.input' &&
+        JSON.stringify(event.data).includes('gpt-live:web:hosted-search'),
     );
   expect(searches).toHaveLength(1);
   expect(JSON.stringify(searches)).toContain('https://example.org');
 });
+test('a registered adapter supplies hosted result provenance to the journal', async () => {
+  const opts = options();
+  const config = join(opts.home, 'config.toml');
+  writeFileSync(
+    config,
+    readFileSync(config, 'utf8').replace(
+      /adapter="gpt-live"[\s\S]*?(?=\[profile.dispatcher\])/,
+      'adapter="fixture-live"\n',
+    ),
+  );
+  const base = liveAdapterDefinitions().find(({ descriptor }) => descriptor.id === 'fake')!;
+  const descriptor = { ...base.descriptor, id: 'fixture-live' };
+  const emit = new Set<(event: LiveEvent) => void>();
+  let generation = -1;
+  const runtime = start(opts, {
+    liveDefinitions: [
+      {
+        descriptor,
+        select(raw) {
+          return {
+            ...base.select(raw),
+            descriptor,
+            create: () =>
+              new (class extends FakeLive {
+                override subscribe(listener: (event: LiveEvent) => void) {
+                  const stop = super.subscribe(listener);
+                  emit.add(listener);
+                  return () => {
+                    stop();
+                    emit.delete(listener);
+                  };
+                }
+
+                override connect(input: LiveConnect) {
+                  generation = input.providerGen;
+                  super.connect(input);
+                }
+              })(),
+          };
+        },
+      },
+    ],
+  });
+  cleanup.push(() => runtime.close());
+  await client(runtime.url, cleanup);
+  expect(generation).toBeGreaterThanOrEqual(0);
+  const event = {
+    type: 'hostedToolResult',
+    providerGen: generation,
+    id: 'fixture-result',
+    name: 'lookup',
+    source: 'fixture-catalog',
+    text: 'Result from the extension',
+  } satisfies LiveEvent;
+  for (const listener of emit) listener(event);
+  const results = runtime.store.events(0).filter(({ type }) => type === 'external.input');
+  expect(results.find(({ data }) => JSON.stringify(data).includes(event.text))?.data).toMatchObject(
+    {
+      source: 'fixture-live:fixture-catalog',
+      text: event.text,
+    },
+  );
+});
+
 test('denying pre_tool blocks effects and logs canonical hook input and denial as external content', async () => {
   const opts = options();
   const hook = join(opts.cwd, 'deny.sh');

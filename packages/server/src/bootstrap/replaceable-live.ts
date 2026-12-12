@@ -2,7 +2,12 @@ import type { LiveAdapter, LiveEvent, ResolvedLive, RuntimeConfig } from '@ovh/c
 
 /** Keeps tool and transcript subscriptions while replacing the provider between calls. */
 export function replaceableLive(
-  create: () => { adapter: LiveAdapter; resolved: ResolvedLive; profile: RuntimeConfig['profile'] },
+  create: () => {
+    adapter: LiveAdapter;
+    adapterId: string;
+    resolved: ResolvedLive;
+    profile: RuntimeConfig['profile'];
+  },
 ) {
   let current = create();
   const listeners = new Set<(event: LiveEvent) => void>();
@@ -47,6 +52,7 @@ export function replaceableLive(
   return {
     adapter,
     current: () => current.adapter,
+    adapterId: () => current.adapterId,
     resolved: () => current.resolved,
     profile: () => current.profile,
     refresh() {

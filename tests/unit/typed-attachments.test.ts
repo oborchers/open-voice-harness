@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { internalEnvelope, effectiveConfig } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { AttachmentContent } from '@ovh/core/contracts';
-import { modelMessages } from '../../packages/agents/src/model-messages';
+import { modelMessages } from '../../packages/live/src/model-messages';
 import { typedModel } from '../../packages/server/src/bootstrap/typed-model';
 import { scriptedAgent, launch, submission } from './agent-helper';
 import { modelTurn } from '../model-turn';
@@ -96,7 +96,7 @@ test('builtin agents forward attachment parts through their existing model loop'
 for (const adapter of ['openai', 'openai-compatible']) {
   for (const mediaType of ['text/plain', 'text/markdown', 'text/csv', 'application/json']) {
     test(`${adapter} sends readable external ${mediaType} content through the real SDK conversion`, async () => {
-      const { sdkModelProvider } = await import('@ovh/agents');
+      const { sdkModelProvider } = await import('@ovh/live');
       const requests: { messages: { role: string; content: unknown }[] }[] = [];
       const provider = sdkModelProvider({
         config: {

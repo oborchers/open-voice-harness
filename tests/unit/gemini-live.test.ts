@@ -93,15 +93,6 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
       },
       inputAudioTranscription: {},
       outputAudioTranscription: {},
-      realtimeInputConfig: {
-        activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
-        automaticActivityDetection: {
-          startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
-          endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
-          prefixPaddingMs: 100,
-          silenceDurationMs: 300,
-        },
-      },
     },
   });
   expect(s.live.sendAudio(packet(undefined, 2))).toBe(false);
@@ -197,10 +188,9 @@ test('cost accounting prices modalities, history on every report, thoughts and m
   expect(geminiUsage({ totalTokenCount: 10000 }).estimatedUsd).toBeCloseTo(0.12);
 });
 
-test('Gemini rejects hosted tools and missing model or voice, ignores stale socket callbacks and reports transport failures', () => {
+test('Gemini rejects hosted tools and missing model, ignores stale socket callbacks and reports transport failures', () => {
   const s = fixture();
   expect(() => s.live.connect({ ...input, model: '' })).toThrow();
-  expect(() => s.live.connect({ ...input, voice: '' })).toThrow();
   expect(() => s.live.connect({ ...input, hostedTools: [{ type: 'web_search' }] })).toThrow(
     'local tools only',
   );
@@ -380,7 +370,6 @@ test('local Gemini detection sends bounded speech prefix and client boundaries, 
   expect(s.connections[0]!.sent[0]).toMatchObject({
     setup: {
       realtimeInputConfig: {
-        activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
         automaticActivityDetection: { disabled: true },
       },
     },
@@ -420,7 +409,6 @@ test('provider detection values are independent and completed turn spans cover a
   expect(s.connections[0]!.sent[0]).toMatchObject({
     setup: {
       realtimeInputConfig: {
-        activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
         automaticActivityDetection: {
           startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
           endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',

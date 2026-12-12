@@ -25,7 +25,7 @@ test('setup preserves the JSON Schema and forwards language only when supplied',
     language: 'de-DE',
     tools: [{ name: 'read', description: 'Read', parameters }],
   });
-  expect(setup.generationConfig.speechConfig.languageCode).toBe('de-DE');
+  expect(setup.generationConfig.speechConfig?.languageCode).toBe('de-DE');
   expect(setup.tools).toEqual([
     {
       functionDeclarations: [

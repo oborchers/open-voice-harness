@@ -16,21 +16,15 @@ const liveModels = new Set([
 ]);
 const liveEvents = new Set<string>([
   ...Object.values(gptProviderEvents),
-  ...Object.values(geminiProviderKeys),
+  // toolCall also names an Agent Client Protocol session update.
+  ...Object.values(geminiProviderKeys).filter((key) => key !== 'toolCall'),
 ]);
 
-const providerHosts: Record<string, readonly string[]> = {
-  // Official endpoints are permitted only in their provider adapter.
-  'packages/agents/src/model-provider.ts': ['api.anthropic.com', 'api.openai.com'],
-  'packages/live/src/summary.ts': ['api.openai.com'],
-  'packages/live/src/model-catalogs.ts': ['api.openai.com', 'generativelanguage.googleapis.com'],
-  'packages/agents/src/model-capabilities.ts': ['openrouter.ai'],
-  'packages/server/src/platform/web-search.ts': [
-    'api.search.brave.com',
-    'api.tavily.com',
-    'api.exa.ai',
-  ],
-};
+function providerPath(path: string): boolean {
+  return (
+    path.startsWith('packages/live/') || path === 'packages/server/src/bootstrap/live-registry.ts'
+  );
+}
 
 export function neutrality(path: string, text: string, config = privatePatterns()): string[] {
   const errors: string[] = [];
@@ -41,7 +35,7 @@ export function neutrality(path: string, text: string, config = privatePatterns(
     if (
       host &&
       !/^(localhost|127\.0\.0\.1|example\.(org|com|net)|json-schema\.org)$/.test(host) &&
-      !providerHosts[path]?.includes(host)
+      !(providerPath(path) && vocabulary.hosts.includes(host))
     )
       errors.push(`${path}: non-neutral host ${host}`);
   }
@@ -86,12 +80,9 @@ export function browserBoundary(inputs: string[]): string[] {
 }
 
 export function liveProviderNeutrality(path: string, text: string): string[] {
-  if (
-    path.startsWith('packages/live/') ||
-    path === 'packages/server/src/bootstrap/live-registry.ts'
-  )
-    return [];
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  if (providerPath(path)) return [];
+  const checked = path === 'schemas/runtime.json' ? sharedRuntimeSchema(text) : text;
+  const source = ts.createSourceFile(path, checked, ts.ScriptTarget.Latest, true);
   const errors: string[] = [];
   function visit(node: ts.Node) {
     const value = liveVocabularyNode(node);
@@ -106,15 +97,14 @@ export function liveProviderNeutrality(path: string, text: string): string[] {
   return errors;
 }
 
+function sharedRuntimeSchema(text: string): string {
+  const shared = JSON.parse(text) as Record<string, unknown>;
+  delete shared['x-live-provider-defs'];
+  return JSON.stringify(shared, null, 2);
+}
+
 function liveVocabularyNode(node: ts.Node): string | undefined {
-  if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) return node.text;
-  if (
-    ts.isIdentifier(node) &&
-    (ts.isPropertyAccessExpression(node.parent) ||
-      ts.isPropertyAssignment(node.parent) ||
-      ts.isPropertySignature(node.parent)) &&
-    node.parent.name === node
-  )
+  if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || ts.isIdentifier(node))
     return node.text;
   return undefined;
 }
@@ -129,11 +119,25 @@ function providerTerm(value: string): string | undefined {
   )
     return `model ${value}`;
   if (liveEvents.has(value)) return 'event ' + value;
+  if (vocabulary.optionKeys.includes(value)) return 'option ' + value;
+  if (
+    /^(?:@ai-sdk\/|@google\/(?:genai|generative-ai)\b|@anthropic-ai\/|gpt-tokenizer$|openai$)/i.test(
+      value,
+    )
+  )
+    return 'SDK ' + value;
   for (const token of value.match(/[a-z0-9.-]+/gi) ?? []) {
     const host = token.toLowerCase().replace(/\.$/, '');
     if (vocabulary.hosts.includes(host)) return 'host ' + host;
   }
-  return undefined;
+  const words =
+    value
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+      .toLowerCase()
+      .match(/[a-z0-9]+/g) ?? [];
+  const provider = words.find((word) => vocabulary.providers.includes(word));
+  return provider ? 'identity ' + provider : undefined;
 }
 
 export function scanLiveProviderNeutrality(paths: string[]): void {

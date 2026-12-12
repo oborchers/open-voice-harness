@@ -1,3 +1,4 @@
+import { agentLaunchEnvironment } from '@ovh/live';
 import { expect, test } from 'bun:test';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
 import { AcpAgent } from '@ovh/agents';
@@ -34,7 +35,7 @@ function tracked(options: { limit?: number } = {}) {
   const closed = new Promise<void>((resolve) => {
     end = resolve;
   });
-  const processes = new AgentProcesses({
+  const processes = new AgentProcesses(agentLaunchEnvironment, {
     ...options,
     onProcess: (value, event, errors) => {
       pid = value;
@@ -110,7 +111,7 @@ test('oversized streams and missing executable cannot leave an agent process beh
   await t.closed;
   expect(alive(t.pid())).toBe(false);
   t.processes.close();
-  const missing = new AgentProcesses();
+  const missing = new AgentProcesses(agentLaunchEnvironment);
   expect(
     missing.open(
       { ...launch('echo'), command: '/no-such-acp-binary' },

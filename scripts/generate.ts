@@ -1,3 +1,4 @@
+import { providerContracts } from './provider-contracts';
 import { openApiValue } from './openapi';
 import { artifact } from './artifacts';
 import { format, resolveConfig } from 'prettier';
@@ -17,9 +18,12 @@ interface Route {
   parameters?: JSONSchema4[];
   conflict?: string;
 }
-const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & {
+const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.file(
+  'schemas/runtime.json',
+).json()) as JSONSchema4 & {
   $id: string;
   $defs: Record<string, JSONSchema4>;
+  'x-live-provider-defs': Record<string, JSONSchema4>;
   'x-message-tools': Record<string, { input: string; description: string }>;
   'x-agent-job-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string; effect?: string }>;
@@ -30,6 +34,7 @@ const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & 
 };
 const check = process.argv.includes('--check');
 const output = (path: string, value: string) => artifact(path, value, check);
+await providerContracts(privateDefinitions, schema.$defs, output);
 const types = await compile(schema, 'RuntimeContracts', {
   bannerComment: '/* Generated from schemas/runtime.json. Do not edit. */',
   unreachableDefinitions: true,

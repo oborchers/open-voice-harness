@@ -146,7 +146,9 @@ prefixPaddingMs = 100          # provider only
 silenceDurationMs = 300        # provider only
 ```
 
-The default keeps `START_OF_ACTIVITY_INTERRUPTS`. Low start sensitivity asks
+The example explicitly sets the Kore voice and the detection values above.
+Remove an option to use the Gemini default for that option.
+Gemini defaults to `START_OF_ACTIVITY_INTERRUPTS`. Low start sensitivity asks
 Gemini to detect speech less often. It adds no client delay. End sensitivity and
 silence duration control turn completion rather than the interruption trigger.
 Local start sensitivity selects a Silero probability threshold (low: 0.8,

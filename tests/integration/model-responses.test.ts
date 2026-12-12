@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { sdkModelProvider } from '@ovh/agents';
+import { sdkModelProvider } from '@ovh/live';
 import { externalEnvelope } from '@ovh/core';
 import type { ModelConfig } from '@ovh/core/contracts';
 import { modelTurn } from '../model-turn';

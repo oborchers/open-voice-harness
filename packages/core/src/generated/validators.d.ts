@@ -34,14 +34,6 @@ export function LiveAdapterDescriptor(data: unknown): data is import('../contrac
 export function LiveUsageModality(data: unknown): data is import('../contracts/generated').LiveUsageModality;
 export function LiveUsageTokens(data: unknown): data is import('../contracts/generated').LiveUsageTokens;
 export function LiveCapabilities(data: unknown): data is import('../contracts/generated').LiveCapabilities;
-export function GptAudioFormat(data: unknown): data is import('../contracts/generated').GptAudioFormat;
-export function GptLiveOptions(data: unknown): data is import('../contracts/generated').GptLiveOptions;
-export function GptDecisionQuestions(data: unknown): data is import('../contracts/generated').GptDecisionQuestions;
-export function GptResponsesOptions(data: unknown): data is import('../contracts/generated').GptResponsesOptions;
-export function GptForkDelegation(data: unknown): data is import('../contracts/generated').GptForkDelegation;
-export function GptForkWebSocketStart(data: unknown): data is import('../contracts/generated').GptForkWebSocketStart;
-export function GptForkWebRtcRequest(data: unknown): data is import('../contracts/generated').GptForkWebRtcRequest;
-export function GptWebRtcSessionResponse(data: unknown): data is import('../contracts/generated').GptWebRtcSessionResponse;
 export function LiveConnect(data: unknown): data is import('../contracts/generated').LiveConnect;
 export function AgentCapabilities(data: unknown): data is import('../contracts/generated').AgentCapabilities;
 export function AgentSubmission(data: unknown): data is import('../contracts/generated').AgentSubmission;

@@ -1,3 +1,4 @@
+import { agentLaunchEnvironment } from '@ovh/live';
 import { expect, test } from 'bun:test';
 import { sourceServers } from '../../packages/server/src/platform/agent-sources';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
@@ -57,7 +58,7 @@ test('selected MCP declarations keep named environment credentials inside the co
     expect(() => sourceServers([{ name: 'test', config }])).toThrow();
 });
 test('resolved rule text and selected skill path become process-local Codex launch configuration', async () => {
-  const processes = new AgentProcesses();
+  const processes = new AgentProcesses(agentLaunchEnvironment);
   let finish: (line: string) => void = () => {};
   const line = new Promise<string>((resolveLine) => {
     finish = resolveLine;
@@ -84,8 +85,37 @@ test('resolved rule text and selected skill path become process-local Codex laun
   processes.close();
 });
 
+test('launcher reads selected rules via the platform when resolved text is absent', () => {
+  const reads: string[] = [];
+  const env = agentLaunchEnvironment(
+    {
+      agentId: parseId('agt', 'agt_' + '8'.repeat(26)),
+      cwd: '.',
+      command: 'fixture',
+      args: [],
+      rules: ['global.md', 'project.md'],
+      skills: [],
+      mcpServers: [],
+      translate_sources: true,
+    },
+    {},
+    {},
+    {
+      readRule(path) {
+        reads.push(path);
+        return 'Rule from ' + path;
+      },
+      skillPath: (path) => path,
+    },
+  );
+  expect(reads).toEqual(['global.md', 'project.md']);
+  expect(JSON.parse(env['CODEX_CONFIG']!)).toMatchObject({
+    developer_instructions: 'Rule from global.md\n\nRule from project.md',
+  });
+});
+
 test('owned agent children inherit login paths but never unrelated server secrets', async () => {
-  const processes = new AgentProcesses();
+  const processes = new AgentProcesses(agentLaunchEnvironment);
   let finish: (line: string) => void = () => {};
   const line = new Promise<string>((resolveLine) => {
     finish = resolveLine;
@@ -129,7 +159,7 @@ test('owned agent children inherit login paths but never unrelated server secret
 });
 
 test('direct Codex launches default to native discovery even with selected or missing OVH source paths', async () => {
-  const processes = new AgentProcesses();
+  const processes = new AgentProcesses(agentLaunchEnvironment);
   let finish: (line: string) => void = () => {};
   const line = new Promise<string>((done) => {
     finish = done;

@@ -67,6 +67,7 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Audio format conversion | Native rates above | Input resampling | The browser relay produces 24000 Hz input. |
 | Other media input | [Text and images][gemini-live] | User text | Gap: DR-1263 (Bilder und Video aus dem Chat direkt an Gemini Live im Open Voice Harness übergeben). |
 | Interruption | [Automatic detection or explicit client activity][gemini-wire] | Provider, Local | Select local detection to disable provider detection and send client activity. |
+| Voice and provider detection settings | [Optional voice, sensitivity and timing][gemini-wire] | Explicit voice and detection options only | With no settings the request omits both sections. Local detection sends only the disable flag for provider detection. |
 | Stop speech from a button | [Interruption when user activity starts][gemini-wire] | Unsupported | Gap: The button stops local playback. Gemini interrupts generation when it detects speech or receives a speech activity event. |
 | How tools run | [Native][gemini-tools] | Native | Function calls run while the conversation continues. Results are delivered when Gemini is idle. |
 | Cancel a pending tool | [Cancel by tool call ID][gemini-cancel] | Cancel by tool call ID | Other pending calls can still finish. |
@@ -81,7 +82,9 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 
 This matrix applies to `profile.dispatcher` and the built-in agent's `model`.
 Provider references were checked on 2026-12-12. Protocol probes are offline and
-inspect actual HTTP requests from the SDK.
+inspect actual HTTP requests from the SDK. Live probes inspect the request for
+each model and transport, including omitted, explicit and disabled options.
+Invalid combinations must fail before creating a provider connection.
 
 | Endpoint | Model selection | Transport | Settings and limits | Offline conformance |
 | --- | --- | --- | --- | --- |
@@ -138,8 +141,8 @@ to tools classified as reads. Use `profile.tools.enabled` to grant named
 tools with other effects. Tool hooks still apply to every local execution.
 
 Put `store`, `safety_identifier`, `acknowledgement_delay_ms`, `triggers` and
-`functionStrict` in the `gptOptions` table. Put a Decisions model and its
-questions in `gptOptions.decisions`. The `gptOptions.responses` table accepts
+`functionStrict` in the `options` table. Put a Decisions model and its
+questions in `options.decisions`. The `options.responses` table accepts
 `parallel_tool_calls`, `max_output_tokens`, `reasoning`, `service_tier`,
 `text`, `tool_choice` and `hostedTools`. Omit a field to use the provider's
 default. Set `store = true` to fork a finalized recording on a later call in
@@ -164,7 +167,7 @@ context, so holding audio until acknowledgement could keep it pending.
 
 The [search profile][search] can enable local search in either tool mode.
 To also offer OpenAI's hosted search in Responses mode, add
-`{ type = "web_search" }` to `gptOptions.responses.hostedTools`. The Live
+`{ type = "web_search" }` to `options.responses.hostedTools`. The Live
 create-session reference only declares the tool type for hosted web search.
 Use a local search backend for options outside that schema.
 

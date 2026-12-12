@@ -111,6 +111,12 @@ function choice(
   };
 }
 
+function optionalChoice(key: string, label: string, values: readonly [Choice, ...Choice[]]): Field {
+  const field = choice(key, label, values);
+  delete field.default;
+  return field;
+}
+
 function voiceChoice(voices: readonly [Choice, ...Choice[]], description: string): Field {
   const field = choice('voice', 'Voice', voices);
   delete field.default;
@@ -300,9 +306,8 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
     {
       ...voiceChoice(
         geminiVoices,
-        'Choose a voice listed by Google or enter another provider voice.',
+        'Choose a voice listed by Google or leave it unset for the provider default.',
       ),
-      default: 'Kore',
     },
     choice('transport', 'Transport', [websocket]),
     {
@@ -310,18 +315,18 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
       group: 'detection',
     },
     {
-      ...choice('startSensitivity', 'Start sensitivity', sensitivityOptions, 'low'),
+      ...optionalChoice('startSensitivity', 'Start sensitivity', sensitivityOptions),
       group: 'detection',
     },
     sessionTime,
     costLimit,
     {
-      ...choice('endSensitivity', 'End sensitivity', sensitivityOptions, 'high'),
+      ...optionalChoice('endSensitivity', 'End sensitivity', sensitivityOptions),
       group: 'detection',
       visibleWhen: { key: 'interruptionSource', value: 'provider' },
     },
-    duration('prefixPaddingMs', 'Prefix padding', 100),
-    duration('silenceDurationMs', 'Silence duration', 300),
+    duration('prefixPaddingMs', 'Prefix padding'),
+    duration('silenceDurationMs', 'Silence duration'),
   ],
   secrets: [
     { slot: 'api_key', label: 'Gemini API key', required: true, defaultEnv: 'GEMINI_API_KEY' },
@@ -336,13 +341,12 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   usage: { unit: 'tokens', reporting: 'delta', pricing: geminiPricing },
 };
 
-function duration(key: string, label: string, value: number): Field {
+function duration(key: string, label: string): Field {
   return {
     key,
     label,
     kind: 'integer',
     writable: 'browser',
-    default: value,
     minimum: 0,
     maximum: 2000,
     unit: 'ms',

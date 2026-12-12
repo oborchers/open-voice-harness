@@ -175,3 +175,5 @@ export class FakeSummarizer implements ConversationSummarizer {
     });
   }
 }
+
+export const summaryKeySlot = { slot: 'api_key', defaultEnv: 'OPENAI_API_KEY' };

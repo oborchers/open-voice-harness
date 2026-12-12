@@ -28,7 +28,7 @@ const input: LiveConnect = {
   providerGen: 1,
   model: 'gpt-live-1.1',
   voice: 'nuri',
-  backendModel: 'test-backend',
+  options: { backendModel: 'test-backend' },
 };
 const packet: AudioPacket = {
   header: {
@@ -102,7 +102,7 @@ for (const [format, bytes, decoded, wire] of [
 ] as const) {
   test(`GPT-Live ${format} converts audio on both sides of the WebSocket`, () => {
     const t = scripted();
-    t.start({ audioFormat: format, voice: 'voice_fixture' });
+    t.start({ options: { ...input.options, audioFormat: format }, voice: 'voice_fixture' });
     const sent = t.connections[0]!.sent;
     expect(sent[0]).toMatchObject({
       session: { audio: { format: wire, output: { voice: { id: 'voice_fixture' } } } },

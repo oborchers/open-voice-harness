@@ -16,6 +16,12 @@
       "ignore": ["tests/fixtures/**"],
       "ignoreDependencies": ["dependency-cruiser", "license-checker-rseidelsohn", "tailwindcss"]
     },
+    "packages/live": {
+      "entry": ["src/generated/provider-validators.js"],
+      "project": ["src/**/*.ts"],
+      "ignoreIssues": { "src/generated/provider-contracts.ts": ["types"] },
+      "bun": false
+    },
     "packages/*": {
       "entry": ["src/generated/validators.js"],
       "project": ["src/**/*.ts"],

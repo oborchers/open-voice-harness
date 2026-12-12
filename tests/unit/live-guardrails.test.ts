@@ -10,7 +10,7 @@ import {
 } from '../../packages/server/src/bootstrap/secrets';
 import { dispatcherAccess } from '../../packages/server/src/platform/model';
 import { summaryTransport } from '../../packages/server/src/platform/summary';
-import { searchWeb } from '../../packages/server/src/platform/web-search';
+import { searchWeb } from '@ovh/live';
 import { livePeer, recordSlots } from '../conformance/live';
 import { foreignSlot } from '../fixtures/live-guardrails/foreign-slot';
 import invalidField from '../fixtures/live-guardrails/bad-descriptor.json';

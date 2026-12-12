@@ -30,6 +30,7 @@ export class ToolDispatcher {
       store: Store;
       sessionId: SessionId;
       live: LiveAdapter;
+      adapterId: () => string;
       gate: EffectGate;
       now: () => string;
       stop: () => void;
@@ -73,13 +74,14 @@ export class ToolDispatcher {
         this.release(entry);
       }
     } else if (event.type === 'hostedToolResult') {
-      this.options.store.hostedOnce(this.options.sessionId, event.id, () => {
-        this.envelope(
-          event.id,
-          event.text,
-          event.name === 'web_search' ? 'web:hosted-search' : `gpt-live:${event.name}`,
-        );
-      });
+      const adapter = this.options.adapterId();
+      this.options.store.hostedOnce(
+        this.options.sessionId,
+        JSON.stringify([adapter, event.id]),
+        () => {
+          this.envelope(event.id, event.text, `${adapter}:${event.source}`);
+        },
+      );
     }
   }
   private request(event: ToolRequest): void {

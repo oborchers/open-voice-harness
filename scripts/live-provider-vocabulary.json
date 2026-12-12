@@ -1,5 +1,38 @@
 {
   "adapterIds": ["fake", "gemini-live", "gpt-live"],
   "modelNames": ["gemini-4-live", "gpt-6-luna", "gpt-live-1", "gpt-live-1.1"],
-  "hosts": ["api.openai.com", "generativelanguage.googleapis.com"]
+  "providers": [
+    "openai",
+    "anthropic",
+    "gemini",
+    "gpt",
+    "google-genai",
+    "brave",
+    "tavily",
+    "exa",
+    "searxng",
+    "openrouter"
+  ],
+  "hosts": [
+    "api.openai.com",
+    "generativelanguage.googleapis.com",
+    "api.anthropic.com",
+    "openrouter.ai",
+    "api.search.brave.com",
+    "api.tavily.com",
+    "api.exa.ai"
+  ],
+  "optionKeys": [
+    "gptOptions",
+    "backendModel",
+    "wakeThreshold",
+    "confirmationTimeoutSeconds",
+    "responsesModel",
+    "functionStrict",
+    "safety_identifier",
+    "acknowledgement_delay_ms",
+    "automaticActivityDetection",
+    "startOfSpeechSensitivity",
+    "endOfSpeechSensitivity"
+  ]
 }

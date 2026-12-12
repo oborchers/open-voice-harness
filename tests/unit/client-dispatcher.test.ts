@@ -61,7 +61,7 @@ function fixture(
     model: 'live',
     voice: 'test',
     providerGen: 1,
-    delegation: 'client',
+    options: { delegation: 'client' },
     ...(continuationTimeoutSeconds === undefined ? {} : { idle: { continuationTimeoutSeconds } }),
     instructions: profileText('Voice rules'),
     history: [],

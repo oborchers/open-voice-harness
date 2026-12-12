@@ -1,6 +1,6 @@
 import { externalEnvelope, profileText, taskText } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import { sdkModelProvider } from '@ovh/agents';
+import { sdkModelProvider } from '@ovh/live';
 import type {
   RuntimeConfig,
   SessionId,

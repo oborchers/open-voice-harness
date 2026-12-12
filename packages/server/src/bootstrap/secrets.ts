@@ -1,3 +1,4 @@
+import { searchNeedsKey, summaryKeySlot } from '@ovh/live';
 import type { LiveAdapterDescriptor, RuntimeConfig, SlotResolver } from '@ovh/core/contracts';
 import type { SecretSlot } from '../ingress/secret-settings';
 import { secretStore, validateSecretName } from '../platform/secrets';
@@ -85,7 +86,7 @@ export function summarySecrets(profile: Profile, options: SecretOptions): BoundS
   const config = profile.summary;
   return slotSecrets(
     'summary',
-    config?.adapter === 'responses' ? [{ slot: 'api_key', defaultEnv: 'OPENAI_API_KEY' }] : [],
+    config?.adapter === 'responses' ? [summaryKeySlot] : [],
     { api_key: config?.api_key },
     options,
     profile.secret_store,
@@ -94,7 +95,7 @@ export function summarySecrets(profile: Profile, options: SecretOptions): BoundS
 
 export function searchSecrets(profile: Profile, options: SecretOptions): BoundSlots {
   const config = profile.tools?.search;
-  const needsKey = config && ['brave', 'tavily', 'exa'].includes(config.provider);
+  const needsKey = searchNeedsKey(config);
   return slotSecrets(
     `search.${config?.provider ?? 'none'}`,
     needsKey ? [{ slot: 'api_key' }] : [],

@@ -1,19 +1,37 @@
 import { expect } from 'bun:test';
 import { longMaterial, type LiveCase, type LiveFixture } from '../live';
 
-export const geminiCases: LiveCase[] = (['local', 'provider'] as const).map(
-  (interruptionSource) => ({
+const detectionCases = [
+  { variant: 'default', settings: {}, source: 'provider', detection: undefined },
+  {
+    variant: 'configured',
     settings: {
-      interruptionSource,
-      ...(interruptionSource === 'provider'
-        ? {
-            startSensitivity: 'high',
-            endSensitivity: 'low',
-            prefixPaddingMs: 125,
-            silenceDurationMs: 275,
-          }
-        : {}),
+      interruptionSource: 'provider',
+      voice: 'Kore',
+      startSensitivity: 'high',
+      endSensitivity: 'low',
+      prefixPaddingMs: 0,
+      silenceDurationMs: 275,
     },
+    source: 'provider',
+    detection: {
+      startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+      endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
+      prefixPaddingMs: 0,
+      silenceDurationMs: 275,
+    },
+  },
+  {
+    variant: 'off',
+    settings: { interruptionSource: 'local' },
+    source: 'local',
+    detection: { disabled: true },
+  },
+] as const;
+
+export const geminiCases: LiveCase[] = detectionCases.map(
+  ({ variant, settings, source, detection }) => ({
+    settings,
     ready(peer) {
       peer.receive({ setupComplete: {} });
     },
@@ -52,30 +70,39 @@ export const geminiCases: LiveCase[] = (['local', 'provider'] as const).map(
           systemInstruction: { parts: [{ text: 'Fixture prompt.' }] },
           generationConfig: {
             responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } },
           },
         });
       });
       await probe('tools:native', () => verifyNativeTools(f, setup));
-      await probe('audio', () => verifyAudio(f, interruptionSource === 'local'));
-      await probe('interruption:' + interruptionSource, () => {
-        expect(f.selection.resolved.interruptionSource).toBe(interruptionSource);
-        expect(setup).toMatchObject({
-          realtimeInputConfig: {
-            activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
-            automaticActivityDetection:
-              interruptionSource === 'local'
-                ? { disabled: true }
-                : {
-                    startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
-                    endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
-                    prefixPaddingMs: 125,
-                    silenceDurationMs: 275,
-                  },
-          },
-        });
+      await probe('audio', () => verifyAudio(f, source === 'local'));
+      await probe('interruption:' + source, () => {
+        expect(f.selection.resolved.interruptionSource).toBe(source);
         peer.receive({ serverContent: { interrupted: true } });
         expect(events.at(-1)).toMatchObject({ type: 'outputInterrupted', observation: 'observed' });
+      });
+      await probe('speech-detection:' + variant, () => {
+        if (detection === undefined) expect(setup).not.toHaveProperty('realtimeInputConfig');
+        else
+          expect(setup).toHaveProperty('realtimeInputConfig', {
+            automaticActivityDetection: detection,
+          });
+        if (variant === 'configured')
+          expect(setup).toHaveProperty('generationConfig.speechConfig', {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+          });
+        else expect(setup).not.toHaveProperty('generationConfig.speechConfig');
+      });
+      await probe('speech-detection:invalid', () => {
+        expect(() =>
+          f.registry.resolveLive({
+            ...f.profile,
+            live: {
+              adapter: 'gemini-live',
+              adapters: { 'gemini-live': { interruptionSource: 'provider', prefixPaddingMs: -1 } },
+            },
+          }),
+        ).toThrow('Invalid adapter setting: prefixPaddingMs');
+        expect(peer.sockets).toHaveLength(1);
       });
       peer.receive({
         usageMetadata: {

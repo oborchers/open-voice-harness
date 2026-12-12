@@ -1,4 +1,4 @@
-import type { GptAudioFormat } from '@ovh/core/contracts';
+import type { GptAudioFormat } from './generated/provider-contracts';
 import { base64, wireAudio } from './protocol';
 
 const relayRate = 24000;

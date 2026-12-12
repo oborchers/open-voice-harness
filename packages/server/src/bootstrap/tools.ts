@@ -1,3 +1,4 @@
+import { searchBackends } from '@ovh/live';
 import { externalEnvelope, taskToolResults, parseHooks, EffectGate } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
@@ -5,6 +6,7 @@ import type {
   SessionId,
   JsonValue,
   SearchBackend,
+  SearchHttp,
   PreToolInput,
   ToolBoundary,
   ResolvedSources,
@@ -18,16 +20,10 @@ import { loadSources } from './sources';
 import { sourceFile, skillResource } from '../platform/source-files';
 import { mcpRuntime } from '../platform/mcp-runtime';
 import { builtinExecutor } from './search';
-import type { SearchHttp } from '../platform/web-search';
 import type { SecretOptions } from '../platform/secrets';
 import { preTool } from '../platform/tool-process';
 import { installHttp } from './http';
 
-const searchBackends: ReadonlyMap<string, SearchBackend> = new Map([
-  ['openai-hosted', () => [{ type: 'web_search' }]],
-  ['disabled', () => []],
-  ['builtin', () => []],
-]);
 function hookLayers(loaded: { cwd: string; home: string; config: EffectiveConfig }): SourceLayer[] {
   const { config, cwd, home } = loaded;
   const layers: SourceLayer[] = [

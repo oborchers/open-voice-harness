@@ -10,7 +10,7 @@ import { virtualTime } from '../unit/time';
 const input: LiveConnect = {
   model: 'fixture',
   voice: 'fixture',
-  backendModel: 'fixture',
+  options: { backendModel: 'fixture' },
   instructions: profileText('Fixture'),
   history: [],
   providerGen: 1,

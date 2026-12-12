@@ -15,7 +15,7 @@ const connection = {
   instructions: profileText('trusted'),
   model: 'test',
   voice: 'test',
-  backendModel: 'test',
+  options: { backendModel: 'test' },
 };
 
 test('300 full history turns and long UTF-8 messages survive GPT WebRTC startup', () => {
@@ -249,7 +249,7 @@ test('usage can derive context pressure from configured context capacity', () =>
     providerGen: 1,
     model: 'test',
     voice: 'test',
-    backendModel: 'test',
+    options: { backendModel: 'test' },
   });
   socket.message(
     JSON.stringify({ type: 'session.usage.updated', context_window: { used_tokens: 100 } }),

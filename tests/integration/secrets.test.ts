@@ -1,3 +1,4 @@
+import { agentLaunchEnvironment } from '@ovh/live';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { afterEach, expect, test, spyOn } from 'bun:test';
 import {
@@ -252,7 +253,7 @@ test('agent child environment and argv do not inherit provider credentials', asy
   clean.push(() => {
     delete process.env['OVH_TEST_PROVIDER_KEY'];
   });
-  const processes = new AgentProcesses();
+  const processes = new AgentProcesses(agentLaunchEnvironment);
   clean.push(() => processes.close());
   let received!: (line: string) => void;
   const line = new Promise<string>((done) => {
@@ -386,7 +387,7 @@ test('bootstrap sends the resolved key only in the provider header and sanitizes
     history: [],
     model: 'gpt-live-1.1',
     voice: 'nuri',
-    backendModel: 'test',
+    options: { backendModel: 'test' },
   });
   await ready;
   const current = sockets[0]!;

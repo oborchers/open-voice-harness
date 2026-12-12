@@ -186,8 +186,11 @@ function liveFixture(id: string, settings: LiveCase['settings']) {
           ...selection.resolved.detection,
           ...(recording
             ? {
-                gptOptions: { ...selection.resolved.connection.gptOptions, store: true },
-                ...(resolved.transport === 'websocket' ? { audioFormat: 'pcmu' as const } : {}),
+                options: {
+                  ...selection.resolved.connection.options,
+                  provider: { store: true },
+                  ...(resolved.transport === 'websocket' ? { audioFormat: 'pcmu' } : {}),
+                },
               }
             : {}),
           hostedTools: resolved.hostedTools.includes('web_search') ? [{ type: 'web_search' }] : [],
@@ -251,7 +254,11 @@ export async function conformLive(
     capabilities.push(capability);
   };
   try {
-    expect(f.registry.resolveLive(f.profile).resolved).toEqual(resolved);
+    const repeated = f.registry.resolveLive(f.profile).resolved;
+    expect({ ...repeated, recording: repeated.recording?.maxAgeMs }).toEqual({
+      ...resolved,
+      recording: resolved.recording?.maxAgeMs,
+    });
     expect(() =>
       f.registry.resolveLive({
         ...f.profile,

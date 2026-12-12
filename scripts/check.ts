@@ -78,15 +78,10 @@ const production = [
   ...new Bun.Glob('apps/web/**/*.{ts,tsx}').scanSync('.'),
 ].filter((path) => !/\/(generated|contracts)\//.test(path));
 scanPolicies([...new Bun.Glob('packages/*/src/**/*.{ts,js}').scanSync('.')], false);
-const liveNeutralPaths = [
-  'packages/core/src',
-  'packages/server/src',
-  'packages/tools',
-  'apps/cli',
-  'apps/web',
-  'schemas',
-].flatMap((root) => [...new Bun.Glob(`${root}/**/*.{ts,tsx,js,json}`).scanSync('.')]);
-scanLiveProviderNeutrality(liveNeutralPaths);
+const liveNeutralPaths = ['packages', 'apps', 'schemas'].flatMap((root) => [
+  ...new Bun.Glob(`${root}/**/*.{cts,mts,ts,tsx,cjs,mjs,js,json}`).scanSync('.'),
+]);
+scanLiveProviderNeutrality(['package.json', ...liveNeutralPaths]);
 scanPolicies(
   ['tests/unit', 'tests/conformance'].flatMap((root) => [
     ...new Bun.Glob(`${root}/**/*.{ts,tsx}`).scanSync('.'),

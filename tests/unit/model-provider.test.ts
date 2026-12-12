@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { sdkModelProvider, modelTools } from '@ovh/agents';
+import { sdkModelProvider, modelTools } from '@ovh/live';
 import type { ModelConfig } from '@ovh/core/contracts';
 import { externalEnvelope } from '@ovh/core';
 import { Tools } from '@ovh/tools';
@@ -108,7 +108,7 @@ test('canonical schemas remain unavailable to Live effects and unknown keywords 
 });
 
 test('compaction history keeps its external summary separate from profile instructions', async () => {
-  const { modelMessages } = await import('../../packages/agents/src/model-messages');
+  const { modelMessages } = await import('../../packages/live/src/model-messages');
   const { store } = harness();
   try {
     const turn = modelTurn();

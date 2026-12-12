@@ -1,6 +1,6 @@
 import { profileText } from '@ovh/core';
 import type { EffectGate } from '@ovh/core';
-import { sdkModelProvider } from '@ovh/agents';
+import { sdkModelProvider } from '@ovh/live';
 import type {
   ExternalEnvelope,
   LiveTool,

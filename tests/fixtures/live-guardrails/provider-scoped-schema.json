@@ -1,0 +1,4 @@
+{
+  "x-live-provider-defs": { "GptOptions": { "type": "object" } },
+  "$defs": { "Shared": { "properties": { "responsesModel": { "type": "string" } } } }
+}

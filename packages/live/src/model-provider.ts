@@ -58,7 +58,10 @@ export function sdkModelProvider(options: {
     sources?: readonly ModelAttachmentSource[],
   ) {
     signal.throwIfAborted();
-    const model = languageModel(options, await options.key());
+    const key = await options.key();
+    if (!key && config.adapter !== externalAdapter)
+      throw new Error('Model credential reference required');
+    const model = languageModel(options, key);
     signal.throwIfAborted();
     const responses = usesResponses(config);
     const externalChat = config.adapter === externalAdapter && !responses;
@@ -240,7 +243,6 @@ function languageModel(
       name: 'compatible',
       ...(key ? { apiKey: key } : {}),
     })(config.model);
-  if (!key && config.adapter !== externalAdapter) throw new Error('Model credential unavailable');
   if (config.adapter === 'anthropic')
     return createAnthropic({
       ...settings,

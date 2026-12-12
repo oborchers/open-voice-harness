@@ -76,9 +76,8 @@ export class GeminiLive implements LiveAdapter {
     this.listeners.forEach((listener) => listener(event));
   }
   connect(input: LiveConnect): void {
-    if (!input.model || !input.voice)
-      throw new Error('Experimental Gemini requires a model and a voice');
-    if (input.hostedTools?.length || input.delegation)
+    if (!input.model) throw new Error('Experimental Gemini requires a model');
+    if (input.hostedTools?.length || input.options !== undefined)
       throw new Error('Experimental Gemini supports local tools only');
     this.close();
     this.generation = input.providerGen;

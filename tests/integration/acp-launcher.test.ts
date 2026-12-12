@@ -1,3 +1,4 @@
+import { agentLaunchEnvironment } from '@ovh/live';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -38,7 +39,7 @@ effect_guarantee="opaque"
   const line = new Promise<string>((done) => {
     received = done;
   });
-  const processes = new AgentProcesses();
+  const processes = new AgentProcesses(agentLaunchEnvironment);
   const runtime = start(
     { cwd: root, home, port: 0 },
     {
@@ -130,7 +131,7 @@ args=${JSON.stringify([resolve('tests/fixtures/acp-generic.mjs')])}
   });
 
 test('the platform blocks reserved environment names even for direct launch callers', () => {
-  const processes = new AgentProcesses();
+  const processes = new AgentProcesses(agentLaunchEnvironment);
   try {
     for (const defaults of [{ env_allow: ['OVH_TOKEN'] }, { env: { OVH_TOKEN: 'synthetic-only' } }])
       expect(() =>

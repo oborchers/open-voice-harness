@@ -21,6 +21,8 @@ import type { BuiltinPorts } from './builtin';
 export interface AgentBackendInstance {
   backend: AgentBackend;
   connect: () => Promise<void>;
+  /** The backend enforces process capacity, queueing and startup deadlines itself. */
+  managesLifecycle?: true;
   receive?: (event: AgentEvent) => void;
 }
 interface AgentBackendContext {
@@ -89,9 +91,9 @@ export function agentBackends(ports: {
   ]);
   for (const [name, factory] of ports.backends ?? []) registry.set(name, factory);
   for (const [name, factory] of registry) {
-    if (name === 'acp') continue;
     registry.set(name, (context) => {
       const instance = factory(context);
+      if (instance.managesLifecycle) return instance;
       return {
         ...instance,
         backend: admittedAgent({
@@ -159,6 +161,7 @@ function acpBackend(
   });
   return {
     backend,
+    managesLifecycle: true,
     connect: () =>
       backend.startAgent({
         agentId: id,

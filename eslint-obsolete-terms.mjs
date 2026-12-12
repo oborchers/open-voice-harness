@@ -1,9 +1,8 @@
 const allowances = {
   // DR-1242 (Alte API-Route, parallele Agentenschnittstellen und interne Werkzeugaliase im Open Voice Harness entfernen).
   // These names refer to the OpenAI API and its SDK.
-  'packages/agents/src/model-messages.ts': { compat: 3 },
-  'packages/agents/src/model-provider.ts': { compat: 8 },
-  'packages/server/src/platform/model.ts': { compat: 1 },
+  'packages/live/src/model-messages.ts': { compat: 3 },
+  'packages/live/src/model-provider.ts': { compat: 8 },
 };
 
 export const obsoleteTermsRule = {

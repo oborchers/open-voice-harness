@@ -368,6 +368,23 @@ async function liveProviderFixtures(): Promise<number> {
     ['schema-adapter.json', 'schemas/openapi.json', ['adapter ID gpt-live', 'model gemini-4-live']],
     ['cli-bare-host.txt', 'apps/cli/example.ts', ['host api.openai.com']],
     ['core-leak.txt', 'packages/tools/src/example.ts', ['event session.usage.updated']],
+    ['provider-identity.txt', 'packages/agents/src/model.ts', ['identity openai']],
+    ['provider-sdk.txt', 'packages/agents/src/model.ts', ['SDK @ai-sdk/anthropic']],
+    ['provider-sdk-package.json', 'packages/agents/package.json', ['SDK @ai-sdk/anthropic']],
+    [
+      'provider-setting.txt',
+      'packages/server/src/bootstrap/adapter-profile.ts',
+      ['option responsesModel'],
+    ],
+    ['provider-endpoint.txt', 'packages/server/src/platform/model.ts', ['host api.tavily.com']],
+    ['provider-identity.txt', 'packages/live/src/model.ts', []],
+    ['provider-setting.txt', 'packages/server/src/bootstrap/live-registry.ts', []],
+    [
+      'provider-setting.txt',
+      'packages/server/src/bootstrap/other-live-registry.ts',
+      ['option responsesModel'],
+    ],
+    ['provider-scoped-schema.json', 'schemas/runtime.json', ['option responsesModel']],
     ['harness-events.txt', 'packages/server/src/ingress/example.ts', []],
   ] as const;
   for (const [fixture, path, expected] of fixtures) {

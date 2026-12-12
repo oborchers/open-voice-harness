@@ -1,3 +1,4 @@
+import { agentLaunchEnvironment } from '@ovh/live';
 /** Explicit, single paid probe. Never run by the normal check. No automatic retries. */
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -77,7 +78,9 @@ const readCalls = new Set<string>();
 let actualAgentModel: JsonValue = null;
 const taskStates: string[] = [];
 const processes: { pid: number; event: string }[] = [];
-const native = new AgentProcesses({ onProcess: (pid, event) => processes.push({ pid, event }) });
+const native = new AgentProcesses(agentLaunchEnvironment, {
+  onProcess: (pid, event) => processes.push({ pid, event }),
+});
 // Test-only budget metadata constrains the native SDK. All task dispatch, output,
 // permissions and lifecycle still pass through the production ACP backend.
 const constrained: AgentProcess = {

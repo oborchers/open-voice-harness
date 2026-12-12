@@ -259,7 +259,7 @@ typed messages requiring model inference use `profile.dispatcher` with a
 separate model and credential. Direct live text delivery needs no dispatcher.
 Agent models are configured under `profile.agents`.
 
-Set `store = true` in `[profile.live.adapters.gpt-live.gptOptions]` to let
+Set `store = true` in `[profile.live.adapters.gpt-live.options]` to let
 OpenAI store a recording. When you return to the conversation, WebSocket and
 WebRTC can start from that recording after OpenAI confirms finalization. By
 default, or with `store = false`, the call starts from local history. See the
@@ -1212,7 +1212,7 @@ arguments, errors and timeouts all use this boundary. Sources use `tool:<name>`,
 **Hosted search boundary.** The provider automatically delivers search content to
 its Dispatcher as tool output, before OVH can wrap it. OVH logs completed
 `web_search_call` metadata and any returned sources as an external envelope with
-source `web:hosted-search`. Provider-hosted search cannot be intercepted by local
+source `gpt-live:web:hosted-search`. Provider-hosted search cannot be intercepted by local
 `pre_tool` hooks. Disable hosted search when local interception is required.
 [The Live delegation guide](https://developers.openai.com/api/docs/guides/live-delegation)
 documents hosted search and completed output-item events. This integration does

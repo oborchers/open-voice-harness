@@ -13,7 +13,7 @@ const input: LiveConnect = {
   history: [],
   model: 'gpt-live-1.1',
   voice: 'nuri',
-  backendModel: 'test-backend',
+  options: { backendModel: 'test-backend' },
 };
 const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -330,7 +330,7 @@ test('session creation retains profile authority and exposes no frontend command
     ...input,
     history: [{ role: 'user', text: 'Old request' }],
     historyBoundary: profileText('Wait for a new request.'),
-    wakeThreshold: 0,
+    options: { ...input.options, wakeThreshold: 0 },
     idle: { policy: 'auto', standbyAfterSeconds: 5, closeAfterSeconds: 60 },
   }) as {
     idle_timeout_s?: number;
@@ -355,10 +355,9 @@ test('session creation retains profile authority and exposes no frontend command
     client: { data_channel: { allowed_client_events: [] } },
   });
   expect(webRtcSession(input)).not.toHaveProperty('wake_policy');
-  expect(webRtcSession({ ...input, wakeThreshold: 1 })).toHaveProperty(
-    'wake_policy.vad_threshold',
-    1,
-  );
+  expect(
+    webRtcSession({ ...input, options: { ...input.options, wakeThreshold: 1 } }),
+  ).toHaveProperty('wake_policy.vad_threshold', 1);
   expect(webRtcSession(input)).not.toHaveProperty('idle_timeout_s');
   expect(webRtcSession({ ...input, idle: { policy: 'active' } })).not.toHaveProperty(
     'idle_timeout_s',

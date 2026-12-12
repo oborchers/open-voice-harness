@@ -11,3 +11,6 @@ bun.lock
 packages/core/src/contracts/id-kinds.ts
 packages/core/src/contracts/audio-spec.ts
 packages/tools/src/generated
+packages/live/src/generated/provider-contracts.ts
+packages/live/src/generated/provider-validators.d.ts
+packages/live/src/generated/provider-validators.js

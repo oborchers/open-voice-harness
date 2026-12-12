@@ -9,6 +9,11 @@
   },
   "dependencies": {
     "@ovh/core": "workspace:*",
-    "gpt-tokenizer": "4.1.2"
+    "ajv": "8.20.0",
+    "gpt-tokenizer": "4.1.2",
+    "ai": "7.1.4",
+    "@ai-sdk/anthropic": "4.0.119",
+    "@ai-sdk/openai": "4.0.133",
+    "@ai-sdk/openai-compatible": "3.0.104"
   }
 }

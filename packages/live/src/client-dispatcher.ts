@@ -1,3 +1,4 @@
+import { gptConnectionOptions } from './adapter-settings';
 import { gptProviderEvents } from './provider-events';
 import { appendContent, preloadTokenizer, splitForAppend } from './gpt-injection';
 import type {
@@ -66,7 +67,9 @@ export class ClientDispatcher {
   ) {
     preloadTokenizer();
     this.callTimeoutMs = (options.input.idle?.continuationTimeoutSeconds ?? 0) * 1000;
-    this.formation = new ClientFormation((options.input.confirmationTimeoutSeconds ?? 0) * 1000);
+    this.formation = new ClientFormation(
+      (gptConnectionOptions(options.input.options).confirmationTimeoutSeconds ?? 0) * 1000,
+    );
   }
   event(event: { [key: string]: unknown }): void {
     if (this.closed) return;

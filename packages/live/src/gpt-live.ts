@@ -1,3 +1,4 @@
+import { gptConnectionOptions } from './adapter-settings';
 import { audioSpec, LiveConnectionRejected } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
@@ -111,17 +112,19 @@ export class GptLive implements LiveAdapter {
   protected emit(event: LiveEvent): void {
     this.listeners.forEach((listener) => listener(event));
   }
-  private validate(input: LiveConnect): void {
-    if (
-      !input.model ||
-      (input.delegation !== 'client' && input.delegation !== 'decisions' && !input.backendModel)
-    )
+  private validate(
+    input: LiveConnect,
+    { delegation, backendModel }: ReturnType<typeof gptConnectionOptions>,
+  ): void {
+    if (!input.model || (delegation !== 'client' && delegation !== 'decisions' && !backendModel))
       throw new LiveConnectionRejected('Live model and backend model are required');
-    if (input.delegation === 'client' && (!this.clientPorts || !this.scheduler))
+    if (delegation === 'client' && (!this.clientPorts || !this.scheduler))
       throw new LiveConnectionRejected('Client delegation requires a dispatcher and scheduler');
   }
   connect(input: LiveConnect, recording?: LiveRecording): void {
-    this.validate(input);
+    const connection = gptConnectionOptions(input.options);
+    this.validate(input, connection);
+    const { delegation, audioFormat } = connection;
     const context = startupContext(input, this.capabilities.contextLimit!);
     this.close();
     this.startupFrame = context.event;
@@ -130,7 +133,7 @@ export class GptLive implements LiveAdapter {
     this.connectionId = 'connection-' + ++connectionSequence;
     this.position = 0;
     this.segment = 0;
-    this.codec = new GptAudio(input.audioFormat);
+    this.codec = new GptAudio(audioFormat);
     this.expiresAt = undefined;
     this.active = true;
     this.ready = false;
@@ -140,7 +143,7 @@ export class GptLive implements LiveAdapter {
     const token = ++this.token;
     const continuationSeconds = input.idle?.continuationTimeoutSeconds ?? 0;
     this.responses =
-      input.delegation === 'client' || input.delegation === 'decisions'
+      delegation === 'client' || delegation === 'decisions'
         ? undefined
         : new Responses(
             this.connectionId,
@@ -155,7 +158,7 @@ export class GptLive implements LiveAdapter {
               : undefined,
           );
     this.client =
-      input.delegation === 'client'
+      delegation === 'client'
         ? new ClientDispatcher({
             ports: this.clientPorts!,
             scheduler: this.scheduler!,
@@ -310,6 +313,7 @@ export class GptLive implements LiveAdapter {
         providerGen: this.generation,
         id: text(event['event_id']),
         name: 'decisions',
+        source: 'decisions',
         text: JSON.stringify(event),
       });
     else if (type === 'error') this.providerError(event);
