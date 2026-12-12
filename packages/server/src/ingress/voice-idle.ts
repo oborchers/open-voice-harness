@@ -160,6 +160,13 @@ export class VoiceIdle {
   }
   private deliverAtPause(away: boolean): void {
     if (!this.pending || away) return;
+    if (
+      this.power === 'active' &&
+      this.options.live.capabilities.contextInjection === 'unacknowledged'
+    ) {
+      this.deliver();
+      return;
+    }
     if (this.pending === 'silent') {
       if (this.power === 'active') this.deliver();
       return;
@@ -345,7 +352,7 @@ export class VoiceIdle {
   private injectAttention(priority: 'now' | 'pause' | 'silent'): void {
     const o = this.options;
     if (this.delivery) {
-      if (priority === 'now') {
+      if (priority === 'now' && o.live.capabilities.contextInjection !== 'unacknowledged') {
         o.stopPlayback?.();
         this.outputPlaying = false;
       }

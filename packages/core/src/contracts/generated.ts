@@ -397,9 +397,21 @@ export type LiveEvent =
       type: "toolRequested";
       providerGen: number;
       callId: string;
+      callScope: string;
       responseId: string;
       name: string;
       arguments: string;
+    }
+  | {
+      type: "toolCancelled";
+      providerGen: number;
+      callId: string;
+    }
+  | {
+      type: "injectSent";
+      providerGen: number;
+      ids: string[];
+      mode: InjectionMode;
     }
   | {
       type: "usage";
@@ -633,6 +645,7 @@ export interface AttemptData {
   playbackEpoch: number;
   createdAt: string;
   evidence?: DeliveryEvidence;
+  transportAccepted?: boolean;
   accepted?: boolean;
   interruptionReason?: "speech" | "manual";
   progress?: PlaybackProgress;
@@ -1644,9 +1657,9 @@ export interface LiveCapabilities {
   idleCapabilities?: IdleCapabilities;
   imageInput?: boolean;
   /**
-   * Explicitly unsupported live context injection. Omission uses the adapter default.
+   * Whether live context injection has a provider acknowledgement.
    */
-  contextInjection?: "unsupported";
+  contextInjection?: "acknowledged" | "unacknowledged" | "unsupported";
   interruptionSources?: ("provider" | "local")[];
   detectionSettings?: ("startSensitivity" | "endSensitivity" | "prefixPaddingMs" | "silenceDurationMs")[];
 }
@@ -1686,6 +1699,7 @@ export interface LiveConnect {
   history: HistoryItem[];
   providerGen: number;
   model?: string;
+  language?: string;
   voice?: string;
   backendModel?: string;
   backendInstructions?: ProfileText;
@@ -1854,6 +1868,7 @@ export interface HooksLayer {
  * via the `definition` "ToolCallData".
  */
 export interface ToolCallData {
+  scope: string;
   providerCallId: string;
   providerGen: number;
   name: string;
@@ -2487,7 +2502,7 @@ export interface AskAnswerInput {
  * via the `definition` "DeliveryReceipt".
  */
 export interface DeliveryReceipt {
-  outcome: "accepted" | "attributed" | "played" | "interrupted" | "uncertain";
+  outcome: "accepted" | "transportAccepted" | "attributed" | "played" | "interrupted" | "uncertain";
   interruptionReason?: "speech" | "manual";
   progress?: PlaybackProgress;
   evidence?: DeliveryEvidence;

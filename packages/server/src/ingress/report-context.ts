@@ -6,8 +6,14 @@ export function reportContext(events: Event[]) {
   const generations = new Map<number, { maximumUsageRatio: number | null; previous?: number }>();
   const reductions: { providerGen: number; seq: number; from: number; to: number }[] = [];
   let bridges = 0;
+  let queuedBridges = 0;
+  let transportAcceptedAppends = 0;
   for (const event of events) {
-    if (event.type === 'context.bridge') bridges++;
+    if (event.type === 'context.bridge') {
+      if (eventData(event)['queued'] === true) queuedBridges++;
+      else bridges++;
+    }
+    if (event.type === 'live.injectSent') transportAcceptedAppends++;
     if (!['provider.opened', 'connection.provider', 'live.usage'].includes(event.type)) continue;
     const row = generations.get(event.providerGen) ?? { maximumUsageRatio: null };
     generations.set(event.providerGen, row);
@@ -29,6 +35,8 @@ export function reportContext(events: Event[]) {
   return {
     maximumUsageRatio: measured.length ? Math.max(...measured) : null,
     bridges,
+    queuedBridges,
+    transportAcceptedAppends,
     omissions: contextOmissions(events),
     generations: [...generations].map(([providerGen, row]) => ({
       providerGen,

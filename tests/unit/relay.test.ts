@@ -484,7 +484,7 @@ test('periodic refresh skips unchanged state and audio-only events, but includes
     id: parseId('call', 'call_00000000000000000000000002'),
     sessionId: f.state().id,
     state: 'unknown',
-    data: { name: 'effect', providerCallId: 'once', providerGen: 1, input: {} },
+    data: { name: 'effect', scope: 'local', providerCallId: 'once', providerGen: 1, input: {} },
   });
   f.store.putRecord({
     id: parseId('call', 'call_00000000000000000000000003'),

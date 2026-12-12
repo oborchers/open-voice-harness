@@ -34,4 +34,6 @@ export const geminiProviderKeys = {
   serverContent: 'serverContent',
   setupComplete: 'setupComplete',
   usageMetadata: 'usageMetadata',
+  toolCall: 'toolCall',
+  toolCallCancellation: 'toolCallCancellation',
 } as const;

@@ -21,5 +21,7 @@ export interface EffectRunOptions {
   /** MCP and model callers use canonical JSON Schema rather than live-provider restrictions. */
   canonical?: boolean;
   signal?: AbortSignal;
+  /** Cancellation for one journalled native call, including loss of its connection. */
+  callSignal?: AbortSignal;
   allowedTools?: readonly string[];
 }

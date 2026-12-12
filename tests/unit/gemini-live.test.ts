@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { GeminiLive } from '@ovh/live';
-import { effectiveConfig, profileText } from '@ovh/core';
+import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 import type { AudioPacket, LiveConnect, LiveEvent, LiveSocketEvents } from '@ovh/core/contracts';
 import { GeminiInput } from '../../packages/live/src/gemini-media';
 import { geminiUsage } from '../../packages/live/src/gemini-usage';
@@ -37,7 +37,7 @@ function fixture() {
       };
     },
   };
-  const live = new GeminiLive(factory);
+  const live = new GeminiLive(factory, time.scheduler);
   const events: LiveEvent[] = [];
   live.subscribe((e) => events.push(e));
   const receive = (value: object) => connections.at(-1)!.events.message(JSON.stringify(value));
@@ -154,8 +154,7 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
   expect(s.events.at(-1)).toMatchObject({ responseId: 'gemini_1_1' });
   s.live.reportPlayed({} as never);
   s.live.cancelResponse();
-  expect(() => s.live.inject(profileText('context'), 'silent')).toThrow('no context injection');
-  expect(() => s.live.submitToolResult('call', {} as never)).toThrow('no tools');
+  s.live.submitToolResult('unknown', {} as never);
   s.live.close();
   expect(s.live.sendAudio(packet())).toBe(false);
 });
@@ -198,13 +197,13 @@ test('cost accounting prices modalities, history on every report, thoughts and m
   expect(geminiUsage({ totalTokenCount: 10000 }).estimatedUsd).toBeCloseTo(0.12);
 });
 
-test('Gemini rejects tools and missing model or voice, ignores stale socket callbacks and reports transport failures', () => {
+test('Gemini rejects hosted tools and missing model or voice, ignores stale socket callbacks and reports transport failures', () => {
   const s = fixture();
   expect(() => s.live.connect({ ...input, model: '' })).toThrow();
   expect(() => s.live.connect({ ...input, voice: '' })).toThrow();
-  expect(() =>
-    s.live.connect({ ...input, tools: [{ name: 'effect', description: '', parameters: {} }] }),
-  ).toThrow('no');
+  expect(() => s.live.connect({ ...input, hostedTools: [{ type: 'web_search' }] })).toThrow(
+    'local tools only',
+  );
   s.start();
   const old = s.connections[0]!.events;
   s.live.connect({ ...input, providerGen: 2 });
@@ -264,7 +263,7 @@ test('relay clears the playback epoch on provider interruption and ends a limite
   );
   expect(resolvedLive(config.values.profile).transport).toBe('websocket');
   const selected = configuredLive(config.values, s.factory);
-  expect(selected.capabilities.toolMode).toBe('none');
+  expect(selected.capabilities.toolMode).toBe('native');
   expect(() =>
     configuredLive({
       ...config.values,
@@ -311,7 +310,7 @@ test('relay clears the playback epoch on provider interruption and ends a limite
       providerGen: 1,
       playbackEpoch: epoch + 1,
     });
-    // Periodic state refresh must not inject into this speech-only provider.
+    // Periodic refresh sends only when the state changes.
     s.time.advance(61000);
     expect(s.connections[0]!.sent).toHaveLength(1);
     s.receive({ usageMetadata: { promptTokenCount: 400000 } });
@@ -453,6 +452,91 @@ test('provider detection values are independent and completed turn spans cover a
       interrupted: false,
     },
   ]);
+  s.live.close();
+});
+
+test('a pending or active turn blocks corrections and append until a confirmed idle boundary', () => {
+  const s = fixture();
+  const { store } = harness(undefined, s.time.clock);
+  const id = store.create('/test').id;
+  try {
+    s.start();
+    const text = externalEnvelope(store, id, {
+      id: 'typed',
+      source: 'fixture',
+      kind: 'typed',
+      time: s.time.clock.now(),
+      text: 'Hallo',
+    });
+    expect(s.live.sendText(text)).toBe(true);
+    const sent = s.connections[0]!.sent;
+    const offset = sent.length;
+    const correction = profileText('Listen to the user.');
+    s.live.inject(profileText('Context'), 'silent');
+    expect(s.live.steer(correction)).toBe(false);
+    expect(s.events.at(-1)).toMatchObject({ type: 'steerResult', transportResult: 'unavailable' });
+    s.receive({ serverContent: { outputTranscription: { text: 'Hello' } } });
+    s.live.cancelResponse();
+    expect(s.live.steer(correction)).toBe(false);
+    s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } });
+    s.time.advance(0);
+    expect(sent).toHaveLength(offset);
+    s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
+    s.time.advance(0);
+    expect(sent.at(-1)).toMatchObject({ clientContent: { turnComplete: false } });
+    expect(s.live.steer(correction)).toBe(true);
+    expect(s.events.at(-1)).toMatchObject({ type: 'steerResult', transportResult: 'accepted' });
+  } finally {
+    s.live.close();
+    store.close();
+  }
+});
+
+test('barge-in, speech end and the interrupted turn do not release an append into the next user turn', () => {
+  const s = fixture();
+  s.start();
+  const sent = s.connections[0]!.sent;
+  s.receive({ serverContent: { outputTranscription: { text: 'First answer.' } } });
+  s.receive({ serverContent: { interrupted: true } });
+  s.live.inject(profileText('Say this later.'), 'spoken');
+  s.time.advance(0);
+  expect(sent).toHaveLength(1);
+  s.live.activity(true);
+  expect(s.live.sendAudio(packet())).toBe(true);
+  s.live.activity(false);
+  s.receive({ serverContent: { turnComplete: true } });
+  s.time.advance(0);
+  expect(sent).toHaveLength(2);
+  s.receive({ serverContent: { outputTranscription: { text: 'The next answer.' } } });
+  s.time.advance(0);
+  expect(sent).toHaveLength(2);
+  s.receive({ serverContent: { turnComplete: true } });
+  s.time.advance(0);
+  expect(sent.at(-1)).toMatchObject({ clientContent: { turnComplete: true } });
+  s.live.close();
+});
+
+test('cancelling the last tool releases context that was waiting solely for tool calls', () => {
+  const s = fixture();
+  s.start();
+  const sent = s.connections[0]!.sent;
+  s.receive({
+    toolCall: {
+      functionCalls: [
+        { id: 'one', name: 'read' },
+        { id: 'two', name: 'read' },
+      ],
+    },
+  });
+  s.live.inject(profileText('Ready after cancellation.'), 'silent');
+  s.time.advance(0);
+  expect(sent).toHaveLength(1);
+  s.receive({ toolCallCancellation: { ids: ['one'] } });
+  s.time.advance(0);
+  expect(sent).toHaveLength(1);
+  s.receive({ toolCallCancellation: { ids: ['two'] } });
+  s.time.advance(0);
+  expect(sent.at(-1)).toMatchObject({ clientContent: { turnComplete: false } });
   s.live.close();
 });
 

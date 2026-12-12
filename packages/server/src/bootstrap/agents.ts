@@ -145,6 +145,7 @@ function installAgentTools(
       registry: ports.adapters.registry,
       agents,
       answer: (value) => inputs.answerVoice(value),
+      pending: () => inputs.list(),
       prompt: taskText,
       approvalMode: (mode) =>
         voiceApprovalMode(

@@ -85,7 +85,13 @@ export function httpHarness(
       input: JsonValue = { id: 'one' },
       id: string = crypto.randomUUID(),
     ) {
-      const envelope = await gate.run({ name, input, providerCallId: id, providerGen: 1 });
+      const envelope = await gate.run({
+        name,
+        input,
+        scope: 'http',
+        providerCallId: id,
+        providerGen: 1,
+      });
       return {
         envelope,
         ...(JSON.parse(envelope!.text) as { status: string; result: Record<string, JsonValue> }),

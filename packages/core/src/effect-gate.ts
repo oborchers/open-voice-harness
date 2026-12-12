@@ -4,6 +4,7 @@ import { EffectExecution } from './effect-execution';
 import type { EffectExecutor, EffectPermit } from './contracts/effect-executor';
 import type {
   ExternalEnvelope,
+  Call,
   Identity,
   JsonValue,
   SessionId,
@@ -55,33 +56,47 @@ export class EffectGate {
   ): Promise<ExternalEnvelope | undefined> {
     if (this.closed) return;
     options.signal?.throwIfAborted();
+    const signal = options.callSignal;
+    signal?.throwIfAborted();
     const { call, fresh } = this.journal.prepare(input);
-    if (!fresh) {
-      const data = this.journal.data(call);
-      if (data.name !== input.name || JSON.stringify(data.input) !== JSON.stringify(input.input))
-        return this.failure(call.id, input.name, 'failed', 'Call correlation conflict');
-      if (call.state === 'unknown')
-        return this.failure(
-          call.id,
-          input.name,
-          'unknown',
-          'Interrupted call will not be repeated',
-        );
-      if (data.result)
-        return externalEnvelope(this.options.store, this.options.sessionId, data.result);
-      return;
+    if (!fresh) return this.repeat(call, input);
+    const cancel = () => this.journal.cancel(call.id);
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      const result = await this.execute(call, input, options);
+      if (signal?.aborted) return;
+      return this.finish(call, result, acceptsResult);
+    } catch (error) {
+      if (!signal?.aborted) throw error;
+    } finally {
+      signal?.removeEventListener('abort', cancel);
     }
-    this.journal.running(call);
-    const result = await this.execution.invoke(input.name, input.input, call.id, {
+  }
+  private execute(call: Call, input: Omit<ToolCallData, 'result'>, options: EffectRunOptions) {
+    const onStart = () => this.journal.running(call);
+    if (!options.callSignal) onStart();
+    return this.execution.invoke(input.name, input.input, call.id, {
       ...options,
       model: options.canonical === true || input.taskId !== undefined,
       background: backgroundCall(input),
+      ...(options.callSignal ? { onStart, signal: options.callSignal } : {}),
     });
+  }
+  private finish(call: Call, result: ExternalEnvelope, acceptsResult: () => boolean) {
     if (this.closed || !acceptsResult()) return;
     const status = (JSON.parse(result.text) as { status: string }).status;
     const state = status === 'succeeded' ? 'succeeded' : status === 'denied' ? 'denied' : 'failed';
     this.journal.finish(call, result, state);
     return result;
+  }
+  private repeat(call: Call, input: Omit<ToolCallData, 'result'>): ExternalEnvelope | undefined {
+    const data = this.journal.data(call);
+    if (data.name !== input.name || JSON.stringify(data.input) !== JSON.stringify(input.input))
+      return this.failure(call.id, input.name, 'failed', 'Call correlation conflict');
+    if (call.state === 'unknown' || call.state === 'cancelled')
+      return this.failure(call.id, input.name, call.state, 'Interrupted call will not be repeated');
+    if (data.result)
+      return externalEnvelope(this.options.store, this.options.sessionId, data.result);
   }
   private failure(id: string, name: string, status: string, error: string): ExternalEnvelope {
     return this.options.boundary.envelope({

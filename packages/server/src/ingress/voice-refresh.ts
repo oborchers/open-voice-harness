@@ -37,6 +37,11 @@ export class VoiceRefresh {
   ) {}
   event(event: LiveEvent): void {
     if (event.type === 'usage') this.pressure(event.contextUsageRatio);
+    if (
+      event.type === 'outputEnded' &&
+      this.options.live.capabilities.contextInjection === 'unacknowledged'
+    )
+      this.refresh(false);
   }
   pressure(ratio?: number): void {
     if (ratio === undefined || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) return;
@@ -73,7 +78,9 @@ export class VoiceRefresh {
     this.rejectedBridge = undefined;
     this.pending = false;
     this.bridged = true;
-    store.recordEvent(id, 'context.bridge', {});
+    store.recordEvent(id, 'context.bridge', {
+      ...(live.capabilities.contextInjection === 'unacknowledged' ? { queued: true } : {}),
+    });
   }
   refresh(force = true): void {
     if (this.options.live.capabilities.contextInjection === 'unsupported') return;

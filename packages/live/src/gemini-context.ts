@@ -1,0 +1,106 @@
+import type { ExternalEnvelope, InjectionMode, ProfileText, Scheduler } from '@ovh/core/contracts';
+import { quoted } from './protocol';
+
+interface Entry {
+  input: ExternalEnvelope | ProfileText;
+  mode: InjectionMode;
+}
+
+export function geminiContent(parts: { text: string }[], turnComplete: boolean) {
+  return { clientContent: { turns: [{ role: 'user', parts }], turnComplete } };
+}
+
+export class GeminiContext {
+  private idle = false;
+  private speaking = false;
+  private userTurn = false;
+  private toolsPending = false;
+  private revision = 0;
+  private queue: Entry[] = [];
+  private scheduled: (() => void) | undefined;
+
+  constructor(
+    private readonly scheduler: Scheduler,
+    private readonly send: (frame: object) => boolean,
+    private readonly sent: (ids: string[], mode: InjectionMode) => void,
+  ) {}
+
+  get available(): boolean {
+    return this.idle && !this.speaking && !this.toolsPending;
+  }
+
+  busy(): void {
+    this.idle = false;
+  }
+
+  activity(speaking: boolean): void {
+    this.speaking = speaking;
+    if (speaking) this.userInput();
+  }
+
+  userInput(): void {
+    this.userTurn = true;
+    this.busy();
+  }
+
+  tools(pending: boolean): void {
+    this.toolsPending = pending;
+    if (!pending) this.schedule();
+  }
+
+  boundary(interrupted = false): void {
+    if (this.speaking || (interrupted && this.userTurn)) return;
+    this.userTurn = false;
+    this.idle = true;
+    this.schedule();
+  }
+
+  inject(input: Entry['input'], mode: InjectionMode): void {
+    this.queue.push({ input, mode });
+    if (typeof input !== 'string' && input.kind === 'state' && input.source === 'runtime')
+      this.queue = this.queue.filter(
+        (entry) =>
+          entry.input === input ||
+          typeof entry.input === 'string' ||
+          entry.input.kind !== 'state' ||
+          entry.input.source !== 'runtime',
+      );
+    this.schedule();
+  }
+
+  close(): void {
+    this.revision++;
+    this.scheduled?.();
+    this.scheduled = undefined;
+    this.queue = [];
+    this.idle = this.speaking = this.userTurn = this.toolsPending = false;
+  }
+
+  private schedule(): void {
+    if (!this.available || this.scheduled || !this.queue.length) return;
+    this.scheduled = this.scheduler.after(0, () => {
+      this.scheduled = undefined;
+      this.flush();
+    });
+  }
+
+  private flush(): void {
+    if (!this.available || !this.queue.length) return;
+    const entries = this.queue;
+    this.queue = [];
+    const spoken = entries.some(({ mode }) => mode === 'spoken');
+    const parts = entries.map(({ input }) => ({
+      text: typeof input === 'string' ? input : quoted(input),
+    }));
+    const ids = entries.flatMap(({ input }) => (typeof input === 'string' ? [] : [input.id]));
+    const revision = this.revision;
+    if (spoken) this.busy();
+    const accepted = this.send(geminiContent(parts, spoken));
+    if (revision !== this.revision) return;
+    if (accepted) this.sent(ids, spoken ? 'spoken' : 'silent');
+    else {
+      this.queue.unshift(...entries);
+      this.idle = true;
+    }
+  }
+}

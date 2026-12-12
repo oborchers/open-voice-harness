@@ -19,7 +19,11 @@ export class ToolCalls {
   prepare(input: Omit<ToolCallData, 'result'>): { call: Call; fresh: boolean } {
     const prior = this.store.calls(this.sessionId).find((call) => {
       const prior = this.data(call);
-      return prior.taskId === input.taskId && prior.providerCallId === input.providerCallId;
+      return (
+        prior.taskId === input.taskId &&
+        prior.scope === input.scope &&
+        prior.providerCallId === input.providerCallId
+      );
     });
     if (prior) return { call: prior, fresh: false };
     const call: Call = {
@@ -33,6 +37,14 @@ export class ToolCalls {
   }
   running(call: Call): void {
     call.state = 'running';
+    this.store.putRecord(call);
+  }
+  cancel(id: Call['id']): void {
+    const call = this.store.calls(this.sessionId).find((value) => value.id === id);
+    if (!call) return;
+    if (call.state === 'requested') call.state = 'cancelled';
+    else if (call.state === 'running') call.state = 'unknown';
+    else return;
     this.store.putRecord(call);
   }
   finish(call: Call, result: ExternalEnvelope, state: Call['state']): void {

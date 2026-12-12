@@ -28,6 +28,11 @@ safetyCloseAfterSeconds = 600
 [profile.summary]
 adapter = "none"
 
+# Optional. Use a URL for a SearXNG instance you run.
+# [profile.tools.search]
+# provider = "searxng"
+# base_url = "http://127.0.0.1:8080"
+
 [profile.strings]
 ready = "Experimenteller Gemini-Hörtest bereit."
 session_limit = "Das Zeitlimit für diesen Hörtest ist erreicht."

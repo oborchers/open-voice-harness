@@ -29,11 +29,12 @@ export function liveAdapter(
     sockets?: LiveSocketFactory | undefined;
     webRtc?: WebRtcProvider | undefined;
     secret: SlotResolver;
+    timers?: Scheduler | undefined;
     dispatcher?: ClientDispatcherPorts | undefined;
   },
 ): LiveAdapter {
   return selection.create({
-    scheduler,
+    scheduler: overrides.timers ?? scheduler,
     digest,
     socket: (options) => overrides.sockets ?? liveSockets(options),
     http: liveHttp,
@@ -50,6 +51,7 @@ export function voiceRelay(
   live: LiveAdapter,
   tools: {
     resolved: ResolvedLive;
+    language?: string | undefined;
     definitions(): LiveTool[];
     hostedTools: HostedTool[];
     prompt?: string;
@@ -89,6 +91,7 @@ export function voiceRelay(
       ),
       providerGen: 0,
       history: [],
+      ...(tools.language ? { language: tools.language } : {}),
       ...resolved.connection,
       ...voiceToolCatalog(config.profile, tools),
       ...(config.profile.backend_prompt

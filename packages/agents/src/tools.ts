@@ -5,6 +5,7 @@ import type {
   AgentTaskPage,
   TaskText,
   RequestAnswer,
+  PendingInput,
   TaskId,
   ToolRegistration,
 } from '@ovh/core/contracts';
@@ -36,6 +37,7 @@ export function registerAgentTools(ports: {
   agents: AgentToolService;
   answer: (value: RequestAnswer) => Promise<RequestAnswer>;
   prompt: (text: string) => TaskText;
+  pending?: () => PendingInput[];
   approvalMode?: (mode: 'get' | 'ask' | 'auto') => JsonValue;
   askAnswer?: (id: string, text: string) => Promise<RequestAnswer>;
 }): void {
@@ -47,7 +49,14 @@ export function registerAgentTools(ports: {
       const page = await ports.agents.tasks(
         typeof args['offset'] === 'number' ? args['offset'] : 0,
       );
-      return { ...page, tasks: page.tasks.map((result) => resultData(result, 240)) };
+      const pending = ports.pending?.() ?? [];
+      return {
+        ...page,
+        tasks: page.tasks.map((result) => ({
+          ...resultData(result, 240),
+          ...taskRequests(pending, result.taskId),
+        })),
+      };
     },
     agent_start: (args) => ports.agents.start(text(args['agent'])),
     agent_submit: (args) =>
@@ -59,9 +68,10 @@ export function registerAgentTools(ports: {
           attachmentIds(args['attachments']),
         ),
       }),
-    agent_status: async (args) => ({
-      ...resultData(await ports.agents.status(taskId(text(args['task_id'])))),
-    }),
+    agent_status: async (args) => {
+      const result = await ports.agents.status(taskId(text(args['task_id'])));
+      return { ...resultData(result), ...taskRequests(ports.pending?.() ?? [], result.taskId) };
+    },
     agent_result: async (args) => ({
       ...resultPage(await ports.agents.fetchResult(taskId(text(args['task_id']))), args),
     }),
@@ -131,6 +141,20 @@ function resultData(result: AgentResult, maxOutput = 2000) {
     ...(result.silenceMs === undefined ? {} : { silenceMs: result.silenceMs }),
     ...(activity ? { activity: compactActivity(activity) } : {}),
   };
+}
+function taskRequests(pending: PendingInput[], id: TaskId) {
+  const requests = pending
+    .filter((request) => request.taskId === id)
+    .map(({ requestId, kind, source, question, options, details, approval }) => ({
+      requestId,
+      kind,
+      source,
+      question,
+      options: options.map((option) => ({ ...option })),
+      details,
+      ...(approval ? { approval: { ...approval } } : {}),
+    }));
+  return requests.length ? { requests } : {};
 }
 function compactActivity(activity: NonNullable<AgentResult['activity']>) {
   const toolCalls = [...activity.toolCalls].sort(

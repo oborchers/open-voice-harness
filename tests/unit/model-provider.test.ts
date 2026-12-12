@@ -88,6 +88,7 @@ test('canonical schemas remain unavailable to Live effects and unknown keywords 
   expect(registry.modelDefinitions()).toHaveLength(1);
   const gate = new EffectGate({ store, sessionId, identity: ids, executor: registry, boundary });
   const valid = await gate.run({
+    scope: 'local',
     providerCallId: 'valid',
     providerGen: 1,
     name: 'effect',
@@ -95,6 +96,7 @@ test('canonical schemas remain unavailable to Live effects and unknown keywords 
   });
   expect(JSON.parse(valid!.text)).toMatchObject({ status: 'unavailable' });
   const result = await gate.run({
+    scope: 'local',
     providerCallId: 'invalid',
     providerGen: 1,
     name: 'effect',

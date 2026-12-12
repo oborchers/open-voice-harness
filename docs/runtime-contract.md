@@ -2407,4 +2407,18 @@ event with the same sequence updates playback evidence, without appending text.
 Playback receipts report deliberately trimmed quiet samples as `quietTrimmed`,
 a subset of `discarded`. Interrupted turns, lost samples and incomplete or absent
 playback receipts remain uncertain.
+
+Gemini offers the enabled tool catalog through native function declarations.
+Its logical session scopes call IDs for journal deduplication. GPT-Live keeps
+its tool correlation across provider generations. Cancellation before the
+handler records `cancelled`. Cancellation after the handler starts records
+`unknown` and suppresses the response. Accepted agent tasks keep their own
+lifecycle.
+
+The adapter batches context in order at an observed turn boundary. A spoken
+batch asks the model to respond. Silent context waits for the next input.
+`live.injectSent` records WebSocket transport acceptance. A delivery attempt
+with only this evidence remains `uncertain`. Open approvals remain available
+through the task status tools and the web interface.
+
 `profile.summary.api_key = "env:OPENAI_API_KEY"` selects an independent OpenAI summary credential.

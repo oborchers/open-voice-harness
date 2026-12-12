@@ -3,7 +3,7 @@ const mutations: Record<string, { file: string; before: string; after: string }>
   'gate-running': {
     file: 'core/src/effect-gate.ts',
     before: 'this.journal.running(call);',
-    after: '/* running transition disabled */',
+    after: 'void call;',
   },
   journal: {
     file: 'core/src/tool-calls.ts',

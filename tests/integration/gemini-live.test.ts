@@ -106,6 +106,8 @@ test('experimental profile connects through local Gemini socket, clears playback
           ws.send(new TextEncoder().encode(JSON.stringify({ setupComplete: {} })));
         const realtime = value['realtimeInput'] as { text?: string; audio?: unknown } | undefined;
         if (realtime?.text) typedReply(ws);
+        if ((value['clientContent'] as { turnComplete?: boolean } | undefined)?.turnComplete)
+          typedReply(ws);
         if (realtime?.audio) audioReceived();
       },
     },
@@ -143,8 +145,18 @@ test('experimental profile connects through local Gemini socket, clears playback
     expect(reads).toBe(1);
     expect(credential).toBe('fixture-gemini-key');
     expect(path).toBe('/gemini');
-    expect(JSON.stringify(requests)).not.toContain('tools');
-    expect(JSON.stringify(requests)).not.toContain('agent_task');
+    expect(requests[0]).toMatchObject({
+      setup: {
+        generationConfig: { speechConfig: { languageCode: 'de-DE' } },
+        tools: [
+          {
+            functionDeclarations: expect.arrayContaining([
+              expect.objectContaining({ name: 'agent_status', behavior: 'NON_BLOCKING' }),
+            ]) as unknown,
+          },
+        ],
+      },
+    });
     const id = runtime.store.events(0)[0]!.sessionId;
     const conversation = new URL(`/v1/conversations/${conversationId(id)}/`, runtime.url);
     const messages = new URL('messages', conversation).href;
@@ -256,6 +268,12 @@ test('experimental profile connects through local Gemini socket, clears playback
       JSON.stringify({ serverContent: { inputTranscription: { text: 'Hallo Hörtest' } } }),
     );
     expect(await transcript).toMatchObject({ role: 'user', text: 'Hallo Hörtest' });
+    remote!.send(
+      JSON.stringify({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } }),
+    );
+    const playingBeforeFile = nextMessage(connection.ws, (value) => isType(value, 'outputStarted'));
+    typedReply(remote!);
+    await playingBeforeFile;
     const upload = { name: 'memo.txt', mediaType: 'text/plain', data: btoa('hello') };
     const attachment = (await (
       await post(new URL('attachments', conversation).href, 'upload', upload)
@@ -273,6 +291,34 @@ test('experimental profile connects through local Gemini socket, clears playback
     expect(requests.filter((r) => (r['realtimeInput'] as { text?: string })?.text)).toEqual([
       { realtimeInput: input },
     ]);
+    expect(requests.filter((r) => r['clientContent'])).toEqual([]);
+    const sent = nextMessage(connection.ws, (value) => isType(value, 'injectSent'));
+    const answerAudio = nextMessage(
+      connection.ws,
+      (value) => value instanceof Blob || value instanceof ArrayBuffer,
+    );
+    remote!.send(
+      JSON.stringify({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } }),
+    );
+    expect(await sent).toMatchObject({ mode: 'spoken' });
+    await answerAudio;
+    const batches = requests.flatMap((r) =>
+      r['clientContent']
+        ? [
+            r['clientContent'] as {
+              turns: { parts: { text: string }[] }[];
+              turnComplete: boolean;
+            },
+          ]
+        : [],
+    );
+    expect(batches).toHaveLength(1);
+    expect(batches[0]?.turnComplete).toBe(true);
+    const parts = batches[0]!.turns[0]!.parts;
+    const pending = parts.findIndex(({ text }) => text.includes('responsePending'));
+    const reply = parts.findIndex(({ text }) => text.includes('Datei gelesen.'));
+    expect(pending).toBeGreaterThanOrEqual(0);
+    expect(reply).toBeGreaterThan(pending);
     remote!.send(JSON.stringify({ usageMetadata: { responseTokenCount: 100000 } }));
     await connection.closed;
     expect(runtime.store.events(0).some((e) => e.type === 'live.sessionLimit')).toBe(true);
@@ -288,7 +334,10 @@ test('experimental profile connects through local Gemini socket, clears playback
 
 test('typed Gemini input waits for setup and times out when a reconnect stays unready', async () => {
   const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-typed-ready-'));
-  const profile = readFileSync('examples/gemini-experimental/profile.toml', 'utf8');
+  const profile = readFileSync('examples/gemini-experimental/profile.toml', 'utf8').replace(
+    'language = "de-DE"\n',
+    '',
+  );
   writeFileSync(
     join(root, 'config.toml'),
     `${profile}\n[profile.recovery]\nrenewalMinSeconds = 1\n`,
@@ -322,6 +371,7 @@ test('typed Gemini input waits for setup and times out when a reconnect stays un
     const first = observeSetup();
     const call = client(runtime.url, cleanup);
     const socket = await first;
+    expect(requests[0]).not.toHaveProperty('setup.generationConfig.speechConfig.languageCode');
     const input = { text: 'Sende nach Verbindungsaufbau' };
     const waiting = (await (await post(messages.href, 'wait', input)).json()) as TypedMessage;
     expect(runtime.store.typed.get(waiting.id)?.state).toBe('running');
@@ -358,7 +408,14 @@ for (const limit of ['time_limit', 'cost_limit'] as const) {
     const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-budget-'));
     writeFileSync(
       join(root, 'config.toml'),
-      readFileSync('examples/gemini-experimental/profile.toml', 'utf8'),
+      readFileSync('examples/gemini-experimental/profile.toml', 'utf8')
+        .replace(/^maxSessionSeconds = .*\n/m, '')
+        .replace(
+          '[profile.live.adapters.gemini-live]',
+          '[profile.live.adapters.gemini-live]\nmaxSessionSeconds = 600',
+        )
+        .replace(/^safetyCloseAfterSeconds = .*\n/m, '')
+        .replace('[profile.idle]', '[profile.idle]\nsafetyCloseAfterSeconds = 900'),
     );
     const connections: {
       events: import('@ovh/core/contracts').LiveSocketEvents;

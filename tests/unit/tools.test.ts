@@ -203,6 +203,7 @@ test('call journal survives restart and never repeats interrupted effects', () =
   const h = setup();
   const journal = new ToolCalls(h.store, h.session.id, h.ids);
   const input = {
+    scope: 'local',
     providerCallId: 'provider_call',
     providerGen: 1,
     name: 'counter',

@@ -25,6 +25,7 @@ test('canonical-only task calls validate original arguments while Live and froze
       name: 'canonical',
       input: {} as JsonValue,
       providerGen: 0,
+      scope: 'builtin',
       providerCallId: 'correlation',
     };
     expect(result(await h.gate.run(request)).status).toBe('unavailable');
@@ -112,6 +113,7 @@ test('a replayed unknown task call reaches the model as an envelope and cannot b
         taskId: h.submission.taskId,
         step: 0,
         index: 0,
+        scope: 'builtin',
         providerCallId: `task:${h.submission.taskId}:0:0`,
         providerGen: 0,
         name: 'effect',

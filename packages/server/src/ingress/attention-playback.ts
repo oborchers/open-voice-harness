@@ -9,6 +9,7 @@ import type {
 /** Correlate all append acknowledgements with one durable delivery attempt. */
 export class AttentionPlayback {
   private current: { id: string; others: string[]; pending: string | undefined } | undefined;
+  private readonly scheduled = new Map<string, string[]>();
   private pendingStop: string[] | undefined;
   constructor(
     private readonly options: {
@@ -21,21 +22,35 @@ export class AttentionPlayback {
     const o = this.options,
       item = o.attention.take?.(priority);
     if (!item) return false;
-    this.current = {
-      id: item.attemptId,
-      others: item.additionalAttemptIds ?? [],
-      pending: item.envelope.id,
-    };
+    const others = item.additionalAttemptIds ?? [];
+    if (o.live.capabilities.contextInjection === 'unacknowledged')
+      this.scheduled.set(item.envelope.id, [item.attemptId, ...others]);
+    else this.current = { id: item.attemptId, others, pending: item.envelope.id };
+    let queued = false;
     try {
       if (item.envelope.kind === 'task_notice' && o.noticeInstructions)
         o.live.inject(profileText(o.noticeInstructions), 'silent');
-      if (o.live.inject(item.envelope, item.mode) === false) this.settle({ outcome: 'uncertain' });
+      queued = o.live.inject(item.envelope, item.mode) !== false;
     } catch {
-      this.settle({ outcome: 'uncertain' });
+      // Disconnection and transport rejection both leave delivery uncertain.
+    }
+    if (!queued) {
+      this.scheduled.delete(item.envelope.id);
+      for (const id of [item.attemptId, ...others])
+        o.attention.settle?.(id, { outcome: 'uncertain' });
     }
     return true;
   }
   event(event: LiveEvent): void {
+    if (event.type === 'injectSent') {
+      for (const id of event.ids) {
+        const attempts = this.scheduled.get(id) ?? [];
+        this.scheduled.delete(id);
+        for (const attempt of attempts)
+          this.options.attention.settle?.(attempt, { outcome: 'transportAccepted' });
+      }
+    }
+    if (event.type === 'closed') this.scheduled.clear();
     if (!this.current) return;
     if (event.type === 'injectAck' && event.id === this.current.pending) {
       this.current.pending = undefined;

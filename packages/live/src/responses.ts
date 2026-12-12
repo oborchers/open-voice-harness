@@ -62,6 +62,7 @@ export class Responses {
       this.calls.set(callId, { responseId, done: false });
       this.emit({
         type: 'toolRequested',
+        callScope: 'gpt-live',
         callId,
         responseId,
         name: text(item['name']),

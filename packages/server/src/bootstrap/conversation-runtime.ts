@@ -178,6 +178,8 @@ function callAudio(
   return voiceRelay(store, sessionId, { ...loaded.config.values, profile }, provider.adapter, {
     ...services.voiceTools,
     resolved,
+    language:
+      loaded.config.origins['profile.language'] === 'defaults' ? undefined : profile.language,
     timers: ports.liveScheduler,
     spend:
       resolved.maxCostUsd && resolved.billing
@@ -319,6 +321,7 @@ function runtimeLive(
       liveAdapter(selection, {
         sockets: ports.liveSockets,
         webRtc: ports.webRtc,
+        timers: ports.liveScheduler,
         secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
         dispatcher: clientDispatcherPorts({
           enabled: selection.resolved.needsDispatcher,

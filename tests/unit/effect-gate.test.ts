@@ -27,7 +27,13 @@ function setup(before?: ToolBoundary['before']) {
   };
   const registry = new Tools(boundary);
   const gate = new EffectGate({ store, sessionId, identity: ids, executor: registry, boundary });
-  const request = { providerCallId: 'provider_call', providerGen: 1, name: 'effect', input: {} };
+  const request = {
+    scope: 'local',
+    providerCallId: 'provider_call',
+    providerGen: 1,
+    name: 'effect',
+    input: {},
+  };
   registry.register(definition('effect', 'One effect', {}), () => {
     sequence.push('handler');
     return Promise.resolve('done');
@@ -69,7 +75,9 @@ test('core gate commits denial without an effect and maps unavailable and invali
     ['invalid', 'effect', { extra: true }, 'failed'],
   ] as const) {
     expect(
-      JSON.parse((await h.gate.run({ providerCallId, providerGen: 1, name, input }))!.text),
+      JSON.parse(
+        (await h.gate.run({ scope: 'local', providerCallId, providerGen: 1, name, input }))!.text,
+      ),
     ).toMatchObject({ status });
     expect(h.store.calls(h.sessionId).at(-1)?.state).toBe('failed');
   }

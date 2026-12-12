@@ -72,7 +72,8 @@ export class ReportChecks {
       this.quietAt = now;
       this.speechAt = now;
     }
-    if (e.type === 'live.injectAck' && d['mode'] === 'spoken') this.prompted = true;
+    if ((e.type === 'live.injectAck' || e.type === 'live.injectSent') && d['mode'] === 'spoken')
+      this.prompted = true;
   }
   private output(e: Event): void {
     const d = eventData(e),

@@ -1469,8 +1469,8 @@
           "type": "boolean"
         },
         "contextInjection": {
-          "enum": ["unsupported"],
-          "description": "Explicitly unsupported live context injection. Omission uses the adapter default."
+          "enum": ["acknowledged", "unacknowledged", "unsupported"],
+          "description": "Whether live context injection has a provider acknowledgement."
         },
         "interruptionSources": {
           "type": "array",
@@ -1507,6 +1507,9 @@
           "minimum": 0
         },
         "model": {
+          "type": "string"
+        },
+        "language": {
           "type": "string"
         },
         "voice": {
@@ -2793,6 +2796,10 @@
             "callId": {
               "type": "string"
             },
+            "callScope": {
+              "type": "string",
+              "minLength": 1
+            },
             "responseId": {
               "type": "string"
             },
@@ -2803,7 +2810,36 @@
               "type": "string"
             }
           },
-          "required": ["type", "providerGen", "callId", "responseId", "name", "arguments"]
+          "required": [
+            "type",
+            "providerGen",
+            "callId",
+            "callScope",
+            "responseId",
+            "name",
+            "arguments"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "toolCancelled" },
+            "providerGen": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "callId": { "type": "string" }
+          },
+          "required": ["type", "providerGen", "callId"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "injectSent" },
+            "providerGen": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "ids": { "type": "array", "items": { "type": "string" } },
+            "mode": { "$ref": "#/$defs/InjectionMode" }
+          },
+          "required": ["type", "providerGen", "ids", "mode"]
         },
         {
           "type": "object",
@@ -3459,6 +3495,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
         "providerCallId": {
           "type": "string"
         },
@@ -3490,7 +3530,7 @@
           "$ref": "#/$defs/TypedMessageId"
         }
       },
-      "required": ["providerCallId", "providerGen", "name", "input"]
+      "required": ["scope", "providerCallId", "providerGen", "name", "input"]
     },
     "BashInput": {
       "type": "object",
@@ -4506,6 +4546,9 @@
         "evidence": {
           "$ref": "#/$defs/DeliveryEvidence"
         },
+        "transportAccepted": {
+          "type": "boolean"
+        },
         "accepted": {
           "type": "boolean"
         },
@@ -4548,7 +4591,14 @@
       "additionalProperties": false,
       "properties": {
         "outcome": {
-          "enum": ["accepted", "attributed", "played", "interrupted", "uncertain"]
+          "enum": [
+            "accepted",
+            "transportAccepted",
+            "attributed",
+            "played",
+            "interrupted",
+            "uncertain"
+          ]
         },
         "interruptionReason": {
           "enum": ["speech", "manual"]
@@ -7192,7 +7242,7 @@
     },
     "agent_status": {
       "input": "AgentTaskInput",
-      "description": "Read observed task status before answering whether work has started, is running or has finished. Starting or accepted alone never proves running. Use agent_result to read the complete report in pages."
+      "description": "Read observed task status before answering whether work has started, is running or has finished. Starting or accepted alone never proves running. In a voice session, open requests for this task appear in requests. Use agent_result to read the complete report in pages."
     },
     "agent_result": {
       "input": "AgentResultInput",

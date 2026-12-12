@@ -57,6 +57,7 @@ backendConformance('builtin', () => {
           taskId: h.submission.taskId,
           step: 1,
           index: 0,
+          scope: 'builtin',
           providerCallId: 'denied',
           providerGen: 0,
           name: 'effect',

@@ -6,6 +6,7 @@ interface ExecutionContext {
   model?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
+  onStart?: () => void;
 }
 function entrySource(
   entry: ToolEffect | undefined,
@@ -94,7 +95,7 @@ export class EffectExecution {
         state = 'denied';
         result = { status: state, reason: decision.reason };
       } else {
-        this.boundary.event('tool.running', { id, name });
+        this.start(id, name, context);
         result = await entry.handler(input, context.signal, context.model);
         state = timedOut(result) ? 'timeout' : resultState(result);
       }
@@ -116,5 +117,9 @@ export class EffectExecution {
     });
     this.boundary.event(`tool.${state}`, { id, name });
     return envelope;
+  }
+  private start(id: string, name: string, context: ExecutionContext): void {
+    context.onStart?.();
+    this.boundary.event('tool.running', { id, name });
   }
 }

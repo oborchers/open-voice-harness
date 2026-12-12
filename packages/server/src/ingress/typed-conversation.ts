@@ -241,6 +241,7 @@ export class TypedConversation {
       for (const [index, call] of response.toolCalls.entries()) {
         const result = await this.options.gate.run(
           {
+            scope: 'typed',
             providerCallId: `typed:${message.id}:${step}:${index}`,
             providerGen: 0,
             typedMessageId: message.id,

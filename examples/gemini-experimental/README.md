@@ -1,8 +1,8 @@
 # Experimental Gemini hearing test
 
-Speech only, using `gemini-4-live` over the existing WebSocket relay. No tools,
-agent calls, effects, live context injection or session restoration. This is a
-listening experiment, not evidence that Gemini sounds better than GPT-Live.
+The experimental adapter uses `gemini-4-live` over the WebSocket relay.
+It supports native tools, agent approvals and context updates at turn boundaries.
+This profile is for listening and testing. Session restoration remains experimental work.
 
 ## Start
 
@@ -162,7 +162,17 @@ separately from lost samples. Interrupted, partial or unobserved playback stays
 uncertain. This is evidence of device playback.
 
 Responses summaries use `OPENAI_API_KEY` by default. Set
-`profile.summary.api_key` to choose a different reference. A typed message handled
-directly by Gemini uses the live connection. Text inference uses
-`profile.dispatcher` and its own credential. External search has its own slot.
-The experimental Gemini voice adapter does not inject summaries or tools.
+`profile.summary.api_key` to choose a different reference. The example disables
+summary inference. A typed message without attachments uses the live connection.
+Text inference for attachments uses `profile.dispatcher` and its own credential.
+The configured `profile.language` is sent in the live speech settings.
+
+The adapter declares the enabled workspace tools. Calls pass through the same
+effect gate and approval flow as other adapters. To enable `web_search`, configure
+a local SearXNG instance with the optional block in `profile.toml`. Web search
+runs through the workspace tool.
+
+The adapter batches context at an observed turn boundary. A spoken update can
+start a new response. The transport reports when it has sent the batch.
+Approval delivery remains uncertain and the open request stays available in
+the web interface, `agent_status` and `agent_tasks`.

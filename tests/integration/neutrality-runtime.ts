@@ -59,6 +59,7 @@ function command(op: string, args: Record<string, unknown>) {
     case 'call':
       emit({
         type: 'toolRequested',
+        callScope: 'fixture',
         callId: String(args.id),
         responseId: 'offline_' + String(args.id),
         name: args.name,

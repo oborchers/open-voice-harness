@@ -160,7 +160,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
 
 export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   id: 'gemini-live',
-  label: 'Gemini Live (experimental, speech only)',
+  label: 'Gemini Live (experimental)',
   status: 'experimental',
   contractVersion: 1,
   configVersion: 1,
@@ -193,8 +193,12 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   secrets: [
     { slot: 'api_key', label: 'Gemini API key', required: true, defaultEnv: 'GEMINI_API_KEY' },
   ],
-  tools: { modes: ['none'], hostedTools: [] },
-  context: { injection: 'unsupported', windowTokens: geminiLiveCapabilities.contextLimit! },
+  tools: { modes: ['native'], hostedTools: [] },
+  context: {
+    injection: 'unacknowledged',
+    windowTokens: geminiLiveCapabilities.contextLimit!,
+    appendTokens: geminiLiveCapabilities.contextLimit!,
+  },
   resume: 'unsupported',
   usage: { unit: 'tokens', reporting: 'delta', pricing: geminiPricing },
 };

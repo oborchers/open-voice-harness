@@ -107,6 +107,7 @@ export function builtinHarness(
           effectsGate.run(
             {
               ...call,
+              scope: 'builtin',
               providerCallId: `task:${call.taskId}:${call.step}:${call.index}`,
               providerGen: 0,
             },

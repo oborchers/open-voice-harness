@@ -37,6 +37,7 @@ export function builtinPorts(
         gate.run(
           {
             ...call,
+            scope: 'builtin',
             providerCallId: `task:${call.taskId}:${call.step}:${call.index}`,
             providerGen: 0,
           },

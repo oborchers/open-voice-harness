@@ -61,6 +61,7 @@ function httpBridge(tools: Tools, names: string[], gate: EffectGate): HttpMcpBri
           name: input.name,
           input: input.arguments,
           providerGen: 0,
+          scope: 'http',
           providerCallId: `http-mcp:${JSON.stringify([input.principal, input.correlation])}`,
         },
         () => !input.signal.aborted,

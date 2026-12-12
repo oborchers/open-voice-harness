@@ -147,10 +147,10 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
     ...resolveDetection(input, 'provider', 'low'),
     transport: 'websocket',
     capabilities: geminiLiveCapabilities,
-    offerTools: false,
+    offerTools: true,
     hostedTools: [],
     needsDispatcher: false,
-    summary: false,
+    summary: true,
   }),
   create: (_config, ports) =>
     new GeminiLive(
@@ -158,6 +158,7 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
         url: geminiSocketUrl,
         authorization: { header: 'x-goog-api-key', secret: ports.secret('api_key') },
       }),
+      ports.scheduler,
     ),
 };
 

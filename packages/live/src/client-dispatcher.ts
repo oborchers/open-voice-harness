@@ -201,6 +201,7 @@ export class ClientDispatcher {
     );
     this.options.emit({
       type: 'toolRequested',
+      callScope: 'gpt-live',
       callId,
       responseId: pending.id,
       name: call.name,

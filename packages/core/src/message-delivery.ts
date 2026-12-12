@@ -135,11 +135,14 @@ export class MessageDelivery implements AttentionDelivery {
   settle(id: string, receipt: DeliveryReceipt): void {
     const { store, sessionId } = this.messages.ports;
     const attempt = store.record(parseId('att', id)) as Attempt | undefined;
+    if (!attempt || attempt.sessionId !== sessionId) return;
+    if (receipt.outcome === 'transportAccepted') {
+      this.transportAccepted(attempt);
+      return;
+    }
     if (
-      !attempt ||
-      attempt.sessionId !== sessionId ||
-      (attempt.state !== 'pending' &&
-        !(receipt.interruptionReason && ['uncertain', 'interrupted'].includes(attempt.state)))
+      attempt.state !== 'pending' &&
+      !(receipt.interruptionReason && ['uncertain', 'interrupted'].includes(attempt.state))
     )
       return;
     const data = {
@@ -157,18 +160,27 @@ export class MessageDelivery implements AttentionDelivery {
       return;
     }
     if (receipt.progress && !store.accepts(sessionId, generations(receipt.progress))) return;
-    this.apply(attempt, data, view, receipt);
+    this.apply(attempt, data, view, receipt, receipt.outcome);
+  }
+  private transportAccepted(attempt: Attempt): void {
+    const { store, sessionId } = this.messages.ports;
+    if (!store.accepts(sessionId, { providerGen: attempt.data.providerGen })) return;
+    const data = { ...attempt.data, transportAccepted: true };
+    if (attempt.state === 'pending')
+      this.finish(attempt, data, this.messages.get(data.messageId), 'uncertain');
+    else if (attempt.state === 'uncertain') store.putRecord({ ...attempt, data });
   }
   private apply(
     attempt: Attempt,
     data: AttemptData,
     view: MessageView,
     receipt: DeliveryReceipt,
+    outcome: Exclude<DeliveryReceipt['outcome'], 'transportAccepted'>,
   ): void {
-    switch (receipt.outcome) {
+    switch (outcome) {
       case 'interrupted':
       case 'uncertain':
-        this.finish(attempt, data, view, receipt.outcome);
+        this.finish(attempt, data, view, outcome);
         break;
       case 'accepted':
         if (view.details.priority === 'silent')

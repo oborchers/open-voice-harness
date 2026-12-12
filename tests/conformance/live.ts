@@ -19,6 +19,7 @@ export type LiveCase = {
   settings: Record<string, AdapterSettingValue>;
   ready(peer: LivePeer): void;
   acknowledge?(peer: LivePeer, part: Record<string, unknown>): void;
+  observeInjection?(fixture: LiveFixture, position: number): void;
   exercise?(fixture: LiveFixture): void | Promise<void>;
 };
 
@@ -269,7 +270,11 @@ function verifyInjection(f: LiveFixture, scenario: LiveCase): void {
   const position = f.peer.sent.length;
   f.live.inject(envelope, 'silent');
   expect(acknowledgements()).toEqual([]);
-  if (mode !== 'acknowledged') return;
+  if (mode === 'unacknowledged') {
+    scenario.observeInjection?.(f, position);
+    expect(acknowledgements()).toEqual([]);
+    return;
+  }
   const frames = f.peer.sent.slice(position);
   expect(frames.length).toBeGreaterThan(1);
   if (!scenario.acknowledge) throw new Error('Missing append acknowledgement fixture');

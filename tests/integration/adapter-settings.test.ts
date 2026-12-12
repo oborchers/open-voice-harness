@@ -120,8 +120,14 @@ test('one runtime binds the new tool mode and catalog only after ending the curr
           expect(tools.some(({ name }) => name === 'write')).toBe(true);
         }
       } else {
-        expect(event).toHaveProperty('setup');
-        expect(JSON.stringify(event)).not.toContain('tools');
+        const setup = event['setup'] as {
+          tools: { functionDeclarations: { name: string; behavior: string }[] }[];
+        };
+        expect(setup.tools).toHaveLength(1);
+        const declarations = setup.tools[0]!.functionDeclarations;
+        expect(declarations.some(({ name }) => name === 'write')).toBe(true);
+        expect(declarations.some(({ name }) => name === 'web_search')).toBe(true);
+        expect(declarations.every(({ behavior }) => behavior === 'NON_BLOCKING')).toBe(true);
       }
       if (entry.delegation) {
         const tools = new Promise<LiveTool[]>((resolve) => {
