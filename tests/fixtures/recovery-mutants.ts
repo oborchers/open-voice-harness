@@ -32,7 +32,7 @@ const mutations: Record<string, { file: string; before: string; after: string }>
   },
   'oidc-revocation': {
     file: 'core/src/browser-sessions.ts',
-    before: "this.db.query('DELETE FROM browser_sessions WHERE digest=?').run(this.digest.hash(token));",
+    before: "this.db\n      .query('DELETE FROM browser_sessions WHERE context=? AND claim=? AND value=?')\n      .run(context, claim, value);",
     after: '/* durable logout disabled */',
   },
 };

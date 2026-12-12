@@ -34,6 +34,11 @@ export class BrowserSessions {
   remove(token: string): void {
     this.db.query('DELETE FROM browser_sessions WHERE digest=?').run(this.digest.hash(token));
   }
+  removeIdentity({ context, claim, value }: BrowserSession): void {
+    this.db
+      .query('DELETE FROM browser_sessions WHERE context=? AND claim=? AND value=?')
+      .run(context, claim, value);
+  }
   prune(now: number): void {
     this.db.query('DELETE FROM browser_sessions WHERE expires<=?').run(now);
   }

@@ -16,6 +16,8 @@ interface Protocol {
 }
 const sessionCookie = '__Host-ovh-session';
 const transactionCookie = '__Host-ovh-login';
+const transactionSeconds = 300;
+const maxPendingTransactions = 128;
 function cookie(request: Request, name: string): string {
   return (
     request.headers
@@ -59,6 +61,7 @@ export class BrowserAuth {
   private readonly active = new Map<string, Map<() => void, () => void>>();
   private readonly idle: number;
   private readonly maximum: number;
+  private readonly context: string;
   constructor(
     private readonly settings: OidcConfig,
     private readonly origin: string,
@@ -67,21 +70,25 @@ export class BrowserAuth {
   ) {
     this.idle = (settings.session_seconds ?? 604800) * 1000;
     this.maximum = (settings.max_session_seconds ?? 2592000) * 1000;
+    this.context = JSON.stringify([settings.issuer, settings.client_id]);
+  }
+  private currentSession(id: string): BrowserSession | undefined {
+    if (!id) return;
+    const session = this.sessions.get(id);
+    if (
+      session?.context === this.context &&
+      session.expires > this.protocol.now() &&
+      session.deadline > this.protocol.now() &&
+      this.settings.allowed_users.some(
+        (user) => user.claim === session.claim && user.value === session.value,
+      )
+    )
+      return session;
   }
   private session(request: Request): BrowserSession | undefined {
     const id = cookie(request, sessionCookie);
-    const session = this.sessions.get(id);
-    const allowed =
-      session?.context === JSON.stringify([this.settings.issuer, this.settings.client_id]) &&
-      this.settings.allowed_users.some(
-        (user) => user.claim === session.claim && user.value === session.value,
-      );
-    if (
-      session &&
-      allowed &&
-      session.expires > this.protocol.now() &&
-      session.deadline > this.protocol.now()
-    ) {
+    const session = this.currentSession(id);
+    if (session) {
       session.expires = Math.min(this.protocol.now() + this.idle, session.deadline);
       this.sessions.put(id, session);
       return session;
@@ -150,16 +157,22 @@ export class BrowserAuth {
   }
   private async login(): Promise<Response> {
     this.prune();
-    if (this.pending.size >= 128) return new Response('Too many sign-in attempts', { status: 429 });
+    if (this.pending.size >= maxPendingTransactions) {
+      const oldest = this.pending.keys().next().value!;
+      this.pending.delete(oldest);
+    }
     const id = this.protocol.random();
     // Reserve capacity before asynchronous discovery.
-    this.pending.set(id, {
-      expires: this.protocol.now() + 300000,
-    });
+    const pending: { transaction?: Transaction; expires: number } = {
+      expires: this.protocol.now() + transactionSeconds * 1000,
+    };
+    this.pending.set(id, pending);
     try {
       const { transaction, url } = await this.protocol.begin(`${this.origin}/auth/callback`);
-      this.pending.set(id, { transaction, expires: this.protocol.now() + 300000 });
-      return redirect(url, cookieHeader(transactionCookie, id, 300));
+      if (this.pending.get(id) !== pending) throw new Error('Login transaction evicted');
+      pending.transaction = transaction;
+      pending.expires = this.protocol.now() + transactionSeconds * 1000;
+      return redirect(url, cookieHeader(transactionCookie, id, transactionSeconds));
     } catch (error) {
       this.pending.delete(id);
       throw error;
@@ -168,12 +181,27 @@ export class BrowserAuth {
   private async callback(request: Request, url: URL): Promise<Response> {
     const id = cookie(request, transactionCookie);
     const pending = this.pending.get(id);
-    this.pending.delete(id);
     if (!pending?.transaction || pending.expires <= this.protocol.now())
       throw new Error('Invalid login transaction');
-    const callback = new URL(`${this.origin}/auth/callback`);
-    callback.search = url.search;
-    const claims = await this.protocol.complete(callback, pending.transaction);
+    const { transaction } = pending;
+    const state = url.searchParams.getAll('state');
+    if (state.length !== 1 || state[0] !== transaction.state) {
+      this.pending.delete(id);
+      throw new Error('Invalid login state');
+    }
+    // Keep the reservation until completion so logout can cancel it. The state is single-use.
+    delete pending.transaction;
+    try {
+      const callback = new URL(`${this.origin}/auth/callback`);
+      callback.search = url.search;
+      const claims = await this.protocol.complete(callback, transaction);
+      if (this.pending.get(id) !== pending) throw new Error('Login transaction cancelled');
+      return this.signIn(request, claims);
+    } finally {
+      this.pending.delete(id);
+    }
+  }
+  private signIn(request: Request, claims: Record<string, unknown>): Response {
     const user = this.settings.allowed_users.find(({ claim, value }) => {
       if (claim !== 'email') return claims[claim] === value;
       return (
@@ -189,7 +217,7 @@ export class BrowserAuth {
     const expires = Math.min(this.protocol.now() + this.idle, deadline);
     this.sessions.put(token, {
       ...user,
-      context: JSON.stringify([this.settings.issuer, this.settings.client_id]),
+      context: this.context,
       deadline,
       expires,
     });
@@ -202,8 +230,16 @@ export class BrowserAuth {
   }
   private logout(request: Request): Response {
     if (request.headers.get('origin') !== this.origin) return denied(request, 403);
-    this.invalidate(cookie(request, sessionCookie));
-    return new Response(
+    this.pending.delete(cookie(request, transactionCookie));
+    const id = cookie(request, sessionCookie);
+    const session = this.currentSession(id);
+    if (session) {
+      this.sessions.removeIdentity(session);
+      for (const token of this.active.keys()) if (!this.sessions.get(token)) this.revoke(token);
+    } else {
+      this.invalidate(id);
+    }
+    const response = new Response(
       '<!doctype html><html lang="en"><title>Signed out</title><h1>Signed out</h1><a href="/auth/login">Sign in</a></html>',
       {
         headers: {
@@ -216,6 +252,8 @@ export class BrowserAuth {
         },
       },
     );
+    response.headers.append('Set-Cookie', cookieHeader(transactionCookie, '', 0));
+    return response;
   }
   private account(request: Request): Response {
     const session = this.session(request);
@@ -251,7 +289,10 @@ export class BrowserAuth {
     };
   }
   private invalidate(id: string): void {
-    this.sessions.remove(id);
+    if (id) this.sessions.remove(id);
+    this.revoke(id);
+  }
+  private revoke(id: string): void {
     const watchers = this.active.get(id);
     this.active.delete(id);
     for (const [expired, cancel] of watchers ?? []) {
@@ -265,6 +306,7 @@ export class BrowserAuth {
     this.sessions.prune(now);
   }
   close(): void {
+    this.pending.clear();
     for (const watchers of this.active.values()) for (const cancel of watchers.values()) cancel();
     this.active.clear();
   }

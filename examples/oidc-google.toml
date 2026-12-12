@@ -1,5 +1,7 @@
-# Register https://voice.example.org/auth/callback in your OIDC client.
-# Supply the named secret through the process environment, never this file.
+# Google Auth Platform: set Audience to Internal and create a Web application client.
+# Register https://voice.example.org/auth/callback as its authorized redirect URI.
+# Cloudflare Tunnel: map voice.example.org to http://127.0.0.1:7878.
+# See docs/runtime-contract.md for the connector and per-IP rate limit.
 config_version = 1
 
 [server]
@@ -15,7 +17,10 @@ mode = "oidc"
 [auth.oidc]
 issuer = "https://accounts.google.com"
 client_id = "replace-with-your-client-id"
+# Supply this secret through the OVH process environment.
 client_secret_env = "OVH_OIDC_CLIENT_SECRET"
-allowed_users = [{ claim = "sub", value = "replace-with-your-provider-subject" }]
+# Replace this placeholder with the exact Workspace email address to allow.
+# This requests openid and email and requires email_verified = true.
+allowed_users = [{ claim = "email", value = "your-account@example.org" }]
 session_seconds = 604800
 max_session_seconds = 2592000

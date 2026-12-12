@@ -47,17 +47,23 @@ function fixture() {
   };
 }
 
-test('login capacity is bounded, expired attempts release capacity and expired callbacks never create sessions', async () => {
+test('a full sign-in queue replaces only its oldest transaction and expired callbacks fail', async () => {
   const f = fixture();
   try {
     const first = await f.auth.route(f.request('/auth/login'));
-    for (let i = 1; i < 128; i++)
+    const second = await f.auth.route(f.request('/auth/login'));
+    for (let i = 2; i < 128; i++)
       expect((await f.auth.route(f.request('/auth/login')))?.status).toBe(303);
-    expect((await f.auth.route(f.request('/auth/login')))?.status).toBe(429);
+    const next = await f.auth.route(f.request('/auth/login'));
+    expect(next?.status).toBe(303);
+    const callback = (response: Response) =>
+      f.auth.route(
+        f.request('/auth/callback?state=fixture-state', response.headers.get('set-cookie')!),
+      );
+    expect((await callback(first!))?.status).toBe(403);
+    expect((await callback(second!))?.status).toBe(303);
     f.advance(300001);
-    expect(
-      (await f.auth.route(f.request('/auth/callback', first!.headers.get('set-cookie')!)))?.status,
-    ).toBe(403);
+    expect((await callback(next!))?.status).toBe(403);
     expect((await f.auth.route(f.request('/auth/login')))?.status).toBe(303);
     expect(
       (
@@ -77,7 +83,7 @@ test('cookie readers enforce the audio host and origin boundary and close on log
   const f = fixture();
   const login = await f.auth.route(f.request('/auth/login'));
   const callback = await f.auth.route(
-    f.request('/auth/callback', login!.headers.get('set-cookie')!),
+    f.request('/auth/callback?state=fixture-state', login!.headers.get('set-cookie')!),
   );
   const cookie = callback!.headers.get('set-cookie')!.split(';')[0]!;
   for (const path of ['/v1/session', '/v1/events']) {
@@ -125,7 +131,7 @@ test('cookie snapshot and SSE stay bound to the audio session and never expose a
   f.store.recordEvent(session.id, 'live.transcript', { text: 'own transcript' });
   const login = await f.auth.route(f.request('/auth/login'));
   const callback = await f.auth.route(
-    f.request('/auth/callback', login!.headers.get('set-cookie')!),
+    f.request('/auth/callback?state=fixture-state', login!.headers.get('set-cookie')!),
   );
   const cookie = callback!.headers.get('set-cookie')!.split(';')[0]!;
   const tokens = new Tokens(f.db, { hash: (value) => value });
@@ -187,7 +193,7 @@ test('conversation reads and mutations require browser authentication and same O
   let selected = initial.id;
   const login = await f.auth.route(f.request('/auth/login'));
   const callback = await f.auth.route(
-    f.request('/auth/callback', login!.headers.get('set-cookie')!),
+    f.request('/auth/callback?state=fixture-state', login!.headers.get('set-cookie')!),
   );
   const cookie = callback!.headers.get('set-cookie')!.split(';')[0]!;
   const route = api({

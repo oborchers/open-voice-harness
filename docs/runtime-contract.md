@@ -697,16 +697,8 @@ For Claude Code and Codex, configure the HTTP MCP server URL as
 Local hooks and REST clients use the same base address, for example
 `http://127.0.0.1:7879/v1/messages/notify`. Create each sender token with
 `bun run ovh token create <sender>` and keep it in the client's credential store.
-Only the public browser URL goes through the HTTPS proxy. A minimal Caddy example:
-
-```caddyfile
-voice.example.org {
-    reverse_proxy 127.0.0.1:7878
-}
-```
-
-This forwards the browser listener and supports its WebSocket upgrades. No API
-path filter is needed in the proxy. Do not forward the agent listener.
+Only the browser listener goes through the HTTPS proxy or tunnel. Keep the
+agent listener on the local machine.
 
 With explicit `api_scope = "public"`, only the original listener opens. All
 operations keep their previous authentication and Host/Origin rules. In OIDC
@@ -714,10 +706,11 @@ mode, local agents then use `public_url`, and a loopback Host receives 403.
 
 The unauthenticated page responds with 401 and a sign-in link. `GET /auth/login`
 redirects to the provider. `GET /auth/callback` consumes a browser-bound, one-use,
-five-minute transaction. At most 128 transactions are pending. That bound is a deliberate residual risk:
-an attacker can fill it and prevent new logins for five minutes. Two tabs
-starting login together can overwrite the transaction cookie, so one attempt may
-fail and need a retry. A successful new login closes audio from the old session.
+five-minute transaction. The callback rejects missing or mismatched state before
+contacting the provider. To bound memory, OVH keeps at most 128 open transactions.
+A new sign-in at capacity replaces the oldest transaction. Two tabs starting
+login together can overwrite the transaction cookie, so one attempt may fail and
+need a retry. A successful new login closes audio from the old session.
 It sets a fresh
 256-bit opaque session cookie and always returns to `/`. Arbitrary return URLs
 are ignored. The callback clears its transaction cookie and sets `no-store` and
@@ -730,10 +723,13 @@ Cookie audio upgrades and browser POSTs require an exact Origin equal to
 `PUT /v1/settings/approvals` also require `Sec-Fetch-Site: same-origin` when
 the browser sends that header. Reads and the provider callback can lack
 Origin, as normal browser navigation does. Cookie snapshot and event reads require
-`Sec-Fetch-Site: same-origin` when Origin is absent. `POST /auth/logout` checks Origin,
-deletes the stored session and expires the cookie with the same attributes,
-including when that session is already expired or unknown. It shows a signed-out
-page with a manual sign-in link and never starts another login automatically.
+`Sec-Fetch-Site: same-origin` when Origin is absent. `POST /auth/logout` checks Origin
+and clears both cookies with the same attributes, including for an expired or
+unknown session. With a valid cookie it also revokes all OVH sessions for the
+same allowlist identity, issuer and client, across browsers. Open event streams
+and audio sockets for those sessions close immediately. The current browser's
+pending sign-in is cancelled. OVH shows a signed-out page with a manual sign-in
+link. The identity provider manages its own separate session.
 `GET /auth/logout` has no effect. The voice page links to `/auth/session`, which
 contains the sign-out form.
 
@@ -744,13 +740,67 @@ identity or changing the issuer/client invalidates its sessions on next use.
 Page and asset requests and audio upgrades renew the idle window. An open audio
 socket or event stream counts as activity and renews it too. The absolute deadline never moves.
 The cookie lasts until that deadline while the server enforces idle expiry.
-There is no renewal endpoint and no refresh grant. After expiry, sign in again.
+After expiry the browser must complete a fresh OIDC flow before it regains
+access. OVH checks the identity token and allowlist again. The provider may reuse
+its own session for that flow.
 
 Logout, idle expiry or the absolute deadline closes associated audio sockets
 with code 4401, releases their lease and closes the active provider session,
 including WebRTC media. Normal network disconnects retain the existing recovery
 policy. The web client returns to sign-in on code 4401, or when an upgrade fails
 and a session check returns 401.
+
+### Deploy with Google Workspace and Cloudflare Tunnel
+
+1. Use [the Google example](../examples/oidc-google.toml). Set `server.public_url`
+   to your HTTPS hostname and keep `server.host` on `127.0.0.1` with
+   `api_scope = "local"`.
+2. In your Google Workspace organization's dedicated Cloud project, select
+   **Internal** in Google Auth Platform > Audience. Create a **Web application**
+   client. Add the exact authorized redirect URI
+   `https://voice.example.org/auth/callback`, using your own hostname. Supply
+   the client ID in the config and the client secret in the OVH process
+   environment. See Google's [consent setup](https://developers.google.com/workspace/guides/configure-oauth-consent)
+   and [OpenID Connect setup](https://developers.google.com/identity/openid-connect/openid-connect).
+3. Replace the sample allowlist entry with the exact Workspace email you want
+   to allow. The email entry requests only `openid email`. OVH requires
+   `email_verified = true` and an exact case-insensitive address match.
+   The Internal audience limits Google consent to the organization. The OVH
+   allowlist narrows access to the configured addresses. Review the allowlist if
+   Workspace reassigns an address. Use `sub` as shown above if access must stay
+   bound to a specific Google account across email changes.
+4. Create a remotely managed Cloudflare Tunnel and publish the hostname with
+   service URL `http://127.0.0.1:7878`. Preserve the public Host and browser
+   Origin. Run the connector separately from OVH with its tunnel token supplied
+   as `TUNNEL_TOKEN` through the connector's environment:
+
+   ```sh
+   cloudflared tunnel run
+   ```
+
+   Cloudflare terminates public TLS and carries HTTP and WebSocket traffic.
+   OVH handles Google sign-in directly. Leave Cloudflare Access disabled for
+   this hostname. Publish only the browser listener through the tunnel and
+   leave inbound ports closed. See [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/)
+   and [connector run parameters](https://developers.cloudflare.com/tunnel/reference/run-parameters/).
+
+5. Apply sign-in and general request rate limits at Cloudflare. OVH does not
+   throttle sign-ins or general browser requests. In Cloudflare Security rules,
+   create a rate limiting rule for the login start and callback. Use **IP** as
+   the counting characteristic and a short mitigation timeout. An example
+   match expression is:
+
+   ```text
+   (http.host eq "voice.example.org" and http.request.method eq "GET" and
+     http.request.uri.path in {"/auth/login" "/auth/callback"})
+   ```
+
+   Start with 10 requests per 10 seconds per IP if supported by your plan.
+   Use HTTP 429 for throttled requests. For general traffic, use a separate
+   hostname-wide rule with a higher threshold. Cloudflare counts visitor
+   IPs at the edge. OVH ignores `CF-Connecting-IP`, `Forwarded` and
+   `X-Forwarded-*` for browser trust. Avoid recording callback query strings,
+   cookies or authorization headers in edge or proxy logs. See [Cloudflare rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/).
 
 ## Durability and generations
 

@@ -28,7 +28,9 @@ afterEach(() => {
   delete process.env['OVH_OIDC_TEST_SECRET'];
 });
 const origin = 'https://harness.example';
-function setup(extra = '', allow = 'sub', value = 'allowed', server = 'api_scope="public"') {
+const subject = [{ claim: 'sub', value: 'allowed' }];
+const email = [{ claim: 'email', value: 'person@example.test' }];
+function setup(extra = '', allowed = subject, server = 'api_scope="public"') {
   const idp = fakeIdp();
   cleanup.push(() => {
     void idp.stop();
@@ -49,7 +51,7 @@ mode="oidc"
 [auth.oidc]
 issuer="${idp.issuer}"
 client_id="test-client"
-allowed_users=[{claim="${allow}",value="${value}"}]
+allowed_users=[${allowed.map(({ claim, value }) => `{claim="${claim}",value="${value}"}`).join(',')}]
 ${extra}
 `,
   );
@@ -138,7 +140,7 @@ function pendingAnswer(app: ReturnType<typeof launch>) {
 }
 
 test('only the signed-in same-origin browser can answer on the browser listener', async () => {
-  const s = setup('', 'sub', 'allowed', 'api_scope="local"');
+  const s = setup('', subject, 'api_scope="local"');
   const token = createToken(s.options, 'local-agent');
   const app = launch(s);
   const { cookie } = await login(app);
@@ -438,11 +440,7 @@ test('hosted OIDC protects assets/audio and cookie event readers, keeping other 
 
 for (const fault of [...invalidTokens, 'denied', 'unverified'] as const)
   test(`rejects ID-token ${fault}`, async () => {
-    const s = setup(
-      '',
-      fault === 'unverified' ? 'email' : 'sub',
-      fault === 'unverified' ? 'person@example.test' : 'allowed',
-    );
+    const s = setup('', fault === 'unverified' ? email : subject);
     s.idp.fault(fault);
     const app = launch(s);
     const flow = await begin(app);
@@ -498,7 +496,7 @@ test('binds state and PKCE to a one-use browser transaction and ignores free ret
 });
 
 test('verified email matching is case-insensitive, credentials rotate, and hashed sessions survive restart', async () => {
-  const s = setup('', 'email', 'person@example.test');
+  const s = setup('', email);
   let app = launch(s);
   const one = await login(app);
   const flow = await begin(app);
@@ -659,10 +657,20 @@ test('startup rejects unsupported modes, missing OIDC settings, empty allowlists
 
 test('confidential clients consume the secret only from the environment, and effective config exposes only its reference', async () => {
   process.env['OVH_OIDC_TEST_SECRET'] = 'fixture-secret';
-  const s = setup('client_secret_env="OVH_OIDC_TEST_SECRET"');
+  const s = setup('client_secret_env="OVH_OIDC_TEST_SECRET"', email);
+  s.idp.requireClientSecret('fixture-secret');
   const token = createToken(s.options, 'agent');
   const app = launch(s);
-  await login(app);
+  const { response: accepted } = await login(app);
+  expect(s.idp.exchanges()).toBe(1);
+  expect(accepted.headers.get('cache-control')).toBe('no-store');
+  expect(accepted.headers.get('referrer-policy')).toBe('no-referrer');
+  const cookies = accepted.headers.getSetCookie();
+  expect(cookies).toHaveLength(2);
+  expect(cookies[0]).toMatch(
+    /^__Host-ovh-session=[^;]+; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000$/,
+  );
+  expect(cookies[1]).toBe('__Host-ovh-login=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
   const response = await app.request('/v1/config/effective', {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -678,6 +686,82 @@ test('confidential clients consume the secret only from the environment, and eff
       })
     ).status,
   ).toBe(403);
+});
+
+test('an expired email session requires a fresh provider identity check', async () => {
+  const s = setup('session_seconds=1', email);
+  const app = launch(s);
+  const { cookie } = await login(app);
+  expect(s.idp.exchanges()).toBe(1);
+  expect((await app.request('/auth/session', { headers: { Cookie: cookie } })).status).toBe(200);
+  expect(s.idp.exchanges()).toBe(1);
+  await Bun.sleep(1100);
+  expect((await app.request('/auth/session', { headers: { Cookie: cookie } })).status).toBe(401);
+  s.idp.fault('unverified');
+  const flow = await begin(app);
+  expect(flow.authorization.searchParams.get('scope')).toBe('openid email');
+  const response = await app.request(flow.callback.pathname + flow.callback.search, {
+    headers: { Cookie: `${flow.transaction.split(';')[0]}; ${cookie.split(';')[0]}` },
+  });
+  expect(response.status).toBe(403);
+  expect(s.idp.exchanges()).toBe(2);
+  expect((await app.request('/auth/session', { headers: { Cookie: cookie } })).status).toBe(401);
+});
+
+test('logout revokes the same identity across browsers and preserves other identities', async () => {
+  const other = { claim: 'email', value: 'other@example.test' };
+  const s = setup('', [...email, other]);
+  let app = launch(s);
+  const first = await login(app);
+  const second = await login(app);
+  s.idp.identity('other-subject', other.value);
+  const separate = await login(app);
+  const audio = socket(app, second.cookie);
+  await audio.opened;
+  const events = await app.request('/v1/events', {
+    headers: { Cookie: second.cookie, Origin: origin },
+  });
+  expect(events.status).toBe(200);
+  const reader = events.body!.getReader();
+  expect((await reader.read()).done).toBe(false);
+  const flow = await begin(app);
+  const logoutHeaders = {
+    Cookie: `${first.cookie.split(';')[0]}; ${flow.transaction.split(';')[0]}`,
+    Origin: origin,
+  };
+  expect((await app.request('/auth/logout', { headers: logoutHeaders })).status).toBe(404);
+  expect(
+    (
+      await app.request('/auth/logout', {
+        method: 'POST',
+        headers: { ...logoutHeaders, Origin: 'https://foreign.example' },
+      })
+    ).status,
+  ).toBe(403);
+  expect((await app.request('/auth/session', { headers: { Cookie: second.cookie } })).status).toBe(
+    200,
+  );
+  expect(
+    (await app.request('/auth/logout', { method: 'POST', headers: logoutHeaders })).status,
+  ).toBe(200);
+  expect(await audio.closed).toBe(4401);
+  while (!(await reader.read()).done) {
+    /* Consume buffered events until revocation. */
+  }
+  expect(
+    (
+      await app.request(flow.callback.pathname + flow.callback.search, {
+        headers: { Cookie: flow.transaction },
+      })
+    ).status,
+  ).toBe(403);
+  app.runtime.close();
+  app = launch(s);
+  for (const { cookie } of [first, second])
+    expect((await app.request('/auth/session', { headers: { Cookie: cookie } })).status).toBe(401);
+  expect(
+    (await app.request('/auth/session', { headers: { Cookie: separate.cookie } })).status,
+  ).toBe(200);
 });
 
 test('logout stays signed out without another authorization request, and clears expired or unknown cookies with the same attributes', async () => {
@@ -697,9 +781,10 @@ test('logout stays signed out without another authorization request, and clears 
     const html = await response.text();
     expect(html).toContain('<h1>Signed out</h1>');
     expect(html).toContain('href="/auth/login"');
-    expect(response.headers.get('set-cookie')).toBe(
+    expect(response.headers.getSetCookie()).toEqual([
       '__Host-ovh-session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0',
-    );
+      '__Host-ovh-login=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0',
+    ]);
     expect(
       (await app.request('/auth/logout', { method: 'POST', headers: { Cookie: credential } }))
         .status,
@@ -773,7 +858,7 @@ test('OIDC provider disconnect during callback cannot create a session or revoke
 
 for (const scope of ['', 'api_scope="local"'])
   test(`separate loopback API keeps the public OIDC browser usable (${scope || 'safe default'})`, async () => {
-    const s = setup('', 'sub', 'allowed', scope);
+    const s = setup('', subject, scope);
     const token = createToken(s.options, 'local-agent');
     const app = launch(s, {
       textModel: {

@@ -8,6 +8,10 @@ export function fakeIdp() {
   let fault: TokenFault | undefined;
   let verifierFault = false;
   let jwksReads = 0;
+  let tokenRequests = 0;
+  let clientSecret: string | undefined;
+  let email = 'Person@Example.test';
+  let sub = 'allowed';
   const codes = new Map<string, URLSearchParams>();
   const server = Bun.serve({
     hostname: '127.0.0.1', port: 0,
@@ -22,6 +26,7 @@ export function fakeIdp() {
         subject_types_supported: ['public'],
         id_token_signing_alg_values_supported: ['RS256'],
         code_challenge_methods_supported: ['S256'],
+        ...(clientSecret ? { token_endpoint_auth_methods_supported: ['client_secret_post'] } : {}),
       });
       if (url.pathname === '/jwks') {
         jwksReads++;
@@ -36,7 +41,10 @@ export function fakeIdp() {
         return Response.redirect(callback);
       }
       if (url.pathname === '/token') {
+        tokenRequests++;
         const body = new URLSearchParams(await request.text());
+        if (clientSecret && (body.get('client_id') !== 'test-client' || body.get('client_secret') !== clientSecret))
+          return Response.json({ error: 'invalid_client' }, { status: 401 });
         const params = codes.get(body.get('code')!);
         codes.delete(body.get('code')!);
         const challenge = createHash('sha256').update(body.get('code_verifier') ?? '').digest('base64url');
@@ -45,8 +53,8 @@ export function fakeIdp() {
         const claims = {
           iss: fault === 'iss' ? 'https://wrong.example' : server.url.origin,
           aud: fault === 'aud' ? 'wrong' : 'test-client',
-          sub: fault === 'denied' ? 'unknown' : 'allowed',
-          email: 'Person@Example.test', email_verified: fault !== 'unverified',
+          sub: fault === 'denied' ? 'unknown' : sub,
+          email, email_verified: fault !== 'unverified',
           exp: Math.floor(Date.now() / 1000) + (fault === 'exp' ? -3600 : 3600),
           iat: Math.floor(Date.now() / 1000),
           nonce: fault === 'nonce' ? 'wrong' : params.get('nonce'),
@@ -68,5 +76,8 @@ export function fakeIdp() {
     rejectVerifier: () => { verifierFault = true; },
     rotate: () => { key = 1 - key; },
     reads: () => jwksReads,
+    exchanges: () => tokenRequests,
+    requireClientSecret: (value: string) => { clientSecret = value; },
+    identity: (subject: string, address: string) => { sub = subject; email = address; },
   };
 }
