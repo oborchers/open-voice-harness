@@ -1,4 +1,10 @@
-import { compactConversation, internalEnvelope, compactHistory, profileText } from '@ovh/core';
+import {
+  compactConversation,
+  internalEnvelope,
+  compactHistory,
+  profileText,
+  compactState,
+} from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type { ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
 
@@ -61,6 +67,29 @@ export function summaryBridge(
 }
 
 export function restoration(store: Store, id: SessionId, profile: RuntimeConfig['profile']) {
+  const entries = store.conversations.history(id);
+  const transcript: import('@ovh/core/contracts').HistoryItem[] = [];
+  for (const entry of entries) {
+    if (entry.role === 'agent') continue;
+    const previous = transcript.at(-1);
+    if (previous?.role === entry.role) previous.text += entry.text;
+    else transcript.push({ role: entry.role, text: entry.text });
+  }
+  const history = transcript.length ? transcript : store.voice.history(id);
+  const restored = compactHistory(history, new Date(store.voice.now()).toISOString());
+  const results = entries.filter((entry) => entry.role === 'agent');
+  if (results.length)
+    restored.historyBrief = internalEnvelope({
+      id: `conversation_${id}`,
+      time: new Date(store.voice.now()).toISOString(),
+      text: JSON.stringify({
+        history: restored.historyBrief?.text,
+        agentResults: compactState(
+          { results: results.map((entry) => ({ taskId: entry.taskId, text: entry.text })) },
+          6000,
+        ),
+      }),
+    });
   const summary = summaryBrief(
     store,
     id,
@@ -68,7 +97,7 @@ export function restoration(store: Store, id: SessionId, profile: RuntimeConfig[
     profile.summary?.maxCharacters ?? 6000,
   );
   return {
-    ...compactHistory(store.voice.history(id), new Date(store.voice.now()).toISOString()),
+    ...restored,
     historyBoundary: profileText(profile.strings['history_boundary'] ?? ''),
     ...(summary ? { summaryBrief: summary } : {}),
   };

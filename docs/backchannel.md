@@ -51,16 +51,16 @@ return `resultType: "complete"` and the ordinary `MessageView` in both text
 and `structuredContent`. Plain clients poll `messages/get` with `message_id`
 and withdraw using `messages/cancel`. Plain `ask` also supports bounded waiting.
 
-| Method or state | Behavior |
-| --- | --- |
-| `tasks/get` | Returns `resultType: "complete"` with the full task state |
-| `answered` | `completed`, with the answer in `result.structuredContent.details.answer` |
-| Notification `heard` or `context_accepted` | `completed`, with the final message view |
-| `expired` | `failed`, with a JSON-RPC expiration error |
-| `withdrawn` or `superseded` | `cancelled` |
-| Other message states | `working`, including voice-owned questions |
-| `tasks/cancel` | Empty complete acknowledgement, cooperatively withdraws pending work |
-| `tasks/update` | Empty complete acknowledgement; ignores unknown input response keys |
+| Method or state                            | Behavior                                                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------- |
+| `tasks/get`                                | Returns `resultType: "complete"` with the full task state                 |
+| `answered`                                 | `completed`, with the answer in `result.structuredContent.details.answer` |
+| Notification `heard` or `context_accepted` | `completed`, with the final message view                                  |
+| `expired`                                  | `failed`, with a JSON-RPC expiration error                                |
+| `withdrawn` or `superseded`                | `cancelled`                                                               |
+| Other message states                       | `working`, including voice-owned questions                                |
+| `tasks/cancel`                             | Empty complete acknowledgement, cooperatively withdraws pending work      |
+| `tasks/update`                             | Empty complete acknowledgement; ignores unknown input response keys       |
 
 Voice questions stay `working`: `input_required` means a request for input from
 the MCP client, which this server does not issue. Cancelling a completed message
@@ -92,11 +92,11 @@ has not been certified. No paid service is required by these tests.
 
 Send JSON to these routes on the running harness:
 
-| Route | Request | Result |
-| --- | --- | --- |
-| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key` | `MessageView` |
-| `POST /v1/messages/ask` | `question`, `sender`, `idempotency_key`, optional `options`, `wait_seconds`, `expires_in` | `MessageView` |
-| `POST /v1/messages/get` | `message_id` | The current `MessageView`, including attempts and answer |
+| Route                      | Request                                                                                   | Result                                                   |
+| -------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`                           | `MessageView`                                            |
+| `POST /v1/messages/ask`    | `question`, `sender`, `idempotency_key`, optional `options`, `wait_seconds`, `expires_in` | `MessageView`                                            |
+| `POST /v1/messages/get`    | `message_id`                                                                              | The current `MessageView`, including attempts and answer |
 
 A view contains `message` (durable ID and state), `details` (sender, content,
 priority, expiry and answer), and `attempts`. The same ID survives caller
@@ -104,6 +104,16 @@ disconnection and runtime restart. Polling is available without MCP Tasks.
 An optional `Idempotency-Key` header supplies the same key as the body. If both
 are present, they must agree. Changing the content under an existing key
 returns HTTP 409. Changing only `wait_seconds` does not create another question.
+
+Conversation selection does not change message identity. `get`, task polling and
+cancellation route by the stored owner, then check the authenticated principal.
+An `ask` or `notify` retry keeps its original conversation across selection and
+restart. New calls from an agent principal with unfinished tasks or open questions in
+one conversation go there. Completed tasks alone do not bind later messages.
+With several owning conversations, include optional `task_id` or `conversation_id`;
+an ambiguous request returns 409. A task ID must belong to that principal.
+A new unbound principal uses the currently selected conversation. Pending quotes
+for an inactive conversation are journaled there and spoken only when it resumes.
 
 `sender` is a display name. In token mode, the token's registered principal owns
 idempotency, replacement, rate limits and polling access. Changing the display
@@ -113,15 +123,15 @@ Non-loopback hosting requires the existing token configuration. Configure
 agent token. Supply the returned token to the consuming client through its
 secret store and send it as a Bearer token. Never put it in a repository.
 
-| Limit | Behavior |
-| --- | --- |
-| Text or question | 1 to 32000 characters |
-| Sender, replace key or idempotency key | 1 to 200 characters |
-| Options | At most 20, each with an exact ID and label, optional open-string kind |
-| Outstanding queue | At most 100 messages per authenticated sender |
-| `now` | First three requests per sender in 60 seconds retain `now`; subsequent ones become `pause` |
-| `wait_seconds` | Default 0, maximum 25 seconds; timeout returns the handle, leaving the question open |
-| `expires_in` | No expiry by default; optional maximum 2592000 seconds, must be positive |
+| Limit                                  | Behavior                                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Text or question                       | 1 to 32000 characters                                                                      |
+| Sender, replace key or idempotency key | 1 to 200 characters                                                                        |
+| Options                                | At most 20, each with an exact ID and label, optional open-string kind                     |
+| Outstanding queue                      | At most 100 messages per authenticated sender                                              |
+| `now`                                  | First three requests per sender in 60 seconds retain `now`; subsequent ones become `pause` |
+| `wait_seconds`                         | Default 0, maximum 25 seconds; timeout returns the handle, leaving the question open       |
+| `expires_in`                           | No expiry by default; optional maximum 2592000 seconds, must be positive                   |
 
 A downgraded notification reports both `requestedPriority: "now"` and
 `priority: "pause"`. The rate window is derived from durable records and
@@ -144,13 +154,13 @@ without that capability. `silent` injects context without speaking or waking a
 closed provider. Startup and reconnect restore pending state through the same
 attention path.
 
-| Observation | Durable outcome |
-| --- | --- |
-| Accepted silent injection | `context_accepted` |
-| Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard` |
-| Playback clear, epoch or generation change, or disconnect beyond the buffer grace | Attempt `interrupted`, message requeued |
-| Incomplete evidence, underrun, unknown device state or 15 seconds without completion | `uncertain`, at most one more attempt at a pause |
-| Second uncertain attempt | Remains visible as `uncertain`, with no retry loop |
+| Observation                                                                                                                                                | Durable outcome                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Accepted silent injection                                                                                                                                  | `context_accepted`                                 |
+| Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                            |
+| Playback clear, epoch or generation change, or disconnect beyond the buffer grace                                                                          | Attempt `interrupted`, message requeued            |
+| Incomplete evidence, underrun, unknown device state or 15 seconds without completion                                                                       | `uncertain`, at most one more attempt at a pause   |
+| Second uncertain attempt                                                                                                                                   | Remains visible as `uncertain`, with no retry loop |
 
 GPT-Live does not supply reliable content-to-audio attribution or a content-end
 signal. Its production delivery therefore remains `uncertain`. Transcript text,

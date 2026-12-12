@@ -3895,6 +3895,12 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/ConversationId"
         }
       },
       "required": ["text", "priority", "sender"]
@@ -3934,6 +3940,12 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 2592000
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/ConversationId"
         }
       },
       "required": ["question", "sender", "idempotency_key"]
@@ -4440,14 +4452,22 @@
         "id": {
           "$ref": "#/$defs/ConversationId"
         },
-        "folder": {
+        "sessionId": {
+          "$ref": "#/$defs/SessionId"
+        },
+        "title": {
           "type": "string"
         },
-        "state": {
-          "enum": ["open", "ended"]
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastActivityAt": {
+          "type": "string",
+          "format": "date-time"
         }
       },
-      "required": ["id", "folder", "state"]
+      "required": ["id", "sessionId", "title", "createdAt", "lastActivityAt"]
     },
     "AgentOperation": {
       "type": "object",
@@ -5462,6 +5482,305 @@
         }
       },
       "required": []
+    },
+    "TranscriptAttachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["image", "file"]
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        }
+      },
+      "required": ["kind", "reference"]
+    },
+    "TranscriptInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": ["user", "assistant", "agent"]
+        },
+        "text": {
+          "type": "string"
+        },
+        "origin": {
+          "enum": ["voice", "typed", "agent"]
+        },
+        "hearing": {
+          "enum": ["received", "uncertain", "heard"]
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TranscriptAttachment"
+          }
+        },
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "messageId": {
+          "$ref": "#/$defs/MessageId"
+        }
+      },
+      "required": ["role", "text", "origin", "hearing"]
+    },
+    "TranscriptEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "conversationId": {
+          "$ref": "#/$defs/ConversationId"
+        },
+        "time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "role": {
+          "enum": ["user", "assistant", "agent"]
+        },
+        "text": {
+          "type": "string"
+        },
+        "origin": {
+          "enum": ["voice", "typed", "agent"]
+        },
+        "hearing": {
+          "enum": ["received", "uncertain", "heard"]
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TranscriptAttachment"
+          }
+        },
+        "taskId": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "messageId": {
+          "$ref": "#/$defs/MessageId"
+        }
+      },
+      "required": ["sequence", "conversationId", "time", "role", "text", "origin", "hearing"]
+    },
+    "ConversationPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Conversation"
+          }
+        },
+        "selectedId": {
+          "$ref": "#/$defs/ConversationId"
+        },
+        "nextCursor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["conversations", "selectedId"]
+    },
+    "ConversationView": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversation": {
+          "$ref": "#/$defs/Conversation"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TranscriptEntry"
+          }
+        },
+        "nextCursor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["conversation", "entries"]
+    },
+    "ConversationSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversation": {
+          "$ref": "#/$defs/Conversation"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/Snapshot"
+        },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "const": "/v1/audio"
+            },
+            "protocol": {
+              "const": "ovh.audio.v1"
+            },
+            "hello": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "const": "hello"
+                },
+                "version": {
+                  "const": 1
+                },
+                "newStart": {
+                  "const": true
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 16,
+                  "uniqueItems": true
+                }
+              },
+              "required": ["type", "version", "newStart"]
+            },
+            "transport": {
+              "enum": ["websocket", "webrtc"]
+            }
+          },
+          "required": ["url", "protocol", "hello", "transport"]
+        }
+      },
+      "required": ["conversation", "snapshot", "audio"]
+    },
+    "ConversationDeleted": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deletedId": {
+          "$ref": "#/$defs/ConversationId"
+        },
+        "selectedId": {
+          "$ref": "#/$defs/ConversationId"
+        }
+      },
+      "required": ["deletedId", "selectedId"]
+    },
+    "ConversationBusy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Task"
+          }
+        }
+      },
+      "required": ["error", "tasks"]
+    },
+    "McpNotifyInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32000
+        },
+        "priority": {
+          "$ref": "#/$defs/MessagePriority"
+        },
+        "sender": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/ConversationId"
+        }
+      },
+      "required": ["text", "priority"]
+    },
+    "McpAskInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32000
+        },
+        "sender": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentOption"
+          },
+          "maxItems": 20
+        },
+        "wait_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 25
+        },
+        "expires_in": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 2592000
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/ConversationId"
+        }
+      },
+      "required": ["question", "idempotency_key"]
     }
   },
   "x-routes": {
@@ -5526,6 +5845,101 @@
       "post": {
         "request": "MessageLookup",
         "response": "MessageView"
+      }
+    },
+    "/v1/conversations": {
+      "get": {
+        "response": "ConversationPage",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ]
+      },
+      "post": {
+        "response": "ConversationSelection",
+        "idempotent": true
+      }
+    },
+    "/v1/conversations/{id}": {
+      "get": {
+        "response": "ConversationView",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ]
+      },
+      "delete": {
+        "response": "ConversationDeleted",
+        "idempotent": true,
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          }
+        ],
+        "conflict": "ConversationBusy"
+      }
+    },
+    "/v1/conversations/{id}/resume": {
+      "post": {
+        "response": "ConversationSelection",
+        "idempotent": true,
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          }
+        ]
       }
     }
   },
@@ -5631,6 +6045,24 @@
     "mcp_auth": {
       "input": "McpDiscoverInput",
       "description": "Explicitly begin OAuth login for a server. Authorization completes through its loopback callback."
+    }
+  },
+  "x-message-tools": {
+    "notify": {
+      "input": "McpNotifyInput",
+      "description": "Queue an external message for voice delivery."
+    },
+    "ask": {
+      "input": "McpAskInput",
+      "description": "Ask through voice. Returns a durable handle; answers grant no permission."
+    },
+    "messages/get": {
+      "input": "MessageLookup",
+      "description": "Poll a durable message and its answer without Tasks support."
+    },
+    "messages/cancel": {
+      "input": "MessageLookup",
+      "description": "Cooperatively withdraw a message without Tasks support."
     }
   }
 }

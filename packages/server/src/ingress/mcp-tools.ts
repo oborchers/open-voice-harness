@@ -2,57 +2,7 @@ import { parseAsk, parseMessageLookup } from '@ovh/core';
 import type { Messages } from '@ovh/core';
 import { McpError, complete, object, supportsTasks, taskState, toolResult } from './mcp-task';
 
-const string = { type: 'string', minLength: 1, maxLength: 200 };
-const text = { type: 'string', minLength: 1, maxLength: 32000 };
-const lookup = { message_id: string };
-function schema(properties: object, required: string[]) {
-  return { type: 'object', properties, required, additionalProperties: false };
-}
-export const messageTools = [
-  {
-    name: 'notify',
-    description: 'Queue an external message for voice delivery.',
-    inputSchema: schema(
-      {
-        text,
-        sender: string,
-        priority: { enum: ['now', 'pause', 'silent'] },
-        key: string,
-        idempotency_key: string,
-      },
-      ['text', 'priority'],
-    ),
-  },
-  {
-    name: 'ask',
-    description: 'Ask through voice. Returns a durable handle; answers grant no permission.',
-    inputSchema: schema(
-      {
-        question: text,
-        sender: string,
-        idempotency_key: string,
-        options: {
-          type: 'array',
-          maxItems: 20,
-          items: schema({ id: string, label: text, kind: string }, ['id', 'label']),
-        },
-        wait_seconds: { type: 'number', minimum: 0, maximum: 25 },
-        expires_in: { type: 'number', exclusiveMinimum: 0, maximum: 2592000 },
-      },
-      ['question', 'idempotency_key'],
-    ),
-  },
-  {
-    name: 'messages/get',
-    description: 'Poll a durable message and its answer without Tasks support.',
-    inputSchema: schema(lookup, ['message_id']),
-  },
-  {
-    name: 'messages/cancel',
-    description: 'Cooperatively withdraw a message without Tasks support.',
-    inputSchema: schema(lookup, ['message_id']),
-  },
-];
+export { messageTools } from './generated/message-tools';
 export async function callMessageTool(
   messages: Messages,
   params: Record<string, unknown>,

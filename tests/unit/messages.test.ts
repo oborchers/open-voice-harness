@@ -67,6 +67,10 @@ test('notify is durable before signalling, idempotent and conflicts rather than 
   const id = parseId('msg', f.ids.next('msg'));
   f.store.putRecord({ ...a.message, id, sessionId: other.id });
   expect(() => f.messages.get(id)).toThrow('not found');
+  const sameFolder = f.store.create('/test');
+  const unowned = parseId('msg', f.ids.next('msg'));
+  f.store.putRecord({ ...a.message, id: unowned, sessionId: sameFolder.id });
+  expect(() => f.messages.get(unowned)).toThrow('not found');
   f.close();
 });
 test('replacement affects only waiting messages of the authenticated sender, never in-flight or delivered messages', () => {

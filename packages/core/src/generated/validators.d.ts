@@ -149,3 +149,13 @@ export function WebSearchInput(data: unknown): data is import('../contracts/gene
 export function SearchResult(data: unknown): data is import('../contracts/generated').SearchResult;
 export function SearchConfig(data: unknown): data is import('../contracts/generated').SearchConfig;
 export function WebFetchConfig(data: unknown): data is import('../contracts/generated').WebFetchConfig;
+export function TranscriptAttachment(data: unknown): data is import('../contracts/generated').TranscriptAttachment;
+export function TranscriptInput(data: unknown): data is import('../contracts/generated').TranscriptInput;
+export function TranscriptEntry(data: unknown): data is import('../contracts/generated').TranscriptEntry;
+export function ConversationPage(data: unknown): data is import('../contracts/generated').ConversationPage;
+export function ConversationView(data: unknown): data is import('../contracts/generated').ConversationView;
+export function ConversationSelection(data: unknown): data is import('../contracts/generated').ConversationSelection;
+export function ConversationDeleted(data: unknown): data is import('../contracts/generated').ConversationDeleted;
+export function ConversationBusy(data: unknown): data is import('../contracts/generated').ConversationBusy;
+export function McpNotifyInput(data: unknown): data is import('../contracts/generated').McpNotifyInput;
+export function McpAskInput(data: unknown): data is import('../contracts/generated').McpAskInput;

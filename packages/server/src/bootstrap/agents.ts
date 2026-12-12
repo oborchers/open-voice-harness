@@ -44,6 +44,7 @@ export function agentRuntime(ports: {
   config: RuntimeConfig;
   cwd: string;
   adapters: AgentPorts;
+  messageRouting?: Pick<import('@ovh/core').Messages['ports'], 'owner' | 'route'>;
 }) {
   const { store, sessionId } = ports;
   let closed = false;
@@ -54,6 +55,7 @@ export function agentRuntime(ports: {
   const attention = stateAttention(store, sessionId, presentation);
   const inputs = new PendingInputs({ store, sessionId, clock, scheduler, attention, presentation });
   const messages = new Messages({
+    ...ports.messageRouting,
     store,
     sessionId,
     clock,
@@ -105,12 +107,12 @@ export function agentRuntime(ports: {
       if (!entry) throw new Error('Unknown agent sender');
       entry[1].receive!(value);
     },
-    close: () => {
+    close: (deleted = false) => {
       closed = true;
       delivery.close();
-      messages.close();
+      messages.close(deleted);
       agents.close();
-      inputs.close();
+      inputs.close(deleted);
       if (processes instanceof AgentProcesses) processes.close();
     },
   };

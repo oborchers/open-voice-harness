@@ -1962,6 +1962,8 @@ export interface NotifyInput {
   sender: string;
   key?: string;
   idempotency_key?: string;
+  task_id?: TaskId;
+  conversation_id?: ConversationId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2184,6 +2186,8 @@ export interface AskInput {
       ];
   wait_seconds?: number;
   expires_in?: number;
+  task_id?: TaskId;
+  conversation_id?: ConversationId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2341,8 +2345,10 @@ export interface SummaryResult {
  */
 export interface Conversation {
   id: ConversationId;
-  folder: string;
-  state: "open" | "ended";
+  sessionId: SessionId;
+  title: string;
+  createdAt: string;
+  lastActivityAt: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2570,4 +2576,401 @@ export interface SearchResult {
   title: string;
   url: string;
   snippet: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptAttachment".
+ */
+export interface TranscriptAttachment {
+  kind: "image" | "file";
+  reference: string;
+  name?: string;
+  mediaType?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptInput".
+ */
+export interface TranscriptInput {
+  role: "user" | "assistant" | "agent";
+  text: string;
+  origin: "voice" | "typed" | "agent";
+  hearing: "received" | "uncertain" | "heard";
+  attachments?: TranscriptAttachment[];
+  taskId?: TaskId;
+  messageId?: MessageId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptEntry".
+ */
+export interface TranscriptEntry {
+  sequence: number;
+  conversationId: ConversationId;
+  time: string;
+  role: "user" | "assistant" | "agent";
+  text: string;
+  origin: "voice" | "typed" | "agent";
+  hearing: "received" | "uncertain" | "heard";
+  attachments?: TranscriptAttachment[];
+  taskId?: TaskId;
+  messageId?: MessageId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationPage".
+ */
+export interface ConversationPage {
+  conversations: Conversation[];
+  selectedId: ConversationId;
+  nextCursor?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationView".
+ */
+export interface ConversationView {
+  conversation: Conversation;
+  entries: TranscriptEntry[];
+  nextCursor?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationSelection".
+ */
+export interface ConversationSelection {
+  conversation: Conversation;
+  snapshot: Snapshot;
+  audio: {
+    url: "/v1/audio";
+    protocol: "ovh.audio.v1";
+    hello: {
+      type: "hello";
+      version: 1;
+      newStart: true;
+      /**
+       * @maxItems 16
+       */
+      capabilities?:
+        | []
+        | [string]
+        | [string, string]
+        | [string, string, string]
+        | [string, string, string, string]
+        | [string, string, string, string, string]
+        | [string, string, string, string, string, string]
+        | [string, string, string, string, string, string, string]
+        | [string, string, string, string, string, string, string, string]
+        | [string, string, string, string, string, string, string, string, string]
+        | [string, string, string, string, string, string, string, string, string, string]
+        | [string, string, string, string, string, string, string, string, string, string, string]
+        | [string, string, string, string, string, string, string, string, string, string, string, string]
+        | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+        | [
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string
+          ]
+        | [
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string
+          ]
+        | [
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string
+          ];
+    };
+    transport: "websocket" | "webrtc";
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationDeleted".
+ */
+export interface ConversationDeleted {
+  deletedId: ConversationId;
+  selectedId: ConversationId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationBusy".
+ */
+export interface ConversationBusy {
+  error: string;
+  tasks: Task[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpNotifyInput".
+ */
+export interface McpNotifyInput {
+  text: string;
+  priority: MessagePriority;
+  sender?: string;
+  key?: string;
+  idempotency_key?: string;
+  task_id?: TaskId;
+  conversation_id?: ConversationId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpAskInput".
+ */
+export interface McpAskInput {
+  question: string;
+  sender?: string;
+  idempotency_key: string;
+  /**
+   * @maxItems 20
+   */
+  options?:
+    | []
+    | [AgentOption]
+    | [AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption, AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption]
+    | [AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption, AgentOption]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ]
+    | [
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption,
+        AgentOption
+      ];
+  wait_seconds?: number;
+  expires_in?: number;
+  task_id?: TaskId;
+  conversation_id?: ConversationId;
 }

@@ -10,13 +10,14 @@ export function eventStream(
   options: {
     limit?: number;
     sessionId?: SessionId;
+    currentSession?: () => SessionId;
     watch?: (expired: () => void) => () => void;
   } = {},
 ): Response {
   const backlog = store.events(
     after,
     options.limit === undefined ? Number.MAX_SAFE_INTEGER : options.limit + 1,
-    options.sessionId,
+    options.currentSession?.() ?? options.sessionId,
   );
   if (options.limit !== undefined && backlog.length > options.limit)
     throw new CursorExpired('Event replay limit exceeded; fully reload this page');
@@ -28,7 +29,11 @@ export function eventStream(
       controller.enqueue(new TextEncoder().encode(': connected\n\n'));
       let cursor = after;
       const send = (event: Event) => {
-        if (event.seq <= cursor || (options.sessionId && event.sessionId !== options.sessionId))
+        if (
+          event.seq <= cursor ||
+          ((options.currentSession || options.sessionId) &&
+            event.sessionId !== (options.currentSession?.() ?? options.sessionId))
+        )
           return;
         controller.enqueue(
           new TextEncoder().encode(

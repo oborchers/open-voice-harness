@@ -1,3 +1,4 @@
+import { isConversationPath } from './conversation-api';
 import type { OidcConfig } from '@ovh/core/contracts';
 import type { BrowserSessions, BrowserSession } from '@ovh/core';
 
@@ -85,7 +86,9 @@ export class BrowserAuth {
   }
   authorize(request: Request): Response | undefined {
     const path = new URL(request.url).pathname;
-    const reader = request.method === 'GET' && ['/v1/session', '/v1/events'].includes(path);
+    const reader =
+      request.method === 'GET' &&
+      (['/v1/session', '/v1/events'].includes(path) || isConversationPath(path));
     const origin = request.headers.get('origin');
     const trustedReader =
       reader &&

@@ -179,3 +179,98 @@ test('cookie snapshot and SSE stay bound to the audio session and never expose a
   f.auth.close();
   f.store.close();
 });
+
+test('conversation reads and mutations require browser authentication and same Origin, with selection-following SSE', async () => {
+  const f = fixture();
+  const initial = f.store.resume('/project');
+  let selected = initial.id;
+  const login = await f.auth.route(f.request('/auth/login'));
+  const callback = await f.auth.route(
+    f.request('/auth/callback', login!.headers.get('set-cookie')!),
+  );
+  const cookie = callback!.headers.get('set-cookie')!.split(';')[0]!;
+  const route = api({
+    store: f.store,
+    tokens: new Tokens(f.db, { hash: (s) => s }),
+    sessionId: initial.id,
+    config: effectiveConfig([], false),
+    browserAuth: f.auth,
+    origins: new Set(['https://example.org']),
+    openapi: {},
+    conversations: {
+      current: () => selected,
+      select: (id) => {
+        selected = id;
+        f.store.conversations.select('/project', id);
+        f.store.recordEvent(id, 'conversation.selected', {});
+      },
+      remove: () => {},
+    },
+  });
+  const request = (
+    path: string,
+    method = 'GET',
+    origin = 'https://example.org',
+    authenticated = true,
+  ) =>
+    route(
+      new Request('https://example.org' + path, {
+        method,
+        headers: {
+          Host: 'example.org',
+          ...(authenticated ? { Cookie: cookie } : {}),
+          Origin: origin,
+          'Idempotency-Key': 'browser',
+        },
+      }),
+    );
+  expect((await request('/v1/conversations', 'GET', 'https://example.org', false)).status).toBe(
+    401,
+  );
+  expect((await request('/v1/conversations', 'POST', 'https://foreign.example')).status).toBe(403);
+  expect((await request('/v1/conversations')).status).toBe(200);
+  const response = await request('/v1/events');
+  const reader = response.body!.getReader();
+  await reader.read();
+  for (const event of f.store.events(0).filter((event) => event.sessionId === initial.id)) {
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(`id: ${event.seq}`);
+  }
+  const created = await request('/v1/conversations', 'POST');
+  expect(created.status).toBe(200);
+  const changed =
+    new TextDecoder().decode((await reader.read()).value) +
+    new TextDecoder().decode((await reader.read()).value);
+  expect(changed).toContain('conversation.selected');
+  f.store.transcript(selected, {
+    role: 'user',
+    text: 'Selected transcript',
+    origin: 'voice',
+    hearing: 'received',
+  });
+  const transcript = new TextDecoder().decode((await reader.read()).value);
+  expect(transcript).toContain('conversation.transcript');
+  expect(transcript).toContain('Selected transcript');
+  const foreign = f.store.create('/foreign');
+  f.store.transcript(foreign.id, {
+    role: 'user',
+    text: 'Foreign content',
+    origin: 'voice',
+    hearing: 'received',
+  });
+  f.store.recordEvent(selected, 'agent.status', { state: 'running' });
+  const agent = new TextDecoder().decode((await reader.read()).value);
+  expect(agent).toContain('agent.status');
+  expect(agent).not.toContain('Foreign content');
+  expect(((await (await request('/v1/session')).json()) as Snapshot).session.id).toBe(selected);
+  expect(
+    (await request(`/v1/conversations/conv_${selected.slice(4)}/resume`, 'POST', '')).status,
+  ).toBe(403);
+  expect((await request(`/v1/conversations/conv_${selected.slice(4)}`, 'DELETE', '')).status).toBe(
+    403,
+  );
+  f.advance(604800001);
+  expect((await request('/v1/conversations')).status).toBe(401);
+  await reader.cancel();
+  f.auth.close();
+  f.store.close();
+});

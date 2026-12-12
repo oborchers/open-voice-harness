@@ -1,8 +1,11 @@
+import { conversationApi, isConversationPath, ConversationBusy } from './conversation-api';
+import type { ConversationControl } from './conversation-api';
 import type { BrowserAuth } from './browser-auth';
 import { messageApi } from './message-api';
 import {
   Conflict,
   CursorExpired,
+  ConversationMissing,
   parseConnection,
   parseAgentEvent,
   parseUserRequestAnswer,
@@ -14,6 +17,7 @@ import { eventStream } from './events';
 
 export interface ApiOptions {
   store: Store;
+  conversations?: ConversationControl;
   tokens: Tokens;
   config: EffectiveConfig;
   sessionId: SessionId;
@@ -38,18 +42,22 @@ export function rejection(request: Request, options: ApiOptions): Response | und
     )
   )
     return json({ error: 'Unauthenticated proxy requests are forbidden' }, 403);
-  const path = new URL(request.url).pathname;
-  if (
-    options.browserAuth &&
-    (path === '/v1/audio' || browserRead(request) || (!path.startsWith('/v1/') && path !== '/mcp'))
-  )
-    return (path === '/v1/audio' || browserRead(request)) && authenticate(request, options)
-      ? undefined
-      : options.browserAuth.authorize(request);
+  if (options.browserAuth && browserAccess(request))
+    return authenticate(request, options) ? undefined : options.browserAuth.authorize(request);
   if (options.config.values.auth.mode !== 'none' && !authenticate(request, options))
     return json({ error: 'Bearer token required' }, 401);
   return undefined;
 }
+function browserAccess(request: Request): boolean {
+  const path = new URL(request.url).pathname;
+  return (
+    path === '/v1/audio' ||
+    browserRead(request) ||
+    isConversationPath(path) ||
+    (!path.startsWith('/v1/') && path !== '/mcp')
+  );
+}
+
 function browserRead(request: Request): boolean {
   return (
     request.method === 'GET' &&
@@ -67,9 +75,12 @@ function cursor(request: Request, url: URL): number {
   return Number(raw);
 }
 export function api(options: ApiOptions): (request: Request, peer?: string) => Promise<Response> {
-  let session = options.sessionId;
-  const folder = options.store.snapshot(session).session.folder;
+  const state = apiState(options);
   async function route(request: Request, sender: string): Promise<Response> {
+    const conversation = state.conversations(request, sender);
+    if (conversation) return conversation;
+    const session = state.current();
+    const folder = state.folder;
     const url = new URL(request.url);
     const key = request.headers.get('idempotency-key') ?? '';
     switch (`${request.method} ${url.pathname}`) {
@@ -78,22 +89,9 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
       case 'GET /v1/config/effective':
         return json(options.config);
       case 'GET /v1/session':
-        return json(options.store.snapshot(readSession(request, options, session)));
-      case 'POST /v1/session': {
-        let createdId: SessionId | undefined;
-        const result = options.store.mutate(
-          `${sender}:${url.pathname}:${folder}`,
-          key,
-          'new-session',
-          () => {
-            const created = options.store.create(folder);
-            createdId = created.id;
-            return options.store.snapshot(created.id);
-          },
-        );
-        if (createdId) session = createdId;
-        return json(result);
-      }
+        return json(options.store.snapshot(state.read(request)));
+      case 'POST /v1/session':
+        return json(state.create(sender, key));
       case 'POST /v1/session/connections': {
         const input = parseConnection(await request.json());
         return json(
@@ -125,24 +123,79 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return json(await options.requestAnswer(parseUserRequestAnswer(await request.json())));
       }
       case 'GET /v1/events':
-        return readEvents(request, url, options);
+        return readEvents(request, url, options, state.current);
       default:
         return (await options.assets?.(request)) ?? json({ error: 'Route not found' }, 404);
     }
   }
   return apiHandler(options, route);
 }
-function readSession(request: Request, options: ApiOptions, current: SessionId): SessionId {
-  return options.browserAuth && !authenticate(request, options) ? options.sessionId : current;
+function apiState(options: ApiOptions) {
+  let session = options.sessionId;
+  const folder = options.store.snapshot(session).session.folder;
+  const current = () => options.conversations?.current() ?? session;
+  const control = options.conversations ?? {
+    current,
+    select: (id: SessionId) => {
+      session = id;
+      options.store.conversations.select(folder, id);
+    },
+    remove: () => {},
+  };
+
+  return {
+    current,
+    folder,
+    read: (request: Request) =>
+      options.browserAuth && !options.conversations && !authenticate(request, options)
+        ? options.sessionId
+        : current(),
+    conversations: conversationApi({
+      store: options.store,
+      folder,
+      control,
+      transport: voiceTransport(options),
+    }),
+    create(sender: string, key: string) {
+      let createdId: SessionId | undefined;
+      const result = options.store.mutate(
+        `${sender}:/v1/session:${folder}`,
+        key,
+        'new-session',
+        () => {
+          const created = options.store.create(folder);
+          createdId = created.id;
+          return options.store.snapshot(created.id);
+        },
+      );
+      if (createdId) control.select(createdId);
+      return result;
+    },
+  };
 }
-function readEvents(request: Request, url: URL, options: ApiOptions): Response {
+
+function voiceTransport(options: ApiOptions): 'websocket' | 'webrtc' {
+  const profile = options.config.values.profile;
+  return (profile.live?.adapter ?? profile.adapter) === 'gpt-live'
+    ? profile.live?.transport === 'websocket'
+      ? 'websocket'
+      : 'webrtc'
+    : 'websocket';
+}
+
+function readEvents(
+  request: Request,
+  url: URL,
+  options: ApiOptions,
+  current: () => SessionId,
+): Response {
   const auth =
     options.browserAuth && !authenticate(request, options) ? options.browserAuth : undefined;
   return eventStream(options.store, cursor(request, url), request.signal, {
     ...(auth
       ? {
           limit: options.config.values.profile.event_replay_limit ?? 10000,
-          sessionId: options.sessionId,
+          currentSession: options.conversations ? current : () => options.sessionId,
           watch: (expired: () => void) => auth.watch(request, expired),
         }
       : {}),
@@ -158,17 +211,34 @@ function apiHandler(
       (await browserRoute(request, options)) ??
       rejection(request, options);
     if (rejected) return rejected;
-    const sender = authenticate(request, options);
+    const sender =
+      authenticate(request, options) ??
+      (isConversationPath(new URL(request.url).pathname)
+        ? options.browserAuth?.actor(request)
+        : undefined);
     try {
       return (
         (await messagesRoute(request, options, sender ?? 'local')) ??
         (await route(request, sender ?? 'local'))
       );
     } catch (error) {
-      const status = error instanceof Conflict ? 409 : error instanceof CursorExpired ? 410 : 400;
-      return json({ error: error instanceof Error ? error.message : 'Invalid request' }, status);
+      return apiError(error);
     }
   };
+}
+
+function apiError(error: unknown): Response {
+  if (error instanceof ConversationBusy)
+    return json({ error: error.message, tasks: error.tasks }, 409);
+  const status =
+    error instanceof Conflict
+      ? 409
+      : error instanceof CursorExpired
+        ? 410
+        : error instanceof ConversationMissing
+          ? 404
+          : 400;
+  return json({ error: error instanceof Error ? error.message : 'Invalid request' }, status);
 }
 
 async function messagesRoute(

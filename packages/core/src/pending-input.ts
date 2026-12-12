@@ -188,9 +188,13 @@ export class PendingInputs implements PendingInputPort {
   endSession(): void {
     this.scopes.endSession();
   }
-  close(): void {
+  close(expire = false): void {
     this.scopes.close();
-    for (const entry of this.entries.values()) entry.cancel();
+    for (const entry of this.entries.values()) {
+      entry.cancel();
+      if (expire && !entry.answer)
+        entry.answer = { requestId: entry.input.requestId, outcome: 'timeout' };
+    }
   }
 }
 

@@ -13,10 +13,13 @@ interface Route {
   response: string;
   stream?: boolean;
   idempotent?: boolean;
+  parameters?: JSONSchema4[];
+  conflict?: string;
 }
 const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & {
   $id: string;
   $defs: Record<string, JSONSchema4>;
+  'x-message-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string }>;
   'x-builtins': Record<string, { input: string; description: string }>;
   'x-agent-tools': Record<string, { input: string; description: string }>;
@@ -99,6 +102,36 @@ await output(
     },
   ),
 );
+function messageSchema(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(messageSchema);
+  if (!value || typeof value !== 'object') return value;
+  const object = value as Record<string, unknown>;
+  if (typeof object['$ref'] === 'string')
+    return messageSchema(schema.$defs[object['$ref'].replace('#/$defs/', '')]);
+  return Object.fromEntries(
+    Object.entries(object)
+      .filter(([key]) => key !== 'tsType')
+      .map(([key, item]) => [key, messageSchema(item)]),
+  );
+}
+await output(
+  'packages/server/src/ingress/generated/message-tools.ts',
+  await format(
+    '/* Generated from schemas/runtime.json. Do not edit. */\nexport const messageTools = ' +
+      JSON.stringify(
+        Object.entries(schema['x-message-tools']).map(([name, entry]) => ({
+          name,
+          description: entry.description,
+          inputSchema: messageSchema(schema.$defs[entry.input]),
+        })),
+      ) +
+      ';\n',
+    {
+      ...(await resolveConfig('packages/server/src/ingress/generated/message-tools.ts')),
+      filepath: 'packages/server/src/ingress/generated/message-tools.ts',
+    },
+  ),
+);
 const ids = Object.entries(schema.$defs).filter(([name]) => name.endsWith('Id'));
 const idFields = ids.map(([name, value]) => {
   const prefix = /^\^([a-z]+)_/.exec(value.pattern ?? '')?.[1];
@@ -134,18 +167,15 @@ const paths = Object.fromEntries(
   Object.entries(schema['x-routes']).map(([path, methods]) => [
     path,
     Object.fromEntries(
-      Object.entries(
-        methods as Record<
-          string,
-          { request?: string; response: string; stream?: boolean; idempotent?: boolean }
-        >,
-      ).map(([method, route]) => [
+      Object.entries(methods).map(([method, route]) => [
         method,
         {
           operationId: `${method}_${path.replaceAll('/', '_')}`,
+          ...(route.parameters ? { parameters: route.parameters } : {}),
           ...(route.idempotent
             ? {
                 parameters: [
+                  ...(route.parameters ?? []),
                   {
                     in: 'header',
                     name: 'Idempotency-Key',
@@ -190,7 +220,11 @@ const paths = Object.fromEntries(
                 {
                   description: 'Request rejected',
                   content: {
-                    'application/json': { schema: { $ref: '#/components/schemas/Error' } },
+                    'application/json': {
+                      schema: {
+                        $ref: `#/components/schemas/${code === 409 && route.conflict ? route.conflict : 'Error'}`,
+                      },
+                    },
                   },
                 },
               ]),
@@ -210,7 +244,9 @@ await output(
     {
       openapi: '3.1.1',
       info: { title: 'OVH runtime', version: '1.0.0' },
-      paths,
+      paths: JSON.parse(
+        JSON.stringify(paths).replaceAll('#/$defs/', '#/components/schemas/'),
+      ) as unknown,
       components: { schemas: openApiValue(components) },
     },
     null,

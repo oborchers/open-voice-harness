@@ -1,14 +1,13 @@
+import { messageRouting } from './message-routing';
+import type { BrowserAuth } from '../ingress/browser-auth';
+import { prepareVoice } from './conversation-runtime';
+import type { RuntimePorts } from './conversation-runtime';
+import { conversationRuntimes } from './conversation-runtimes';
 import { serverLock } from '../platform/server-lock';
 import { globalFolder } from '../platform/runtime';
 import { assertWebBuild } from '../platform/web-build';
 import { Store, Tokens, BrowserSessions } from '@ovh/core';
-import type { EffectGate } from '@ovh/core';
-import type { LiveSocketFactory, SearchBackend, WebRtcProvider } from '@ovh/core/contracts';
-import { profileSecrets } from './secrets';
 import { browserPages } from './secret-settings';
-import type { SecretOptions } from '../platform/secrets';
-import { toolServices } from './tools';
-import { ToolDispatcher } from './tool-dispatcher';
 import openapi from '../../../../schemas/openapi.json';
 import { openDatabase } from '../platform/database';
 import { clock, digest, environment, identity, newToken } from '../platform/runtime';
@@ -19,25 +18,11 @@ import { mcpTransport } from '../platform/mcp-transport';
 import { bindPolicy } from '../ingress/security';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
-import { liveAdapter, voiceRelay } from './voice';
 import { browserWatch, browserLogin, browserOrigins } from './browser';
-import { agentRuntime } from './agents';
-import type { AgentPorts } from './agents';
-import { builtinPorts } from './builtin';
-import { clientDispatcherPorts } from './client-dispatcher';
-import { clientToolAllowed } from './client-policy';
 
 export { trust, configuration } from './configuration';
 export type { LaunchOptions } from './configuration';
-interface RuntimePorts {
-  dispatcherModel?: import('@ovh/core/contracts').ModelProvider;
-  liveSockets?: LiveSocketFactory;
-  webRtc?: WebRtcProvider;
-  searchHttp?: import('../platform/web-search').SearchHttp;
-  searchBackends?: ReadonlyMap<string, SearchBackend>;
-  agents?: AgentPorts;
-  secrets?: Omit<SecretOptions, 'home'>;
-}
+
 export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
   assertWebBuild();
   const lock = serverLock(options.home ?? globalFolder());
@@ -56,19 +41,123 @@ function startLocked(
   const loaded = secureConfiguration(options);
   const { store, tokens, browserSessions, session } = runtimeState(loaded, options.fresh);
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
-  const { live, services, tools, agentControl, dispatcher, audio, gate } = prepareVoice(
-    loaded,
-    ports,
+  const runtimes = conversationRuntimes({
     store,
-    session.id,
-  );
-
+    folder: loaded.cwd,
+    initial: session.id,
+    create: (id) =>
+      createOwnedRuntime(loaded, ports, store, id, {
+        owner: (ownerId) => routing.owner(ownerId),
+        route: (input, principal, kind) => routing.route(input, principal, kind),
+        status: (taskId, principal) => routing.status(taskId, principal),
+      }),
+  });
+  const routing: ReturnType<typeof messageRouting> = messageRouting({
+    store,
+    folder: loaded.cwd,
+    current: runtimes.id,
+    load: runtimes.load,
+  });
   const { host, port } = loaded.config.values.server;
+  const apiOptions = runtimeApi(loaded, ports, runtimes, { store, tokens, session }, browserAuth);
+  const listener = listen(host, port, lock.handler(api(apiOptions)), {
+    relay: runtimes.relay,
+    authorize: (request) => rejection(request, apiOptions),
+    ...browserWatch(browserAuth, tokens),
+  });
+  browserOrigins(loaded.config.values, listener.port!).forEach((origin) =>
+    apiOptions.origins.add(origin),
+  );
+  const close = closeRuntime([browserAuth, runtimes, store], listener, lock);
+  publishListener(lock, listener.url.toString(), close);
+  const current = runtimes.current;
+  return {
+    url: listener.url.toString(),
+    store,
+    get live() {
+      return current().live;
+    },
+    get tools() {
+      return current().tools;
+    },
+    get sources() {
+      return current().services.sources;
+    },
+    get mcp() {
+      return current().services.mcp;
+    },
+    config: loaded.config,
+    get agents() {
+      return current().agentControl.agents;
+    },
+    get inputs() {
+      return current().agentControl.inputs;
+    },
+    get attention() {
+      return current().agentControl.attention;
+    },
+    get messages() {
+      return current().agentControl.messages;
+    },
+    event: apiOptions.agentEvents,
+    close,
+  };
+}
+function createOwnedRuntime(
+  loaded: ReturnType<typeof configuration>,
+  ports: RuntimePorts,
+  store: Store,
+  id: import('@ovh/core/contracts').SessionId,
+  routing: ReturnType<typeof messageRouting>,
+) {
+  const voice = prepareVoice(loaded, ports, store, id, routing);
+  const mcp = agentMcp(voice.agentControl, voice.services.httpBridge(voice.gate), routing.status);
+  return {
+    ...voice,
+    get audio() {
+      return voice.audio;
+    },
+    mcp,
+    close(deleted = false) {
+      mcp.close();
+      voice.close(deleted);
+    },
+  };
+}
+
+function runtimeApi(
+  loaded: ReturnType<typeof configuration>,
+  ports: RuntimePorts,
+  runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>,
+  state: Pick<ReturnType<typeof runtimeState>, 'store' | 'tokens' | 'session'>,
+  browserAuth: BrowserAuth | undefined,
+) {
+  const { store, tokens, session } = state;
+  const current = runtimes.current;
+  const recordOwner = (id: string) => {
+    const record = store.record(id);
+    if (!record) return current();
+    if (store.snapshot(record.sessionId).session.folder !== loaded.cwd)
+      throw new Error('Record not found');
+    return runtimes.load(record.sessionId);
+  };
   const origins = new Set<string>();
-  const mcp = agentMcp(agentControl, services.httpBridge(gate));
-  const browser = { origins, store, sessionId: session.id, browserAuth };
-  const apiOptions = {
-    mcp: mcp.handle.bind(mcp),
+  const browser = {
+    origins,
+    store,
+    get sessionId() {
+      return runtimes.id();
+    },
+    browserAuth,
+  };
+  return {
+    mcp: (request: Request, sender: string) => current().mcp.handle(request, sender),
+    conversations: {
+      current: runtimes.id,
+      select: runtimes.select,
+      prepareDelete: runtimes.prepareDelete,
+      remove: runtimes.remove,
+    },
     store,
     tokens,
     config: loaded.config,
@@ -76,34 +165,16 @@ function startLocked(
     origins,
     openapi,
     ...browserPages(loaded, ports.secrets, browser),
-    agentEvents: agentControl.event,
-    requestAnswer: agentControl.inputs.answer.bind(agentControl.inputs),
-    messages: agentControl.messages,
-  };
-  const listener = listen(host, port, lock.handler(api(apiOptions)), {
-    relay: audio,
-    authorize: (request) => rejection(request, apiOptions),
-    ...browserWatch(browserAuth, tokens),
-  });
-  browserOrigins(loaded.config.values, listener.port!).forEach((origin) => origins.add(origin));
-  const close = closeRuntime(
-    [browserAuth, mcp, dispatcher, audio, live, agentControl, tools, services.mcp, store],
-    listener,
-    lock,
-  );
-  publishListener(lock, listener.url.toString(), close);
-  return {
-    url: listener.url.toString(),
-    store,
-    live,
-    tools,
-    sources: services.sources,
-    mcp: services.mcp,
-    config: loaded.config,
-    ...agentControl,
-    close,
+    agentEvents: (event: import('@ovh/core/contracts').AgentEvent, sender: string) =>
+      recordOwner(event.taskId).agentControl.event(event, sender),
+    requestAnswer: (answer: import('@ovh/core/contracts').RequestAnswer) =>
+      recordOwner(answer.requestId).agentControl.inputs.answer(answer),
+    get messages() {
+      return current().agentControl.messages;
+    },
   };
 }
+
 function publishListener(
   lock: ReturnType<typeof serverLock>,
   url: string,
@@ -163,23 +234,6 @@ function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean)
   return { store, tokens, session, browserSessions: new BrowserSessions(db, digest) };
 }
 
-function agentAdapters(
-  services: ReturnType<typeof toolServices>,
-  overrides?: AgentPorts,
-): AgentPorts {
-  return {
-    registry: services.tools,
-    sources: services.sources,
-    ...(services.sources.mcpServers.length ? { mcp: services.mcp } : {}),
-    ...overrides,
-  };
-}
-
-function stopTools(services: ReturnType<typeof toolServices>, gate: EffectGate): void {
-  gate.cancel();
-  services.runtime.stop();
-}
-
 function secureConfiguration(options: LaunchOptions) {
   assertWebBuild();
   const loaded = configuration(options);
@@ -188,73 +242,9 @@ function secureConfiguration(options: LaunchOptions) {
 }
 
 function agentMcp(
-  control: ReturnType<typeof agentRuntime>,
+  control: ReturnType<typeof prepareVoice>['agentControl'],
   http: import('@ovh/core/contracts').HttpMcpBridge,
+  status: ReturnType<typeof messageRouting>['status'],
 ): MessageMcp {
-  return new MessageMcp(
-    control.messages,
-    mcpTransport,
-    (id, principal) => control.agents.statusFor(id, principal),
-    http,
-  );
-}
-
-function prepareVoice(
-  loaded: ReturnType<typeof configuration>,
-  ports: RuntimePorts,
-  store: Store,
-  sessionId: import('@ovh/core/contracts').SessionId,
-) {
-  const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
-  const gate = services.createGate();
-  const tools = services.bind(gate);
-  const adapters = agentAdapters(services, ports.agents);
-  adapters.builtin ??= builtinPorts(
-    services,
-    gate,
-    { home: loaded.home, ...ports.secrets },
-    loaded.config.values.profile.live?.delegation === 'client',
-  );
-  const agentControl = agentRuntime({
-    store,
-    sessionId: sessionId,
-    config: loaded.config.values,
-    cwd: loaded.cwd,
-    adapters,
-  });
-  const live = liveAdapter(
-    loaded.config.values,
-    ports.liveSockets,
-    ports.webRtc,
-    profileSecrets(loaded.config.values.profile, { home: loaded.home, ...ports.secrets }).key,
-    clientDispatcherPorts({
-      profile: loaded.config.values.profile,
-      store,
-      sessionId: sessionId,
-      secrets: { home: loaded.home, ...ports.secrets },
-      validate: (name, input) => services.tools.validateArguments(name, input),
-      ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
-    }),
-  );
-  const dispatcher = new ToolDispatcher({
-    store,
-    sessionId: sessionId,
-    live,
-    gate,
-    now: () => clock.now(),
-    stop: () => stopTools(services, gate),
-    ...(loaded.config.values.profile.live?.delegation === 'client'
-      ? {
-          allowed: (name: string, input: import('@ovh/core/contracts').JsonValue) =>
-            clientToolAllowed(loaded.config.values.profile, name, input),
-        }
-      : {}),
-  });
-  const audio = voiceRelay(store, sessionId, loaded.config.values, live, {
-    ...services.voiceTools,
-    key: profileSecrets(loaded.config.values.profile, { home: loaded.home, ...ports.secrets }).key,
-    attention: agentControl.attention,
-    endSession: () => agentControl.inputs.endSession(),
-  });
-  return { live, services, tools, agentControl, dispatcher, audio, gate };
+  return new MessageMcp(control.messages, mcpTransport, status, http);
 }

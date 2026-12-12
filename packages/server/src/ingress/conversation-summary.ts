@@ -44,6 +44,9 @@ export class ConversationSummaryWorker {
     this.options.store.conversation.append(this.options.id, role, text);
     this.changed();
   }
+  refresh(): void {
+    this.changed();
+  }
   private now(): number {
     return this.options.store.voice.now();
   }

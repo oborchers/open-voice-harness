@@ -30,11 +30,13 @@ export interface MessagePorts {
   scheduler: Scheduler;
   inputs: PendingInputs;
   attention: AttentionSignal;
+  owner?: (id: SessionId) => Messages;
+  route?: (input: NotifyInput | AskInput, principal: string, kind: 'notify' | 'ask') => Messages;
 }
 /** Durable application identity is shared by REST, ordinary tools and MCP Tasks. */
 export class Messages {
   private readonly timers = new Map<MessageId, () => void>();
-  private readonly waiters = new Set<() => void>();
+  private readonly waiters = new Set<(deleted?: boolean) => void>();
   constructor(readonly ports: MessagePorts) {
     for (const message of this.list()) {
       if (message.details.type === 'ask' && !this.terminal(message.message)) this.restore(message);
@@ -48,11 +50,29 @@ export class Messages {
   }
   get(id: string, principal?: string): MessageView {
     const record = this.ports.store.record(parseId('msg', id));
-    if (!record || record.sessionId !== this.ports.sessionId || !record.id.startsWith('msg_'))
-      throw new Error('Message not found');
+    if (!record || !record.id.startsWith('msg_')) throw new Error('Message not found');
+    if (record.sessionId !== this.ports.sessionId)
+      return this.owner(record.sessionId).get(id, principal);
     const result = this.view(record as Message);
     if (principal && result.details.principal !== principal) throw new Error('Message not found');
     return result;
+  }
+  private owner(id: SessionId): Messages {
+    if (
+      this.ports.store.snapshot(id).session.folder !==
+      this.ports.store.snapshot(this.ports.sessionId).session.folder
+    )
+      throw new Error('Message not found');
+    const owner = this.ports.owner?.(id);
+    if (!owner) throw new Error('Message not found');
+    return owner;
+  }
+  private scope(kind: 'notify' | 'ask', principal: string): string {
+    return messageScope(
+      this.ports.store.snapshot(this.ports.sessionId).session.folder,
+      kind,
+      principal,
+    );
   }
   private view(message: Message): MessageView {
     return {
@@ -68,8 +88,10 @@ export class Messages {
   }
   notify(value: unknown, principal = 'local'): MessageView {
     const input = parseNotify(value);
+    const owner = this.ports.route?.(input, principal, 'notify') ?? this;
+    if (owner !== this) return owner.notify(input, principal);
     const id = this.ports.store.mutate(
-      `${this.ports.sessionId}:notify:${principal}`,
+      this.scope('notify', principal),
       input.idempotency_key ?? this.ports.ids.next('msg'),
       JSON.stringify(input),
       () => {
@@ -104,11 +126,13 @@ export class Messages {
   }
   ask(value: unknown, principal = 'local'): MessageView {
     const input = parseAsk(value);
+    const owner = this.ports.route?.(input, principal, 'ask') ?? this;
+    if (owner !== this) return owner.ask(input, principal);
     // A changed wait duration is a retry of the same question, not a second question.
     const content = { ...input };
     delete content.wait_seconds;
     const id = this.ports.store.mutate(
-      `${this.ports.sessionId}:ask:${principal}`,
+      this.scope('ask', principal),
       input.idempotency_key,
       JSON.stringify(content),
       () => {
@@ -165,6 +189,13 @@ export class Messages {
       state: 'queued',
       data: jsonValue(details),
     });
+    this.ports.store.transcript(this.ports.sessionId, {
+      role: 'agent',
+      origin: 'agent',
+      text: details.text,
+      hearing: 'uncertain',
+      messageId: id,
+    });
     if (ask && details.requestId) {
       const input: PendingInput = {
         requestId: details.requestId,
@@ -206,6 +237,8 @@ export class Messages {
   }
   async answer(id: string, text: string): Promise<RequestAnswer> {
     const view = this.get(id);
+    if (view.message.sessionId !== this.ports.sessionId)
+      return this.owner(view.message.sessionId).answer(id, text);
     if (!view.details.requestId) throw new Error('Message is not a question');
     return this.ports.inputs.answer({
       requestId: view.details.requestId,
@@ -215,6 +248,8 @@ export class Messages {
   }
   cancel(id: string, principal: string): void {
     const view = this.get(id, principal);
+    if (view.message.sessionId !== this.ports.sessionId)
+      return this.owner(view.message.sessionId).cancel(id, principal);
     if (this.terminal(view.message)) return;
     this.save(view, 'withdrawn');
     this.ports.inputs.expireRequest(view.details.requestId);
@@ -254,28 +289,49 @@ export class Messages {
   }
   wait(id: string, seconds: number, signal?: AbortSignal): Promise<MessageView> {
     const current = this.get(id);
+    if (current.message.sessionId !== this.ports.sessionId)
+      return this.owner(current.message.sessionId).wait(id, seconds, signal);
     if (!seconds || this.terminal(current.message) || signal?.aborted)
       return Promise.resolve(current);
     return new Promise((resolve) => {
       let cancel = () => {};
-      const done = () => {
+      const done = (deleted = false) => {
         unsubscribe();
         cancel();
-        signal?.removeEventListener('abort', done);
+        signal?.removeEventListener('abort', abort);
         this.waiters.delete(done);
-        resolve(this.get(id));
+        resolve(
+          deleted
+            ? {
+                ...current,
+                message: { ...current.message, state: 'expired' },
+                details: {
+                  ...current.details,
+                  ...(current.details.requestId
+                    ? {
+                        answer: {
+                          requestId: current.details.requestId,
+                          outcome: 'timeout' as const,
+                        },
+                      }
+                    : {}),
+                },
+              }
+            : this.get(id),
+        );
       };
       const unsubscribe = this.ports.store.subscribe((event) => {
         if (event.refs.includes(id) && this.terminal(this.get(id).message)) done();
       });
       cancel = this.ports.scheduler.after(seconds * 1000, done);
-      signal?.addEventListener('abort', done, { once: true });
+      const abort = () => done();
+      signal?.addEventListener('abort', abort, { once: true });
       this.waiters.add(done);
     });
   }
-  close(): void {
+  close(deleted = false): void {
     this.timers.forEach((cancel) => cancel());
-    this.waiters.forEach((done) => done());
+    this.waiters.forEach((done) => done(deleted));
   }
 }
 export function jsonObject(value: JsonValue): { [key: string]: JsonValue } {
@@ -293,4 +349,8 @@ export function askMessageForRequest(store: Store, request: StateRecord): Messag
   const details = jsonObject(message.data);
   if (details['type'] !== 'ask' || details['requestId'] !== request.id) return;
   return parseId('msg', message.id);
+}
+
+export function messageScope(folder: string, kind: 'notify' | 'ask', principal: string): string {
+  return JSON.stringify([folder, 'message', kind, principal]);
 }

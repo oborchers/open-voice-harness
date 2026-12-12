@@ -1,0 +1,678 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { start } from '@ovh/server';
+import { FakeLive } from '@ovh/live';
+import { FakeAgent } from '@ovh/agents';
+import { conversationId } from '@ovh/core';
+import type {
+  AgentEvent,
+  AgentStatus,
+  ConversationSelection,
+  ConversationView,
+  LiveConnect,
+  LiveEvent,
+  SessionId,
+  Snapshot,
+  TaskId,
+} from '@ovh/core/contracts';
+import type { AgentBackendFactory } from '../../packages/server/src/bootstrap/agent-backends';
+
+class ObservableLive extends FakeLive {
+  readonly inputs: LiveConnect[] = [];
+  readonly observers = new Set<(event: LiveEvent) => void>();
+  override connect(input: LiveConnect): void {
+    this.inputs.push(input);
+    super.connect(input);
+  }
+  override subscribe(listener: (event: LiveEvent) => void): () => void {
+    this.observers.add(listener);
+    const off = super.subscribe(listener);
+    return () => {
+      off();
+      this.observers.delete(listener);
+    };
+  }
+  emit(event: LiveEvent): void {
+    this.observers.forEach((listener) => listener(event));
+  }
+}
+class ContinuingAgent extends FakeAgent {
+  observer: ((event: AgentEvent) => void) | undefined;
+  closed = false;
+  onClose?: () => void;
+  completed = false;
+  override subscribe(listener: (event: AgentEvent) => void): () => void {
+    this.observer = listener;
+    return () => {
+      this.observer = undefined;
+    };
+  }
+  override status(id: TaskId): AgentStatus {
+    return this.completed ? 'completed' : super.status(id);
+  }
+  override close(): void {
+    this.closed = true;
+    this.onClose?.();
+    super.close();
+  }
+}
+function fixture() {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-conversations-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1
+[profile.agents.worker]
+backend="continuing-test"
+`,
+  );
+  const lives = new Map<SessionId, ObservableLive>();
+  const agents: ContinuingAgent[] = [];
+  const factory: AgentBackendFactory = ({ id }) => {
+    const backend = new ContinuingAgent(id);
+    agents.push(backend);
+    return { backend, connect: () => Promise.resolve() };
+  };
+  const ports = {
+    live: (id: SessionId) => {
+      const live = new ObservableLive();
+      lives.set(id, live);
+      return live;
+    },
+    agents: { backends: new Map([['continuing-test', factory]]) },
+  };
+  let runtime = start({ cwd, home, port: 0 }, ports);
+  const request = (path: string, method = 'GET', key = path) =>
+    fetch(new URL(path, runtime.url), { method, headers: { 'Idempotency-Key': key } });
+  return {
+    cwd,
+    lives,
+    agents,
+    request,
+    get runtime() {
+      return runtime;
+    },
+    restart() {
+      runtime.close();
+      runtime = start({ cwd, home, port: 0 }, ports);
+    },
+    close() {
+      runtime.close();
+      rmSync(cwd, { force: true, recursive: true });
+    },
+  };
+}
+function call(url: string, selection?: ConversationSelection) {
+  const messages: { type: string; reason?: string }[] = [];
+  const socket = new WebSocket(
+    new URL(selection?.audio.url ?? '/v1/audio', url.replace(/^http/, 'ws')),
+    selection?.audio.protocol ?? 'ovh.audio.v1',
+  );
+  const closed = new Promise<void>((resolve) => {
+    socket.onclose = () => resolve();
+  });
+  const ready = new Promise<void>((resolve, reject) => {
+    socket.onerror = () => reject(new Error('Audio socket failed'));
+    socket.onopen = () =>
+      socket.send(
+        JSON.stringify(selection?.audio.hello ?? { type: 'hello', version: 1, newStart: true }),
+      );
+    socket.onmessage = (event) => {
+      if (typeof event.data !== 'string') return;
+      const message = JSON.parse(event.data) as { type: string; reason?: string };
+      messages.push(message);
+      if (message.type === 'ready') resolve();
+    };
+  });
+  return { socket, messages, closed, ready };
+}
+
+test('REST selection and audio restore early decisions and typed history after hangup and restart, fresh and deleted conversations have no old context', async () => {
+  const f = fixture();
+  try {
+    const initial = (await (await f.request('/v1/session')).json()) as Snapshot;
+    const id = initial.session.id,
+      conv = conversationId(id);
+    const c = call(f.runtime.url);
+    await c.ready;
+    const live = f.lives.get(id)!;
+    live.emit({
+      type: 'transcript',
+      providerGen: f.runtime.store.snapshot(id).session.providerGen,
+      role: 'user',
+      text: 'Use PostgreSQL for the ledger.',
+    });
+    live.emit({
+      type: 'transcript',
+      providerGen: f.runtime.store.snapshot(id).session.providerGen,
+      role: 'assistant',
+      text: 'I will retain the decision.',
+    });
+    f.runtime.store.transcript(id, {
+      role: 'user',
+      origin: 'typed',
+      hearing: 'received',
+      text: 'Typed decision: Ada owns the migration.',
+    });
+    const through = f.runtime.store.conversation.pending(id).at(-1)!.sequence;
+    f.runtime.store.conversation.save(id, through, {
+      conversation: 'Ledger planning',
+      important: 'Use PostgreSQL. Ada owns the migration.',
+    });
+    for (let n = 0; n < 70; n++)
+      f.runtime.store.transcript(id, {
+        role: n % 2 ? 'assistant' : 'user',
+        origin: 'typed',
+        hearing: n % 2 ? 'uncertain' : 'received',
+        text: `Later topic ${n}`,
+      });
+    c.socket.send(JSON.stringify({ type: 'finish' }));
+    await c.closed;
+    const fresh = (await (
+      await f.request('/v1/conversations', 'POST', 'fresh')
+    ).json()) as ConversationSelection;
+    expect(f.agents[0]!.closed).toBe(true);
+    const empty = call(f.runtime.url, fresh);
+    await empty.ready;
+    expect(f.lives.get(fresh.snapshot.session.id)!.inputs.at(-1)!.history).toEqual([]);
+    const selected = (await (
+      await f.request(`/v1/conversations/${conv}/resume`, 'POST', 'resume')
+    ).json()) as ConversationSelection;
+    await empty.closed;
+    expect(empty.messages.some((m) => m.reason === 'conversation_changed')).toBe(true);
+    const resumed = call(f.runtime.url, selected);
+    await resumed.ready;
+    const input = f.lives.get(id)!.inputs.at(-1)!;
+    const material = JSON.stringify(input);
+    expect(material).toContain('Use PostgreSQL');
+    expect(material).toContain('Ada owns the migration');
+    expect(material).toContain('Later topic 69');
+    resumed.socket.send(JSON.stringify({ type: 'finish' }));
+    await resumed.closed;
+    f.restart();
+    expect(((await (await f.request('/v1/session')).json()) as Snapshot).session.id).toBe(id);
+    const again = call(f.runtime.url);
+    await again.ready;
+    expect(JSON.stringify(f.lives.get(id)!.inputs.at(-1))).toContain('Ada owns the migration');
+    const removed = await f.request(`/v1/conversations/${conv}`, 'DELETE', 'delete');
+    expect(removed.status).toBe(200);
+    await again.closed;
+    expect((await f.request(`/v1/conversations/${conv}`)).status).toBe(404);
+    expect((await f.request(`/v1/conversations/${conv}/resume`, 'POST', 'resume')).status).toBe(
+      404,
+    );
+    f.restart();
+    const last = call(f.runtime.url);
+    await last.ready;
+    expect(JSON.stringify(f.runtime.live)).not.toContain('Ada owns the migration');
+    expect((f.runtime.live as ObservableLive).inputs.at(-1)!.history).toEqual([]);
+    last.socket.send(JSON.stringify({ type: 'finish' }));
+    await last.closed;
+  } finally {
+    f.close();
+  }
+});
+
+test('agent work and its result stay with the original conversation across voice switches and prevent deletion until completion', async () => {
+  const f = fixture();
+  try {
+    const rejected = await fetch(new URL('/v1/requests/answer', f.runtime.url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId: 'req_' + '0'.repeat(26), outcome: 'declined' }),
+    });
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toMatchObject({ error: 'Request is not open' });
+    const unknownTask = await fetch(new URL('/v1/agents/events', f.runtime.url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'unknown-task' },
+      body: JSON.stringify({
+        type: 'completed',
+        taskId: 'task_' + '0'.repeat(26),
+        agentId: 'agt_' + '0'.repeat(26),
+        backendGen: 1,
+        output: 'Unknown result',
+      }),
+    });
+    expect(unknownTask.status).toBe(400);
+    expect(await unknownTask.json()).toMatchObject({ error: 'Unknown agent sender' });
+    const initial = (await (await f.request('/v1/session')).json()) as Snapshot;
+    const id = initial.session.id,
+      conv = conversationId(id);
+    const first = call(f.runtime.url);
+    await first.ready;
+    const acceptance = JSON.parse(
+      (
+        await f.runtime.tools.invoke('agent_submit', {
+          agent: 'worker',
+          prompt: 'Run the migration check',
+          idempotency_key: 'work',
+        })
+      ).text,
+    ) as { result: { taskId: TaskId } };
+    const task = f.runtime.store.record(acceptance.result.taskId)!;
+    const backend = f.agents[0]!;
+    const fresh = (await (
+      await f.request('/v1/conversations', 'POST', 'fresh')
+    ).json()) as ConversationSelection;
+    await first.closed;
+    expect(backend.closed).toBe(false);
+    const conflict = await f.request(`/v1/conversations/${conv}`, 'DELETE', 'delete');
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ tasks: [{ id: task.id }] });
+    const data = f.runtime.store.record(task.id)!.data as {
+      agentId: AgentEvent['agentId'];
+      backendGen: number;
+      taskGeneration?: number;
+    };
+    backend.completed = true;
+    backend.observer!({
+      type: 'completed',
+      agentId: data.agentId,
+      backendGen: data.backendGen,
+      taskId: acceptance.result.taskId,
+      ...(data.taskGeneration ? { taskGeneration: data.taskGeneration } : {}),
+      output: 'Migration check passed. Keep PostgreSQL.',
+    });
+    const original = (await (
+      await f.request(`/v1/conversations/${conv}`)
+    ).json()) as ConversationView;
+    expect(backend.closed).toBe(true);
+    expect(original.entries).toMatchObject([
+      {
+        role: 'agent',
+        origin: 'agent',
+        taskId: task.id,
+        text: 'Migration check passed. Keep PostgreSQL.',
+      },
+    ]);
+    expect(
+      (
+        (await (
+          await f.request(`/v1/conversations/${fresh.conversation.id}`)
+        ).json()) as ConversationView
+      ).entries,
+    ).toEqual([]);
+    const selected = (await (
+      await f.request(`/v1/conversations/${conv}/resume`, 'POST', 'return')
+    ).json()) as ConversationSelection;
+    const resumed = call(f.runtime.url, selected);
+    await resumed.ready;
+    expect(JSON.stringify(f.lives.get(id)!.inputs.at(-1)!.historyBrief)).toContain(
+      'Migration check passed',
+    );
+    expect((await f.request(`/v1/conversations/${conv}`, 'DELETE', 'delete')).status).toBe(200);
+    await resumed.closed;
+    expect(backend.closed).toBe(true);
+  } finally {
+    f.close();
+  }
+});
+
+test('messages and task status keep their principal and owner across selection, retries and deferred voice delivery', async () => {
+  const f = fixture();
+  const { createToken } = await import('@ovh/server');
+  const { rpc } = await import('./mcp-helper');
+  const worker = createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'worker');
+  const observer = createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'observer');
+  const post = (path: string, value: unknown, token = worker) =>
+    fetch(new URL(path, f.runtime.url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(value),
+    });
+  const read = async (response: Response) =>
+    (await response.json()) as import('@ovh/core/contracts').MessageView;
+  try {
+    const id = ((await (await f.request('/v1/session')).json()) as Snapshot).session.id;
+    const accepted = JSON.parse(
+      (
+        await f.runtime.tools.invoke('agent_submit', {
+          agent: 'worker',
+          prompt: 'Continue after selection',
+          idempotency_key: 'task-a',
+        })
+      ).text,
+    ) as { result: { taskId: TaskId } };
+    const notice = {
+      text: 'Notice for A',
+      sender: 'display',
+      priority: 'pause',
+      idempotency_key: 'notice-a',
+    };
+    const ask = { question: 'Question for A?', sender: 'display', idempotency_key: 'ask-a' };
+    const originalNotice = await read(await post('/v1/messages/notify', notice));
+    const originalAsk = await read(await post('/v1/messages/ask', ask));
+    const fresh = (await (
+      await f.request('/v1/conversations', 'POST', 'b')
+    ).json()) as ConversationSelection;
+    const callB = call(f.runtime.url, fresh);
+    await callB.ready;
+    expect(
+      (await read(await post('/v1/messages/get', { message_id: originalNotice.message.id })))
+        .message.id,
+    ).toBe(originalNotice.message.id);
+    expect((await read(await post('/v1/messages/notify', notice))).message.id).toBe(
+      originalNotice.message.id,
+    );
+    expect(
+      (await read(await post('/v1/messages/ask', { ...ask, wait_seconds: 0 }))).message.id,
+    ).toBe(originalAsk.message.id);
+    expect((await post('/v1/messages/notify', { ...notice, text: 'Changed' })).status).toBe(409);
+    expect(
+      (await post('/v1/messages/get', { message_id: originalNotice.message.id }, observer)).status,
+    ).toBe(400);
+    const later = await read(
+      await post('/v1/messages/notify', {
+        ...notice,
+        text: 'Later A notice',
+        idempotency_key: 'later',
+      }),
+    );
+    expect(later.message.sessionId).toBe(id);
+    const mcpAsk = await rpc(
+      f.runtime.url,
+      'tools/call',
+      { name: 'ask', arguments: { question: 'MCP question for A?', idempotency_key: 'mcp-ask' } },
+      false,
+      { Authorization: `Bearer ${worker}` },
+    );
+    const mcpView = mcpAsk.result['structuredContent'] as import('@ovh/core/contracts').MessageView;
+    expect(mcpView.message.sessionId).toBe(id);
+    const mcpGet = await rpc(
+      f.runtime.url,
+      'tools/call',
+      { name: 'messages/get', arguments: { message_id: originalNotice.message.id } },
+      false,
+      { Authorization: `Bearer ${worker}` },
+    );
+    expect(mcpGet.result['structuredContent']).toMatchObject({
+      message: { id: originalNotice.message.id, sessionId: id },
+    });
+    const cancellable = await rpc(
+      f.runtime.url,
+      'tools/call',
+      {
+        name: 'ask',
+        arguments: { question: 'Cancel this A question', idempotency_key: 'cancel-ask' },
+      },
+      false,
+      { Authorization: `Bearer ${worker}` },
+    );
+    const cancelView = cancellable.result[
+      'structuredContent'
+    ] as import('@ovh/core/contracts').MessageView;
+    await rpc(
+      f.runtime.url,
+      'tools/call',
+      { name: 'messages/cancel', arguments: { message_id: cancelView.message.id } },
+      false,
+      { Authorization: `Bearer ${worker}` },
+    );
+    expect(
+      (await read(await post('/v1/messages/get', { message_id: cancelView.message.id }))).message
+        .state,
+    ).toBe('withdrawn');
+    const status = await rpc(
+      f.runtime.url,
+      'tools/call',
+      { name: 'agent_status', arguments: { task_id: accepted.result.taskId } },
+      false,
+      { Authorization: `Bearer ${worker}` },
+    );
+    expect(status.result['structuredContent']).toMatchObject({ taskId: accepted.result.taskId });
+    expect(JSON.stringify(f.lives.get(fresh.snapshot.session.id)!.received)).not.toContain('for A');
+    expect(
+      f.runtime.store.conversations.history(id).filter((entry) => entry.messageId),
+    ).toHaveLength(5);
+    expect(f.runtime.store.conversations.history(fresh.snapshot.session.id)).toEqual([]);
+    const other = await read(await post('/v1/messages/notify', notice, observer));
+    expect(other.message.sessionId).toBe(fresh.snapshot.session.id);
+    const selected = (await (
+      await f.request(`/v1/conversations/${conversationId(id)}/resume`, 'POST', 'a')
+    ).json()) as ConversationSelection;
+    await callB.closed;
+    const callA = call(f.runtime.url, selected);
+    await callA.ready;
+    expect(JSON.stringify(f.lives.get(id)!.inputs.at(-1))).toContain('MCP question for A?');
+    callA.socket.send(JSON.stringify({ type: 'finish' }));
+    await callA.closed;
+    expect(
+      f.runtime.store.records(id).filter((record) => record.id.startsWith('msg_')),
+    ).toHaveLength(5);
+    await f.request(`/v1/conversations/${fresh.conversation.id}/resume`, 'POST', 'back-b');
+    const backend = f.agents[0]!;
+    const task = f.runtime.store.record(accepted.result.taskId)!;
+    const data = task.data as { agentId: AgentEvent['agentId']; backendGen: number };
+    backend.completed = true;
+    backend.observer!({
+      type: 'completed',
+      taskId: accepted.result.taskId,
+      agentId: data.agentId,
+      backendGen: data.backendGen,
+      output: 'Done',
+    });
+    await Promise.resolve();
+    expect(backend.closed).toBe(false);
+    const held = await read(
+      await post('/v1/messages/notify', {
+        ...notice,
+        idempotency_key: 'held-by-open-question',
+        text: 'Still for A',
+      }),
+    );
+    expect(held.message.sessionId).toBe(id);
+    await f.runtime.messages.answer(originalAsk.message.id, 'Confirmed');
+    for (const question of [mcpView]) {
+      const answer = await post('/v1/requests/answer', {
+        requestId: question.details.requestId,
+        outcome: 'answered',
+        text: 'Confirmed',
+      });
+      expect(answer.status).toBe(200);
+    }
+    expect(backend.closed).toBe(true);
+    f.restart();
+    expect(
+      (await read(await post('/v1/messages/get', { message_id: originalNotice.message.id })))
+        .message.sessionId,
+    ).toBe(id);
+    expect((await read(await post('/v1/messages/notify', notice))).message.id).toBe(
+      originalNotice.message.id,
+    );
+  } finally {
+    f.close();
+  }
+});
+
+test('an ambiguous sender must name its task or conversation instead of speaking into another conversation', async () => {
+  const f = fixture();
+  const { createToken } = await import('@ovh/server');
+  const worker = createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'worker');
+  const send = (value: unknown, principalToken = worker) =>
+    fetch(new URL('/v1/messages/notify', f.runtime.url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${principalToken}` },
+      body: JSON.stringify(value),
+    });
+  try {
+    const first = ((await (await f.request('/v1/session')).json()) as Snapshot).session.id;
+    const submit = async (key: string) =>
+      JSON.parse(
+        (
+          await f.runtime.tools.invoke('agent_submit', {
+            agent: 'worker',
+            prompt: key,
+            idempotency_key: key,
+          })
+        ).text,
+      ) as { result: { taskId: TaskId } };
+    const a = await submit('a');
+    const b = (await (
+      await f.request('/v1/conversations', 'POST', 'b')
+    ).json()) as ConversationSelection;
+    await submit('b');
+    const notice = {
+      sender: 'worker',
+      text: 'Bound update',
+      priority: 'pause',
+      idempotency_key: 'ambiguous',
+    };
+    expect((await send(notice)).status).toBe(409);
+    const response = await send({ ...notice, task_id: a.result.taskId });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ message: { sessionId: first } });
+    expect(
+      (
+        await send({
+          ...notice,
+          idempotency_key: 'mismatch',
+          task_id: a.result.taskId,
+          conversation_id: b.conversation.id,
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (await send({ ...notice, idempotency_key: 'missing', task_id: 'task_' + '0'.repeat(26) }))
+        .status,
+    ).toBe(400);
+    const unauthorized = createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'observer');
+    expect(
+      (
+        await send(
+          { ...notice, idempotency_key: 'foreign-principal', task_id: a.result.taskId },
+          unauthorized,
+        )
+      ).status,
+    ).toBe(400);
+    const explicit = await send({
+      ...notice,
+      idempotency_key: 'explicit',
+      conversation_id: conversationId(first),
+    });
+    expect(await explicit.json()).toMatchObject({ message: { sessionId: first } });
+  } finally {
+    f.close();
+  }
+});
+
+test('failed deletion keeps runtime and questions alive, committed deletion expires waiters before releasing resources', async () => {
+  const f = fixture();
+  const { Database } = await import('bun:sqlite');
+  const db = new Database(join(f.cwd, 'home/state/runtime.sqlite'));
+  try {
+    const initial = ((await (await f.request('/v1/session')).json()) as Snapshot).session.id;
+    const message = f.runtime.messages.ask({
+      sender: 'test',
+      question: 'Keep this open?',
+      idempotency_key: 'delete-question',
+    });
+    const oldInputs = f.runtime.inputs;
+    const waiting = f.runtime.messages.wait(message.message.id, 30);
+    const active = call(f.runtime.url);
+    await active.ready;
+    db.exec(
+      "CREATE TRIGGER reject_delete BEFORE DELETE ON sessions BEGIN SELECT RAISE(FAIL,'Injected delete failure'); END",
+    );
+    const failed = await f.request(
+      `/v1/conversations/${conversationId(initial)}`,
+      'DELETE',
+      'delete',
+    );
+    expect(failed.status).toBe(400);
+    await active.closed;
+    expect(f.agents[0]!.closed).toBe(false);
+    expect(f.runtime.store.record(message.details.requestId!)!.state).toBe('open');
+    expect(((await (await f.request('/v1/session')).json()) as Snapshot).session.id).toBe(initial);
+    db.exec('DROP TRIGGER reject_delete');
+    f.agents[0]!.onClose = () => {
+      expect(f.runtime.store.record(message.message.id)).toBeUndefined();
+    };
+    const result = await f.request(
+      `/v1/conversations/${conversationId(initial)}`,
+      'DELETE',
+      'delete',
+    );
+    expect(result.status).toBe(200);
+    expect(await waiting).toMatchObject({
+      message: { state: 'expired' },
+      details: { answer: { outcome: 'timeout' } },
+    });
+    expect(f.agents[0]!.closed).toBe(true);
+    expect(
+      oldInputs.answer({
+        requestId: message.details.requestId!,
+        outcome: 'answered',
+        text: 'Too late',
+      }),
+    ).rejects.toThrow('expired');
+    expect(f.runtime.store.record(message.message.id)).toBeUndefined();
+  } finally {
+    db.close();
+    f.close();
+  }
+});
+
+for (const finishedConversations of [1, 2]) {
+  test(`completed tasks in ${finishedConversations} conversations do not bind new messages away from the selected conversation`, async () => {
+    const f = fixture();
+    const { createToken } = await import('@ovh/server');
+    const worker = createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'worker');
+    const submit = async (key: string) =>
+      JSON.parse(
+        (
+          await f.runtime.tools.invoke('agent_submit', {
+            agent: 'worker',
+            prompt: key,
+            idempotency_key: key,
+          })
+        ).text,
+      ) as { result: { taskId: TaskId } };
+    const complete = (taskId: TaskId, backend: ContinuingAgent) => {
+      const data = f.runtime.store.record(taskId)!.data as {
+        agentId: AgentEvent['agentId'];
+        backendGen: number;
+      };
+      backend.completed = true;
+      backend.observer!({
+        type: 'completed',
+        taskId,
+        agentId: data.agentId,
+        backendGen: data.backendGen,
+        output: 'Finished',
+      });
+    };
+    try {
+      const first = await submit('a');
+      const selected = (await (
+        await f.request('/v1/conversations', 'POST', 'b')
+      ).json()) as ConversationSelection;
+      complete(first.result.taskId, f.agents[0]!);
+      if (finishedConversations === 2) {
+        const second = await submit('b');
+        await f.request('/v1/session');
+        complete(second.result.taskId, f.agents[1]!);
+      }
+      for (const kind of ['notify', 'ask']) {
+        const payload =
+          kind === 'notify'
+            ? { text: 'New update', priority: 'pause' }
+            : { question: 'New question?' };
+        const response = await fetch(new URL('/v1/messages/' + kind, f.runtime.url), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${worker}` },
+          body: JSON.stringify({ ...payload, sender: 'worker', idempotency_key: 'new-' + kind }),
+        });
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({
+          message: { sessionId: selected.snapshot.session.id },
+        });
+      }
+    } finally {
+      f.close();
+    }
+  });
+}

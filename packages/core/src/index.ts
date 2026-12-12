@@ -48,3 +48,7 @@ export { parseAgentActivity } from './validation';
 
 export { compactState } from './compact-state';
 export { compactHistory } from './history-context';
+
+export { ConversationMissing } from './conversations';
+
+export { messageScope } from './messages';

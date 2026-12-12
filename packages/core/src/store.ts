@@ -9,10 +9,12 @@ import type {
   Session,
   SessionId,
   Snapshot,
+  TranscriptInput,
   ConnectionRequest,
   Digest,
   SecretAudit,
 } from './contracts';
+import { Conversations } from './conversations';
 import { ConversationMemory } from './conversation-memory';
 import { VoiceState } from './voice-state';
 import { migrate } from './migrations';
@@ -24,6 +26,7 @@ type Row = { value: string };
 export class Store {
   readonly voice: VoiceState;
   readonly conversation: ConversationMemory;
+  readonly conversations: Conversations;
   private depth = 0;
   private publishing = false;
   private readonly listeners = new Set<(event: Event) => void>();
@@ -33,6 +36,7 @@ export class Store {
     private readonly ids: Identity,
   ) {
     migrate(db);
+    this.conversations = new Conversations(db, clock);
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
   }
@@ -82,12 +86,17 @@ export class Store {
     }
   }
   resume(folder: string, fresh = false): Session {
+    const selected = this.conversations.selected(folder);
+    if (selected && !fresh) return this.readSession(selected);
     const row = this.db
       .query('SELECT value FROM sessions WHERE folder=? ORDER BY rowid DESC LIMIT 1')
       .get(folder) as Row | null;
     if (row && !fresh) {
       const session = parseSession(JSON.parse(row.value));
-      if (session.state !== 'ended') return session;
+      if (session.state !== 'ended') {
+        this.conversations.select(folder, session.id);
+        return session;
+      }
     }
     return this.create(folder);
   }
@@ -105,6 +114,8 @@ export class Store {
       this.db
         .query('INSERT INTO sessions VALUES(?,?,?)')
         .run(session.id, folder, JSON.stringify(session));
+      this.conversations.create(session.id);
+      this.conversations.select(folder, session.id);
       this.append(session, 'session.created', 'runtime', [session.id], session);
       return session;
     });
@@ -135,6 +146,12 @@ export class Store {
     });
     this.db.query('UPDATE events SET value=? WHERE seq=?').run(JSON.stringify(event), seq);
     return event;
+  }
+  idempotentResult<T>(scope: string, key: string): T | undefined {
+    const row = this.db
+      .query('SELECT result FROM idempotency WHERE scope=? AND key=?')
+      .get(scope, key) as { result: string } | null;
+    return row ? (JSON.parse(row.result) as T) : undefined;
   }
   mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T {
     if (!key.trim()) throw new Error('Idempotency-Key is required');
@@ -217,6 +234,26 @@ export class Store {
         )
         .run(value.id, value.sessionId, JSON.stringify(value));
       this.append(session, 'record.changed', 'runtime', [value.id], value);
+      if (
+        value.id.startsWith('task_') &&
+        ['completed', 'failed', 'cancelled'].includes(value.state)
+      ) {
+        const data = value.data;
+        const output =
+          data && typeof data === 'object' && !Array.isArray(data) ? data['output'] : undefined;
+        if (
+          typeof output === 'string' &&
+          output &&
+          !this.conversations.history(value.sessionId).some((entry) => entry.taskId === value.id)
+        )
+          this.transcript(value.sessionId, {
+            role: 'agent',
+            origin: 'agent',
+            hearing: 'uncertain',
+            text: output,
+            taskId: parseId('task', value.id),
+          });
+      }
     });
   }
   calls(id: SessionId): Call[] {
@@ -226,6 +263,18 @@ export class Store {
   }
   external(id: SessionId, data: unknown): void {
     this.atomic(() => this.append(this.readSession(id), 'external.input', 'runtime', [id], data));
+  }
+  transcript(id: SessionId, input: TranscriptInput): void {
+    this.atomic(() => {
+      const session = this.readSession(id);
+      const entry = this.conversations.append(id, input);
+      if (!entry) return;
+      if (input.role !== 'agent') {
+        this.voice.transcript(id, input.role, input.text);
+        this.conversation.append(id, input.role, input.text);
+      }
+      this.append(session, 'conversation.transcript', 'runtime', [id], entry);
+    });
   }
   recordEvent(id: SessionId, type: string, data: unknown): void {
     this.atomic(() => this.append(this.readSession(id), type, 'audio', [id], data));

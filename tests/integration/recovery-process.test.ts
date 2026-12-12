@@ -1,3 +1,4 @@
+import { migrations } from '@ovh/core';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
@@ -662,7 +663,7 @@ for (const checkpoint of ['journal', 'reserved', 'saved']) {
     const journal = (await state(child)).conversation;
     const through = journal.pending.at(-1)!.sequence;
     expect(journal.memory.through).toBe(0);
-    expect(summaryAccounting(options).migration).toBe(5);
+    expect(summaryAccounting(options).migration).toBe(migrations.length);
     let run: Promise<unknown> | undefined;
     if (checkpoint !== 'journal') {
       await child.command('summary-start', {

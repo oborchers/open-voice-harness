@@ -345,8 +345,13 @@ export class VoiceRelay implements AudioRelay {
     this.options.summary?.start();
   }
   private remember(event: Extract<LiveEvent, { type: 'transcript' }>): void {
-    this.options.store.voice.transcript(this.session.id, event.role, event.text);
-    this.options.summary?.transcript(event.role, event.text);
+    this.options.store.transcript(this.session.id, {
+      role: event.role,
+      text: event.text,
+      origin: 'voice',
+      hearing: event.role === 'user' ? 'received' : 'uncertain',
+    });
+    this.options.summary?.refresh();
   }
   private canResume(
     control: Extract<AudioControl, { type: 'hello' }>,
@@ -584,6 +589,10 @@ export class VoiceRelay implements AudioRelay {
     }
     if (this.claimed) this.options.store.voiceStatus(this.session.id, 'detached');
     this.claimed = false;
+  }
+  endForSwitch(): void {
+    this.signal('conversation_changed');
+    this.close();
   }
   close(): void {
     this.finish('shutdown');
