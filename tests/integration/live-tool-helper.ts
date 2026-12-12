@@ -13,7 +13,9 @@ export function provider() {
           const value = JSON.parse(raw) as { [key: string]: unknown };
           requests.push(value);
           if (value['type'] === 'session.start')
-            events.message(JSON.stringify({ type: 'session.started' }));
+            events.message(
+              JSON.stringify({ type: 'session.started', session: { id: 'fixture-session' } }),
+            );
           if (value['type'] === 'response.item.create') {
             const result = value as Output;
             results.get(result.item.call_id)?.(result);
@@ -43,6 +45,7 @@ export function provider() {
     requests,
     call,
     event,
+    receive: (value: object) => connection.message(JSON.stringify(value)),
     result: (id: string) => new Promise<Output>((resolve) => results.set(id, resolve)),
   };
 }

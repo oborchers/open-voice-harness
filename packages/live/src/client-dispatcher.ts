@@ -11,7 +11,7 @@ import type {
   Scheduler,
 } from '@ovh/core/contracts';
 import { ClientFormation } from './client-formation';
-import type { ClientOrder } from './client-formation';
+import type { ClientFragment, ClientOrder } from './client-formation';
 import { number, object, text } from './protocol';
 
 const clarifyTool: LiveTool = {
@@ -24,18 +24,30 @@ interface PendingClient {
   id: string;
   offset: number;
   exchanges: ModelExchange[];
+  order?: ClientOrder;
+}
+
+type ToolEvent =
+  | Omit<Extract<LiveEvent, { type: 'toolRequested' }>, 'providerGen'>
+  | Omit<Extract<LiveEvent, { type: 'toolCancelled' }>, 'providerGen'>;
+
+interface ClientRound {
+  step: ModelStep;
+  results: ExternalEnvelope[];
+  remaining: number;
+  cancelTimeout?: () => void;
 }
 
 /** One model step produces a candidate. Only OVH may reserve and dispatch it. */
 export class ClientDispatcher {
   private readonly formation: ClientFormation;
   private readonly callTimeoutMs: number;
+  private session = '';
   private readonly seen = new Set<string>();
   private readonly queue: PendingClient[] = [];
-  private readonly calls = new Map<
-    string,
-    { id: string; step: ModelStep; continuation: boolean; cancelTimeout: (() => void) | undefined }
-  >();
+  private readonly calls = new Map<string, number>();
+  private round: ClientRound | undefined;
+  private typedCandidate: ClientFragment | undefined;
   private stopTimer: (() => void) | undefined;
   private controller: AbortController | undefined;
   private closed = false;
@@ -48,7 +60,7 @@ export class ClientDispatcher {
       ports: ClientDispatcherPorts;
       scheduler: Scheduler;
       input: LiveConnect;
-      emit(event: Omit<Extract<LiveEvent, { type: 'toolRequested' }>, 'providerGen'>): void;
+      emit(event: ToolEvent): void;
       send(event: object | string): void;
     },
   ) {
@@ -59,21 +71,18 @@ export class ClientDispatcher {
   event(event: { [key: string]: unknown }): void {
     if (this.closed) return;
     const type = event['type'];
-    if (type === gptProviderEvents.sessionStarted) this.paused = false;
+    if (type === gptProviderEvents.sessionStarted) {
+      this.session = text(object(event['session'])['id']) || this.session;
+      this.paused = false;
+    }
     if (
       type === gptProviderEvents.inputTranscriptDelta ||
       type === gptProviderEvents.outputTranscriptDelta
     ) {
-      const start = number(event['start_ms']);
-      const end = number(event['end_ms']);
-      if (start === undefined || end === undefined) return;
-      this.formation.add({
-        role: type === gptProviderEvents.inputTranscriptDelta ? 'user' : 'assistant',
-        text: text(event['delta']),
-        start,
-        end,
-        received: this.options.ports.now(),
-      });
+      this.transcript(
+        event,
+        type === gptProviderEvents.inputTranscriptDelta ? 'user' : 'assistant',
+      );
     }
     if (type === gptProviderEvents.delegationCreated) {
       const delegation = object(event['delegation']);
@@ -82,9 +91,40 @@ export class ClientDispatcher {
       if (delegation['target'] !== 'client' || !id || offset === undefined || this.seen.has(id))
         return;
       this.seen.add(id);
+      this.useTyped(offset);
       this.queue.push({ id, offset, exchanges: [] });
     }
     this.schedule();
+  }
+  private transcript(event: Record<string, unknown>, role: ClientFragment['role']): void {
+    const start = number(event['start_ms']);
+    const end = number(event['end_ms']);
+    if (start === undefined || end === undefined) return;
+    if (this.typedCandidate && start >= this.typedCandidate.start) this.typedCandidate = undefined;
+    this.formation.add({
+      role,
+      text: text(event['delta']),
+      start,
+      end,
+      received: this.options.ports.now(),
+    });
+  }
+  typed(value: string, offset: number): void {
+    if (this.closed) return;
+    this.typedCandidate = {
+      role: 'user',
+      text: value,
+      start: offset,
+      end: offset,
+      received: this.options.ports.now(),
+      typed: true,
+    };
+    this.schedule();
+  }
+  private useTyped(offset: number): void {
+    if (!this.typedCandidate || this.typedCandidate.start > offset) return;
+    this.formation.add(this.typedCandidate);
+    this.typedCandidate = undefined;
   }
   private schedule(): void {
     if (
@@ -104,8 +144,11 @@ export class ClientDispatcher {
   private async decide(): Promise<void> {
     const pending = this.queue[0];
     if (!pending || this.closed) return;
+    if (!pending.order) this.useTyped(pending.offset);
     const { ports } = this.options;
-    const formed = this.formation.inspect(pending.offset, ports.now());
+    const formed = pending.order
+      ? { kind: 'order', order: pending.order }
+      : this.formation.inspect(pending.offset, ports.now());
     if (formed.kind === 'wait') return;
     if (formed.kind === 'duplicate') {
       this.queue.shift();
@@ -131,7 +174,7 @@ export class ClientDispatcher {
           summary: ports.envelope(
             JSON.stringify({
               order,
-              identity: `client:${input.providerGen}:${pending.id}`,
+              identity: this.identity(pending),
               state: input.stateBrief,
             }),
           ),
@@ -141,7 +184,7 @@ export class ClientDispatcher {
         controller.signal,
       );
       if (this.closed || this.paused || controller.signal.aborted) return;
-      if (revision !== this.formation.revision) return;
+      if (!pending.order && revision !== this.formation.revision) return;
       this.dispatch({ step, pending, order });
     } catch {
       if (!this.closed && !this.paused && !controller.signal.aborted)
@@ -151,6 +194,9 @@ export class ClientDispatcher {
       this.schedule();
     }
   }
+  private identity(pending: PendingClient): string {
+    return `client:${this.session}:${pending.id}`;
+  }
   private dispatch(candidate: {
     step: ModelStep;
     pending: PendingClient;
@@ -158,90 +204,91 @@ export class ClientDispatcher {
   }): void {
     const { step, pending, order } = candidate;
     const { ports, input } = this.options;
-    const proposed = step.toolCalls.length === 1 ? step.toolCalls[0] : undefined;
-    const call =
-      proposed &&
-      proposed.name === 'agent_submit' &&
-      proposed.input &&
-      typeof proposed.input === 'object' &&
-      !Array.isArray(proposed.input)
-        ? {
-            ...proposed,
-            input: {
-              ...proposed.input,
-              idempotency_key: `client:${input.providerGen}:${order.anchor}`,
-            },
-          }
-        : proposed;
+    const calls = step.toolCalls;
+    if (!calls.length) {
+      this.formation.reserve(order);
+      this.finish(
+        pending.id,
+        step.text || pending.exchanges.length
+          ? ports.envelope(
+              JSON.stringify({
+                results: pending.exchanges.flatMap((e) => e.results),
+                text: step.text,
+              }),
+            )
+          : ports.strings.clarify,
+      );
+      return;
+    }
     if (
-      !call ||
-      pending.exchanges.length >= 4 ||
-      call.name === clarifyTool.name ||
-      !ports.validate(call.name, call.input) ||
-      !input.tools?.some((tool) => tool.name === call.name)
+      calls.some(
+        (call) =>
+          call.name === clarifyTool.name ||
+          !input.tools?.some((tool) => tool.name === call.name) ||
+          !ports.validate(call.name, call.input),
+      )
     ) {
       this.finish(pending.id, ports.strings.clarify);
       return;
     }
-    const continuation = call.name === 'agent_list';
-    if (!continuation) {
-      this.formation.reserve(order);
-      this.queue.shift();
-    }
-    const callId = `client:${input.providerGen}:${pending.id}:${pending.exchanges.length}`;
-    const cancelTimeout =
-      this.callTimeoutMs > 0
-        ? this.options.scheduler.after(this.callTimeoutMs, () => this.expireCall(callId))
-        : undefined;
-    this.calls.set(callId, { id: pending.id, step, continuation, cancelTimeout });
+    this.formation.reserve(order);
+    pending.order = order;
+    const responseId = `${this.identity(pending)}:${pending.exchanges.length}`;
+    const round: ClientRound = { step, results: [], remaining: calls.length };
+    if (this.callTimeoutMs > 0)
+      round.cancelTimeout = this.options.scheduler.after(this.callTimeoutMs, () =>
+        this.expireRound(pending.id),
+      );
+    this.round = round;
     this.append(
       gptProviderEvents.appendThinking,
       pending.id,
-      'progress_' + callId,
+      'progress_' + responseId,
       ports.strings.progress,
     );
-    this.options.emit({
-      type: 'toolRequested',
-      callScope: 'gpt-live',
-      callId,
-      responseId: pending.id,
-      name: call.name,
-      arguments: JSON.stringify(call.input),
+    calls.forEach(({ name, input }, index) => {
+      const callId = `${responseId}:${index}`;
+      this.calls.set(callId, index);
+      this.options.emit({
+        type: 'toolRequested',
+        callScope: 'gpt-live',
+        callId,
+        responseId,
+        ...(calls.length > 1 ? { batchSize: calls.length } : {}),
+        name,
+        arguments: JSON.stringify(
+          name === 'agent_submit' && input && typeof input === 'object' && !Array.isArray(input)
+            ? {
+                ...input,
+                idempotency_key: `client:${pending.id}:${order.anchor}:${text(input['agent'])}`,
+              }
+            : input,
+        ),
+      });
     });
   }
-  private finish(id: string, content: string): void {
+  private finish(id: string, content: ExternalEnvelope | string): void {
     this.queue.shift();
     this.append(gptProviderEvents.appendCommentary, id, 'clarify_' + id, content);
     this.schedule();
   }
   result(callId: string, envelope: ExternalEnvelope): void {
-    const call = this.calls.get(callId);
-    if (!call || this.closed) return;
-    const { id } = call;
-    call.cancelTimeout?.();
+    const index = this.calls.get(callId);
+    const round = this.round;
+    if (index === undefined || !round || this.closed) return;
     this.calls.delete(callId);
-    if (call.continuation) {
-      this.queue[0]?.exchanges.push({ response: call.step, results: [envelope] });
-      this.schedule();
-      return;
-    }
+    round.results[index] = envelope;
+    if (--round.remaining) return;
+    round.cancelTimeout?.();
+    this.round = undefined;
+    this.queue[0]?.exchanges.push({ response: round.step, results: round.results });
     this.schedule();
-    this.append(gptProviderEvents.appendCommentary, id, 'result_' + callId, envelope);
   }
-  private expireCall(callId: string): void {
-    const call = this.calls.get(callId);
-    if (!call || this.closed) return;
-    this.calls.delete(callId);
-    if (call.continuation) this.finish(call.id, this.options.ports.strings.clarify);
-    else {
-      this.append(
-        gptProviderEvents.appendCommentary,
-        call.id,
-        'result_' + callId,
-        this.options.ports.strings.clarify,
-      );
-      this.schedule();
-    }
+  private expireRound(id: string): void {
+    for (const callId of this.calls.keys()) this.options.emit({ type: 'toolCancelled', callId });
+    this.calls.clear();
+    this.round = undefined;
+    this.finish(id, this.options.ports.strings.clarify);
   }
   private append(
     type: typeof gptProviderEvents.appendCommentary | typeof gptProviderEvents.appendThinking,
@@ -274,7 +321,8 @@ export class ClientDispatcher {
     this.stopTimer?.();
     this.controller?.abort();
     this.queue.length = 0;
-    for (const call of this.calls.values()) call.cancelTimeout?.();
+    this.round?.cancelTimeout?.();
+    this.round = undefined;
     this.calls.clear();
   }
 }

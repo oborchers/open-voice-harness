@@ -83,6 +83,20 @@ function stopTools(services: ReturnType<typeof toolServices>, gate: EffectGate):
   services.runtime.stop();
 }
 
+function callPolicy(
+  provider: ReturnType<typeof runtimeLive>,
+  services: ReturnType<typeof toolServices>,
+) {
+  const { needsDispatcher, readOnlyTools } = provider.resolved();
+  if (!needsDispatcher) return () => true;
+  const profile = provider.profile();
+  const catalog = services.tools.modelDefinitions();
+  return (name: string, input?: JsonValue) =>
+    catalog.some(
+      (tool) => tool.name === name && clientToolAllowed(profile, tool, readOnlyTools, input),
+    );
+}
+
 export function prepareVoice(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,
@@ -95,18 +109,13 @@ export function prepareVoice(
   const gate = services.createGate();
   const tools = services.bind(gate);
   const provider = runtimeLive(loaded, ports, store, sessionId, services);
-  const usesClient = () => provider.resolved().needsDispatcher;
-  const callToolPolicy = () => {
-    const client = usesClient();
-    const profile = provider.profile();
-    return (name: string, input?: JsonValue) => !client || clientToolAllowed(profile, name, input);
-  };
+  const callToolPolicy = () => callPolicy(provider, services);
   const adapters = agentAdapters(services, ports.agents);
   adapters.builtin ??= builtinPorts(
     services,
     gate,
     { home: loaded.home, ...ports.secrets },
-    usesClient,
+    () => provider.resolved().readOnlyTools === true,
   );
   const agentControl = agentRuntime({
     store,
@@ -127,6 +136,8 @@ export function prepareVoice(
     now: () => clock.now(),
     stop: () => stopTools(services, gate),
     allowed: (name, input) => callToolPolicy()(name, input),
+    tools: () => services.tools.modelDefinitions(),
+    canonical: () => provider.resolved().canonicalTools === true,
   });
   let revision = JSON.stringify(loaded.config.values.profile);
   const refresh = () => {
@@ -177,6 +188,7 @@ function callAudio(
   const resolved = provider.resolved();
   return voiceRelay(store, sessionId, { ...loaded.config.values, profile }, provider.adapter, {
     ...services.voiceTools,
+    ...(resolved.canonicalTools ? { definitions: () => services.tools.modelDefinitions() } : {}),
     resolved,
     language:
       loaded.config.origins['profile.language'] === 'defaults' ? undefined : profile.language,
@@ -229,6 +241,7 @@ function attachTyped(
     ].join('\n'),
     gate,
     live,
+    liveReply: () => owned.callProfile().strings['typed_live_reply'] ?? '',
     audio: () => owned.audio,
     messages: agentControl.messages,
   });

@@ -14,6 +14,7 @@ import type {
   TypedMessageInput,
   TypedMessageId,
   JsonValue,
+  LiveEvent,
 } from '@ovh/core/contracts';
 import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
@@ -28,6 +29,7 @@ export interface TypedConversationOptions {
   tools(): LiveTool[];
   runToolBatch: ToolBatchRunner;
   instructions: string;
+  liveReply?(): string;
   gate: EffectGate;
   live: LiveAdapter;
   audio(): VoiceRelay;
@@ -40,9 +42,11 @@ export class TypedConversation {
   private closed = false;
   private active: { message: TypedMessage; abort: AbortController; inject: boolean } | undefined;
   private injected = '';
+  private readonly sent = new Map<string, { message: TypedMessage; generation: number }>();
   private readonly unsubscribe: () => void;
   constructor(private readonly options: TypedConversationOptions) {
     this.unsubscribe = options.live.subscribe((event) => {
+      this.typedReceipt(event);
       if (
         event.type === 'ready' &&
         this.active?.inject &&
@@ -50,6 +54,30 @@ export class TypedConversation {
       )
         this.voiceContext(this.active.message);
     });
+  }
+  private typedReceipt(event: LiveEvent): void {
+    if (event.type === 'injectAck') {
+      const sent = this.sent.get(event.id);
+      if (sent?.generation !== event.providerGen) return;
+      this.sent.delete(event.id);
+      this.save({ ...sent.message, state: 'delivered' });
+    } else if (
+      event.type === 'closed' ||
+      (event.type === 'transcript' && event.role === 'assistant') ||
+      event.type === 'audio' ||
+      event.type === 'outputStarted' ||
+      event.type === 'userActivity'
+    ) {
+      for (const [id, sent] of this.sent) {
+        if (sent.generation !== event.providerGen) continue;
+        this.sent.delete(id);
+        this.save({
+          ...sent.message,
+          state: 'interrupted',
+          error: 'Live text delivery is unconfirmed',
+        });
+      }
+    }
   }
   submit(input: TypedMessageInput, principal: string, key: string): TypedMessage {
     const { store, session } = this.options;
@@ -149,9 +177,13 @@ export class TypedConversation {
   }
   private async deliverLiveText(message: TypedMessage, signal: AbortSignal): Promise<boolean> {
     const { live } = this.options;
+    const reply = profileText(this.options.liveReply?.() ?? '');
+    const acknowledged = live.capabilities.typedInput === 'acknowledged';
     if (
       message.input.attachments?.length ||
       !this.options.audio().callState.active ||
+      live.capabilities.typedInput === 'text-model' ||
+      (acknowledged && !reply.trim()) ||
       !live.sendText
     )
       return false;
@@ -160,9 +192,16 @@ export class TypedConversation {
     if (!ready)
       throw new InputError('The voice connection ended before this message could be delivered.');
     const input = this.envelope(message.id, message.input.text);
-    if (!live.sendText?.(input))
-      throw new InputError('The voice connection could not accept this message. Try again.');
-    this.save({ ...message, state: 'delivered' });
+    if (acknowledged) {
+      const generation = this.options.store.snapshot(this.options.session).session.providerGen;
+      this.sent.set(input.id, { message, generation });
+      this.save({ ...message, state: 'sent' });
+    }
+    if (!live.sendText?.(input, reply)) {
+      this.sent.delete(input.id);
+      throw new InputError('Live text delivery is unconfirmed');
+    }
+    if (!acknowledged) this.save({ ...message, state: 'delivered' });
     return true;
   }
   private async run(id: TypedMessageId): Promise<void> {

@@ -97,7 +97,7 @@ export class RtcMedia {
     // Browser echo cancellation uses the same processed microphone as local Silero.
     stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
     preferRed(peer, this.environment.audioCodecs?.() ?? []);
-    peer.createDataChannel('oai-events'); // Empty allowlists. No provider commands here.
+    peer.createDataChannel('oai-events'); // The provider sends only permitted transcript events.
     peer.ontrack = (event) => {
       if (this.peer !== peer || event.track.kind !== 'audio') return;
       const requested = requestJitterTarget(

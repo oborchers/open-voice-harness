@@ -4687,7 +4687,8 @@
               "conversion": {
                 "enum": [
                   "none",
-                  "input-resample"
+                  "input-resample",
+                  "bidirectional"
                 ]
               }
             },
@@ -4771,7 +4772,8 @@
                     "none",
                     "client",
                     "responses",
-                    "native"
+                    "native",
+                    "decisions"
                   ]
                 },
                 "minItems": 1,
@@ -4940,7 +4942,8 @@
               "none",
               "client",
               "responses",
-              "native"
+              "native",
+              "decisions"
             ]
           },
           "protocolRevision": {
@@ -5018,6 +5021,12 @@
             ],
             "description": "Whether live context injection has a provider acknowledgement."
           },
+          "typedInput": {
+            "enum": [
+              "acknowledged",
+              "text-model"
+            ]
+          },
           "interruptionSources": {
             "type": "array",
             "items": {
@@ -5046,6 +5055,278 @@
           "toolMode",
           "protocolRevision"
         ]
+      },
+      "GptAudioFormat": {
+        "enum": [
+          "pcm24",
+          "pcm16",
+          "pcmu",
+          "pcma"
+        ]
+      },
+      "GptLiveOptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "store": {
+            "type": "boolean"
+          },
+          "safety_identifier": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "acknowledgement_delay_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 800
+          },
+          "functionStrict": {
+            "type": "boolean"
+          },
+          "responses": {
+            "$ref": "#/components/schemas/GptResponsesOptions"
+          },
+          "decisions": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "string",
+                "minLength": 1
+              },
+              "questions": {
+                "$ref": "#/components/schemas/GptDecisionQuestions"
+              }
+            },
+            "required": [
+              "model",
+              "questions"
+            ]
+          },
+          "triggers": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "const": "decisions"
+                },
+                "direction": {
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                },
+                "decisions": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "questions": {
+                      "$ref": "#/components/schemas/GptDecisionQuestions"
+                    }
+                  },
+                  "required": [
+                    "questions"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "direction",
+                "decisions"
+              ]
+            }
+          }
+        }
+      },
+      "GptDecisionQuestions": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 64,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "choice",
+                "predicate",
+                "score"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "instructions": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  }
+                }
+              ]
+            },
+            "choices": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 255,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "value": {
+                    "type": [
+                      "boolean",
+                      "string"
+                    ]
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "value"
+                ]
+              }
+            },
+            "levels": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
+            }
+          },
+          "required": [
+            "type",
+            "instructions"
+          ]
+        }
+      },
+      "GptResponsesOptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "parallel_tool_calls": {
+            "type": "boolean"
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "minimum": 16
+          },
+          "service_tier": {
+            "enum": [
+              "auto",
+              "default",
+              "fast_tier_temp_pilot",
+              "flex",
+              "priority",
+              "ultrafast"
+            ]
+          },
+          "reasoning": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "effort": {
+                "enum": [
+                  "none",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ]
+              },
+              "summary": {
+                "enum": [
+                  "auto",
+                  "concise",
+                  "detailed"
+                ]
+              }
+            }
+          },
+          "text": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "verbosity": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              }
+            }
+          },
+          "tool_choice": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "none",
+                  "required"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                }
+              }
+            ]
+          },
+          "hostedTools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "enum": [
+                    "web_search",
+                    "file_search",
+                    "code_interpreter",
+                    "image_generation"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          }
+        }
       },
       "LiveConnect": {
         "type": "object",
@@ -5078,6 +5359,17 @@
           },
           "backendInstructions": {
             "$ref": "#/components/schemas/ProfileText"
+          },
+          "audioFormat": {
+            "$ref": "#/components/schemas/GptAudioFormat"
+          },
+          "gptOptions": {
+            "$ref": "#/components/schemas/GptLiveOptions"
+          },
+          "wakeThreshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
           },
           "tools": {
             "type": "array",
@@ -5117,7 +5409,8 @@
             "type": "string",
             "enum": [
               "responses",
-              "client"
+              "client",
+              "decisions"
             ]
           },
           "contextRenewalRatio": {
@@ -6646,6 +6939,11 @@
               },
               "callId": {
                 "type": "string"
+              },
+              "batchSize": {
+                "type": "integer",
+                "minimum": 2,
+                "description": "Number of calls announced together for this response."
               },
               "callScope": {
                 "type": "string",
@@ -10957,12 +11255,13 @@
             "enum": [
               "queued",
               "running",
+              "sent",
               "delivered",
               "completed",
               "interrupted",
               "failed"
             ],
-            "description": "Delivered means the live transport accepted the text. Completed means the text model returned an answer."
+            "description": "Sent awaits the provider's context acknowledgement. Delivered means the Live input was accepted and does not guarantee a reply. Completed means the text model returned an answer."
           },
           "error": {
             "type": "string"
@@ -11165,6 +11464,9 @@
           "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-zA-Z0-9_]*$"
         },
         "properties": {
+          "gptOptions": {
+            "$ref": "#/components/schemas/GptLiveOptions"
+          },
           "secrets": {
             "type": "object",
             "propertyNames": {
@@ -11445,6 +11747,10 @@
               "number",
               "boolean"
             ]
+          },
+          "customChoice": {
+            "type": "boolean",
+            "description": "Allows entering a provider value in addition to the suggested choices."
           },
           "writable": {
             "enum": [

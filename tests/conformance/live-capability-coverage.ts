@@ -2,14 +2,13 @@ import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
 
 export function requireLiveCapabilities(
   descriptor: LiveAdapterDescriptor,
-  cases: readonly { transport: string; capabilities: readonly string[] }[],
+  cases: readonly { transport: string; model?: string; capabilities: readonly string[] }[],
 ): void {
   const { id, settings, interruption, tools, context, resume, usage } = descriptor;
+  const modelOptions = settings.find(({ key }) => key === 'model')?.options;
+  const models = modelOptions?.map(({ value }) => value) ?? [undefined];
   const required = [
     'audio',
-    ...settings
-      .filter(({ key }) => key === 'model')
-      .flatMap(({ options }) => options?.map(({ value }) => 'model:' + value) ?? []),
     ...interruption.sources.map((source) => 'interruption:' + source),
     ...tools.modes.map((mode) => 'tools:' + mode),
     ...tools.hostedTools.map((tool) => 'hosted:' + tool),
@@ -19,13 +18,18 @@ export function requireLiveCapabilities(
     ...(resume === 'supported' ? ['resume'] : []),
   ];
   for (const transport of descriptor.transports) {
-    const verified = new Set(
-      cases
-        .filter((scenario) => scenario.transport === transport)
-        .flatMap(({ capabilities }) => capabilities),
-    );
-    for (const capability of required)
-      if (!verified.has(capability))
-        throw new Error(`Missing Live capability probe for ${id} on ${transport}: ${capability}`);
+    for (const model of models) {
+      const verified = new Set(
+        cases
+          .filter((scenario) => scenario.transport === transport && scenario.model === model)
+          .flatMap(({ capabilities }) => capabilities),
+      );
+      const checks = model ? ['model:' + model, ...required] : required;
+      const missing = checks.find((capability) => !verified.has(capability));
+      if (missing)
+        throw new Error(
+          `Missing Live capability probe for ${id} on ${transport}${model ? ' with ' + model : ''}: ${missing}`,
+        );
+    }
   }
 }

@@ -13,7 +13,8 @@ export type AdapterValues = Record<string, AdapterSettingValue>;
 export function profileValues(block: AdapterProfile | undefined): AdapterValues {
   return Object.fromEntries(
     Object.entries(block ?? {}).filter(
-      (entry): entry is [string, AdapterSettingValue] => entry[0] !== 'secrets',
+      (entry): entry is [string, AdapterSettingValue] =>
+        entry[0] !== 'secrets' && entry[0] !== 'gptOptions',
     ),
   );
 }
@@ -77,6 +78,7 @@ export function adapterInput(
       .map((field) => [field.key, values[field.key]!]),
   );
   const { model, voice, responsesModel, delegation, confirmationTimeoutSeconds } = active;
+  const { gptOptions } = profile.live.adapters?.[descriptor.id] ?? {};
   return {
     settings: active,
     hasPrompt: Boolean(profile.prompt),
@@ -90,9 +92,30 @@ export function adapterInput(
       ...(typeof model === 'string' ? { model } : {}),
       ...(typeof voice === 'string' ? { voice } : {}),
       ...(typeof responsesModel === 'string' ? { backendModel: responsesModel } : {}),
-      ...(delegation === 'client' || delegation === 'responses' ? { delegation } : {}),
+      ...(delegation === 'client' || delegation === 'responses' || delegation === 'decisions'
+        ? { delegation }
+        : {}),
       ...(typeof confirmationTimeoutSeconds === 'number' ? { confirmationTimeoutSeconds } : {}),
+      ...gptAudioSettings(active),
+      ...(gptOptions ? { gptOptions } : {}),
     },
+  };
+}
+
+function gptAudioSettings({
+  audioFormat,
+  wakeThreshold,
+}: AdapterValues): Pick<LiveAdapterInput['connection'], 'audioFormat' | 'wakeThreshold'> {
+  const format =
+    audioFormat === 'pcm24' ||
+    audioFormat === 'pcm16' ||
+    audioFormat === 'pcmu' ||
+    audioFormat === 'pcma'
+      ? audioFormat
+      : undefined;
+  return {
+    ...(format ? { audioFormat: format } : {}),
+    ...(typeof wakeThreshold === 'number' ? { wakeThreshold } : {}),
   };
 }
 

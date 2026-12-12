@@ -8,8 +8,14 @@ import type { ConversationAttachment, ModelTurn, TypedMessage } from '@ovh/core/
 import { fitsAppend } from '../../packages/live/src/gpt-injection';
 import { client, provider } from './live-tool-helper';
 
-for (const mode of ['responses', 'client']) {
-  test(`GPT-Live ${mode} receives external typed context and a spoken backchannel answer, images stay in the text backend`, async () => {
+const replyInstruction = "Reply aloud to the caller's typed request.";
+
+for (const { mode, reply } of [
+  { mode: 'responses', reply: replyInstruction },
+  { mode: 'client', reply: replyInstruction },
+  { mode: 'client', reply: '' },
+]) {
+  test(`GPT-Live ${mode} routes text to ${reply ? 'the live backchannel' : 'the text backend with an empty live reply'} and images to the text backend`, async () => {
     const root = mkdtempSync(join(tmpdir(), 'ovh-typed-live-'));
     const home = join(root, 'home');
     mkdirSync(home);
@@ -18,6 +24,8 @@ for (const mode of ['responses', 'client']) {
       `config_version=1
 [profile]
 prompt="Fixture"
+[profile.strings]
+typed_live_reply=${JSON.stringify(reply)}
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
@@ -59,8 +67,24 @@ base_url="http://127.0.0.1:1"
       const request = (path: string, value: unknown) =>
         fetch(new URL(path, runtime.url), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': path },
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': crypto.randomUUID(),
+          },
           body: JSON.stringify(value),
+        });
+      const completed = (id: TypedMessage['id']) =>
+        new Promise<void>((resolve) => {
+          if (runtime.store.typed.get(id)?.state === 'completed') return resolve();
+          const off = runtime.store.subscribe((event) => {
+            if (
+              event.type === 'conversation.message' &&
+              runtime.store.typed.get(id)?.state === 'completed'
+            ) {
+              off();
+              resolve();
+            }
+          });
         });
       const image = (await (
         await request(`${base}/attachments`, {
@@ -75,18 +99,7 @@ base_url="http://127.0.0.1:1"
           attachments: [image.id],
         })
       ).json()) as TypedMessage;
-      if (runtime.store.typed.get(accepted.id)!.state !== 'completed')
-        await new Promise<void>((resolve) => {
-          const off = runtime.store.subscribe((event) => {
-            if (
-              event.type === 'conversation.message' &&
-              runtime.store.typed.get(accepted.id)!.state === 'completed'
-            ) {
-              off();
-              resolve();
-            }
-          });
-        });
+      await completed(accepted.id);
       const thinking = peer.requests.filter((value) => value['type'] === 'session.thinking.append');
       const commentary = peer.requests.filter(
         (value) => value['type'] === 'session.commentary.append',
@@ -109,6 +122,44 @@ base_url="http://127.0.0.1:1"
       expect(
         [...thinking, ...commentary].every((value) => fitsAppend(String(value['content']))),
       ).toBe(true);
+
+      const before = peer.requests.length;
+      const direct = (await (
+        await request(`${base}/messages`, { text: 'Can you hear this typed question?' })
+      ).json()) as TypedMessage;
+      if (!reply) {
+        await completed(direct.id);
+        expect(inputs).toHaveLength(2);
+        expect(String(inputs[1]!.task)).toBe('Can you hear this typed question?');
+        return;
+      }
+      expect(runtime.store.typed.get(direct.id)?.state).toBe('sent');
+      const append = peer.requests
+        .slice(before)
+        .find((event) => event['type'] === 'session.thinking.append')!;
+      expect(append['delegation_id']).toBeNull();
+      expect(String(append['content'])).toContain('Can you hear this typed question?');
+      expect(String(append['content'])).toEndWith(reply);
+      peer.receive({
+        type: 'session.thinking.appended',
+        client_event_id: append['event_id'],
+        end_ms: 600,
+      });
+      expect(runtime.store.typed.get(direct.id)?.state).toBe('delivered');
+      const unconfirmed = (await (
+        await request(`${base}/messages`, { text: 'Can you hear me again?' })
+      ).json()) as TypedMessage;
+      expect(runtime.store.typed.get(unconfirmed.id)?.state).toBe('sent');
+      expect(runtime.live.immediateWork).toBe(true);
+      peer.receive({
+        type: 'session.output_transcript.delta',
+        delta: 'I can hear you.',
+        start_ms: 1000,
+        end_ms: 1200,
+      });
+      expect(runtime.store.typed.get(unconfirmed.id)?.state).toBe('interrupted');
+      expect(runtime.live.immediateWork).toBe(false);
+      expect(inputs).toHaveLength(1);
       expect(JSON.stringify(peer.requests)).not.toContain(btoa('backend-only-binary'));
       expect(inputs[0]!.attachments![0]!.data).toBe(btoa('backend-only-binary'));
       expect(runtime.messages.list()[0]!.details.priority).toBe('now');

@@ -71,6 +71,539 @@ export type Record = Task | Message | Request | Call | Turn | Item | Attempt | A
  */
 export type AdapterName = string;
 /**
+ * @minItems 1
+ * @maxItems 64
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "GptDecisionQuestions".
+ */
+export type GptDecisionQuestions = [
+  {
+    type: "choice" | "predicate" | "score";
+    name?: string;
+    instructions: string | [JsonValue, ...JsonValue[]];
+    /**
+     * @minItems 2
+     * @maxItems 255
+     */
+    choices?: [
+      {
+        value: boolean | string;
+        description?: string;
+      },
+      {
+        value: boolean | string;
+        description?: string;
+      },
+      ...{
+        value: boolean | string;
+        description?: string;
+      }[]
+    ];
+    /**
+     * @minItems 2
+     * @maxItems 10
+     */
+    levels?:
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ];
+  },
+  ...{
+    type: "choice" | "predicate" | "score";
+    name?: string;
+    instructions: string | [JsonValue, ...JsonValue[]];
+    /**
+     * @minItems 2
+     * @maxItems 255
+     */
+    choices?: [
+      {
+        value: boolean | string;
+        description?: string;
+      },
+      {
+        value: boolean | string;
+        description?: string;
+      },
+      ...{
+        value: boolean | string;
+        description?: string;
+      }[]
+    ];
+    /**
+     * @minItems 2
+     * @maxItems 10
+     */
+    levels?:
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ]
+      | [
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          },
+          {
+            label: string;
+            description?: string;
+          }
+        ];
+  }[]
+];
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AdapterSettingValue".
  */
@@ -110,6 +643,11 @@ export type ExternalEnvelope = Readonly<ExternalInput> & {readonly __envelopeBra
  * via the `definition` "InjectionMode".
  */
 export type InjectionMode = "spoken" | "silent";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "GptAudioFormat".
+ */
+export type GptAudioFormat = "pcm24" | "pcm16" | "pcmu" | "pcma";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "TaskText".
@@ -403,6 +941,10 @@ export type LiveEvent =
       type: "toolRequested";
       providerGen: number;
       callId: string;
+      /**
+       * Number of calls announced together for this response.
+       */
+      batchSize?: number;
       callScope: string;
       responseId: string;
       name: string;
@@ -984,15 +1526,87 @@ export interface LiveProfile {
  * via the `definition` "AdapterProfile".
  */
 export interface AdapterProfile {
+  gptOptions?: GptLiveOptions;
   secrets?: {
     [k: string]: string;
   };
   [k: string]:
     | AdapterSettingValue
+    | GptLiveOptions
     | {
         [k: string]: string;
       }
     | undefined;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "GptLiveOptions".
+ */
+export interface GptLiveOptions {
+  store?: boolean;
+  safety_identifier?: string;
+  acknowledgement_delay_ms?: number;
+  functionStrict?: boolean;
+  responses?: GptResponsesOptions;
+  decisions?: {
+    model: string;
+    questions: GptDecisionQuestions;
+  };
+  /**
+   * @maxItems 2
+   */
+  triggers?:
+    | []
+    | [
+        {
+          type: "decisions";
+          direction: "input" | "output";
+          decisions: {
+            questions: GptDecisionQuestions;
+          };
+        }
+      ]
+    | [
+        {
+          type: "decisions";
+          direction: "input" | "output";
+          decisions: {
+            questions: GptDecisionQuestions;
+          };
+        },
+        {
+          type: "decisions";
+          direction: "input" | "output";
+          decisions: {
+            questions: GptDecisionQuestions;
+          };
+        }
+      ];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "GptResponsesOptions".
+ */
+export interface GptResponsesOptions {
+  parallel_tool_calls?: boolean;
+  max_output_tokens?: number;
+  service_tier?: "auto" | "default" | "fast_tier_temp_pilot" | "flex" | "priority" | "ultrafast";
+  reasoning?: {
+    effort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh";
+    summary?: "auto" | "concise" | "detailed";
+  };
+  text?: {
+    verbosity?: "low" | "medium" | "high";
+  };
+  tool_choice?:
+    | ("auto" | "none" | "required")
+    | {
+        type: string;
+        [k: string]: JsonValue | string;
+      };
+  hostedTools?: {
+    type: "web_search" | "file_search" | "code_interpreter" | "image_generation";
+  }[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1598,7 +2212,7 @@ export interface LiveAdapterDescriptor {
       sampleRate: number;
       channels: 1;
     };
-    conversion: "none" | "input-resample";
+    conversion: "none" | "input-resample" | "bidirectional";
   };
   interruption: {
     sources: ("provider" | "local")[];
@@ -1615,7 +2229,10 @@ export interface LiveAdapterDescriptor {
     /**
      * @minItems 1
      */
-    modes: ["none" | "client" | "responses" | "native", ...("none" | "client" | "responses" | "native")[]];
+    modes: [
+      "none" | "client" | "responses" | "native" | "decisions",
+      ...("none" | "client" | "responses" | "native" | "decisions")[]
+    ];
     hostedTools: string[];
   };
   context: {
@@ -1644,6 +2261,10 @@ export interface LiveSettingField {
   label: string;
   description?: string;
   kind: "choice" | "string" | "integer" | "number" | "boolean";
+  /**
+   * Allows entering a provider value in addition to the suggested choices.
+   */
+  customChoice?: boolean;
   writable: "browser" | "profile";
   default?: string | number | boolean;
   visibleWhen?: {
@@ -1698,7 +2319,7 @@ export interface LiveUsageTokens {
  */
 export interface LiveCapabilities {
   duplex: "full" | "turn-based";
-  toolMode: "none" | "client" | "responses" | "native";
+  toolMode: "none" | "client" | "responses" | "native" | "decisions";
   protocolRevision: string;
   audio?: {
     encoding: "pcm16le";
@@ -1716,6 +2337,7 @@ export interface LiveCapabilities {
    * Whether live context injection has a provider acknowledgement.
    */
   contextInjection?: "acknowledged" | "unacknowledged" | "unsupported";
+  typedInput?: "acknowledged" | "text-model";
   interruptionSources?: ("provider" | "local")[];
   detectionSettings?: ("startSensitivity" | "endSensitivity" | "prefixPaddingMs" | "silenceDurationMs")[];
 }
@@ -1759,6 +2381,9 @@ export interface LiveConnect {
   voice?: string;
   backendModel?: string;
   backendInstructions?: ProfileText;
+  audioFormat?: GptAudioFormat;
+  gptOptions?: GptLiveOptions;
+  wakeThreshold?: number;
   tools?: LiveTool[];
   stateBrief?: ProfileText | ExternalEnvelope;
   hostedTools?: HostedTool[];
@@ -1766,7 +2391,7 @@ export interface LiveConnect {
   summaryBrief?: ExternalEnvelope;
   historyBoundary?: ProfileText;
   historyBrief?: ExternalEnvelope;
-  delegation?: "responses" | "client";
+  delegation?: "responses" | "client" | "decisions";
   contextRenewalRatio?: number;
   /**
    * Client pending-confirmation lifetime in seconds. Zero disables it (default).
@@ -3514,9 +4139,9 @@ export interface TypedMessage {
   conversationId: ConversationId;
   input: TypedMessageInput;
   /**
-   * Delivered means the live transport accepted the text. Completed means the text model returned an answer.
+   * Sent awaits the provider's context acknowledgement. Delivered means the Live input was accepted and does not guarantee a reply. Completed means the text model returned an answer.
    */
-  state: "queued" | "running" | "delivered" | "completed" | "interrupted" | "failed";
+  state: "queued" | "running" | "sent" | "delivered" | "completed" | "interrupted" | "failed";
   error?: string;
   response?: string;
 }

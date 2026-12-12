@@ -31,7 +31,14 @@ export type LiveDetection = Pick<
 
 export type LiveConnectionConfig = Pick<
   LiveConnect,
-  'model' | 'voice' | 'backendModel' | 'delegation' | 'confirmationTimeoutSeconds'
+  | 'model'
+  | 'voice'
+  | 'backendModel'
+  | 'delegation'
+  | 'confirmationTimeoutSeconds'
+  | 'audioFormat'
+  | 'wakeThreshold'
+  | 'gptOptions'
 >;
 
 export interface LiveAdapterInput {
@@ -64,6 +71,8 @@ export interface ResolvedLive {
   offerTools: boolean;
   hostedTools: readonly string[];
   needsDispatcher: boolean;
+  canonicalTools?: boolean;
+  readOnlyTools?: boolean;
   summary: boolean;
 }
 

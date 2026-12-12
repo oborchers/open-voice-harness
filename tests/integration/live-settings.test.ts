@@ -96,7 +96,7 @@ api_key = "env:OPENAI_API_KEY"
     },
   };
 }
-test('Live choices persist per folder and profile, report origins, reset and reject unsupported values', async () => {
+test('Live choices persist per folder and profile, including custom provider values', async () => {
   const f = fixtureRuntime();
   try {
     const initial = await f.read();
@@ -111,12 +111,17 @@ test('Live choices persist per folder and profile, report origins, reset and rej
     });
     expect(previous.origins.voice).toBe('global');
     expect(previous.descriptor.settings.find(({ key }) => key === 'voice')?.options).toContainEqual(
-      { value: 'juni', label: 'Juni' },
+      { value: 'juni', label: 'juni' },
     );
-    expect((await f.request(patch({ model: 'gpt-live-1.1' }))).status).toBe(200);
+    expect((await f.request(patch({ model: 'custom-live', voice: 'voice_custom' }))).status).toBe(
+      200,
+    );
+    f.restart();
+    expect(state(await f.read()).overrides).toEqual({
+      model: 'custom-live',
+      voice: 'voice_custom',
+    });
     for (const bad of [
-      patch({ voice: 'invented' }),
-      patch({ model: 'invented' }),
       { adapter: 'invented' },
       patch({ transport: 'udp' }),
       patch({ voice: 1 }),

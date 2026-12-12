@@ -239,8 +239,9 @@ function hosted(r: Replay) {
     gptLiveCapabilities,
   );
   const responses = new Responses(
+    'fixture',
     () => {},
-    () => {},
+    () => true,
   );
   Object.defineProperty(f.live, 'immediateWork', { get: () => responses.pending });
   let pauses = 0;

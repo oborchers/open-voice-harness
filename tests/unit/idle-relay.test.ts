@@ -597,8 +597,9 @@ test('auto holds standby and closure during hosted tools and the remaining open 
     caps,
   );
   const responses = new Responses(
+    'fixture',
     () => {},
-    () => {},
+    () => true,
   );
   Object.defineProperty(f.live, 'immediateWork', { get: () => responses.pending });
   let pauses = 0;

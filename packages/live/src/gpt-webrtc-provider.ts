@@ -48,6 +48,7 @@ export function gptWebRtcProvider(
       const url = `${endpoint.replace(/^http/, 'ws')}/${encodeURIComponent(id)}/attach`;
       const factory = ports.socket({ ...gptSocketOptions, url, authorization });
       return {
+        id,
         answer,
         attach: (events, signal) => attach(factory, events, signal),
         close: () => closeUnattached(factory, ports.scheduler),

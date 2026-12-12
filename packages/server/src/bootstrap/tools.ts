@@ -207,7 +207,8 @@ function searchCatalog(
   tools: Tools,
   backends: ReadonlyMap<string, SearchBackend>,
 ) {
-  const install = backends.get(profile.tools?.search_backend ?? 'openai-hosted');
+  if (!profile.tools?.search_backend) return [];
+  const install = backends.get(profile.tools.search_backend);
   if (!install) throw new Error('Unknown search backend');
   return !profile.tools?.enabled || profile.tools.enabled.includes('web_search')
     ? install(tools)

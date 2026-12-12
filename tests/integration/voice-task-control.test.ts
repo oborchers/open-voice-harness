@@ -66,9 +66,12 @@ function fixture(extra = '', capacity = 4) {
                 item: { call_id: string; output: string };
               };
               requests.push(JSON.parse(line) as Record<string, unknown>);
+              // The provider fixture replays calls from the same session across connections.
               if (value.type === 'session.start')
                 queueMicrotask(() =>
-                  events.message(JSON.stringify({ type: 'session.started', session: {} })),
+                  events.message(
+                    JSON.stringify({ type: 'session.started', session: { id: 'voice-tasks' } }),
+                  ),
                 );
               if (value.type === 'response.item.create')
                 outputs

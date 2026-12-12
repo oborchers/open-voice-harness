@@ -18,6 +18,8 @@ const root = () => mkdtempSync(join(tmpdir(), 'ovh-adapter-settings-'));
 const profile = `config_version=1
 [profile]
 prompt="Adapter settings fixture"
+[profile.tools]
+search_backend="openai-hosted"
 [profile.tools.search]
 provider="searxng"
 base_url="http://127.0.0.1:1"
@@ -26,9 +28,12 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 transport="websocket"
 delegation="client"
+clientReadOnly=true
+typedInput="text-model"
 [profile.live.adapters.gpt-responses]
 transport="websocket"
 responsesModel="test"
+typedInput="text-model"
 [profile.dispatcher]
 adapter="openai-compatible"
 model="fixture"
@@ -349,7 +354,7 @@ api_key="env:OVH_GEMINI_CATALOG_FIXTURE"
     expect(options(result, 'gemini-live')).toEqual(['gemini-future-live']);
     expect(calls.filter((name) => name === 'OVH_GPT_CATALOG_FIXTURE')).toHaveLength(1);
     expect(calls.filter((name) => name === 'OVH_GEMINI_CATALOG_FIXTURE')).toHaveLength(2);
-    expect(options(result, 'gpt-responses')).toEqual(['gpt-live-1.1']);
+    expect(options(result, 'gpt-responses')).toEqual(['gpt-live-1.1', 'gpt-live-1']);
     expect(warning).toHaveBeenCalledWith(expect.stringContaining('gpt-responses'));
     expect(
       result.adapters.find(({ descriptor }) => descriptor.id === 'gpt-responses')!.issues,

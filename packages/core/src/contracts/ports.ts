@@ -58,7 +58,7 @@ export interface LiveAdapter {
   inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): boolean | void;
   sendAudio(frame: AudioPacket): boolean;
   /** Submit user text to the open channel. Success means acceptance by the transport. */
-  sendText?(input: ExternalEnvelope): boolean;
+  sendText?(input: ExternalEnvelope, reply?: ProfileText): boolean;
   subscribe(listener: (event: LiveEvent) => void): () => void;
   reportPlayed(progress: PlaybackProgress): void;
   submitToolResult(callId: string, envelope: ExternalEnvelope, providerGen?: number): void;
@@ -104,6 +104,7 @@ export interface WebRtcProvider {
     offer: string,
     signal?: AbortSignal,
   ): Promise<{
+    id?: string;
     answer: string;
     attach(events: LiveSocketEvents, signal?: AbortSignal): Promise<LiveSocket>;
     close(): Promise<void>;

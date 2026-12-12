@@ -1,4 +1,5 @@
 import { externalEnvelope } from '@ovh/core';
+import { runToolBatch } from '@ovh/agents';
 import type { EffectGate, Store } from '@ovh/core';
 import type {
   LiveAdapter,
@@ -6,15 +7,22 @@ import type {
   SessionId,
   ExternalEnvelope,
   JsonValue,
+  LiveTool,
 } from '@ovh/core/contracts';
 
 type ToolRequest = Extract<LiveEvent, { type: 'toolRequested' }>;
+interface PendingCall {
+  key: string;
+  event: ToolRequest;
+  abort: AbortController;
+}
 
 export class ToolDispatcher {
   private generation: number | undefined;
   private closed = false;
   private readonly hosted = new Set<string>();
-  private readonly pending = new Map<string, { event: ToolRequest; abort: AbortController }>();
+  private readonly pending = new Map<string, PendingCall>();
+  private readonly batches = new Map<string, PendingCall[]>();
   private readonly unsubscribers: (() => void)[];
   constructor(
     private readonly options: {
@@ -25,6 +33,8 @@ export class ToolDispatcher {
       now: () => string;
       stop: () => void;
       allowed?: (name: string, input: JsonValue) => boolean;
+      tools?(): LiveTool[];
+      canonical?(): boolean;
     },
   ) {
     this.unsubscribers = [
@@ -60,35 +70,65 @@ export class ToolDispatcher {
           abort.abort();
     } else if (event.type === 'hostedToolResult' && !this.hosted.has(event.id)) {
       this.hosted.add(event.id);
-      this.envelope(event.id, event.text, 'web:hosted-search');
+      this.envelope(
+        event.id,
+        event.text,
+        event.name === 'web_search' ? 'web:hosted-search' : `gpt-live:${event.name}`,
+      );
     }
   }
   private request(event: ToolRequest): void {
-    if (this.options.live.capabilities.toolMode !== 'native') {
-      void this.dispatch(event).catch(() => this.failed(event));
-      return;
-    }
     const key = JSON.stringify([event.providerGen, event.callScope, event.callId]);
     if (this.pending.has(key)) return;
-    const abort = new AbortController();
-    this.pending.set(key, { event, abort });
-    void this.dispatch(event, abort.signal)
-      .catch(() => this.failed(event, abort.signal))
-      .finally(() => {
-        if (this.pending.get(key)?.abort === abort) this.pending.delete(key);
-      });
-  }
-  private failed(event: ToolRequest, signal?: AbortSignal): void {
-    if (!signal?.aborted && !this.closed && this.generation === event.providerGen) this.interrupt();
-  }
-  private async dispatch(event: ToolRequest, signal?: AbortSignal): Promise<void> {
-    let input: JsonValue;
-    try {
-      input = JSON.parse(event.arguments) as JsonValue;
-    } catch {
-      input = event.arguments;
+    const pending = { key, event, abort: new AbortController() };
+    this.pending.set(key, pending);
+    if (!event.batchSize) {
+      void this.run([pending]);
+      return;
     }
-    const result = await this.options.gate.run(
+    const batchKey = JSON.stringify([event.providerGen, event.callScope, event.responseId]);
+    const group = this.batches.get(batchKey) ?? [];
+    group.push(pending);
+    if (group.length < event.batchSize) this.batches.set(batchKey, group);
+    else {
+      this.batches.delete(batchKey);
+      void this.run(group);
+    }
+  }
+  private async run(group: PendingCall[]): Promise<void> {
+    const calls = group.map(({ event }) => ({
+      name: event.name,
+      input: parseArguments(event.arguments),
+    }));
+    try {
+      const results = await runToolBatch(
+        calls,
+        this.options.tools?.() ?? [],
+        ({ input }, index) => {
+          const { event, abort } = group[index]!;
+          return abort.signal.aborted
+            ? Promise.resolve(undefined)
+            : this.dispatch(event, input, abort.signal);
+        },
+      );
+      for (const [index, result] of results.entries()) {
+        const { event, abort } = group[index]!;
+        if (result && !abort.signal.aborted) this.submit(event, result);
+      }
+    } catch {
+      if (
+        group.some(
+          ({ event, abort }) => !abort.signal.aborted && this.generation === event.providerGen,
+        )
+      )
+        this.interrupt();
+    } finally {
+      for (const entry of group)
+        if (this.pending.get(entry.key) === entry) this.pending.delete(entry.key);
+    }
+  }
+  private dispatch(event: ToolRequest, input: JsonValue, signal: AbortSignal) {
+    return this.options.gate.run(
       {
         scope: `live:${event.callScope}`,
         providerCallId: event.callId,
@@ -96,16 +136,15 @@ export class ToolDispatcher {
         name: event.name,
         input,
       },
-      () => !this.closed && !signal?.aborted,
+      () => !this.closed && !signal.aborted,
       {
-        ...(signal ? { callSignal: signal } : {}),
+        callSignal: signal,
+        ...(this.options.canonical?.() ? { canonical: true, retainResultSource: true } : {}),
         ...(this.options.allowed && !this.options.allowed(event.name, input)
           ? { allowedTools: [] }
           : {}),
       },
     );
-    if (!result || signal?.aborted) return;
-    this.submit(event, result);
   }
   private submit(
     event: Extract<LiveEvent, { type: 'toolRequested' }>,
@@ -123,11 +162,20 @@ export class ToolDispatcher {
     this.options.gate.interrupt();
     for (const { abort } of this.pending.values()) abort.abort();
     this.pending.clear();
+    this.batches.clear();
     this.options.stop();
   }
   close(): void {
     this.interrupt();
     this.closed = true;
     this.unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }
+}
+
+function parseArguments(value: string): JsonValue {
+  try {
+    return JSON.parse(value) as JsonValue;
+  } catch {
+    return value;
   }
 }

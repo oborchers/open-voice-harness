@@ -62,8 +62,9 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
     const delegation = requests[0]?.session?.delegation;
     expect(delegation).toMatchObject({
       type: 'responses',
-      responses: { model: 'test-dispatcher', parallel_tool_calls: false },
+      responses: { model: 'test-dispatcher' },
     });
+    expect(delegation).not.toHaveProperty('responses.parallel_tool_calls');
     config.profile.live.adapters!['gpt-live']!.transport = 'webrtc';
     expect(() => configuredLive(config)).not.toThrow();
   } finally {

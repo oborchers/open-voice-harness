@@ -11,7 +11,6 @@ import type {
 } from '@ovh/core/contracts';
 import { modelAccess } from '../platform/model';
 import type { SecretOptions } from '../platform/secrets';
-import { clientReadTools } from './client-policy';
 
 export interface BuiltinPorts {
   envelope: (text: string) => ExternalEnvelope;
@@ -30,6 +29,8 @@ export function builtinPorts(
   secrets: SecretOptions,
   readOnly = () => false,
 ): BuiltinPorts {
+  const catalog = () =>
+    services.tools.modelDefinitions(true).filter((tool) => !readOnly() || tool.effect === 'read');
   return {
     envelope: services.envelope,
     effects: {
@@ -45,19 +46,14 @@ export function builtinPorts(
           {
             signal,
             allowedTools: readOnly()
-              ? allowedTools.filter((name) => readTools(name))
+              ? allowedTools.filter((name) => catalog().some((tool) => tool.name === name))
               : allowedTools,
           },
         ),
       cancel: (taskId) => gate.cancel(taskId),
     },
-    tools: () =>
-      services.tools.modelDefinitions(true).filter((tool) => !readOnly() || readTools(tool.name)),
+    tools: catalog,
     instructions: profileText(services.prompt),
     model: (config) => sdkModelProvider({ config, ...modelAccess(config, secrets) }),
   };
-}
-
-function readTools(name: string): boolean {
-  return name === 'task_tool_result' || clientReadTools.includes(name);
 }

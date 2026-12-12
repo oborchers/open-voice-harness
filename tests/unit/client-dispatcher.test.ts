@@ -16,9 +16,10 @@ import { virtualTime } from './time';
 import { turns } from '../builtin-helper';
 const read = { name: 'read', input: { path: 'alpha', offset: 0, limit: 100 } };
 const step = (toolCalls = [read]): ModelStep => ({ text: '', toolCalls, finish: 'tools' });
+const doneStep: ModelStep = { text: '', toolCalls: [], finish: 'stop' };
 function fixture(
-  model: (input: ModelTurn, signal: AbortSignal) => Promise<ModelStep> = () =>
-    Promise.resolve(step()),
+  model: (input: ModelTurn, signal: AbortSignal) => Promise<ModelStep> = (input) =>
+    Promise.resolve(input.exchanges.length ? doneStep : step()),
   continuationTimeoutSeconds?: number,
 ) {
   const time = virtualTime();
@@ -26,6 +27,7 @@ function fixture(
   const id = store.create('/test').id;
   const sent: { [key: string]: unknown }[] = [];
   const events: Omit<Extract<LiveEvent, { type: 'toolRequested' }>, 'providerGen'>[] = [];
+  const cancelled: string[] = [];
   const requests: ModelTurn[] = [];
   const envelope = (text: string) =>
     externalEnvelope(store, id, {
@@ -72,9 +74,13 @@ function fixture(
     ports,
     input,
     scheduler: time.scheduler,
-    emit: (e) => events.push(e),
+    emit(e) {
+      if (e.type === 'toolRequested') events.push(e);
+      else cancelled.push(e.callId);
+    },
     send: (e) => sent.push((typeof e === 'string' ? JSON.parse(e) : e) as (typeof sent)[number]),
   });
+  controller.event({ type: 'session.started', session: { id: 'live-fixture' } });
   const transcript = (text = 'Read Alpha.', start = 0, role = 'user') =>
     controller.event({
       type: `session.${role === 'user' ? 'input' : 'output'}_transcript.delta`,
@@ -97,6 +103,7 @@ function fixture(
     envelope,
     sent,
     events,
+    cancelled,
     requests,
     controller,
     transcript,
@@ -123,6 +130,8 @@ test('client waits for transcript quiet, correlates results and reserves intent 
     expect(f.requests[0]!.instructions).not.toContain('Read Alpha.');
     f.controller.result('unknown', f.envelope('ignored'));
     f.controller.result(f.events[0]!.callId, f.envelope('ä 🎤 引用 '.repeat(400)));
+    f.advance(600);
+    await turns();
     expect(f.sent.filter((e) => e['type'] === 'session.commentary.append').length).toBeGreaterThan(
       2,
     );
@@ -130,7 +139,7 @@ test('client waits for transcript quiet, correlates results and reserves intent 
     f.delegate('d2');
     f.advance(600);
     await turns();
-    expect(f.requests).toHaveLength(1);
+    expect(f.requests).toHaveLength(2);
     f.advance(6000);
     await turns();
     expect(f.sent.some((event) => event['content'] === 'Which request?')).toBe(false);
@@ -160,10 +169,9 @@ test('clarifies yes without a user order, missing timing and incomplete transcri
     f.close();
   }
 });
-test('invalid, multiple, absent, unknown and clarification decisions cannot execute', async () => {
+test('invalid, absent, unknown and clarification decisions cannot execute', async () => {
   for (const calls of [
     [],
-    [read, read],
     [{ name: 'write', input: {} }],
     [{ name: 'read', input: {} }],
     [{ name: 'client_clarify', input: {} }],
@@ -250,10 +258,12 @@ test('late transcript and a slow model still dispatch, while closed or suspended
     }
   }
 });
-test('agent catalog result continues the same bounded order and terminal read finishes it', async () => {
+test('ordered batches retain each result across follow-up rounds', async () => {
   const f = fixture((input) =>
     Promise.resolve(
-      input.exchanges.length ? step() : step([{ name: 'agent_list', input: {} } as typeof read]),
+      input.exchanges.length
+        ? doneStep
+        : step([read, { ...read, input: { ...read.input, path: 'beta' } }]),
     ),
   );
   try {
@@ -261,14 +271,43 @@ test('agent catalog result continues the same bounded order and terminal read fi
     f.delegate();
     f.advance(600);
     await turns();
-    expect(f.events[0]?.name).toBe('agent_list');
-    f.controller.result(f.events[0]!.callId, f.envelope('agent catalog'));
+    expect(f.events).toHaveLength(2);
+    expect(f.events[0]?.batchSize).toBe(2);
+    f.controller.result(f.events[1]!.callId, f.envelope('beta result'));
     f.advance(600);
     await turns();
-    expect(f.events[1]?.name).toBe('read');
-    expect(f.requests[1]!.exchanges).toHaveLength(1);
-    f.controller.result(f.events[1]!.callId, f.envelope('result'));
+    expect(f.requests).toHaveLength(1);
+    f.controller.result(f.events[0]!.callId, f.envelope('alpha result'));
+    f.advance(600);
+    await turns();
+    expect(f.requests[1]!.exchanges[0]?.results.map((value) => value.text)).toEqual([
+      'alpha result',
+      'beta result',
+    ]);
     expect(f.controller.pending).toBe(false);
+  } finally {
+    f.close();
+  }
+});
+test('typed content stays out of later delegations after a direct answer', async () => {
+  const f = fixture();
+  try {
+    f.controller.typed('Read the old typed request.', 100);
+    f.transcript('I answered your typed request.', 200, 'assistant');
+    f.transcript('Read the new spoken request.', 400);
+    f.delegate('spoken', 500);
+    f.advance(600);
+    await turns();
+    expect(f.requests[0]?.summary?.text).toContain('Read the new spoken request.');
+    expect(f.requests[0]?.summary?.text).not.toContain('Read the old typed request.');
+    f.controller.result(f.events[0]!.callId, f.envelope('read'));
+    f.advance(600);
+    await turns();
+    f.controller.typed('Read the confirmed typed request.', 650);
+    f.delegate('typed', 700);
+    f.advance(600);
+    await turns();
+    expect(f.requests.at(-1)?.summary?.text).toContain('Read the confirmed typed request.');
   } finally {
     f.close();
   }
@@ -325,6 +364,23 @@ test('client WebSocket startup omits Responses and fences results after a new ge
     const count = sent.length;
     live.submitToolResult(call.callId, f.envelope('stale'), 1);
     expect(sent).toHaveLength(count);
+    receive({
+      type: 'session.input_transcript.delta',
+      delta: 'Read Alpha.',
+      start_ms: 0,
+      end_ms: 100,
+    });
+    receive({
+      type: 'session.delegation.created',
+      delegation: { id: 'voice', target: 'client' },
+      offset_ms: 1000,
+    });
+    f.advance(600);
+    await turns();
+    const calls = events.filter((event) => event.type === 'toolRequested');
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.callId).not.toBe(calls[1]!.callId);
+    expect(calls.every(({ callScope }) => callScope === 'gpt-live')).toBe(true);
     live.close();
     expect(live.immediateWork).toBe(false);
     expect(() =>
@@ -342,17 +398,21 @@ test('client WebSocket startup omits Responses and fences results after a new ge
 });
 
 test('agent submission identity is owned by OVH and each result part is a complete bounded quote', async () => {
-  const f = fixture(() =>
-    Promise.resolve({
-      text: '',
-      finish: 'tools',
-      toolCalls: [
-        {
-          name: 'agent_submit',
-          input: { agent: 'reader', prompt: 'Read Alpha', idempotency_key: 'model-key' },
-        },
-      ],
-    }),
+  const f = fixture((input) =>
+    Promise.resolve(
+      input.exchanges.length > 1
+        ? doneStep
+        : {
+            text: '',
+            finish: 'tools',
+            toolCalls: [
+              {
+                name: 'agent_submit',
+                input: { agent: 'reader', prompt: 'Read Alpha', idempotency_key: 'model-key' },
+              },
+            ],
+          },
+    ),
   );
   f.ports.validate = () => true;
   f.input.tools!.push({
@@ -366,8 +426,18 @@ test('agent submission identity is owned by OVH and each result part is a comple
     f.advance(600);
     await turns();
     const call = f.events[0]!;
-    expect(JSON.parse(call.arguments)).toMatchObject({ idempotency_key: 'client:1:0' });
+    expect(JSON.parse(call.arguments)).toMatchObject({
+      idempotency_key: 'client:d1:0:reader',
+    });
     f.controller.result(call.callId, f.envelope('"quoted" ä '.repeat(200)));
+    f.advance(600);
+    await turns();
+    const retry = f.events[1]!;
+    expect(retry.callId).not.toBe(call.callId);
+    expect(JSON.parse(retry.arguments)).toEqual(JSON.parse(call.arguments));
+    f.controller.result(retry.callId, f.envelope('already submitted'));
+    f.advance(600);
+    await turns();
     const parts = f.sent.filter((e) => e['type'] === 'session.commentary.append');
     expect(parts.length).toBeGreaterThan(1);
     let restored = '';
@@ -376,7 +446,9 @@ test('agent submission identity is owned by OVH and each result part is a comple
       expect(fitsAppend(String(part['content']))).toBe(true);
       restored += (JSON.parse(content) as { external: { text: string } }).external.text;
     }
-    expect(restored).toBe('"quoted" ä '.repeat(200));
+    expect(JSON.parse(restored)).toMatchObject({
+      results: [{ text: '"quoted" ä '.repeat(200) }, { text: 'already submitted' }],
+    });
   } finally {
     f.close();
   }
@@ -436,6 +508,8 @@ test('client WebRTC keeps result correlation through sideband reattachment witho
     live.submitToolResult(call.callId, f.envelope('read result'), 1);
     f.advance(5000);
     await turns();
+    f.advance(600);
+    await turns();
     expect(sockets).toHaveLength(2);
     expect(
       sockets[1]!.sent.some(
@@ -479,6 +553,7 @@ test('a missing catalog result expires, releases immediate work and ignores a la
     f.advance(1);
     await turns();
     expect(f.controller.pending).toBe(false);
+    expect(f.cancelled).toEqual([call.callId]);
     expect(f.sent.at(-1)).toMatchObject({
       type: 'session.commentary.append',
       delegation_id: 'd1',

@@ -23,6 +23,10 @@ thinking_enabled = false
 
 [profile.tools]
 search_backend = "disabled"
+enabled = ["agent_list", "agent_submit", "agent_status", "agent_result", "read"]
+
+[profile.agent_jobs]
+agents = ["reader"]
 
 [profile.agents.reader]
 backend = "builtin"

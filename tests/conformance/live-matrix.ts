@@ -8,6 +8,7 @@ const label = {
   provider: 'Provider',
   none: 'None',
   responses: 'Responses',
+  decisions: 'Decisions',
   client: 'Client',
   native: 'Native',
   unsupported: 'Unsupported',
@@ -16,6 +17,7 @@ const label = {
   acknowledged: 'Acknowledged',
   unacknowledged: 'Unacknowledged',
   'input-resample': 'Input resampling',
+  bidirectional: 'Bidirectional',
 } as const;
 
 export function verifyLiveMatrix(markdown: string, descriptors: LiveAdapterDescriptor[]) {

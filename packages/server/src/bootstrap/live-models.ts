@@ -11,6 +11,7 @@ type Options = SecretOptions & { catalogGet?: LiveModelCatalogPorts['get'] };
 
 export function liveModels(profile: RuntimeConfig['profile'], options: Options) {
   const cache = new Map<string, { expires: number; pending: Promise<string[]> }>();
+  const lastGood = new Map<string, string[]>();
   return function models(definition: RegisteredLiveAdapter): Promise<string[]> {
     const list = definition.listModels?.bind(definition);
     if (!list) return Promise.resolve([]);
@@ -33,11 +34,13 @@ export function liveModels(profile: RuntimeConfig['profile'], options: Options) 
       )
       .then((rows) => {
         if (!rows.length) throw new Error('Empty model list');
-        return [...new Set(rows)].sort();
+        const sorted = [...new Set(rows)].sort();
+        lastGood.set(descriptor.id, sorted);
+        return sorted;
       })
       .catch(() => {
-        console.warn(`Live model list unavailable for ${descriptor.id}. Using its static catalog.`);
-        return [];
+        console.warn(`Live model list unavailable for ${descriptor.id}. Using known models.`);
+        return lastGood.get(descriptor.id) ?? [];
       });
     cache.set(descriptor.id, { expires: Date.now() + 300_000, pending });
     return pending;

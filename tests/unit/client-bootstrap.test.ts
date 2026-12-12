@@ -45,7 +45,7 @@ test('bootstrap uses the shared model adapter, profile instructions and envelope
     profile.strings = {};
     const fallback = clientDispatcherPorts(options)!;
     expect(fallback.strings).toEqual({ clarify: '', progress: '' });
-    expect(fallback.instructions).toContain('experimental read-only');
+    expect(fallback.instructions).toContain('The server still checks tool authorization.');
   } finally {
     store.close();
   }

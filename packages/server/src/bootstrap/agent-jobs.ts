@@ -106,11 +106,7 @@ async function submitJob(
 ): Promise<ExternalAgentResult> {
   const { store } = options;
   if (!access.submit || !access.owner) throw new JobAccessError(403);
-  if (
-    !options.profile.agent_jobs?.agents?.includes(input.agent) ||
-    !options.profile.agents?.[input.agent]
-  )
-    throw new JobAccessError(403);
+  if (!agentJobTargetAllowed(options.profile, input.agent)) throw new JobAccessError(403);
   const scope = JSON.stringify([options.folder, 'agent-job', access.owner]);
   const prior = store.idempotentResult<AgentAcceptance>(scope, input.idempotency_key);
   const sessionId = prior
@@ -152,6 +148,14 @@ async function submitJob(
     asText(task.data['principal']),
   );
   return project(owned(options, accepted.taskId, access.owner));
+}
+
+export function agentJobTargetAllowed(profile: RuntimeConfig['profile'], agent: string): boolean {
+  return (
+    profile.agent_jobs?.agents?.includes(agent) === true &&
+    profile.agents !== undefined &&
+    Object.hasOwn(profile.agents, agent)
+  );
 }
 
 async function authorize(runtime: Owner, name: string, input: JsonValue): Promise<void> {

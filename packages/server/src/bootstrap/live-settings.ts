@@ -64,7 +64,7 @@ export function liveSettings(
           if (
             typeof block.values.model === 'string' &&
             definition.descriptor.settings.some(
-              (field) => field.key === 'model' && field.kind === 'choice',
+              (field) => field.key === 'model' && field.kind === 'choice' && !field.customChoice,
             )
           ) {
             const models = await listModels(definition);
@@ -218,6 +218,7 @@ function validateBlock(block: AdapterSettingsBlock, { descriptor }: RegisteredLi
       throw new InputError(`Invalid browser setting for ${descriptor.id}: ${key}`);
     if (
       field.kind === 'choice' &&
+      !field.customChoice &&
       field.key === 'voice' &&
       !field.options?.some((option) => option.value === value)
     )
@@ -231,7 +232,8 @@ function validateModel(
   models: string[],
   profile: Profile,
 ): void {
-  const listed = descriptor.settings.find(({ key }) => key === 'model')?.options;
+  const field = descriptor.settings.find(({ key }) => key === 'model');
+  const listed = field?.options;
   if (model === profile.live.adapters?.[descriptor.id]?.model) return;
   if (models.length ? models.includes(model) : listed?.some((option) => option.value === model))
     return;

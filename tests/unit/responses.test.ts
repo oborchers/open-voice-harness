@@ -9,8 +9,12 @@ test('immediate Responses work remains busy through local results and continuati
   const session = store.resume('/test');
   const sent: object[] = [];
   const responses = new Responses(
+    'fixture',
     () => {},
-    (event) => sent.push(event),
+    (event) => {
+      sent.push(event);
+      return true;
+    },
   );
   expect(responses.pending).toBe(false);
   responses.event({ type: 'response.created', response: { id: 'r' } }, 'd');
@@ -26,7 +30,7 @@ test('immediate Responses work remains busy through local results and continuati
   responses.event({ type: 'response.completed', response: { id: 'r' } }, 'd');
   expect(responses.pending).toBe(true);
   responses.result(
-    'c',
+    'fixture:response:c',
     externalEnvelope(store, session.id, {
       id: 'result',
       source: 'test',
@@ -54,8 +58,9 @@ test('continuation acceptance has a configurable timeout and every pending timer
   const session = store.resume('/test');
   let expired = 0;
   const responses = new Responses(
+    'fixture',
     () => {},
-    () => {},
+    () => true,
     {
       scheduler: time.scheduler,
       timeoutMs: 2000,
@@ -82,7 +87,7 @@ test('continuation acceptance has a configurable timeout and every pending timer
       'd',
     );
     responses.event({ type: 'response.completed', response: { id } }, 'd');
-    responses.result(id, result);
+    responses.result(`fixture:response:${id}`, result);
   };
   request('first');
   time.advance(1999);
@@ -108,8 +113,9 @@ test('overlapping continuations replace the first deadline and expire only the l
   const sessionId = store.resume('/test').id;
   let expired = 0;
   const responses = new Responses(
+    'fixture',
     () => {},
-    () => {},
+    () => true,
     {
       scheduler: time.scheduler,
       timeoutMs: 2000,
@@ -138,11 +144,11 @@ test('overlapping continuations replace the first deadline and expire only the l
     );
   }
   responses.event({ type: 'response.completed', response: { id: 'first' } }, 'first');
-  responses.result('first', result);
+  responses.result('fixture:response:first', result);
   expect(time.pending).toBe(1);
   time.advance(500);
   responses.event({ type: 'response.completed', response: { id: 'second' } }, 'second');
-  responses.result('second', result);
+  responses.result('fixture:response:second', result);
   expect(time.pending).toBe(1);
   time.advance(1500);
   expect(expired).toBe(0);
@@ -159,8 +165,9 @@ test('overlapping continuations replace the first deadline and expire only the l
 test('hosted calls remain pending without response.created and clear on item completion, response failure or close', () => {
   for (const type of ['web_search_call', 'file_search_call', 'code_interpreter_call']) {
     const responses = new Responses(
+      'fixture',
       () => {},
-      () => {},
+      () => true,
     );
     const item = { id: 'hosted', type };
     responses.event({ type: 'response.output_item.added', response_id: 'r', item }, 'd');

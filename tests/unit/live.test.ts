@@ -70,8 +70,8 @@ function scripted() {
   const events: LiveEvent[] = [];
   live.subscribe((event) => events.push(event));
   const receive = (value: object) => connections.at(-1)!.events.message(JSON.stringify(value));
-  const start = () => {
-    live.connect(input);
+  const start = (overrides?: Partial<LiveConnect>) => {
+    live.connect({ ...input, ...overrides });
     connections.at(-1)!.events.open();
     receive({ type: 'session.started', session: { expires_at: 12345 } });
   };
@@ -88,6 +88,35 @@ function scripted() {
       backpressure = true;
     },
   };
+}
+for (const [format, bytes, decoded, wire] of [
+  [
+    'pcm24',
+    '4\u00124\u00124\u00124\u00124\u00124\u0012',
+    0x1234,
+    { type: 'audio/pcm', rate: 24000 },
+  ],
+  ['pcm16', '4\u00124\u00124\u00124\u0012', 0x1234, { type: 'audio/pcm', rate: 16000 }],
+  ['pcmu', '\u00ad\u00ad', 4604, { type: 'audio/pcmu', rate: 8000 }],
+  ['pcma', '\u0087\u0087', 4736, { type: 'audio/pcma', rate: 8000 }],
+] as const) {
+  test(`GPT-Live ${format} converts audio on both sides of the WebSocket`, () => {
+    const t = scripted();
+    t.start({ audioFormat: format, voice: 'voice_fixture' });
+    const sent = t.connections[0]!.sent;
+    expect(sent[0]).toMatchObject({
+      session: { audio: { format: wire, output: { voice: { id: 'voice_fixture' } } } },
+    });
+    for (let i = 0; i < 6; i++)
+      expect(t.live.sendAudio({ ...packet, samples: Int16Array.of(0x1234) })).toBe(true);
+    const payload = (sent.slice(1) as { audio: string }[]).map(({ audio }) => atob(audio)).join('');
+    expect(payload).toBe(bytes);
+    t.receive({ type: 'session.output_audio.delta', delta: btoa(bytes) });
+    const out = t.events.at(-1);
+    expect(out).toMatchObject({ type: 'audio', position: 0 });
+    if (out?.type !== 'audio') throw new Error('Missing relay audio');
+    expect(atob(out.audio)).toBe(String.fromCharCode(decoded & 255, decoded >> 8).repeat(6));
+  });
 }
 function envelope() {
   const { store } = harness();
@@ -443,24 +472,50 @@ test('Responses deduplicates call IDs and waits for every result and completion 
   event(call('fast'));
   event({ type: 'ignored' });
   event({ type: 'response.output_item.done', item: { type: 'function_call' } });
-  expect(s.events.filter((e) => e.type === 'toolRequested')).toHaveLength(2);
+  expect(s.events.filter((e) => e.type === 'toolRequested')).toHaveLength(0);
+  event({ type: 'response.completed', response: { id: 'response-a' } });
+  const calls = s.events.filter((e) => e.type === 'toolRequested');
+  expect(calls).toHaveLength(2);
   expect(
     s.events.filter((e) => e.type === 'toolRequested').every((e) => e.responseId === 'response-a'),
   ).toBe(true);
   const value = envelope();
   s.live.submitToolResult('unknown', value);
-  s.live.submitToolResult('fast', value);
-  event({ type: 'response.completed', response: { id: 'response-a' } });
+  s.live.submitToolResult(calls[0]!.callId, value);
   expect(
     s.connections[0]!.sent.filter((e) => 'type' in e && e.type === 'response.create'),
   ).toHaveLength(0);
-  s.live.submitToolResult('slow', value);
-  s.live.submitToolResult('slow', value);
+  s.live.submitToolResult(calls[1]!.callId, value);
+  s.live.submitToolResult(calls[1]!.callId, value);
   event({ type: 'response.completed', response: { id: 'response-a' } });
   expect(
     s.connections[0]!.sent.filter((e) => 'type' in e && e.type === 'response.create'),
   ).toHaveLength(1);
   s.live.close();
+});
+test('a WebSocket without a provider session ID still scopes repeated provider call IDs', () => {
+  const s = scripted();
+  for (let connection = 0; connection < 2; connection++) {
+    s.start({ providerGen: connection + 1 });
+    s.receive({
+      type: 'response.event',
+      delegation_id: 'same-delegation',
+      event: {
+        type: 'response.output_item.done',
+        response_id: 'same-response',
+        item: { type: 'function_call', call_id: 'same-call', name: 'read', arguments: '{}' },
+      },
+    });
+    s.receive({
+      type: 'response.event',
+      delegation_id: 'same-delegation',
+      event: { type: 'response.completed', response: { id: 'same-response' } },
+    });
+  }
+  const calls = s.events.filter((event) => event.type === 'toolRequested');
+  expect(calls).toHaveLength(2);
+  expect(calls[0]!.callId).not.toBe(calls[1]!.callId);
+  expect(calls.every(({ callScope }) => callScope === 'gpt-live')).toBe(true);
 });
 test('provider send failures are reported without echoing raw diagnostics', () => {
   const s = scripted();
@@ -588,7 +643,7 @@ test('adapter bounds a provider continuation that never receives response.create
     { type: 'response.completed', response: { id: 'r' } },
   ])
     wire.message(JSON.stringify({ type: 'response.event', delegation_id: 'd', event }));
-  live.submitToolResult('c', envelope());
+  live.submitToolResult(observations.find((e) => e.type === 'toolRequested')!.callId, envelope());
   expect(live.immediateWork).toBe(true);
   time.advance(2000);
   expect(live.immediateWork).toBe(false);

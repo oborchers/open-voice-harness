@@ -32,19 +32,25 @@ are described in [the runtime contract](runtime-contract.md).
 | Capability | Provider can | OVH uses | Reason for any difference |
 | --- | --- | --- | --- |
 | Endpoint | [Live Sessions API][openai-live] | `/v1/live/sessions` | WebSocket sends the start event. WebRTC posts the offer and opens a separate WebSocket for control messages. |
-| Models | [GPT-Live model family][openai-live] | gpt-live-1.1 | Shipped choice. Profile and catalog can select other models. |
+| Models | [GPT-Live model family][openai-live] | gpt-live-1.1, gpt-live-1 | The browser also accepts provider model IDs entered by the operator. |
 | Transports | [WebRTC, WebSocket and SIP][openai-live] | WebRTC, WebSocket | Gap: The integration has no telephone connection. |
-| Audio input | [PCM on WebSocket and a media track on WebRTC][openai-live] | Mono PCM16LE at 24000 Hz | OVH sends PCM appends in order and splits larger input chunks. WebRTC negotiates browser audio directly. |
-| Audio output | [Socket audio events or a WebRTC media track][openai-live] | Mono PCM16LE at 24000 Hz | OVH splits larger output events into relay packets and queues them for playback. WebRTC negotiates browser audio directly. |
-| Audio format conversion | None | None | |
+| Audio input | [PCM at 24 or 16 kHz, G.711 μ-law or A-law at 8 kHz][openai-audio] | Mono PCM16LE at 24000 Hz | This is the internal relay format. WebSocket converts to the chosen provider format. WebRTC negotiates browser audio directly. |
+| Audio output | [The same format as input on WebSocket][openai-audio] | Mono PCM16LE at 24000 Hz | The relay converts to its internal format. WebRTC uses the negotiated media track. |
+| Audio format conversion | Bidirectional | Bidirectional | |
+| WebRTC speech wake | [Optional threshold between 0 and 1][openai-create] | Optional threshold between 0 and 1 | |
+| WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
+| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | The provider acknowledges the context append. It does not correlate a spoken output turn to that append. |
 | Interruption | [Full-duplex speech][openai-live] | Local | OVH detects speech locally so the browser can stop playback. Provider output alone cannot establish what the caller heard. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
-| How tools run | [Responses, Client][openai-tools] | Responses, Client | |
-| Provider-run tools | [Responses tools including web search][openai-tools] | web_search | [Search configuration can turn it off][search]. Client delegation runs its own tools. |
+| How tools run | [Responses, Client, Decisions][openai-create] | Responses, Client, Decisions | |
+| Provider-run tools | [Responses tools including web search][openai-tools] | web_search, file_search, code_interpreter, image_generation | Tools run only when the profile enables them. Local shell, computer, patch and remote MCP execution stay behind the local tool gate. |
+| Responses tool rounds | [Multiple calls per response][openai-tools] | Parallel reads and ordered effects | The request passes the provider setting only if set. The server groups calls and finishes the results before continuing. |
+| Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Strict mode uses the supported schema projection. All calls still use the local argument validator. |
+| Client tool catalog | [The application supplies the tools][openai-tools] | Profile tools and optional read-only mode | Writes and unknown effects require an explicit profile grant before the tool gate runs. |
 | Context updates | [Acknowledged][openai-context] | Acknowledged | |
 | Context window | [128000 tokens by default][openai-context] | 128000 tokens | Profile can set an explicit context limit. |
 | Context message size | [500 content tokens][openai-context] | 500 content tokens | Larger updates are split without shortening the content. |
-| Keep the same provider session | [Attach controls to an active session][openai-sideband] or [start a new session from a stored recording][openai-context] | Unsupported | Gap: DR-1258 (GPT-Live im Open Voice Harness voll nutzen: parallele Werkzeuge, Client-Delegation, getippter Text und Anbieteroptionen). WebRTC reconnects to an existing sideband. A replacement conversation session receives restored context. |
+| Keep the same provider session | [Attach controls to an active session][openai-sideband] or [start a new session from a stored recording][openai-context] | Unsupported | WebRTC reattaches to the active media session after losing its control connection. Gap: DR-1265 (Gespeicherten GPT-Live-Anbieterzustand beim Wechsel im Open Voice Harness weiterverwenden). OVH starts replacement sessions from local context. |
 | Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. |
 
 ## gemini-live
@@ -118,6 +124,30 @@ Call duration and cost limits are OVH settings. Leave either setting blank or
 set it to zero to disable it. WebRTC also has an optional standby policy.
 Use the active policy to leave standby off.
 
+OpenAI references for GPT-Live session options were checked on 2026-12-12.
+
+Set `typedInput = "text-model"` under `profile.live.adapters.gpt-live` to
+choose the separate text model during a call. With `typedInput = "live"`,
+text without attachments goes to GPT-Live. GPT-Live reports whether it
+accepted the text as context. The transcript carries its spoken reply.
+
+Set `clientReadOnly = true` in the same section to restrict Client delegation
+to tools classified as reads. Use `profile.tools.enabled` to grant named
+tools with other effects. Tool hooks still apply to every local execution.
+
+Put `store`, `safety_identifier`, `acknowledgement_delay_ms`, `triggers` and
+`functionStrict` in the `gptOptions` table. Put a Decisions model and its
+questions in `gptOptions.decisions`. The `gptOptions.responses` table accepts
+`parallel_tool_calls`, `max_output_tokens`, `reasoning`, `service_tier`,
+`text`, `tool_choice` and `hostedTools`. Omit a field to use the provider's
+default. `store = false` disables provider recording.
+
+The [search profile][search] can enable local search in either tool mode.
+To also offer OpenAI's hosted search in Responses mode, add
+`{ type = "web_search" }` to `gptOptions.responses.hostedTools`. The Live
+create-session reference only declares the tool type for hosted web search.
+Use a local search backend for options outside that schema.
+
 The GPT-Live references describe [audio appends][openai-wire] and a
 three-second sideband replay window with stable event IDs where available
 ([sideband][openai-sideband], checked 2026-12-12). The sideband window affects
@@ -130,6 +160,8 @@ and uses a short quiet interval to form the candidate request for client
 delegation.
 
 [openai-wire]: https://developers.openai.com/api/reference/resources/live/primary-websocket#client-events
+[openai-create]: https://developers.openai.com/api/reference/resources/live/methods/create
+[openai-audio]: https://developers.openai.com/api/docs/guides/voice-websockets#choose-the-audio-format
 [openai-live]: https://developers.openai.com/api/docs/guides/live
 [openai-context]: https://developers.openai.com/api/docs/guides/live-conversations
 [openai-tools]: https://developers.openai.com/api/docs/guides/live-delegation

@@ -2,7 +2,7 @@ import { countAppendTokens } from '../../packages/live/src/gpt-injection';
 import { expect } from 'bun:test';
 import { effectiveConfig, externalEnvelope, profileText, readLiveUsage, taskText } from '@ovh/core';
 import type {
-  AdapterSettingValue,
+  AdapterProfile,
   AudioPacket,
   ClientDispatcherPorts,
   LiveAdapterPorts,
@@ -19,7 +19,7 @@ import { VoiceLimits } from '../../packages/server/src/ingress/voice-limits';
 type LivePeer = ReturnType<typeof livePeer>;
 export type LiveProbe = (capability: string, verify: () => void | Promise<void>) => Promise<void>;
 export type LiveCase = {
-  settings: Record<string, AdapterSettingValue>;
+  settings: AdapterProfile;
   ready(peer: LivePeer): void;
   acknowledge?(peer: LivePeer, part: Record<string, unknown>): void;
   observeInjection?(fixture: LiveFixture, position: number): void;
@@ -114,11 +114,11 @@ function liveFixture(id: string, settings: LiveCase['settings']) {
     });
   const dispatcher: ClientDispatcherPorts = {
     model: {
-      turn: () =>
+      turn: (input) =>
         Promise.resolve({
           text: '',
-          finish: 'tools',
-          toolCalls: [{ name: 'read', input: { path: 'example' } }],
+          finish: input.exchanges.length ? 'stop' : 'tools',
+          toolCalls: input.exchanges.length ? [] : [{ name: 'read', input: { path: 'example' } }],
         }),
     },
     instructions: profileText('Read the quoted context.'),
@@ -172,7 +172,7 @@ function liveFixture(id: string, settings: LiveCase['settings']) {
         history: [],
         ...selection.resolved.connection,
         ...selection.resolved.detection,
-        hostedTools: resolved.hostedTools.map((type) => ({ type })),
+        hostedTools: resolved.hostedTools.includes('web_search') ? [{ type: 'web_search' }] : [],
         ...(selection.resolved.offerTools
           ? {
               tools: [{ name: 'read', description: 'Read', parameters: { type: 'object' } }],
@@ -222,7 +222,7 @@ const packet: AudioPacket = {
 export async function conformLive(
   id: string,
   scenario: LiveCase,
-): Promise<{ transport: LiveTransport; capabilities: string[]; endpoint: string }> {
+): Promise<{ transport: LiveTransport; model?: string; capabilities: string[]; endpoint: string }> {
   const f = liveFixture(id, scenario.settings);
   const { descriptor, resolved } = f.selection;
   const capabilities: string[] = [];
@@ -294,7 +294,8 @@ export async function conformLive(
     expect(f.peer.sockets.map((socket) => socket.closes)).toEqual(closes);
     const url = f.peer.requests[0]?.url ?? f.peer.urls[0];
     const endpoint = url ? '`' + new URL(url).pathname + '`' : 'In-process';
-    return { transport: resolved.transport, capabilities, endpoint };
+    const { model } = resolved.connection;
+    return { transport: resolved.transport, ...(model ? { model } : {}), capabilities, endpoint };
   } finally {
     f.close();
   }

@@ -201,7 +201,15 @@ test('real signaling creates one server-authorized session, attaches before answ
       session: {
         model: 'gpt-live-1.1',
         audio: { output: { voice: 'nuri' } },
-        client: { data_channel: { allowed_client_events: [], allowed_server_events: [] } },
+        client: {
+          data_channel: {
+            allowed_client_events: [],
+            allowed_server_events: [
+              { type: 'session.input_transcript.delta' },
+              { type: 'session.output_transcript.delta' },
+            ],
+          },
+        },
       },
       transport: { type: 'webrtc', sdp: offer },
     },

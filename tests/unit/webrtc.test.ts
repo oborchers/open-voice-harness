@@ -133,6 +133,7 @@ function call(s: ReturnType<typeof fixture>) {
     delegation_id: 'd',
     event: { type: 'response.completed', response: { id: 'r' } },
   });
+  return s.events.find((event) => event.type === 'toolRequested')!.callId;
 }
 
 test('WebRTC exposes the configured context limit or the adapter default', () => {
@@ -174,10 +175,10 @@ test('WebRTC requests an offer per generation and becomes ready only after serve
 test('WebRTC standby accepts a tool result without claiming message wake or device delivery', async () => {
   const s = fixture();
   await s.start();
-  call(s);
+  const callId = call(s);
   s.receive({ type: 'session.paused', event_id: 'paused' });
   expect(s.events.at(-1)).toMatchObject({ type: 'paused', observation: 'observed' });
-  s.live.submitToolResult('c', envelope());
+  s.live.submitToolResult(callId, envelope());
   expect(s.peers[0]!.sent.map((e) => (e as { type: string }).type)).toEqual([
     'response.item.create',
     'response.create',
@@ -200,7 +201,7 @@ test('WebRTC standby accepts a tool result without claiming message wake or devi
 test('repeated sideband reattachment deduplicates replay and delivers a held tool result once', async () => {
   const s = fixture();
   await s.start();
-  call(s);
+  const callId = call(s);
   const old = s.peers[0]!;
   s.receive({ type: 'session.input_transcript.delta', event_id: 'transcript', delta: 'first' });
   s.receive({ type: 'session.input_transcript.delta', delta: 'before loss' });
@@ -208,8 +209,8 @@ test('repeated sideband reattachment deduplicates replay and delivers a held too
   old.events.error();
   expect(s.live.power('standby')).toBe(false);
   expect(() => s.live.inject(profileText('x'), 'silent')).toThrow('disconnected');
-  s.live.submitToolResult('c', envelope(), 0);
-  s.live.submitToolResult('c', envelope());
+  s.live.submitToolResult(callId, envelope(), 0);
+  s.live.submitToolResult(callId, envelope());
   expect(old.sent).toEqual([]);
   s.time.advance(249);
   await settle();
@@ -233,7 +234,7 @@ test('repeated sideband reattachment deduplicates replay and delivers a held too
   ]);
   expect(s.events.filter((e) => e.type === 'audio')).toHaveLength(0);
   expect(s.peers[1]!.sent).toHaveLength(2);
-  s.live.submitToolResult('c', envelope());
+  s.live.submitToolResult(callId, envelope());
   expect(s.peers[1]!.sent).toHaveLength(2);
   old.events.message('{');
   expect(s.events.some((e) => e.type === 'error')).toBe(false);
@@ -329,6 +330,7 @@ test('session creation retains profile authority and exposes no frontend command
     ...input,
     history: [{ role: 'user', text: 'Old request' }],
     historyBoundary: profileText('Wait for a new request.'),
+    wakeThreshold: 0,
     idle: { policy: 'auto', standbyAfterSeconds: 5, closeAfterSeconds: 60 },
   }) as {
     idle_timeout_s?: number;
@@ -349,9 +351,14 @@ test('session creation retains profile authority and exposes no frontend command
     ],
     idle_timeout_s: 5,
     audio: { output: { voice: 'nuri' } },
-    wake_policy: { type: 'speech', vad_threshold: 0.5 },
-    client: { data_channel: { allowed_client_events: [], allowed_server_events: [] } },
+    wake_policy: { type: 'speech', vad_threshold: 0 },
+    client: { data_channel: { allowed_client_events: [] } },
   });
+  expect(webRtcSession(input)).not.toHaveProperty('wake_policy');
+  expect(webRtcSession({ ...input, wakeThreshold: 1 })).toHaveProperty(
+    'wake_policy.vad_threshold',
+    1,
+  );
   expect(webRtcSession(input)).not.toHaveProperty('idle_timeout_s');
   expect(webRtcSession({ ...input, idle: { policy: 'active' } })).not.toHaveProperty(
     'idle_timeout_s',
@@ -428,6 +435,11 @@ test('reattachment replay window preserves fresh ID-less tools and acknowledgmen
       response_id: 'fresh-response',
       item: { type: 'function_call', call_id: 'fresh-call', name: 'read', arguments: '{}' },
     },
+  });
+  s.receive({
+    type: 'response.event',
+    delegation_id: 'new',
+    event: { type: 'response.completed', response: { id: 'fresh-response' } },
   });
   expect(s.events.filter((e) => e.type === 'toolRequested')).toHaveLength(1);
   s.live.inject(profileText('fresh message'), 'spoken');

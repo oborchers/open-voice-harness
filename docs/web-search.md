@@ -65,20 +65,20 @@ No alternate provider is selected on failure.
 
 ## Voice search
 
-The GPT-Live voice path and Responses delegation keep hosted OpenAI search by
-default. Configuring `tools.search` adds the local tool to built-in task agents
-without replacing hosted voice search. To use the local tool in voice too:
+Configure `profile.tools.search` to enable the local search tool in Client
+and Responses delegation. The same tool is available to built-in agents.
+If the profile has a `tools.enabled` allowlist, include `web_search`.
 
-```toml
-[profile.tools]
-search_backend = "builtin"
-```
+You can also offer OpenAI's hosted search to Responses delegation. Set
+`search_backend = "openai-hosted"` under `profile.tools`, or add
+`{ type = "web_search" }` to the adapter's `gptOptions.responses.hostedTools`.
+Omit both settings to leave hosted search off. The local tool and the hosted
+tool can be used in the same profile.
 
-This requires `tools.search` and removes the hosted search declaration from voice
-delegation. `search_backend = "disabled"` disables hosted search while leaving an
-explicitly configured built-in search available. To disable every local search
-call, remove `tools.search` or omit `web_search` from an explicit `tools.enabled`
-allowlist.
+The [Live session reference](https://developers.openai.com/api/reference/resources/live/methods/create)
+lists only the tool type for hosted `web_search` in this endpoint, checked
+2026-12-12. Search settings such as the local provider and result limit belong
+in `profile.tools.search`.
 
 ## Page domain rules
 

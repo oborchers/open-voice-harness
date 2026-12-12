@@ -12,6 +12,22 @@ type Props = {
 
 export function AdapterSetting({ field, value, change, disabled }: Props) {
   const hint = useId();
+  if (field.customChoice)
+    return (
+      <>
+        <SettingInput
+          key={String(value)}
+          {...{ field, value, change, disabled }}
+          hint={hint}
+          list={`${hint}-options`}
+        />
+        <datalist id={`${hint}-options`}>
+          {field.options?.map(({ value, label }) => (
+            <option key={value} value={value} label={label} />
+          ))}
+        </datalist>
+      </>
+    );
   if (field.kind === 'choice') {
     const current = typeof value === 'string' ? value : '';
     const listed = field.options ?? [];
@@ -61,7 +77,14 @@ export function AdapterSetting({ field, value, change, disabled }: Props) {
   return <SettingInput key={String(value)} {...{ field, value, change, disabled }} hint={hint} />;
 }
 
-function SettingInput({ field, value, change, disabled, hint }: Props & { hint: string }) {
+function SettingInput({
+  field,
+  value,
+  change,
+  disabled,
+  hint,
+  list,
+}: Props & { hint: string; list?: string }) {
   const numeric = field.kind === 'integer' || field.kind === 'number';
   const emptyValue = field.unlimitedAtZero ? 0 : field.default;
   const scale = field.displayScale ?? 1;
@@ -82,6 +105,7 @@ function SettingInput({ field, value, change, disabled, hint }: Props & { hint: 
       </span>
       <input
         type={numeric ? 'number' : 'text'}
+        list={list}
         defaultValue={initial}
         disabled={disabled}
         min={field.minimum === undefined ? undefined : field.minimum / scale}

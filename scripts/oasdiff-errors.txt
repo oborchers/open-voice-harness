@@ -2,6 +2,10 @@
 # The UTC expiry date is the last day the entry is valid.
 # DR-1242 (Alte API-Route, parallele Agentenschnittstellen und interne Werkzeugaliase im Open Voice Harness entfernen).
 DR-1242 2027-01-12 POST /v1/session API removed without deprecation
+# DR-1258 (GPT-Live im Open Voice Harness voll nutzen: parallele Werkzeuge, Client-Delegation, getippter Text und Anbieteroptionen).
+DR-1258 2027-01-12 POST /v1/conversations/{id}/messages added the new `sent` enum value to the `state` response property for the response status `200`
+DR-1258 2027-01-12 GET /v1/conversations/{id}/messages/{message} added the new `sent` enum value to the `state` response property for the response status `200`
+DR-1258 2027-01-12 POST /v1/conversations/{id}/messages/{message}/cancel added the new `sent` enum value to the `state` response property for the response status `200`
 # DR-1259 (Textgespräche, eingebauten Agenten und Zusammenfassung im Open Voice Harness ohne künstliche Runden, Fristen und Kürzungen betreiben).
 DR-1259 2027-01-12 POST /v1/conversations/{id}/messages the `input/text` response property's maxLength was unset from `32000` for the response status `200`
 DR-1259 2027-01-12 GET /v1/conversations/{id}/messages/{message} the `input/text` response property's maxLength was unset from `32000` for the response status `200`

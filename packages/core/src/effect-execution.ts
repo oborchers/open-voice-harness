@@ -4,6 +4,7 @@ import type { EffectExecutor, EffectPermit, ToolEffect } from './contracts/effec
 interface ExecutionContext {
   background?: boolean;
   model?: boolean;
+  retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
   onStart?: () => void;
@@ -14,8 +15,9 @@ function entrySource(
   name: string,
   input: JsonValue,
   result: JsonValue,
+  context: ExecutionContext,
 ): string {
-  if (!entry) return `tool:${name}`;
+  if (!entry || (context.model && !context.retainResultSource)) return `tool:${name}`;
   return typeof entry.source === 'string' ? entry.source : entry.source(input, result);
 }
 function timedOut(result: JsonValue): boolean {
@@ -107,7 +109,7 @@ export class EffectExecution {
     this.checkpoint(epoch, context);
     const envelope = this.boundary.envelope({
       id,
-      source: context.model ? `tool:${name}` : entrySource(entry, name, input, result),
+      source: entrySource(entry, name, input, result, context),
       kind: 'tool_result',
       time: this.boundary.now(),
       text: JSON.stringify({

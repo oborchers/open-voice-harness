@@ -1,6 +1,7 @@
 [
   {
     "transport": "websocket",
+    "model": "gpt-live-1.1",
     "capabilities": [
       "audio", "model:gpt-live-1.1", "interruption:local", "tools:responses",
       "tools:client", "hosted:web_search", "context:acknowledged", "usage:cumulative"
@@ -8,8 +9,9 @@
   },
   {
     "transport": "webrtc",
+    "model": "gpt-live-1.1",
     "capabilities": [
-      "audio", "model:gpt-live-1.1", "interruption:local", "tools:responses", "tools:client"
+      "audio", "model:gpt-live-1.1", "interruption:local", "tools:responses", "tools:client", "tools:decisions"
     ]
   }
 ]

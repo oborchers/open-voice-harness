@@ -67,7 +67,7 @@ test('pre_tool denial blocks HTTP and credential reads and returns an external e
   expect(outcome(await app.tools.invoke('web_search', { query: '' })).status).toBe('failed');
 });
 
-test('builtin loop receives search tools and external results while voice keeps hosted default', async () => {
+test('a read-only built-in loop receives local search tools and external results with hosted search off', async () => {
   const { options, ports, seen } = launch();
   const h = harness();
   close.push(() => h.store.close());
@@ -80,10 +80,17 @@ test('builtin loop receives search tools and external results while voice keeps 
     services.runtime.close();
     services.mcp.close();
   });
-  expect(services.hostedTools).toEqual([{ type: 'web_search' }]);
+  expect(services.hostedTools).toEqual([]);
   expect(services.voiceTools.definitions().some((tool) => tool.name === 'web_search')).toBe(true);
   expect(services.tools.modelDefinitions().some((tool) => tool.name === 'web_search')).toBe(true);
-  const builtin = builtinPorts(services, gate, { home: options.home, ...ports.secrets });
+  const credentials = { home: options.home, ...ports.secrets };
+  expect(
+    builtinPorts(services, gate, credentials)
+      .tools()
+      .some(({ name }) => name === 'write'),
+  ).toBe(true);
+  const builtin = builtinPorts(services, gate, credentials, () => true);
+  expect(builtin.tools().some(({ name }) => name === 'write')).toBe(false);
   const turns: ModelTurn[] = [];
   const agentId = parseId('agt', h.ids.next('agt')),
     taskId = parseId('task', h.ids.next('task'));
@@ -228,20 +235,18 @@ base_url="http://localhost:8888"
     };
     const tools = startup.session.delegation.responses.tools;
     expect(tools.some((tool) => tool.type === 'web_search')).toBe(backend === 'openai-hosted');
-    expect(tools.some((tool) => tool.name === 'web_search')).toBe(backend === 'builtin');
-    if (backend === 'builtin') {
-      const output = peer.result('search-call');
-      peer.call('search-call', 'web_search', { query: 'example' });
-      const envelope = JSON.parse((await output).item.output) as {
-        external: { text: string; kind: string };
-      };
-      expect(envelope.external.kind).toBe('tool_result');
-      expect(JSON.parse(envelope.external.text)).toMatchObject({
-        status: 'succeeded',
-        result: { results: [result] },
-      });
-      expect(searches).toBe(1);
-    }
+    expect(tools.some((tool) => tool.name === 'web_search')).toBe(true);
+    const output = peer.result('search-call');
+    peer.call('search-call', 'web_search', { query: 'example' });
+    const envelope = JSON.parse((await output).item.output) as {
+      external: { text: string; kind: string };
+    };
+    expect(envelope.external.kind).toBe('tool_result');
+    expect(JSON.parse(envelope.external.text)).toMatchObject({
+      status: 'succeeded',
+      result: { results: [result] },
+    });
+    expect(searches).toBe(1);
   });
 }
 

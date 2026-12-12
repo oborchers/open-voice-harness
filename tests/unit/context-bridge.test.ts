@@ -101,8 +101,9 @@ test('speech, output and requested or running tools defer the pending bridge', (
 test('hosted tools and Responses continuation defer a bridge until the backend finishes', () => {
   const f = prepared();
   const responses = new Responses(
+    'fixture',
     () => {},
-    () => {},
+    () => true,
   );
   Object.defineProperty(f.live, 'immediateWork', { get: () => responses.pending });
   responses.event({ type: 'response.created', response: { id: 'r' } }, 'd');
@@ -126,7 +127,7 @@ test('hosted tools and Responses continuation defer a bridge until the backend f
   );
   responses.event({ type: 'response.completed', response: { id: 'r' } }, 'd');
   responses.result(
-    'c',
+    'fixture:response:c',
     internalEnvelope({ id: 'tool', time: f.time.clock.now(), text: 'Task accepted' }),
   );
   f.time.advance(1000);

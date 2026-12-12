@@ -20,7 +20,7 @@ export class TypedInputs {
     return Boolean(
       this.db
         .query(
-          "SELECT 1 FROM typed_inputs WHERE session_id=? AND json_extract(value,'$.state') IN ('queued','running') LIMIT 1",
+          "SELECT 1 FROM typed_inputs WHERE session_id=? AND json_extract(value,'$.state') IN ('queued','running','sent') LIMIT 1",
         )
         .get(session),
     );
@@ -28,7 +28,7 @@ export class TypedInputs {
   recover(): { session: SessionId; message: TypedMessage }[] {
     const rows = this.db
       .query(
-        "UPDATE typed_inputs SET value=json_set(value,'$.state','interrupted','$.error','Server stopped before completion; submit a new message to continue') WHERE json_extract(value,'$.state') IN ('queued','running') RETURNING session_id,value",
+        "UPDATE typed_inputs SET value=json_set(value,'$.state','interrupted','$.error','Server stopped before completion; submit a new message to continue') WHERE json_extract(value,'$.state') IN ('queued','running','sent') RETURNING session_id,value",
       )
       .all() as { session_id: SessionId; value: string }[];
     return rows.map((row) => ({

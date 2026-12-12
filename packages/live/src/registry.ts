@@ -81,21 +81,27 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
     const transport = input.transport ?? 'webrtc';
     if (transport !== 'websocket' && transport !== 'webrtc')
       throw new Error('Unknown audio transport');
-    const { model, voice, delegation, backendModel } = input.connection;
-    if (!model || !voice || !input.hasPrompt || (delegation !== 'client' && !backendModel))
-      throw new Error('Live profile requires model, voice, responsesModel and prompt');
+    const { model, delegation, backendModel, gptOptions } = input.connection;
+    if (!model) throw new Error('GPT-Live requires a model');
+    if (delegation === 'decisions' && !gptOptions?.decisions)
+      throw new Error('Decisions delegation requires gptOptions.decisions');
+    if (delegation !== 'client' && delegation !== 'decisions' && !backendModel)
+      throw new Error('Responses delegation requires responsesModel');
     if (transport === 'webrtc') webRtcIdleTimeout(input.idle);
     return { ...input, transport };
   },
   resolve(input) {
     const client = input.connection.delegation === 'client';
+    const decisions = input.connection.delegation === 'decisions';
     return {
       ...resolveDetection(input, 'local'),
       transport: input.transport,
       capabilities: gptCapabilities(input),
-      offerTools: true,
-      hostedTools: client ? [] : gptDescriptor.tools.hostedTools,
+      offerTools: !decisions,
+      hostedTools: client || decisions ? [] : gptDescriptor.tools.hostedTools,
       needsDispatcher: client,
+      canonicalTools: client || input.connection.gptOptions?.functionStrict !== true,
+      ...(client && input.settings?.['clientReadOnly'] === true ? { readOnlyTools: true } : {}),
       summary: true,
     };
   },
@@ -106,7 +112,9 @@ function gptCapabilities(config: GptConfig): LiveCapabilities {
   return {
     ...(config.transport === 'webrtc' ? webRtcCapabilities : gptLiveCapabilities),
     ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
+    ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
     ...(config.connection.delegation === 'client' ? { toolMode: 'client' } : {}),
+    ...(config.connection.delegation === 'decisions' ? { toolMode: 'decisions' } : {}),
   };
 }
 
@@ -121,6 +129,8 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
       {
         ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
         ...(ports.dispatcher ? { client: ports.dispatcher } : {}),
+        ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
+        ...(config.connection.delegation === 'decisions' ? { toolMode: 'decisions' } : {}),
       },
     );
   return new GptLive(

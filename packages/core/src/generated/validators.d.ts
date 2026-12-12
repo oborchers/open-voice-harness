@@ -34,6 +34,10 @@ export function LiveAdapterDescriptor(data: unknown): data is import('../contrac
 export function LiveUsageModality(data: unknown): data is import('../contracts/generated').LiveUsageModality;
 export function LiveUsageTokens(data: unknown): data is import('../contracts/generated').LiveUsageTokens;
 export function LiveCapabilities(data: unknown): data is import('../contracts/generated').LiveCapabilities;
+export function GptAudioFormat(data: unknown): data is import('../contracts/generated').GptAudioFormat;
+export function GptLiveOptions(data: unknown): data is import('../contracts/generated').GptLiveOptions;
+export function GptDecisionQuestions(data: unknown): data is import('../contracts/generated').GptDecisionQuestions;
+export function GptResponsesOptions(data: unknown): data is import('../contracts/generated').GptResponsesOptions;
 export function LiveConnect(data: unknown): data is import('../contracts/generated').LiveConnect;
 export function AgentCapabilities(data: unknown): data is import('../contracts/generated').AgentCapabilities;
 export function AgentSubmission(data: unknown): data is import('../contracts/generated').AgentSubmission;

@@ -19,6 +19,78 @@ const websocket = { value: 'websocket', label: 'WebSocket' };
 const webrtc = { value: 'webrtc', label: 'WebRTC' };
 const local = { value: 'local', label: 'Local detector' };
 const provider = { value: 'provider', label: 'Provider detection' };
+const gptVoices = [
+  'alloy',
+  'ash',
+  'ballad',
+  'beacon',
+  'bossa',
+  'brise',
+  'calandria',
+  'cedar',
+  'cinder',
+  'compas',
+  'coral',
+  'delta',
+  'destello',
+  'echo',
+  'flitz',
+  'gleam',
+  'halo',
+  'harema',
+  'hornero',
+  'juni',
+  'luciernaga',
+  'marin',
+  'meridian',
+  'nira',
+  'noeul',
+  'nuri',
+  'pearl',
+  'quartz',
+  'ripple',
+  'sage',
+  'shida',
+  'shimmer',
+  'sillage',
+  'stone',
+  'tempo',
+  'verse',
+  'vesper',
+  'willow',
+] as const;
+const geminiVoices = [
+  'Zephyr',
+  'Puck',
+  'Charon',
+  'Kore',
+  'Fenrir',
+  'Leda',
+  'Orus',
+  'Aoede',
+  'Callirrhoe',
+  'Autonoe',
+  'Enceladus',
+  'Iapetus',
+  'Umbriel',
+  'Algieba',
+  'Despina',
+  'Erinome',
+  'Algenib',
+  'Rasalgethi',
+  'Laomedeia',
+  'Achernar',
+  'Alnilam',
+  'Schedar',
+  'Gacrux',
+  'Pulcherrima',
+  'Achird',
+  'Zubenelgenubi',
+  'Vindemiatrix',
+  'Sadachbia',
+  'Sadaltager',
+  'Sulafat',
+] as const;
 
 function choice(
   key: string,
@@ -37,6 +109,12 @@ function choice(
     default: defaultValue ?? option(values[0]).value,
     options: [option(values[0]), ...values.slice(1).map(option)],
   };
+}
+
+function voiceChoice(voices: readonly [Choice, ...Choice[]], description: string): Field {
+  const field = choice('voice', 'Voice', voices);
+  delete field.default;
+  return { ...field, customChoice: true, description };
 }
 
 const sessionTime: Field = {
@@ -97,16 +175,47 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
   configVersion: 1,
   protocolRevision: gptLiveCapabilities.protocolRevision,
   transports: ['webrtc', 'websocket'],
-  audio: { input: pcm24, output: pcm24, conversion: 'none' },
+  audio: { input: pcm24, output: pcm24, conversion: 'bidirectional' },
   interruption: { sources: gptLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
-    choice('model', 'Live model', [{ value: 'gpt-live-1.1', label: 'GPT-Live 1.1' }]),
-    choice('voice', 'Voice', [
-      { value: 'nuri', label: 'Nuri' },
-      { value: 'juni', label: 'Juni' },
-      { value: 'flitz', label: 'Flitz' },
-    ]),
+    {
+      ...choice('model', 'Live model', [
+        { value: 'gpt-live-1.1', label: 'GPT-Live 1.1' },
+        { value: 'gpt-live-1', label: 'GPT-Live 1' },
+      ]),
+      customChoice: true,
+    },
+    voiceChoice(
+      gptVoices,
+      'Choose a voice or enter a custom OpenAI voice ID starting with voice_.',
+    ),
     choice('transport', 'Transport', [webrtc, websocket]),
+    {
+      ...choice('audioFormat', 'Provider audio format', [
+        { value: 'default', label: 'Provider default' },
+        { value: 'pcm24', label: 'PCM at 24 kHz' },
+        { value: 'pcm16', label: 'PCM at 16 kHz' },
+        { value: 'pcmu', label: 'G.711 μ-law' },
+        { value: 'pcma', label: 'G.711 A-law' },
+      ]),
+      visibleWhen: { key: 'transport', value: 'websocket' },
+    },
+    {
+      key: 'wakeThreshold',
+      label: 'Speech wake threshold',
+      kind: 'number',
+      writable: 'browser',
+      group: 'detection',
+      minimum: 0,
+      maximum: 1,
+      description:
+        'Start WebRTC inference on speech at this threshold. Blank uses provider startup defaults.',
+      visibleWhen: { key: 'transport', value: 'webrtc' },
+    },
+    choice('typedInput', 'Typed messages during a call', [
+      { value: 'live', label: 'GPT-Live' },
+      { value: 'text-model', label: 'Separate text model' },
+    ]),
     { ...choice('interruptionSource', 'Interruption source', [local]), group: 'detection' },
     {
       ...choice('startSensitivity', 'Start sensitivity', sensitivityOptions, 'high'),
@@ -121,7 +230,21 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       writable: 'profile',
       minimum: 1,
     },
-    choice('delegation', 'Delegation', ['responses', 'client'], 'responses', 'profile'),
+    choice(
+      'delegation',
+      'Delegation',
+      ['responses', 'client', 'decisions'],
+      'responses',
+      'profile',
+    ),
+    {
+      key: 'clientReadOnly',
+      label: 'Read-only client delegation',
+      kind: 'boolean',
+      writable: 'profile',
+      description: 'Limit client delegation to tools classified as read-only.',
+      visibleWhen: { key: 'delegation', value: 'client' },
+    },
     { key: 'responsesModel', label: 'Responses model', kind: 'string', writable: 'profile' },
     {
       key: 'confirmationTimeoutSeconds',
@@ -138,7 +261,10 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
   secrets: [
     { slot: 'api_key', label: 'OpenAI API key', required: true, defaultEnv: 'OPENAI_API_KEY' },
   ],
-  tools: { modes: ['responses', 'client'], hostedTools: ['web_search'] },
+  tools: {
+    modes: ['responses', 'client', 'decisions'],
+    hostedTools: ['web_search', 'file_search', 'code_interpreter', 'image_generation'],
+  },
   context: {
     injection: 'acknowledged',
     windowTokens: gptLiveCapabilities.contextLimit!,
@@ -169,8 +295,14 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   audio: { input: { ...pcm24, sampleRate: 16000 }, output: pcm24, conversion: 'input-resample' },
   interruption: { sources: geminiLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
-    choice('model', 'Live model', ['gemini-4-live']),
-    choice('voice', 'Voice', ['Kore']),
+    { ...choice('model', 'Live model', ['gemini-4-live']), customChoice: true },
+    {
+      ...voiceChoice(
+        geminiVoices,
+        'Choose a voice listed by Google or enter another provider voice.',
+      ),
+      default: 'Kore',
+    },
     choice('transport', 'Transport', [websocket]),
     {
       ...choice('interruptionSource', 'Interruption source', [provider, local]),

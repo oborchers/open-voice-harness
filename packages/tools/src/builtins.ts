@@ -30,7 +30,7 @@ export function builtins(
     if (name === 'web_search' && !profile.tools?.search) continue;
     if (profile.tools?.enabled && !profile.tools.enabled.includes(name)) continue;
     tools.registerTool(
-      descriptor,
+      searchEffect(descriptor, profile.tools?.search),
       (input, signal) => execute(name, input, signal),
       (input, result) => {
         const fields = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
@@ -43,4 +43,13 @@ export function builtins(
       },
     );
   }
+}
+
+function searchEffect(
+  definition: LiveTool,
+  search: NonNullable<RuntimeConfig['profile']['tools']>['search'],
+): LiveTool {
+  return definition.name === 'web_search' && search && search.provider !== 'mcp'
+    ? { ...definition, effect: 'read' }
+    : definition;
 }

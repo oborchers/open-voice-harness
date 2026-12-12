@@ -42,8 +42,62 @@ function outcome(output: Output) {
   return JSON.parse(envelope(output).text) as { status: string; result: JsonValue };
 }
 
+test('a provider round overlaps reads and submits ordered results before continuation', async () => {
+  const peer = provider();
+  const runtime = start(options(), { liveSockets: peer.factory });
+  cleanup.push(() => runtime.close());
+  const first = Promise.withResolvers<JsonValue>();
+  const second = Promise.withResolvers<JsonValue>();
+  const started = Promise.withResolvers<void>();
+  const order: string[] = [];
+  runtime.tools.register({ ...definition('read_first', 'Read first', {}), effect: 'read' }, () => {
+    order.push('first');
+    return first.promise;
+  });
+  runtime.tools.register(
+    { ...definition('read_second', 'Read second', {}), effect: 'read' },
+    () => {
+      order.push('second');
+      started.resolve();
+      return second.promise;
+    },
+  );
+  runtime.tools.register(
+    { ...definition('write_third', 'Write third', {}), effect: 'write' },
+    () => {
+      order.push('write');
+      return Promise.resolve('saved');
+    },
+  );
+  await client(runtime.url, cleanup);
+  const result = peer.result('third');
+  const ids = ['first', 'second', 'third'];
+  const tools = ['read_first', 'read_second', 'write_third'];
+  for (const index of [1, 0, 2]) {
+    peer.event({
+      type: 'response.output_item.done',
+      response_id: 'batch',
+      output_index: index,
+      item: { type: 'function_call', call_id: ids[index], name: tools[index], arguments: '{}' },
+    });
+  }
+  peer.event({ type: 'response.completed', response: { id: 'batch' } });
+  await started.promise;
+  expect(order).toEqual(['first', 'second']);
+  second.resolve('second result');
+  first.resolve('first result');
+  expect(outcome(await result)).toMatchObject({ status: 'succeeded', result: 'saved' });
+  expect(order).toEqual(['first', 'second', 'write']);
+  const out = peer.requests
+    .filter(({ type }) => type === 'response.item.create' || type === 'response.create')
+    .map((event) =>
+      event['type'] === 'response.create' ? 'continue' : (event['item'] as Output['item']).call_id,
+    );
+  expect(out).toEqual([...ids, 'continue']);
+});
+
 test('real voice websocket dispatches file/shell functions, logs envelopes before results, and continues the configured backend', async () => {
-  const opts = options();
+  const opts = options('[profile.tools]\nsearch_backend="openai-hosted"');
   const peer = provider();
   const runtime = start(opts, { liveSockets: peer.factory });
   cleanup.push(() => runtime.close());

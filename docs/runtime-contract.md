@@ -1113,16 +1113,13 @@ search_backend = "openai-hosted"
 # root = "."
 ```
 
-Omitting `enabled` enables the installed local tools and hosted search. An empty
-list disables all tools, including subsequently registered agent/MCP functions.
-`search_backend` is an open implementation selector. The installed selectors are
-`openai-hosted`, `builtin` and `disabled`; an unknown selector fails at startup.
-`builtin` requires `profile.tools.search` and routes voice search through the
-local search tool and its pre-tool gate. Built-in task agents use that configured
-search provider independently of hosted voice search. See [web search](web-search.md). Removing
-`web_search` from `enabled` also disables it. Hosted search has provider search
-and Dispatcher inference charges in addition to Live audio charges. Automated tests
-use a synthetic provider and incur no model charges.
+Omitting `enabled` enables the installed local tools. An empty list disables
+local tools, including subsequently registered agent and MCP functions.
+`search_backend` selects an implementation. The installed selectors are
+`openai-hosted`, `builtin` and `disabled`. An unknown selector fails at startup.
+`builtin` requires `profile.tools.search` and routes search through the local
+tool gate. Use the same search profile in Client and Responses delegation.
+See [web search](web-search.md) for the opt-in hosted search configuration.
 
 Local tool results pass through the core external-envelope boundary and SQLite
 before `submitToolResult`. The envelope carries source, kind, ID, UTC time and
@@ -1135,7 +1132,6 @@ its Dispatcher as tool output, before OVH can wrap it. OVH logs completed
 `web_search_call` metadata and any returned sources as an external envelope with
 source `web:hosted-search`. Provider-hosted search cannot be intercepted by local
 `pre_tool` hooks. Disable hosted search when local interception is required.
-This is the coordinator's accepted boundary, with owner review pending.
 [The Live delegation guide](https://developers.openai.com/api/docs/guides/live-delegation)
 documents hosted search and completed output-item events. This integration does
 not claim that every search result body or source is available in those events.
@@ -2407,10 +2403,10 @@ Settings accepts only the choices `stock`, `profile` and `off`, never file paths
 The server resolves profile files and returns validated preview URLs rather than
 filesystem paths. Custom previews use the existing browser authentication.
 
-The provider catalog omits GPT-Live when the profile lacks its required voice
-prompt or dispatcher configuration. Such a provider cannot be saved through the
-API either. This prevents a settings change from making the next call or server
-startup fail on missing profile fields.
+A GPT-Live profile needs the backend configuration for its selected delegation
+mode. The settings API validates that configuration before saving. Choose a
+model and voice from the catalog or enter a provider value directly. Omit the
+voice in the profile to use OpenAI's default.
 
 The browser sends only values that differ from the profile. Selecting the current
 voice setting therefore creates no overrides, and later profile changes still

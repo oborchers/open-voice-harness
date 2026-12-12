@@ -5,6 +5,7 @@ export interface ClientFragment {
   start: number;
   end: number;
   received: number;
+  typed?: true;
 }
 export interface ClientOrder {
   anchor: number;
@@ -41,7 +42,8 @@ export class ClientFormation {
   } {
     if (this.confirmationTimeoutMs > 0 && now >= this.pendingExpiresAt) this.pending = undefined;
     const fragments = this.fragments.filter((f) => f.role === 'user' && f.start <= offset);
-    if (!fragments.length || fragments.some((f) => now - f.received < 600)) return { kind: 'wait' };
+    if (!fragments.length || fragments.some((f) => !f.typed && now - f.received < 600))
+      return { kind: 'wait' };
     const orders = this.orders(fragments);
     const next = orders.find((order) => !this.reserved.has(order.anchor));
     if (!next) return { kind: 'duplicate' };
@@ -52,7 +54,11 @@ export class ClientFormation {
       return { kind: 'order', order: { ...this.pending, confirmed: true } };
     }
     this.pending = undefined;
-    if (unfinished.test(next.text)) return { kind: 'wait' };
+    if (
+      !fragments.some((fragment) => fragment.typed && fragment.start === next.anchor) &&
+      unfinished.test(next.text)
+    )
+      return { kind: 'wait' };
     if (deferred.test(next.text)) {
       this.pending = next;
       this.pendingExpiresAt = now + this.confirmationTimeoutMs;
@@ -71,17 +77,21 @@ export class ClientFormation {
   private orders(fragments: ClientFragment[]): ClientOrder[] {
     const orders: ClientOrder[] = [];
     let current: ClientOrder | undefined;
+    let previousTyped = false;
     for (const fragment of fragments) {
       // A new fragment after sentence punctuation starts a separate explicit request.
       // Corrections remain attached to the preceding request.
       if (
         !current ||
+        fragment.typed ||
+        previousTyped ||
         (/[.!?]\s*$/.test(current.text) &&
           !/^\s*(?:[,;]|sondern\b|but\b|nein\b|no\b)/i.test(fragment.text))
       ) {
         current = { anchor: fragment.start, text: fragment.text };
         orders.push(current);
       } else current.text += fragment.text;
+      previousTyped = !!fragment.typed;
     }
     return orders;
   }

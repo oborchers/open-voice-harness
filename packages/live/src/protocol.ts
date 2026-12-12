@@ -12,13 +12,76 @@ export function text(value: unknown): string {
 export function number(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
+export function voiceOutput(voice: string | undefined) {
+  if (!voice) return {};
+  return { output: { voice: voice.startsWith('voice_') ? { id: voice } : voice } };
+}
+export const wireAudio = {
+  pcm24: { type: 'audio/pcm', rate: 24000 },
+  pcm16: { type: 'audio/pcm', rate: 16000 },
+  pcmu: { type: 'audio/pcmu', rate: 8000 },
+  pcma: { type: 'audio/pcma', rate: 8000 },
+} as const;
+
+function delegation(input: LiveConnect) {
+  const { acknowledgement_delay_ms, decisions, functionStrict, responses } = input.gptOptions ?? {};
+  const settings = acknowledgement_delay_ms === undefined ? {} : { acknowledgement_delay_ms };
+  if (input.delegation === 'client') return { ...settings, type: 'client' };
+  if (input.delegation === 'decisions') return { ...settings, type: 'decisions', decisions };
+  const { hostedTools, ...options } = responses ?? {};
+  const instructions = input.backendInstructions ?? input.instructions;
+  const tools = [
+    ...(input.tools ?? []).map(({ name, description, parameters }) => ({
+      type: 'function',
+      name,
+      description,
+      parameters,
+      ...(functionStrict === undefined ? {} : { strict: functionStrict }),
+    })),
+    ...(input.hostedTools ?? []),
+    ...(hostedTools ?? []),
+  ];
+  return {
+    ...settings,
+    type: 'responses',
+    responses: {
+      model: input.backendModel,
+      ...(instructions ? { instructions } : {}),
+      ...options,
+      ...(tools.length ? { tools } : {}),
+    },
+  };
+}
+
 export function startup(input: LiveConnect) {
+  const { audioFormat, voice } = input;
+  const { store, safety_identifier, triggers } = input.gptOptions ?? {};
   return {
     type: gptProviderEvents.startSession,
     session: {
       model: input.model,
       instructions: input.instructions,
-      audio: { format: { type: 'audio/pcm', rate: 24000 }, output: { voice: input.voice } },
+      ...(store === undefined ? {} : { store }),
+      ...(safety_identifier === undefined ? {} : { safety_identifier }),
+      ...(triggers === undefined
+        ? {}
+        : {
+            triggers: triggers.map(({ direction, ...trigger }) => ({
+              ...trigger,
+              event_type:
+                direction === 'input'
+                  ? gptProviderEvents.inputTranscriptDelta
+                  : gptProviderEvents.outputTranscriptDelta,
+            })),
+          }),
+      ...(audioFormat || voice
+        ? {
+            audio: {
+              ...(audioFormat ? { format: wireAudio[audioFormat] } : {}),
+              ...voiceOutput(voice),
+            },
+          }
+        : {}),
       input: [
         ...[input.stateBrief, input.summaryBrief, input.historyBrief].flatMap((brief) =>
           brief
@@ -48,25 +111,7 @@ export function startup(input: LiveConnect) {
             ]
           : []),
       ],
-      delegation:
-        input.delegation === 'client'
-          ? { type: 'client' }
-          : {
-              type: 'responses',
-              responses: {
-                model: input.backendModel,
-                instructions: input.backendInstructions ?? input.instructions,
-                parallel_tool_calls: false,
-                tools: [
-                  ...(input.tools ?? []).map((tool) => ({
-                    ...tool,
-                    type: 'function',
-                    strict: true,
-                  })),
-                  ...(input.hostedTools ?? []),
-                ],
-              },
-            },
+      delegation: delegation(input),
     },
   };
 }

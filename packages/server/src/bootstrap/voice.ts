@@ -97,7 +97,7 @@ export function voiceRelay(
       ...(config.profile.backend_prompt
         ? {
             backendInstructions: profileText(
-              `${config.profile.backend_prompt ?? ''}\n${config.profile.strings['backchannel_instructions'] ?? ''}\n${config.profile.strings['agent_task_instructions'] ?? ''}\n${tools.prompt ?? ''}`,
+              `${config.profile.backend_prompt}\n${config.profile.strings['backchannel_instructions'] ?? ''}\n${config.profile.strings['agent_task_instructions'] ?? ''}\n${tools.prompt ?? ''}`,
             ),
           }
         : {}),
@@ -117,8 +117,7 @@ function voiceToolCatalog(
       .definitions()
       .filter(
         (tool) =>
-          (tool.name !== 'web_search' || !hosted.some(({ type }) => type === 'web_search')) &&
-          (!needsDispatcher || clientToolAllowed(profile, tool.name)),
+          !needsDispatcher || clientToolAllowed(profile, tool, tools.resolved.readOnlyTools),
       ),
     hostedTools: hosted,
   };

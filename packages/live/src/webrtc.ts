@@ -13,7 +13,7 @@ import type {
   IdleConfig,
 } from '@ovh/core/contracts';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
-import { object } from './protocol';
+import { object, voiceOutput } from './protocol';
 import { startupContext } from './gpt-context';
 
 type MediaSession = Awaited<ReturnType<WebRtcProvider['create']>>;
@@ -73,6 +73,8 @@ export class GptWebRtc extends GptLive {
     options: {
       contextLimit?: number;
       client?: ClientDispatcherPorts;
+      typedInput?: LiveCapabilities['typedInput'];
+      toolMode?: LiveCapabilities['toolMode'];
     } = {},
   ) {
     const bridge: GptWebRtc['bridge'] = {};
@@ -94,6 +96,8 @@ export class GptWebRtc extends GptLive {
       timers,
       {
         ...webRtcCapabilities,
+        ...(options.typedInput ? { typedInput: options.typedInput } : {}),
+        ...(options.toolMode ? { toolMode: options.toolMode } : {}),
         ...(options.contextLimit === undefined ? {} : { contextLimit: options.contextLimit }),
       },
       options.client,
@@ -185,7 +189,7 @@ export class GptWebRtc extends GptLive {
     callbacks.message(
       JSON.stringify({
         type: gptProviderEvents.sessionStarted,
-        session: { expires_at: this.session?.expiresAt },
+        session: { id: this.session?.id, expires_at: this.session?.expiresAt },
       }),
     );
     for (const data of pending) this.receiveSideband(data);
@@ -309,10 +313,20 @@ export function webRtcSession(
   const timeout = webRtcIdleTimeout(input.idle);
   return {
     ...session,
-    audio: { output: { voice: input.voice } },
-    client: { data_channel: { allowed_client_events: [], allowed_server_events: [] } },
+    audio: input.voice ? voiceOutput(input.voice) : undefined,
+    client: {
+      data_channel: {
+        allowed_client_events: [],
+        allowed_server_events: [
+          { type: gptProviderEvents.inputTranscriptDelta },
+          { type: gptProviderEvents.outputTranscriptDelta },
+        ],
+      },
+    },
     ...((input.idle?.policy ?? 'active') === 'active' ? {} : { idle_timeout_s: timeout }),
-    wake_policy: { type: 'speech', vad_threshold: 0.5 },
+    ...(input.wakeThreshold === undefined
+      ? {}
+      : { wake_policy: { type: 'speech', vad_threshold: input.wakeThreshold } }),
   };
 }
 export function webRtcIdleTimeout(idle?: IdleConfig): number {
