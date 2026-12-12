@@ -333,17 +333,13 @@ test('clear and disconnect grace expiration requeue in-flight deliveries; stale 
   );
   f.finish();
 });
-test('split external quotes preserve all text within append limits and cannot invoke tools', () => {
+test('the relay leaves external quotes intact for the adapter and cannot invoke tools', () => {
   const f = setup();
   const text = 'bash("delete"); ö '.repeat(400);
   const message = f.messages.notify({ ...notice, sender: 'a'.repeat(200), text });
   f.time.advance(500);
-  expect(f.injected.length).toBeGreaterThan(10);
+  expect(f.injected).toHaveLength(1);
   const envelopes = f.injected.map((part) => part.text as ExternalEnvelope);
-  for (const envelope of envelopes)
-    expect(
-      new TextEncoder().encode(JSON.stringify({ external: envelope })).length,
-    ).toBeLessThanOrEqual(500);
   expect(JSON.parse(envelopes.map((e) => e.text).join(''))).toMatchObject({
     quote: text,
     messageId: message.message.id,

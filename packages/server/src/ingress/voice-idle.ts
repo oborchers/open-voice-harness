@@ -1,6 +1,5 @@
 import { AttentionPlayback } from './attention-playback';
 import { VoiceInterruption } from './voice-interruption';
-import { stateUpdates } from './voice-context';
 import { externalEnvelope, IdlePolicy, profileText, idleDefaults } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
@@ -60,8 +59,6 @@ export class VoiceIdle {
     this.delivery = options.attention?.take
       ? new AttentionPlayback({
           attention: options.attention,
-          store: options.store,
-          id: options.id,
           live: options.live,
           noticeInstructions: options.profile.strings['task_notice'],
         })
@@ -365,7 +362,7 @@ export class VoiceIdle {
       time: new Date(this.now()).toISOString(),
       text: snapshot.summary,
     });
-    for (const part of stateUpdates(o.store, o.id, envelope)) o.live.inject(part, 'silent');
+    o.live.inject(envelope, 'silent');
     if (priority !== 'silent') this.announce(snapshot.count);
     this.activity();
   }

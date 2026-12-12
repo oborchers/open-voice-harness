@@ -186,16 +186,16 @@ test('cost accounting prices modalities, history on every report, thoughts and m
       { modality: 'AUDIO', tokenCount: 9000 },
     ],
   };
-  expect(geminiUsage(usage).estimatedTurnUsd).toBeCloseTo(0.39);
+  expect(geminiUsage(usage).estimatedUsd).toBeCloseTo(0.39);
   expect(
     geminiUsage({
       promptTokenCount: 10000,
       responseTokenCount: 10000,
       thoughtsTokenCount: 1000,
       totalTokenCount: 22000,
-    }).estimatedTurnUsd,
+    }).estimatedUsd,
   ).toBeCloseTo(0.174);
-  expect(geminiUsage({ totalTokenCount: 10000 }).estimatedTurnUsd).toBeCloseTo(0.12);
+  expect(geminiUsage({ totalTokenCount: 10000 }).estimatedUsd).toBeCloseTo(0.12);
 });
 
 test('Gemini rejects tools and missing model or voice, ignores stale socket callbacks and reports transport failures', () => {

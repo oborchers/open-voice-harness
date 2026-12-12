@@ -1398,7 +1398,8 @@
       "type": "usage",
       "providerGen": 1,
       "seconds": 15,
-      "details": {},
+      "reporting": "cumulative",
+      "estimate": false,
       "contextUsageRatio": 0.01640625
     }
   },
@@ -2280,7 +2281,8 @@
       "type": "usage",
       "providerGen": 1,
       "seconds": 26,
-      "details": {}
+      "reporting": "cumulative",
+      "estimate": false
     }
   },
   {
@@ -3110,7 +3112,8 @@
       "type": "usage",
       "providerGen": 2,
       "seconds": 14,
-      "details": {},
+      "reporting": "cumulative",
+      "estimate": false,
       "contextUsageRatio": 0.015921875
     }
   },
@@ -3458,7 +3461,8 @@
       "type": "usage",
       "providerGen": 2,
       "seconds": 23,
-      "details": {}
+      "reporting": "cumulative",
+      "estimate": false
     }
   },
   {
@@ -4196,7 +4200,8 @@
       "type": "usage",
       "providerGen": 3,
       "seconds": 8,
-      "details": {}
+      "reporting": "cumulative",
+      "estimate": false
     }
   }
 ]

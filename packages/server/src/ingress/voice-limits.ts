@@ -9,6 +9,7 @@ export interface LiveSpend {
 export class VoiceLimits {
   private cancel: (() => void) | undefined;
   private since: number | undefined;
+  private reportedUsd = 0;
   private readonly maxUsd: number;
   private readonly rate: number;
   private costDeadline: boolean = false;
@@ -38,6 +39,7 @@ export class VoiceLimits {
   }
   open(remaining: number): void {
     const { spend, scheduler, store, sessionId } = this.options;
+    this.reportedUsd = 0;
     store.voice.budget(sessionId, true);
     const costMs =
       spend && this.rate > 0 && this.maxUsd < Infinity
@@ -54,11 +56,14 @@ export class VoiceLimits {
   usage(event: LiveEvent): void {
     const { spend } = this.options;
     if (event.type !== 'usage' || !spend || this.maxUsd === Infinity) return;
-    const { details } = event;
-    if (!details || typeof details !== 'object' || Array.isArray(details)) return;
-    const delta = details['estimatedTurnUsd'];
-    if (typeof delta !== 'number' || delta <= 0) return;
-    spend.usd += delta;
+    const estimate = event.estimatedUsd;
+    if (this.rate > 0 || estimate === undefined || !Number.isFinite(estimate) || estimate <= 0)
+      return;
+    if (event.reporting === 'delta') spend.usd += estimate;
+    else {
+      spend.usd += Math.max(0, estimate - this.reportedUsd);
+      this.reportedUsd = Math.max(this.reportedUsd, estimate);
+    }
     if (!this.available()) this.limit('cost_limit');
   }
   close(): void {

@@ -1,6 +1,6 @@
 import { scanTracked } from './neutrality';
 import { ESLint } from 'eslint';
-import { scanPolicies, browserBoundary } from './policy';
+import { scanPolicies, browserBoundary, scanLiveProviderNeutrality } from './policy';
 import { productionLicenses, audit } from './supply';
 import { run } from './run';
 import { fixtures } from './fixtures';
@@ -77,7 +77,21 @@ const production = [
   ...new Bun.Glob('apps/web/**/*.{ts,tsx}').scanSync('.'),
 ].filter((path) => !/\/(generated|contracts)\//.test(path));
 scanPolicies([...new Bun.Glob('packages/*/src/**/*.{ts,js}').scanSync('.')], false);
-scanPolicies([...new Bun.Glob('tests/unit/**/*.{ts,tsx}').scanSync('.')], true);
+const liveNeutralPaths = [
+  'packages/core/src',
+  'packages/server/src',
+  'packages/tools',
+  'apps/cli',
+  'apps/web',
+  'schemas',
+].flatMap((root) => [...new Bun.Glob(`${root}/**/*.{ts,tsx,js,json}`).scanSync('.')]);
+scanLiveProviderNeutrality(liveNeutralPaths);
+scanPolicies(
+  ['tests/unit', 'tests/conformance'].flatMap((root) => [
+    ...new Bun.Glob(`${root}/**/*.{ts,tsx}`).scanSync('.'),
+  ]),
+  true,
+);
 console.log(`${await fixtures()} invalid guardrail fixtures rejected`);
 run(['bun', 'run', 'build']);
 run(['bun', 'scripts/distribution.ts', '--target=native']);

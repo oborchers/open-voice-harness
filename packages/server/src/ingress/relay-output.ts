@@ -104,7 +104,13 @@ export function recordProviderOpened(
 ): void {
   const { billing, connection } = resolved;
   store.recordEvent(id, 'provider.opened', {
-    ...(billing ? { adapter: billing.adapter, priceVersion: billing.priceVersion ?? null } : {}),
+    ...(billing
+      ? {
+          adapter: billing.adapter,
+          priceVersion: billing.priceVersion ?? null,
+          usageUnit: billing.unit ?? null,
+        }
+      : {}),
     ...(connection.model ? { model: connection.model } : {}),
     usdPerMinute:
       billing?.usdPerMinute ?? live.capabilities.idleCapabilities?.activeBilling.perMinute ?? null,

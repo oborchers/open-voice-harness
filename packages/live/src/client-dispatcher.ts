@@ -1,3 +1,5 @@
+import { gptProviderEvents } from './provider-events';
+import { appendContent, preloadTokenizer, splitForAppend } from './gpt-injection';
 import type {
   ClientDispatcherPorts,
   ExternalEnvelope,
@@ -47,29 +49,33 @@ export class ClientDispatcher {
       scheduler: Scheduler;
       input: LiveConnect;
       emit(event: Omit<Extract<LiveEvent, { type: 'toolRequested' }>, 'providerGen'>): void;
-      send(event: object): void;
+      send(event: object | string): void;
     },
   ) {
+    preloadTokenizer();
     this.callTimeoutMs = (options.input.idle?.continuationTimeoutSeconds ?? 30) * 1000;
     this.formation = new ClientFormation((options.input.confirmationTimeoutSeconds ?? 60) * 1000);
   }
   event(event: { [key: string]: unknown }): void {
     if (this.closed) return;
     const type = event['type'];
-    if (type === 'session.started') this.paused = false;
-    if (type === 'session.input_transcript.delta' || type === 'session.output_transcript.delta') {
+    if (type === gptProviderEvents.sessionStarted) this.paused = false;
+    if (
+      type === gptProviderEvents.inputTranscriptDelta ||
+      type === gptProviderEvents.outputTranscriptDelta
+    ) {
       const start = number(event['start_ms']);
       const end = number(event['end_ms']);
       if (start === undefined || end === undefined) return;
       this.formation.add({
-        role: type === 'session.input_transcript.delta' ? 'user' : 'assistant',
+        role: type === gptProviderEvents.inputTranscriptDelta ? 'user' : 'assistant',
         text: text(event['delta']),
         start,
         end,
         received: this.options.ports.now(),
       });
     }
-    if (type === 'session.delegation.created') {
+    if (type === gptProviderEvents.delegationCreated) {
       const delegation = object(event['delegation']);
       const id = text(delegation['id']);
       const offset = number(event['offset_ms']);
@@ -188,12 +194,12 @@ export class ClientDispatcher {
       this.expireCall(callId),
     );
     this.calls.set(callId, { id: pending.id, step, continuation, cancelTimeout });
-    this.options.send({
-      type: 'session.thinking.append',
-      delegation_id: pending.id,
-      event_id: `progress_${callId}`,
-      content: ports.strings.progress,
-    });
+    this.append(
+      gptProviderEvents.appendThinking,
+      pending.id,
+      'progress_' + callId,
+      ports.strings.progress,
+    );
     this.options.emit({
       type: 'toolRequested',
       callId,
@@ -204,12 +210,7 @@ export class ClientDispatcher {
   }
   private finish(id: string, content: string): void {
     this.queue.shift();
-    this.options.send({
-      type: 'session.commentary.append',
-      delegation_id: id,
-      event_id: `clarify_${id}`,
-      content,
-    });
+    this.append(gptProviderEvents.appendCommentary, id, 'clarify_' + id, content);
     this.schedule();
   }
   result(callId: string, envelope: ExternalEnvelope): void {
@@ -224,22 +225,7 @@ export class ClientDispatcher {
       return;
     }
     this.schedule();
-    // Each append remains a complete external quote, including metadata.
-    let chunk = '';
-    let part = 0;
-    const quoted = (text: string) => JSON.stringify({ external: { ...envelope, text } });
-    for (const character of envelope.text) {
-      if (new TextEncoder().encode(quoted(chunk + character)).length > 500) {
-        if (!chunk) {
-          this.append(id, callId, part, this.options.ports.strings.clarify);
-          return;
-        }
-        this.append(id, callId, part++, quoted(chunk));
-        chunk = '';
-      }
-      chunk += character;
-    }
-    this.append(id, callId, part, quoted(chunk));
+    this.append(gptProviderEvents.appendCommentary, id, 'result_' + callId, envelope);
   }
   private expireCall(callId: string): void {
     const call = this.calls.get(callId);
@@ -247,17 +233,32 @@ export class ClientDispatcher {
     this.calls.delete(callId);
     if (call.continuation) this.finish(call.id, this.options.ports.strings.clarify);
     else {
-      this.append(call.id, callId, 0, this.options.ports.strings.clarify);
+      this.append(
+        gptProviderEvents.appendCommentary,
+        call.id,
+        'result_' + callId,
+        this.options.ports.strings.clarify,
+      );
       this.schedule();
     }
   }
-  private append(id: string, callId: string, part: number, content: string): void {
-    this.options.send({
-      type: 'session.commentary.append',
-      delegation_id: id,
-      event_id: `result_${callId}_${part}`,
-      content,
-    });
+  private append(
+    type: typeof gptProviderEvents.appendCommentary | typeof gptProviderEvents.appendThinking,
+    id: string,
+    eventId: string,
+    input: ExternalEnvelope | string,
+  ): void {
+    for (const payload of splitForAppend(
+      typeof input === 'string' ? input : input.text,
+      (text, part) =>
+        JSON.stringify({
+          type,
+          delegation_id: id,
+          event_id: eventId + '_' + part,
+          content: appendContent(input, text),
+        }),
+    ))
+      this.options.send(payload);
   }
   suspend(): void {
     this.paused = true;

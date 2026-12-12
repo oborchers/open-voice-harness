@@ -109,3 +109,12 @@ export const parseEarconSettingsInput = (
   value: unknown,
 ): import('./contracts').EarconSettingsInput =>
   assertValid(validators.EarconSettingsInput, value, 'sound settings');
+
+export function readLiveUsage(
+  value: unknown,
+): Extract<import('./contracts').LiveEvent, { type: 'usage' }> | undefined {
+  return validators.LiveEvent(value) && value.type === 'usage' ? value : undefined;
+}
+
+export const parseLiveAdapterDescriptor = (value: unknown) =>
+  assertValid(validators.LiveAdapterDescriptor, value, 'Live adapter descriptor');

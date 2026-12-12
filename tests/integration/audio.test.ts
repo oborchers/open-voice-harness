@@ -9,6 +9,7 @@ import { start } from '@ovh/server';
 import { FakeAgent } from '@ovh/agents';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts';
+import { fitsAppend } from '../../packages/live/src/gpt-injection';
 import { gptSockets } from '../live/transport';
 import { scheduler } from '../../packages/server/src/platform/provider';
 import { fixture as relayFixture } from '../unit/relay-fixture';
@@ -491,6 +492,7 @@ test('agent completion wakes a closed provider through the shared signal and inj
   });
   const context: string[] = [];
   const commentary: string[] = [];
+  const commentaryFrames: string[] = [];
   const runtime = start(launch, {
     agents: {
       backends: new Map([
@@ -533,6 +535,7 @@ test('agent completion wakes a closed provider through the shared signal and inj
             if (event.type === 'session.thinking.append') context.push(event.content!);
             if (event.type === 'session.commentary.append') {
               commentary.push(event.content!);
+              commentaryFrames.push(raw);
               resolveAnnounced();
             }
             return true;
@@ -591,7 +594,7 @@ test('agent completion wakes a closed provider through the shared signal and inj
   expect(parts.every((part) => part.kind === 'task_notice' && part.id.startsWith('att_'))).toBe(
     true,
   );
-  expect(commentary.every((content) => new TextEncoder().encode(content).length <= 500)).toBe(true);
+  expect(commentaryFrames.every(fitsAppend)).toBe(true);
   client.socket.send(JSON.stringify({ type: 'finish' }));
   await client.closed;
 }, 10000);

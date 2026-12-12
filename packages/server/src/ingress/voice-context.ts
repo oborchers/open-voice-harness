@@ -42,30 +42,3 @@ export function resumeLine(store: Store, id: SessionId, template: string, gap: n
       .replaceAll('{requests}', String(snapshot.requests.length)),
   );
 }
-
-/** Provider append limits apply to encoded bytes, including external metadata. */
-export function stateUpdates(
-  store: Store,
-  id: SessionId,
-  context = voiceContext(store, id),
-): ExternalEnvelope[] {
-  const chunks: string[] = [];
-  let chunk = '';
-  for (const character of context.text) {
-    if (new TextEncoder().encode(chunk + character).length > 160) {
-      chunks.push(chunk);
-      chunk = '';
-    }
-    chunk += character;
-  }
-  chunks.push(chunk);
-  return chunks.map((text, index) =>
-    externalEnvelope(store, id, {
-      source: context.source,
-      kind: context.kind === 'internal' ? 'internal-part' : 'state-part',
-      id: `${context.id}_${index}`,
-      time: context.time,
-      text: `${index + 1}/${chunks.length}: ${text}`,
-    }),
-  );
-}

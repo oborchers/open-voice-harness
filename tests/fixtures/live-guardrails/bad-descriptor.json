@@ -1,0 +1,8 @@
+{
+  "key": "fixture",
+  "label": "Fixture",
+  "kind": "integer",
+  "writable": "browser",
+  "default": "wrong",
+  "visibleWhen": { "key": "unknown", "value": true }
+}

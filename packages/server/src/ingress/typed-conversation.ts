@@ -16,7 +16,6 @@ import type {
 } from '@ovh/core/contracts';
 import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
-import { stateUpdates } from './voice-context';
 
 export interface TypedConversationOptions {
   store: Store;
@@ -130,8 +129,7 @@ export class TypedConversation {
       `${message.id}_voice`,
       JSON.stringify({ callerTyped: message.input, responsePending: true }),
     );
-    for (const part of stateUpdates(this.options.store, this.options.session, context))
-      this.options.live.inject(part, 'silent');
+    this.options.live.inject(context, 'silent');
     this.injected = identity;
   }
   private get canInject(): boolean {

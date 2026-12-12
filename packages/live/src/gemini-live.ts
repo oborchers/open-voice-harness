@@ -1,3 +1,4 @@
+import { geminiProviderKeys } from './provider-events';
 import type {
   AudioPacket,
   ExternalEnvelope,
@@ -127,16 +128,20 @@ export class GeminiLive implements LiveAdapter {
         this.error('provider_error');
         return;
       }
-      if (event['usageMetadata']) {
-        const details = geminiUsage(event['usageMetadata']);
-        this.emit({ type: 'usage', providerGen: this.generation, seconds: null, details });
+      if (event[geminiProviderKeys.usageMetadata]) {
+        this.emit({
+          type: 'usage',
+          providerGen: this.generation,
+          ...geminiUsage(event[geminiProviderKeys.usageMetadata]),
+        });
         if (!this.active) return;
       }
-      if (event['setupComplete']) {
+      if (event[geminiProviderKeys.setupComplete]) {
         this.ready = true;
         this.emit({ type: 'ready', providerGen: this.generation });
       }
-      if (event['serverContent']) this.content(object(event['serverContent']));
+      if (event[geminiProviderKeys.serverContent])
+        this.content(object(event[geminiProviderKeys.serverContent]));
     } catch {
       this.error('invalid_provider_event');
     }
@@ -219,15 +224,25 @@ export class GeminiLive implements LiveAdapter {
     return !data || this.sendInputAudio(data);
   }
   private sendInputAudio(data: string): boolean {
-    return this.send({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=16000' } } });
+    return this.send({
+      [geminiProviderKeys.realtimeInput]: { audio: { data, mimeType: 'audio/pcm;rate=16000' } },
+    });
   }
   sendText(input: ExternalEnvelope): boolean {
-    return this.active && this.ready && this.send({ realtimeInput: { text: input.text } });
+    return (
+      this.active &&
+      this.ready &&
+      this.send({ [geminiProviderKeys.realtimeInput]: { text: input.text } })
+    );
   }
   activity(speaking: boolean): void {
     if (!this.ready || !this.active || !this.localActivity || this.speaking === speaking) return;
     this.speaking = speaking;
-    if (!this.send({ realtimeInput: speaking ? { activityStart: {} } : { activityEnd: {} } }))
+    if (
+      !this.send({
+        [geminiProviderKeys.realtimeInput]: speaking ? { activityStart: {} } : { activityEnd: {} },
+      })
+    )
       return;
     if (speaking && this.prefix) this.sendInputAudio(btoa(this.prefix));
     this.prefix = '';

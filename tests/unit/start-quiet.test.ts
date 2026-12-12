@@ -76,8 +76,6 @@ test('never attempted results completed while disconnected are announced once to
     live.inject = (text, mode) => injections.push({ text, mode });
     const playback = new AttentionPlayback({
       attention: f.attention,
-      store: f.store,
-      id: f.sessionId,
       live,
       noticeInstructions: 'Give one short status sentence. Details on request.',
     });

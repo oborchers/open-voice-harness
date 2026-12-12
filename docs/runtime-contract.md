@@ -313,10 +313,18 @@ inference runs in this audio path. If no compaction exists yet, the bridge waits
 for one. A lower usage observation does not revoke a queued bridge. Later high
 observations in the same generation do not send another bridge.
 
-The existing 160-byte splitter keeps encoded envelope parts below the provider's
-500-byte append limit. The bridge is recent context that may survive the
-provider's internal engine replacement. It cannot guarantee retention: usage
-measurements may lag and the provider controls its replacement timing.
+The GPT-Live adapter loads the local o200k_base vocabulary before opening the
+provider connection. It counts each serialized append, including the event,
+JSON escaping and envelope metadata. Its
+400-token append target is independent of the model's context window. The
+adapter splits external context at Unicode character boundaries and reports one
+acknowledgement after the provider confirms every part. Socket acceptance alone
+does not confirm an append. The adapter sends each part once. Steering uses one
+instruction append within the same token limit.
+
+The bridge carries recent context across the provider's internal engine
+replacement when the provider retains it. Usage observations may lag behind
+the replacement.
 Periodic state updates still use `recovery.refreshIntervalSeconds` (default 60).
 They inject only changed tasks, requests, messages or unresolved calls.
 Long-gap reentry refreshes the full bounded state, including time.
@@ -1850,8 +1858,18 @@ The browser reports track mute/unmute/end and AudioContext changes. End stops th
 closing the control link. Provider closure additionally
 records `provider.close_requested` with `user_ended`, `idle_policy`, `silence_timeout`, `time_limit`,
 `error`, `renewal`, `client_away`, `client_replaced` or `shutdown`. `provider.opened`
-records the declared active USD rate. The request event preserves the cause even
-when an adapter only emits a generic close observation.
+records the adapter ID, model when configured, usage unit, active USD rate and
+price version for that provider generation. The request event preserves the
+cause even when an adapter emits a generic close observation.
+
+`live.usage` carries a generation-scoped delta or cumulative observation. It can
+include seconds, input and output tokens by modality, thought tokens, an
+estimated USD amount and the context usage ratio. The `final` flag confirms that
+the provider supplied closing usage. The report sums deltas and retains
+cumulative measurements per generation. It uses the rate recorded at opening
+for duration estimates, and exposes `finalUsage` for each generation. Token
+deltas can support a partial estimate when the provider supplies no closing
+total.
 
 The browser sends additive `webrtc_stats` controls at most once per second per
 peer. The server persists them as `playback.webrtc_stats`, fenced by the current

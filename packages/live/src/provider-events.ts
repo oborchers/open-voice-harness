@@ -1,0 +1,37 @@
+/** Wire event names owned by the Live adapters. The neutrality gate reads these exports. */
+export const gptProviderEvents = {
+  responseCancelled: 'response.cancelled',
+  responseCompleted: 'response.completed',
+  createResponse: 'response.create',
+  responseCreated: 'response.created',
+  responseEvent: 'response.event',
+  responseFailed: 'response.failed',
+  responseIncomplete: 'response.incomplete',
+  createResponseItem: 'response.item.create',
+  responseOutputItemAdded: 'response.output_item.added',
+  responseOutputItemDone: 'response.output_item.done',
+  closeSession: 'session.close',
+  sessionClosed: 'session.closed',
+  appendCommentary: 'session.commentary.append',
+  commentaryAppended: 'session.commentary.appended',
+  delegationCreated: 'session.delegation.created',
+  appendInputAudio: 'session.input_audio.append',
+  inputTranscriptDelta: 'session.input_transcript.delta',
+  appendInstructions: 'session.instructions.append',
+  outputAudioDelta: 'session.output_audio.delta',
+  outputTranscriptDelta: 'session.output_transcript.delta',
+  sessionPaused: 'session.paused',
+  sessionResumed: 'session.resumed',
+  startSession: 'session.start',
+  sessionStarted: 'session.started',
+  appendThinking: 'session.thinking.append',
+  thinkingAppended: 'session.thinking.appended',
+  usageUpdated: 'session.usage.updated',
+} as const;
+
+export const geminiProviderKeys = {
+  realtimeInput: 'realtimeInput',
+  serverContent: 'serverContent',
+  setupComplete: 'setupComplete',
+  usageMetadata: 'usageMetadata',
+} as const;

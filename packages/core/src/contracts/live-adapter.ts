@@ -46,6 +46,7 @@ export interface ResolvedLive {
   billing?: {
     adapter: string;
     priceVersion?: string;
+    unit?: LiveAdapterDescriptor['usage']['unit'];
     usdPerMinute: number | null;
   };
   transport: LiveTransport;

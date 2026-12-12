@@ -6,6 +6,8 @@ import {
   ResponsesSummarizer,
   summaryInstructions,
   summaryDefaults,
+  fakeSummaryAdapter,
+  summaryEndpoint,
 } from '@ovh/live';
 import { ConversationSummaryWorker } from '../ingress/conversation-summary';
 import { scheduler } from '../platform/provider';
@@ -14,7 +16,7 @@ import { summaryTransport } from '../platform/summary';
 export function validateSummaryProfile(profile: RuntimeConfig['profile']): void {
   const config = profile.summary;
   if (!config || config.adapter === 'none') return;
-  if (!['responses', 'fake'].includes(config.adapter))
+  if (!['responses', fakeSummaryAdapter].includes(config.adapter))
     throw new Error('Unknown conversation summarizer');
   const model = config.model ?? summaryDefaults.model;
   if (
@@ -36,10 +38,10 @@ export function conversationSummary(
   if (!config || config.adapter === 'none') return;
   const model = config.model ?? summaryDefaults.model;
   const summarizer =
-    config.adapter === 'fake'
+    config.adapter === fakeSummaryAdapter
       ? new FakeSummarizer(config.maxCharacters ?? 6000)
       : new ResponsesSummarizer({
-          transport: transport ?? summaryTransport(secret),
+          transport: transport ?? summaryTransport(secret, summaryEndpoint),
           instructions: profileText(summaryInstructions),
           model,
           maxCharacters: config.maxCharacters ?? 6000,

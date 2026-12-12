@@ -2,6 +2,7 @@ import { InputError } from '@ovh/core/contracts';
 import type { RegisteredLiveAdapter, RuntimeConfig } from '@ovh/core/contracts';
 import { liveAdapterDefinitions } from '@ovh/live';
 import type { LiveSpend } from '../ingress/voice-limits';
+import { validateDescriptor } from './adapter-descriptor';
 import { adapterInput, adapterValues, profileValues } from './adapter-profile';
 
 type Profile = RuntimeConfig['profile'];
@@ -13,8 +14,7 @@ export function liveRegistry(extra: readonly RegisteredLiveAdapter[] = []) {
   const costs = new Map<string, LiveSpend>();
   for (const definition of [...liveAdapterDefinitions(), ...extra]) {
     const { id } = definition.descriptor;
-    if (!/^(?!(?:constructor|prototype)$)[a-z][a-z0-9-]*$/.test(id))
-      throw new Error(`Invalid Live adapter ID: ${id}`);
+    validateDescriptor(definition.descriptor);
     if (definitions.has(id)) throw new Error(`Duplicate Live adapter: ${id}`);
     definitions.set(id, definition);
   }

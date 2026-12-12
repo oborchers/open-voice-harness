@@ -613,6 +613,42 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   expect(combo('Voice').dataset['value']).toBe('nuri');
 });
 
+test('Settings renders and saves a string field from the Echo adapter descriptor', async () => {
+  const value = fakes();
+  const { initial, saves } = voiceSettings(value);
+  initial.adapters.push({
+    descriptor: {
+      id: 'echo',
+      label: 'Echo extension',
+      status: 'stable',
+      configVersion: 3,
+      settings: [{ key: 'echoLabel', label: 'Echo label', kind: 'string', writable: 'browser' }],
+    },
+    values: { echoLabel: 'initial' },
+    defaults: { echoLabel: 'initial' },
+    overrides: {},
+    origins: { echoLabel: 'global' },
+    issues: [],
+    selectable: true,
+  });
+  await settings(value);
+  await choose('Provider', 'echo');
+  expect(saves.at(-1)).toEqual({ adapter: 'echo' });
+  const control = activePanel().querySelector<HTMLInputElement>('input[type=text]')!;
+  expect(control.closest('label')?.textContent).toContain('Echo label');
+  expect(control.value).toBe('initial');
+  await act(async () => {
+    control.focus();
+    control.value = 'saved';
+    control.blur();
+    await Promise.resolve();
+  });
+  await settle();
+  expect(saves.at(-1)).toEqual({
+    adapters: { echo: { configVersion: 3, values: { echoLabel: 'saved' } } },
+  });
+});
+
 test('Settings explains load failures, retains the old choice on failed writes and disables controls while saving', async () => {
   const value = fakes();
   const { initial } = voiceSettings(value);

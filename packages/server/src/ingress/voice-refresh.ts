@@ -7,7 +7,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import { summaryBridge } from './summary-context';
-import { stateUpdates, voiceSnapshot } from './voice-context';
+import { voiceContext, voiceSnapshot } from './voice-context';
 
 /** Refresh changed execution state or context pressure, without inventing engine events. */
 export class VoiceRefresh {
@@ -48,7 +48,7 @@ export class VoiceRefresh {
     if (!brief) return;
     this.pending = false;
     this.bridged = true;
-    for (const part of stateUpdates(store, id, brief)) live.inject(part, 'silent');
+    live.inject(brief, 'silent');
     store.recordEvent(id, 'context.bridge', {});
   }
   refresh(force = true): void {
@@ -59,8 +59,7 @@ export class VoiceRefresh {
     this.watermark = snapshot.watermark;
     if (!force && state === this.state) return;
     this.state = state;
-    for (const part of stateUpdates(this.options.store, this.options.id))
-      this.options.live.inject(part, 'silent');
+    this.options.live.inject(voiceContext(this.options.store, this.options.id), 'silent');
   }
   start(): void {
     if (this.options.live.capabilities.contextInjection === 'unsupported') return;

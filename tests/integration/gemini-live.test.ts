@@ -443,10 +443,7 @@ for (const limit of ['time_limit', 'cost_limit'] as const) {
       ).toBe(true);
       if (limit === 'cost_limit') {
         const events = runtime.store.events(0).filter((event) => event.type === 'live.usage');
-        expect(
-          (events.at(-1)!.data as { details: { estimatedTurnUsd: number } }).details
-            .estimatedTurnUsd,
-        ).toBeCloseTo(0.72);
+        expect((events.at(-1)!.data as { estimatedUsd: number }).estimatedUsd).toBeCloseTo(0.72);
       }
     } finally {
       cleanup.forEach((close) => close());

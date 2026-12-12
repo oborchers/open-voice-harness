@@ -31,6 +31,8 @@ export function ExternalEnvelope(data: unknown): data is import('../contracts/ge
 export function HistoryItem(data: unknown): data is import('../contracts/generated').HistoryItem;
 export function InjectionMode(data: unknown): data is import('../contracts/generated').InjectionMode;
 export function LiveAdapterDescriptor(data: unknown): data is import('../contracts/generated').LiveAdapterDescriptor;
+export function LiveUsageModality(data: unknown): data is import('../contracts/generated').LiveUsageModality;
+export function LiveUsageTokens(data: unknown): data is import('../contracts/generated').LiveUsageTokens;
 export function LiveCapabilities(data: unknown): data is import('../contracts/generated').LiveCapabilities;
 export function LiveConnect(data: unknown): data is import('../contracts/generated').LiveConnect;
 export function AgentCapabilities(data: unknown): data is import('../contracts/generated').AgentCapabilities;

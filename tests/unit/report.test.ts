@@ -22,7 +22,16 @@ function event(type: string, seconds = 0, data: JsonValue = {}, providerGen = 1)
     providerGen,
     source: 'test',
     refs: [],
-    data,
+    data:
+      type === 'live.usage'
+        ? {
+            type: 'usage',
+            providerGen,
+            reporting: 'cumulative',
+            estimate: false,
+            ...(data as object),
+          }
+        : data,
   });
 }
 const start = () => [event('connection.client'), event('connection.provider')];
@@ -597,41 +606,32 @@ test('report displays linked stop and transport evidence while released stops ar
     expect(formatted).toContain(text);
 });
 
-test('Gemini token costs cover every generation without charging cumulative process usage twice', () => {
-  const usage = (
-    seconds: number,
-    providerGen: number,
-    estimatedTurnUsd: number,
-    estimatedUsd: number,
-  ) =>
+test('normalized token deltas aggregate per generation and mark missing final usage', () => {
+  const usage = (seconds: number, providerGen: number, estimatedUsd: number) =>
     event(
       'live.usage',
       seconds,
       {
-        seconds: null,
-        details: {
-          provider: 'gemini-live',
-          estimatedTurnUsd,
-          estimatedUsd,
-          promptTokens: 10,
-          responseTokens: 20,
-        },
+        reporting: 'delta',
+        estimate: true,
+        estimatedUsd,
+        tokens: { input: { text: 10, audio: 2 }, output: { text: 20, audio: 3 }, thoughts: 1 },
       },
       providerGen,
     );
   const costs = sessionReport(
-    [usage(0, 1, 0.01, 0.01), usage(1, 1, 0.02, 0.03), usage(2, 2, 0.04, 0.07)],
+    [usage(0, 1, 0.01), usage(1, 1, 0.02), usage(2, 2, 0.04)],
     defaults,
   ).costs;
   expect(costs.liveEstimatedUsd).toBeCloseTo(0.07);
   expect(costs.generations.map((g) => g.estimatedUsd)).toEqual([0.03, 0.04]);
-  expect(
-    costs.generations.every((g) => g.rateSource === 'provider_token_usage' && g.usageKnown),
-  ).toBe(true);
-  const missing = sessionReport(
-    [event('live.usage', 0, { details: { provider: 'gemini-live' } })],
-    defaults,
-  ).costs;
+  expect(costs.generations[0]).toMatchObject({
+    rateSource: 'reported_usage',
+    usageKnown: true,
+    finalUsage: false,
+    tokens: { input: { text: 20, audio: 4 }, output: { text: 40, audio: 6 }, thoughts: 2 },
+  });
+  const missing = sessionReport([event('live.usage', 0)], defaults).costs;
   expect(missing.liveEstimatedUsd).toBeNull();
 });
 
@@ -652,7 +652,11 @@ test('recorded adapter, model and price version survive a profile switch in the 
       event(
         'live.usage',
         92,
-        { seconds: null, details: { estimatedTurnUsd: 0.25, responseTokens: 200 } },
+        {
+          estimatedUsd: 0.25,
+          estimate: true,
+          tokens: { input: { text: 0, audio: 0 }, output: { text: 200, audio: 0 }, thoughts: 0 },
+        },
         3,
       ),
     ],
@@ -671,10 +675,38 @@ test('recorded adapter, model and price version survive a profile switch in the 
     { adapter: 'echo', rateSource: 'unknown', estimatedUsd: null },
     {
       adapter: 'another-adapter',
-      rateSource: 'provider_token_usage',
+      rateSource: 'reported_usage',
       estimatedUsd: 0.25,
-      responseTokens: 200,
+      tokens: { output: { text: 200 } },
     },
   ]);
   expect(costs.rateAssumptions).toEqual([]);
+});
+
+test('generic costs accept duration deltas, cumulative token totals and zero-cost adapters', () => {
+  const tokens = { input: { text: 10, audio: 2 }, output: { text: 20, audio: 3 }, thoughts: 1 };
+  const costs = sessionReport(
+    [
+      event('provider.opened', 0, { adapter: 'timed', usageUnit: 'seconds', usdPerMinute: 6 }),
+      event('live.usage', 1, { seconds: 2, reporting: 'delta' }),
+      event('live.usage', 2, { seconds: 4, reporting: 'delta', final: true }),
+      event(
+        'provider.opened',
+        3,
+        { adapter: 'measured', usageUnit: 'tokens', usdPerMinute: null },
+        2,
+      ),
+      event('live.usage', 4, { tokens, estimatedUsd: 1 }, 2),
+      event('live.usage', 5, { tokens, estimatedUsd: 1, final: true }, 2),
+      event('provider.opened', 6, { adapter: 'offline', usageUnit: 'none', usdPerMinute: 0 }, 3),
+    ],
+    defaults,
+  ).costs;
+  expect(costs.providerSeconds).toBe(6);
+  expect(costs.liveEstimatedUsd).toBeCloseTo(1.6);
+  expect(costs.generations).toMatchObject([
+    { providerGen: 1, seconds: 6, finalUsage: true },
+    { providerGen: 2, tokens, estimatedUsd: 1, finalUsage: true },
+    { providerGen: 3, estimatedUsd: 0, finalUsage: false },
+  ]);
 });

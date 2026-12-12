@@ -61,3 +61,5 @@ export { parseTypedMessageInput, parseAttachmentUpload } from './validation';
 export { parseLiveSettingsInput } from './validation';
 
 export { parseEarconSettingsInput } from './validation';
+
+export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';

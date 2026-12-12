@@ -1,3 +1,4 @@
+import { fitsAppend } from '../../packages/live/src/gpt-injection';
 import { expect, test } from 'bun:test';
 import { ClientDispatcher, GptLive, GptWebRtc, webRtcSession } from '@ovh/live';
 import type { ClientDispatcherPorts } from '@ovh/core/contracts';
@@ -72,7 +73,7 @@ function fixture(
     input,
     scheduler: time.scheduler,
     emit: (e) => events.push(e),
-    send: (e) => sent.push(e as (typeof sent)[number]),
+    send: (e) => sent.push((typeof e === 'string' ? JSON.parse(e) : e) as (typeof sent)[number]),
   });
   const transcript = (text = 'Read Alpha.', start = 0, role = 'user') =>
     controller.event({
@@ -121,7 +122,7 @@ test('client waits for transcript quiet, correlates results and reserves intent 
     expect(f.requests[0]!.summary?.text).toContain('Read Alpha.');
     expect(f.requests[0]!.instructions).not.toContain('Read Alpha.');
     f.controller.result('unknown', f.envelope('ignored'));
-    f.controller.result(f.events[0]!.callId, f.envelope('ä'.repeat(700)));
+    f.controller.result(f.events[0]!.callId, f.envelope('ä 🎤 引用 '.repeat(400)));
     expect(f.sent.filter((e) => e['type'] === 'session.commentary.append').length).toBeGreaterThan(
       2,
     );
@@ -363,7 +364,7 @@ test('agent submission identity is owned by OVH and each result part is a comple
     let restored = '';
     for (const part of parts) {
       const content = String(part['content']);
-      expect(new TextEncoder().encode(content).length).toBeLessThanOrEqual(500);
+      expect(fitsAppend(JSON.stringify(part))).toBe(true);
       restored += (JSON.parse(content) as { external: { text: string } }).external.text;
     }
     expect(restored).toBe('"quoted" ä '.repeat(200));

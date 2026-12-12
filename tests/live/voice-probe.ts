@@ -78,7 +78,7 @@ const unsubscribe = runtime.live.subscribe((event) => {
   if (event.type === 'ready') readyAt = performance.now() - baseline;
   if (event.type === 'usage') {
     usageObserved = true;
-    billedSeconds = event.seconds;
+    billedSeconds = event.seconds ?? null;
     confirmUsage();
   }
   if (event.type === 'transcript') {

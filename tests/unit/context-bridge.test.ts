@@ -16,7 +16,13 @@ function prepared(recovery = {}) {
     ...f,
     c,
     pressure(ratio = 0.85, providerGen = f.state().providerGen) {
-      f.emit({ type: 'usage', providerGen, seconds: null, details: {}, contextUsageRatio: ratio });
+      f.emit({
+        type: 'usage',
+        providerGen,
+        reporting: 'cumulative',
+        estimate: false,
+        contextUsageRatio: ratio,
+      });
     },
     bridges: () => f.store.events(0).filter((event) => event.type === 'context.bridge'),
     control(type: 'activity' | 'media_output', value: boolean) {
@@ -153,7 +159,13 @@ test('absent client and standby defer the bridge; missing compaction can become 
   const g = fixture();
   const c = g.client();
   g.hello(c);
-  g.emit({ type: 'usage', providerGen: 1, seconds: null, details: {}, contextUsageRatio: 0.9 });
+  g.emit({
+    type: 'usage',
+    providerGen: 1,
+    reporting: 'cumulative',
+    estimate: false,
+    contextUsageRatio: 0.9,
+  });
   g.time.advance(1000);
   expect(g.injected).toHaveLength(0);
   g.store.conversation.save(g.state().id, 1, {

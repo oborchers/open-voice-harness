@@ -1,0 +1,2 @@
+// The event session.usage.updated should stay in the adapter.
+const events = ['session.created', 'session.voice', 'session.turn', 'connection.provider'];

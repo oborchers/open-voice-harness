@@ -1,3 +1,4 @@
+import { preloadTokenizer, splitForAppend } from '../../packages/live/src/gpt-injection';
 import { resolvedLive } from '../live/configured-adapter';
 import { expect, test } from 'bun:test';
 import { GptLive, FakeLive, gptLiveCapabilities } from '@ovh/live';
@@ -95,6 +96,13 @@ function envelope() {
   store.close();
   return value;
 }
+test('append splitting rejects metadata that cannot fit even without text', () => {
+  preloadTokenizer();
+  const serialize = (text: string) => JSON.stringify({ metadata: '日本語 🎤 '.repeat(450), text });
+  for (const text of ['', 'one character']) {
+    expect(() => splitForAppend(text, serialize)).toThrow('Append metadata exceeds token limit');
+  }
+});
 test('trusted steering uses the Live instruction event without claiming cancellation', () => {
   const s = scripted();
   expect(s.live.steer(profileText('Stop and listen.'))).toBe(false);
@@ -106,7 +114,7 @@ test('trusted steering uses the Live instruction event without claiming cancella
     delegation_id: null,
     content: 'Stop and listen.',
   });
-  expect(s.live.steer(profileText('ü'.repeat(251)))).toBe(false);
+  expect(s.live.steer(profileText('漢字😀'.repeat(500)))).toBe(false);
   expect(gptLiveCapabilities.cancel).toBe('unsupported');
   s.live.close();
 });
@@ -381,7 +389,7 @@ test('injections acknowledge acceptance only, no command is invented for playbac
   s.receive({ type: 'session.thinking.appended', client_event_id: 'inject_2' });
   s.receive({ type: 'session.commentary.appended', client_event_id: 'inject_1' });
   expect(s.events.filter((e) => e.type === 'injectAck')).toHaveLength(2);
-  expect(() => s.live.inject(profileText('x'.repeat(501)), 'silent')).toThrow('smaller');
+  expect(() => s.live.inject(profileText('x'.repeat(501)), 'silent')).not.toThrow();
   const sent = s.connections[0]!.sent.length;
   s.live.cancelResponse();
   expect(s.connections[0]!.sent).toHaveLength(sent);
@@ -476,11 +484,19 @@ test('optional context usage is an observation and does not fabricate an engine 
     type: 'usage',
     providerGen: 1,
     seconds: 32,
-    details: {},
+    priceVersion: '2026-12-11',
+    reporting: 'cumulative',
+    estimate: false,
     contextUsageRatio: 0.95,
   });
   s.receive({ type: 'session.usage.updated', usage: {} });
-  expect(s.events.at(-1)).toEqual({ type: 'usage', providerGen: 1, seconds: null, details: {} });
+  expect(s.events.at(-1)).toEqual({
+    type: 'usage',
+    providerGen: 1,
+    reporting: 'cumulative',
+    estimate: false,
+    priceVersion: '2026-12-11',
+  });
   s.receive({
     type: 'session.usage.updated',
     usage: { seconds: 40 },

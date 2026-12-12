@@ -1,3 +1,4 @@
+import { gptProviderEvents } from './provider-events';
 import type {
   ClientDispatcherPorts,
   LiveCapabilities,
@@ -78,7 +79,7 @@ export class GptWebRtc extends GptLive {
           bridge.callbacks = events;
           return {
             send(data) {
-              if (object(JSON.parse(data))['type'] === 'session.start') return true;
+              if (object(JSON.parse(data))['type'] === gptProviderEvents.startSession) return true;
               return bridge.socket?.send(data) ?? false;
             },
             close() {
@@ -163,7 +164,10 @@ export class GptWebRtc extends GptLive {
     }
     callbacks.open();
     callbacks.message(
-      JSON.stringify({ type: 'session.started', session: { expires_at: this.session?.expiresAt } }),
+      JSON.stringify({
+        type: gptProviderEvents.sessionStarted,
+        session: { expires_at: this.session?.expiresAt },
+      }),
     );
     for (const data of pending) this.receiveSideband(data);
     for (const [id, envelope] of this.results) super.submitToolResult(id, envelope);
@@ -183,7 +187,7 @@ export class GptWebRtc extends GptLive {
       this.seen.add(id);
       if (this.seen.size > 4096) this.seen.delete(this.seen.values().next().value!);
     } else if (this.replayed(event)) return;
-    if (event['type'] !== 'session.started') this.callbacks?.message(data);
+    if (event['type'] !== gptProviderEvents.sessionStarted) this.callbacks?.message(data);
   }
   private replayed(event: { [key: string]: unknown }): boolean {
     const type = String(event['type']);
@@ -191,7 +195,8 @@ export class GptWebRtc extends GptLive {
     if (
       this.replaying &&
       (this.replayFingerprints.has(key) ||
-        ['session.input_audio.append', 'session.output_audio.delta'].includes(type))
+        type === gptProviderEvents.appendInputAudio ||
+        type === gptProviderEvents.outputAudioDelta)
     )
       return true;
     this.recent.delete(key);

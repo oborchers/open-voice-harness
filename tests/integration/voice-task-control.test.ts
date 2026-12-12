@@ -483,8 +483,6 @@ test('explicit voice conversation end clears session approvals while the server 
     const first = add();
     const playback = new AttentionPlayback({
       attention: s.runtime.attention,
-      store: s.runtime.store,
-      id: s.runtime.store.record(first.requestId)!.sessionId,
       live: s.runtime.live,
     });
     expect(playback.inject('pause')).toBe(true);

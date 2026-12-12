@@ -5,6 +5,7 @@ import {
   ResponsesSummarizer,
   summaryDefaults,
   summaryInstructions,
+  summaryEndpoint,
 } from '@ovh/live';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { clock, identity } from '../../packages/server/src/platform/runtime';
@@ -55,6 +56,7 @@ try {
             process.env[
               args.includes('--api-key-env') ? value('--api-key-env')! : 'OPENAI_API_KEY'
             ] ?? '',
+          summaryEndpoint,
         ),
       });
   const quote = model.quote(material);

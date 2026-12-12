@@ -1,9 +1,6 @@
 import type { SlotResolver, SummaryTransport } from '@ovh/core/contracts';
 
-export function summaryTransport(
-  secret: SlotResolver,
-  endpoint = 'https://api.openai.com/v1/responses',
-): SummaryTransport {
+export function summaryTransport(secret: SlotResolver, endpoint: string): SummaryTransport {
   return {
     async send(body, signal) {
       if (signal.aborted) throw notSent('Summary request aborted before sending');

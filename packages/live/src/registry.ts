@@ -35,8 +35,10 @@ export function registerLiveAdapter<C>(
           ...(typeof maxCostUsd === 'number' ? { maxCostUsd } : {}),
           billing: {
             adapter: id,
+            unit: usage.unit,
             ...(usage.pricing ? { priceVersion: usage.pricing.version } : {}),
-            usdPerMinute: usage.pricing?.rates['activeUsdPerMinute'] ?? null,
+            usdPerMinute:
+              usage.unit === 'none' ? 0 : (usage.pricing?.rates['activeUsdPerMinute'] ?? null),
           },
         },
         create: (ports) => definition.create(config, ports),

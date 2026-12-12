@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { start } from '@ovh/server';
 import { conversationId } from '@ovh/core';
 import type { ConversationAttachment, ModelTurn, TypedMessage } from '@ovh/core/contracts';
+import { fitsAppend } from '../../packages/live/src/gpt-injection';
 import { client, provider } from './live-tool-helper';
 
 for (const mode of ['responses', 'client']) {
@@ -70,7 +71,7 @@ base_url="http://127.0.0.1:1"
       ).json()) as ConversationAttachment;
       const accepted = (await (
         await request(`${base}/messages`, {
-          text: 'Can you see my test? ' + 'ä'.repeat(1000),
+          text: 'Can you see my test? ' + 'ä 🎤 "引用". '.repeat(350),
           attachments: [image.id],
         })
       ).json()) as TypedMessage;
@@ -91,13 +92,23 @@ base_url="http://127.0.0.1:1"
         (value) => value['type'] === 'session.commentary.append',
       );
       expect(thinking.length).toBeGreaterThan(1);
-      expect(JSON.stringify(thinking)).toContain('callerTyped');
+      const restored = thinking
+        .map(
+          ({ content }) =>
+            (JSON.parse(String(content)) as { external: { text: string } }).external.text,
+        )
+        .join('');
+      expect(JSON.parse(restored)).toEqual({
+        callerTyped: {
+          text: 'Can you see my test? ' + 'ä 🎤 "引用". '.repeat(350),
+          attachments: [image.id],
+        },
+        responsePending: true,
+      });
       expect(JSON.stringify(commentary)).toContain('I received your typed test and image.');
-      expect(
-        [...thinking, ...commentary].every(
-          (value) => new TextEncoder().encode(String(value['content'])).length <= 500,
-        ),
-      ).toBe(true);
+      expect([...thinking, ...commentary].every((value) => fitsAppend(JSON.stringify(value)))).toBe(
+        true,
+      );
       expect(JSON.stringify(peer.requests)).not.toContain(btoa('backend-only-binary'));
       expect(inputs[0]!.attachments![0]!.data).toBe(btoa('backend-only-binary'));
       expect(runtime.messages.list()[0]!.details.priority).toBe('now');

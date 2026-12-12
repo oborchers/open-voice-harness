@@ -5,7 +5,13 @@ import { ESLint } from 'eslint';
 import ts from 'typescript';
 import { assertCurrentSchema, oasdiffExceptions } from './contract-policy';
 import { parseAudioControl, parseConfig } from '@ovh/core';
-import { neutrality, unitIsolation, browserBoundary } from './policy';
+import {
+  neutrality,
+  unitIsolation,
+  browserBoundary,
+  liveProviderNeutrality,
+  scanLiveProviderNeutrality,
+} from './policy';
 import { licenseAllowed, highAdvisory } from './supply';
 import { coverageFailures } from './coverage';
 import type { CoverageRow } from './coverage';
@@ -157,6 +163,7 @@ export async function fixtures(): Promise<number> {
     );
     count++;
   }
+  count += await liveProviderFixtures();
   rejected(neutrality('fixture', await text('neutrality.txt')).length > 0, 'neutrality');
   count++;
   rejected(unitIsolation('fixture', await text('escape.txt')).length > 0, 'unit escape');
@@ -353,3 +360,27 @@ async function contractFixtures(): Promise<number> {
   return 7;
 }
 if (import.meta.main) console.log(`${await fixtures()} invalid guardrail fixtures rejected`);
+
+async function liveProviderFixtures(): Promise<number> {
+  const fixtures = [
+    ['core-leak.txt', 'packages/core/src/example.ts', ['event session.usage.updated']],
+    ['browser-host.txt', 'apps/web/ui/example.tsx', ['host generativelanguage.googleapis.com']],
+    ['schema-adapter.json', 'schemas/openapi.json', ['adapter ID gpt-live', 'model gemini-4-live']],
+    ['cli-bare-host.txt', 'apps/cli/example.ts', ['host api.openai.com']],
+    ['core-leak.txt', 'packages/tools/src/example.ts', ['event session.usage.updated']],
+    ['harness-events.txt', 'packages/server/src/ingress/example.ts', []],
+  ] as const;
+  for (const [fixture, path, expected] of fixtures) {
+    const errors = liveProviderNeutrality(path, await text('live-guardrails/' + fixture));
+    rejected(
+      errors.length === expected.length &&
+        expected.every((term) => errors.some((error) => error.endsWith(term))),
+      fixture,
+    );
+  }
+  scanLiveProviderNeutrality([
+    'apps/cli/node_modules/example/index.js',
+    'packages/tools/dist/index.js',
+  ]);
+  return fixtures.length;
+}

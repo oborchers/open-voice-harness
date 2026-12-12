@@ -39,8 +39,6 @@ export function startQuiet(r: Replay): void {
     };
     const playback = new AttentionPlayback({
       attention: f.attention,
-      store: f.store,
-      id: f.sessionId,
       live,
     });
     try {

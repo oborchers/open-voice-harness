@@ -1,0 +1,5 @@
+{
+  "adapterIds": ["fake", "gemini-live", "gpt-live"],
+  "modelNames": ["gemini-4-live", "gpt-6-luna", "gpt-live-1", "gpt-live-1.1"],
+  "hosts": ["api.openai.com", "generativelanguage.googleapis.com"]
+}

@@ -1,3 +1,4 @@
+import { gptProviderEvents } from './provider-events';
 import type {
   LiveAdapterPorts,
   LiveAuthorization,
@@ -99,7 +100,8 @@ async function closeOnce(factory: LiveSocketFactory, scheduler: Scheduler): Prom
       open() {},
       message(data) {
         try {
-          if ((JSON.parse(data) as { type?: string }).type === 'session.closed') confirmed();
+          if ((JSON.parse(data) as { type?: string }).type === gptProviderEvents.sessionClosed)
+            confirmed();
         } catch {
           /* Invalid provider events do not prove finalization. */
         }
@@ -112,7 +114,7 @@ async function closeOnce(factory: LiveSocketFactory, scheduler: Scheduler): Prom
   closing = true;
   const cancel = scheduler.after(2000, () => failed(new Error('WebRTC finalization unconfirmed')));
   try {
-    if (!socket.send(JSON.stringify({ type: 'session.close' })))
+    if (!socket.send(JSON.stringify({ type: gptProviderEvents.closeSession })))
       throw new Error('WebRTC close rejected');
     await completion;
   } finally {

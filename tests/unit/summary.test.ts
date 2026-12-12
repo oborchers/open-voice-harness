@@ -92,18 +92,15 @@ test('one synthetic hour retains early decisions through renewal, pressure, wake
         type: 'usage',
         providerGen: f.state().providerGen,
         contextUsageRatio: 0.95,
-        seconds: null,
-        details: null,
+        reporting: 'cumulative',
+        estimate: false,
       });
       f.time.advance(500);
       const parts = f.injected.filter(
         (item) =>
-          typeof item.text === 'object' && (item.text as ExternalEnvelope).kind === 'internal-part',
+          typeof item.text === 'object' && (item.text as ExternalEnvelope).kind === 'internal',
       );
       expect(parts.length).toBeGreaterThan(0);
-      expect(
-        parts.every((part) => new TextEncoder().encode(JSON.stringify(part.text)).length <= 500),
-      ).toBe(true);
       expect(parts.map((part) => (part.text as ExternalEnvelope).text).join('')).toContain(
         'Use PostgreSQL.',
       );
@@ -113,24 +110,24 @@ test('one synthetic hour retains early decisions through renewal, pressure, wake
           type: 'usage',
           providerGen: f.state().providerGen,
           contextUsageRatio: 0.2,
-          seconds: null,
-          details: null,
+          reporting: 'cumulative',
+          estimate: false,
         });
         f.emit({
           type: 'usage',
           providerGen: f.state().providerGen,
           contextUsageRatio: 0.95,
-          seconds: null,
-          details: null,
+          reporting: 'cumulative',
+          estimate: false,
         });
       }
       expect(
-        f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal-part'),
+        f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal'),
       ).toHaveLength(count);
       f.emit({ type: 'paused', observation: 'observed', providerGen: f.state().providerGen });
       f.emit({ type: 'resumed', observation: 'observed', providerGen: f.state().providerGen });
       expect(
-        f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal-part'),
+        f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal'),
       ).toHaveLength(count);
     }
     f.time.advance(55000);
@@ -471,12 +468,12 @@ test('idle close restores exactly one summary on wake, standby does not inject i
   expect(f.inputs).toHaveLength(2);
   expect(f.inputs[1]!.summaryBrief?.text).toContain('Preserve early choice');
   expect(
-    f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal-part'),
+    f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal'),
   ).toHaveLength(0);
   f.emit({ type: 'paused', providerGen: 2, observation: 'observed' });
   f.emit({ type: 'resumed', providerGen: 2, observation: 'observed' });
   expect(
-    f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal-part'),
+    f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal'),
   ).toHaveLength(0);
   f.done();
 });
@@ -543,8 +540,7 @@ test('failed summary does not interrupt PCM delivery or the provider', async () 
   f.done();
 });
 
-test('escaped summary fields shrink deterministically without invalid JSON or oversized provider frames', async () => {
-  const { stateUpdates } = await import('../../packages/server/src/ingress/voice-context');
+test('escaped summary fields shrink deterministically and preserve valid JSON', () => {
   const { store } = harness();
   const id = store.resume('/test').id;
   store.conversation.save(id, 1, {
@@ -559,11 +555,6 @@ test('escaped summary fields shrink deterministically without invalid JSON or ov
   expect(brief.text.length).toBeLessThanOrEqual(1500);
   expect(brief.text).toBe(summaryBridge(store, id, 'Internal quoted data. '.repeat(20))!.text);
   expect(JSON.parse(brief.text.slice(brief.text.indexOf('\n') + 1))).toHaveProperty('Wichtig');
-  expect(
-    stateUpdates(store, id, brief).every(
-      (part) => new TextEncoder().encode(JSON.stringify(part)).length <= 500,
-    ),
-  ).toBe(true);
   store.close();
 });
 
@@ -583,9 +574,15 @@ test('standby reentry with a new memory version and a buffered gap injects state
   f.emit({ type: 'resumed', providerGen: 1, observation: 'observed' });
   expect(f.inputs).toHaveLength(1);
   expect(
-    f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal-part'),
+    f.injected.filter((item) => (item.text as ExternalEnvelope).kind === 'internal'),
   ).toHaveLength(0);
-  f.emit({ type: 'usage', providerGen: 1, seconds: null, details: null, contextUsageRatio: 0.95 });
+  f.emit({
+    type: 'usage',
+    providerGen: 1,
+    reporting: 'cumulative',
+    estimate: false,
+    contextUsageRatio: 0.95,
+  });
   f.time.advance(500);
   expect(
     f.injected.some((item) =>

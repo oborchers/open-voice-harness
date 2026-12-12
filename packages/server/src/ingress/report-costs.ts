@@ -1,4 +1,5 @@
-import type { Event, ReportConfig } from '@ovh/core/contracts';
+import { readLiveUsage } from '@ovh/core';
+import type { Event, LiveUsageModality, LiveUsageTokens, ReportConfig } from '@ovh/core/contracts';
 import { eventData } from './report-data';
 
 export interface ReportRate {
@@ -14,16 +15,18 @@ interface GenerationRate {
   adapter?: string;
   model?: string;
   priceVersion?: string;
-  finalUsage?: true;
-  tokenEstimatedUsd?: number;
-  promptTokens?: number;
-  responseTokens?: number;
-  thoughtsTokens?: number;
+  usageUnit?: string;
+  finalUsage: boolean;
+  reportedUsd?: number;
+  estimate?: boolean;
+  secondsKnown?: true;
+  tokens?: LiveUsageTokens;
 }
 function initialRate(config: ReportConfig, metadata?: ReportRate): GenerationRate {
   return {
     seconds: 0,
     usageKnown: false,
+    finalUsage: false,
     rate:
       config.liveUsdPerMinute === undefined
         ? (metadata?.usdPerMinute ?? null)
@@ -46,6 +49,7 @@ function observeRate(
   if (typeof data['adapter'] === 'string') {
     item.adapter = data['adapter'];
     if (typeof data['model'] === 'string') item.model = data['model'];
+    if (typeof data['usageUnit'] === 'string') item.usageUnit = data['usageUnit'];
     if (typeof data['priceVersion'] === 'string') item.priceVersion = data['priceVersion'];
     if (data['usdPerMinute'] === null) {
       item.rate = null;
@@ -67,14 +71,7 @@ export function reportCosts(events: Event[], config: ReportConfig = {}, metadata
     ) {
       const item = generations.get(e.providerGen) ?? initialRate(config, metadata);
       observeRate(item, d, metadata);
-      if (e.type === 'live.usage' && typeof d['seconds'] === 'number') {
-        item.seconds = Math.max(item.seconds, d['seconds']);
-        item.usageKnown = true;
-      }
-      if (e.type === 'live.usage') {
-        if (d['final'] === true) item.finalUsage = true;
-        observeTokens(item, d);
-      }
+      if (e.type === 'live.usage') observeUsage(item, d);
       generations.set(e.providerGen, item);
     }
     if (e.type === 'summary.updated' && typeof d['usd'] === 'number') summaryUsd += d['usd'];
@@ -83,14 +80,12 @@ export function reportCosts(events: Event[], config: ReportConfig = {}, metadata
     providerGen,
     ...item,
     rateSource:
-      item.tokenEstimatedUsd !== undefined
-        ? 'provider_token_usage'
+      item.reportedUsd !== undefined
+        ? 'reported_usage'
         : item.rate === null
           ? 'unknown'
           : item.rateSource,
-    estimatedUsd:
-      item.tokenEstimatedUsd ??
-      (item.rate === null || !item.usageKnown ? null : (item.seconds * item.rate) / 60),
+    estimatedUsd: item.reportedUsd ?? (item.usageUnit === 'none' ? 0 : durationCost(item)),
   }));
   const known = rows.every((r) => r.estimatedUsd !== null);
   return {
@@ -106,17 +101,43 @@ export function reportCosts(events: Event[], config: ReportConfig = {}, metadata
         model: metadata!.model,
         note: 'The current profile supplies this model and rate. This provider generation in the log does not confirm the same model.',
       })),
-    note: 'Estimate from provider token usage or reported cumulative seconds and configured/recorded rates. Missing usage, backend tokens, tool costs and unknown outcomes are excluded. This is not an invoice or a complete total.',
+    note: 'Costs use reported estimates or reported seconds and a recorded or configured rate. Check finalUsage for each generation. Backend tokens and tool costs are excluded.',
   };
 }
 
-function observeTokens(item: GenerationRate, data: { [key: string]: unknown }): void {
-  const details = data['details'] as { [key: string]: unknown } | undefined;
-  const delta = details?.['estimatedTurnUsd'];
-  if (!details || typeof delta !== 'number') return;
-  for (const key of ['promptTokens', 'responseTokens', 'thoughtsTokens'] as const)
-    if (typeof details[key] === 'number') item[key] = (item[key] ?? 0) + details[key];
-  item.tokenEstimatedUsd = (item.tokenEstimatedUsd ?? 0) + delta;
-  item.usageKnown = true;
-  item.rateSource = 'provider_token_usage';
+function durationCost(item: GenerationRate): number | null {
+  return item.rate === null || !item.secondsKnown ? null : (item.seconds * item.rate) / 60;
+}
+
+function observeUsage(item: GenerationRate, data: unknown): void {
+  const usage = readLiveUsage(data);
+  if (!usage) return;
+  const delta = usage.reporting === 'delta';
+  if (usage.seconds !== undefined) {
+    item.secondsKnown = true;
+    item.seconds = delta ? item.seconds + usage.seconds : Math.max(item.seconds, usage.seconds);
+    item.usageKnown = true;
+  }
+  if (usage.tokens) {
+    item.tokens = delta ? addTokens(item.tokens, usage.tokens) : usage.tokens;
+    item.usageKnown = true;
+  }
+  if (usage.estimatedUsd !== undefined) {
+    item.reportedUsd = delta ? (item.reportedUsd ?? 0) + usage.estimatedUsd : usage.estimatedUsd;
+    item.usageKnown = true;
+    item.estimate = usage.estimate;
+  }
+  if (usage.final) item.finalUsage = true;
+}
+
+function addTokens(total: LiveUsageTokens | undefined, delta: LiveUsageTokens): LiveUsageTokens {
+  const add = (a: LiveUsageModality | undefined, b: LiveUsageModality) => ({
+    text: (a?.text ?? 0) + b.text,
+    audio: (a?.audio ?? 0) + b.audio,
+  });
+  return {
+    input: add(total?.input, delta.input),
+    output: add(total?.output, delta.output),
+    thoughts: (total?.thoughts ?? 0) + delta.thoughts,
+  };
 }

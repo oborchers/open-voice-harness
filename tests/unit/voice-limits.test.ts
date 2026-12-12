@@ -24,32 +24,43 @@ test('time and cost budgets apply across renewal, stop at their limit and ignore
       },
       (reason) => stopped.push(reason),
     );
-  const usage = (details: Extract<LiveEvent, { type: 'usage' }>['details']): LiveEvent => ({
+  const usage = (
+    estimatedUsd?: number,
+    reporting: 'delta' | 'cumulative' = 'delta',
+  ): LiveEvent => ({
     type: 'usage',
     providerGen: 1,
-    seconds: null,
-    details,
+    reporting,
+    estimate: true,
+    ...(estimatedUsd === undefined ? {} : { estimatedUsd }),
   });
   try {
     const unlimited = fixture();
     unlimited.open(unlimited.remaining());
-    unlimited.usage(usage({ estimatedTurnUsd: 99 }));
+    unlimited.usage(usage(99));
     time.advance(3600_000);
     unlimited.close();
     expect(spend.usd).toBe(0);
     expect(stopped).toEqual([]);
 
     const token = fixture({ maxCostUsd: 2 });
-    token.usage(usage('invalid'));
-    token.usage(usage(null));
-    token.usage(usage([]));
-    token.usage(usage({ estimatedTurnUsd: 'invalid' }));
-    token.usage(usage({ estimatedTurnUsd: 0 }));
-    token.usage(usage({ estimatedTurnUsd: 1 }));
+    token.usage(usage());
+    token.usage(usage(Number.NaN));
+    token.usage(usage(0));
+    token.usage(usage(1));
     expect(token.available()).toBe(true);
-    token.usage(usage({ estimatedTurnUsd: 1 }));
+    token.usage(usage(1));
     expect(token.available()).toBe(false);
     expect(stopped).toEqual(['cost_limit']);
+
+    const cumulativeSpend = { usd: 0 };
+    const cumulative = fixture({ maxCostUsd: 10 }, cumulativeSpend);
+    cumulative.open(Infinity);
+    cumulative.usage(usage(1, 'cumulative'));
+    cumulative.usage(usage(1, 'cumulative'));
+    cumulative.usage(usage(3, 'cumulative'));
+    expect(cumulativeSpend.usd).toBe(3);
+    cumulative.close();
 
     const fresh = { usd: 0 };
     const seconds = fixture(

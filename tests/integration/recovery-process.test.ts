@@ -1,3 +1,4 @@
+import { fitsAppend, preloadTokenizer } from '../../packages/live/src/gpt-injection';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
@@ -425,8 +426,8 @@ test('periodic state refreshes active calls, agents, notify and Tasks asks witho
       const envelope = JSON.parse(String(r['content'])) as {
         external: { text: string; kind: string };
       };
-      expect(envelope.external.kind).toBe('state-part');
-      return envelope.external.text.replace(/^\d+\/\d+: /, '');
+      expect(envelope.external.kind).toBe('state');
+      return envelope.external.text;
     });
   expect(parts.length).toBeGreaterThan(0);
   const refreshed = (
@@ -479,6 +480,7 @@ test('context pressure bridges compacted conversation silently without replacing
   await Bun.sleep(750);
   const after = await state(child);
   expect(after.events.filter((event) => event.type === 'context.bridge')).toHaveLength(1);
+  preloadTokenizer();
   const parts = after.requests
     .slice(before.requests.length)
     .filter((request) => request['type'] === 'session.thinking.append')
@@ -486,9 +488,9 @@ test('context pressure bridges compacted conversation silently without replacing
       const envelope = JSON.parse(String(request['content'])) as {
         external: { text: string; kind: string };
       };
-      expect(envelope.external.kind).toBe('internal-part');
-      expect(new TextEncoder().encode(String(request['content'])).length).toBeLessThanOrEqual(500);
-      return envelope.external.text.replace(/^\d+\/\d+: /, '');
+      expect(envelope.external.kind).toBe('internal');
+      expect(fitsAppend(JSON.stringify(request))).toBe(true);
+      return envelope.external.text;
     });
   expect(parts.join('')).toContain('Ask Ada for approval.');
   expect(parts.join('')).toContain('42 servers');

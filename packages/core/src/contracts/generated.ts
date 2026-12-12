@@ -398,8 +398,12 @@ export type LiveEvent =
   | {
       type: "usage";
       providerGen: number;
-      seconds: number | null;
-      details: JsonValue;
+      reporting: "delta" | "cumulative";
+      seconds?: number;
+      tokens?: LiveUsageTokens;
+      estimatedUsd?: number;
+      priceVersion?: string;
+      estimate: boolean;
       contextUsageRatio?: number;
       final?: true;
     }
@@ -1537,7 +1541,8 @@ export interface LiveAdapterDescriptor {
   };
   context: {
     injection: "unsupported" | "acknowledged" | "unacknowledged";
-    limitTokens?: number;
+    windowTokens?: number;
+    appendTokens?: number;
   };
   resume: "supported" | "unsupported" | "unverified";
   usage: {
@@ -1590,6 +1595,23 @@ export interface LiveSettingField {
    * Internal units per unit shown in the browser.
    */
   displayScale?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveUsageModality".
+ */
+export interface LiveUsageModality {
+  text: number;
+  audio: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveUsageTokens".
+ */
+export interface LiveUsageTokens {
+  input: LiveUsageModality;
+  output: LiveUsageModality;
+  thoughts: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

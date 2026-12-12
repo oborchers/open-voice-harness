@@ -276,7 +276,8 @@
       "type": "usage",
       "providerGen": 4,
       "seconds": 113,
-      "details": {},
+      "reporting": "cumulative",
+      "estimate": false,
       "contextUsageRatio": 0.049625
     }
   },
@@ -580,7 +581,8 @@
       "type": "usage",
       "providerGen": 4,
       "seconds": 128,
-      "details": {},
+      "reporting": "cumulative",
+      "estimate": false,
       "contextUsageRatio": 0.05203125
     }
   },

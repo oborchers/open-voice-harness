@@ -130,7 +130,7 @@ test('bootstrap reference resolves lazily for provider use, values stay out of r
       { preconnect() {} },
     ),
   );
-  const summary = summaryTransport(key);
+  const summary = summaryTransport(key, 'https://example.com/summary');
   expect(await summary.send('{}', new AbortController().signal)).toEqual({ ok: true });
   transport.mockRestore();
   const config = await (await fetch(runtime.url + 'v1/config/effective')).text();

@@ -144,6 +144,24 @@ test('one runtime binds the new tool mode and catalog only after ending the curr
       connection.ws.send(JSON.stringify({ type: 'finish' }));
       await connection.closed;
     }
+    const opened = runtime.store.events(0).filter((event) => event.type === 'provider.opened');
+    expect(opened.map(({ providerGen }) => providerGen)).toEqual([1, 2, 3, 4]);
+    expect(opened.map(({ data }) => data)).toMatchObject([
+      { adapter: 'gpt-live', usageUnit: 'seconds', usdPerMinute: 0.05, priceVersion: '2026-12-11' },
+      {
+        adapter: 'gpt-responses',
+        usageUnit: 'seconds',
+        usdPerMinute: 0.05,
+        priceVersion: '2026-12-11',
+      },
+      {
+        adapter: 'gemini-live',
+        usageUnit: 'tokens',
+        usdPerMinute: null,
+        priceVersion: '2026-12-12',
+      },
+      { adapter: 'gpt-live', usageUnit: 'seconds', usdPerMinute: 0.05, priceVersion: '2026-12-11' },
+    ]);
   } finally {
     clean.forEach((close) => close());
     runtime.close();
@@ -224,8 +242,23 @@ test('an extension registers its own fields, saves settings and connects through
     expect(((await write.json()) as LiveSettings).selected).toBe('echo');
     const call = await client(runtime.url, clean);
     expect(input).toMatchObject({ label: 'saved', connection: { providerGen: 1 } });
+    const first = input.connection;
+    const active = runtime.live;
+    expect((await settings(runtime.url, { adapter: 'fake' })).status).toBe(200);
+    expect(runtime.live).toBe(active);
+    expect(input.connection).toBe(first);
     call.ws.send(JSON.stringify({ type: 'finish' }));
     await call.closed;
+    const offline = await client(runtime.url, clean);
+    expect(input.connection).toBe(first);
+    expect((await settings(runtime.url, { adapter: 'echo' })).status).toBe(200);
+    offline.ws.send(JSON.stringify({ type: 'finish' }));
+    await offline.closed;
+    const reopened = await client(runtime.url, clean);
+    expect(input.connection).not.toBe(first);
+    expect(input.label).toBe('saved');
+    reopened.ws.send(JSON.stringify({ type: 'finish' }));
+    await reopened.closed;
   } finally {
     clean.forEach((close) => close());
     runtime.close();

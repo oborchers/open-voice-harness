@@ -1,3 +1,4 @@
+import { gptProviderEvents } from './provider-events';
 import type { ExternalEnvelope, LiveConnect, ProfileText } from '@ovh/core/contracts';
 
 export function object(value: unknown): { [key: string]: unknown } {
@@ -13,7 +14,7 @@ export function number(value: unknown): number | undefined {
 }
 export function startup(input: LiveConnect): object {
   return {
-    type: 'session.start',
+    type: gptProviderEvents.startSession,
     session: {
       model: input.model,
       instructions: input.instructions,

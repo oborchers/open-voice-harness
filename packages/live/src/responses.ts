@@ -1,7 +1,15 @@
+import { gptProviderEvents } from './provider-events';
 import type { ExternalEnvelope, LiveEvent, Scheduler } from '@ovh/core/contracts';
 import { object, text } from './protocol';
 
 /** Deduplicate calls and continue only after the whole response has its results. */
+const terminalResponses = new Set<string>([
+  gptProviderEvents.responseCompleted,
+  gptProviderEvents.responseFailed,
+  gptProviderEvents.responseCancelled,
+  gptProviderEvents.responseIncomplete,
+]);
+
 export class Responses {
   private readonly active = new Set<string>();
   private readonly hosted = new Map<string, string>();
@@ -32,7 +40,7 @@ export class Responses {
     const event = object(value);
     const item = object(event['item']);
     const response = object(event['response']);
-    if (event['type'] === 'response.created') {
+    if (event['type'] === gptProviderEvents.responseCreated) {
       this.delegations.set(delegationId, text(response['id']));
       this.active.add(text(response['id']));
       this.awaitingContinuation = false;
@@ -45,7 +53,10 @@ export class Responses {
       this.delegations.get(delegationId) ||
       '';
     this.hostedEvent(event, responseId);
-    if (event['type'] === 'response.output_item.done' && item['type'] === 'function_call') {
+    if (
+      event['type'] === gptProviderEvents.responseOutputItemDone &&
+      item['type'] === 'function_call'
+    ) {
       const callId = text(item['call_id']);
       if (!callId || !responseId || this.calls.has(callId)) return;
       this.calls.set(callId, { responseId, done: false });
@@ -57,7 +68,10 @@ export class Responses {
         arguments: text(item['arguments']),
       });
     }
-    if (event['type'] === 'response.output_item.done' && item['type'] === 'web_search_call') {
+    if (
+      event['type'] === gptProviderEvents.responseOutputItemDone &&
+      item['type'] === 'web_search_call'
+    ) {
       this.emit({
         type: 'hostedToolResult',
         id: text(item['id']),
@@ -65,27 +79,24 @@ export class Responses {
         text: JSON.stringify(item),
       });
     }
-    if (
-      [
-        'response.completed',
-        'response.failed',
-        'response.cancelled',
-        'response.incomplete',
-      ].includes(text(event['type']))
-    ) {
+    if (terminalResponses.has(text(event['type']))) {
       this.active.delete(responseId);
       this.clearHosted(responseId);
     }
-    if (event['type'] === 'response.completed') {
+    if (event['type'] === gptProviderEvents.responseCompleted) {
       this.complete.add(responseId);
       this.continue(responseId);
     }
   }
   private hostedEvent(event: { [key: string]: unknown }, responseId: string): void {
     const item = object(event['item']);
-    if (event['type'] === 'response.output_item.added' && text(item['type']).endsWith('_call'))
+    if (
+      event['type'] === gptProviderEvents.responseOutputItemAdded &&
+      text(item['type']).endsWith('_call')
+    )
       this.hosted.set(text(item['id']), responseId);
-    if (event['type'] === 'response.output_item.done') this.hosted.delete(text(item['id']));
+    if (event['type'] === gptProviderEvents.responseOutputItemDone)
+      this.hosted.delete(text(item['id']));
   }
   private clearHosted(responseId: string): void {
     for (const [id, owner] of this.hosted) if (owner === responseId) this.hosted.delete(id);
@@ -95,7 +106,7 @@ export class Responses {
     if (!call || call.done) return;
     call.done = true;
     this.send({
-      type: 'response.item.create',
+      type: gptProviderEvents.createResponseItem,
       item: {
         type: 'function_call_output',
         call_id: callId,
@@ -133,6 +144,6 @@ export class Responses {
         this.continuation?.expired();
       },
     );
-    this.send({ type: 'response.create' });
+    this.send({ type: gptProviderEvents.createResponse });
   }
 }

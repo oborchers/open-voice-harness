@@ -87,8 +87,6 @@ export function repeatedResult(r: Replay): void {
   };
   const playback = new AttentionPlayback({
     attention,
-    store: h.store,
-    id: sessionId,
     live,
   });
   const message = messages.notify({

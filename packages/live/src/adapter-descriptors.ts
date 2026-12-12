@@ -1,5 +1,6 @@
+import { gptAppendTokens } from './gpt-injection';
 import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
-import { gptActiveUsdPerMinute, gptLiveCapabilities } from './gpt-live';
+import { gptActiveUsdPerMinute, gptLiveCapabilities, gptPriceVersion } from './gpt-live';
 import { geminiLiveCapabilities } from './gemini-live';
 import { fakeLiveCapabilities } from './fake-live';
 import { geminiPricing } from './gemini-usage';
@@ -82,7 +83,8 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   ],
   secrets: [],
   tools: { modes: ['none'], hostedTools: [] },
-  context: { injection: 'unacknowledged' },
+  // The fake adapter retains the complete envelope in memory.
+  context: { injection: 'unacknowledged', appendTokens: Number.MAX_SAFE_INTEGER },
   resume: 'unsupported',
   usage: { unit: 'none' },
 };
@@ -137,13 +139,17 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
     { slot: 'api_key', label: 'OpenAI API key', required: true, defaultEnv: 'OPENAI_API_KEY' },
   ],
   tools: { modes: ['responses', 'client'], hostedTools: ['web_search'] },
-  context: { injection: 'acknowledged', limitTokens: gptLiveCapabilities.contextLimit! },
+  context: {
+    injection: 'acknowledged',
+    windowTokens: gptLiveCapabilities.contextLimit!,
+    appendTokens: gptAppendTokens,
+  },
   resume: 'unsupported',
   usage: {
     unit: 'seconds',
     reporting: 'cumulative',
     pricing: {
-      version: '2026-12-11',
+      version: gptPriceVersion,
       rates: {
         activeUsdPerMinute: gptActiveUsdPerMinute,
         standbyUsdPerMinute: webRtcStandbyUsdPerMinute,
@@ -188,7 +194,7 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
     { slot: 'api_key', label: 'Gemini API key', required: true, defaultEnv: 'GEMINI_API_KEY' },
   ],
   tools: { modes: ['none'], hostedTools: [] },
-  context: { injection: 'unsupported', limitTokens: geminiLiveCapabilities.contextLimit! },
+  context: { injection: 'unsupported', windowTokens: geminiLiveCapabilities.contextLimit! },
   resume: 'unsupported',
   usage: { unit: 'tokens', reporting: 'delta', pricing: geminiPricing },
 };

@@ -1,8 +1,8 @@
+import { voiceContext } from '../../packages/server/src/ingress/voice-context';
 import { expect, test } from 'bun:test';
 import { effectiveConfig, profileText } from '@ovh/core';
 import { encodeAudio, decodeAudio, parseId } from '@ovh/core/contracts';
 import type { AudioPacket, PlaybackProgress } from '@ovh/core/contracts';
-import { stateUpdates, voiceContext } from '../../packages/server/src/ingress/voice-context';
 import { RecoveryBuffer } from '../../packages/server/src/ingress/recovery-buffer';
 import { fixture } from './relay-fixture';
 export { fixture, digest } from './relay-fixture';
@@ -371,50 +371,43 @@ test('near-full context bridges compacted memory without provider replacement', 
     conversation: 'Current discussion',
     important: 'Pending request',
   });
-  f.emit({ type: 'usage', providerGen: 1, seconds: 1, details: {}, contextUsageRatio: 0.95 });
+  f.emit({
+    type: 'usage',
+    providerGen: 1,
+    seconds: 1,
+    reporting: 'cumulative',
+    estimate: false,
+    contextUsageRatio: 0.95,
+  });
   f.time.advance(500);
   expect(f.inputs).toHaveLength(1);
   expect(f.injected.length).toBeGreaterThan(0);
   for (const part of f.injected)
     expect(part).toMatchObject({
       mode: 'silent',
-      text: { source: 'runtime', kind: 'internal-part' },
+      text: { source: 'runtime', kind: 'internal' },
     });
   expect(f.store.events(0).some((event) => event.type === 'external.input')).toBe(true);
   f.done();
 });
 
-test('state refresh preserves bounded external details within the provider byte limit', () => {
-  const f = fixture();
-  const id = f.state().id;
-  f.store.putRecord({
-    id: parseId('task', 'task_00000000000000000000000001'),
-    sessionId: id,
-    conversationId: f.state().conversationId,
-    state: 'running',
-    data: { agent: 'worker', title: 'Pending work', text: 'ä\\"😀'.repeat(1000) },
-  });
-  const expected = voiceContext(f.store, id).text;
-  const parts = stateUpdates(f.store, id);
-  expect(parts.length).toBeGreaterThan(1);
-  expect(parts.map((part) => part.text.replace(/^\d+\/\d+: /, '')).join('')).toBe(expected);
-  expect(
-    parts.every(
-      (part) => new TextEncoder().encode(JSON.stringify({ external: part })).length <= 500,
-    ),
-  ).toBe(true);
-  f.done();
-});
 test('context pressure without compaction adds no invented memory, and final usage survives close', () => {
   const f = fixture();
   const a = f.client();
   f.hello(a);
   for (const ratio of [0.95, 0.96, 0.5, 0.95])
-    f.emit({ type: 'usage', providerGen: 1, seconds: 1, details: {}, contextUsageRatio: ratio });
-  f.emit({ type: 'usage', providerGen: 1, seconds: 2, details: {} });
+    f.emit({
+      type: 'usage',
+      providerGen: 1,
+      seconds: 1,
+      reporting: 'cumulative',
+      estimate: false,
+      contextUsageRatio: ratio,
+    });
+  f.emit({ type: 'usage', providerGen: 1, seconds: 2, reporting: 'cumulative', estimate: false });
   expect(f.injected.length).toBe(0);
   f.relay.receive(a.link, JSON.stringify({ type: 'finish' }));
-  f.emit({ type: 'usage', providerGen: 1, seconds: 2, details: {} });
+  f.emit({ type: 'usage', providerGen: 1, seconds: 2, reporting: 'cumulative', estimate: false });
   f.emit({ type: 'closed', providerGen: 1, reason: 'close_requested' });
   expect(f.store.events(0).at(-1)?.type).toBe('live.closed');
   f.done();
@@ -518,7 +511,14 @@ test('periodic refresh skips unchanged state and audio-only events, but includes
   expect(JSON.stringify(f.injected)).toContain('unknown');
   f.time.advance(10000);
   expect(f.injected.length).toBe(count);
-  f.emit({ type: 'usage', providerGen: 1, seconds: 1, details: {}, contextUsageRatio: 0.85 });
+  f.emit({
+    type: 'usage',
+    providerGen: 1,
+    seconds: 1,
+    reporting: 'cumulative',
+    estimate: false,
+    contextUsageRatio: 0.85,
+  });
   expect(f.injected.length).toBe(count);
   f.done();
 });
