@@ -74,6 +74,36 @@ test('failures keep their status, busy deletion returns the tasks', async () => 
   status = 200;
   expect(await api.auth()).toBe('signed-in');
 });
+test('uploads travel as base64 and a refusal keeps the server explanation', async () => {
+  let status = 200;
+  const { sent, api } = server(() =>
+    status === 200
+      ? Response.json({ id: 'upl_1' })
+      : Response.json({ error: 'Too many attachments' }, { status }),
+  );
+  const big = new Blob([new Uint8Array(40000).fill(65)]);
+  const file = { file: big, name: 'a.txt', mediaType: 'text/plain' };
+  expect(await api.upload('conv_1', file, 'upload-key')).toBe('upl_1' as never);
+  await api.send('conv_1', { text: 'hi' }, 'message-key');
+  await api.message('conv_1', 'txt_1');
+  expect(sent.map((call) => [call.path, call.key])).toEqual([
+    ['/v1/conversations/conv_1/attachments', 'upload-key'],
+    ['/v1/conversations/conv_1/messages', 'message-key'],
+    ['/v1/conversations/conv_1/messages/txt_1', undefined],
+  ]);
+  const body = JSON.parse(sent[0]!.body as string) as { data: string };
+  expect(Buffer.from(body.data, 'base64')).toEqual(Buffer.alloc(40000, 65));
+  status = 400;
+  const refused = await api.send('conv_1', { text: '' }, 'k').catch((error: unknown) => error);
+  expect((refused as ApiError).message).toBe('Too many attachments');
+});
+test('file previews are released again and identifiers are unique', () => {
+  const env = browserEnv({} as Window);
+  const preview = env.preview(new Blob(['x']));
+  expect(preview.url).toStartWith('blob:');
+  preview.release();
+  expect(env.uuid()).not.toBe(env.uuid());
+});
 test('the default client key and the event stream call fetch on the global object', async () => {
   const original = globalThis.fetch;
   const receivers: unknown[] = [];

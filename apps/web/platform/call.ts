@@ -10,9 +10,12 @@ export interface Call {
    */
   start(select: (current: () => boolean) => Promise<void>): void;
   stopPlayback(): void;
+  /** Silences the microphone without ending the call. */
+  mute(muted: boolean): void;
   finish(): void;
 }
 interface CallClient {
+  mute(muted: boolean): void;
   readonly phase: Phase;
   start(): Promise<void>;
   stopPlayback(): void;
@@ -55,6 +58,7 @@ export function createCall(changed: (state: CallState) => void, factory = voiceC
       void client.start().catch(() => report('audio_start_failed'));
     },
     stopPlayback: () => client.stopPlayback(),
+    mute: (muted) => client.mute(muted),
     finish() {
       attempt++;
       void client.finish().catch(() => report('audio_close_failed'));

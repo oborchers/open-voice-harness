@@ -1,4 +1,4 @@
-import type { TranscriptEntry } from '@ovh/core/contracts';
+import type { TranscriptEntry, TypedMessage } from '@ovh/core/contracts';
 
 export interface ThreadItem {
   id: string;
@@ -11,6 +11,9 @@ export interface ThreadItem {
   uncertain: boolean;
   /** Some of it came over the stream after the history was read. */
   fresh: boolean;
+  attachments?: NonNullable<TranscriptEntry['attachments']>;
+  /** Why a typed message got no answer. */
+  error?: string;
 }
 /** Provider transcripts arrive as fragments. A longer pause starts a new message. */
 const fragmentGapMs = 20_000;
@@ -29,10 +32,19 @@ function continues(previous: TranscriptEntry, next: TranscriptEntry): boolean {
     Date.parse(next.time) - Date.parse(previous.time) <= fragmentGapMs
   );
 }
+function extras(entry: TranscriptEntry, typed: Record<string, TypedMessage>) {
+  const message = entry.role === 'user' ? typed[entry.typedMessageId ?? ''] : undefined;
+  const failed = message?.state === 'failed' || message?.state === 'interrupted';
+  return {
+    ...(entry.attachments?.length ? { attachments: entry.attachments } : {}),
+    ...(failed ? { error: message.error ?? 'No answer' } : {}),
+  };
+}
 export function threadItems(
   history: readonly TranscriptEntry[],
   live: Record<number, TranscriptEntry>,
   conversationId: string,
+  typed: Record<string, TypedMessage> = {},
 ): ThreadItem[] {
   const bySequence = new Map<number, TranscriptEntry>();
   const known = new Set(history.map((entry) => entry.sequence));
@@ -42,7 +54,8 @@ export function threadItems(
   let previous: TranscriptEntry | undefined;
   for (const entry of [...bySequence.values()].sort((a, b) => a.sequence - b.sequence)) {
     const last = items.at(-1);
-    const fresh = !known.has(entry.sequence);
+    // Typed text is complete on arrival, so it does not appear word by word.
+    const fresh = !known.has(entry.sequence) && entry.origin !== 'typed';
     if (last && previous && continues(previous, entry)) {
       last.text += entry.text;
       last.fresh ||= fresh;
@@ -55,6 +68,7 @@ export function threadItems(
         time: entry.time,
         uncertain: entry.role !== 'user' && entry.hearing === 'uncertain',
         fresh,
+        ...extras(entry, typed),
       });
     previous = entry;
   }

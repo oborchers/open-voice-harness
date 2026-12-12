@@ -1,4 +1,8 @@
 import type {
+  AttachmentId,
+  AttachmentPolicy,
+  TypedMessageInput,
+  TypedMessage,
   Event,
   Snapshot,
   Task,
@@ -109,12 +113,14 @@ interface FakeEnv extends BrowserEnv {
   /** Runs every live interval once. */
   tick: () => void;
   dark: boolean;
+  released: number;
   change: () => void;
 }
 function fakeEnv(queries: string[] = []): FakeEnv {
   const hidden = new Set<() => void>();
   const watchers = new Set<() => void>();
   const intervals = new Set<() => void>();
+  let ids = 0;
   const env: FakeEnv = {
     values: new Map(),
     queries: new Set(queries),
@@ -129,6 +135,9 @@ function fakeEnv(queries: string[] = []): FakeEnv {
     theme: (dark) => {
       env.dark = dark;
     },
+    preview: (file) => ({ url: `blob:${file.size}`, release: () => void env.released++ }),
+    released: 0,
+    uuid: () => `key-${++ids}`,
     every(_milliseconds, work) {
       intervals.add(work);
       return () => intervals.delete(work);
@@ -149,6 +158,14 @@ export interface Fakes {
   env: FakeEnv;
   log: string[];
   answers: UserRequestAnswer[];
+  sent: TypedMessageInput[];
+  /** Idempotency keys of uploads and messages, in call order. */
+  keys: string[];
+  policy: AttachmentPolicy;
+  /** Processing state that reading a typed message returns. */
+  states: Record<string, TypedMessage>;
+  /** Stored transcripts by conversation ID. */
+  histories: Record<string, TranscriptEntry[]>;
   events: () => EventConsumer;
   status: (key: string, phase?: Phase) => void;
   fail: Set<string>;
@@ -174,6 +191,11 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     env: fakeEnv(motion ? queries : [...queries, '(prefers-reduced-motion: reduce)']),
     log: [],
     answers: [],
+    sent: [],
+    keys: [],
+    states: {},
+    histories,
+    policy: { maxBytes: 100, maxPerMessage: 2, mediaTypes: ['image/png', 'text/plain'] },
     fail: new Set(),
     busy: [],
     gate: Promise.resolve(),
@@ -203,7 +225,12 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       if (cursor !== undefined) await value.gate;
       return run('list', () =>
         cursor === undefined
-          ? { conversations: [...list], selectedId: conversationId(selected), nextCursor: 1 }
+          ? {
+              conversations: [...list],
+              selectedId: conversationId(selected),
+              nextCursor: 1,
+              attachments: value.policy,
+            }
           : { conversations: [conversation(3, 'Older')], selectedId: conversationId(selected) },
       );
     },
@@ -228,6 +255,17 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         return {};
       }),
     answer: (answer) => run('answer', () => void value.answers.push(answer)),
+    upload: (id, file, key) =>
+      run(`upload ${id.at(-1)} ${file.name} ${file.mediaType}`, () => {
+        value.keys.push(key);
+        return `upl_${value.keys.length}` as AttachmentId;
+      }),
+    message: (id, message) => run(`message ${id.at(-1)} ${message}`, () => value.states[message]!),
+    send: (id, input, key) =>
+      run(`send ${id.at(-1)}`, () => {
+        value.keys.push(key);
+        value.sent.push(input);
+      }),
     approvalMode: () => run('mode', () => value.mode),
     auth: () => run('auth', () => value.auth),
   };
@@ -262,6 +300,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
             status('ready');
           },
           stopPlayback: () => void value.log.push('stop'),
+          mute: (muted) => void value.log.push(`mute ${muted}`),
           finish() {
             value.log.push('finish');
             if (value.fail.has('finish')) return Promise.reject(new Error('finish'));

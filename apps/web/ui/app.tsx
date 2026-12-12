@@ -1,19 +1,21 @@
 import { ShieldQuestion } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
 import { useState } from 'react';
-import { narrowQuery } from '../platform/browser';
+import { narrowQuery, touchQuery } from '../platform/browser';
 import type { Answer } from './approval-card';
 import { CallElsewhere } from './call-elsewhere';
 import { Composer } from './composer';
 import { ConversationList } from './conversation-list';
 import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
+import { DropZone } from './drop-zone';
 import { Header } from './header';
 import { Home } from './home';
 import { useAuth, useMedia, usePreference, useTheme } from './hooks';
 import type { Ports } from './hooks';
 import { TasksPanel } from './tasks-panel';
 import { Thread } from './thread';
+import { useInput } from './use-input';
 import { useWorkspace } from './workspace';
 import type { Workspace } from './workspace';
 
@@ -39,15 +41,47 @@ function usePanels(ports: Ports) {
 }
 type Panels = ReturnType<typeof usePanels>;
 
-function Content({ ws, panels, env }: ContentProps) {
+function Waiting({ ws, panels }: { ws: Workspace; panels: Panels }) {
+  const first = ws.board.loose[0] ?? ws.board.tasks.flatMap((task) => task.approvals)[0];
+  return (
+    <>
+      {ws.working && (
+        <p role="status" className="self-start text-sm text-muted motion-safe:animate-pulse">
+          Working on it
+        </p>
+      )}
+      {ws.viewed === ws.live && first && !panels.tasksOpen && (
+        <button
+          type="button"
+          className="flex cursor-pointer items-center gap-2 self-start text-sm text-muted hover:text-ink"
+          onClick={panels.showTasks}
+        >
+          <ShieldQuestion className="size-4" /> Waiting for{' '}
+          {first.kind === 'permission' ? 'approval' : 'an answer'}
+        </button>
+      )}
+    </>
+  );
+}
+
+function Content({ ws, panels, ports, answer }: ContentProps) {
   const { state, call, viewed, live, calling } = ws;
+  const { draft, attach, asked } = useInput(ports, ws, answer);
+  const input = {
+    draft,
+    ...(asked ? { asked } : {}),
+    touch: useMedia(ports, touchQuery),
+    muted: ws.muted,
+    toggleMute: ws.toggleMute,
+  };
   const finish = () => call.finish();
   const elsewhere = calling && live && <CallElsewhere back={() => ws.open(live)} finish={finish} />;
   if (!viewed) {
     const connecting = state.phase === 'starting';
     return (
-      <>
+      <DropZone add={calling ? undefined : attach}>
         <Home
+          input={input}
           folder={ws.folder}
           notice={ws.notice}
           connecting={connecting}
@@ -56,12 +90,13 @@ function Content({ ws, panels, env }: ContentProps) {
           cancel={finish}
         />
         {!connecting && elsewhere}
-      </>
+      </DropZone>
     );
   }
   const here = calling && (viewed === live || state.phase === 'starting');
+  const writable = here || !calling;
   return (
-    <>
+    <DropZone add={writable ? attach : undefined}>
       {ws.notice && (
         <p role="alert" className="px-4 py-1 text-center text-sm text-warn">
           {ws.notice}
@@ -69,24 +104,15 @@ function Content({ ws, panels, env }: ContentProps) {
       )}
       <Thread
         key={viewed}
-        env={env}
+        env={ports.env}
         items={ws.items}
         speaking={here}
         empty={emptyText(ws, here)}
-        footer={
-          viewed === live && ws.board.waiting > 0 && !panels.tasksOpen ? (
-            <button
-              type="button"
-              className="flex cursor-pointer items-center gap-2 self-start text-sm text-muted hover:text-ink"
-              onClick={panels.showTasks}
-            >
-              <ShieldQuestion className="size-4" /> Waiting for approval
-            </button>
-          ) : null
-        }
+        footer={<Waiting ws={ws} panels={panels} />}
       />
-      {here || !calling ? (
+      {writable ? (
         <Composer
+          {...input}
           state={state}
           inCall={here}
           interrupt={() => call.stopPlayback()}
@@ -96,18 +122,19 @@ function Content({ ws, panels, env }: ContentProps) {
       ) : (
         elsewhere
       )}
-    </>
+    </DropZone>
   );
 }
 interface ContentProps {
   ws: Workspace;
   panels: Panels;
-  env: Ports['env'];
+  ports: Ports;
+  answer: Answer | undefined;
 }
 function emptyText(ws: Workspace, here: boolean): string {
   if (ws.historyFailed) return 'This conversation could not be loaded.';
   if (ws.loading) return 'Loading';
-  return here ? 'Speak after the tone.' : 'Nothing was said yet.';
+  return here ? 'Speak after the tone.' : 'Nothing here yet.';
 }
 
 function Navigation({ ws, panels, signedIn }: NavigationProps) {
@@ -168,6 +195,8 @@ export function App({ ports }: { ports: Ports }) {
   const panels = usePanels(ports);
   const theme = useTheme(ports);
   const auth = useAuth(ports);
+  const answer: Answer | undefined =
+    auth && auth !== 'signed-out' ? (value) => ports.api.answer(value) : undefined;
   // The live transcript carries its own "Waiting for approval" line.
   const viewedLive = ws.viewed && ws.viewed === ws.live;
   return (
@@ -185,13 +214,9 @@ export function App({ ports }: { ports: Ports }) {
             toggleTasks={panels.toggleTasks}
             toggleTheme={theme.toggle}
           />
-          <Content ws={ws} panels={panels} env={ports.env} />
+          <Content ws={ws} panels={panels} ports={ports} answer={answer} />
         </main>
-        <Activity
-          ws={ws}
-          panels={panels}
-          answer={auth && auth !== 'signed-out' ? (answer) => ports.api.answer(answer) : undefined}
-        />
+        <Activity ws={ws} panels={panels} answer={answer} />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
     </Tooltip.Provider>

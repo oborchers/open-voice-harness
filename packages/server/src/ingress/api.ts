@@ -165,6 +165,7 @@ function apiState(options: ApiOptions) {
       folder,
       control,
       transport: voiceTransport(options),
+      attachments: options.conversationInputs?.attachments.policy,
     }),
     create(sender: string, key: string) {
       let createdId: SessionId | undefined;

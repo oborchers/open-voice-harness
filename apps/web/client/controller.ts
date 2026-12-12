@@ -422,6 +422,9 @@ export class VoiceClient {
       this.ports.status(fault ? 'playback_latency_fault' : this.phase);
     this.latencyFault = fault;
   }
+  mute(muted: boolean): void {
+    this.device?.mute?.(muted);
+  }
   stopPlayback(): void {
     this.stopReason = 'manual';
     this.device?.stop();

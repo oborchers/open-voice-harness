@@ -1,4 +1,11 @@
-import type { Event, Request, Snapshot, Task, TranscriptEntry } from '@ovh/core/contracts';
+import type {
+  Event,
+  Request,
+  Snapshot,
+  Task,
+  TranscriptEntry,
+  TypedMessage,
+} from '@ovh/core/contracts';
 import { fields } from './json';
 
 /** The public conversation ID is the documented mapping of the session ID. */
@@ -17,13 +24,21 @@ export interface SessionState {
   requests: Record<string, Request>;
   /** Entries observed on the event stream, keyed by their stable sequence. */
   entries: Record<number, TranscriptEntry>;
+  /** Processing state of typed messages, from the event stream. */
+  typed: Record<string, TypedMessage>;
 }
 export type SessionAction =
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'event'; event: Event }
   | { type: 'mode'; mode: 'ask' | 'auto' };
 
-export const emptySession: SessionState = { snapshots: 0, tasks: {}, requests: {}, entries: {} };
+export const emptySession: SessionState = {
+  snapshots: 0,
+  tasks: {},
+  requests: {},
+  entries: {},
+  typed: {},
+};
 
 const byId = <T extends { id: string }>(values: T[]) =>
   Object.fromEntries(values.map((value) => [value.id, value]));
@@ -54,6 +69,10 @@ function applyEvent(state: SessionState, event: Event): SessionState {
   if (event.type === 'record.changed') return applyRecord(state, event.data);
   if (event.type === 'approvals.mode_changed')
     return { ...state, approvalMode: fields(event.data)['mode'] === 'auto' ? 'auto' : 'ask' };
+  if (event.type === 'conversation.message') {
+    const message = event.data as unknown as TypedMessage;
+    return { ...state, typed: { ...state.typed, [message.id]: message } };
+  }
   if (event.type !== 'conversation.transcript') return state;
   const entry = event.data as unknown as TranscriptEntry;
   return { ...state, entries: { ...state.entries, [entry.sequence]: entry } };

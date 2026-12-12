@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { approvalView } from '../../apps/web/state/approvals';
+import { fileSize, mediaTypeOf } from '../../apps/web/state/attachments';
 import { callLabel, endNotice, inCall } from '../../apps/web/state/call';
 import { fields, list, text } from '../../apps/web/state/json';
 import { displayTitle } from '../../apps/web/ui/title';
@@ -161,6 +162,7 @@ test('an approval shows the exact action and what a wider grant would also allow
   const shown = { presentation: { details: 'rm file' }, approval: undefined };
   expect([make(shown).detail, make(shown).grant]).toEqual(['rm file', undefined]);
   expect(make({ presentation: { details: '{}' } }).detail).toBe('');
+  expect(make({ presentation: { details: '{"messageId":"msg_1"}' } }).detail).toBe('');
 });
 test('the task board puts waiting work first and never claims stale work is running', () => {
   const requests = { r: permission() as unknown as Request };
@@ -191,6 +193,17 @@ test('the task board puts waiting work first and never claims stale work is runn
   const loose = taskBoard({}, { r: { ...permission(), kind: 'input' } as unknown as Request });
   expect(loose.loose).toHaveLength(1);
   expect(loose.summary).toBe('An agent is waiting for an answer');
+});
+test('file types fall back to the extension and sizes read in plain units', () => {
+  expect(mediaTypeOf('notes.MD', '')).toBe('text/markdown');
+  expect(mediaTypeOf('a.bin', 'audio/x')).toBe('audio/x');
+  expect(mediaTypeOf('a', '')).toBe('application/octet-stream');
+  expect([fileSize(3), fileSize(2048), fileSize(1024 * 1024 * 20), fileSize(1572864)]).toEqual([
+    '3 B',
+    '2 KB',
+    '20 MB',
+    '1.5 MB',
+  ]);
 });
 test('call labels and end notices', () => {
   expect(inCall('idle')).toBe(false);

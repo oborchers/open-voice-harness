@@ -1,7 +1,9 @@
+import { ArrowUp } from 'lucide-react';
 import { useState } from 'react';
 import type { UserRequestAnswer } from '@ovh/core/contracts';
+import { written } from '../state/approvals';
 import type { ApprovalChoice, ApprovalView } from '../state/approvals';
-import { Button } from './button';
+import { Button, IconButton } from './button';
 
 export type Answer = (answer: UserRequestAnswer) => Promise<void>;
 
@@ -47,6 +49,55 @@ function Choices({ approval, answer }: { approval: ApprovalView; answer: Answer 
   );
 }
 
+function Reply({ approval, answer }: { approval: ApprovalView; answer: Answer }) {
+  const [text, setText] = useState('');
+  const [state, setState] = useState<'ready' | 'sending' | 'failed'>('ready');
+  const submit = () => {
+    const value = text.trim();
+    if (!value || state === 'sending') return;
+    setState('sending');
+    void answer(written(approval, value)).catch(() => setState('failed'));
+  };
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <div className="flex items-end gap-2">
+        <textarea
+          rows={2}
+          aria-label="Your answer"
+          placeholder="Your answer"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            submit();
+          }}
+          className="min-w-0 flex-1 resize-none rounded-lg border border-line bg-bg px-3 py-2 text-base text-ink placeholder:text-muted"
+        />
+        <IconButton
+          label="Send answer"
+          type="submit"
+          variant="primary"
+          disabled={!text.trim() || state === 'sending'}
+        >
+          <ArrowUp className="size-5" />
+        </IconButton>
+      </div>
+      {state === 'failed' && (
+        <p role="alert" className="text-sm text-bad">
+          The answer was not accepted. Reload and check the request.
+        </p>
+      )}
+    </form>
+  );
+}
+
 export function ApprovalCard({ approval, answer }: { approval: ApprovalView; answer?: Answer }) {
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-raise p-3">
@@ -65,6 +116,8 @@ export function ApprovalCard({ approval, answer }: { approval: ApprovalView; ans
             </p>
           )}
         </>
+      ) : answer && approval.reply ? (
+        <Reply approval={approval} answer={answer} />
       ) : (
         <p className="text-sm font-medium text-warn">Answer by voice</p>
       )}

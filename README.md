@@ -81,8 +81,9 @@ changing how you work.
    on your computer and returns the result, labelled as external content.
 5. When an agent finishes, reports or asks a question, the harness stores the
    message and delivers it by priority: urgent, at the next pause or silent.
-   Spoken updates and questions reach you by voice. You answer by voice and the
-   agent receives the answer.
+   Spoken updates and questions reach you by voice. You answer by voice, or type
+   the answer in the browser, and the agent receives it. The browser also takes
+   typed messages, images and files, with or without a running call.
 
 ## What you get
 

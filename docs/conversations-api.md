@@ -194,6 +194,8 @@ Upload a file with `POST /v1/conversations/{id}/attachments`, using
 attachment disposition and `nosniff`. It uses the same authentication and
 Origin rules. Another conversation cannot reference this upload.
 
+`GET /v1/conversations` reports these limits as `attachments`, so that the
+browser can refuse a file before uploading it.
 `profile.attachments.maxBytes` defaults to 20 MiB per file.
 `profile.attachments.maxPerMessage` defaults to 10. `mediaTypes` defaults to
 PNG, JPEG, WebP, GIF, PDF, plain text, Markdown, CSV, JSON and generic binary.

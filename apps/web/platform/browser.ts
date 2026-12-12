@@ -7,8 +7,12 @@ export interface BrowserEnv {
   theme(dark: boolean): void;
   onPageHide(work: () => void): () => void;
   every(milliseconds: number, work: () => void): () => void;
+  /** A local address for showing a file before it is uploaded. */
+  preview(file: Blob): { url: string; release: () => void };
+  uuid(): string;
 }
 export const narrowQuery = '(max-width: 760px)';
+export const touchQuery = '(pointer: coarse)';
 export const darkQuery = '(prefers-color-scheme: dark)';
 
 export function browserEnv(view: Window = window): BrowserEnv {
@@ -36,6 +40,11 @@ export function browserEnv(view: Window = window): BrowserEnv {
     theme(dark) {
       view.document.documentElement.dataset['theme'] = dark ? 'dark' : 'light';
     },
+    preview(file) {
+      const url = URL.createObjectURL(file);
+      return { url, release: () => URL.revokeObjectURL(url) };
+    },
+    uuid: () => crypto.randomUUID(),
     every(milliseconds, work) {
       const timer = view.setInterval(work, milliseconds);
       return () => view.clearInterval(timer);

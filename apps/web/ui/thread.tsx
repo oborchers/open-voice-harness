@@ -24,11 +24,13 @@ function converter(liveId: string | undefined, speaking: boolean) {
         live: item.id === liveId,
         fresh: speaking && item.fresh,
         text: item.text,
+        ...(item.attachments ? { attachments: item.attachments } : {}),
+        ...(item.error ? { error: item.error } : {}),
       },
     },
   });
 }
-/** Speech is the only input here; typed messages get their own entry point later. */
+/** The input row below sends by itself, so the thread's own composer stays unused. */
 export const refuse = () => Promise.resolve();
 
 export function Thread({

@@ -75,6 +75,7 @@ export class BrowserDevice implements VoiceDevice {
   private captureGeneration = 0;
   private recovering: Promise<void> = Promise.resolve();
   private capturing = false;
+  private muted = false;
   private contextState: AudioContextState;
   private language = 'en';
   private positionReply: ((progress: PlaybackProgress | undefined) => void) | undefined;
@@ -115,6 +116,7 @@ export class BrowserDevice implements VoiceDevice {
     this.source = this.context.createMediaStreamSource(stream);
     this.source.connect(this.player!);
     stream.getAudioTracks().forEach((track) => {
+      track.enabled = !this.muted;
       track.onmute = track.onunmute = () => {
         if (this.stream === stream && !this.closed) this.events.state(this.state());
       };
@@ -151,6 +153,8 @@ export class BrowserDevice implements VoiceDevice {
       if (generation !== this.captureGeneration) return;
       if (!next.getAudioTracks().some((track) => track.readyState === 'live'))
         throw new Error('No live microphone');
+      // Set before the sender swap, so that a muted call never leaks a moment of sound.
+      next.getAudioTracks().forEach((track) => (track.enabled = !this.muted));
       await this.rtc?.replaceMicrophone(next);
       // A successful sender swap owns this track even when a newer request is
       // queued. Keep it alive until that request succeeds; only shutdown discards it.
@@ -287,6 +291,14 @@ export class BrowserDevice implements VoiceDevice {
   }
   answer(sdp: string): Promise<void> {
     return this.rtc?.answer(sdp) ?? Promise.resolve();
+  }
+  mute(muted: boolean): void {
+    this.muted = muted;
+    // A replacement microphone may be on its way to the sender, so it is muted too.
+    [this.stream, this.pendingStream].forEach((stream) =>
+      stream?.getAudioTracks().forEach((track) => (track.enabled = !muted)),
+    );
+    this.events.state(this.state());
   }
   confirmUser(): void {
     this.rtc?.confirmUser();

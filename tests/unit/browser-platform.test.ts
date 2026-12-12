@@ -706,6 +706,19 @@ test('microphone diagnostics distinguish captured, muted, suspended and ended tr
   await device.close();
 });
 
+test('a muted microphone stays muted until it is opened again', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure(welcome);
+  device.mute(true);
+  expect(f.track.enabled).toBe(false);
+  expect(f.states.at(-1)?.microphoneState).toBe('paused');
+  device.mute(false);
+  expect(f.track.enabled).toBe(true);
+  expect(f.states.at(-1)?.microphoneState).toBe('on');
+  await device.close();
+});
 test('capture release stops the track synchronously and close does not stop it twice', async () => {
   const f = fixture();
   const device = new BrowserDevice(f.events, f.environment);
@@ -714,6 +727,31 @@ test('capture release stops the track synchronously and close does not stop it t
   expect(f.counts.stopped).toBe(1);
   await device.close();
   expect(f.counts.stopped).toBe(1);
+});
+
+test('muting while a replacement microphone is being swapped in silences it too', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.offer();
+  let done!: () => void;
+  rtc.peers[0]!.sender.replaceTrack = () =>
+    new Promise((resolve) => {
+      done = resolve;
+    });
+  const next = replacement();
+  f.waitMic(Promise.resolve(next.stream));
+  f.change();
+  await settle();
+  device.mute(true);
+  expect([f.track.enabled, next.track.enabled]).toEqual([false, false]);
+  done();
+  await settle();
+  expect(next.track.enabled).toBe(false);
+  await device.close();
 });
 
 function replacement() {

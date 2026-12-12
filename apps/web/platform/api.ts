@@ -1,6 +1,10 @@
 import type { Task, UserRequestAnswer } from '@ovh/core/contracts';
 import type {
+  AttachmentId,
   Conversation,
+  ConversationAttachment,
+  TypedMessage,
+  TypedMessageInput,
   ConversationPage,
   ConversationSelection,
   ConversationView,
@@ -16,32 +20,64 @@ export interface Api {
   /** Unfinished tasks block deletion and are returned instead. */
   remove(id: string): Promise<{ busy?: Task[] }>;
   answer(answer: UserRequestAnswer): Promise<void>;
+  upload(
+    conversation: string,
+    file: { file: Blob; name: string; mediaType: string },
+    key: string,
+  ): Promise<AttachmentId>;
+  message(conversation: string, id: string): Promise<TypedMessage>;
+  /** Accepted at once; progress arrives on the event stream. */
+  send(conversation: string, input: TypedMessageInput, key: string): Promise<void>;
   /** Whether agents currently act without asking. */
   approvalMode(): Promise<'ask' | 'auto'>;
   /** "none" is an unprotected loopback server, the others use browser sign-in. */
   auth(): Promise<'none' | 'signed-in' | 'signed-out'>;
 }
 export class ApiError extends Error {
-  constructor(readonly status: number) {
-    super(`Request failed with status ${status}`);
+  constructor(
+    readonly status: number,
+    /** The server's own explanation, when it gave one. */
+    readonly reason?: string,
+  ) {
+    super(reason ?? `Request failed with status ${status}`);
   }
 }
 const base = '/v1/conversations';
+
+async function failure(response: Response): Promise<ApiError> {
+  const body = (await response.json().catch(() => ({}))) as { error?: unknown };
+  return new ApiError(
+    response.status,
+    typeof body.error === 'string' && response.status < 500 ? body.error : undefined,
+  );
+}
+async function base64(file: Blob): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  for (let start = 0; start < bytes.length; start += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  return btoa(binary);
+}
 
 export function httpApi(
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   key: () => string = () => crypto.randomUUID(),
 ): Api {
-  const send = (path: string, method = 'GET', body?: unknown) =>
+  const request = (path: string, method = 'GET', body?: unknown, idempotency?: string) =>
     fetch(path, {
       method,
       credentials: 'same-origin',
-      ...(method === 'GET' ? {} : { headers: { 'Idempotency-Key': key() } }),
+      ...(method === 'GET' ? {} : { headers: { 'Idempotency-Key': idempotency ?? key() } }),
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-  async function json<T>(path: string, method?: string, body?: unknown): Promise<T> {
-    const response = await send(path, method, body);
-    if (!response.ok) throw new ApiError(response.status);
+  async function json<T>(
+    path: string,
+    method?: string,
+    body?: unknown,
+    idempotency?: string,
+  ): Promise<T> {
+    const response = await request(path, method, body, idempotency);
+    if (!response.ok) throw await failure(response);
     return (await response.json()) as T;
   }
   return {
@@ -59,7 +95,7 @@ export function httpApi(
     create: () => json(base, 'POST'),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),
     async remove(id) {
-      const response = await send(`${base}/${id}`, 'DELETE');
+      const response = await request(`${base}/${id}`, 'DELETE');
       if (response.status === 409) {
         const conflict = (await response.json()) as { tasks?: Task[] };
         if (conflict.tasks) return { busy: conflict.tasks };
@@ -70,11 +106,20 @@ export function httpApi(
     async answer(value) {
       await json('/v1/requests/answer', 'POST', value);
     },
+    async upload(conversation, { file, name, mediaType }, idempotency) {
+      const body = { name, mediaType, data: await base64(file) };
+      const path = `${base}/${conversation}/attachments`;
+      return (await json<ConversationAttachment>(path, 'POST', body, idempotency)).id;
+    },
+    message: (conversation, id) => json(`${base}/${conversation}/messages/${id}`),
+    async send(conversation, input, idempotency) {
+      await json(`${base}/${conversation}/messages`, 'POST', input, idempotency);
+    },
     async approvalMode() {
       return (await json<{ mode: 'ask' | 'auto' }>('/v1/settings/approvals')).mode;
     },
     async auth() {
-      const response = await send('/auth/session');
+      const response = await request('/auth/session');
       if (response.status === 404) return 'none';
       return response.ok ? 'signed-in' : 'signed-out';
     },

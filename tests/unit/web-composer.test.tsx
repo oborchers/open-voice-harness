@@ -1,0 +1,426 @@
+import { unregisterDom, registerDom } from './web-dom';
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import {
+  conversationId,
+  entry,
+  fakes,
+  permission,
+  record,
+  session,
+  snapshot,
+  spoken,
+} from './web-fakes';
+import type { Fakes } from './web-fakes';
+
+beforeAll(registerDom);
+afterAll(unregisterDom);
+const { act } = await import('react');
+const { mountApp } = await import('../../apps/web/ui/mount');
+const { touchQuery } = await import('../../apps/web/platform/browser');
+
+let unmount = () => {};
+afterEach(async () => {
+  await act(async () => {
+    unmount();
+    await Promise.resolve();
+  });
+  document.body.innerHTML = '';
+});
+
+async function settle() {
+  for (let i = 0; i < 4; i++) await act(() => Bun.sleep(1));
+}
+async function render(value: Fakes) {
+  document.body.innerHTML = '<div id="root"></div>';
+  await act(async () => {
+    const root = mountApp(document, value.ports);
+    unmount = () => root.unmount();
+    await Promise.resolve();
+  });
+  await settle();
+}
+const named = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('button, a, [role=menuitem]')].find(
+    (node) => (node.getAttribute('aria-label') ?? node.textContent.trim()) === name,
+  );
+const labelled = <T extends HTMLElement>(name: string) =>
+  document.querySelector<T>(`[aria-label="${name}"]`)!;
+const page = () => document.body.textContent;
+async function push(work: () => void) {
+  await act(async () => {
+    work();
+    await Promise.resolve();
+  });
+  await settle();
+}
+const click = (name: string) => push(() => named(name)!.click());
+
+/** React tracks the value itself, so the native setter has to be used. */
+async function type(name: string, value: string) {
+  const field = labelled<HTMLTextAreaElement>(name);
+  await push(() => {
+    Reflect.set(Object.getPrototypeOf(field) as object, 'value', value, field);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const press = (name: string, shiftKey = false) =>
+  push(() =>
+    labelled(name).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', shiftKey, bubbles: true, cancelable: true }),
+    ),
+  );
+const file = (name: string, mediaType: string, size = 3) =>
+  new File(['x'.repeat(size)], name, { type: mediaType });
+function transfer(files: File[], types = ['Files']) {
+  return { files, types };
+}
+async function fire(node: Element, type: string, key: string, data: unknown, more = {}) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.assign(event, { [key]: data, ...more });
+  await push(() => node.dispatchEvent(event));
+  return event;
+}
+async function choose(input: string, files: File[]) {
+  const node = labelled<HTMLInputElement>(input);
+  Object.defineProperty(node, 'files', { configurable: true, value: files });
+  await push(() => node.dispatchEvent(new Event('change', { bubbles: true })));
+}
+
+test('Enter sends typed text from the start page into a new conversation', async () => {
+  const app = fakes();
+  await render(app);
+  expect(named('Send')).toBeUndefined();
+  await type('Message', 'Hello');
+  expect(named('Start conversation')).toBeUndefined();
+  await press('Message', true);
+  expect(app.sent).toEqual([]);
+  await press('Message');
+  expect(app.log).toContain('create');
+  expect(app.log).toContain('send 1');
+  expect(app.log).not.toContain('start');
+  expect(app.sent).toEqual([{ text: 'Hello' }]);
+  expect(named('Resume conversation')).toBeDefined();
+});
+test('sending into an older conversation selects it first and keeps drafts apart', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  await type('Message', 'Add a line');
+  await click('New conversation');
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('');
+  await click('Release notes');
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('Add a line');
+  await click('Send');
+  expect(app.log.indexOf('resume 2')).toBeLessThan(app.log.indexOf('send 2'));
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('');
+});
+test('files are chosen, previewed, removed and uploaded with the message', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  await choose('Choose files', [file('a.png', 'image/png'), file('notes.txt', '')]);
+  expect(labelled('Attachments').querySelector('img')!.getAttribute('alt')).toBe('a.png');
+  expect(page()).toContain('notes.txt');
+  await click('Remove a.png');
+  expect(app.env.released).toBe(1);
+  await choose('Choose files', [file('b.png', 'image/png')]);
+  app.fail.add('send 2');
+  await click('Send');
+  expect(page()).toContain('Not sent. send 2');
+  app.fail.clear();
+  await click('Send');
+  expect(app.sent).toEqual([{ text: '', attachments: ['upl_3', 'upl_4'] as never }]);
+  // The retry repeats the same keys, so the server stores nothing twice.
+  expect(app.keys.slice(0, 2)).toEqual(app.keys.slice(2, 4));
+  expect(app.log).toContain('upload 2 notes.txt text/plain');
+  expect(document.querySelector('[aria-label=Attachments]')).toBeNull();
+  expect(app.env.released).toBe(2);
+});
+test('a retry from the start page stays in the conversation it created', async () => {
+  const app = fakes();
+  await render(app);
+  await type('Message', 'Once');
+  app.fail.add('send 1');
+  await click('Send');
+  app.fail.clear();
+  // Another conversation gets selected before the retry.
+  await click('Release notes');
+  await click('Resume conversation');
+  await click('End conversation');
+  await click('New conversation');
+  app.log.length = 0;
+  await click('Send');
+  expect(app.log).not.toContain('create');
+  expect(app.log.indexOf('resume 1')).toBeLessThan(app.log.indexOf('send 1'));
+});
+test('what is being sent cannot be changed, and nothing else is lost', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  let deliver = () => {};
+  const held = new Promise<void>((resolve) => (deliver = resolve));
+  const send = app.ports.api.send.bind(app.ports.api);
+  app.ports.api.send = async (...args) => {
+    await held;
+    return send(...args);
+  };
+  await choose('Choose files', [file('a.png', 'image/png')]);
+  await click('Send');
+  await choose('Choose files', [file('b.png', 'image/png')]);
+  await click('Remove a.png');
+  await type('Message', 'more');
+  expect(labelled('Attachments').querySelectorAll('li')).toHaveLength(1);
+  await push(deliver);
+  expect(app.sent).toEqual([{ text: '', attachments: ['upl_1'] as never }]);
+});
+test('a draft on the start page cannot take over a running call', async () => {
+  const app = fakes();
+  await render(app);
+  await type('Message', 'later');
+  await click('Release notes');
+  await click('Resume conversation');
+  await click('New conversation');
+  expect(named('Send')!.hasAttribute('disabled')).toBe(true);
+});
+test('the state of an unanswered message is read with the history', async () => {
+  const app = fakes();
+  app.histories[conversationId(2)] = [
+    { ...entry(2, 1, 'user', 'Lost one'), origin: 'typed', typedMessageId: 'txt_9' as never },
+  ];
+  app.states['txt_9'] = {
+    id: 'txt_9' as never,
+    conversationId: conversationId(2),
+    input: { text: 'Lost one' },
+    state: 'failed',
+    error: 'Text response failed',
+  };
+  await render(app);
+  await click('Release notes');
+  expect(page()).toContain('Text response failed');
+  // A state that cannot be read leaves the transcript as it is.
+  app.fail.add('message 2 txt_9');
+  app.log.length = 0;
+  await push(() => app.events().snapshot(snapshot(1)));
+  expect(app.log).toContain('message 2 txt_9');
+  expect(page()).toContain('Lost one');
+});
+test('a stored failure wins over a state the stream stopped following', async () => {
+  const app = fakes();
+  const lost = { ...entry(2, 1, 'user', 'Lost one'), origin: 'typed' as const };
+  app.histories[conversationId(2)] = [{ ...lost, typedMessageId: 'txt_9' as never }];
+  const message = {
+    id: 'txt_9' as never,
+    conversationId: conversationId(2),
+    input: { text: 'Lost one' },
+  };
+  app.states['txt_9'] = { ...message, state: 'failed', error: 'Text response failed' };
+  await render(app);
+  await push(() =>
+    app.events().event({
+      type: 'conversation.message',
+      sessionId: session(2),
+      data: { ...message, state: 'running' },
+    } as never),
+  );
+  await click('Release notes');
+  expect(page()).toContain('Text response failed');
+  expect(page()).not.toContain('Working on it');
+});
+test('the limits of the server are applied before anything is sent', async () => {
+  const app = fakes();
+  await render(app);
+  await choose('Choose files', [file('big.png', 'image/png', 101)]);
+  expect(page()).toContain('big.png is too large. The limit is 100 B.');
+  await choose('Choose files', [file('clip.mp4', 'video/mp4')]);
+  expect(page()).toContain('clip.mp4 has a file type that is not allowed.');
+  await choose('Choose files', [file('none.txt', 'text/plain', 0)]);
+  expect(page()).toContain('none.txt is empty.');
+  await choose(
+    'Choose files',
+    [1, 2, 3].map((n) => file(`${n}.txt`, 'text/plain')),
+  );
+  expect(page()).toContain('Only 2 files fit in one message.');
+  expect(app.log.filter((line) => line.startsWith('upload'))).toEqual([]);
+});
+test('files can be dropped on the conversation and pasted into the field', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  const log = document.querySelector('[role=log]')!;
+  await fire(log, 'dragenter', 'dataTransfer', transfer([], ['text/plain']));
+  expect(page()).not.toContain('Drop files to attach');
+  await fire(log, 'dragenter', 'dataTransfer', transfer([]));
+  expect(page()).toContain('Drop files to attach');
+  const zone = document.querySelector('[data-drop]')!;
+  await fire(log, 'dragleave', 'dataTransfer', transfer([]), { relatedTarget: log });
+  expect(page()).toContain('Drop files to attach');
+  await fire(zone, 'dragleave', 'dataTransfer', transfer([]), { relatedTarget: null });
+  expect(page()).not.toContain('Drop files to attach');
+  await fire(log, 'dragover', 'dataTransfer', transfer([]));
+  await fire(log, 'drop', 'dataTransfer', transfer([file('drop.txt', 'text/plain')]));
+  expect(page()).toContain('drop.txt');
+  expect(page()).not.toContain('Drop files to attach');
+  const field = labelled('Message');
+  const empty = await fire(field, 'paste', 'clipboardData', transfer([]));
+  expect(empty.defaultPrevented).toBe(false);
+  await fire(field, 'paste', 'clipboardData', transfer([file('paste.png', 'image/png')]));
+  expect(labelled('Attachments').querySelectorAll('li')).toHaveLength(2);
+});
+test('a touch device offers camera, photos and files behind the plus', async () => {
+  const app = fakes([touchQuery]);
+  await render(app);
+  for (const [entry, input] of [
+    ['Camera', 'Take a photo'],
+    ['Photos', 'Choose photos'],
+    ['Files', 'Choose files'],
+  ] as const) {
+    let opened = false;
+    labelled(input).click = () => (opened = true);
+    await push(() =>
+      named('Add attachment')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      ),
+    );
+    await click(entry);
+    expect(opened).toBe(true);
+  }
+  expect(labelled('Take a photo').getAttribute('capture')).toBe('environment');
+});
+test('without touch the plus opens the file dialog at once', async () => {
+  const app = fakes();
+  await render(app);
+  let opened = false;
+  labelled('Choose files').click = () => (opened = true);
+  await click('Add attachment');
+  expect(opened).toBe(true);
+  expect(labelled('Choose files').getAttribute('accept')).toBe('image/png,text/plain');
+});
+test('typing and muting work during a call; hanging up stays beside send', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  expect(document.querySelector('[data-listening]')).not.toBeNull();
+  await click('Mute microphone');
+  expect(named('Interrupt the answer')!.hasAttribute('disabled')).toBe(false);
+  expect(page()).toContain('Microphone muted');
+  expect(labelled<HTMLTextAreaElement>('Message').placeholder).toBe('Muted');
+  expect(document.querySelector('[data-listening]')).toBeNull();
+  await click('Unmute microphone');
+  expect(app.log.filter((line) => line.startsWith('mute'))).toEqual(['mute true', 'mute false']);
+  await type('Message', 'While talking');
+  expect(named('End conversation')).toBeDefined();
+  await click('Send');
+  expect(app.sent).toEqual([{ text: 'While talking' }]);
+  expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
+  await click('Mute microphone');
+  await click('End conversation');
+  await click('Resume conversation');
+  expect(named('Mute microphone')).toBeDefined();
+});
+test('typed messages show their attachments, progress and failure', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const reference = `/v1/conversations/${conversationId(1)}/attachments`;
+  await push(() =>
+    app.events().event(
+      spoken({
+        ...entry(1, 5, 'user', ''),
+        origin: 'typed',
+        typedMessageId: 'txt_1' as never,
+        attachments: [
+          { kind: 'image', reference: `${reference}/upl_1`, name: 'a.png', mediaType: 'image/png' },
+          { kind: 'file', reference: `${reference}/upl_2`, name: 'b.pdf', mediaType: 'x/y' },
+          {
+            kind: 'image',
+            reference: 'https://example.com/p',
+            name: 'far',
+            mediaType: 'image/png',
+          },
+        ],
+      }),
+    ),
+  );
+  const images = labelled('Attached').querySelectorAll('img');
+  expect([...images].map((image) => image.getAttribute('alt'))).toEqual(['a.png']);
+  expect(named('b.pdf')!.getAttribute('href')).toBe(`${reference}/upl_2`);
+  const state = (value: string, error?: string) => ({
+    type: 'conversation.message',
+    sessionId: session(1),
+    data: { id: 'txt_1', conversationId: conversationId(1), state: value, error },
+  });
+  await push(() => app.events().event(state('running') as never));
+  expect(page()).toContain('Working on it');
+  await push(() => app.events().event(state('failed', 'Text response failed') as never));
+  expect(page()).not.toContain('Working on it');
+  expect(page()).toContain('Text response failed');
+});
+test('the input row answers an open question, and can go back to messages', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const question = (n: number) => ({
+    ...permission(),
+    id: `req_0000000000000000000000000${n}`,
+    kind: 'input',
+    data: { input: { question: `Which shelf ${n}?`, options: [], details: {} } },
+  });
+  const field = () => labelled<HTMLTextAreaElement>('Message');
+  await type('Message', 'half a note');
+  await push(() => app.events().event(record(question(2))));
+  // Text already being written stays a message.
+  expect(page()).not.toContain('Agent asks');
+  await type('Message', '');
+  expect(page()).toContain('Agent asks: Which shelf 2?');
+  expect(field().placeholder).toBe('Answer the agent');
+  expect(named('End conversation')).toBeDefined();
+  await type('Message', 'Shelf B');
+  await press('Message');
+  expect(app.answers.at(-1)).toMatchObject({ outcome: 'answered', text: 'Shelf B' });
+  expect(app.sent).toEqual([]);
+  await click('Cancel answering');
+  expect(field().placeholder).toBe('Message');
+  await push(() => app.events().event(record({ ...question(2), state: 'resolved' })));
+  await push(() => app.events().event(record(question(3))));
+  expect(page()).toContain('Agent asks: Which shelf 3?');
+  const log = document.querySelector('[role=log]')!;
+  await fire(log, 'drop', 'dataTransfer', transfer([file('a.txt', 'text/plain')]));
+  expect(page()).not.toContain('Agent asks');
+});
+test('an open question is answered by typing, as text or as its one field', async () => {
+  const app = fakes();
+  app.env.values.set('ovh.tasks', 'false');
+  await render(app);
+  await click('Start conversation');
+  const question = (n: number, details: object) => {
+    const base = permission();
+    return {
+      ...base,
+      id: `req_0000000000000000000000000${n}`,
+      kind: 'input',
+      data: { input: { question: `Which file ${n}?`, options: [], details } },
+    };
+  };
+  await push(() => app.events().event(record(question(2, {}))));
+  await click('Waiting for an answer');
+  await type('Your answer', 'The second');
+  await press('Your answer', true);
+  expect(app.answers).toEqual([]);
+  app.fail.add('answer');
+  await press('Your answer');
+  expect(page()).toContain('The answer was not accepted');
+  app.fail.clear();
+  await click('Send answer');
+  expect(app.answers.at(-1)).toMatchObject({ outcome: 'answered', text: 'The second' });
+  await push(() => app.events().event(record({ ...question(2, {}), state: 'resolved' })));
+  const schema = { properties: { path: { type: 'string' } } };
+  await push(() => app.events().event(record(question(3, { requestedSchema: schema }))));
+  await type('Your answer', 'src');
+  await click('Send answer');
+  expect(app.answers.at(-1)).toMatchObject({ content: { path: 'src' } });
+  await push(() => app.events().event(record({ ...question(3, {}), state: 'resolved' })));
+  await push(() =>
+    app.events().event(record(question(4, { requestedSchema: { properties: {} } }))),
+  );
+  expect(page()).toContain('Answer by voice');
+});

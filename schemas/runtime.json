@@ -5784,6 +5784,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "attachments": {
+          "$ref": "#/$defs/AttachmentPolicy"
+        },
         "conversations": {
           "type": "array",
           "items": {

@@ -1,5 +1,6 @@
 import { Button } from './button';
 import { Composer } from './composer';
+import type { ComposerProps } from './composer';
 import { Logo } from './logo';
 
 export function Home({
@@ -9,6 +10,7 @@ export function Home({
   busy,
   start,
   cancel,
+  input,
 }: {
   folder: string | undefined;
   notice: string | undefined;
@@ -17,6 +19,7 @@ export function Home({
   busy: boolean;
   start: () => void;
   cancel: () => void;
+  input: Pick<ComposerProps, 'draft' | 'asked' | 'touch' | 'muted' | 'toggleMute'>;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4">
@@ -29,6 +32,7 @@ export function Home({
           </p>
         )}
         <Composer
+          {...input}
           bare
           busy={busy}
           state={{ phase: 'idle', status: '' }}

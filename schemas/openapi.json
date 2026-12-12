@@ -9641,6 +9641,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "attachments": {
+            "$ref": "#/components/schemas/AttachmentPolicy"
+          },
           "conversations": {
             "type": "array",
             "items": {

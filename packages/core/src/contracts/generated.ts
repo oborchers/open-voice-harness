@@ -2741,6 +2741,7 @@ export interface TranscriptEntry {
  * via the `definition` "ConversationPage".
  */
 export interface ConversationPage {
+  attachments?: AttachmentPolicy;
   conversations: Conversation[];
   selectedId: ConversationId;
   nextCursor?: number;

@@ -1,6 +1,15 @@
-import type { Request } from '@ovh/core/contracts';
+import type { Request, UserRequestAnswer } from '@ovh/core/contracts';
 import { fields, list, text } from './json';
 
+/** A written answer, as free text or as the one field the question's form asks for. */
+export function written(question: ApprovalView, value: string): UserRequestAnswer {
+  const field = question.reply!.field;
+  return {
+    requestId: question.id as UserRequestAnswer['requestId'],
+    outcome: 'answered',
+    ...(field ? { content: { [field]: value } } : { text: value }),
+  };
+}
 export interface ApprovalChoice {
   label: string;
   /** Absent for a refusal, which the runtime maps to the single-use rejection. */
@@ -16,6 +25,8 @@ export interface ApprovalView {
   /** What "This task" and "This session" additionally allow. */
   grant?: string;
   choices: ApprovalChoice[];
+  /** An open question that can be answered in writing, as text or as its one form field. */
+  reply?: { field?: string };
 }
 /** Scoped grants need an exact approval target; other requests are single-use. */
 function ownWording(input: Record<string, unknown>): boolean {
@@ -45,6 +56,15 @@ function inputChoices(input: Record<string, unknown>): ApprovalChoice[] {
     optionId: text(option['id']),
   }));
 }
+/** Forms with several fields are left to the voice, which can ask for each. */
+function reply(input: Record<string, unknown>): ApprovalView['reply'] {
+  const schema = fields(input['details'])['requestedSchema'];
+  if (!schema) return {};
+  const [only, ...more] = Object.entries(fields(fields(schema)['properties']));
+  return only && !more.length && fields(only[1])['type'] === 'string'
+    ? { field: only[0] }
+    : undefined;
+}
 /** The exact pending action, never the broader pattern that a repeated grant uses. */
 function action(input: Record<string, unknown>): string {
   const raw = fields(fields(input['details'])['rawInput']);
@@ -53,7 +73,8 @@ function action(input: Record<string, unknown>): string {
   if (Object.keys(raw).length) return JSON.stringify(raw, null, 2);
   if (ownWording(input)) return '';
   const shown = text(fields(input['presentation'])['details']);
-  return shown === '{}' ? '' : shown;
+  // A question sent as a message carries only its own ID, which says nothing to the reader.
+  return shown === '{}' || /^\{"messageId":"[^"]*"\}$/.test(shown) ? '' : shown;
 }
 export function approvalView(request: Request): ApprovalView | undefined {
   if (request.state !== 'open') return undefined;
@@ -61,7 +82,9 @@ export function approvalView(request: Request): ApprovalView | undefined {
   const presentation = fields(input['presentation']);
   const taskId = text(input['taskId']);
   const choices = request.kind === 'permission' ? permissionChoices(input) : inputChoices(input);
+  const written = request.kind === 'input' && !choices.length ? reply(input) : undefined;
   return {
+    ...(written ? { reply: written } : {}),
     id: request.id,
     ...(taskId ? { taskId } : {}),
     kind: request.kind,

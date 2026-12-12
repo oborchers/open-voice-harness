@@ -77,8 +77,9 @@ test('start, interrupt and end run one call and failures are explained', async (
   expect(page()).toContain('Listening');
   expect(page()).toContain('Speak after the tone.');
   expect(named('Resume conversation')).toBeUndefined();
-  expect(document.querySelectorAll('.stroke-muted')).toHaveLength(0);
-  expect(document.querySelector('.motion-safe\\:animate-pulse')).not.toBeNull();
+  // The mark stays grey; only the dot behind it shows listening.
+  expect(document.querySelectorAll('.stroke-accent')).toHaveLength(0);
+  expect(document.querySelector('[data-listening]')!.className).toContain('animate-pulse');
   await click('Interrupt the answer');
   await click('End conversation');
   expect(app.log.filter((line) => line === 'stop' || line === 'finish')).toEqual([
@@ -409,7 +410,7 @@ test('a drawer also closes from the keyboard', async () => {
   await settle();
   expect(named('New conversation')).toBeUndefined();
 });
-test('the shipped entry mounts on real browser adapters and accepts no typed input', async () => {
+test('the shipped entry mounts on real browser adapters', async () => {
   expect(browserPorts().env.matches('(min-width: 1px)')).toBeBoolean();
   await refuse();
   document.body.innerHTML = '<div id="root"></div>';

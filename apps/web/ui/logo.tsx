@@ -1,17 +1,14 @@
 import { cn } from './cn';
 
-/**
- * As a microphone sign the whole mark is grey at rest and takes the accent colour
- * while it listens, with pulsing sound arcs.
- */
+/** In the input row the whole mark is grey; a dot beside it shows listening. */
 export function Logo({
   className,
   tone = 'brand',
 }: {
   className?: string;
-  tone?: 'brand' | 'idle' | 'listening';
+  tone?: 'brand' | 'idle';
 }) {
-  const ink = { brand: 'stroke-logo-ink', idle: 'stroke-muted', listening: 'stroke-accent' }[tone];
+  const ink = tone === 'brand' ? 'stroke-logo-ink' : 'stroke-muted';
   const accent = tone === 'brand' ? 'stroke-logo-accent' : ink;
   return (
     <svg
@@ -27,7 +24,7 @@ export function Logo({
       <path
         d="M326 250Q338 276 326 302M352 232Q372 276 352 320"
         strokeWidth="14"
-        className={cn(accent, tone === 'listening' && 'motion-safe:animate-pulse')}
+        className={accent}
       />
       <path d="M402 150V338M402 272C402 226 482 226 482 272V338" strokeWidth="38" className={ink} />
     </svg>

@@ -2,7 +2,7 @@ import { InputError } from '@ovh/core/contracts';
 import { Conflict, conversationId } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { ConversationSelection, SessionId, Task } from '@ovh/core/contracts';
+import type { AttachmentPolicy, ConversationSelection, SessionId, Task } from '@ovh/core/contracts';
 
 export interface ConversationControl {
   current(): SessionId;
@@ -35,8 +35,10 @@ export function conversationApi(options: {
   folder: string;
   control: ConversationControl;
   transport: 'websocket' | 'webrtc';
+  /** Upload limits, told to the browser with the list so it can refuse early. */
+  attachments?: AttachmentPolicy | undefined;
 }) {
-  const { store, folder, control } = options;
+  const { store, folder, control, attachments } = options;
   const selection = (id: SessionId) => voiceSelection(store, folder, id, options.transport);
   return (request: Request, sender: string): Response | undefined => {
     const url = new URL(request.url);
@@ -47,13 +49,14 @@ export function conversationApi(options: {
     const action = id ? (match[2] ? 'resume' : 'item') : 'collection';
     const operation = `${request.method}:${action}`;
     if (operation === 'GET:collection')
-      return Response.json(
-        store.conversations.list(
+      return Response.json({
+        ...store.conversations.list(
           folder,
           integer(url, 'limit', 50, 100),
           integer(url, 'cursor', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
         ),
-      );
+        ...(attachments ? { attachments } : {}),
+      });
     if (operation === 'GET:item')
       return Response.json(
         store.conversations.page(

@@ -21,6 +21,7 @@ test('a call selects its conversation once, only from idle, after the client pre
       status('ready');
     },
     stopPlayback: () => void log.push('stop'),
+    mute: (muted) => void log.push(`mute ${muted}`),
     finish: () => {
       phase = 'idle';
       return Promise.resolve(void log.push('finish'));
@@ -31,8 +32,9 @@ test('a call selects its conversation once, only from idle, after the client pre
   call.start(() => Promise.resolve(void log.push('second')));
   await Bun.sleep(0);
   call.stopPlayback();
+  call.mute(true);
   call.finish();
-  expect(log).toEqual(['start', 'select', 'stop', 'finish']);
+  expect(log).toEqual(['start', 'select', 'stop', 'mute true', 'finish']);
   expect(states).toEqual([{ phase: 'starting', status: 'ready' }]);
 
   // A start that is ended while the microphone is still being asked for selects nothing,

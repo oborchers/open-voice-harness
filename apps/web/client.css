@@ -18,6 +18,7 @@
 @theme inline {
   --color-bg: var(--bg);
   --color-raise: var(--raise);
+  --color-menu: var(--menu);
   --color-side: var(--side);
   --color-soft: var(--soft);
   --color-ink: var(--ink);
@@ -39,6 +40,7 @@
   color-scheme: light;
   --bg: #ffffff;
   --raise: #ffffff;
+  --menu: #ffffff;
   --side: #f5f6f5;
   --soft: #eef1ef;
   --ink: #1c2024;
@@ -61,6 +63,7 @@
     color-scheme: dark;
     --bg: #14171a;
     --raise: #1d2125;
+    --menu: #23282d;
     --side: #0f1214;
     --soft: #262b30;
     --ink: #e8ecef;
@@ -82,6 +85,7 @@
   color-scheme: dark;
   --bg: #14171a;
   --raise: #1d2125;
+  --menu: #23282d;
   --side: #0f1214;
   --soft: #262b30;
   --ink: #e8ecef;

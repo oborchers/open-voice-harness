@@ -1,10 +1,11 @@
 import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
-import { EarOff } from 'lucide-react';
+import { EarOff, FileText } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
 import { createContext, useContext } from 'react';
 import type { ComponentProps } from 'react';
 import type { BrowserEnv } from '../platform/browser';
+import type { ThreadItem } from '../state/thread';
 import { cn } from './cn';
 import { fadeWords, useReveal, words } from './reveal';
 
@@ -17,7 +18,10 @@ export interface MessageMeta {
   /** Arrived during this call, so its words fade in. */
   fresh: boolean;
   text: string;
+  attachments?: Attachment[];
+  error?: string;
 }
+type Attachment = NonNullable<ThreadItem['attachments']>[number];
 export const MessageEnv = createContext<BrowserEnv | undefined>(undefined);
 
 function SafeLink({ children, href }: ComponentProps<'a'>) {
@@ -88,6 +92,38 @@ function Unheard() {
   );
 }
 
+/** Only the server's own addresses are loaded; anything else is just named. */
+function Attachments({ items }: { items: Attachment[] }) {
+  return (
+    <ul aria-label="Attached" className="flex max-w-[85%] flex-wrap justify-end gap-2">
+      {items.map(({ kind, reference, name }) => {
+        const own = reference.startsWith('/v1/conversations/');
+        const image = own && kind === 'image';
+        return (
+          <li key={reference} className="min-w-0">
+            <a
+              {...(own ? { href: reference, download: name } : {})}
+              className={cn(
+                'block overflow-hidden rounded-2xl',
+                !image && 'flex items-center gap-2 bg-soft px-3 py-2 text-sm',
+              )}
+            >
+              {image ? (
+                <img src={reference} alt={name} className="max-h-60 max-w-full object-cover" />
+              ) : (
+                <>
+                  <FileText className="size-4 shrink-0 text-muted" />
+                  <span className="truncate">{name}</span>
+                </>
+              )}
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function UserMessage() {
   const meta = useMeta();
   return (
@@ -101,14 +137,22 @@ export function UserMessage() {
         )}
         {meta.live ? 'You now' : `You ${clock(meta.time)}`}
       </span>
-      <div
-        className={cn(
-          'max-w-[85%] rounded-2xl px-4 py-2 text-base break-words whitespace-pre-wrap',
-          meta.live ? 'bg-action text-on-action' : 'bg-soft',
-        )}
-      >
-        <Spoken />
-      </div>
+      {meta.attachments && <Attachments items={meta.attachments} />}
+      {meta.text && (
+        <div
+          className={cn(
+            'max-w-[85%] rounded-2xl px-4 py-2 text-base break-words whitespace-pre-wrap',
+            meta.live ? 'bg-action text-on-action' : 'bg-soft',
+          )}
+        >
+          <Spoken />
+        </div>
+      )}
+      {meta.error && (
+        <p role="alert" className="text-sm text-bad">
+          {meta.error}
+        </p>
+      )}
     </MessagePrimitive.Root>
   );
 }
