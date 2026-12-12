@@ -1,5 +1,6 @@
 import { parseId } from '@ovh/core/contracts';
 import type {
+  ApprovalTargetResolver,
   Clock,
   Identity,
   JsonValue,
@@ -11,16 +12,18 @@ import { AgentRpc, object, text } from './rpc';
 
 export class AcpRequests {
   private session = '';
+  workingFolder = '';
   private taskId: TaskId | undefined;
   private generation = 0;
   private timeoutMs = 0;
   private readonly tools = new Map<string, { [key: string]: JsonValue }>();
   private readonly pending = new Map<
     string,
-    { id: JsonValue; permission: boolean; options: string[] }
+    { id: JsonValue; permission: boolean; options: { id: string; kind: string }[] }
   >();
   constructor(
     private readonly ports: {
+      approvalTarget?: ApprovalTargetResolver;
       rpc: AgentRpc;
       clock: Clock;
       ids: Identity;
@@ -62,7 +65,10 @@ export class AcpRequests {
       return { id: text(value['optionId']), label: text(value['name']), kind: text(value['kind']) };
     });
     const requestId = parseId('req', this.ports.ids.next('req'));
-    this.pending.set(requestId, { id, permission, options: options.map((option) => option.id) });
+    this.pending.set(requestId, { id, permission, options });
+    const approval = permission
+      ? this.ports.approvalTarget?.(details, this.workingFolder)
+      : undefined;
     this.ports.emit({
       requestId,
       source: this.session,
@@ -71,6 +77,7 @@ export class AcpRequests {
       question: permission ? text(details['title']) : text(params['message']),
       options,
       details,
+      ...(approval ? { approval } : {}),
       ...(this.timeoutMs > 0
         ? { expiresAt: new Date(Date.parse(this.ports.clock.now()) + this.timeoutMs).toISOString() }
         : {}),
@@ -85,13 +92,18 @@ export class AcpRequests {
     if (pending.permission) {
       if (
         answer.outcome === 'answered' &&
-        (!answer.optionId || !pending.options.includes(answer.optionId))
+        (!answer.optionId || !pending.options.some((option) => option.id === answer.optionId))
       )
         return Promise.reject(new Error('Unknown permission option'));
+      let optionId = answer.optionId;
+      if (pending.options.find((option) => option.id === optionId)?.kind === 'allow_always') {
+        optionId = pending.options.find((option) => option.kind === 'allow_once')?.id;
+        if (!optionId) return Promise.reject(new Error('Persistent permission is unavailable'));
+      }
       result = {
         outcome:
           answer.outcome === 'answered'
-            ? { outcome: 'selected', optionId: answer.optionId! }
+            ? { outcome: 'selected', optionId: optionId! }
             : { outcome: 'cancelled' },
       };
     } else

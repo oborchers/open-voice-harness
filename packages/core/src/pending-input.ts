@@ -1,3 +1,4 @@
+import { ApprovalScopes } from './approval-scopes';
 import type {
   AttentionSignal,
   AttentionDelivery,
@@ -21,8 +22,10 @@ type Entry = {
   answer?: RequestAnswer;
   forwardFailed?: boolean;
   forwarding?: Promise<void>;
+  taskEnded?: boolean;
 };
 export class PendingInputs implements PendingInputPort {
+  private readonly scopes = new ApprovalScopes();
   private readonly entries = new Map<RequestId, Entry>();
   constructor(
     private readonly ports: {
@@ -51,7 +54,14 @@ export class PendingInputs implements PendingInputPort {
           void this.answer({ requestId: input.requestId, outcome: 'timeout' }).catch(() => {});
         },
       );
-    this.ports.attention.ready('pause');
+    const approved = this.scopes.answer(value);
+    if (
+      approved &&
+      (input.expiresAt === undefined ||
+        Date.parse(input.expiresAt) > Date.parse(this.ports.clock.now()))
+    )
+      void this.answer(approved).catch(() => {});
+    else this.ports.attention.ready('pause');
   }
   restore(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
     if (this.entries.has(input.requestId)) return;
@@ -94,7 +104,7 @@ export class PendingInputs implements PendingInputPort {
     )
       throw new Error('Request expired');
     this.validate(entry.input, answer);
-    const selected = this.decline(entry.input, answer);
+    const selected = this.decline(entry.input, this.scopes.normalize(entry.input, answer));
     // Commit once before forwarding. A lost forwarding response never repeats an effect.
     entry.answer = selected;
     entry.cancel();
@@ -111,9 +121,11 @@ export class PendingInputs implements PendingInputPort {
     answer: RequestAnswer,
     state: 'resolved' | 'expired',
   ): Promise<void> {
+    const version = this.scopes.sessionVersion;
     this.persist(entry, state);
     try {
       await entry.callback(answer);
+      if (!entry.taskEnded) this.scopes.remember(entry.input, answer, version);
     } catch {
       entry.forwardFailed = true;
       this.persist(entry, state);
@@ -163,14 +175,21 @@ export class PendingInputs implements PendingInputPort {
     });
   }
   expireTask(taskId: string): void {
+    this.scopes.expireTask(taskId);
     for (const entry of this.entries.values()) {
-      if (entry.input.taskId !== taskId || entry.answer) continue;
+      if (entry.input.taskId !== taskId) continue;
+      entry.taskEnded = true;
+      if (entry.answer) continue;
       entry.answer = { requestId: entry.input.requestId, outcome: 'timeout' };
       entry.cancel();
       this.persist(entry, 'expired');
     }
   }
+  endSession(): void {
+    this.scopes.endSession();
+  }
   close(): void {
+    this.scopes.close();
     for (const entry of this.entries.values()) entry.cancel();
   }
 }

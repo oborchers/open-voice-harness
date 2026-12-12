@@ -1786,6 +1786,15 @@
                 "default": 4,
                 "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
               },
+              "approval_programs": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]+$"
+                },
+                "description": "Additional trusted CLIs with literal subcommands for scoped execute approvals. Unsafe forwarding subcommands remain single-use."
+              },
               "event_replay_limit": {
                 "type": "integer",
                 "minimum": 1,
@@ -2228,6 +2237,15 @@
                 "minimum": 1,
                 "default": 4,
                 "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
+              },
+              "approval_programs": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]+$"
+                },
+                "description": "Additional trusted CLIs with literal subcommands for scoped execute approvals. Unsafe forwarding subcommands remain single-use."
               },
               "event_replay_limit": {
                 "type": "integer",
@@ -4924,6 +4942,9 @@
           },
           "presentation": {
             "$ref": "#/components/schemas/InputPresentation"
+          },
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalTarget"
           }
         },
         "required": [
@@ -4958,6 +4979,9 @@
           },
           "content": {
             "$ref": "#/components/schemas/JsonValue"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ApprovalScope"
           }
         },
         "required": [
@@ -5228,6 +5252,9 @@
           },
           "content": {
             "$ref": "#/components/schemas/JsonValue"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ApprovalScope"
           }
         },
         "required": [
@@ -5333,6 +5360,19 @@
               "null"
             ],
             "description": "JSON object matching the pending form schema, or null."
+          },
+          "scope": {
+            "enum": [
+              "once",
+              "task",
+              "session",
+              null
+            ],
+            "description": "Only the scope explicitly chosen by the user after reading the concrete action and target aloud. Missing or null means once.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5340,7 +5380,8 @@
           "outcome",
           "option_id",
           "text",
-          "content_json"
+          "content_json",
+          "scope"
         ]
       },
       "MessagePriority": {
@@ -6980,6 +7021,41 @@
           "totalTokens",
           "prunedOutputs",
           "compactions"
+        ]
+      },
+      "ApprovalScope": {
+        "enum": [
+          "once",
+          "task",
+          "session"
+        ]
+      },
+      "ApprovalTarget": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "execute",
+              "read",
+              "edit",
+              "fetch",
+              "mcp"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "action",
+          "target",
+          "context"
         ]
       },
       "HttpHeaderSecret": {

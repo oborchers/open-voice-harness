@@ -174,6 +174,7 @@ test('one Live dispatcher exposes agent tools, forwards exact permission choice 
         option_id: null,
         text: null,
         content_json: null,
+        scope: null,
       },
       'answer',
     );

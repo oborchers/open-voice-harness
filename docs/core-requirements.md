@@ -51,7 +51,7 @@ The core stays minimal. Generic interfaces, not a large feature set. Application
 
 ### R7 Approvals: pass-through, policy as extension
 
-- The core has no own approval or permission system. When a backend asks for permission (ACP `session/request_permission`, Codex App Server approval requests, DeepSeek Harness `approval/request`), the harness announces the request with its ID and options, and the voice model returns the user's chosen option through a tool.
+- The core relays backend permissions and can retain explicitly chosen, bounded approval scopes in memory. It never grants permanent or blanket approval. When a backend asks for permission (ACP `session/request_permission`, Codex App Server approval requests, DeepSeek Harness `approval/request`), the harness announces the request with its ID and options, and the voice model returns the user's chosen option through a tool.
 - Stricter policies (for example binding an answer to a content revision with read-back) are extensions or hooks, as Pi and DeepSeek Harness leave such policy to extensions (`research/other-harnesses.md`).
 - No speech-only gate in v0.1 (owner decision 2026-12-10). Instead, everything that is not the user's own speech (back-channel messages, tool results, web content, file contents, agent output) is sent to the model in one labelled external-content envelope with source and time, and is logged. An interception point before effectful tools stays, so a gate can be added later as an extension (see `docs/architecture.md`).
 

@@ -737,6 +737,15 @@
               "default": 4,
               "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
             },
+            "approval_programs": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]+$"
+              },
+              "description": "Additional trusted CLIs with literal subcommands for scoped execute approvals. Unsafe forwarding subcommands remain single-use."
+            },
             "event_replay_limit": {
               "type": "integer",
               "minimum": 1,
@@ -1143,6 +1152,15 @@
               "minimum": 1,
               "default": 4,
               "description": "Maximum direct ACP child processes across this runtime, including starting and exiting children."
+            },
+            "approval_programs": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]+$"
+              },
+              "description": "Additional trusted CLIs with literal subcommands for scoped execute approvals. Unsafe forwarding subcommands remain single-use."
             },
             "event_replay_limit": {
               "type": "integer",
@@ -3453,6 +3471,9 @@
         },
         "presentation": {
           "$ref": "#/$defs/InputPresentation"
+        },
+        "approval": {
+          "$ref": "#/$defs/ApprovalTarget"
         }
       },
       "required": ["requestId", "source", "correlationId", "kind", "question", "options", "details"]
@@ -3475,6 +3496,9 @@
         },
         "content": {
           "$ref": "#/$defs/JsonValue"
+        },
+        "scope": {
+          "$ref": "#/$defs/ApprovalScope"
         }
       },
       "required": ["requestId", "outcome"]
@@ -3713,6 +3737,9 @@
         },
         "content": {
           "$ref": "#/$defs/JsonValue"
+        },
+        "scope": {
+          "$ref": "#/$defs/ApprovalScope"
         }
       },
       "required": ["requestId", "outcome"]
@@ -3792,9 +3819,14 @@
         "content_json": {
           "type": ["string", "null"],
           "description": "JSON object matching the pending form schema, or null."
+        },
+        "scope": {
+          "enum": ["once", "task", "session", null],
+          "description": "Only the scope explicitly chosen by the user after reading the concrete action and target aloud. Missing or null means once.",
+          "type": ["string", "null"]
         }
       },
-      "required": ["request_id", "outcome", "option_id", "text", "content_json"]
+      "required": ["request_id", "outcome", "option_id", "text", "content_json", "scope"]
     },
     "MessagePriority": {
       "enum": ["now", "pause", "silent"]
@@ -5189,6 +5221,27 @@
       },
       "required": ["totalTokens", "prunedOutputs", "compactions"]
     },
+    "ApprovalScope": {
+      "enum": ["once", "task", "session"]
+    },
+    "ApprovalTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": ["execute", "read", "edit", "fetch", "mcp"]
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "context": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["action", "target", "context"]
+    },
     "HttpHeaderSecret": {
       "type": "object",
       "additionalProperties": false,
@@ -5509,7 +5562,7 @@
     },
     "request_answer": {
       "input": "RequestAnswerToolInput",
-      "description": "Answer an open backend request with its exact option ID or form JSON. Decline uses its genuine single-use rejection. Use null for unused fields."
+      "description": "Answer an open request. First read its concrete approval action, target and scope aloud and wait for the user. Choose once, task or session only as requested. A wider scope needs an approval target and allow_once. Never select allow_always. Decline uses the genuine single-use rejection. Use null for unused fields."
     },
     "ask_answer": {
       "input": "AskAnswerInput",

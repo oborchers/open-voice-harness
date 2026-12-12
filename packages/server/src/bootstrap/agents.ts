@@ -134,6 +134,9 @@ function registerBackends({
     ...(ports.adapters.builtin ? { builtin: ports.adapters.builtin } : {}),
     processes,
     processLimit: ports.config.profile.agent_process_limit ?? 4,
+    ...(ports.config.profile.approval_programs
+      ? { approvalPrograms: ports.config.profile.approval_programs }
+      : {}),
     ...(ports.adapters.mcp
       ? {
           mcp: discoveringMcp(

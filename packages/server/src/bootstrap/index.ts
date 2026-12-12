@@ -79,6 +79,7 @@ function startLocked(
     ...services.voiceTools,
     key: secrets.key,
     attention: agentControl.attention,
+    endSession: () => agentControl.inputs.endSession(),
   });
   const { host, port } = loaded.config.values.server;
   const origins = new Set<string>();

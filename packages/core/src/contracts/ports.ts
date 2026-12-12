@@ -1,4 +1,5 @@
 import type {
+  ApprovalTarget,
   AgentId,
   TaskId,
   JsonValue,
@@ -27,6 +28,11 @@ import type {
   ProfileText,
   ProviderCloseReason,
 } from './generated';
+
+export type ApprovalTargetResolver = (
+  details: { [key: string]: JsonValue },
+  workingFolder: string,
+) => ApprovalTarget | undefined;
 
 export interface Statement {
   run(...values: (string | number | null)[]): void;

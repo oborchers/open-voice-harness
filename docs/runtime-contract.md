@@ -792,7 +792,7 @@ returns backend cancellation. An answer is committed
 once before forwarding. A lost forwarding response records uncertainty and
 never repeats that effect automatically. A failed forward stores
 `forward_failed: true`, and duplicate or concurrent answers return that failure
-rather than success. This is backend pass-through, with no OVH approval policy.
+rather than success. Scoped approvals repeat only genuine single-use backend answers, as described under Spoken approval scopes.
 
 `profile.agent_presentation.max_chars` defaults to 1,000 characters for question,
 details and attention-summary presentation. `profile.strings.agent_truncated`
@@ -2068,3 +2068,56 @@ point cancels the reset. Rapid failure loops remain bounded. Session billing
 continues across resets. `profile.max_session_seconds` has no schema maximum;
 its default remains 7,200 seconds. `profile.agent_presentation.max_chars` also
 has no schema maximum; its default remains 1,000 characters.
+
+### Spoken approval scopes
+
+An interactive permission can be allowed `once` (the default), for its `task`,
+or for the current voice `session`. The HTTP request answer and `request_answer`
+tool accept `scope`. The strict voice-tool schema uses `null` for the default.
+Read the concrete action, target, working folder and chosen scope aloud, then
+wait for confirmation before answering. Readback is a profile instruction for the voice model, not server-enforced proof that the user heard it. For example: “Allow bun test for this
+task?” Profile strings supply this dialogue. Form answers and task cancellation
+remain single-use.
+
+ACP requests expose an optional `approval` description. The deterministic
+patterns use structured tool details, never a model classifier or a tool title:
+
+| Action         | Permission target                                                                                                                              |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `execute`      | An allowed CLI and first literal subcommand, such as `bun test` or `git status`, in the same working folder. Later literal arguments may vary. |
+| `read`, `edit` | One file path resolved through its nearest existing ancestor inside the real agent working folder. Reading and editing are different actions.  |
+| `fetch`        | HTTP or HTTPS host, including a nondefault port. URL paths may vary.                                                                           |
+| `mcp`          | Explicit `rawInput.server` plus `rawInput.tool`, or an exact `mcp__server__tool` name for ACP `other`. Arguments may vary.                     |
+
+Execute commands containing shell composition, redirections, quoting, expansion,
+or interpreter wrappers such as `sh -c` remain single-use. Unknown action kinds
+and incomplete structured details also remain single-use. File matching resolves symlinks and the nearest existing ancestor against the real working folder. A symlink pointing outside, including a missing target below it, stays single-use. No directory grant is created. Execute scopes default to `git`, `bun`, `npm`, `pnpm`, `yarn`, `cargo`, `go`, `gh`
+and `uv`. Extend this list explicitly with `profile.approval_programs`, for trusted
+CLIs with literal subcommands. The forwarding subcommands `run`, `exec`, `x`,
+`dlx`, `create` and `config` remain single-use, even for an extended program.
+Git arguments `-c`, `--exec`, `--upload-pack`, `--receive-pack` and `--ext-diff`
+also force a single-use answer. Other programs, including file utilities and
+shell wrappers, remain single-use by default. Package-changing subcommands
+`install`, `i`, `add`, `ci`, `update` and `upgrade`, plus `uv pip` and `gh extension`,
+bind to the full command including all arguments. The voice reads that full command,
+so approving one package never approves another package.
+
+The scope never expands a backend sandbox. A grant also binds the configured agent source and
+working folder, so it cannot authorize another agent, action or target.
+
+OVH always forwards `allow_once` for an approval, including a matched grant.
+A selected backend `allow_always` is mapped to its genuine `allow_once`, or
+rejected when no single-use option exists. No persistent backend grant is sent.
+Denial, timeout and failed answer forwarding create no grant. A scope sent with a denial or timeout is ignored.
+
+Grants live only in memory. Task grants expire on completion, failure,
+cancellation or connection loss. Session grants can cover later tasks on the
+same agent, but expire when the voice conversation ends, including explicit
+finish or a time limit. A temporary reconnect, idle sleep or provider refresh
+retains them. Runtime shutdown clears all grants. A restart restores none, even
+when it resumes the same durable session and answer records. An in-flight answer
+cannot recreate a session grant after conversation end.
+
+Scopes apply only to actual interactive requests. Own tools currently use
+`EffectGate` and the `pre_tool` allow/deny hook without an interactive approval
+mode. Every tool call still runs that hook. A scope grant cannot override it.

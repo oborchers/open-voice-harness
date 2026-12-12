@@ -140,6 +140,8 @@ export function AgentTaskPage(data: unknown): data is import('../contracts/gener
 export function AgentResultInput(data: unknown): data is import('../contracts/generated').AgentResultInput;
 export function ModelCapabilities(data: unknown): data is import('../contracts/generated').ModelCapabilities;
 export function BuiltinUsage(data: unknown): data is import('../contracts/generated').BuiltinUsage;
+export function ApprovalScope(data: unknown): data is import('../contracts/generated').ApprovalScope;
+export function ApprovalTarget(data: unknown): data is import('../contracts/generated').ApprovalTarget;
 export function HttpHeaderSecret(data: unknown): data is import('../contracts/generated').HttpHeaderSecret;
 export function HttpTool(data: unknown): data is import('../contracts/generated').HttpTool;
 export function HttpResultInput(data: unknown): data is import('../contracts/generated').HttpResultInput;

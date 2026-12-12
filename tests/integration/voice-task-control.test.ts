@@ -1,3 +1,4 @@
+import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -150,6 +151,7 @@ function fixture(extra = '') {
         option_id: option,
         text: null,
         content_json: null,
+        scope: null,
       },
       id,
     );
@@ -448,6 +450,73 @@ test('task pages put active work first, retain recent finished work and read onl
       expect((await s.call('agent_tasks', { offset }, `invalid-offset-${offset}`)).status).toBe(
         'failed',
       );
+  } finally {
+    s.close();
+  }
+});
+
+test('explicit voice conversation end clears session approvals while the server and task keep running', async () => {
+  const s = fixture();
+  try {
+    const taskId = await submit(s);
+    let next = 0;
+    const add = () => {
+      const input: PendingInput = {
+        requestId: parseId('req', 'req_' + String(++next).padStart(26, '0')),
+        taskId,
+        source: 'worker',
+        kind: 'permission',
+        correlationId: String(next),
+        question: 'Run tests?',
+        details: { command: `bun test file-${next}` },
+        approval: { action: 'execute', target: 'bun test', context: '/work' },
+        options: [{ id: 'once', kind: 'allow_once', label: 'Once' }],
+      };
+      s.runtime.inputs.add(input, async () => {});
+      return input;
+    };
+    const before = s.requests.length;
+    const first = add();
+    const playback = new AttentionPlayback({
+      attention: s.runtime.attention,
+      store: s.runtime.store,
+      id: s.runtime.store.record(first.requestId)!.sessionId,
+      live: s.runtime.live,
+    });
+    expect(playback.inject('pause')).toBe(true);
+    const chunks = s.requests
+      .slice(before)
+      .filter((value) => value['type'] === 'session.commentary.append')
+      .map((value) => JSON.parse(String(value['content'])) as { external?: ExternalInput })
+      .filter((value) => value.external?.source === 'worker')
+      .map((value) => value.external!.text)
+      .join('');
+    const delivered = JSON.parse(chunks) as { quote: string };
+    const canonical = JSON.parse(delivered.quote) as PendingInput;
+    expect(canonical.approval).toEqual({ action: 'execute', target: 'bun test', context: '/work' });
+    expect(canonical.requestId).toBe(first.requestId);
+    const approved = await s.call(
+      'request_answer',
+      {
+        request_id: first.requestId,
+        outcome: 'answered',
+        option_id: 'once',
+        scope: 'session',
+        text: null,
+        content_json: null,
+      },
+      'scope',
+    );
+    expect(approved).toMatchObject({ status: 'succeeded', result: { scope: 'session' } });
+    add();
+    await Promise.resolve();
+    expect(s.runtime.inputs.list()).toEqual([]);
+    await s.reconnect(); // Sends explicit finish, then starts another conversation.
+    add();
+    expect(s.runtime.inputs.list()).toHaveLength(1);
+    expect((await s.runtime.agents.status(taskId)).state).toBe('running');
+    const startup = s.requests.find((value) => value['type'] === 'session.start');
+    expect(JSON.stringify(startup)).toContain('bun test für diese Aufgabe erlauben?');
   } finally {
     s.close();
   }

@@ -1,3 +1,4 @@
+import { approvalTarget } from '../platform/approval-target';
 import { profileText } from '@ovh/core';
 import { AcpPool, AcpAdmission, ExternalAgent, BuiltinAgent } from '@ovh/agents';
 import type {
@@ -46,6 +47,7 @@ function builtinBackend(ports: BuiltinPorts | undefined, id: AgentId, config: Ag
 export function agentBackends(ports: {
   processes: AgentProcess;
   processLimit?: number;
+  approvalPrograms?: readonly string[];
   builtin?: BuiltinPorts;
   mcp?: McpCall;
   backends?: ReadonlyMap<string, AgentBackendFactory>;
@@ -59,6 +61,8 @@ export function agentBackends(ports: {
       ({ id, config, cwd, sources }) => {
         if (!config.command) throw new Error('ACP agent requires command');
         const backend = new AcpPool({
+          approvalTarget: (details, folder) =>
+            approvalTarget(details, folder, ports.approvalPrograms),
           admission,
           maxConcurrentTasks: config.maxConcurrentTasks ?? 2,
           queueLimit: config.queueLimit ?? 20,

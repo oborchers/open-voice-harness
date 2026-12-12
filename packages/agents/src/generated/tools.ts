@@ -90,7 +90,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'request_answer',
     description:
-      'Answer an open backend request with its exact option ID or form JSON. Decline uses its genuine single-use rejection. Use null for unused fields.',
+      'Answer an open request. First read its concrete approval action, target and scope aloud and wait for the user. Choose once, task or session only as requested. A wider scope needs an approval target and allow_once. Never select allow_always. Decline uses the genuine single-use rejection. Use null for unused fields.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -103,8 +103,14 @@ export const agentDefinitions: LiveTool[] = [
           type: ['string', 'null'],
           description: 'JSON object matching the pending form schema, or null.',
         },
+        scope: {
+          enum: ['once', 'task', 'session', null],
+          description:
+            'Only the scope explicitly chosen by the user after reading the concrete action and target aloud. Missing or null means once.',
+          type: ['string', 'null'],
+        },
       },
-      required: ['request_id', 'outcome', 'option_id', 'text', 'content_json'],
+      required: ['request_id', 'outcome', 'option_id', 'text', 'content_json', 'scope'],
     },
   },
   {

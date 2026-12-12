@@ -247,6 +247,7 @@ test('agent tool definitions register without a second dispatcher and forward ex
     option_id: 'exact',
     text: 'words',
     content_json: JSON.stringify({ target: 'unit' }),
+    scope: 'task',
   });
   await call('request_answer', {
     request_id: requestId,
@@ -254,6 +255,7 @@ test('agent tool definitions register without a second dispatcher and forward ex
     option_id: null,
     text: null,
     content_json: null,
+    scope: null,
   });
   expect(answers[0]).toEqual({
     requestId,
@@ -261,6 +263,7 @@ test('agent tool definitions register without a second dispatcher and forward ex
     optionId: 'exact',
     text: 'words',
     content: { target: 'unit' },
+    scope: 'task',
   });
   expect(call('request_answer', { request_id: requestId, outcome: 'guessed' })).rejects.toThrow(
     'Invalid',
@@ -1386,3 +1389,54 @@ for (const read of ['status', 'fetchResult'] as const) {
     }
   });
 }
+
+test('observed completion, failure, cancellation and connection loss revoke task permission grants', async () => {
+  for (const ending of ['end_turn', 'refusal', 'cancelled', 'lost']) {
+    const s = setup();
+    const { taskId } = await running(s);
+    const permission = (command: string, id: number) =>
+      s.script.request(
+        'session/request_permission',
+        {
+          toolCall: {
+            toolCallId: String(id),
+            title: 'Run tests',
+            kind: 'execute',
+            rawInput: { command },
+          },
+          options: [{ optionId: 'once', name: 'Once', kind: 'allow_once' }],
+        },
+        id,
+      );
+    permission('bun test a', 900);
+    const first = s.inputs.list()[0]!;
+    await s.inputs.answer({
+      requestId: first.requestId,
+      outcome: 'answered',
+      optionId: 'once',
+      scope: 'task',
+    });
+    permission('bun test b', 901);
+    await flush();
+    expect(s.inputs.list()).toEqual([]);
+    expect(s.agents.result(taskId).state).toBe('running');
+    if (ending === 'lost') {
+      s.script.channels[0]!.events.lost();
+      await flush();
+    } else await s.script.finish(ending);
+    expect(s.agents.result(taskId).state).toBe(
+      ending === 'end_turn'
+        ? 'completed'
+        : ending === 'refusal'
+          ? 'failed'
+          : ending === 'lost'
+            ? 'unknown'
+            : 'cancelled',
+    );
+    // Probe the same permission key after the observed terminal event.
+    const after = { ...first, requestId: parseId('req', s.ids.next('req')) };
+    s.inputs.add(after, async () => {});
+    expect(s.inputs.list()).toHaveLength(1);
+    s.close();
+  }
+});

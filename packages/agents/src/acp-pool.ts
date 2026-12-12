@@ -1,5 +1,6 @@
 import type {
   AgentBackend,
+  ApprovalTargetResolver,
   AgentId,
   AgentLaunch,
   AgentSubmission,
@@ -40,6 +41,7 @@ export class AcpPool implements AgentBackend {
   private readonly listeners = new Set<(event: AgentEvent) => void>();
   constructor(
     private readonly ports: {
+      approvalTarget?: ApprovalTargetResolver;
       agentId: AgentId;
       process: AgentProcess;
       clock: Clock;

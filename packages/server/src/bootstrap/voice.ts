@@ -81,6 +81,7 @@ export function voiceRelay(
     hostedTools: HostedTool[];
     prompt?: string;
     attention?: AttentionSignal;
+    endSession?: () => void;
     key?: () => Promise<string>;
   },
 ) {
@@ -96,6 +97,7 @@ export function voiceRelay(
     token: newToken,
     summary: conversationSummary(store, sessionId, config.profile, undefined, tools.key),
     ...(tools.attention ? { attention: tools.attention } : {}),
+    ...(tools.endSession ? { endSession: tools.endSession } : {}),
     input: () => ({
       instructions: profileText(
         `${config.profile.prompt ?? ''}\n${config.profile.strings['backchannel_instructions'] ?? ''}\n${config.profile.strings['agent_task_instructions'] ?? ''}\n${tools.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,

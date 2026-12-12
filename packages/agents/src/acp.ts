@@ -1,5 +1,6 @@
 import type {
   AgentBackend,
+  ApprovalTargetResolver,
   AgentId,
   AgentSubmission,
   AgentAcceptance,
@@ -50,6 +51,7 @@ export class AcpAgent implements AgentBackend {
   private activity: AcpActivity | undefined;
   constructor(
     private readonly ports: {
+      approvalTarget?: ApprovalTargetResolver;
       agentId: AgentId;
       process: AgentProcess;
       clock: Clock;
@@ -62,6 +64,7 @@ export class AcpAgent implements AgentBackend {
       ports.scheduler,
     );
     this.requests = new AcpRequests({
+      ...(ports.approvalTarget ? { approvalTarget: ports.approvalTarget } : {}),
       rpc: this.rpc,
       clock: ports.clock,
       ids: ports.ids,
@@ -135,6 +138,7 @@ export class AcpAgent implements AgentBackend {
         ),
       );
       this.session = text(created['sessionId']);
+      this.requests.workingFolder = input.cwd;
       if (!this.session.trim()) throw new Error('ACP session missing');
     } catch (error) {
       this.close();

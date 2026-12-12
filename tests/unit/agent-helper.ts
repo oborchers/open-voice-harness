@@ -1,3 +1,4 @@
+import { approvalTarget } from '../../packages/server/src/platform/approval-target';
 import { AcpAgent } from '@ovh/agents';
 import type {
   AgentChannelEvents,
@@ -74,6 +75,7 @@ export function scriptedAgent(
   }[] = [];
   let next = 0;
   const backend = new AcpAgent({
+    approvalTarget,
     agentId,
     clock,
     scheduler: options.scheduler ?? timer.scheduler,

@@ -75,6 +75,8 @@ function requestAnswer(args: { [key: string]: JsonValue }): RequestAnswer {
   const outcome = args['outcome'];
   if (outcome !== 'answered' && outcome !== 'declined') throw new Error('Invalid answer outcome');
   const answer: RequestAnswer = { requestId: parseId('req', text(args['request_id'])), outcome };
+  if (args['scope'] === 'once' || args['scope'] === 'task' || args['scope'] === 'session')
+    answer.scope = args['scope'];
   if (typeof args['option_id'] === 'string') answer.optionId = args['option_id'];
   if (typeof args['text'] === 'string') answer.text = args['text'];
   if (typeof args['content_json'] === 'string')

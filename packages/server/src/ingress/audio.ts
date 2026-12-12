@@ -41,6 +41,7 @@ export interface RelayOptions {
   token: () => string;
   attention?: AttentionSignal;
   summary?: ConversationSummaryWorker | undefined;
+  endSession?: () => void;
 }
 export class VoiceRelay implements AudioRelay {
   private session: Session;
@@ -566,6 +567,7 @@ export class VoiceRelay implements AudioRelay {
     this.pendingLine = undefined;
   }
   private finish(reason: ProviderCloseReason = 'error'): void {
+    this.options.endSession?.();
     this.options.summary?.close();
     this.stopped = true;
     this.idle.close();

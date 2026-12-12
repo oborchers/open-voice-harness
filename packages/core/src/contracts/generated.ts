@@ -415,6 +415,11 @@ export type LiveEvent =
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ApprovalScope".
+ */
+export type ApprovalScope = "once" | "task" | "session";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "MessagePriority".
  */
 export type MessagePriority = "now" | "pause" | "silent";
@@ -681,6 +686,10 @@ export interface ConfigLayer {
      * Maximum direct ACP child processes across this runtime, including starting and exiting children.
      */
     agent_process_limit?: number;
+    /**
+     * Additional trusted CLIs with literal subcommands for scoped execute approvals. Unsafe forwarding subcommands remain single-use.
+     */
+    approval_programs?: string[];
     /**
      * Maximum events replayed after a browser reconnect. Defaults to 10000.
      */
@@ -1203,6 +1212,10 @@ export interface RuntimeConfig {
      * Maximum direct ACP child processes across this runtime, including starting and exiting children.
      */
     agent_process_limit?: number;
+    /**
+     * Additional trusted CLIs with literal subcommands for scoped execute approvals. Unsafe forwarding subcommands remain single-use.
+     */
+    approval_programs?: string[];
     /**
      * Maximum events replayed after a browser reconnect. Defaults to 10000.
      */
@@ -1784,6 +1797,7 @@ export interface PendingInput {
   taskId?: TaskId;
   backendGen?: number;
   presentation?: InputPresentation;
+  approval?: ApprovalTarget;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1797,6 +1811,15 @@ export interface InputPresentation {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ApprovalTarget".
+ */
+export interface ApprovalTarget {
+  action: "execute" | "read" | "edit" | "fetch" | "mcp";
+  target: string;
+  context: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "RequestAnswer".
  */
 export interface RequestAnswer {
@@ -1805,6 +1828,7 @@ export interface RequestAnswer {
   optionId?: string;
   text?: string;
   content?: JsonValue;
+  scope?: ApprovalScope;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1845,6 +1869,7 @@ export interface UserRequestAnswer {
   optionId?: string;
   text?: string;
   content?: JsonValue;
+  scope?: ApprovalScope;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1895,6 +1920,10 @@ export interface RequestAnswerToolInput {
    * JSON object matching the pending form schema, or null.
    */
   content_json: string | null;
+  /**
+   * Only the scope explicitly chosen by the user after reading the concrete action and target aloud. Missing or null means once.
+   */
+  scope: "once" | "task" | "session" | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
