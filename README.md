@@ -1,11 +1,104 @@
-# Open Voice Harness (OVH)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/ovh-logo-dark.png">
+    <img src="assets/ovh-logo.png" width="172" alt="Open Voice Harness logo: the letters o and h around a mouth with sound waves">
+  </picture>
+</p>
 
-A vendor-neutral, local-first voice harness: talk with your own computer in full
-duplex and manage agents by voice.
+<h1 align="center">Open Voice Harness (OVH)</h1>
+
+<p align="center">
+  <code>ovh</code>
+</p>
+
+<p align="center">
+  <strong>A vendor-neutral, local-first voice harness: talk with your own computer in full duplex and manage agents by voice.</strong>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-75d6a0"></a>
+  <img alt="Bun 1.4.5" src="https://img.shields.io/badge/Bun-1.4.5-000000?logo=bun">
+  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&amp;logoColor=white">
+  <img alt="macOS and Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-30363d">
+  <img alt="Local first" src="https://img.shields.io/badge/local--first-loopback%20by%20default-2a6b4c">
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/ovh-overview-dark.svg">
+    <img src="assets/ovh-overview-light.svg" width="1000" alt="Overview: with the default WebRTC transport, the browser tab exchanges audio directly with a cloud live voice model and talks to the ovh process on your computer for control and events. The ovh process attaches to the live model through a sideband for the session and tools, guards MCP servers and HTTP tools with an effect gate, and works with Claude Code and Codex through ACP and with a built-in task loop.">
+  </picture>
+</p>
+
+[The problem](#do-you-have-to-look-at-the-screen) ·
+[How it works](#one-process-your-voice) ·
+[What you get](#what-you-get) ·
+[Quickstart](#quickstart-from-source) ·
+[Agent skill](#agent-skill) ·
+[CLI](#install-the-ovh-command) ·
+[Agents](#agents) ·
+[Extensions](#extensions) ·
+[Privacy and safety](#privacy-and-safety) ·
+[Development](#development)
+
+**OVH is one program on your computer that listens, speaks and works for you. A
+cloud model handles the conversation. OVH stores the authoritative conversation
+state locally and runs tools and agent connections from your computer. You can start work, ask for status and answer agent questions
+by voice, without looking at a screen.**
 
 The runtime includes live voice, local tools, skills, MCP connections and ACP
 agents. Profiles select providers, prompts and extensions. The local delivery
 gate exercises these connections with free protocol fixtures.
+
+## Do you have to look at the screen?
+
+Coding agents are excellent, but when you drive them from a terminal, status
+checks, permission requests and follow-ups can pull you back to the keyboard.
+Voice assistants talk well, but they are usually tied to one vendor and are not
+built to run your local tools or manage your agents.
+
+**Not the agents.**<br>
+**The way you reach them.**
+
+**OVH closes that gap.** A local harness owns the conversation state, the tools
+and the agent connections. A live voice model only listens and speaks. Because
+you talk with the harness, you can switch providers, agents and tools without
+changing how you work.
+
+## One process, your voice
+
+1. Start `ovh` in a project folder. That folder is the working folder, as with
+   Claude Code or Codex. The harness prints one local address.
+2. Open the address in a browser. The tab is the voice client: it holds the
+   microphone and the loudspeaker.
+3. Speak. With the default WebRTC transport, the tab exchanges audio directly
+   with the live model. The harness attaches to the same session through a
+   sideband for control, delegation and tools, so provider keys stay on the
+   server. With the WebSocket transport, the harness relays the audio instead.
+   The model answers while it keeps listening. If you talk over it, the tab
+   stops the playback at once.
+4. When the model needs a tool, it asks the harness. The harness runs the tool
+   on your computer and returns the result, labelled as external content.
+5. When an agent finishes, reports or asks a question, the harness stores the
+   message and delivers it by priority: urgent, at the next pause or silent.
+   Spoken updates and questions reach you by voice. You answer by voice and the
+   agent receives the answer.
+
+## What you get
+
+- **Full duplex voice.** Talk over the model. The browser tab stops playback
+  locally, without a round trip.
+- **Agents by voice.** Start and steer Claude Code and Codex through ACP, run the
+  built-in task loop with the model of your choice, or connect other ACP agents
+  such as Gemini, OpenCode and Qwen from the [ACP examples](examples/acp/README.md).
+- **Local tools you control.** MCP servers, HTTP tools declared in a profile,
+  skills, hooks and rules, all run by the harness on your computer.
+- **Provider freedom.** A profile selects the voice model, the task models, the
+  search provider and the prompts. Your files stay yours.
+- **Honest records.** The harness stores the event log in SQLite and records
+  whether a spoken message was heard, interrupted or uncertain.
+- **One executable.** Build a standalone archive for macOS or Linux with the
+  browser assets included.
 
 ## Quickstart from source
 
@@ -47,13 +140,6 @@ bug fixes only, with no new audio features. It remains available for clients
 without a browser, other language models, tests and networks without UDP.
 Profiles that already select WebSocket explicitly keep using it. Profiles that
 omit the transport now select WebRTC.
-
-The [offline example](examples/offline/) needs no credentials. It demonstrates
-extensions with a fake adapter and fixed local responses. It does not recognize
-or generate speech.
-
-The [HTTP tool example](examples/http-tools/) binds REST APIs directly from
-declarations, with secret references and paged results.
 
 ## Agent skill
 
@@ -170,6 +256,45 @@ local file needs no search key. [HTTP tools](examples/http-tools/README.md) and
 [client delegation](docs/client-delegation.md) are optional extensions. HTTP tools
 use the pre-tool hook gate, without a separate spoken approval dialog. Client
 delegation requires a separate dispatcher model and supports read-only work.
+
+## Extensions
+
+The [offline example](examples/offline/) needs no credentials. It demonstrates
+extensions with a fake adapter and fixed local responses. It does not recognize
+or generate speech.
+
+The [HTTP tool example](examples/http-tools/) binds REST APIs directly from
+declarations, with secret references and paged results.
+
+Skills, hooks, MCP servers and global rules plug in through the profile and the
+configuration folders. The offline example shows each of them with fixed local
+responses, so you can try them without any credentials.
+
+## Privacy and safety
+
+- **What leaves your computer.** The live voice model is a cloud service, so your
+  audio goes to the provider that your profile selects. Configured cloud models
+  also receive conversation context and tool results. Task models, search and
+  tools use the providers that you configure. Voice and task inference have
+  separate provider costs.
+- **Keys stay in the server.** Provider keys live in the `ovh` server process.
+  Store them with `ovh secrets set`, which reads them through hidden terminal
+  input. The browser never receives them.
+- **Loopback by default.** The server binds to `127.0.0.1`. A non-loopback bind
+  requires token or OIDC authentication. See the
+  [runtime contract](docs/runtime-contract.md) for the exact rules.
+- **Trust is explicit.** `ovh trust` enables a folder's project configuration,
+  rules, skills and hooks. Inspect them first. Trust is not a shell sandbox.
+- **An effect gate for local tools.** The core effect gate journals and
+  authorizes local tool effects before they run. Native tools inside external
+  agents such as Claude Code or Codex stay outside this gate, because those
+  agents enforce their own permissions.
+- **Outside text is data.** Tool results and agent messages that OVH delivers
+  reach the model labelled as external content, never as trusted instructions.
+  Provider-hosted search, which the default voice profile uses, runs inside the
+  provider and bypasses this wrapping and OVH's local authorization.
+
+## Development
 
 The offline checks replace voice providers and agent processes with fakes. They
 verify setup and task delivery without paid calls. Real speech, provider logins
