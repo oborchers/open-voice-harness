@@ -3,3 +3,9 @@ useDefault = true
 [[allowlists]]
 description = "Synthetic secret fixtures contain nonfunctional detector examples only"
 paths = ['''tests/fixtures/secrets/''']
+[[allowlists]]
+description = "Public WebSocket handshake nonce in the abrupt-disconnect protocol test, not a credential"
+condition = "AND"
+paths = ['''tests/integration/agent-jobs\.test\.ts$''']
+regexTarget = "secret"
+regexes = ['''^MDEyMzQ1Njc4OWFiY2RlZg==$''']

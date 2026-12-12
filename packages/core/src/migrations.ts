@@ -35,6 +35,7 @@ export const migrations = [
   `CREATE TABLE approval_modes (folder TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('ask','auto')));`,
   `CREATE TABLE typed_inputs (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), value TEXT NOT NULL);
    CREATE INDEX typed_inputs_session ON typed_inputs(session_id);`,
+  `ALTER TABLE tokens ADD COLUMN agent_submit INTEGER NOT NULL DEFAULT 0;`,
 ] as const;
 export function migrate(db: DatabasePort): void {
   const row = db.query('PRAGMA user_version').get() as { user_version: number };

@@ -13,7 +13,7 @@ import {
 } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { registerAgentTools, discoveringMcp } from '@ovh/agents';
-import type { DiscoverableMcp } from '@ovh/agents';
+import type { DiscoverableMcp, AcpAdmission } from '@ovh/agents';
 import { parseId } from '@ovh/core/contracts';
 import type {
   AgentEvent,
@@ -34,6 +34,8 @@ import { scheduler } from '../platform/provider';
 import type { BuiltinPorts } from './builtin';
 
 export interface AgentPorts {
+  admission?: AcpAdmission;
+  ready?: (input: import('@ovh/core/contracts').AgentSubmission) => boolean;
   builtin?: BuiltinPorts;
   processes?: AgentProcess;
   registry?: ToolRegistration;
@@ -186,6 +188,7 @@ function registerBackends({
   const registry = agentBackends({
     ...(ports.adapters.builtin ? { builtin: ports.adapters.builtin } : {}),
     processes,
+    ...admissionPorts(ports.adapters),
     processLimit: ports.config.profile.agent_process_limit ?? 4,
     ...(ports.config.profile.approval_programs
       ? { approvalPrograms: ports.config.profile.approval_programs }
@@ -206,6 +209,7 @@ function registerBackends({
     if (!factory) throw new Error('Unknown agent backend');
     const instance = factory({
       id,
+      name,
       config,
       cwd: ports.cwd,
       ...(ports.adapters.sources ? { sources: ports.adapters.sources } : {}),
@@ -272,4 +276,11 @@ function taskService(
     ...(ports.attachments ? { attachments: ports.attachments } : {}),
     queuedNotice: ports.config.profile.strings['agent_queued'] ?? '',
   });
+}
+
+function admissionPorts(adapters: AgentPorts) {
+  return {
+    ...(adapters.admission ? { admission: adapters.admission } : {}),
+    ...(adapters.ready ? { ready: adapters.ready } : {}),
+  };
 }

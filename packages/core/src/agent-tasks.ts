@@ -1,3 +1,4 @@
+import { taskMetadata, usageData, usageFields } from './agent-task-metadata';
 import { requestCancellation } from './agent-cancellation';
 import type { CancellationPresentation } from './agent-cancellation';
 import { conversationId, taskTitle } from './backend-contracts';
@@ -9,7 +10,6 @@ import type {
   AgentEvent,
   AgentId,
   AgentResult,
-  BuiltinUsage,
   AgentTaskPage,
   PendingInput,
   AttentionSignal,
@@ -132,12 +132,13 @@ export class AgentTasks {
     prompt: TaskText,
     key: string,
     attachments: import('./contracts').AttachmentId[] = [],
+    origin?: { owner: string; scope: string },
   ): AgentAcceptance {
     const target = this.target(name);
     const content = resolveAgentAttachments(attachments, this.ports.attachments);
     let created = false;
     const accepted = this.ports.store.mutate(
-      `agent:${this.ports.sessionId}`,
+      origin?.scope ?? `agent:${this.ports.sessionId}`,
       key,
       JSON.stringify(attachments.length ? [name, prompt, attachments] : [name, prompt]),
       () => {
@@ -147,6 +148,8 @@ export class AgentTasks {
           agentId: target.id,
           agent: name,
           principal: target.principal,
+          ...(origin ? { requester: origin.owner } : {}),
+          createdAt: this.ports.clock.now(),
           title: taskTitle(prompt, name),
           conversationId: conversationId(this.ports.sessionId),
           output: '',
@@ -195,7 +198,7 @@ export class AgentTasks {
         prompt,
         title: asText(data(this.task(taskId).data)['title']),
         conversationId: conversationId(this.ports.sessionId),
-        idempotencyKey: key,
+        idempotencyKey: data(this.task(taskId).data)['requester'] ? taskId : key,
         attachments,
       });
       if (this.closed || expired) return;
@@ -319,7 +322,7 @@ export class AgentTasks {
     const task = this.task(taskId),
       target = this.forTask(task);
     if (
-      ['queued', 'starting', 'failed', 'cancelled'].includes(task.state) ||
+      ['queued', 'starting', 'completed', 'failed', 'cancelled'].includes(task.state) ||
       unrecoverable(task, target)
     )
       return this.result(taskId);
@@ -328,7 +331,8 @@ export class AgentTasks {
   }
   statusFor(taskId: TaskId, principal: string): Promise<AgentResult> {
     const task = this.task(taskId);
-    if (!principal || data(task.data)['principal'] !== principal) throw new Error('Task not found');
+    if (!principal || data(task.data)['requester'] || data(task.data)['principal'] !== principal)
+      throw new Error('Task not found');
     return this.status(taskId);
   }
   async status(taskId: TaskId): Promise<AgentResult> {
@@ -338,6 +342,8 @@ export class AgentTasks {
       ['queued', 'starting', 'completed', 'failed', 'cancelled'].includes(task.state) ||
       unrecoverable(task, target)
     )
+      return this.result(taskId);
+    if (task.state === 'cancel_requested' && data(task.data)['backendGen'] === undefined)
       return this.result(taskId);
     const state = await target.backend.status(taskId);
     const result = await target.backend.result(taskId);
@@ -521,6 +527,7 @@ export class AgentTasks {
       state,
       data: {
         ...details,
+        updatedAt: this.ports.clock.now(),
         ...activityData(details, freshness(state)),
         ...(terminal(state) ? { finishedAt: details['finishedAt'] ?? this.ports.clock.now() } : {}),
       },
@@ -550,7 +557,7 @@ function eventState(event: AgentEvent): Task['state'] {
     starting: 'starting',
     lost: 'unknown',
     request: 'waiting_input',
-    progress: 'running',
+    progress: event.state ?? 'running',
     failed: 'failed',
     completed: event.state ?? 'completed',
   } as const;
@@ -585,26 +592,6 @@ function startLoss(task: Task, event: AgentEvent): boolean {
 
 function silence(value: JsonValue | undefined): { silenceMs?: number } {
   return typeof value === 'number' ? { silenceMs: value } : {};
-}
-
-function taskMetadata(value: { [key: string]: JsonValue }) {
-  return {
-    ...(typeof value['taskGeneration'] === 'number'
-      ? { taskGeneration: value['taskGeneration'] }
-      : {}),
-    ...(value['rejectionCode'] === 'queue_capacity'
-      ? { rejectionCode: 'queue_capacity' as const }
-      : {}),
-  };
-}
-
-function usageData(value: JsonValue): { usage?: BuiltinUsage } {
-  const usage = data(value)['usage'];
-  return usage ? { usage: structuredClone(usage) as unknown as BuiltinUsage } : {};
-}
-
-function usageFields(value: { usage?: BuiltinUsage }): { usage?: { [key: string]: JsonValue } } {
-  return value.usage ? { usage: { ...value.usage } } : {};
 }
 
 function unrecoverable(task: Task, target: Target): boolean {

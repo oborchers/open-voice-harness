@@ -3,6 +3,7 @@ import type { Store } from '@ovh/core';
 import type {
   EffectiveConfig,
   SessionId,
+  JsonValue,
   SearchBackend,
   PreToolInput,
   ToolBoundary,
@@ -152,6 +153,8 @@ export function toolServices(
       }),
     tools,
     beforePermission: permissionBoundary(boundary),
+    beforeAgentOperation: (name: string, input: JsonValue) =>
+      boundary.before(boundary.next(), name, input, `agent-job:${name}`),
     httpBridge: http.bridge,
     createGate: () => new EffectGate({ store, sessionId, identity, executor: tools, boundary }),
     bind(effectGate: EffectGate) {

@@ -41,7 +41,7 @@ for (const prefix of ['sessions__', 'mcp__sessions__']) {
     expect(status.state).toBe('completed');
     expect((await app.agents.fetchResult(accepted.taskId)).output).toBe('MCP agent completed');
     expect(peer.counts.list).toBe(1);
-    expect(peer.counts.call).toBe(4);
+    expect(peer.counts.call).toBe(3);
     const envelopes = app.store.events(0).filter((event) => event.type === 'external.input');
     expect(JSON.stringify(envelopes)).toContain('mcp:sessions/submit');
   });

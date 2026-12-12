@@ -83,3 +83,46 @@ documents HTTP transport and `${VAR}` expansion in headers. The
 [Codex configuration reference](https://developers.openai.com/codex/config-reference)
 documents `bearer_token_env_var` and per-tool approvals. The installed CLIs'
 `claude mcp add --help` and `codex mcp add --help` were also checked.
+
+
+## External job proof
+
+Run `bun run test:agent-clients` after `bun run build`. The separate
+probe keeps the existing notify/ask proof intact. It starts the installed Claude
+Code and Codex executables with isolated configuration, a token with explicit
+job permission, a profile allowlist and a local ACP fixture. Both clients call
+`agent_submit`, `agent_status` and `agent_result`. The probe checks the actual
+MCP requests and the returned `Offline job result`, rather than only exit codes.
+All model endpoints and the ACP worker are deterministic local fixtures. There
+is no paid inference. The proxy never records Authorization headers.
+
+The local model endpoint handles token-count requests separately from inference.
+Those requests must not advance the tool-call sequence. The proxy holds only
+result queries until the fixture finishes. This makes the result check deterministic
+without delaying the submit response. This proxy wait is test coordination, not
+OVH behavior. Queued work remains server-owned.
+
+Claude is additionally run with `--input-format stream-json`, open input,
+`CLAUDE_AUTO_BACKGROUND_TASKS=1` and `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=2000`.
+No SDK-generation or legacy-negotiation override is inherited. Telemetry and
+error reporting are disabled, while the broad nonessential-traffic switch is
+not set. The API endpoint and credentials are fixture values in the child
+process, never personal configuration or a real provider account.
+
+On 2026-12-12, Claude Code 2.1.346 and Codex 0.174.0 completed all three job
+operations in this setup. Claude used July discovery but still advertised only
+roots and elicitation, without the Tasks extension. Codex negotiated revision
+2025-06-18. Neither returned an MCP Task or polled `tasks/get`. The emitted
+`claudeTasks` value records this observation explicitly. This does not establish
+that Claude lacks Tasks in authenticated interactive sessions. It establishes
+that this isolated fake-provider probe did not activate them.
+
+The [official Claude Code Tasks documentation](https://code.claude.com/docs/en/mcp#what-a-call-needs-to-become-an-mcp-task)
+says a one-shot `claude -p` call cannot receive Tasks. It documents support from
+2.1.304 for eligible terminal/SDK sessions on revision 2026-07-28, and requires
+open stream-json input plus automatic background tasks for noninteractive
+sessions. OVH accepts the extension only when the actual request advertises it.
+The server integration tests separately prove agent Tasks, terminal results,
+cooperative cancellation, polling and `notifications/tasks`. A native Tasks
+exchange with an installed real CLI remains unproven under the no-paid-service
+constraint. The ordinary job tools work with both tested clients.

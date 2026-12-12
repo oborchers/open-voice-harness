@@ -156,7 +156,7 @@ test('external session events require matching authenticated sender and deduplic
     const denied = await rpc(runtime.url, 'tools/call', query, false, {
       authorization: `Bearer ${wrong}`,
     });
-    expect(denied.error).toMatchObject({ code: -32602, message: 'Task not found' });
+    expect(denied.error).toMatchObject({ code: -32004, message: 'Task not found' });
     const unknown = await rpc(
       runtime.url,
       'tools/call',

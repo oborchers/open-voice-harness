@@ -283,3 +283,77 @@ test('builtin registry refuses a missing model or missing gate and example profi
     expect(Object.values(config.agents!)[0]!.limits).toBeUndefined();
   }
 });
+
+for (const denyEffect of [false, true]) {
+  test(`external builtin job preserves the effect gate and pre_tool denial=${denyEffect}`, async () => {
+    const { start, createToken } = await import('@ovh/server');
+    const { rpc } = await import('./mcp-helper');
+    const { waitAgentTask } = await import('./agent-wait');
+    const peer = modelPeer('openai-compatible', 'sequence', { name: 'counter', input: {} });
+    close.push(() => peer.close());
+    const options = configured(peer.url);
+    put(
+      join(options.home, 'config.toml'),
+      readFileSync(join(options.home, 'config.toml'), 'utf8') +
+        '\n[profile.agent_jobs]\nagents=["worker"]\n',
+    );
+    if (denyEffect)
+      put(
+        join(options.home, 'hooks.toml'),
+        `config_version=1
+[[pre_tool]]
+command=${JSON.stringify(process.execPath)}
+args=${JSON.stringify(['-e', 'let text="";for await(const part of process.stdin)text+=part;const input=JSON.parse(text);if(input.toolName==="counter"){console.log(JSON.stringify({reason:"blocked effect"}));process.exit(2)}'])}
+`,
+      );
+    const token = createToken(options, 'external', true);
+    const headers = { Authorization: `Bearer ${token}` };
+    const app = start(options);
+    close.push(() => app.close());
+    let effects = 0;
+    const { definition } = await import('@ovh/tools');
+    app.tools.register(definition('counter', 'One effect', {}), () => {
+      effects++;
+      return Promise.resolve('ok');
+    });
+    const response = await rpc(
+      app.url,
+      'tools/call',
+      {
+        name: 'agent_submit',
+        arguments: {
+          agent: 'worker',
+          prompt: 'Only this external work',
+          idempotency_key: 'external',
+        },
+      },
+      false,
+      headers,
+    );
+    expect(response.error).toBeUndefined();
+    const result = response.result['structuredContent'] as AgentAcceptance;
+    await waitAgentTask(app.store, result.taskId, 'completed');
+    expect(effects).toBe(denyEffect ? 0 : 1);
+    const calls = app.store.calls(app.store.record(result.taskId)!.sessionId);
+    expect(
+      calls.some(
+        (call) =>
+          call.state === (denyEffect ? 'denied' : 'succeeded') &&
+          (call.data as { taskId?: string }).taskId === result.taskId,
+      ),
+    ).toBe(true);
+    const modelInput = JSON.stringify(peer.requests[0]!.body);
+    expect(modelInput).toContain('Only this external work');
+    expect(modelInput).toContain('external');
+    const fetched = await rpc(
+      app.url,
+      'tools/call',
+      { name: 'agent_result', arguments: { task_id: result.taskId } },
+      false,
+      headers,
+    );
+    expect(fetched.result).toMatchObject({
+      structuredContent: { taskId: result.taskId, output: 'Done', contentKind: 'external' },
+    });
+  });
+}

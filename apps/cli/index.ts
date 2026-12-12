@@ -9,7 +9,7 @@ Start the voice server in the current folder and print its browser URL.
 
 Commands:
   trust                         Trust this folder's project configuration and sources
-  token create <sender>         Create a back-channel sender token
+  token create <sender> [--agent-submit]  Create a sender token, optionally allowing agent jobs
   secrets set <name> [--stdin]  Store a secret from hidden terminal input or stdin
   report [session-id]           Report a session (defaults to this folder's latest)
 
@@ -91,7 +91,17 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
   } else if (command === 'token' && args[1] === 'create') {
     const sender = args[2];
     if (!sender || sender.startsWith('--')) throw new Error('Usage: ovh token create <sender>');
-    console.log(createToken(argumentsFor(args.slice(3), process.cwd()), sender));
+    const rest = args.slice(3);
+    console.log(
+      createToken(
+        argumentsFor(
+          rest.filter((arg) => arg !== '--agent-submit'),
+          process.cwd(),
+        ),
+        sender,
+        rest.includes('--agent-submit'),
+      ),
+    );
   } else {
     return launch(
       argumentsFor(

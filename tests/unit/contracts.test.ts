@@ -138,3 +138,36 @@ test('tokens store only digests and bind each bearer to a sender', () => {
   expect(db.query('SELECT digest FROM tokens').get()).toEqual({ digest: 'digest:32' });
   store.close();
 });
+
+test('token submission grants are explicit and default to no submission', () => {
+  const { db, store } = harness();
+  const tokens = new Tokens(db, { hash: (text) => `digest:${text.length}` });
+  tokens.register('x'.repeat(32), 'sender');
+  expect(tokens.access('x'.repeat(32))).toEqual({ owner: 'digest:32', submit: false });
+  expect(tokens.access('unknown')).toBeUndefined();
+  tokens.register('y'.repeat(33), 'sender', true);
+  expect(tokens.access('y'.repeat(33))).toEqual({ owner: 'digest:33', submit: true });
+  const rows = db.query('SELECT digest,sender,agent_submit FROM tokens ORDER BY digest').all();
+  expect(rows).toEqual([
+    { digest: 'digest:32', sender: 'sender', agent_submit: 0 },
+    { digest: 'digest:33', sender: 'sender', agent_submit: 1 },
+  ]);
+  store.close();
+});
+
+test('upgrading a pre-grant database preserves existing tokens without submission rights', async () => {
+  const { database } = await import('./helpers');
+  const { migrations, migrate } = await import('@ovh/core');
+  const db = database();
+  for (const sql of migrations.slice(0, -1)) db.exec(sql);
+  db.exec(`PRAGMA user_version = ${migrations.length - 1}`);
+  db.query('INSERT INTO tokens(digest,sender) VALUES(?,?)').run('old-token-digest', 'old-sender');
+  migrate(db);
+  const tokens = new Tokens(db, { hash: () => 'old-token-digest' });
+  expect(tokens.access('not-a-secret-fixture')).toEqual({
+    owner: 'old-token-digest',
+    submit: false,
+  });
+  expect(tokens.sender('not-a-secret-fixture')).toBe('old-sender');
+  db.close();
+});

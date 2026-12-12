@@ -34,7 +34,7 @@ export function post(
 }
 interface Reply {
   result: Record<string, unknown>;
-  error?: { code: number };
+  error?: { code: number; message?: string };
 }
 export const rpc = async (...args: Parameters<typeof post>) =>
   (await (await post(...args)).json()) as Reply;

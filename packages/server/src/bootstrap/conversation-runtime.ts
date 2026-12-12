@@ -24,6 +24,7 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { typedModel } from './typed-model';
 export interface RuntimePorts {
+  voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
   live?: (id: SessionId) => LiveAdapter;
   dispatcherModel?: import('@ovh/core/contracts').ModelProvider;
@@ -117,6 +118,9 @@ export function prepareVoice(
         .key,
       attention: agentControl.attention,
       endSession: () => agentControl.inputs.endSession(),
+      ...(ports.voiceActivity
+        ? { callState: (active: boolean) => ports.voiceActivity!(sessionId, active) }
+        : {}),
     });
   const owned = ownedVoice({ live, services, tools, agentControl, dispatcher, gate }, makeAudio);
   return attachTyped(owned, { loaded, ports, store, sessionId, files });

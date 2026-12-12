@@ -80,3 +80,5 @@ export { BuiltinAgent } from './builtin';
 
 export { AcpPool } from './acp-pool';
 export { AcpAdmission } from './acp-admission';
+
+export { admittedAgent } from './admitted-agent';

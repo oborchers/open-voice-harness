@@ -42,6 +42,7 @@ export interface RelayOptions {
   attention?: AttentionSignal;
   summary?: ConversationSummaryWorker | undefined;
   endSession?: () => void;
+  callState?: (active: boolean) => void;
 }
 export class VoiceRelay implements AudioRelay {
   private session: Session;
@@ -157,6 +158,7 @@ export class VoiceRelay implements AudioRelay {
       () => {
         this.closeProvider('client_away');
         this.options.store.voiceStatus(this.session.id, 'detached');
+        this.options.callState?.(false);
       },
     );
   }
@@ -227,7 +229,7 @@ export class VoiceRelay implements AudioRelay {
       })
     )
       return;
-    if (this.powerControl(control)) return;
+    if (this.idle.powerControl(control, this.session.playbackEpoch)) return;
     if (this.rtc.control(control, link)) return;
     if (control.type === 'clear') {
       if (control.playbackEpoch <= this.session.playbackEpoch) return;
@@ -245,14 +247,6 @@ export class VoiceRelay implements AudioRelay {
     this.options.live.reportPlayed(progress);
     this.idle.receipt(progress);
     if (this.active) this.options.store.voice.budget(this.session.id, true);
-  }
-  private powerControl(control: AudioControl): boolean {
-    if (control.type === 'power') {
-      if (control.state === 'wake' && control.playbackEpoch === this.session.playbackEpoch)
-        this.idle.wake();
-      return true;
-    }
-    return false;
   }
   private recordControl(control: AudioControl): void {
     if (control.type === 'activity') this.idle.activity(control.speaking);
@@ -288,6 +282,7 @@ export class VoiceRelay implements AudioRelay {
       return;
     }
     if (control.newStart && !control.resumeToken) this.attempts = 0;
+    this.options.callState?.(true);
     this.resumeClient(control, link, claim, token);
   }
   private resumeClient(
@@ -570,6 +565,7 @@ export class VoiceRelay implements AudioRelay {
   }
   private finish(reason: ProviderCloseReason = 'error'): void {
     this.options.endSession?.();
+    this.options.callState?.(false);
     this.options.summary?.close();
     this.stopped = true;
     this.idle.close();

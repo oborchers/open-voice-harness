@@ -48,6 +48,8 @@ export class AcpPool implements AgentBackend {
       ids: Identity;
       scheduler: Scheduler;
       admission: AcpAdmission;
+      admissionOwner?: string;
+      ready?: (input: AgentSubmission) => boolean;
       maxConcurrentTasks?: number;
       queueLimit?: number;
     },
@@ -129,11 +131,12 @@ export class AcpPool implements AgentBackend {
       return;
     }
     member.remove = this.ports.admission.enqueue(
-      this,
+      this.ports.admissionOwner ?? this,
       this.capabilities.maxConcurrentTasks,
       (release) => {
         void this.begin(member, release);
       },
+      () => this.ports.ready?.(member.input) ?? true,
     );
     if (member.phase === 'queued') this.emit(member, { type: 'queued' });
   }

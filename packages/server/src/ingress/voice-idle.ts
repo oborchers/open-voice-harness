@@ -184,6 +184,13 @@ export class VoiceIdle {
       this.activity();
     }
   }
+  powerControl(control: AudioControl, playbackEpoch: number): boolean {
+    if (control.type === 'power') {
+      if (control.state === 'wake' && control.playbackEpoch === playbackEpoch) this.wake();
+      return true;
+    }
+    return false;
+  }
   wake(trigger: 'speech' | 'attention' = 'speech'): void {
     if (this.power !== 'closed' && this.power !== 'standby') return;
     if (this.power === 'standby' && trigger === 'speech') {

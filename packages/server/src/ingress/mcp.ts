@@ -4,6 +4,7 @@ import type { Messages } from '@ovh/core';
 import { McpDispatch } from './mcp-dispatch';
 import { classicHandshake, parseMcpRequest, rpcError } from './mcp-framing';
 import { McpError, object } from './mcp-task';
+import type { AgentJobs, JobAccess } from './mcp-jobs';
 import { taskSubscription } from './mcp-subscriptions';
 
 interface McpTransport {
@@ -22,10 +23,11 @@ export class MessageMcp {
     private readonly transport: (streaming: boolean) => McpTransport,
     agentStatus?: (id: TaskId, principal: string) => Promise<AgentResult>,
     http?: HttpMcpBridge,
+    private readonly jobs?: AgentJobs,
   ) {
-    this.dispatch = new McpDispatch(messages, agentStatus, http);
+    this.dispatch = new McpDispatch(messages, agentStatus, http, jobs);
   }
-  async handle(request: Request, sender: string): Promise<Response> {
+  async handle(request: Request, sender: string, access?: JobAccess): Promise<Response> {
     if (request.method !== 'POST')
       return new Response(null, { status: 405, headers: { Allow: 'POST' } });
     let body: unknown;
@@ -58,13 +60,22 @@ export class MessageMcp {
       const respond = async () => {
         try {
           if (subscription) {
-            unsubscribe = taskSubscription(this.messages, call, sender, (notification) =>
-              transport.send(notification, { relatedRequestId: call.id }),
+            unsubscribe = await taskSubscription(
+              this.messages,
+              call,
+              sender,
+              (notification) => transport.send(notification, { relatedRequestId: call.id }),
+              {
+                ...(this.jobs ? { jobs: this.jobs } : {}),
+                ...(access ? { owner: access.owner } : {}),
+              },
             );
+            if (!this.active.has(stop)) unsubscribe();
             return;
           }
           const result = await this.dispatch.call(call.method, call.params, {
             sender,
+            ...(access ? { access } : {}),
             key: request.headers.get('idempotency-key') ?? '',
             signal: request.signal,
             correlation: crypto.randomUUID(),

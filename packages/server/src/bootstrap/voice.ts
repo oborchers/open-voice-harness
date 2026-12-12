@@ -92,6 +92,7 @@ export function voiceRelay(
     prompt?: string;
     attention?: AttentionSignal;
     endSession?: () => void;
+    callState?: (active: boolean) => void;
     key?: () => Promise<string>;
   },
 ) {
@@ -108,6 +109,7 @@ export function voiceRelay(
     summary: conversationSummary(store, sessionId, config.profile, undefined, tools.key),
     ...(tools.attention ? { attention: tools.attention } : {}),
     ...(tools.endSession ? { endSession: tools.endSession } : {}),
+    ...(tools.callState ? { callState: tools.callState } : {}),
     input: () => ({
       instructions: profileText(
         `${config.profile.prompt ?? ''}\n${config.profile.strings['backchannel_instructions'] ?? ''}\n${config.profile.strings['agent_task_instructions'] ?? ''}\n${tools.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,

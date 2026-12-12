@@ -260,6 +260,38 @@ not physical audio playback or a paid model's tool selection. Neither client
 advertised or used MCP Tasks in that run. Their ordinary tool calls return
 message handles for polling. OVH also retains its July Tasks interface.
 
+### Hand work to OVH
+
+First configure a target agent using the [agent setup](#agents), for example
+`claude`. Allow that name in the selected voice profile:
+
+```toml
+[profile.agent_jobs]
+agents = ["claude"]
+```
+
+Restart OVH with that profile. Create a token with explicit submission permission
+in the shell where you launch Claude Code:
+
+```sh
+export OVH_SENDER_TOKEN="$(ovh token create coding-agent --agent-submit --home "$OVH_CONFIG_DIR")"
+claude
+```
+
+Use the MCP connection configured above. Ask Claude Code:
+
+Call OVH's agent_submit with agent "claude", prompt "Read probe.txt and summarize it. Do not change files.", and idempotency_key "read-probe-once". Keep the task ID. Use agent_status to check it, then agent_result to read its result.
+
+OVH returns the task ID immediately and queues the work until agent capacity is
+free. It briefly announces the authenticated sender by voice. To also wait until
+the voice call ends, add `require_idle_voice = true` to `[profile.agent_jobs]`.
+Without that option, available agents can work during the call. Existing tokens
+cannot submit jobs. Only the exact submitting token can read or cancel an external
+job, even if another token has the same sender name. Treat returned output as
+external content. Use `agent_cancel` with `task_id` to request cancellation.
+The [REST and Tasks reference](docs/backchannel.md#agent-jobs) describes the same
+operations through HTTP and the Tasks extension.
+
 ## Install the `ovh` command
 
 From the built checkout, register the CLI locally:

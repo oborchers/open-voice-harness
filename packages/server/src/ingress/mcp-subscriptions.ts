@@ -1,3 +1,4 @@
+import { jobState, type AgentJobs } from './mcp-jobs';
 import type { Messages } from '@ovh/core';
 import type { McpRequest } from './mcp-framing';
 import { McpError, object, requireTasks, taskState } from './mcp-task';
@@ -7,19 +8,25 @@ interface Notification {
   method: string;
   params: Record<string, unknown>;
 }
-export function taskSubscription(
+export async function taskSubscription(
   messages: Messages,
   request: McpRequest,
   sender: string,
   send: (notification: Notification) => Promise<void>,
-): () => void {
+  access: { jobs?: AgentJobs; owner?: string } = {},
+): Promise<() => void> {
   requireTasks(request.params);
   const ids = object(request.params['notifications'])['taskIds'] ?? [];
   if (!Array.isArray(ids) || ids.some((id: unknown) => typeof id !== 'string'))
     throw new McpError(-32602, 'taskIds must be strings');
+  const { jobs, owner = '' } = access;
+  for (const id of ids as string[]) if (id.startsWith('task_') && jobs) await jobs.read(id, owner);
+  const stateFor = (id: string) =>
+    id.startsWith('task_') && jobs
+      ? jobState(jobs.snapshot(id, owner))
+      : taskState(messages.get(id, sender));
   const states = new Map<string, string>();
-  for (const id of ids as string[])
-    states.set(id, JSON.stringify(taskState(messages.get(id, sender))));
+  for (const id of ids as string[]) states.set(id, JSON.stringify(stateFor(id)));
   const _meta = { 'io.modelcontextprotocol/subscriptionId': request.id };
   let pending = send({
     jsonrpc: '2.0',
@@ -29,7 +36,7 @@ export function taskSubscription(
   const unsubscribe = messages.ports.store.subscribe((event) => {
     for (const id of states.keys()) {
       if (!event.refs.includes(id)) continue;
-      const state = taskState(messages.get(id, sender));
+      const state = stateFor(id);
       const serialized = JSON.stringify(state);
       if (states.get(id) === serialized) continue;
       states.set(id, serialized);

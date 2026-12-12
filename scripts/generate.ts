@@ -21,6 +21,7 @@ const schema = (await Bun.file('schemas/runtime.json').json()) as JSONSchema4 & 
   $id: string;
   $defs: Record<string, JSONSchema4>;
   'x-message-tools': Record<string, { input: string; description: string }>;
+  'x-agent-job-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string }>;
   'x-builtins': Record<string, { input: string; description: string }>;
   'x-agent-tools': Record<string, { input: string; description: string }>;
@@ -277,6 +278,25 @@ await output(
     {
       ...(await resolveConfig('packages/server/src/ingress/generated/agent-status.ts')),
       filepath: 'packages/server/src/ingress/generated/agent-status.ts',
+    },
+  ),
+);
+
+await output(
+  'packages/server/src/ingress/generated/agent-job-tools.ts',
+  await format(
+    '/* Generated from schemas/runtime.json. Do not edit. */\nexport const agentJobTools = ' +
+      JSON.stringify(
+        Object.entries(schema['x-agent-job-tools']).map(([name, entry]) => ({
+          name,
+          description: entry.description,
+          inputSchema: messageSchema(schema.$defs[entry.input]),
+        })),
+      ) +
+      ';\n',
+    {
+      ...(await resolveConfig('packages/server/src/ingress/generated/agent-job-tools.ts')),
+      filepath: 'packages/server/src/ingress/generated/agent-job-tools.ts',
     },
   ),
 );

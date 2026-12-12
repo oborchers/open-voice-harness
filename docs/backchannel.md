@@ -53,7 +53,8 @@ are supplied. Changed content under the same principal and key returns 409,
 including retries across REST and MCP. Optional `sender` is a display name;
 the token principal supplies its default and always owns the message.
 
-`tools/list` exposes `notify`, `ask`, `messages/get` and `messages/cancel`.
+The message tools are `notify`, `ask`, `messages/get` and `messages/cancel`.
+The same tool list also exposes the agent job operations described below.
 A request advertising `io.modelcontextprotocol/tasks` may receive
 `resultType: "task"`, with `taskId` equal to the durable `msg_` identifier.
 The server checks capabilities on every request. It never uses an earlier
@@ -243,3 +244,87 @@ Die automatischen Tests benötigen keinen bezahlten Dienst.
 8. Sende als Nachricht den Text eines Werkzeugaufrufs. Es darf dadurch kein
    Werkzeug laufen. Prüfe bei GPT-Live nach der Ansage `uncertain`. Ein grüner
    Abspielpuffer oder vollständiger Text darf daraus kein `heard` machen.
+
+
+## Agent jobs
+
+Work submission uses the same durable tasks as voice submission. It is separate
+from `notify` and `ask`. Enable targets through `[profile.agent_jobs].agents` and
+create a sender token with `ovh token create <sender> --agent-submit`. Existing
+tokens, the generic configured API token and unauthenticated local callers have
+no submission grant. The profile defaults to allowing no targets.
+
+| MCP tool | REST endpoint (POST) | Input |
+| --- | --- | --- |
+| `agent_submit` | `/v1/agents/submit` | `agent`, `prompt`, `idempotency_key`, optional `conversation_id` |
+| `agent_status` | `/v1/agents/status` | `task_id` |
+| `agent_result` | `/v1/agents/result` | `task_id`, optional `offset` and `length` |
+| `agent_cancel` | `/v1/agents/cancel` | `task_id` |
+
+Use the same bearer token for every operation. The result belongs to that exact
+token, independently of its display name or the target agent's callback identity.
+Requests cannot read another job's output or receive other conversation excerpts.
+Results carry `contentKind: "external"`. They contain only this job's ID, agent,
+title, state, timestamps and output page. They contain no permission requests,
+backend session references or conversation transcript. `agent_result` defaults
+to 16000 characters and returns `total`, `nextOffset` and `outputTruncated`.
+`agent_status` returns a shorter output excerpt. Cancellation is cooperative and
+cannot undo completed effects. The voice can inspect and cancel the same task
+through its existing tools, with the usual spoken confirmation.
+
+REST returns the result object directly. MCP returns it in text and
+`structuredContent`. Submit accepts the idempotency key in its body or the
+`Idempotency-Key` header. If both are present they must agree. Retries with the
+same token, working folder and key return the same task across MCP, REST,
+conversation changes and server restarts. Changed agent or prompt returns a
+conflict. A supplied `conversation_id` must still identify the original owner.
+Without an explicit conversation, new work targets the selected conversation.
+
+For example, after putting the token in `OVH_SENDER_TOKEN`:
+
+```sh
+curl --fail-with-body http://127.0.0.1:7878/v1/agents/submit   -H "Authorization: Bearer $OVH_SENDER_TOKEN"   -H 'Content-Type: application/json'   -H 'Idempotency-Key: read-probe-once'   --data '{"agent":"claude","prompt":"Read probe.txt. Do not change files."}'
+```
+
+"Free" means a free runtime slot and a free slot for the named agent. All
+conversations and both submission paths share this admission budget with voice
+work. ACP uses its existing isolated-process queue. Other backends use the same
+admission budget. Eligible tasks start in FIFO order. Per-agent
+`maxConcurrentTasks` and `queueLimit`, plus `profile.agent_process_limit`, still
+apply. Set `[profile.agent_jobs].require_idle_voice = true` to additionally hold
+external jobs until the voice connection ends. A disconnected call remains active
+through its recovery grace period. A later call does not stop work already running.
+Waiting for a slot or the end of a call consumes no process slot or start timeout.
+After a server restart, unfinished work becomes `unknown` and is never replayed.
+
+Every request passes the existing `pre_tool` submission hook before acceptance.
+Status, result, cancellation and subscription authorization also pass the
+corresponding voice-tool hook. Submission then calls `AgentTasks.submit` directly,
+with durable idempotency. Submission itself does not call `EffectGate.invoke`.
+ACP permission requests retain the configured approval mode. Built-in task tools
+continue to use their existing effect gate during execution.
+The MCP tools cannot answer human permission requests or change approval mode.
+Submission records a short profile string, `agent_job_received`, using the
+placeholder `{sender}`. Delivery follows the existing next-pause voice boundary.
+
+A July client advertising `io.modelcontextprotocol/tasks` receives
+`resultType: "task"` with the same `task_` ID. `tasks/get` returns `working` while
+queued, starting, running or waiting for the voice user. `completed` includes
+this job's result page. `failed` covers failure and unknown outcome, with a
+specific error message. `cancelled` confirms observed cancellation. Use
+`agent_result` to page through output longer than the initial result page.
+`tasks/cancel` requests the same cooperative cancellation. `tasks/update` does
+not grant permission or answer voice requests. `subscriptions/listen` accepts
+both `msg_` and `task_` IDs and sends `notifications/tasks` only for selected,
+owned records. Disconnecting does not cancel the work.
+
+REST rejects a missing submission grant with HTTP 403 and `Agent submission forbidden`.
+An unknown task or a task owned by another token returns HTTP 404 and `Task not found`.
+MCP uses the same fixed messages with application codes `-32003` and `-32004`.
+These rejections contain no task, conversation or configuration details.
+
+
+With `server.api_scope = "local"`, use the separately printed API URL for agent
+jobs and MCP. The browser listener returns 404 for all `/v1/agents` operations
+and `/mcp`, even with a valid token. The web interface uses the existing
+conversation, event and approval paths, which remain browser exceptions.

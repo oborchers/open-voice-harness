@@ -26,7 +26,7 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-function fixture(extra = '') {
+function fixture(extra = '', capacity = 4) {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-voice-tasks-'));
   const home = join(cwd, 'home');
   mkdirSync(home);
@@ -36,7 +36,9 @@ function fixture(extra = '') {
   );
   writeFileSync(
     join(home, 'config.toml'),
-    profile + '\n[profile.agents.worker]\nbackend="scripted"\n' + extra,
+    profile.replace('[profile]', `[profile]\nagent_process_limit=${capacity}`) +
+      '\n[profile.agents.worker]\nbackend="scripted"\n' +
+      extra,
   );
   let provider!: LiveSocketEvents;
   let backend!: FakeAgent;
@@ -371,7 +373,7 @@ test('a failed status read is explicit instead of repeating a stale running stat
 });
 
 test('task pages put active work first, retain recent finished work and read only the requested page', async () => {
-  const s = fixture();
+  const s = fixture('maxConcurrentTasks=13\n', 13);
   try {
     await s.ready;
     for (let index = 0; index < 13; index++) {

@@ -5,6 +5,8 @@ import type { ConversationInputControl } from './conversation-input-api';
 import { conversationApi, isConversationPath, ConversationBusy } from './conversation-api';
 import type { ConversationControl } from './conversation-api';
 import type { BrowserAuth } from './browser-auth';
+import { agentJobApi } from './agent-job-api';
+import type { AgentJobs } from './mcp-jobs';
 import { messageApi } from './message-api';
 import {
   Conflict,
@@ -39,6 +41,7 @@ export interface ApiOptions {
   origins: Set<string>;
   openapi: object;
   messages?: Messages;
+  jobs?: AgentJobs;
   mcp?: (request: Request, sender: string) => Promise<Response>;
   agentEvents?: (event: AgentEvent, sender: string) => void;
   requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
@@ -219,11 +222,7 @@ function apiHandler(
 ) {
   return async (request: Request, peer?: string) => {
     try {
-      const rejected =
-        listenerRejection(request, options.access) ??
-        (await options.settings?.(request, peer)) ??
-        (await browserRoute(request, options)) ??
-        rejection(request, options);
+      const rejected = await accessRejection(request, options, peer);
       if (rejected) return rejected;
       const sender =
         authenticate(request, options) ??
@@ -232,6 +231,7 @@ function apiHandler(
           : undefined);
       return (
         (await approvalSettingsRoute(request, options)) ??
+        (await jobsRoute(request, options, sender ?? 'local')) ??
         (await messagesRoute(request, options, sender ?? 'local')) ??
         (await route(request, sender ?? 'local'))
       );
@@ -315,4 +315,31 @@ async function answerRequest(request: Request, options: ApiOptions): Promise<Res
   )
     return json({ error: 'Browser confirmation required for automatic approval' }, 403);
   return json(await options.requestAnswer(answer));
+}
+
+function jobAccess(request: Request, tokens: Tokens) {
+  const header = request.headers.get('authorization');
+  const access = header?.startsWith('Bearer ') ? tokens.access(header.slice(7)) : undefined;
+  return access ? { access } : {};
+}
+
+function jobsRoute(request: Request, options: ApiOptions, sender: string) {
+  return agentJobApi(request, {
+    ...(options.jobs ? { jobs: options.jobs } : {}),
+    sender,
+    ...jobAccess(request, options.tokens),
+  });
+}
+
+async function accessRejection(
+  request: Request,
+  options: ApiOptions,
+  peer?: string,
+): Promise<Response | undefined> {
+  return (
+    listenerRejection(request, options.access) ??
+    (await options.settings?.(request, peer)) ??
+    (await browserRoute(request, options)) ??
+    rejection(request, options)
+  );
 }

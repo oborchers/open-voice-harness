@@ -746,6 +746,10 @@ export interface ConfigLayer {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
+    agent_jobs?: {
+      agents?: string[];
+      require_idle_voice?: boolean;
+    };
     attachments?: AttachmentPolicy;
   };
 }
@@ -1314,6 +1318,10 @@ export interface RuntimeConfig {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
+    agent_jobs?: {
+      agents?: string[];
+      require_idle_voice?: boolean;
+    };
     attachments?: AttachmentPolicy;
   };
 }
@@ -3101,6 +3109,43 @@ export interface ApprovalModeChanged {
  */
 export interface ApprovalModeToolInput {
   mode: "get" | "ask" | "auto";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ExternalAgentSubmitInput".
+ */
+export interface ExternalAgentSubmitInput {
+  agent: string;
+  prompt: string;
+  idempotency_key: string;
+  conversation_id?: ConversationId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ExternalAgentResult".
+ */
+export interface ExternalAgentResult {
+  taskId: TaskId;
+  state: AgentStatus;
+  agent: string;
+  title: string;
+  output: string;
+  total: number;
+  nextOffset: number | null;
+  outputTruncated: boolean;
+  createdAt: string;
+  lastUpdatedAt: string;
+  contentKind: "external";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ExternalAgentSubmitRequest".
+ */
+export interface ExternalAgentSubmitRequest {
+  agent: string;
+  prompt: string;
+  idempotency_key?: string;
+  conversation_id?: ConversationId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -90,6 +90,7 @@ test('only explicit browser methods and paths escape API isolation', () => {
     ['GET', '/v1/config/effective'],
     ['GET', '/v1/openapi.json'],
     ['POST', '/v1/agents/jobs'],
+    ...['submit', 'status', 'result', 'cancel'].map((name) => ['POST', `/v1/agents/${name}`]),
     ['PATCH', '/v1/conversations/conv_id'],
     ['GET', '/v1/conversations/conv_id/resume'],
     ['POST', '/v1/conversations/conv_id/new'],

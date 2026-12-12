@@ -109,6 +109,12 @@ export const parseTranscriptInput = (value: unknown) =>
 export const parseApprovalSettings = (value: unknown) =>
   assertValid(validators.ApprovalSettings, value, 'approval settings');
 
+export const parseExternalAgentSubmit = (value: unknown) =>
+  assertValid(validators.ExternalAgentSubmitInput, value, 'agent submission');
+export const parseAgentTaskInput = (value: unknown) =>
+  assertValid(validators.AgentTaskInput, value, 'task lookup');
+export const parseAgentResultInput = (value: unknown) =>
+  assertValid(validators.AgentResultInput, value, 'result lookup');
 export const parseTypedMessageInput = (value: unknown) =>
   assertValid(validators.TypedMessageInput, value, 'typed message');
 export const parseAttachmentUpload = (value: unknown) =>

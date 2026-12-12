@@ -1,6 +1,6 @@
 import { approvalTarget } from '../platform/approval-target';
 import { profileText } from '@ovh/core';
-import { AcpPool, AcpAdmission, ExternalAgent, BuiltinAgent } from '@ovh/agents';
+import { AcpPool, AcpAdmission, ExternalAgent, BuiltinAgent, admittedAgent } from '@ovh/agents';
 import type {
   AgentBackend,
   McpCall,
@@ -8,6 +8,7 @@ import type {
   AgentId,
   AgentProcess,
   AgentProfile,
+  AgentSubmission,
 } from '@ovh/core/contracts';
 import { clock, identity, absolute } from '../platform/runtime';
 import { scheduler } from '../platform/provider';
@@ -22,6 +23,7 @@ export interface AgentBackendInstance {
 }
 interface AgentBackendContext {
   id: AgentId;
+  name?: string;
   config: AgentProfile;
   cwd: string;
   sources?: AgentSources;
@@ -46,52 +48,18 @@ function builtinBackend(ports: BuiltinPorts | undefined, id: AgentId, config: Ag
 
 export function agentBackends(ports: {
   processes: AgentProcess;
+  admission?: AcpAdmission;
+  ready?: (input: AgentSubmission) => boolean;
   processLimit?: number;
   approvalPrograms?: readonly string[];
   builtin?: BuiltinPorts;
   mcp?: McpCall;
   backends?: ReadonlyMap<string, AgentBackendFactory>;
 }): ReadonlyMap<string, AgentBackendFactory> {
-  const admission = new AcpAdmission(ports.processLimit ?? 4);
+  const admission = ports.admission ?? new AcpAdmission(ports.processLimit ?? 4);
   const registry = new Map<string, AgentBackendFactory>([
     ['builtin', ({ id, config }) => builtinBackend(ports.builtin, id, config)],
-    [
-      'acp',
-
-      ({ id, config, cwd, sources }) => {
-        if (!config.command) throw new Error('ACP agent requires command');
-        const backend = new AcpPool({
-          approvalTarget: (details, folder) =>
-            approvalTarget(details, folder, ports.approvalPrograms),
-          admission,
-          maxConcurrentTasks: config.maxConcurrentTasks ?? 2,
-          queueLimit: config.queueLimit ?? 20,
-          agentId: id,
-          process: ports.processes,
-          clock,
-          ids: identity,
-          scheduler,
-        });
-        return {
-          backend,
-          connect: () =>
-            backend.startAgent({
-              agentId: id,
-              cwd: absolute(config.cwd ?? '.', cwd),
-              command: config.command!,
-              args: config.args ?? [],
-              launcher: config.harness ?? config.backend,
-              ...(config.harness_model ? { harness_model: config.harness_model } : {}),
-              ...(config.translate_sources ? { translate_sources: true } : {}),
-              env_allow: config.env_allow ?? [],
-              ...(config.env ? { env: config.env } : {}),
-              ...(config.session_meta ? { session_meta: config.session_meta } : {}),
-              ...selectedSources(config, sources),
-              ...agentTimeouts(config),
-            }),
-        };
-      },
-    ],
+    ['acp', (context) => acpBackend(context, ports, admission)],
     [
       'external-mcp',
       ({ id, config }) => {
@@ -114,6 +82,26 @@ export function agentBackends(ports: {
   ]);
   registry.set('codex-acp', registry.get('acp')!);
   for (const [name, factory] of ports.backends ?? []) registry.set(name, factory);
+  for (const [name, factory] of registry) {
+    if (['acp', 'codex-acp'].includes(name)) continue;
+    registry.set(name, (context) => {
+      const instance = factory(context);
+      return {
+        ...instance,
+        backend: admittedAgent({
+          backend: instance.backend,
+          admission,
+          owner: context.name ?? context.id,
+          limit:
+            context.config.maxConcurrentTasks ??
+            instance.backend.capabilities.maxConcurrentTasks ??
+            1,
+          queueLimit: context.config.queueLimit ?? 20,
+          ready: ports.ready ?? (() => true),
+        }),
+      };
+    });
+  }
   return registry;
 }
 
@@ -140,5 +128,44 @@ function agentTimeouts(config: AgentProfile) {
       ? {}
       : { operationTimeoutMs: config.operationTimeoutMs }),
     idleTimeoutMs: config.idleTimeoutMs ?? 7_200_000,
+  };
+}
+
+function acpBackend(
+  { id, name, config, cwd, sources }: AgentBackendContext,
+  ports: Parameters<typeof agentBackends>[0],
+  admission: AcpAdmission,
+): AgentBackendInstance {
+  if (!config.command) throw new Error('ACP agent requires command');
+  const backend = new AcpPool({
+    approvalTarget: (details, folder) => approvalTarget(details, folder, ports.approvalPrograms),
+    admission,
+    ...(name ? { admissionOwner: name } : {}),
+    ...(ports.ready ? { ready: ports.ready } : {}),
+    maxConcurrentTasks: config.maxConcurrentTasks ?? 2,
+    queueLimit: config.queueLimit ?? 20,
+    agentId: id,
+    process: ports.processes,
+    clock,
+    ids: identity,
+    scheduler,
+  });
+  return {
+    backend,
+    connect: () =>
+      backend.startAgent({
+        agentId: id,
+        cwd: absolute(config.cwd ?? '.', cwd),
+        command: config.command!,
+        args: config.args ?? [],
+        launcher: config.harness ?? config.backend,
+        ...(config.harness_model ? { harness_model: config.harness_model } : {}),
+        ...(config.translate_sources ? { translate_sources: true } : {}),
+        env_allow: config.env_allow ?? [],
+        ...(config.env ? { env: config.env } : {}),
+        ...(config.session_meta ? { session_meta: config.session_meta } : {}),
+        ...selectedSources(config, sources),
+        ...agentTimeouts(config),
+      }),
   };
 }
