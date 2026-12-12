@@ -44,7 +44,7 @@ test('forms the seven fixed spike cases before consulting a model', () => {
   expect(delayed.inspect(1000, 1500).kind).toBe('wait');
   expect(delayed.inspect(1000, 1900).kind).toBe('order');
   single.reserve(single.inspect(1000, 1000).order!);
-  expect(single.inspect(1000, 3000).kind).toBe('wait');
+  expect(single.inspect(1000, 3000).kind).toBe('duplicate');
 });
 test('only a user request opens confirmation, a new explicit order can repeat a read', () => {
   const value = formation(f('Read Alpha after my confirmation.'));
@@ -55,7 +55,7 @@ test('only a user request opens confirmation, a new explicit order can repeat a 
   value.reserve(order);
   value.add(f('Read Alpha.', 300));
   expect(value.inspect(1000, 1000).order?.anchor).toBe(300);
-  expect(value.inspect(50, 1000).kind).toBe('wait');
+  expect(value.inspect(50, 1000).kind).toBe('duplicate');
 });
 
 test('pending user confirmation expires after the configured lifetime', () => {

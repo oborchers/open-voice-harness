@@ -5127,9 +5127,9 @@
           },
           "confirmationTimeoutSeconds": {
             "type": "integer",
-            "minimum": 1,
+            "minimum": 0,
             "maximum": 3600,
-            "description": "Experimental client pending-confirmation lifetime in seconds. Defaults to 60."
+            "description": "Client pending-confirmation lifetime in seconds. Zero disables it (default)."
           },
           "interruptionSource": {
             "enum": [
@@ -5594,6 +5594,10 @@
             "type": "number",
             "minimum": 250,
             "maximum": 2000
+          },
+          "trimBacklogSilence": {
+            "type": "boolean",
+            "description": "Trim only digital silence while catching up with queued audio (default true)."
           },
           "outputSilenceRms": {
             "type": "number",
@@ -6263,6 +6267,33 @@
             "required": [
               "type",
               "state",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "webrtc_failed"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "type",
               "clientGen",
               "providerGen",
               "playbackEpoch"
@@ -7159,7 +7190,8 @@
           "bufferSeconds": {
             "type": "number",
             "minimum": 0,
-            "maximum": 3600
+            "maximum": 3600,
+            "description": "Maximum seconds of unplayed audio to retain within the 32 MiB safety limit. Zero disables replay."
           },
           "briefAfterSeconds": {
             "type": "number",
@@ -7169,17 +7201,20 @@
           "graceSeconds": {
             "type": "number",
             "minimum": 0,
-            "maximum": 3600
+            "maximum": 3600,
+            "description": "Close the upstream connection after this much time without a browser. Zero disables the local deadline (default)."
           },
           "renewalMinSeconds": {
             "type": "number",
-            "minimum": 1,
-            "maximum": 3600
+            "minimum": 0,
+            "maximum": 3600,
+            "description": "Minimum spacing between new provider sessions. Zero disables this extra delay (default)."
           },
           "maxRenewals": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 100
+            "maximum": 100,
+            "description": "Optional maximum renewals before a connection stabilizes. Omitting the setting allows unlimited renewals."
           },
           "refreshIntervalSeconds": {
             "type": "number",
@@ -7685,8 +7720,9 @@
           },
           "maxWakesPerHour": {
             "type": "integer",
-            "minimum": 1,
-            "maximum": 1000
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Limit wakes per hour. Zero disables the limit (default)."
           },
           "wakeMinSeconds": {
             "type": "number",
@@ -7695,14 +7731,15 @@
           },
           "continuationTimeoutSeconds": {
             "type": "number",
-            "minimum": 1,
-            "maximum": 3600
+            "minimum": 0,
+            "maximum": 3600,
+            "description": "Optional deadline for delegated continuation. Zero disables it (default)."
           },
           "safetyCloseAfterSeconds": {
             "type": "number",
-            "minimum": 1,
+            "minimum": 0,
             "maximum": 86400,
-            "description": "End an active-policy conversation after this many quiet seconds (default 600)."
+            "description": "End an active-policy conversation after this many quiet seconds. Zero disables it (default)."
           }
         },
         "required": []

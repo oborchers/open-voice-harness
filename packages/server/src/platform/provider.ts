@@ -1,3 +1,4 @@
+import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type {
   LiveAuthorization,
   LiveHttpRequest,
@@ -9,6 +10,7 @@ import type {
 } from '@ovh/core/contracts';
 
 export const scheduler: Scheduler = {
+  random: Math.random,
   after(milliseconds, work) {
     const timer = setTimeout(work, milliseconds);
     timer.unref();
@@ -32,7 +34,8 @@ export function liveSockets(options: LiveSocketOptions): LiveSocketFactory {
 
 export async function liveHttp(request: LiveHttpRequest): Promise<Response> {
   const key = await request.authorization.secret();
-  if (!key) throw new Error('Configured API key reference is missing');
+  request.signal?.throwIfAborted();
+  if (!key) throw new LiveConnectionRejected('Configured API key reference is missing');
   return fetch(request.url, {
     method: 'POST',
     headers: {
@@ -40,7 +43,7 @@ export async function liveHttp(request: LiveHttpRequest): Promise<Response> {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(request.body),
-    signal: AbortSignal.timeout(request.timeoutMs),
+    ...(request.signal ? { signal: request.signal } : {}),
   });
 }
 
@@ -64,7 +67,7 @@ export async function liveCatalogGet(
 }
 
 function openSocket(options: LiveSocketOptions, events: LiveSocketEvents, key: string): LiveSocket {
-  if (!key) throw new Error('Configured Live API key environment variable is missing');
+  if (!key) throw new LiveConnectionRejected('Configured Live API key reference is missing');
   // lib.dom's overload hides Bun's header option. Keep that runtime bridge here.
   const Socket = WebSocket as unknown as {
     new (url: string, options: Bun.WebSocketOptions): WebSocket;
@@ -75,7 +78,12 @@ function openSocket(options: LiveSocketOptions, events: LiveSocketEvents, key: s
   ws.onopen = () => events.open();
   ws.onmessage = ({ data }) =>
     events.message(data instanceof ArrayBuffer ? new TextDecoder().decode(data) : String(data));
-  ws.onerror = () => events.error();
+  ws.onerror = (event) => {
+    // Bun reports a rejected HTTP upgrade as an ErrorEvent; the close code is 1006.
+    const rejected =
+      event instanceof ErrorEvent && /Expected 101 status code: 4\d\d$/.test(event.message);
+    events.error(rejected ? 'rejected' : undefined);
+  };
   ws.onclose = () => {
     cancelClose?.();
     events.closed();
@@ -83,7 +91,7 @@ function openSocket(options: LiveSocketOptions, events: LiveSocketEvents, key: s
   return {
     send(data) {
       // A queued send is accepted once. Never resend it after drain.
-      if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 96000) return false;
+      if (ws.readyState !== WebSocket.OPEN) return false;
       ws.send(data);
       return true;
     },
@@ -108,8 +116,8 @@ function deferredSocket(
     .then((value) => {
       if (!closed) socket = openSocket(options, events, value);
     })
-    .catch(() => {
-      if (!closed) events.error();
+    .catch((error: unknown) => {
+      if (!closed) events.error(error instanceof LiveConnectionRejected ? 'rejected' : undefined);
     });
   return {
     send: (data) => socket?.send(data) ?? false,

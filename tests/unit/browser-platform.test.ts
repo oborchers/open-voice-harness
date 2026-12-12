@@ -342,7 +342,7 @@ test('empty per-tone paths never fetch or decode an asset and other tones still 
   await earcons.play('ended');
   expect(loaded).toEqual(['/earcons/custom/ended.wav']);
 });
-test('browser socket uses secure transport, bounds buffered input and exposes lifecycle observations', () => {
+test('browser socket uses secure transport, keeps buffered input ordered and exposes lifecycle observations', () => {
   const values: (string | Uint8Array)[] = [];
   let opened = 0;
   let ended = 0;
@@ -394,7 +394,9 @@ test('browser socket uses secure transport, bounds buffered input and exposes li
     expect(link.send('hello')).toBe(true);
     expect(link.send(new Uint8Array([1]))).toBe(true);
     socket.bufferedAmount = 96001;
-    expect(link.send('overflow')).toBe(false);
+    expect(link.send('queued after high water')).toBe(true);
+    socket.bufferedAmount = 8 * 1024 * 1024;
+    expect(link.send('buffer is genuinely full')).toBe(false);
     socket.onmessage?.({ data: 'welcome' });
     socket.onmessage?.({ data: new ArrayBuffer(1) });
     socket.onerror?.();
@@ -403,7 +405,7 @@ test('browser socket uses secure transport, bounds buffered input and exposes li
   }
   expect(opened).toBe(2);
   expect(ended).toBe(4);
-  expect(values).toHaveLength(8);
+  expect(values).toHaveLength(10);
 });
 test('browser platform defaults request browser processing and allow a device-rate fallback', async () => {
   const f = fixture();

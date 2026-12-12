@@ -50,7 +50,7 @@ export class AttentionPlayback {
           this.options.attention.settle?.(attempt, { outcome: 'transportAccepted' });
       }
     }
-    if (event.type === 'closed') this.scheduled.clear();
+    if (event.type === 'closed') this.disconnected();
     if (!this.current) return;
     if (event.type === 'injectAck' && event.id === this.current.pending) {
       this.current.pending = undefined;
@@ -65,6 +65,16 @@ export class AttentionPlayback {
   }
   receipt(progress: PlaybackProgress): void {
     this.settle({ outcome: 'played', progress });
+  }
+  ended(): void {
+    this.settle({ outcome: 'uncertain' });
+    this.current = undefined;
+  }
+  disconnected(): void {
+    const pending = [...this.scheduled.values()].flat();
+    this.scheduled.clear();
+    for (const id of pending) this.options.attention.settle?.(id, { outcome: 'uncertain' });
+    this.ended();
   }
   interrupt(reason?: 'speech' | 'manual' | 'device'): void {
     const current = this.current;

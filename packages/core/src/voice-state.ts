@@ -77,9 +77,9 @@ export class VoiceState {
     const last = this.read(id).lastOpenAt;
     return last === null ? 0 : Math.max(0, last + minimumMs - this.now());
   }
-  reserveProvider(id: SessionId, maxRenewals: number): boolean {
+  reserveProvider(id: SessionId, maxRenewals?: number): boolean {
     const data = this.read(id);
-    if (data.providerOpens > maxRenewals) return false;
+    if (maxRenewals !== undefined && data.providerOpens > maxRenewals) return false;
     data.providerOpens++;
     data.lastOpenAt = this.now();
     this.write(id, data);
@@ -93,9 +93,11 @@ export class VoiceState {
   reserveIdleProvider(id: SessionId, maxPerHour: number): boolean {
     const data = this.read(id),
       now = this.now();
-    data.idleOpens = data.idleOpens.filter((opened) => opened > now - 3600000);
-    if (data.idleOpens.length >= maxPerHour) return false;
-    data.idleOpens.push(now);
+    if (maxPerHour > 0) {
+      data.idleOpens = data.idleOpens.filter((opened) => opened > now - 3600000);
+      if (data.idleOpens.length >= maxPerHour) return false;
+      data.idleOpens.push(now);
+    }
     data.lastOpenAt = now;
     this.write(id, data);
     return true;

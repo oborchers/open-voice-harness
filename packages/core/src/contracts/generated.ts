@@ -313,6 +313,12 @@ export type AudioControl =
       playbackEpoch: number;
     }
   | {
+      type: "webrtc_failed";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+    }
+  | {
       type: "webrtc_offer";
       clientGen: number;
       providerGen: number;
@@ -896,6 +902,10 @@ export interface PlayerConfig {
   maxMs?: number;
   backlogMs?: number;
   /**
+   * Trim only digital silence while catching up with queued audio (default true).
+   */
+  trimBacklogSilence?: boolean;
+  /**
    * Rendered output RMS silence threshold, default 0.001 (-60 dBFS).
    */
   outputSilenceRms?: number;
@@ -989,10 +999,22 @@ export interface AdapterProfile {
  * via the `definition` "RecoveryConfig".
  */
 export interface RecoveryConfig {
+  /**
+   * Maximum seconds of unplayed audio to retain within the 32 MiB safety limit. Zero disables replay.
+   */
   bufferSeconds?: number;
   briefAfterSeconds?: number;
+  /**
+   * Close the upstream connection after this much time without a browser. Zero disables the local deadline (default).
+   */
   graceSeconds?: number;
+  /**
+   * Minimum spacing between new provider sessions. Zero disables this extra delay (default).
+   */
   renewalMinSeconds?: number;
+  /**
+   * Optional maximum renewals before a connection stabilizes. Omitting the setting allows unlimited renewals.
+   */
   maxRenewals?: number;
   refreshIntervalSeconds?: number;
   /**
@@ -1073,11 +1095,17 @@ export interface IdleConfig {
   awayAfterSeconds?: number;
   activeMaxPerMinute?: number;
   inputBufferSeconds?: number;
+  /**
+   * Limit wakes per hour. Zero disables the limit (default).
+   */
   maxWakesPerHour?: number;
   wakeMinSeconds?: number;
+  /**
+   * Optional deadline for delegated continuation. Zero disables it (default).
+   */
   continuationTimeoutSeconds?: number;
   /**
-   * End an active-policy conversation after this many quiet seconds (default 600).
+   * End an active-policy conversation after this many quiet seconds. Zero disables it (default).
    */
   safetyCloseAfterSeconds?: number;
 }
@@ -1720,7 +1748,7 @@ export interface LiveConnect {
   delegation?: "responses" | "client";
   contextRenewalRatio?: number;
   /**
-   * Experimental client pending-confirmation lifetime in seconds. Defaults to 60.
+   * Client pending-confirmation lifetime in seconds. Zero disables it (default).
    */
   confirmationTimeoutSeconds?: number;
   interruptionSource?: "provider" | "local";

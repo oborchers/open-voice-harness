@@ -1,4 +1,6 @@
+import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { idleDefaults } from '@ovh/core';
+import { connectionNotice } from './voice-context';
 import type { Store } from '@ovh/core';
 import type { SessionId, LiveAdapter } from '@ovh/core/contracts';
 import type {
@@ -10,6 +12,7 @@ import type {
   RuntimeConfig,
   ResolvedLive,
   Session,
+  Scheduler,
 } from '@ovh/core/contracts';
 
 export function outputPacket(
@@ -144,7 +147,7 @@ export function reserveProvider(
         id,
         profile.idle?.maxWakesPerHour ?? idleDefaults.maxWakesPerHour,
       )
-    : store.voice.reserveProvider(id, profile.recovery?.maxRenewals ?? 12);
+    : store.voice.reserveProvider(id, profile.recovery?.maxRenewals);
 }
 
 export function controlGeneration(control: Exclude<AudioControl, { type: 'hello' | 'finish' }>) {
@@ -158,4 +161,77 @@ export function connectionSignal(session: Session, reason: string): AudioSignal 
 export function recordInactiveProviderEvent(store: Store, id: SessionId, event: LiveEvent): void {
   if (['usage', 'closed', 'rtc.close_requested'].includes(event.type))
     store.recordEvent(id, `live.${event.type}`, event);
+}
+
+export class VoiceReadyWaiters {
+  private readonly waiters = new Set<(ready: boolean) => void>();
+
+  wait(signal: AbortSignal): Promise<boolean> {
+    return new Promise((resolve) => {
+      const abort = () => settle(false);
+      const settle = (ready: boolean) => {
+        this.waiters.delete(settle);
+        signal.removeEventListener('abort', abort);
+        resolve(ready);
+      };
+      this.waiters.add(settle);
+      signal.addEventListener('abort', abort, { once: true });
+    });
+  }
+
+  settle(ready: boolean): void {
+    this.waiters.forEach((settle) => settle(ready));
+  }
+}
+
+export function atProviderExpiry(
+  scheduler: Scheduler,
+  now: () => number,
+  expiresAt: number,
+  expire: () => void,
+): () => void {
+  // The host timer accepts a signed 32-bit delay.
+  const maximumDelay = 2 ** 31 - 1;
+  let cancel: () => void;
+  const schedule = () => {
+    const remaining = expiresAt - now();
+    cancel = scheduler.after(Math.max(0, Math.min(remaining, maximumDelay)), () => {
+      if (remaining > maximumDelay) schedule();
+      else expire();
+    });
+  };
+  schedule();
+  return () => cancel();
+}
+
+export function providerFailure(
+  event: LiveEvent,
+): 'command' | 'rejected' | 'ended' | 'retry' | undefined {
+  if (event.type === 'error') {
+    if (event.code === 'provider_command_rejected') return 'command';
+    return event.code === 'provider_rejected' ? 'rejected' : 'retry';
+  }
+  if (event.type === 'closed')
+    return ['content', 'remote_hangup', 'close_requested'].includes(event.reason ?? '')
+      ? 'ended'
+      : 'retry';
+}
+
+export function recordOutput(store: Store, session: Session, packet: AudioPacket): void {
+  const { segment, position, samples, playbackEpoch } = packet.header;
+  store.recordEvent(session.id, 'playback.received', { segment, position, samples, playbackEpoch });
+}
+
+export function recordReplayGap(
+  options: { store: Store; profile: RuntimeConfig['profile'] },
+  id: SessionId,
+  gapMs: number,
+  retained: boolean,
+): string | undefined {
+  options.store.recordEvent(id, 'playback.replay_gap', { gapMs, retained });
+  return connectionNotice(options.profile, gapMs);
+}
+
+export function providerStartFailure(error: unknown): 'rejected' | 'retry' {
+  return error instanceof LiveConnectionRejected ? 'rejected' : 'retry';
 }

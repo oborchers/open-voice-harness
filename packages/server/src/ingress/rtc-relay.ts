@@ -22,6 +22,12 @@ export class RtcRelay {
     if (event.type === 'rtc.disconnected') this.options.disconnected();
   }
   control(control: AudioControl, link: ClientLink): boolean {
+    if (control.type === 'webrtc_failed') {
+      const { session, active } = this.options.state();
+      if (active && this.options.live.negotiate && control.playbackEpoch === session.playbackEpoch)
+        this.options.retry();
+      return true;
+    }
     if (control.type !== 'webrtc_offer') return false;
     const o = this.options,
       state = o.state();

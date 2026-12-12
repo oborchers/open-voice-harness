@@ -1,3 +1,4 @@
+import { retryDelay } from '@ovh/core/contracts';
 import type { ClientLink, Scheduler } from '@ovh/core/contracts';
 import type { ClientPorts } from './ports';
 
@@ -15,8 +16,6 @@ export class Reconnect {
       open: () => void;
       data: (value: string | Uint8Array) => void;
       lost: () => void;
-      exhausted: () => void;
-      limit: () => number;
     },
   ) {}
   start(): void {
@@ -50,13 +49,8 @@ export class Reconnect {
     this.link?.close();
     this.link = undefined;
     this.ports.lost();
-    if (++this.attempts > this.ports.limit()) {
-      this.ports.exhausted();
-      return;
-    }
-    this.cancel = this.ports.scheduler.after(Math.min(4000, 250 * 2 ** (this.attempts - 1)), () =>
-      this.start(),
-    );
+    const delay = retryDelay(this.attempts++, this.ports.scheduler);
+    this.cancel = this.ports.scheduler.after(delay, () => this.start());
   }
   connected(): void {
     this.attempts = 0;

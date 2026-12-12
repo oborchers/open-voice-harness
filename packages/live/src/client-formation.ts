@@ -23,7 +23,7 @@ export class ClientFormation {
   private pending: ClientOrder | undefined;
   private pendingExpiresAt = 0;
   revision = 0;
-  constructor(private readonly confirmationTimeoutMs = 60000) {}
+  constructor(private readonly confirmationTimeoutMs = 0) {}
   add(fragment: ClientFragment): void {
     this.fragments.push(fragment);
     if (fragment.role === 'user') this.revision++;
@@ -36,15 +36,16 @@ export class ClientFormation {
     offset: number,
     now: number,
   ): {
-    kind: 'wait' | 'clarify' | 'order';
+    kind: 'wait' | 'clarify' | 'order' | 'duplicate';
     order?: ClientOrder;
   } {
-    if (now >= this.pendingExpiresAt) this.pending = undefined;
+    if (this.confirmationTimeoutMs > 0 && now >= this.pendingExpiresAt) this.pending = undefined;
     const fragments = this.fragments.filter((f) => f.role === 'user' && f.start <= offset);
     if (!fragments.length || fragments.some((f) => now - f.received < 600)) return { kind: 'wait' };
     const orders = this.orders(fragments);
     const next = orders.find((order) => !this.reserved.has(order.anchor));
-    if (!next || !next.text.trim()) return { kind: 'wait' };
+    if (!next) return { kind: 'duplicate' };
+    if (!next.text.trim()) return { kind: 'wait' };
     if (affirmative.test(next.text.trim())) {
       if (!this.pending) return { kind: 'clarify' };
       this.reserved.add(next.anchor);

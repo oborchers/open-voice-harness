@@ -133,7 +133,7 @@ test('client waits for transcript quiet, correlates results and reserves intent 
     expect(f.requests).toHaveLength(1);
     f.advance(6000);
     await turns();
-    expect(f.sent.at(-1)?.['content']).toBe('Which request?');
+    expect(f.sent.some((event) => event['content'] === 'Which request?')).toBe(false);
     expect(f.controller.pending).toBe(false);
   } finally {
     f.close();
@@ -208,8 +208,8 @@ test('late correction invalidates an in-flight decision before any effect', asyn
     f.close();
   }
 });
-test('model failure and deadline ask for clarification, closed work never emits', async () => {
-  for (const mode of ['failure', 'timeout', 'close', 'suspend']) {
+test('late transcript and a slow model still dispatch, while closed or suspended work stays fenced', async () => {
+  for (const mode of ['failure', 'slow', 'close', 'suspend']) {
     let done!: (step: ModelStep) => void;
     const f = fixture((_input, signal) =>
       mode === 'failure'
@@ -220,16 +220,25 @@ test('model failure and deadline ask for clarification, closed work never emits'
           }),
     );
     try {
-      f.transcript();
       f.delegate();
+      f.advance(10000);
+      await turns();
+      expect(f.sent).toHaveLength(0);
+      f.transcript();
       f.advance(600);
       await turns();
-      if (mode === 'timeout') f.advance(15000);
+      if (mode === 'slow') {
+        f.advance(60000);
+        expect(f.sent).toHaveLength(0);
+        done(step());
+        await turns();
+        expect(f.events).toHaveLength(1);
+        continue;
+      }
       if (mode === 'close') f.controller.close();
       if (mode === 'suspend') f.controller.suspend();
       await turns();
-      if (mode === 'failure' || mode === 'timeout')
-        expect(f.sent.at(-1)?.['content']).toBe('Which request?');
+      if (mode === 'failure') expect(f.sent.at(-1)?.['content']).toBe('Which request?');
       else {
         done(step());
         await turns();
@@ -484,8 +493,8 @@ test('a missing catalog result expires, releases immediate work and ignores a la
     f.close();
   }
 });
-test('a missing terminal result expires independently and close cancels all result deadlines', async () => {
-  const f = fixture();
+test('an explicitly configured tool continuation deadline can expire and is canceled at close', async () => {
+  const f = fixture(undefined, 30);
   try {
     f.transcript();
     f.delegate();

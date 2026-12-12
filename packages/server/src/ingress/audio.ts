@@ -1,3 +1,4 @@
+import { retryDelay } from '@ovh/core/contracts';
 import { parseAudioControl } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
@@ -29,10 +30,16 @@ import {
   playbackPacket,
   rememberTranscript,
   recordProviderOpened,
+  recordOutput,
+  recordReplayGap,
   recordInactiveProviderEvent,
   connectionSignal,
   recordPlaybackControl,
   reserveProvider,
+  VoiceReadyWaiters,
+  atProviderExpiry,
+  providerFailure,
+  providerStartFailure,
 } from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
 import { restoration } from './summary-context';
@@ -77,10 +84,9 @@ export class VoiceRelay implements AudioRelay {
   private gap = 0;
   private readonly pending = new Map<ClientLink, number>();
   private readonly buffer: RecoveryBuffer;
-  private readonly bufferMs: number;
+  private readonly readyWaiters = new VoiceReadyWaiters();
   private readonly limits: VoiceLimits;
   private cancelGrace: (() => void) | undefined;
-  private cancelBuffer: (() => void) | undefined;
   private cancelRetry: (() => void) | undefined;
   private cancelStable: (() => void) | undefined;
   private cancelExpiry: (() => void) | undefined;
@@ -90,8 +96,7 @@ export class VoiceRelay implements AudioRelay {
   constructor(private readonly options: RelayOptions) {
     this.limits = new VoiceLimits(options, (reason) => this.limit(reason));
     this.turnPlayback = new TurnPlayback(options.store, options.sessionId);
-    this.bufferMs = (options.profile.recovery?.bufferSeconds ?? 5) * 1000;
-    this.buffer = new RecoveryBuffer(Math.ceil(this.bufferMs * 24));
+    this.buffer = new RecoveryBuffer(options.profile.recovery?.bufferSeconds);
     this.context = new VoiceRefresh({
       store: options.store,
       id: options.sessionId,
@@ -146,12 +151,6 @@ export class VoiceRelay implements AudioRelay {
           }),
         ),
     });
-    const r = options.profile.recovery;
-    if (
-      (r?.bufferSeconds ?? 5) > (r?.briefAfterSeconds ?? 60) ||
-      (r?.briefAfterSeconds ?? 60) > (r?.graceSeconds ?? 120)
-    )
-      throw new Error('Recovery thresholds must be ordered');
     this.unsubscribe = options.live.subscribe((event) => this.event(event));
   }
   get callActive(): boolean {
@@ -174,17 +173,14 @@ export class VoiceRelay implements AudioRelay {
     this.awayProviderGen = this.session.providerGen;
     this.options.store.voice.away(this.session.id);
     this.options.store.voiceStatus(this.session.id, 'client_away');
-    this.cancelBuffer?.();
     this.cancelGrace?.();
-    this.cancelBuffer = this.options.scheduler.after(this.bufferMs + 1, () => this.interrupt());
-    this.cancelGrace = this.options.scheduler.after(
-      (this.options.profile.recovery?.graceSeconds ?? 120) * 1000 + 1,
-      () => {
+    const grace = this.options.profile.recovery?.graceSeconds ?? 0;
+    if (grace > 0)
+      this.cancelGrace = this.options.scheduler.after(grace * 1000, () => {
         this.closeProvider('client_away');
         this.options.store.voiceStatus(this.session.id, 'detached');
         this.options.callState?.(false);
-      },
-    );
+      });
   }
   private now(): number {
     return this.options.store.voice.now();
@@ -218,9 +214,7 @@ export class VoiceRelay implements AudioRelay {
     }
   }
   private reject(link: ClientLink, reason: string): void {
-    link.send(
-      JSON.stringify({ type: 'connection', reason, providerGen: this.session.providerGen }),
-    );
+    link.send(JSON.stringify(connectionSignal(this.session, reason)));
     this.pending.delete(link);
     if (link === this.options.lease.current) this.finish();
     else link.close();
@@ -256,13 +250,15 @@ export class VoiceRelay implements AudioRelay {
       this.recordControl(control);
     } else if (g.playbackEpoch === this.session.playbackEpoch) {
       this.recordControl(control);
-      if (control.type === 'receipt') {
-        this.turnPlayback.receipt(control.progress);
-        this.options.live.reportPlayed(control.progress);
-        this.idle.receipt(control.progress);
-        if (this.active) this.options.store.voice.budget(this.session.id, true);
-      }
+      if (control.type === 'receipt') this.receipt(control.progress);
     }
+  }
+  private receipt(progress: Extract<AudioControl, { type: 'receipt' }>['progress']): void {
+    if (progress.samplePosition !== undefined) this.buffer.acknowledge(progress.samplePosition);
+    this.turnPlayback.receipt(progress);
+    this.options.live.reportPlayed(progress);
+    this.idle.receipt(progress);
+    if (this.active) this.options.store.voice.budget(this.session.id, true);
   }
   private recordControl(control: AudioControl): void {
     if (control.type === 'activity') {
@@ -309,13 +305,7 @@ export class VoiceRelay implements AudioRelay {
     this.claimed = true;
     this.gap = claim.gap;
     const previous = this.options.lease.current;
-    previous?.send(
-      JSON.stringify({
-        type: 'connection',
-        reason: 'taken_over',
-        providerGen: this.session.providerGen,
-      }),
-    );
+    previous?.send(JSON.stringify(connectionSignal(this.session, 'taken_over')));
     this.options.lease.attach(link);
     this.pending.delete(link);
     this.session = claim.session;
@@ -324,42 +314,38 @@ export class VoiceRelay implements AudioRelay {
     const idleClosed = this.idle.power === 'closed';
     this.idle.start();
     this.cancelGrace?.();
-    this.cancelBuffer?.();
-    const short = this.canResume(control, claim);
-    if (!short) {
-      this.interrupt();
-      this.session = this.options.store.connect(this.session.id, 'playback');
-    }
-    const threshold = (this.options.profile.recovery?.briefAfterSeconds ?? 60) * 1000;
-    this.pendingLine =
-      claim.gap > this.bufferMs
-        ? this.options.profile.strings[claim.gap >= threshold ? 'resume_brief' : 'resume_gap']
-        : undefined;
+    const replay = this.canReplay(claim);
+    const gap = claim.resumed && (!replay || !this.buffer.covers(control.lastPlayed));
+    this.prepareReplay(claim.gap, replay, gap);
     this.awayAt = undefined;
     // A replacement browser cannot resume the previous peer's direct media session.
     if (this.options.live.negotiate && this.active) this.closeProvider('client_replaced');
-    if (!this.active)
-      this.openProvider(false, () => this.welcome(token, claim.resumed), idleClosed);
-    else {
+    const welcome = () => {
       this.welcome(token, claim.resumed);
-      if (this.ready) {
-        this.send(JSON.stringify({ type: 'ready', providerGen: this.session.providerGen }));
-        if (short) this.replay(control.lastPlayed);
-        this.reentry(claim.gap);
-      }
-      return;
+      if (gap) this.signal('playback_replay_gap');
+    };
+    if (!this.active) return this.openProvider(false, welcome, idleClosed);
+    welcome();
+    if (this.ready) {
+      this.send(JSON.stringify({ type: 'ready', providerGen: this.session.providerGen }));
+      if (replay && !this.options.live.negotiate) this.replay(control.lastPlayed);
+      this.reentry(claim.gap);
     }
   }
-  private canResume(
-    control: Extract<AudioControl, { type: 'hello' }>,
-    claim: ReturnType<Store['claimVoice']>,
-  ): boolean {
+  private prepareReplay(gapMs: number, replay: boolean, gap: boolean): void {
+    if (!replay) {
+      this.interrupt();
+      this.session = this.options.store.connect(this.session.id, 'playback');
+    }
+    this.pendingLine = gap
+      ? recordReplayGap(this.options, this.session.id, gapMs, replay)
+      : undefined;
+  }
+  private canReplay(claim: ReturnType<Store['claimVoice']>): boolean {
     return (
       claim.resumed &&
-      claim.gap <= this.bufferMs &&
       this.active &&
-      (this.awayProviderGen === undefined || this.awayProviderGen === this.session.providerGen) &&
-      this.buffer.covers(control.lastPlayed)
+      (this.awayProviderGen === undefined || this.awayProviderGen === this.session.providerGen)
     );
   }
   private welcome(token: string, resumed: boolean): void {
@@ -368,15 +354,18 @@ export class VoiceRelay implements AudioRelay {
 
   private openProvider(update: boolean, before?: () => void, idleWake = false): void {
     this.closeProvider('renewal');
+    if (!this.options.lease.current) {
+      this.options.callState?.(false);
+      return;
+    }
     this.buffer.clear();
     const remaining = this.limits.remaining();
     if (remaining <= 0) return this.limit();
     if (!this.limits.available()) return this.limit('cost_limit');
-    if (!this.options.lease.current) return;
     const recovery = this.options.profile.recovery;
     const delay = this.options.store.voice.connectionDelay(
       this.session.id,
-      (recovery?.renewalMinSeconds ?? 5) * 1000,
+      (recovery?.renewalMinSeconds ?? 0) * 1000,
     );
     if (delay > 0) {
       this.cancelRetry = this.options.scheduler.after(delay, () =>
@@ -414,9 +403,13 @@ export class VoiceRelay implements AudioRelay {
         stateBrief: voiceContext(this.options.store, this.session.id),
         ...restoration(this.options.store, this.session.id, this.options.profile),
       });
-    } catch {
-      this.retry();
+    } catch (error) {
+      this.handleFailure(providerStartFailure(error));
     }
+  }
+  private providerUnavailable(): void {
+    this.signal('provider_unavailable');
+    this.finish();
   }
   private welcomeTokenless(): void {
     // Provider replacement changes generations without rotating client ownership.
@@ -432,15 +425,9 @@ export class VoiceRelay implements AudioRelay {
   private retry(): void {
     this.closeProvider('error');
     if (this.stopped || !this.options.lease.current) return;
-    if (++this.attempts > 3) {
-      this.signal('provider_unavailable');
-      this.finish();
-      return;
-    }
     this.signal('reconnecting');
-    this.cancelRetry = this.options.scheduler.after(250 * 2 ** (this.attempts - 1), () =>
-      this.openProvider(true),
-    );
+    const delay = retryDelay(this.attempts++, this.options.scheduler);
+    this.cancelRetry = this.options.scheduler.after(delay, () => this.openProvider(true));
   }
   private closeProvider(reason: ProviderCloseReason): void {
     this.cancelStable?.();
@@ -453,7 +440,7 @@ export class VoiceRelay implements AudioRelay {
     const active = this.active;
     this.active = false;
     this.ready = false;
-    this.idle.interrupted();
+    this.idle.providerClosed();
     if (active) {
       this.options.live.activity?.(false);
       this.options.store.voice.budget(this.session.id, false);
@@ -507,27 +494,37 @@ export class VoiceRelay implements AudioRelay {
       this.interrupt();
       this.welcomeTokenless();
     }
-    if (event.type === 'closed' || event.type === 'error') {
-      this.retry();
-      return;
-    }
+    const failure = providerFailure(event);
+    if (failure) return this.handleFailure(failure);
     this.send(JSON.stringify(event));
     this.context.event(event);
     if (event.type === 'paused') this.idle.observed('standby');
     if (event.type === 'resumed') this.idle.observed('active');
     if (event.type === 'ready') this.providerReady(event);
   }
+  private handleFailure(failure: NonNullable<ReturnType<typeof providerFailure>>): void {
+    if (failure === 'retry') this.retry();
+    else if (failure === 'rejected') this.providerUnavailable();
+    else if (failure === 'ended') {
+      this.signal('provider_ended');
+      this.finish();
+    }
+  }
   private providerReady(event: Extract<LiveEvent, { type: 'ready' }>): void {
     this.ready = true;
+    this.readyWaiters.settle(true);
     this.stability();
     this.idle.ready();
     this.cancelExpiry?.();
     if (event.expiresAt !== undefined) {
-      const delay = event.expiresAt * 1000 - this.now();
-      this.cancelExpiry = this.options.scheduler.after(Math.max(0, delay), () => {
-        if (delay <= 0) this.retry();
-        else this.openProvider(true);
-      });
+      const expiresAt = event.expiresAt * 1000;
+      const expire = expiresAt <= this.now() ? () => this.retry() : () => this.openProvider(true);
+      this.cancelExpiry = atProviderExpiry(
+        this.options.scheduler,
+        () => this.now(),
+        expiresAt,
+        expire,
+      );
     }
     this.context.start();
     this.reentry(this.gap);
@@ -547,16 +544,10 @@ export class VoiceRelay implements AudioRelay {
       audiblePacket(packet, this.options.profile.player?.outputSilenceRms ?? 0.001)
     )
       this.idle.output();
-    this.options.store.recordEvent(this.session.id, 'playback.received', {
-      segment: event.segment,
-      position: event.position,
-      samples: packet.samples.length,
-      playbackEpoch: this.session.playbackEpoch,
-    });
+    recordOutput(this.options.store, this.session, packet);
     // Sideband reflection is an activity observation, never device playout evidence.
     if (this.options.live.negotiate) return;
-    if (this.awayAt === undefined || this.now() - this.awayAt <= this.bufferMs)
-      this.buffer.append(packet);
+    this.buffer.append(packet);
     if (this.options.lease.current) this.packet(packet);
   }
   private reentry(gap: number): void {
@@ -578,8 +569,8 @@ export class VoiceRelay implements AudioRelay {
     this.started = false;
     this.closeProvider(reason);
     this.cancelGrace?.();
-    this.cancelBuffer?.();
-    this.cancelGrace = this.cancelBuffer = undefined;
+    this.cancelGrace = undefined;
+    this.readyWaiters.settle(false);
     this.buffer.clear();
     const link = this.options.lease.current;
     if (link) {
@@ -594,7 +585,15 @@ export class VoiceRelay implements AudioRelay {
     this.close();
   }
   get callState() {
-    return { active: this.started && !this.stopped, ready: this.active && this.ready };
+    return { active: this.callActive, ready: this.active && this.ready };
+  }
+  waitForReady(signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted || !this.callActive) return Promise.resolve(false);
+    if (this.ready) return Promise.resolve(true);
+    if (this.options.lease.current) this.idle.wake('attention');
+    if (this.ready) return Promise.resolve(true);
+    if (!this.callActive) return Promise.resolve(false);
+    return this.readyWaiters.wait(signal);
   }
   close(): void {
     this.finish('shutdown');

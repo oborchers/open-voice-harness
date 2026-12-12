@@ -264,30 +264,32 @@ its value in profile files, the browser, URLs or logs. For the existing local
 secret-provider runner, follow `experiments/feasibility-gate/OWNER-TEST.md` and
 pass the normal `bun run ovh --profile german` command to that runner.
 
-This increment supports foreground laptop use on loopback. A network drop retains
-capture, the AudioContext and the loaded detector. The client retries six times
-with bounded backoff, without a new gesture. A suspended browser or audio device
-may still require a gesture. A takeover ends the displaced client with
-`taken_over` and suppresses its retries.
+A network drop retains capture, the AudioContext and the loaded detector. The
+browser shows “Restoring connection” and “Cancel reconnecting”. It retries
+with increasing delays capped at 30 seconds. Random variation spreads retries. A suspended browser
+or audio device may require a gesture. A takeover ends the displaced client
+with `taken_over`.
 
-The provider remains open during client-disconnect grace. Recovery profile values
-are `bufferSeconds` (default 5), `briefAfterSeconds` (60) and `graceSeconds` (120).
-They must be ordered. Up to the buffer threshold, the relay retains bounded PCM
-and resumes at `hello.lastPlayed`, including a cursor inside a segment. Missing
-buffer coverage interrupts playback instead of silently skipping samples. Beyond
-that threshold, output is interrupted and discarded. Return before sixty seconds
-uses `profile.strings.resume_gap`. A longer gap uses `resume_brief`, with state
-restored from SQLite. Both templates support `{seconds}`, `{tasks}`, `{requests}`
-and `{messages}`. Neutral English profile defaults supply all recovery announcements. The German
-example overrides them. `profile.language` (default `en`) sets the language of
-local speech synthesis, including `session_limit` and `provider_limit`. After grace, the
-provider closes and the durable session becomes `detached`.
+The relay holds unplayed PCM during a disconnect and resumes at
+`hello.lastPlayed`. Playback receipts release acknowledged packets.
+The relay retains up to 32 MiB of unplayed PCM per call. Set
+`recovery.bufferSeconds` to choose a smaller limit or zero to disable replay.
+A stalled socket is closed when its pending output reaches the 16 MiB send
+queue limit. The browser also limits its pending uploads to 8 MiB.
+If the replay cap evicts unplayed audio, the relay plays the retained suffix and
+reports `playback.replay_gap`. The available history is also restored when the
+upstream session has expired. On a gap, `profile.strings.resume_gap` is used
+before `recovery.briefAfterSeconds` (default 60). A longer gap uses
+`resume_brief`. Both support `{seconds}`, `{tasks}`, `{requests}` and
+`{messages}`. A positive `recovery.graceSeconds` closes the provider after
+that many seconds without a browser. The default of zero leaves this relay
+deadline off.
 
 `hello` claims the lease atomically against the client generation observed when
 the socket attached. Concurrent claims admit one winner. A new successful claim
 rotates a resume token, stored only through its digest. An invalid or absent token
 is a takeover without replay. A takeover retains the open provider but advances
-the playback epoch. A valid short resume retains the epoch and provider, and
+the playback epoch. A valid resume with the same provider retains the epoch and provider, and
 stamps replay with the new client generation. These tokens do not replace the
 existing HTTP/socket authentication or Host/Origin checks.
 
@@ -304,13 +306,14 @@ observed provider data. Duration-priced adapters estimate the cost limit using
 their active rate. Token-priced adapters use reported token usage. Dispatcher
 and tool charges are outside the Live estimate.
 
-Provider loss retries at most three times with backoff. `recovery.renewalMinSeconds`
-(default 5) also spaces provider connections. `recovery.maxRenewals` (12) caps failure and expiry
-renewals until an explicit new Start. Legitimate idle wakes have a separate
-rolling-hour cap, `idle.maxWakesPerHour` (60), retained through restarts and
-explicit Starts. Reaching it speaks `profile.strings.wake_limit`, without claiming
-a connection failure. A rapid expiry loop ends with a local spoken
-`provider_limit` announcement. Both counters survive a server restart. Every new connection
+Transient provider loss retries with delays that increase from about 250 ms
+to 30 seconds. The delays include random variation. HTTP 4xx handshake
+responses end the connection attempt with a provider rejection message.
+`recovery.renewalMinSeconds` adds optional spacing between sessions, with zero
+as the default. `recovery.maxRenewals` can cap consecutive renewals. Omitting
+it allows continuing recovery. `idle.maxWakesPerHour` can cap wakes separately,
+and zero leaves it disabled. Configured limits use the matching profile
+announcement. Every new connection
 increments `providerGen` and restores separate user and assistant history plus
 an external state envelope containing tasks, requests, pending messages and time.
 Generated assistant text is retained. The final developer boundary marks playback
@@ -357,9 +360,10 @@ sources, Realtime truncation options and the native Responses delegation limits.
 Connected silence counts as provider-open time until the idle policy closes the
 provider. `profile.idle.policy` is an open selector (`active`, the default, or
 `auto`). The default keeps inference connected without standby or a pause tone.
-`active` ends the conversation after `safetyCloseAfterSeconds` of silence
-(default 600 seconds), with an end tone and the `silence_timeout` close reason.
-Speech, playback and pending provider work restart this quiet interval.
+The active policy leaves the silence deadline off by default. To enable it,
+set `safetyCloseAfterSeconds` to a positive number. Zero turns it off. Speech,
+playback and pending provider work restart the quiet interval. When the enabled
+deadline expires, the call ends with `silence_timeout`.
 In `active`, accepted, running and waiting-for-input agent tasks also hold the
 conversation open. Attention announcements remain deliverable during this wait. This
 closure ends the conversation rather than arming speech wake. Per-adapter time
@@ -392,14 +396,13 @@ These are software defaults, not a measured audibility guarantee for every devic
 The configured idle interval starts after the client observes output end.
 Provider arrivals use the same RMS floor and cannot establish rendered delivery.
 
-When backlog exceeds `profile.player.backlogMs` (default 500 ms), the player
-recovers toward its current target by discarding whole 10 ms prefix blocks whose
-RMS stays below the same floor. It stops before the first block above that floor
-and retains partial blocks, leaving at most one extra block above the target.
-Audible blocks are never skipped or accelerated. A backlog containing uninterrupted audible output therefore
-retains a latency fault until playback reaches a quiet section or the user
-interrupts. Discarded source samples enter receipts as discarded, never rendered.
-The silence observation uses rendered samples only, excluding skipped time.
+The WebSocket player grows its queue to keep provider bursts in order. Above
+`profile.player.backlogMs` (default 500 ms), it can catch up by skipping whole
+10 ms blocks containing only zero samples. Nonzero samples and partial blocks
+remain queued. Set `profile.player.trimBacklogSilence = false` to keep every
+silent block as well. Playback reports trimmed silence separately in
+`quietTrimmed` and includes it in `discarded`. Rendered sample counts reflect
+device output.
 `idle.active`, `idle.away`, `idle.standby`, `idle.closed` and `idle.waking`
 persist policy transitions with the event envelope's current generations.
 They describe runtime state, not semantic response completion or proof of hearing.
@@ -417,12 +420,13 @@ frames, only after wake. The relay buffers at most `inputBufferSeconds` (default
 5, maximum 10) while connecting. Overflow rejects new frames, retains the onset
 and records `wake.input_overflow` sample counts. No PCM enters the event log.
 Every wake shares provider-open time and connection spacing. Idle wakes use
-their separate hourly cap. `wakeMinSeconds` (15) debounces attention-triggered
+their separate hourly cap. `wakeMinSeconds` (default 0) debounces attention-triggered
 reopens without dropping the pending update. Speech wake still uses ordinary
 connection spacing. All idle defaults are owned by the core configuration.
-`continuationTimeoutSeconds` (30) bounds waiting for the provider to accept an
-immediate Responses continuation. Expiry emits `continuation_timeout` and uses
-the bounded provider recovery path.
+A positive `continuationTimeoutSeconds` sets a deadline for a delegation
+continuation. Zero disables it. Client delegation waits for input transcript
+events and allows the model decision to finish or be canceled. Typed Live text
+remains queued until the call is ready or ends.
 
 `AttentionSignal` readiness requests use the same path. `now` and `pause` wake a
 closed provider, restore state and inject the current external attention summary.
@@ -543,8 +547,13 @@ from `apps/web/assets.lock.json`. FFmpeg is needed only for regeneration,
 not to build or run OVH. No paid service or external recording is used.
 
 `bun run check` includes free deterministic audio, controller, model and real
-socket tests. `bun run test:browser-server -- /path/to/speech.wav` starts a free
-browser probe with a synthetic provider and the actual local detector. Browser
+socket tests. It installs the pinned Playwright Chromium headless shell and
+runs the browser burst test. `bun run test:browser-server -- /path/to/speech.wav` starts a free
+browser probe with a synthetic provider and the actual local detector.
+`bun run test:browser-server -- --burst` sends eight seconds of PCM as a single
+burst of provider events. Open its printed URL and start a call. The printed
+playback endpoint exposes actual browser receipts. Use `--keep-silence` to
+run the same probe with digital silence trimming disabled. Browser
 hardware, acoustic timing, Bluetooth and background behavior require device
 acceptance. Response and interruption latency targets are owner-test targets,
 not claims established by software flush measurements.
@@ -1705,20 +1714,16 @@ replacement failure reports `microphoneReason=device_change_failed` and leaves
 the conversation alive. The next device event or context resume retries it.
 An absent microphone cannot transmit audio until one becomes available again.
 
-`rtc.disconnected` means the sideband is unavailable. The adapter blocks
-injections and standby requests. Completed tool results are held without
-network delivery and sent once after successful reattachment. The server
-reattaches once after `recovery.renewalMinSeconds`, within the existing wall-clock
-session budget. No new provider session is created for attachment. Failure or a
-second loss emits `rtc.close_requested`, then the existing bounded provider
-recovery path runs. The browser must close its old peer on that event, on a
-new provider generation, on lease loss, and on control-connection termination.
-Control-connection loss retains the existing grace and idle-close policies.
+`rtc.disconnected` means the sideband is unavailable. The adapter holds
+completed tool results and sends them once after reattachment. Transient
+failures retry the same sideband with increasing delays. OpenAI replays up to
+three seconds of events when attaching. OVH deduplicates replayed IDs. A failed
+media peer may require a new provider session. The browser closes the peer on
+lease loss, call end or a new provider generation.
 
-The offer/initial-attachment deadline is ten seconds. An HTTP creation that
-outlives its generation is finalized separately. If attachment fails after
-creation, the server makes at most two close-only attachment attempts, with
-250 ms and 500 ms backoff. Those attempts never create a new provider session.
+WebRTC waits for ICE gathering, session creation and sideband attachment.
+Ending the call cancels the setup. If a provider session is created after its
+owner has left, OVH attempts to close that specific session.
 A lost or unreachable sideband can leave finalization unconfirmed. The browser
 closing its peer stops its own media and ICE. Whether this also ends provider
 billing remains an unmeasured cost risk, not a guarantee.
@@ -1735,9 +1740,8 @@ current output observations through `media_output`. No device timing or wake
 latency is inferred from replay or append acceptance.
 
 There is no server watchdog that proves the peer ever connected media after
-signaling. The existing session budget and idle policy still apply. The adapter
-allows one sideband reattachment per provider session. A second loss closes the
-session even after a long stable interval; the retry allowance does not reset.
+signaling. The existing session budget and idle policy still apply.
+Successful sideband attachment resets its retry delay.
 
 `idle.standbyAfterSeconds` configures `idle_timeout_s`, an integer from 5 to 60
 and strictly below `idle.closeAfterSeconds`. The default is five seconds. Invalid settings fail during adapter selection,
@@ -2096,11 +2100,9 @@ For WebRTC, a missing `rtc` capability causes immediate `client_outdated` reject
 before ownership changes, provider reservation or provider connection. PCM clients
 can continue to omit capabilities. An outdated browser must reload the page.
 
-Initial provider connections and browser control connections allow at most three
-retries after the first attempt. The browser also caps initial provider recovery
-signals at three retries. Exhaustion ends the attempt with a visible explanation
-and allows a new explicit start. Initial failures do not play repeated lost tones.
-After the first successful connection, control socket recovery retains six retries.
+Initial provider and browser control connections retry transient failures
+until the connection recovers or the caller cancels. An explicit provider
+rejection ends the attempt with a visible explanation.
 
 ## Built-in task model examples
 

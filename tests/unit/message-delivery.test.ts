@@ -56,19 +56,19 @@ for (const interruptionReason of ['speech', 'manual'] as const) {
     });
   }
 }
-test('connection and device interruptions cannot create more than three attempts', () => {
+test('a notice survives more than three connection or device interruptions', () => {
   const f = messagesFixture();
   try {
     const view = f.messages.notify(notice);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
       const item = f.delivery.take('pause')!;
       expect(item).toBeDefined();
       f.store.connect(f.sessionId, 'playback');
       f.delivery.settle(item.attemptId, { outcome: 'interrupted' });
     }
-    expect(f.delivery.take('pause')).toBeUndefined();
-    expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
-    expect(f.messages.get(view.message.id).attempts).toHaveLength(3);
+    expect(f.messages.get(view.message.id).message.state).toBe('queued');
+    expect(f.messages.get(view.message.id).attempts).toHaveLength(6);
+    expect(f.delivery.take('pause')).toBeDefined();
   } finally {
     f.close();
   }

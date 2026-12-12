@@ -5,12 +5,16 @@ import { join } from 'node:path';
 import { start } from '@ovh/server';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 
+const burst = process.argv.includes('--burst');
+const trim = !process.argv.includes('--keep-silence');
+const burstSamples = 8 * 24000;
+const silenceSamples = 2 * 14400;
 const root = mkdtempSync(join(tmpdir(), 'ovh-browser-'));
 const home = join(root, 'global');
 mkdirSync(home);
 writeFileSync(
   join(home, 'config.toml'),
-  'config_version=1\n[profile]\nprompt="Synthetic browser probe"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "fake"\nmaxSessionSeconds = 300\n[profile.dispatcher]\nadapter = "openai"\nmodel = "fake"\napi_key = "env:OPENAI_API_KEY"\n',
+  `config_version=1\n[profile]\nprompt="Synthetic browser probe"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\ntransport = "websocket"\nresponsesModel = "fake"\nmaxSessionSeconds = 300\n[profile.dispatcher]\nadapter = "openai"\nmodel = "fake"\napi_key = "env:OPENAI_API_KEY"\n[profile.player]\ntrimBacklogSilence = ${trim}\n`,
 );
 const sockets: LiveSocketFactory = {
   open(events) {
@@ -25,8 +29,15 @@ const sockets: LiveSocketFactory = {
         const event = JSON.parse(raw) as { type: string; audio?: string };
         if (event.type === 'session.start') {
           events.message(
-            JSON.stringify({ type: 'session.started', session: { expires_at: 9999999999 } }),
+            JSON.stringify({
+              type: 'session.started',
+              session: { expires_at: Math.floor(Date.now() / 1000) + 3600 },
+            }),
           );
+          if (burst) {
+            queueMicrotask(() => emitBurst((message) => events.message(message)));
+            return true;
+          }
           interval = setInterval(() => {
             const now = Date.now();
             if (needsQuiet && now - lastSpeech >= 700) {
@@ -73,18 +84,32 @@ const sockets: LiveSocketFactory = {
   },
 };
 const runtime = start({ cwd: root, home, port: 0 }, { liveSockets: sockets });
-const fixture = process.argv[2];
+const fixture = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
 const media = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
   fetch(request) {
-    if (new URL(request.url).pathname === '/speech.wav' && fixture)
+    const { pathname } = new URL(request.url);
+    if (pathname === '/burst' && burst) {
+      const receipts = runtime.store.events(0).filter((event) => event.type === 'playback.receipt');
+      return Response.json(
+        { burstSamples, silenceSamples, trim, receipts },
+        {
+          headers: { 'Access-Control-Allow-Origin': '*' },
+        },
+      );
+    }
+    if (pathname === '/speech.wav' && fixture)
       return new Response(Bun.file(fixture), { headers: { 'Access-Control-Allow-Origin': '*' } });
     return new Response('No fixture', { status: 404 });
   },
 });
 console.log(
-  JSON.stringify({ url: runtime.url, speech: `http://127.0.0.1:${media.port}/speech.wav` }),
+  JSON.stringify({
+    url: runtime.url,
+    speech: `http://127.0.0.1:${media.port}/speech.wav`,
+    ...(burst ? { playback: `http://127.0.0.1:${media.port}/burst` } : {}),
+  }),
 );
 const close = () => {
   runtime.close();
@@ -94,3 +119,21 @@ const close = () => {
 };
 process.once('SIGINT', close);
 process.once('SIGTERM', close);
+
+/** A burst exceeds both the browser's old two-second ring and the socket high-water mark. */
+function emitBurst(send: (message: string) => void): void {
+  for (let position = 0; position < burstSamples; position += 48000) {
+    const samples = Int16Array.from({ length: 48000 }, (_, offset) => {
+      const i = position + offset;
+      if (i < 14400 || (i >= 96000 && i < 110400)) return 0;
+      const amplitude = i >= 14400 && i < 38400 ? 28 : 8000;
+      return Math.sin((i * 2 * Math.PI * 220) / 24000) * amplitude;
+    });
+    send(
+      JSON.stringify({
+        type: 'session.output_audio.delta',
+        delta: Buffer.from(samples.buffer).toString('base64'),
+      }),
+    );
+  }
+}

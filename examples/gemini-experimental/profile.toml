@@ -23,7 +23,6 @@ silenceDurationMs = 300
 api_key = "env:GEMINI_API_KEY"
 [profile.idle]
 policy = "active"
-safetyCloseAfterSeconds = 600
 
 [profile.summary]
 adapter = "none"

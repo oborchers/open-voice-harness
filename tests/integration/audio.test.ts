@@ -1,10 +1,10 @@
+import { connect } from 'node:net';
+import { randomBytes } from 'node:crypto';
 import { taskText, effectiveConfig } from '@ovh/core';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { connect } from 'node:net';
-import { randomBytes } from 'node:crypto';
 import { start } from '@ovh/server';
 import { FakeAgent } from '@ovh/agents';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
@@ -255,19 +255,79 @@ test('platform gracefully closes a provider with bounded fallback when no close 
   cancel();
   expect(ran).toBe(false);
 }, 4000);
-test('slow TCP consumer reaches the bounded sender without resending queued frames', async () => {
-  let sent = 0;
-  let bounded!: () => void;
-  const done = new Promise<void>((resolve) => {
-    bounded = resolve;
+test('provider WebSocket classifies real HTTP upgrade rejection separately from a server outage', async () => {
+  process.env['OVH_TEST_LIVE_CREDENTIAL'] = 'nonfunctional-test-value';
+  for (const status of [401, 403, 404, 503]) {
+    const peer = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => new Response(null, { status }),
+    });
+    try {
+      const failure = await new Promise<'rejected' | undefined>((resolve) => {
+        gptSockets('OVH_TEST_LIVE_CREDENTIAL', `ws://127.0.0.1:${peer.port}`).open({
+          open() {},
+          closed() {},
+          message() {},
+          error: resolve,
+        });
+      });
+      expect(failure).toBe(status < 500 ? 'rejected' : undefined);
+    } finally {
+      await peer.stop(true);
+    }
+  }
+});
+
+test('a large socket burst drains in order without losing or resending frames', async () => {
+  const count = 256;
+  const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
+    authorize: () => undefined,
+    relay: {
+      attach(link) {
+        for (let index = 0; index < count; index++) {
+          const frame = new Uint8Array(48000);
+          new DataView(frame.buffer).setUint16(0, index);
+          expect(link.send(frame)).toBe(true);
+        }
+      },
+      detach() {},
+      revoke() {},
+      receive() {},
+      close() {},
+    },
+  });
+  cleanup.push(() => {
+    void server.stop(true);
+  });
+  const socket = new WebSocket(`ws://127.0.0.1:${server.port}/v1/audio`, 'ovh.audio.v1');
+  cleanup.push(() => socket.close());
+  socket.binaryType = 'arraybuffer';
+  const received = await new Promise<number[]>((resolve, reject) => {
+    const indices: number[] = [];
+    socket.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+      indices.push(new DataView(data).getUint16(0));
+      if (indices.length === count) resolve(indices);
+    };
+    socket.onclose = () => reject(new Error('WebSocket closed before queued frames drained'));
+  });
+  expect(received).toEqual(Array.from({ length: count }, (_, index) => index));
+});
+
+test('a stalled TCP receiver reaches the send queue limit', async () => {
+  let complete!: (sent: number) => void;
+  const accepted = new Promise<number>((resolve) => {
+    complete = resolve;
   });
   const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
     authorize: () => undefined,
     relay: {
       attach(link) {
         const frame = new Uint8Array(48000);
-        while (sent < 2000 && link.send(frame)) sent++;
-        bounded();
+        let sent = 0;
+        while (sent < 1024 && link.send(frame)) sent++;
+        if (sent < 1024) link.close();
+        complete(sent);
       },
       detach() {},
       revoke() {},
@@ -285,9 +345,9 @@ test('slow TCP consumer reaches the bounded sender without resending queued fram
     socket.pause();
   });
   cleanup.push(() => socket.destroy());
-  await done;
-  expect(sent).toBeGreaterThan(1);
-  expect(sent).toBeLessThan(2000);
+  const sent = await accepted;
+  expect(sent).toBeGreaterThan(300);
+  expect(sent).toBeLessThan(1024);
 });
 
 test('real socket resumes with a rotated token and same provider, while old-generation receipts fail', async () => {

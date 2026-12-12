@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { GptWebRtc, webRtcCapabilities, webRtcSession } from '@ovh/live';
 import { externalEnvelope, profileText, parseAudioControl } from '@ovh/core';
+import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type { LiveConnect, LiveEvent, LiveSocketEvents, WebRtcProvider } from '@ovh/core/contracts';
 import { harness } from './helpers';
 import { virtualTime } from './time';
@@ -22,7 +23,7 @@ function fixture(options?: ConstructorParameters<typeof GptWebRtc>[4]) {
   const peers: { events: LiveSocketEvents; sent: object[]; closes: number }[] = [];
   const requests: { input: object; offer: string }[] = [];
   let rejectCreate = false,
-    rejectAttach = false,
+    rejectAttach: Error | undefined,
     closed = 0;
   let createWait: Promise<void> = Promise.resolve();
   let attachWait: Promise<void> = Promise.resolve();
@@ -36,7 +37,7 @@ function fixture(options?: ConstructorParameters<typeof GptWebRtc>[4]) {
         expiresAt: 12345,
         async attach(events) {
           await attachWait;
-          if (rejectAttach) throw new Error('test attach failure');
+          if (rejectAttach) throw rejectAttach;
           const peer = { events, sent: [] as object[], closes: 0 };
           peers.push(peer);
           return {
@@ -82,8 +83,8 @@ function fixture(options?: ConstructorParameters<typeof GptWebRtc>[4]) {
     failCreate() {
       rejectCreate = true;
     },
-    failAttach() {
-      rejectAttach = true;
+    failAttach(error = new Error('test attach failure')) {
+      rejectAttach = error;
     },
     waitCreate(p: Promise<void>) {
       createWait = p;
@@ -196,7 +197,7 @@ test('WebRTC standby accepts a tool result without claiming message wake or devi
   });
   s.live.close();
 });
-test('one sideband reattach deduplicates replay and delivers a held tool result once', async () => {
+test('repeated sideband reattachment deduplicates replay and delivers a held tool result once', async () => {
   const s = fixture();
   await s.start();
   call(s);
@@ -210,7 +211,7 @@ test('one sideband reattach deduplicates replay and delivers a held tool result 
   s.live.submitToolResult('c', envelope(), 0);
   s.live.submitToolResult('c', envelope());
   expect(old.sent).toEqual([]);
-  s.time.advance(4999);
+  s.time.advance(249);
   await settle();
   expect(s.peers).toHaveLength(1);
   s.time.advance(1);
@@ -237,37 +238,62 @@ test('one sideband reattach deduplicates replay and delivers a held tool result 
   old.events.message('{');
   expect(s.events.some((e) => e.type === 'error')).toBe(false);
   s.peers[1]!.events.closed();
-  expect(s.events.some((e) => e.type === 'rtc.close_requested')).toBe(true);
-  s.time.advance(10000);
+  expect(s.events.some((e) => e.type === 'rtc.close_requested')).toBe(false);
+  s.time.advance(250);
   await settle();
-  expect(s.peers).toHaveLength(2);
+  expect(s.peers).toHaveLength(3);
+  expect(s.requests).toHaveLength(1);
+  call(s);
+  expect(s.events.filter((e) => e.type === 'toolRequested')).toHaveLength(1);
+  s.live.close();
 });
-test('sideband reattach failure in standby closes media and attempts close-only finalization', async () => {
+test('sideband can keep retrying while the media session survives, then finalize on close', async () => {
   const s = fixture();
   await s.start();
   s.receive({ type: 'session.paused', event_id: 'paused' });
   s.failAttach();
   s.peers[0]!.events.error();
-  s.time.advance(5000);
-  await settle();
-  expect(s.events.some((e) => e.type === 'rtc.close_requested')).toBe(true);
+  for (const delay of [250, 500, 1000, 2000, 4000, 8000, 16000, 30000]) {
+    s.time.advance(delay);
+    await settle();
+  }
+  expect(s.requests).toHaveLength(1);
+  expect(s.events.some((e) => e.type === 'rtc.close_requested')).toBe(false);
+  expect(s.closed).toBe(0);
+  s.live.close();
   expect(s.closed).toBe(1);
   expect(s.events.at(-1)).toMatchObject({ type: 'closed' });
+  expect(s.time.pending).toBe(0);
 });
-test('missing offers, create failure and initial attach failure have bounded error paths', () => {
-  const timeout = fixture();
-  timeout.live.connect(input);
-  timeout.time.advance(10000);
-  expect(timeout.events.some((e) => e.type === 'rtc.close_requested')).toBe(true);
+test('a definitive reattachment rejection stops retries against the existing session', async () => {
+  const s = fixture();
+  await s.start();
+  s.failAttach(new LiveConnectionRejected('Session gone'));
+  s.peers[0]!.events.closed();
+  s.time.advance(250);
+  await settle();
+  expect(s.events.at(-1)).toMatchObject({ type: 'error', code: 'provider_rejected' });
+  expect(s.time.pending).toBe(0);
+  s.live.close();
+});
+test('a late offer can arrive, create failures surface, and sideband failure preserves the SDP answer', async () => {
+  const late = fixture();
+  late.live.connect(input);
+  late.time.advance(60000);
+  expect(late.events).toEqual([{ type: 'rtc.offer_requested', providerGen: 1 }]);
+  expect(await late.live.negotiate('offer')).toBe('answer');
+  late.live.close();
   const create = fixture();
   create.failCreate();
   create.live.connect(input);
-  expect(create.live.negotiate('offer')).rejects.toThrow('failed');
+  expect(create.live.negotiate('offer')).rejects.toThrow('test create failure');
   const attach = fixture();
   attach.failAttach();
   attach.live.connect(input);
-  expect(attach.live.negotiate('offer')).rejects.toThrow('failed');
-  expect(attach.closed).toBe(1);
+  expect(await attach.live.negotiate('offer')).toBe('answer');
+  expect(attach.closed).toBe(0);
+  expect(attach.events.at(-1)?.type).toBe('rtc.disconnected');
+  attach.live.close();
 });
 test('late creations and attachments cannot replace a closed generation', async () => {
   const s = fixture();
@@ -281,7 +307,7 @@ test('late creations and attachments cannot replace a closed generation', async 
   const late = s.live.negotiate('offer');
   s.live.close();
   finish();
-  expect(late).rejects.toThrow('failed');
+  expect(late).rejects.toThrow('Stale');
   expect(s.closed).toBe(1);
   const t = fixture();
   let attached!: () => void;
@@ -295,7 +321,7 @@ test('late creations and attachments cannot replace a closed generation', async 
   await settle();
   t.live.close();
   attached();
-  expect(pending).rejects.toThrow('failed');
+  expect(pending).rejects.toThrow('Stale');
   expect(t.peers[0]!.closes).toBe(1);
 });
 test('session creation retains profile authority and exposes no frontend command capability', () => {

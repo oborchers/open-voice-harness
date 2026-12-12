@@ -16,12 +16,8 @@ import { parsePendingInput } from './validation';
 /** One durable delivery batch at a time; missing attribution can never become heard. */
 export class MessageDelivery implements AttentionDelivery {
   private readonly excluded = new Set<string>();
-  private readonly cancel = new Map<string, () => void>();
   constructor(private readonly messages: Messages) {
-    for (const record of messages.ports.store.records(messages.ports.sessionId)) {
-      if (record.id.startsWith('att_') && record.state === 'pending')
-        this.settle(record.id, { outcome: 'uncertain' });
-    }
+    this.close();
   }
   take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined {
     const { store, sessionId, clock } = this.messages.ports;
@@ -74,7 +70,7 @@ export class MessageDelivery implements AttentionDelivery {
     };
   }
   private begin(view: MessageView): string {
-    const { store, sessionId, ids, clock, scheduler } = this.messages.ports;
+    const { store, sessionId, ids, clock } = this.messages.ports;
     const attemptId = parseId('att', ids.next('att'));
     const { clientGen, providerGen, playbackEpoch } = store.snapshot(sessionId).session;
     const details: AttemptData = {
@@ -86,17 +82,6 @@ export class MessageDelivery implements AttentionDelivery {
       createdAt: clock.now(),
     };
     store.putRecord({ id: attemptId, sessionId, state: 'pending', data: details });
-    this.cancel.set(
-      attemptId,
-      scheduler.after(15000, () => {
-        store.recordEvent(sessionId, 'delivery.deadline', {
-          attemptId,
-          messageId: view.message.id,
-          reason: 'hearing_unknown',
-        });
-        this.settle(attemptId, { outcome: 'uncertain' });
-      }),
-    );
     return attemptId;
   }
   private eligible(view: MessageView, priority: string): boolean {
@@ -127,7 +112,6 @@ export class MessageDelivery implements AttentionDelivery {
     }
     return (
       ['queued', 'uncertain'].includes(view.message.state) &&
-      view.attempts.length < 3 &&
       (view.details.priority === priority ||
         (priority === 'pause' && ['now', 'silent'].includes(view.details.priority)))
     );
@@ -246,11 +230,7 @@ export class MessageDelivery implements AttentionDelivery {
       if (!this.messages.terminal(view.message))
         this.messages.save(
           view,
-          state === 'interrupted'
-            ? data.interruptionReason || view.attempts.length >= 3
-              ? 'uncertain'
-              : 'queued'
-            : state,
+          state === 'interrupted' ? (data.interruptionReason ? 'uncertain' : 'queued') : state,
         );
       if (state === 'heard' && view.details.originId?.startsWith('task_')) {
         const origin = store.record(view.details.originId);
@@ -261,8 +241,6 @@ export class MessageDelivery implements AttentionDelivery {
           });
       }
     });
-    this.cancel.get(attempt.id)?.();
-    this.cancel.delete(attempt.id);
     attention.ready('pause');
   }
   private materialize(): void {
@@ -292,8 +270,11 @@ export class MessageDelivery implements AttentionDelivery {
     }
   }
   close(): void {
-    this.cancel.forEach((cancel) => cancel());
-    this.cancel.clear();
+    const { store, sessionId } = this.messages.ports;
+    for (const record of store.records(sessionId)) {
+      if (record.id.startsWith('att_') && record.state === 'pending')
+        this.settle(record.id, { outcome: 'uncertain' });
+    }
   }
 }
 
@@ -316,13 +297,14 @@ function semanticProof(e: import('./contracts').DeliveryEvidence): boolean {
   );
 }
 
-/** A user stop, prior call or unknown hearing suppresses automatic redelivery. */
+/** Respect explicit stops and confirmed delivery. Retry uncertain hearing on a later call. */
 export function deliverySuppressed(attempts: Attempt[], callGen: number): boolean {
   return attempts.some(
     (attempt) =>
+      attempt.state === 'heard' ||
+      attempt.state === 'context_accepted' ||
       attempt.data.interruptionReason !== undefined ||
-      attempt.data.callGen !== callGen ||
-      attempt.state === 'uncertain',
+      (attempt.data.callGen === callGen && attempt.state === 'uncertain'),
   );
 }
 

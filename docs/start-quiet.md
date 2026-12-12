@@ -1,35 +1,30 @@
 # Brief task notices and traceable interruption requests
 
-DR-1222 (Alte Aufgabenmeldungen beim Gesprächsstart im Open Voice Harness still halten und Unterbrechungen nachvollziehbar protokollieren)
-keeps previously attempted notices quiet on a later call. A task completed while
-no call was active may still receive its first short announcement at the next
-start. Several pending task notices share one status announcement. Detailed
-results remain in the transcript and available through `agent_result`.
+Completed tasks can receive a short announcement at call start. Several pending
+task notices share one status announcement. Detailed results remain in the
+transcript and available through `agent_result`.
 
 ## Delivery behavior
 
-A prior call generation on any delivery attempt prevents automatic delivery
-on the new call. The durable call counter advances only for `newStart` without
-a `resumeToken`. Browser reconnection changes `clientGen` but preserves the
-call counter, as does a provider restart. Every attempt records its call generation.
-An uncertain attempt also blocks automatic retry in the current call. Neither rule claims that the user heard anything. A proven transport or
-device interruption without hearing uncertainty retains the existing bounded
-retry behavior within the same call. Confirmed speech and manual stops retain
-their durable suppression.
+The durable call counter advances for `newStart` without a `resumeToken`.
+Browser reconnects and provider restarts preserve the call counter. Every
+attempt records its call generation. A notice with uncertain hearing waits for
+a later call before it can be announced again. Confirmed speech and manual
+stops retain their durable suppression.
 
 Only task ID, agent name, bounded title, status and a short start-failure
 explanation enter a single-task spoken notice. A batch supplies total count and counts by status. Result objects,
 outputs and prompts are excluded. The profile's `task_notice` instruction asks
 for one short sentence and details only on request. Existing open questions
-retain their question and options. Previously attempted unanswered questions
-are not automatically asked again on a later call. They remain open and
-answerable through the existing answer tools. Old or uncertain messages are also omitted
-from automatic voice state refreshes. The full durable records remain intact.
+retain their question and options. Unanswered questions remain open and answerable through the existing answer
+tools. Confirmed deliveries, explicit stops and attempts with uncertain
+hearing in the current call are omitted from automatic voice state refreshes.
+The full durable records remain intact.
 
 Each batched message has its own durable attempt. All append acknowledgements
 must arrive before those attempts become accepted. No shared playback receipt
 can prove that every batched message was heard, so batched attribution remains
-unknown. `delivery.deadline`, `delivery.finished` and `delivery.suppressed`
+unknown. `delivery.finished` and `delivery.suppressed`
 explain the relevant transitions without logging the same exclusion every tick.
 
 ## Interruption evidence
@@ -77,17 +72,13 @@ IDs, paths, output and audio are absent.
 
 The task content and its pre-start presence are reconstructed. The original
 notice was created at sequence 3875 and had never been attempted before the
-first recorded start. The approved refinement therefore allows one brief
-announcement on that first start. The replay rejects the observed retry after
-15 seconds and any renewed announcement on the second start. A second variant
-seeds a previous-call interrupted attempt and requires both starts to remain
-silent. A fresh task during the running call must still be delivered. A
-separate unit test proves that multiple disconnected completions are bundled
-and never retried after an accepted append with unknown hearing.
+first recorded start. The replay now verifies one announcement per call until
+the delivery is resolved. A second variant seeds a prior interrupted attempt.
+That notice is still eligible. A fresh task during the running call also
+receives an announcement. A separate unit test verifies that several completed
+tasks share one announcement.
 
-The historical selection method from `da43fca` fails this replay because it
-selects the notice again after the deadline. The repaired selection passes.
-Tests also cover actual relay startup, stored transcript/result retention,
-failed socket sends and plain/JSON report output. These are deterministic
-application proofs. The coordinator and owner perform the short listening test
-on the reviewed head. No paid provider is used by this replay or the gate.
+The tests cover relay startup, stored transcript and result retention, failed
+socket sends and plain/JSON report output. These deterministic checks use a
+synthetic provider. The short listening test on a live provider remains a
+separate owner check.

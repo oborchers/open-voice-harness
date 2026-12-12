@@ -122,7 +122,8 @@ export class RtcMedia {
         this.metrics?.connected(this.environment.now());
     };
     peer.onconnectionstatechange = () => {
-      if (this.peer === peer && peer.connectionState === 'failed') this.events.error();
+      if (this.peer === peer && peer.connectionState === 'failed')
+        this.send({ type: 'webrtc_failed', ...this.generations() });
     };
     const offer = await peer.createOffer();
     if (this.peer !== peer) return;
@@ -148,19 +149,12 @@ export class RtcMedia {
   }
   private ice(peer: RTCPeerConnection): Promise<boolean> {
     if (peer.iceGatheringState === 'complete') return Promise.resolve(true);
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       const finish = (ready: boolean) => {
-        cancel();
         peer.onicegatheringstatechange = null;
         this.cancelIce = undefined;
         resolve(ready);
       };
-      const cancel = this.environment.scheduler.after(5000, () => {
-        cancel();
-        peer.onicegatheringstatechange = null;
-        this.cancelIce = undefined;
-        reject(new Error('WebRTC ICE gathering timed out'));
-      });
       this.cancelIce = () => finish(false);
       peer.onicegatheringstatechange = () => {
         if (peer.iceGatheringState === 'complete') finish(this.peer === peer);

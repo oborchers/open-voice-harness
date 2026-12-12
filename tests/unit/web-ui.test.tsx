@@ -99,9 +99,9 @@ test('start, interrupt and end run one call and failures are explained', async (
   ]);
   expect(named('Resume conversation')).toBeDefined();
   await click('New conversation');
-  for (const reason of ['client_outdated', 'connection_failed', 'provider_unavailable']) {
+  for (const reason of ['client_outdated', 'provider_unavailable']) {
     await push(() => app.status(reason, 'idle'));
-    expect(page()).toMatch(/Reload|3 retries/);
+    expect(page()).toMatch(/Reload|refused the connection/);
   }
   app.fail.add('start');
   await click('Start conversation');

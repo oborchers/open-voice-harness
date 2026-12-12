@@ -319,12 +319,13 @@ test('RTC generation and lease changes close the old peer and discard pending st
   await f.rtc.answer('late');
   expect(f.time.pending).toBe(0);
 });
-test('RTC bounds ICE gathering and cancels pending offers on closure', async () => {
+test('RTC waits for slow ICE gathering and cancels pending offers on closure', async () => {
   const f = rtcFixture();
   const waiting = f.rtc.offer(f.stream);
   f.peers[0]!.iceGatheringState = 'gathering';
   await settle();
-  expect(f.time.pending).toBe(1);
+  expect(f.time.pending).toBe(0);
+  f.time.advance(20000);
   f.peers[0]!.iceGatheringState = 'complete';
   f.peers[0]!.onicegatheringstatechange?.();
   expect(await waiting).toBe('offer');
@@ -335,15 +336,8 @@ test('RTC bounds ICE gathering and cancels pending offers on closure', async () 
   f.rtc.closePeer();
   expect(await cancelled).toBeUndefined();
   expect(f.time.pending).toBe(0);
-  const timeout = f.rtc.offer(f.stream);
-  f.peers[2]!.iceGatheringState = 'gathering';
-  const result = timeout.catch((error: unknown) => String(error));
-  await settle();
-  f.time.advance(5000);
-  expect(await result).toContain('timed out');
-  f.rtc.closePeer();
 });
-test('RTC fails visibly for autoplay, unavailable meter, stats failures and failed media connection', async () => {
+test('RTC distinguishes a failed peer needing recovery from device failures', async () => {
   const f = rtcFixture();
   f.rejectPlay();
   await f.open();
@@ -357,7 +351,8 @@ test('RTC fails visibly for autoplay, unavailable meter, stats failures and fail
   expect(f.errors).toBe(3);
   f.peers[0]!.connectionState = 'failed';
   f.peers[0]!.onconnectionstatechange?.();
-  expect(f.errors).toBe(4);
+  expect(f.errors).toBe(3);
+  expect(f.controls.at(-1)).toMatchObject({ type: 'webrtc_failed' });
   f.rtc.closePeer();
   expect(f.time.pending).toBe(0);
 });

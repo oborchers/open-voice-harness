@@ -1,3 +1,4 @@
+import { audioSpec, LiveConnectionRejected } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
   ClientDispatcherPorts,
@@ -94,9 +95,9 @@ export class GptLive implements LiveAdapter {
   }
   connect(input: LiveConnect): void {
     if (!input.model || !input.voice || (input.delegation !== 'client' && !input.backendModel))
-      throw new Error('Live model, voice and backend model are required');
+      throw new LiveConnectionRejected('Live model, voice and backend model are required');
     if (input.delegation === 'client' && (!this.clientPorts || !this.scheduler))
-      throw new Error('Client delegation requires a dispatcher and scheduler');
+      throw new LiveConnectionRejected('Client delegation requires a dispatcher and scheduler');
     const context = startupContext(input, this.capabilities.contextLimit!);
     this.close();
     this.startupFrame = context.event;
@@ -109,16 +110,17 @@ export class GptLive implements LiveAdapter {
     this.ready = false;
     this.injections.clear();
     const token = ++this.token;
+    const continuationSeconds = input.idle?.continuationTimeoutSeconds ?? 0;
     this.responses =
       input.delegation === 'client'
         ? undefined
         : new Responses(
             (event) => this.emit({ ...event, providerGen: this.generation }),
             (event) => this.send(event),
-            this.scheduler && input.idle?.continuationTimeoutSeconds !== undefined
+            this.scheduler && continuationSeconds > 0
               ? {
                   scheduler: this.scheduler,
-                  timeoutMs: input.idle.continuationTimeoutSeconds * 1000,
+                  timeoutMs: continuationSeconds * 1000,
                   expired: () => this.error('continuation_timeout'),
                 }
               : undefined,
@@ -141,8 +143,9 @@ export class GptLive implements LiveAdapter {
       message: (data) => {
         if (token === this.token) this.receive(data);
       },
-      error: () => {
-        if (token === this.token) this.error('transport_error');
+      error: (failure) => {
+        if (token === this.token)
+          this.error(failure === 'rejected' ? 'provider_rejected' : 'transport_error');
       },
       closed: () => {
         if (token === this.token) this.ended('transport_closed');
@@ -205,7 +208,24 @@ export class GptLive implements LiveAdapter {
       type === gptProviderEvents.thinkingAppended
     )
       this.ack(text(event['client_event_id']));
-    else if (type === 'error') this.error('provider_error');
+    else if (type === 'error') this.providerError(event);
+  }
+  private providerError(event: { [key: string]: unknown }): void {
+    const error = object(event['error']);
+    const requestRejected = [
+      'invalid_request_error',
+      'authentication_error',
+      'permission_error',
+    ].includes(text(error['type']));
+    if (!this.ready && requestRejected) this.error('provider_rejected');
+    else if (!requestRejected) this.error('provider_error');
+    else
+      this.emit({
+        type: 'error',
+        providerGen: this.generation,
+        code: 'provider_command_rejected',
+        message: 'Provider command rejected',
+      });
   }
   private transcript(type: string, event: { [key: string]: unknown }): void {
     this.emit({
@@ -261,31 +281,37 @@ export class GptLive implements LiveAdapter {
         priceVersion: gptPriceVersion,
         final: true,
       });
-    this.ended(event['reason'] === 'expired' ? 'expired' : 'provider_closed');
+    const reason = text(event['reason']);
+    this.ended(reason || 'provider_closed');
     this.socket?.close();
   }
   private audio(audio: string): void {
     const pcm = atob(audio);
-    if (!pcm.length || pcm.length % 2 || pcm.length > 48000) throw new Error('Invalid PCM');
-    this.emit({
-      type: 'audio',
-      providerGen: this.generation,
-      segment: this.segment++,
-      position: this.position,
-      audio,
-      attribution: 'unknown',
-    });
-    this.position += pcm.length / 2;
+    if (!pcm.length || pcm.length % 2) throw new Error('Invalid PCM');
+    const bytesPerPacket = audioSpec.framing.maxFrameSamples * 2;
+    for (let offset = 0; offset < pcm.length; offset += bytesPerPacket) {
+      const chunk = pcm.slice(offset, offset + bytesPerPacket);
+      const position = this.position;
+      this.position += chunk.length / 2;
+      this.emit({
+        type: 'audio',
+        providerGen: this.generation,
+        segment: this.segment++,
+        position,
+        audio: btoa(chunk),
+        attribution: 'unknown',
+      });
+    }
   }
   sendAudio(frame: AudioPacket): boolean {
     if (!this.ready || !this.active || frame.header.providerGen !== this.generation) return false;
-    if (
-      !this.socket?.send(
-        JSON.stringify({ type: gptProviderEvents.appendInputAudio, audio: base64(frame.samples) }),
-      )
-    ) {
-      this.error('provider_backpressure');
-      return false;
+    const size = audioSpec.framing.maxFrameSamples;
+    for (let offset = 0; offset < frame.samples.length; offset += size) {
+      const audio = base64(frame.samples.subarray(offset, offset + size));
+      if (!this.socket?.send(JSON.stringify({ type: gptProviderEvents.appendInputAudio, audio }))) {
+        this.error('transport_error');
+        return false;
+      }
     }
     return true;
   }

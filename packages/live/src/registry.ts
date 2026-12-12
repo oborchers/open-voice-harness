@@ -117,7 +117,7 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
       ports.webRtc ?? gptWebRtcProvider(ports, authorization),
       ports.scheduler,
       ports.digest,
-      (config.renewalMinSeconds ?? 5) * 1000,
+      250,
       {
         ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
         ...(ports.dispatcher ? { client: ports.dispatcher } : {}),

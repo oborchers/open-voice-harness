@@ -8,7 +8,7 @@ const phaseLabels: Record<Phase, string> = {
   idle: '',
   starting: 'Connecting',
   active: 'Listening',
-  reconnecting: 'Reconnecting',
+  reconnecting: 'Restoring connection',
   standby: 'Standing by. Speak to continue',
   waking: 'Waking up',
   ending: 'Ending',
@@ -16,9 +16,9 @@ const phaseLabels: Record<Phase, string> = {
 const notices: Record<string, string> = {
   silence_timeout: 'Conversation ended after a long silence. Start again to continue.',
   client_outdated: 'Browser client outdated. Reload this page before starting again.',
-  connection_failed: 'Connection failed after 3 retries. Check the connection and start again.',
+  provider_ended: 'The voice provider ended the conversation.',
   provider_unavailable:
-    'Voice connection failed after 3 retries. Check the connection and start again.',
+    'The voice provider refused the connection. Check the API key and voice settings, then start again.',
   lost: 'The connection was lost. Start again to continue.',
   error: 'The conversation could not continue. Check microphone access and start again.',
   audio_start_failed: 'Audio could not start. Check microphone access and try again.',
@@ -32,6 +32,7 @@ const notices: Record<string, string> = {
   wake_limit: 'The wake limit was reached.',
 };
 const activeNotices: Record<string, string> = {
+  playback_replay_gap: 'Some audio could not be replayed after reconnecting.',
   playback_latency_fault: 'Playback is lagging',
   message_wake_unsupported: 'A message cannot wake this conversation',
   suspended: 'Audio is paused by the browser',
@@ -42,7 +43,9 @@ export function inCall(phase: Phase): boolean {
   return phase !== 'idle';
 }
 export function callLabel({ phase, status }: CallState): string {
-  return activeNotices[status] ?? phaseLabels[phase];
+  return phase === 'reconnecting' || status === 'reconnecting'
+    ? phaseLabels.reconnecting
+    : (activeNotices[status] ?? phaseLabels[phase]);
 }
 /** Why the last call ended, if that needs saying. */
 export function endNotice({ phase, status }: CallState): string | undefined {

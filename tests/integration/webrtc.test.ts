@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { start } from '@ovh/server';
 import { GptLive, GptWebRtc, webRtcSession } from '@ovh/live';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
+import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type { AudioWelcome, LiveConnect, LiveSocketEvents } from '@ovh/core/contracts';
 import { gptSignaling } from '../live/transport';
 import { configuredLive } from '../live/configured-adapter';
@@ -81,7 +82,7 @@ function peer() {
   const sockets: Bun.ServerWebSocket<undefined>[] = [];
   const waiting = new Map<string, (command: Record<string, unknown>) => void>();
   let rejectHttp = false,
-    rejectAttach = false,
+    attachStatus: number | undefined,
     malformed = false;
   let confirmClose = true;
   let final!: () => void;
@@ -109,7 +110,7 @@ function peer() {
         );
       }
       attached.push(new URL(request.url).pathname);
-      if (rejectAttach) return new Response('unavailable', { status: 503 });
+      if (attachStatus) return new Response('unavailable', { status: attachStatus });
       if (server.upgrade(request, { data: undefined })) return;
       return new Response('upgrade', { status: 400 });
     },
@@ -160,8 +161,8 @@ function peer() {
     rejectHttp() {
       rejectHttp = true;
     },
-    rejectAttach(value = true) {
-      rejectAttach = value;
+    rejectAttach(value: boolean | number = true) {
+      attachStatus = value === true ? 503 : value || undefined;
     },
     malformed() {
       malformed = true;
@@ -230,7 +231,7 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   expect(configuredLive(config.values)).toBeInstanceOf(GptWebRtc);
   expect(config.values.profile.idle?.policy).toBe('active');
   expect(config.values.profile.live.adapters?.['gpt-live']?.maxSessionSeconds).toBeUndefined();
-  expect(config.values.profile.idle?.safetyCloseAfterSeconds).toBe(600);
+  expect(config.values.profile.idle?.safetyCloseAfterSeconds).toBe(0);
   expect(config.values.profile.idle?.standbyAfterSeconds).toBe(5);
   const p = peer();
   const app = start(options('', example), { webRtc: p.provider });
@@ -410,7 +411,7 @@ test('HTTP errors, missing credentials and malformed answers reveal no provider 
   const p = peer();
   p.rejectHttp();
   expect(p.provider.create(webRtcSession(input), offer)).rejects.toThrow(
-    'WebRTC session creation failed',
+    'WebRTC session creation rejected',
   );
   delete process.env['OVH_RTC_TEST_KEY'];
   expect(p.provider.create(webRtcSession(input), offer)).rejects.toThrow('missing');
@@ -439,6 +440,33 @@ test('failed initial attachment can retry only to close the same server session'
   await p.finalized;
   expect(p.requests).toHaveLength(1);
   expect(p.attached).toHaveLength(2);
+});
+
+test('a 404 sideband handshake ends the attachment instead of retrying an expired session', async () => {
+  const p = peer();
+  const live = new GptWebRtc(
+    p.provider,
+    {
+      after() {
+        throw new Error('Rejected attachment cannot schedule a retry');
+      },
+    },
+    {
+      hash: (text) => text,
+    },
+  );
+  const errors: string[] = [];
+  live.subscribe((event) => {
+    if (event.type === 'error') errors.push(event.code);
+  });
+  live.connect(input);
+  p.rejectAttach(404);
+  const failure: unknown = await live.negotiate(offer).catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(LiveConnectionRejected);
+  expect(errors).toEqual(['provider_rejected']);
+  expect(p.requests).toHaveLength(1);
+  expect(p.attached).toHaveLength(1);
+  live.close();
 });
 
 test('WebRTC uses the existing tool dispatcher during standby and acknowledgments remain acceptance only', async () => {

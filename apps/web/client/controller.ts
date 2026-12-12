@@ -1,6 +1,7 @@
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
   AudioControl,
+  AudioPacket,
   AudioWelcome,
   AudioSignal,
   LiveEvent,
@@ -23,10 +24,12 @@ export class VoiceClient {
   private prepared = false;
   private providerReady = false;
   private everReady = false;
-  private startupFailures = 0;
+  private configuration = 0;
+  private readonly pendingAudio: AudioPacket[] = [];
   private rtcReady = false;
   private localCapture = false;
   private latencyFault = false;
+  private replayGap = false;
   private stopReason: 'manual' | 'device' | undefined;
   private lastSpeech: SpeechEvent | undefined;
   private lastProgress: PlaybackProgress | undefined;
@@ -38,8 +41,8 @@ export class VoiceClient {
     this.phase = 'starting';
     this.prepared = false;
     this.everReady = false;
-    this.startupFailures = 0;
     this.latencyFault = false;
+    this.replayGap = false;
     this.providerReady = false;
     this.ports.status('starting');
     try {
@@ -54,7 +57,6 @@ export class VoiceClient {
       this.link = new Reconnect({
         connect: (events) => this.ports.connect(events),
         scheduler: this.ports.scheduler,
-        limit: () => (this.everReady ? 6 : 3),
         open: () => {
           if (this.device?.position) {
             void this.device
@@ -76,12 +78,9 @@ export class VoiceClient {
           this.device?.disconnect?.();
           this.providerReady = false;
           this.phase = 'reconnecting';
-          this.reconnecting = true;
           this.ports.status('reconnecting');
-          if (this.everReady) void this.device?.play('lost').catch(() => {});
-        },
-        exhausted: () => {
-          if (token === this.token) void this.finish(this.everReady ? 'lost' : 'connection_failed');
+          if (this.everReady && !this.reconnecting) void this.device?.play('lost').catch(() => {});
+          this.reconnecting = true;
         },
       });
       this.link.start();
@@ -169,19 +168,18 @@ export class VoiceClient {
   }
   private async receive(value: string | Uint8Array, token: number): Promise<void> {
     if (typeof value !== 'string') {
-      if (this.prepared) this.device?.receive(decodeAudio(value));
+      if (!this.welcome) return;
+      const packet = decodeAudio(value);
+      if (this.prepared) this.device?.receive(packet);
+      else this.pendingAudio.push(packet);
       return;
     }
     const event = JSON.parse(value) as AudioWelcome | LiveEvent | AudioSignal;
     if (event.type === 'welcome') {
       this.welcome = event;
       this.resumeToken = event.resumeToken;
-      this.prepared = false;
       this.rtcReady = false;
-      await this.device!.configure(event);
-      if (token !== this.token) return;
-      this.prepared = true;
-      this.ready();
+      await this.configure(event, token);
     } else if (event.type === 'connection') {
       await this.connection(event, token);
     } else if (event.type === 'ready') {
@@ -219,6 +217,9 @@ export class VoiceClient {
       this.power(event.power ?? 'active');
     } else if (event.reason === 'provider_generation' && this.welcome) {
       await this.generation(event, token);
+    } else if (event.reason === 'playback_replay_gap') {
+      this.replayGap = true;
+      this.ports.status(event.reason);
     } else if (event.reason === 'reconnecting') {
       this.recover();
     } else {
@@ -230,10 +231,6 @@ export class VoiceClient {
   }
 
   private recover(): void {
-    if (!this.everReady && ++this.startupFailures > 3) {
-      void this.finish('connection_failed');
-      return;
-    }
     this.providerReady = false;
     this.reconnecting = true;
     if (this.phase !== 'waking') this.phase = 'reconnecting';
@@ -255,10 +252,17 @@ export class VoiceClient {
     this.welcome!.providerGen = event.providerGen;
     this.welcome!.playbackEpoch = event.playbackEpoch ?? this.welcome!.playbackEpoch;
     this.restoreActivity();
+    await this.configure(this.welcome!, token);
+  }
+  private async configure(welcome: AudioWelcome, token: number): Promise<void> {
+    const configuration = ++this.configuration;
     this.prepared = false;
-    await this.device!.configure(this.welcome!);
-    if (token !== this.token) return;
+    this.pendingAudio.length = 0;
+    await this.device!.configure({ ...welcome });
+    if (token !== this.token || configuration !== this.configuration) return;
     this.prepared = true;
+    for (const packet of this.pendingAudio) this.device?.receive(packet);
+    this.pendingAudio.length = 0;
     this.ready();
   }
   private async answer(event: AudioSignal, token: number): Promise<void> {
@@ -339,10 +343,12 @@ export class VoiceClient {
     this.localCapture = false;
     this.device?.power?.('active');
     this.link?.connected();
-    this.ports.status(this.welcome?.strings['ready'] ?? 'ready');
-    void this.device!.play(this.reconnecting ? 'restored' : 'ready').catch(() =>
-      this.finish('error'),
+    this.ports.status(
+      this.replayGap ? 'playback_replay_gap' : (this.welcome?.strings['ready'] ?? 'ready'),
     );
+    const tone = this.reconnecting ? 'restored' : 'ready';
+    this.reconnecting = false;
+    void this.device!.play(tone).catch(() => this.finish('error'));
   }
   private audio(event: WorkletEvent): void {
     if (!this.welcome) return;
@@ -421,7 +427,7 @@ export class VoiceClient {
   }
   private latency(event: Extract<WorkletEvent, { type: 'progress' }>, backlogMs: number): void {
     const fault = event.queue > (event.rate * backlogMs) / 1000;
-    if (fault || this.latencyFault)
+    if (!this.replayGap && (fault || this.latencyFault))
       this.ports.status(fault ? 'playback_latency_fault' : this.phase);
     this.latencyFault = fault;
   }
@@ -443,6 +449,7 @@ export class VoiceClient {
     this.phase = 'ending';
     const device = this.device;
     const link = this.link;
+    const cancelReconnect = reason === 'ended' && this.reconnecting;
     const captureStoppedAt = device?.stopCapture?.();
     if (this.welcome && captureStoppedAt !== undefined)
       this.send({
@@ -459,13 +466,14 @@ export class VoiceClient {
     this.link = undefined;
     this.welcome = undefined;
     this.lastProgress = undefined;
+    this.pendingAudio.length = 0;
     this.lastSpeech = undefined;
     this.stopReason = undefined;
     this.ports.status(reason);
     device?.stop();
     link?.send(JSON.stringify({ type: 'finish' }));
     link?.close();
-    await this.endTone(device, reason);
+    if (!cancelReconnect) await this.endTone(device, reason);
     try {
       await device?.close();
     } catch {
@@ -484,5 +492,14 @@ function confirmsUser(event: LiveEvent): boolean {
 }
 
 function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | undefined): boolean {
-  return reason === 'client_outdated' || (reason === 'cost_limit' && !welcome);
+  return (
+    [
+      'client_outdated',
+      'provider_unavailable',
+      'invalid_audio_control',
+      'taken_over',
+      'provider_ended',
+    ].includes(reason) ||
+    (!welcome && ['cost_limit', 'limit', 'provider_limit', 'wake_limit'].includes(reason))
+  );
 }

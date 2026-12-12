@@ -107,8 +107,29 @@ function verifyAudio(f: LiveFixture, transport: 'websocket' | 'webrtc', startup:
       type: 'session.input_audio.append',
       audio,
     });
-    peer.receive({ type: 'session.output_audio.delta', delta: audio });
-    expect(f.events.at(-1)).toMatchObject({ type: 'audio', audio, position: 0 });
+    const payload = '4\u0012'.repeat(24006);
+    const packet = {
+      header: {
+        version: 1 as const,
+        clientGen: 1,
+        providerGen: 7,
+        playbackEpoch: 0,
+        segment: 0,
+        position: 0,
+        sampleRate: 24000 as const,
+        samples: 24006,
+      },
+      samples: new Int16Array(24006).fill(0x1234),
+    };
+    expect(f.live.sendAudio(packet)).toBe(true);
+    const appends = peer.sent.slice(-2).map((frame) => JSON.parse(frame) as { audio: string });
+    expect(appends.map(({ audio }) => atob(audio).length)).toEqual([48000, 12]);
+    expect(appends.map(({ audio }) => atob(audio)).join('')).toBe(payload);
+    const before = f.events.length;
+    peer.receive({ type: 'session.output_audio.delta', delta: btoa(payload) });
+    const output = f.events.slice(before).filter((event) => event.type === 'audio');
+    expect(output.map(({ position }) => position)).toEqual([0, 24000]);
+    expect(output.map(({ audio }) => atob(audio)).join('')).toBe(payload);
   }
 }
 

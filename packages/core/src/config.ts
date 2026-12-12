@@ -3,15 +3,15 @@ import { parseConfig, parseRuntimeConfig } from './validation';
 
 export const idleDefaults = {
   policy: 'active',
-  safetyCloseAfterSeconds: 600,
+  safetyCloseAfterSeconds: 0,
   closeAfterSeconds: 15,
   standbyAfterSeconds: 5,
   awayAfterSeconds: 5,
   activeMaxPerMinute: 0,
   inputBufferSeconds: 5,
-  maxWakesPerHour: 60,
-  wakeMinSeconds: 15,
-  continuationTimeoutSeconds: 30,
+  maxWakesPerHour: 0,
+  wakeMinSeconds: 0,
+  continuationTimeoutSeconds: 0,
 };
 
 export const reportDefaults = {

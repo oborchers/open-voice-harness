@@ -9,7 +9,6 @@ import type {
   ModelExchange,
   ModelProvider,
   ToolBatchRunner,
-  Scheduler,
   SessionId,
   TypedMessage,
   TypedMessageInput,
@@ -25,7 +24,6 @@ export interface TypedConversationOptions {
   files: ConversationAttachments;
   next(): string;
   now(): string;
-  scheduler: Scheduler;
   model(): ModelProvider;
   tools(): LiveTool[];
   runToolBatch: ToolBatchRunner;
@@ -157,32 +155,15 @@ export class TypedConversation {
       !live.sendText
     )
       return false;
-    if (!this.options.audio().callState.ready) await this.waitForVoiceReady(signal);
+    const ready = await this.options.audio().waitForReady(signal);
     signal.throwIfAborted();
-    if (!this.options.audio().callState.ready)
-      throw new InputError('The voice connection is still starting. Try again when it is ready.');
+    if (!ready)
+      throw new InputError('The voice connection ended before this message could be delivered.');
     const input = this.envelope(message.id, message.input.text);
     if (!live.sendText?.(input))
       throw new InputError('The voice connection could not accept this message. Try again.');
     this.save({ ...message, state: 'delivered' });
     return true;
-  }
-  private waitForVoiceReady(signal: AbortSignal): Promise<void> {
-    const { live, scheduler, store, session } = this.options;
-    return new Promise((resolve) => {
-      const finish = () => {
-        cancel();
-        unsubscribe();
-        signal.removeEventListener('abort', finish);
-        resolve();
-      };
-      const cancel = scheduler.after(5000, finish);
-      const unsubscribe = live.subscribe((event) => {
-        if (event.type === 'ready' && store.accepts(session, { providerGen: event.providerGen }))
-          finish();
-      });
-      signal.addEventListener('abort', finish, { once: true });
-    });
   }
   private async run(id: TypedMessageId): Promise<void> {
     const { store, session } = this.options;
@@ -192,8 +173,8 @@ export class TypedConversation {
     this.active = active;
     const { signal } = active.abort;
     try {
-      this.save({ ...message, state: 'running' });
       if (await this.deliverLiveText(message, signal)) return;
+      this.save({ ...message, state: 'running' });
       signal.throwIfAborted();
       active.inject = true;
       this.voiceContext(message);

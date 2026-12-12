@@ -1,3 +1,4 @@
+import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { voiceContext } from '../../packages/server/src/ingress/voice-context';
 import { expect, test } from 'bun:test';
 import { effectiveConfig, profileText } from '@ovh/core';
@@ -96,7 +97,7 @@ test('clear accepts one epoch, rejects stale receipts and sends no cancel to pro
   expect(f.store.events(0).some((event) => event.type === 'playback.activity')).toBe(true);
   f.done();
 });
-test('five-second resume preserves provider and replays only unplayed suffix with new client generation', () => {
+test('a late resume preserves the provider and replays only unplayed samples', () => {
   const f = fixture();
   const a = f.client();
   f.hello(a);
@@ -105,7 +106,7 @@ test('five-second resume preserves provider and replays only unplayed suffix wit
   f.relay.detach(a.link);
   expect(f.store.snapshot(f.state().id).session.state).toBe('client_away');
   expect(f.live.accepts(1)).toBe(true);
-  f.time.advance(5000);
+  f.time.advance(125000);
   f.output(2);
   const b = f.client();
   f.hello(b, { resumeToken: token, lastPlayed: { segment: 0, samplePosition: 1 } });
@@ -120,24 +121,30 @@ test('five-second resume preserves provider and replays only unplayed suffix wit
   expect(f.live.progress).toHaveLength(0);
   f.done();
 });
-test('gap bands discard buffered output, speak profile lines and close at grace', () => {
-  for (const gap of [5001, 60000, 120001]) {
-    const f = fixture();
+test('replay reports evicted samples and plays the retained suffix independently of connection grace', () => {
+  for (const gapMs of [5001, 70000]) {
+    const f = fixture({ recovery: { bufferSeconds: 0.0001, graceSeconds: 0 } });
     const a = f.client();
     f.hello(a);
+    f.output(0);
     f.relay.detach(a.link);
-    f.time.advance(gap);
-    if (gap > 120000) expect(f.store.snapshot(f.state().id).session.state).toBe('detached');
+    f.time.advance(gapMs);
+    f.output(2);
     const b = f.client();
     f.hello(b, { resumeToken: a.controls()[0]!.resumeToken });
-    expect(b.sent.every((data) => typeof data === 'string')).toBe(true);
+    const replay = b.sent
+      .filter((data): data is Uint8Array => typeof data !== 'string')
+      .map(decodeAudio);
+    expect(replay.map((packet) => packet.header.position)).toEqual([1, 2]);
+    expect(replay.map((packet) => packet.samples.length)).toEqual([1, 2]);
+    expect(b.controls().some((event) => event.reason === 'playback_replay_gap')).toBe(true);
     expect(
       f.injected.some(
         (item) =>
-          item.mode === 'spoken' && String(item.text).includes(gap < 60000 ? 'Gap 5' : 'Back'),
+          item.mode === 'spoken' && String(item.text).includes(gapMs < 60000 ? 'Gap 5' : 'Back'),
       ),
     ).toBe(true);
-    expect(f.state().providerGen).toBe(gap > 120000 ? 2 : 1);
+    expect(f.state().providerGen).toBe(1);
     f.done();
   }
 });
@@ -159,7 +166,7 @@ test('compare-and-set admits one hello, notifies displaced client and rejects st
   expect(f.state().providerGen).toBe(1);
   f.relay.detach(c.link);
   f.time.advance(120001);
-  expect(f.live.accepts(1)).toBe(false);
+  expect(f.live.accepts(1)).toBe(true);
   f.done();
 });
 test('invalid resume is a new takeover without buffered audio', () => {
@@ -211,7 +218,7 @@ test('expiry and closed restore roles and external state; no fabricated rollover
 test('provider failures have bounded retries and cancel every timer', () => {
   const f = fixture();
   f.live.connect = () => {
-    throw new Error('Credential unavailable');
+    throw new LiveConnectionRejected('Credential unavailable');
   };
   const a = f.client();
   f.hello(a);
@@ -238,7 +245,7 @@ test('ten renewals share one hard budget; explicit start can open again', () => 
       providerGen: f.state().providerGen,
       expiresAt: Math.floor(Date.parse(f.time.clock.now()) / 1000) + 1,
     });
-    f.time.advance(5000);
+    f.time.advance(1000);
   }
   expect(f.inputs).toHaveLength(11);
   f.time.advance(5000);
@@ -295,8 +302,8 @@ test('malformed messages, epoch jumps, unnegotiated frames and pending finish re
     f.done();
   }
 });
-test('congestion detaches with bounded grace; explicit finish closes immediately', () => {
-  const f = fixture();
+test('a broken transport uses the configured grace; explicit finish closes immediately', () => {
+  const f = fixture({ recovery: { graceSeconds: 120 } });
   const a = f.client();
   f.hello(a);
   a.blocked = true;
@@ -323,7 +330,7 @@ test('congestion detaches with bounded grace; explicit finish closes immediately
 });
 test('recovery buffer bounds memory and cuts the cursor inside a segment', () => {
   const f = fixture();
-  const buffer = new RecoveryBuffer();
+  const buffer = new RecoveryBuffer(5);
   for (let i = 0; i < 7; i++) {
     const frame = f.pcm(i * 24000);
     frame.samples = new Int16Array(24000);
@@ -337,17 +344,11 @@ test('recovery buffer bounds memory and cuts the cursor inside a segment', () =>
   expect(buffer.replay().length).toBe(5);
   expect(buffer.replay({ segment: 0, samplePosition: 60000 })[0]!.samples.length).toBe(12000);
   expect(buffer.replay({ segment: 0, samplePosition: 200000 })).toEqual([]);
+  buffer.acknowledge(72000);
+  expect(buffer.replay()).toHaveLength(4);
   buffer.clear();
   expect(buffer.replay()).toEqual([]);
   f.done();
-});
-test('recovery profile thresholds must be ordered', () => {
-  expect(() => fixture({ recovery: { bufferSeconds: 70, briefAfterSeconds: 60 } })).toThrow(
-    'ordered',
-  );
-  expect(() => fixture({ recovery: { briefAfterSeconds: 150, graceSeconds: 120 } })).toThrow(
-    'ordered',
-  );
 });
 
 test('near-full context bridges compacted memory without provider replacement', () => {
@@ -426,7 +427,7 @@ test('provider renewal drops old-generation recovery PCM before the next resume'
   f.done();
 });
 
-test('already expired provider startup cannot create an unbounded renewal loop', () => {
+test('already expired provider connections retry with growing spacing until canceled', () => {
   const f = fixture();
   let connects = 0;
   f.live.connect = (input) => {
@@ -436,8 +437,12 @@ test('already expired provider startup cannot create an unbounded renewal loop',
   const a = f.client();
   f.hello(a);
   f.time.advance(20000);
-  expect(connects).toBe(4);
-  expect(a.controls().at(-1)).toMatchObject({ reason: 'provider_unavailable' });
+  expect(connects).toBe(7);
+  expect(a.controls().at(-1)).toMatchObject({ reason: 'reconnecting' });
+  expect(a.closes).toBe(0);
+  f.relay.receive(a.link, JSON.stringify({ type: 'finish' }));
+  f.time.advance(120000);
+  expect(connects).toBe(7);
   expect(a.closes).toBe(1);
   f.done();
 });
@@ -530,5 +535,67 @@ test('large runtime state preserves every record and full Unicode fields', () =>
   expect(decoded.tasks.at(-1)!.data.index).toBe(99);
   expect(decoded.tasks[0]!.data.output).toBe(f.store.snapshot(id).tasks[0]!.data.output as string);
   expect(f.store.snapshot(id).tasks).toHaveLength(100);
+  f.done();
+});
+
+test('typed call readiness survives slow startup and rejects only on cancellation or call end', async () => {
+  const f = fixture();
+  f.live.connect = () => {};
+  const a = f.client();
+  f.hello(a);
+  const abort = new AbortController();
+  const ready = f.relay.waitForReady(new AbortController().signal);
+  const canceled = f.relay.waitForReady(abort.signal);
+  f.time.advance(15000);
+  abort.abort();
+  expect(await canceled).toBe(false);
+  f.emit({ type: 'ready', providerGen: 1 });
+  expect(await ready).toBe(true);
+  f.emit({ type: 'error', providerGen: 1, code: 'transport_error', message: 'Disconnected' });
+  const ended = f.relay.waitForReady(new AbortController().signal);
+  f.relay.receive(a.link, JSON.stringify({ type: 'finish' }));
+  expect(await ended).toBe(false);
+  f.done();
+});
+
+test('a synchronous transport failure retries startup and a handshake rejection ends it', () => {
+  const f = fixture();
+  let attempts = 0;
+  f.live.connect = () => {
+    attempts++;
+    if (attempts <= 5) throw new Error('Provider transport temporarily unavailable');
+  };
+  const a = f.client();
+  f.hello(a);
+  f.time.advance(10000);
+  expect(attempts).toBe(6);
+  expect(a.closes).toBe(0);
+  f.emit({
+    type: 'error',
+    providerGen: f.state().providerGen,
+    code: 'provider_rejected',
+    message: 'Rejected',
+  });
+  expect(a.closes).toBe(1);
+  expect(a.controls().at(-1)).toMatchObject({ reason: 'provider_unavailable' });
+  f.time.advance(60000);
+  expect(attempts).toBe(6);
+  f.done();
+});
+
+test('the replay safety cap retains the last packets and marks earlier unplayed audio unavailable', () => {
+  const f = fixture();
+  const buffer = new RecoveryBuffer();
+  const samples = new Int16Array(24000);
+  const frames = 800;
+  for (let i = 0; i < frames; i++) {
+    const { header } = f.pcm(i * samples.length);
+    buffer.append({ header: { ...header, samples: samples.length }, samples });
+  }
+  expect(buffer.overflow).toBe(true);
+  expect(buffer.covers({ segment: 0, samplePosition: 0 })).toBe(false);
+  const replay = buffer.replay();
+  expect(replay.reduce((total, frame) => total + frame.samples.length, 0)).toBe(16 * 1024 * 1024);
+  expect(replay[0]?.header.position).toBe(frames * samples.length - 16 * 1024 * 1024);
   f.done();
 });

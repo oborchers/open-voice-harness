@@ -210,14 +210,15 @@ test('startup reserve absorbs 50 ms jitter while 150 and 350 ms stalls cause dis
     expect(p.progress().status).toBe('uncertain');
   }
 });
-test('backlog and missing ranges are visible, duplicates and over-capacity packets cannot repeat speech', () => {
+test('backlog and missing ranges are visible without dropping excess packets or repeating duplicates', () => {
   const p = player();
   expect(p.receive(packet(24000), 0)).toBe(true);
   expect(p.metrics.backlogFaults).toBe(1);
   expect(p.receive(packet(24000), 0)).toBe(false);
   expect(p.receive(packet(24000, 24000), 0)).toBe(true);
-  expect(p.receive(packet(2400, 48000), 0)).toBe(false);
-  expect(p.metrics.discarded).toBe(2400);
+  expect(p.receive(packet(2400, 48000), 0)).toBe(true);
+  expect(p.metrics.discarded).toBe(0);
+  expect(p.queuedSamples).toBe(50400);
   expect(p.metrics.backlogFaults).toBe(3);
   p.configure(1, 1, 2);
   const later = packet(2400, 1000);
@@ -299,7 +300,7 @@ test('quiet catch-up never renders discarded samples or skips audible backlog at
   }
 });
 
-test('catch-up removes a minus 62 dBFS noise floor despite peaks above the silence threshold', () => {
+test('silence catch-up renders the entire nonzero signal below the activity threshold', () => {
   for (const rate of [24000, 48000]) {
     const p = player(rate);
     let seed = 1151;
@@ -322,9 +323,9 @@ test('catch-up removes a minus 62 dBFS noise floor despite peaks above the silen
       p.render(out, (ms * rate) / 1000);
     }
     expect(p.playing).toBe(false);
-    expect(p.queuedSamples).toBeLessThanOrEqual(rate * 0.24);
-    expect(p.metrics.discarded).toBeGreaterThan(18000);
-    expect(p.metrics.rendered + p.metrics.discarded).toBeLessThanOrEqual(p.metrics.received);
+    expect(p.metrics.discarded).toBe(0);
+    expect(p.metrics.rendered).toBe(72000);
+    expect(p.queuedSamples).toBeGreaterThan(rate * 0.8);
   }
 });
 
@@ -332,18 +333,18 @@ test('quiet block trimming stops before audible content across ring wraparound a
   const ring = new SampleRing(1000);
   ring.push(new Float32Array(600));
   for (let i = 0; i < 600; i++) ring.take();
-  const quiet = Float32Array.from({ length: 240 }, (_, i) => (i % 3 === 0 ? 0.0015 : 0));
+  const quiet = new Float32Array(240);
   ring.push(quiet);
   ring.push(new Float32Array(240).fill(0.003));
   ring.push(quiet);
-  expect(ring.trimQuiet(720, 0.001, 240)).toBe(240);
+  expect(ring.trimSilence(720, 240)).toBe(240);
   expect(ring.size).toBe(480);
   expect(ring.take()).toBeCloseTo(0.003);
-  expect(ring.trimQuiet(480, 0.001, 240)).toBe(0);
+  expect(ring.trimSilence(480, 240)).toBe(0);
   ring.clear();
   ring.push(quiet);
-  expect(ring.trimQuiet(239, 0.001, 240)).toBe(0);
-  expect(ring.trimQuiet(240, 0.001, 240)).toBe(240);
+  expect(ring.trimSilence(239, 240)).toBe(0);
+  expect(ring.trimSilence(240, 240)).toBe(240);
   expect(ring.size).toBe(0);
 });
 
@@ -388,4 +389,23 @@ test('PCM device policy removes active attenuation without discarding queued aud
   const stop = p.render(output, 2656);
   expect(stop?.epoch).toBe(1);
   expect(p.queuedSamples).toBe(0);
+});
+
+test('silence catch-up can be disabled and resampling renders the tail of a finite burst', () => {
+  for (const rate of [24000, 44100, 48000]) {
+    const p = new Player(rate, { trimBacklogSilence: false });
+    p.configure(1, 1, 0);
+    p.receive(packet(24000, 0, 0), 0);
+    p.receive(packet(24000, 24000), 0);
+    p.receive(packet(24000, 48000, 64), 0);
+    for (let frame = 0; frame < rate * 3.1; frame += 128) p.render(channels(), frame);
+    expect(p.progress()).toMatchObject({
+      samplePosition: 72000,
+      received: 72000,
+      rendered: 72000,
+      missing: 0,
+      discarded: 0,
+      quietTrimmed: 0,
+    });
+  }
 });

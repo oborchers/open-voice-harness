@@ -462,7 +462,7 @@ test('Responses deduplicates call IDs and waits for every result and completion 
   ).toHaveLength(1);
   s.live.close();
 });
-test('bounded provider send reports congestion and errors never echo raw secret-bearing diagnostics', () => {
+test('provider send failures are reported without echoing raw diagnostics', () => {
   const s = scripted();
   s.start();
   s.congest();
@@ -475,7 +475,7 @@ test('bounded provider send reports congestion and errors never echo raw secret-
   });
   expect(JSON.stringify(s.events)).not.toContain('synthetic-sensitive-value');
   expect(s.events.filter((e) => e.type === 'error').map((e) => e.code)).toEqual([
-    'provider_backpressure',
+    'transport_error',
     'provider_backpressure',
     'transport_error',
     'provider_error',

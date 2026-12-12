@@ -31,6 +31,7 @@ export class Player {
   private readonly maxMs: number;
   private readonly backlogMs: number;
   private readonly startupMs: number;
+  private readonly trimBacklogSilence: boolean;
   private readonly output: OutputActivity;
   private catchingUp = false;
   private deviceQuietTrimmed = 0;
@@ -78,10 +79,11 @@ export class Player {
     this.targetMs = config.startupMs ?? 120;
     this.startupMs = this.targetMs;
     this.backlogMs = config.backlogMs ?? 500;
+    this.trimBacklogSilence = config.trimBacklogSilence ?? true;
     this.output = new OutputActivity(rate, config);
     if (this.minMs > this.targetMs || this.targetMs > this.maxMs)
       throw new Error('Invalid player targets');
-    this.ring = new SampleRing(Math.ceil(rate * 2));
+    this.ring = new SampleRing(Math.ceil(rate * 2), true);
     this.resampler = new Resampler(24000, rate);
   }
   configure(clientGen: number, providerGen: number, epoch: number): void {
@@ -131,11 +133,7 @@ export class Player {
     const pcm = Float32Array.from(packet.samples, (sample) => sample / 32768);
     this.ledger.received(h);
     const samples = this.resampler.convert(pcm);
-    if (!this.ring.push(samples)) {
-      this.metrics.discarded += packet.samples.length;
-      this.metrics.backlogFaults++;
-      return false;
-    }
+    this.ring.push(samples);
     this.ledger.queued(this.resampler.sourceStart, samples.length, 24000 / this.rate);
     if (this.firstQueuedAt < 0 && this.ring.size) this.firstQueuedAt = now;
     if ((this.ring.size / this.rate) * 1000 > this.backlogMs) this.metrics.backlogFaults++;
@@ -207,6 +205,11 @@ export class Player {
       this.buffering = false;
       this.cleanSince = now;
     }
+    if (!this.buffering && this.ring.size < output.length) {
+      const tail = this.resampler.drain();
+      this.ring.push(tail);
+      this.ledger.queued(this.resampler.sourceStart, tail.length, 24000 / this.rate);
+    }
     let consumed = 0;
     for (let i = 0; i < output.length; i++) {
       const sample = this.buffering ? undefined : this.ring.take();
@@ -227,10 +230,11 @@ export class Player {
     return stop;
   }
   private recoverBacklog(): void {
+    if (!this.trimBacklogSilence) return;
     if (this.ring.size > (this.rate * this.backlogMs) / 1000) this.catchingUp = true;
     if (!this.catchingUp) return;
     const excess = Math.max(0, this.ring.size - Math.ceil((this.rate * this.targetMs) / 1000));
-    const skipped = this.ring.trimQuiet(excess, this.output.threshold, Math.round(this.rate / 100));
+    const skipped = this.ring.trimSilence(excess, Math.round(this.rate / 100));
     this.ledger.consume(skipped, false);
     const before = this.quietTrimmed();
     this.deviceQuietTrimmed += skipped;

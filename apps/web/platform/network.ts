@@ -38,7 +38,9 @@ export function connectBrowser(
     events.data(typeof data === 'string' ? data : new Uint8Array(data));
   return {
     send(data) {
-      if (socket.readyState !== Socket.OPEN || socket.bufferedAmount > 96000) return false;
+      const bytes = typeof data === 'string' ? data.length * 3 : data.byteLength;
+      if (socket.readyState !== Socket.OPEN || socket.bufferedAmount + bytes > 8 * 1024 * 1024)
+        return false;
       socket.send(typeof data === 'string' ? data : new Uint8Array(data));
       return true;
     },
@@ -47,6 +49,7 @@ export function connectBrowser(
 }
 
 export const browserScheduler = {
+  random: Math.random,
   after(milliseconds: number, work: () => void): () => void {
     const timer = setTimeout(work, milliseconds);
     return () => clearTimeout(timer);

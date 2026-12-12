@@ -11,6 +11,7 @@ import type {
   Scheduler,
 } from '@ovh/core/contracts';
 import { ClientFormation } from './client-formation';
+import type { ClientOrder } from './client-formation';
 import { number, object, text } from './protocol';
 
 const clarifyTool: LiveTool = {
@@ -22,7 +23,6 @@ const clarifyTool: LiveTool = {
 interface PendingClient {
   id: string;
   offset: number;
-  since: number;
   exchanges: ModelExchange[];
 }
 
@@ -34,7 +34,7 @@ export class ClientDispatcher {
   private readonly queue: PendingClient[] = [];
   private readonly calls = new Map<
     string,
-    { id: string; step: ModelStep; continuation: boolean; cancelTimeout(): void }
+    { id: string; step: ModelStep; continuation: boolean; cancelTimeout: (() => void) | undefined }
   >();
   private stopTimer: (() => void) | undefined;
   private controller: AbortController | undefined;
@@ -53,8 +53,8 @@ export class ClientDispatcher {
     },
   ) {
     preloadTokenizer();
-    this.callTimeoutMs = (options.input.idle?.continuationTimeoutSeconds ?? 30) * 1000;
-    this.formation = new ClientFormation((options.input.confirmationTimeoutSeconds ?? 60) * 1000);
+    this.callTimeoutMs = (options.input.idle?.continuationTimeoutSeconds ?? 0) * 1000;
+    this.formation = new ClientFormation((options.input.confirmationTimeoutSeconds ?? 0) * 1000);
   }
   event(event: { [key: string]: unknown }): void {
     if (this.closed) return;
@@ -82,7 +82,7 @@ export class ClientDispatcher {
       if (delegation['target'] !== 'client' || !id || offset === undefined || this.seen.has(id))
         return;
       this.seen.add(id);
-      this.queue.push({ id, offset, since: this.options.ports.now(), exchanges: [] });
+      this.queue.push({ id, offset, exchanges: [] });
     }
     this.schedule();
   }
@@ -104,21 +104,25 @@ export class ClientDispatcher {
   private async decide(): Promise<void> {
     const pending = this.queue[0];
     if (!pending || this.closed) return;
-    const { ports, scheduler, input } = this.options;
+    const { ports } = this.options;
     const formed = this.formation.inspect(pending.offset, ports.now());
-    if (formed.kind === 'wait') {
-      if (ports.now() - pending.since >= 5000) this.finish(pending.id, ports.strings.clarify);
-      else this.schedule();
+    if (formed.kind === 'wait') return;
+    if (formed.kind === 'duplicate') {
+      this.queue.shift();
+      this.schedule();
       return;
     }
     if (!formed.order || formed.kind === 'clarify') {
       this.finish(pending.id, ports.strings.clarify);
       return;
     }
+    await this.requestDecision(pending, formed.order);
+  }
+  private async requestDecision(pending: PendingClient, order: ClientOrder): Promise<void> {
+    const { ports, input } = this.options;
     const revision = this.formation.revision;
     const controller = new AbortController();
     this.controller = controller;
-    const deadline = scheduler.after(15000, () => controller.abort());
     try {
       const step = await ports.model.turn(
         {
@@ -126,7 +130,7 @@ export class ClientDispatcher {
           task: ports.task,
           summary: ports.envelope(
             JSON.stringify({
-              order: formed.order,
+              order,
               identity: `client:${input.providerGen}:${pending.id}`,
               state: input.stateBrief,
             }),
@@ -136,17 +140,13 @@ export class ClientDispatcher {
         },
         controller.signal,
       );
-      if (this.closed || this.paused) return;
-      if (controller.signal.aborted) {
-        this.finish(pending.id, ports.strings.clarify);
-        return;
-      }
+      if (this.closed || this.paused || controller.signal.aborted) return;
       if (revision !== this.formation.revision) return;
-      this.dispatch({ step, pending, order: formed.order });
+      this.dispatch({ step, pending, order });
     } catch {
-      if (!this.closed && !this.paused) this.finish(pending.id, ports.strings.clarify);
+      if (!this.closed && !this.paused && !controller.signal.aborted)
+        this.finish(pending.id, ports.strings.clarify);
     } finally {
-      deadline();
       this.controller = undefined;
       this.schedule();
     }
@@ -154,7 +154,7 @@ export class ClientDispatcher {
   private dispatch(candidate: {
     step: ModelStep;
     pending: PendingClient;
-    order: import('./client-formation').ClientOrder;
+    order: ClientOrder;
   }): void {
     const { step, pending, order } = candidate;
     const { ports, input } = this.options;
@@ -189,9 +189,10 @@ export class ClientDispatcher {
       this.queue.shift();
     }
     const callId = `client:${input.providerGen}:${pending.id}:${pending.exchanges.length}`;
-    const cancelTimeout = this.options.scheduler.after(this.callTimeoutMs, () =>
-      this.expireCall(callId),
-    );
+    const cancelTimeout =
+      this.callTimeoutMs > 0
+        ? this.options.scheduler.after(this.callTimeoutMs, () => this.expireCall(callId))
+        : undefined;
     this.calls.set(callId, { id: pending.id, step, continuation, cancelTimeout });
     this.append(
       gptProviderEvents.appendThinking,
@@ -217,7 +218,7 @@ export class ClientDispatcher {
     const call = this.calls.get(callId);
     if (!call || this.closed) return;
     const { id } = call;
-    call.cancelTimeout();
+    call.cancelTimeout?.();
     this.calls.delete(callId);
     if (call.continuation) {
       this.queue[0]?.exchanges.push({ response: call.step, results: [envelope] });
@@ -273,7 +274,7 @@ export class ClientDispatcher {
     this.stopTimer?.();
     this.controller?.abort();
     this.queue.length = 0;
-    for (const call of this.calls.values()) call.cancelTimeout();
+    for (const call of this.calls.values()) call.cancelTimeout?.();
     this.calls.clear();
   }
 }

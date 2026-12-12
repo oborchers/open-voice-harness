@@ -171,28 +171,19 @@ attention path.
 | Accepted silent injection                                                                                                                                  | `context_accepted`                                                  |
 | Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                                             |
 | Manual clear or speech clear confirmed by a subsequent user transcript                                                                                     | Attempt `interrupted`, message `uncertain`, no automatic redelivery |
-| Other epoch or generation change, or disconnect beyond the buffer grace                                                                                    | Attempt `interrupted`, requeued within the three-attempt cap        |
-| Incomplete evidence, underrun, unknown device state or 15 seconds without completion                                                                       | `uncertain`, at most one more attempt at a pause                    |
-| Second uncertain attempt                                                                                                                                   | Remains visible as `uncertain`, with no retry loop                  |
+| Unconfirmed device interruption | Attempt `interrupted`, message available for a later eligible pause |
+| Playback ends or the connection is lost before hearing is proven | Attempt and message `uncertain`, eligible in a later call |
 
 GPT-Live does not supply reliable content-to-audio attribution or a content-end
 signal. Its production delivery therefore remains `uncertain`. Transcript text,
 an empty buffer and append acknowledgement alone cannot establish `heard`.
 The fake tests exercise complete evidence independently of that provider limit.
 
-The attempt deadline is fixed at 15 seconds from injection. A spoken message
-that takes longer cannot reach `heard` on that attempt, even with an otherwise
-fully observable provider. It remains `uncertain` and may receive the single
-retry at a later pause. Long messages should be summarized by the speech profile.
-This deadline is a known limit, not a measurement of whether the user heard it.
-
-A confirmed speech or manual stop also suppresses automatic delivery after that deadline.
-An unconfirmed speech clear stays `uncertain` and permits the single retry.
-All delivery causes together permit at most three attempts per message.
-The interruption reason persists on the attempt. Later state refreshes and
-provider restoration omit that message from the voice attention context.
-The transcript and message lookup retain it with honest hearing uncertainty.
-Task results remain available through `agent_result`. New messages still deliver.
+A pending delivery can collect evidence for as long as it remains active. An
+uncertain attempt is eligible again when the next call begins. A confirmed
+manual or speech stop still suppresses automatic delivery. The transcript
+and message lookup retain the full message and its delivery history. Task
+results remain available through `agent_result`.
 See [the interruption replay](interruption-replay.md) for the recorded regression.
 
 Questions use `PendingInputs`, just like backend questions. They carry source,

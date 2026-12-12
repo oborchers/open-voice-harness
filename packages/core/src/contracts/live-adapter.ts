@@ -96,7 +96,7 @@ export interface LiveHttpRequest {
   url: string;
   authorization: LiveAuthorization;
   body: object;
-  timeoutMs: number;
+  signal?: AbortSignal;
 }
 
 export interface LiveAdapterPorts {
@@ -135,3 +135,6 @@ export interface RegisteredLiveAdapter {
   select(raw: LiveAdapterInput): SelectedLive;
   close?(): void;
 }
+
+/** Credentials, configuration or a protocol handshake were definitively rejected. */
+export class LiveConnectionRejected extends Error {}

@@ -1,6 +1,6 @@
 import { externalEnvelope, profileText, deliverySuppressed } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import type { Attempt, ExternalEnvelope, SessionId } from '@ovh/core/contracts';
+import type { Attempt, ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
 
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
@@ -41,4 +41,12 @@ export function resumeLine(store: Store, id: SessionId, template: string, gap: n
       .replaceAll('{tasks}', String(snapshot.tasks.length))
       .replaceAll('{requests}', String(snapshot.requests.length)),
   );
+}
+
+export function connectionNotice(
+  profile: RuntimeConfig['profile'],
+  gapMs: number,
+): string | undefined {
+  const threshold = (profile.recovery?.briefAfterSeconds ?? 60) * 1000;
+  return profile.strings[gapMs >= threshold ? 'resume_brief' : 'resume_gap'];
 }

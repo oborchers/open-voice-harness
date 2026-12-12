@@ -4,7 +4,7 @@ import { parseId } from '@ovh/core/contracts';
 import { fixture } from './relay-fixture';
 
 for (const attempted of [false, true]) {
-  test(`conversation start delivers only never attempted task notices, prior attempt=${attempted}`, () => {
+  test(`conversation start retries an unresolved notice, prior attempt=${attempted}`, () => {
     const attention: StateAttention = new StateAttention(() => ({
       count: f.store
         .records(f.state().id)
@@ -42,7 +42,7 @@ for (const attempted of [false, true]) {
       f.hello(c, { newStart: true });
       f.time.advance(16000);
       const spoken = () => f.injected.filter((item) => item.mode === 'spoken');
-      expect(spoken()).toHaveLength(attempted ? 0 : 1);
+      expect(spoken()).toHaveLength(1);
       if (!attempted)
         expect(JSON.parse((spoken()[0]!.text as { text: string }).text)).toEqual({
           taskId,
@@ -54,8 +54,8 @@ for (const attempted of [false, true]) {
       c = f.client();
       f.hello(c, { newStart: true });
       f.time.advance(16000);
-      expect(spoken()).toHaveLength(attempted ? 0 : 1);
-      expect(messages.list()[0]!.attempts).toHaveLength(1);
+      expect(spoken()).toHaveLength(2);
+      expect(messages.list()[0]!.attempts).toHaveLength(attempted ? 3 : 2);
       expect(f.store.record(taskId)?.data).toMatchObject({ output: 'Full task result' });
     } finally {
       delivery.close();

@@ -93,9 +93,16 @@ test('standby needs an operation and speech wake, message wake remains separate'
   expect(new IdlePolicy(undefined).message(true)).toBe('queued');
 });
 
-test('default active policy has an independent safety limit even without idle capabilities or speech detection', () => {
+test('active policy stays open unless a silence limit is configured', () => {
   const policy = new IdlePolicy(undefined);
   expect(policy.decide({ ...input, quietSeconds: 30, canDetect: false })).toBe('active');
-  expect(policy.decide({ ...input, quietSeconds: 600, canDetect: false })).toBe('timeout');
+  expect(policy.decide({ ...input, quietSeconds: 6000, canDetect: false })).toBe('active');
+  expect(
+    new IdlePolicy(undefined, { safetyCloseAfterSeconds: 600 }).decide({
+      ...input,
+      quietSeconds: 600,
+      canDetect: false,
+    }),
+  ).toBe('timeout');
   expect(policy.decide({ ...input, quietSeconds: 601, busy: true })).toBe('active');
 });

@@ -134,7 +134,11 @@ function Primary(props: ComposerProps) {
     <>
       {inCall && (
         <IconButton
-          label="End conversation"
+          label={
+            state.phase === 'reconnecting' || state.status === 'reconnecting'
+              ? 'Cancel reconnecting'
+              : 'End conversation'
+          }
           variant="danger"
           disabled={state.phase === 'ending'}
           onClick={props.finish}
@@ -187,7 +191,10 @@ function placeholder({ asked, muted, inCall }: ComposerProps): string {
 /** What stands above the row: the call state, a refusal and the question being answered. */
 function Status({ state, inCall, muted, draft, asked }: ComposerProps) {
   const label = inCall ? callLabel(state) : '';
-  const shown = muted && inCall ? 'Microphone muted' : label;
+  const shown =
+    muted && inCall && state.phase !== 'reconnecting' && state.status !== 'reconnecting'
+      ? 'Microphone muted'
+      : label;
   // The mark and the mute button show these two; other states are written out.
   const unseen = shown === 'Listening' || shown === 'Microphone muted';
   return (

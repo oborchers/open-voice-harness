@@ -25,7 +25,7 @@ function task(f: ReturnType<typeof messagesFixture>, title = 'Readme') {
   return id;
 }
 for (const state of ['interrupted', 'uncertain', 'heard'] as const) {
-  test(`a ${state} attempt from a prior call stays silent while a new result is delivered`, () => {
+  test(`a prior ${state} delivery is retried in a new call only when the outcome is unresolved`, () => {
     const f = messagesFixture();
     try {
       const taskId = task(f);
@@ -33,14 +33,22 @@ for (const state of ['interrupted', 'uncertain', 'heard'] as const) {
       f.delivery.settle(first.attemptId, { outcome: 'uncertain' });
       const attempt = f.store.record(first.attemptId) as Attempt;
       f.store.putRecord({ ...attempt, state });
+      if (state !== 'interrupted') expect(f.delivery.take('pause')).toBeUndefined();
       f.store.claimVoice(
         f.sessionId,
         f.store.snapshot(f.sessionId).session.clientGen,
         { token: 'new', newStart: true },
         { hash: (text) => text },
       );
-      expect(f.delivery.take('pause')).toBeUndefined();
-      expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(0);
+      const next = f.delivery.take('pause');
+      if (state === 'heard') {
+        expect(next).toBeUndefined();
+        expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(0);
+      } else {
+        expect(JSON.parse(next!.envelope.text)).toMatchObject({ taskId, title: 'Readme' });
+        f.delivery.settle(next!.attemptId, { outcome: 'uncertain' });
+        expect(f.delivery.take('pause')).toBeUndefined();
+      }
       expect(f.store.record(taskId)?.data).toMatchObject({
         output: 'Detailed result '.repeat(400),
       });
@@ -48,13 +56,13 @@ for (const state of ['interrupted', 'uncertain', 'heard'] as const) {
         f.store.conversations.history(f.sessionId).filter((entry) => entry.kind === 'task_notice'),
       ).toMatchObject([{ kind: 'task_notice', taskId }]);
       const fresh = task(f, 'New work');
-      const next = f.delivery.take('pause')!;
-      expect(JSON.parse(next.envelope.text)).toMatchObject({
+      const newResult = f.delivery.take('pause')!;
+      expect(JSON.parse(newResult.envelope.text)).toMatchObject({
         taskId: fresh,
         title: 'New work',
         state: 'completed',
       });
-      expect(next.envelope.text).not.toContain('Detailed result');
+      expect(newResult.envelope.text).not.toContain('Detailed result');
     } finally {
       f.close();
     }
@@ -94,7 +102,11 @@ test('never attempted results completed while disconnected are announced once to
             (message.attempts[0].data as { accepted: boolean }).accepted,
         ),
     ).toBe(true);
-    f.time.advance(15001);
+    f.time.advance(30000);
+    expect(f.messages.list().every((message) => message.attempts[0]?.state === 'pending')).toBe(
+      true,
+    );
+    playback.ended();
     expect(playback.inject('pause')).toBe(false);
     expect(f.messages.list().map((message) => message.message.state)).toEqual([
       'uncertain',
@@ -136,7 +148,7 @@ test('new long task results yield a bounded status with details retained for ret
   }
 });
 
-test('resuming a call preserves interrupted retries while an explicit new call suppresses them', () => {
+test('interrupted deliveries remain available on a resumed or an explicit new call', () => {
   const f = messagesFixture();
   const digest = { hash: (text: string) => text };
   try {
@@ -161,8 +173,8 @@ test('resuming a call preserves interrupted retries while an explicit new call s
     f.delivery.settle(retry.attemptId, { outcome: 'interrupted' });
     f.store.claimVoice(f.sessionId, 2, { token: 'third', newStart: true }, digest);
     expect(f.store.voice.callGeneration(f.sessionId)).toBe(2);
-    expect(f.delivery.take('pause')).toBeUndefined();
-    expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(0);
+    expect(f.delivery.take('pause')).toBeDefined();
+    expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(1);
   } finally {
     f.close();
   }
@@ -178,7 +190,7 @@ test('previously attempted unanswered questions stay open and answerable on a la
     const attempt = f.delivery.take('pause')!;
     f.delivery.settle(attempt.attemptId, { outcome: 'interrupted' });
     f.store.claimVoice(f.sessionId, 0, { token: 'new', newStart: true }, { hash: (text) => text });
-    expect(f.delivery.take('pause')).toBeUndefined();
+    expect(f.delivery.take('pause')).toBeDefined();
     expect(f.inputs.list()).toHaveLength(1);
     await f.messages.answer(question.message.id, 'Yes');
     expect(f.messages.get(question.message.id).message.state).toBe('answered');

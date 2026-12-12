@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { parseAudioControl } from '@ovh/core';
-import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
+import { decodeAudio, encodeAudio, retryDelay } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, PlaybackProgress } from '@ovh/core/contracts';
 import { virtualTime } from './time';
 import { VoiceClient } from '../../apps/web/client/controller';
@@ -373,7 +373,13 @@ test('permission, socket creation, tones and close failures surface without leav
     const f = fixture();
     f.fail(failure);
     await f.client.start();
-    if (failure === 'connect') f.time.advance(20000);
+    if (failure === 'connect') {
+      f.time.advance(20000);
+      expect(f.client.phase).toBe('reconnecting');
+      await f.client.finish();
+      expect(f.time.pending).toBe(0);
+      continue;
+    }
     if (failure === 'play' || failure === 'close') {
       f.network.open();
       f.network.data(JSON.stringify({ ...welcome, strings: {} }));
@@ -383,7 +389,7 @@ test('permission, socket creation, tones and close failures surface without leav
     }
     await settle();
     expect(f.client.phase).toBe('idle');
-    expect(f.states.at(-1)).toBe(failure === 'connect' ? 'connection_failed' : 'error');
+    expect(f.states.at(-1)).toBe('error');
   }
 });
 test('ending during permission or detector loading cannot resurrect a client or open another provider', async () => {
@@ -468,15 +474,19 @@ test('network reconnect keeps one device and sends rotated token with actual las
   await f.client.finish();
   expect(f.time.pending).toBe(0);
 });
-test('client reconnect attempts are bounded; takeover does not reconnect', async () => {
+test('client retries past the old ceiling until canceled; takeover stays terminal', async () => {
   const f = fixture();
   await f.start();
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 10; i++) {
     f.network.closed();
-    f.time.advance(4000);
+    f.time.advance(30000);
   }
   await settle();
+  expect(f.client.phase).toBe('reconnecting');
+  await f.client.finish();
   expect(f.client.phase).toBe('idle');
+  expect(f.time.pending).toBe(0);
+  expect(f.plays).toEqual(['ready', 'lost']);
   expect(f.counts.creates).toBe(1);
   const g = fixture();
   await g.start();
@@ -839,20 +849,22 @@ test('capture stops before its off observation and the finish control', async ()
   expect(controls.findIndex((c) => c.type === 'finish')).toBeGreaterThan(off);
 });
 
-test('initial provider failures stop after three retries without repeated lost tones', async () => {
+test('initial provider failures beyond the old ceiling remain cancelable and silent', async () => {
   const f = fixture();
   await f.client.start();
   f.network.open();
   f.network.data(JSON.stringify({ ...welcome, transport: 'webrtc' }));
   await settle();
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 10; i++) {
     f.network.data(
       JSON.stringify({ type: 'connection', reason: 'reconnecting', providerGen: i + 1 }),
     );
     await settle();
   }
+  expect(f.client.phase).toBe('reconnecting');
+  expect(f.states.at(-1)).toBe('reconnecting');
+  await f.client.finish();
   expect(f.client.phase).toBe('idle');
-  expect(f.states.at(-1)).toBe('connection_failed');
   expect(f.plays).toEqual([]);
   expect(f.time.pending).toBe(0);
 });
@@ -974,4 +986,14 @@ test('local detector loading and inference failures visibly end the call instead
     ).toContainEqual({ type: 'finish' });
     expect(f.counts.closes).toBe(1);
   }
+});
+
+test('reconnect delay is jittered and grows to a bounded interval', () => {
+  const { scheduler } = virtualTime();
+  const jitter = { ...scheduler, random: () => 0 };
+  expect(retryDelay(0, scheduler)).toBe(250);
+  expect(retryDelay(0, jitter)).toBe(188);
+  expect(retryDelay(1, jitter)).toBe(375);
+  expect(retryDelay(100, jitter)).toBe(22500);
+  expect(retryDelay(100, scheduler)).toBe(30000);
 });

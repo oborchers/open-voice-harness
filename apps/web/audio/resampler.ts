@@ -50,9 +50,16 @@ export class Resampler {
       return input.slice();
     }
     for (const sample of input) this.data.push(sample);
+    return this.produce(this.start + this.data.length - this.radius);
+  }
+  /** Finish the buffered source when playback would otherwise underrun. */
+  drain(): Float32Array {
+    this.outputStart = this.time;
+    return this.produce(this.start + this.data.length);
+  }
+  private produce(end: number): Float32Array {
     const output: number[] = [];
-    const end = this.start + this.data.length;
-    while (this.time + this.radius < end) {
+    while (this.time < end) {
       const center = Math.floor(this.time);
       const fraction = Math.min(this.phases - 1, Math.floor((this.time - center) * this.phases));
       const weights = this.kernels[fraction]!;

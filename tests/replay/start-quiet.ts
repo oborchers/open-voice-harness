@@ -52,6 +52,7 @@ export function startQuiet(r: Replay): void {
         f.time.advance(e.at - previousTime);
         previousTime = e.at;
         if (e.type === 'live.ready') {
+          playback.disconnected();
           f.store.claimVoice(
             f.sessionId,
             f.store.snapshot(f.sessionId).session.clientGen,
@@ -62,11 +63,12 @@ export function startQuiet(r: Replay): void {
           playback.inject('pause');
         }
         if (e.type === 'record.changed' && e.data['state'] === 'pending') playback.inject('pause');
-        if (starts) expect(spoken).toHaveLength(priorAttempt ? 0 : 1);
+        if (starts) expect(spoken).toHaveLength(starts);
       }
       f.time.advance(60000);
       expect(playback.inject('pause')).toBe(false);
-      expect(f.messages.list()[0]!.attempts).toHaveLength(1);
+      expect(f.messages.list()[0]!.attempts).toHaveLength(priorAttempt ? 3 : 2);
+      playback.ended();
       expect(f.store.record(taskId)?.data).toMatchObject({
         output: 'Full synthetic result remains available',
       });
@@ -90,7 +92,7 @@ export function startQuiet(r: Replay): void {
         },
       });
       expect(playback.inject('pause')).toBe(true);
-      expect(spoken).toHaveLength(priorAttempt ? 1 : 2);
+      expect(spoken).toHaveLength(3);
     } finally {
       f.close();
     }

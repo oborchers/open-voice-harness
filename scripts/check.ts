@@ -100,6 +100,8 @@ const metadata = (await Bun.file('dist/web/meta.json').json()) as {
 };
 if (browserBoundary(Object.keys(metadata.inputs)).length)
   throw new Error('Forbidden module in browser bundle');
+run(['bun', 'node_modules/.bin/playwright', 'install', 'chromium', '--only-shell']);
+run(['bun', 'run', 'test:browser-burst']);
 run(
   [
     'bun',

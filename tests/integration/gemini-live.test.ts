@@ -332,22 +332,22 @@ test('experimental profile connects through local Gemini socket, clears playback
   }
 });
 
-test('typed Gemini input waits for setup and times out when a reconnect stays unready', async () => {
+test('typed Gemini input queues through slow startup and reconnect, and fails on explicit hangup', async () => {
+  const { virtualTime } = await import('../unit/time');
+  const time = virtualTime();
   const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-typed-ready-'));
   const profile = readFileSync('examples/gemini-experimental/profile.toml', 'utf8').replace(
     'language = "de-DE"\n',
     '',
   );
-  writeFileSync(
-    join(root, 'config.toml'),
-    `${profile}\n[profile.recovery]\nrenewalMinSeconds = 1\n`,
-  );
+  writeFileSync(join(root, 'config.toml'), profile);
   const requests: { [key: string]: unknown }[] = [];
   let onSetup: (events: LiveSocketEvents) => void = () => {};
   const observeSetup = () => new Promise<LiveSocketEvents>((resolve) => (onSetup = resolve));
   const runtime = start(
     { cwd: root, home: root, port: 0 },
     {
+      liveScheduler: time.scheduler,
       liveSockets: {
         open(events) {
           queueMicrotask(() => events.open());
@@ -374,26 +374,50 @@ test('typed Gemini input waits for setup and times out when a reconnect stays un
     expect(requests[0]).not.toHaveProperty('setup.generationConfig.speechConfig.languageCode');
     const input = { text: 'Sende nach Verbindungsaufbau' };
     const waiting = (await (await post(messages.href, 'wait', input)).json()) as TypedMessage;
-    expect(runtime.store.typed.get(waiting.id)?.state).toBe('running');
+    expect(runtime.store.typed.get(waiting.id)?.state).toBe('queued');
+    time.advance(15000);
+    expect(runtime.store.typed.get(waiting.id)?.state).toBe('queued');
     expect(requests.filter((value) => value['realtimeInput'])).toEqual([]);
     const delivered = terminalMessage(runtime.store, waiting.id);
     socket.message('{"setupComplete":{}}');
-    await call;
+    const { ws } = await call;
     expect((await delivered).state).toBe('delivered');
     expect(requests.at(-1)).toEqual({ realtimeInput: input });
 
     const replacement = observeSetup();
     socket.closed();
-    await replacement;
-    const expired = (await (
-      await post(messages.href, 'timeout', { text: 'Neu verbinden' })
+    time.advance(1000);
+    const second = await replacement;
+    const retry = { text: 'Neu verbinden' };
+    const queued = (await (await post(messages.href, 'reconnect', retry)).json()) as TypedMessage;
+    time.advance(15000);
+    expect(runtime.store.typed.get(queued.id)?.state).toBe('queued');
+    const retried = terminalMessage(runtime.store, queued.id);
+    second.message('{"setupComplete":{}}');
+    expect((await retried).state).toBe('delivered');
+
+    const third = observeSetup();
+    second.closed();
+    time.advance(1000);
+    await third;
+    const canceled = (await (
+      await post(messages.href, 'cancel', { text: 'Einzeln abbrechen' })
     ).json()) as TypedMessage;
-    expect(runtime.store.typed.get(expired.id)?.state).toBe('running');
-    expect(await terminalMessage(runtime.store, expired.id)).toMatchObject({
+    const interrupted = await post(`${messages.href}/${canceled.id}/cancel`, 'interrupt', {});
+    expect(await interrupted.json()).toMatchObject({ state: 'interrupted' });
+    const stillWaiting = (await (
+      await post(messages.href, 'hangup', { text: 'Nie zugestellt' })
+    ).json()) as TypedMessage;
+    const failed = terminalMessage(runtime.store, stillWaiting.id);
+    ws.send(JSON.stringify({ type: 'finish' }));
+    expect(await failed).toMatchObject({
       state: 'failed',
-      error: 'The voice connection is still starting. Try again when it is ready.',
+      error: 'The voice connection ended before this message could be delivered.',
     });
-    expect(requests.filter((value) => value['realtimeInput'])).toEqual([{ realtimeInput: input }]);
+    expect(requests.filter((value) => value['realtimeInput'])).toEqual([
+      { realtimeInput: input },
+      { realtimeInput: retry },
+    ]);
   } finally {
     cleanup.forEach((close) => close());
     runtime.close();

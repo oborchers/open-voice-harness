@@ -1,3 +1,4 @@
+import { LiveConnectionRejected, retryDelay } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
   ClientDispatcherPorts,
@@ -55,7 +56,8 @@ export class GptWebRtc extends GptLive {
   private revision = 0;
   private epoch = 0;
   private negotiating = false;
-  private reattached = false;
+  private reconnectAttempts = 0;
+  private abort: AbortController | undefined;
   private cancelWait: (() => void) | undefined;
   private cancelReplay: (() => void) | undefined;
   private replaying = false;
@@ -67,7 +69,7 @@ export class GptWebRtc extends GptLive {
     private readonly provider: WebRtcProvider,
     private readonly timers: Scheduler,
     private readonly digest: Digest,
-    private readonly reattachDelayMs = 5000,
+    private readonly reattachDelayMs = 250,
     options: {
       contextLimit?: number;
       client?: ClientDispatcherPorts;
@@ -103,7 +105,7 @@ export class GptWebRtc extends GptLive {
     super.connect(input);
     this.input = input;
     this.seen.clear();
-    this.cancelWait = this.timers.after(10000, () => this.failed());
+    this.abort = new AbortController();
     this.emit({ type: 'rtc.offer_requested', providerGen: input.providerGen });
   }
   async negotiate(offer: string): Promise<string> {
@@ -115,17 +117,26 @@ export class GptWebRtc extends GptLive {
       const session = await this.provider.create(
         webRtcSession(this.input, this.startupFrame!.session),
         offer,
+        this.abort?.signal,
       );
       if (revision !== this.revision) {
         void session.close().catch(() => {});
         throw new Error('Stale WebRTC negotiation');
       }
       this.session = session;
-      await this.attach(false);
+      try {
+        await this.attach(false);
+      } catch (error) {
+        if (revision !== this.revision)
+          throw new Error('Stale sideband attachment', { cause: error });
+        if (error instanceof LiveConnectionRejected) throw error;
+        this.lost();
+      }
       return session.answer;
-    } catch {
-      if (revision === this.revision) this.failed();
-      throw new Error('WebRTC negotiation failed');
+    } catch (error) {
+      if (revision === this.revision && error instanceof LiveConnectionRejected)
+        this.rejected(this.input.providerGen);
+      throw error;
     } finally {
       if (revision === this.revision) this.negotiating = false;
     }
@@ -137,25 +148,29 @@ export class GptWebRtc extends GptLive {
     const pending: string[] = [];
     let attached = false;
     const current = () => revision === this.revision && epoch === this.epoch;
-    const socket = await this.session!.attach({
-      open() {},
-      message: (data) => {
-        if (!current()) return;
-        if (attached) this.receiveSideband(data);
-        else pending.push(data);
+    const socket = await this.session!.attach(
+      {
+        open() {},
+        message: (data) => {
+          if (!current()) return;
+          if (attached) this.receiveSideband(data);
+          else pending.push(data);
+        },
+        error: () => {
+          if (attached && current()) this.lost();
+        },
+        closed: () => {
+          if (attached && current()) this.lost();
+        },
       },
-      error: () => {
-        if (attached && current()) this.lost();
-      },
-      closed: () => {
-        if (attached && current()) this.lost();
-      },
-    });
+      this.abort?.signal,
+    );
     if (!current()) {
       socket.close();
       throw new Error('Stale sideband attachment');
     }
     this.attachment = socket;
+    this.reconnectAttempts = 0;
     attached = true;
     this.cancelWait?.();
     this.cancelWait = undefined;
@@ -219,22 +234,27 @@ export class GptWebRtc extends GptLive {
     this.emit({ type: 'rtc.disconnected', providerGen: this.input!.providerGen });
     ++this.epoch;
     old?.close();
-    if (this.reattached) {
-      this.failed();
-      return;
-    }
-    this.reattached = true;
+    this.reattach();
+  }
+  private reattach(): void {
     const revision = this.revision;
-    this.cancelWait = this.timers.after(this.reattachDelayMs, () => {
+    const delay = retryDelay(this.reconnectAttempts++, this.timers, this.reattachDelayMs);
+    this.cancelWait = this.timers.after(delay, () => {
       this.cancelWait = undefined;
-      void this.attach(true).catch(() => {
-        if (revision === this.revision) this.failed();
+      void this.attach(true).catch((error: unknown) => {
+        if (revision !== this.revision || !this.input) return;
+        if (error instanceof LiveConnectionRejected) this.rejected(this.input.providerGen);
+        else this.reattach();
       });
     });
   }
-  private failed(): void {
-    if (!this.input) return;
-    this.close('webrtc_failed');
+  private rejected(providerGen: number): void {
+    this.emit({
+      type: 'error',
+      providerGen,
+      code: 'provider_rejected',
+      message: 'Provider rejected the connection',
+    });
   }
   power(state: string): boolean {
     // Timeout is configured at creation. Only session.paused confirms actual standby.
@@ -256,6 +276,8 @@ export class GptWebRtc extends GptLive {
     super.submitToolResult(callId, envelope, providerGen);
   }
   override close(reason = 'close_requested'): void {
+    this.abort?.abort();
+    this.abort = undefined;
     this.cancelReplay?.();
     this.cancelReplay = undefined;
     this.replaying = false;
@@ -273,7 +295,8 @@ export class GptWebRtc extends GptLive {
     super.close(reason);
     this.attachment = undefined;
     this.callbacks = undefined;
-    this.negotiating = this.reattached = false;
+    this.negotiating = false;
+    this.reconnectAttempts = 0;
     this.results.clear();
     if (unattached) void unattached.close().catch(() => {});
   }

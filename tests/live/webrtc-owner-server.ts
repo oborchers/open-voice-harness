@@ -17,7 +17,7 @@ const probes = ['websocket', 'webrtc'].map((transport) => {
     )
     .replace('transport = "webrtc"', `transport = "${transport}"`)
     .replace('closeAfterSeconds = 15', 'standbyAfterSeconds = 5\ncloseAfterSeconds = 60')
-    .replace('maxRenewals = 12', 'maxRenewals = 0');
+    .replace('[profile.recovery]', '[profile.recovery]\nmaxRenewals = 0');
   writeFileSync(join(home, 'config.toml'), profile);
   const runtime = start({ cwd: root, home, port: 0 });
   const log = join(root, `${transport}.jsonl`);

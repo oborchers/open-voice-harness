@@ -92,7 +92,7 @@ export interface LiveSocketEvents {
   open(): void;
   message(data: string): void;
   closed(): void;
-  error(): void;
+  error(failure?: 'rejected'): void;
 }
 export interface LiveSocketFactory {
   open(events: LiveSocketEvents): LiveSocket;
@@ -102,9 +102,10 @@ export interface WebRtcProvider {
   create(
     session: object,
     offer: string,
+    signal?: AbortSignal,
   ): Promise<{
     answer: string;
-    attach(events: LiveSocketEvents): Promise<LiveSocket>;
+    attach(events: LiveSocketEvents, signal?: AbortSignal): Promise<LiveSocket>;
     close(): Promise<void>;
     expiresAt?: number;
   }>;
@@ -126,6 +127,7 @@ export interface AudioRelay {
   close(): void;
 }
 export interface Scheduler {
+  random?(): number;
   after(milliseconds: number, work: () => void): () => void;
 }
 export interface AgentBackend {

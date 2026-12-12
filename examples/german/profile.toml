@@ -24,20 +24,12 @@ model = "gpt-5.6-luna"
 api_key = "env:OPENAI_API_KEY"
 [profile.idle]
 policy = "active"
-safetyCloseAfterSeconds = 600
 closeAfterSeconds = 15
 awayAfterSeconds = 5
 inputBufferSeconds = 5
-maxWakesPerHour = 60
-wakeMinSeconds = 15
-continuationTimeoutSeconds = 30
 
 [profile.recovery]
-bufferSeconds = 5
 briefAfterSeconds = 60
-graceSeconds = 120
-renewalMinSeconds = 5
-maxRenewals = 12
 refreshIntervalSeconds = 60
 
 [profile.detector]

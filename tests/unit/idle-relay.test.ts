@@ -553,21 +553,16 @@ test('probe PCM needs explicit speech activity to prevent idle closure while inp
   }
 });
 
-test('default stays active after 30 seconds and ends the conversation at the 600-second safety limit', () => {
+test('default stays active beyond the old ten-minute silence limit', () => {
   const f = fixture({}, undefined, gptLiveCapabilities);
   const c = f.client();
   f.hello(c);
   f.time.advance(30000);
   expect(f.live.accepts(1)).toBe(true);
   expect(c.controls().some((event) => event.reason === 'power')).toBe(false);
-  f.time.advance(569750);
+  f.time.advance(1170000);
   expect(c.closes).toBe(0);
-  f.time.advance(250);
-  expect(c.closes).toBe(1);
-  expect(c.controls().at(-1)).toMatchObject({ reason: 'silence_timeout' });
-  expect(
-    f.store.events(0).find((event) => event.type === 'provider.close_requested')?.data,
-  ).toMatchObject({ reason: 'silence_timeout' });
+  expect(f.live.accepts(1)).toBe(true);
   f.done();
 });
 
@@ -662,7 +657,11 @@ test('default provider budget permits continuous work beyond two hours', () => {
 test('active waits for delegated work beyond ten minutes while allowing spoken attention, auto still closes', () => {
   for (const policy of ['active', 'auto']) {
     const signal = attention();
-    const f = fixture({ idle: { policy, closeAfterSeconds: 2 } }, signal, gptLiveCapabilities);
+    const f = fixture(
+      { idle: { policy, closeAfterSeconds: 2, safetyCloseAfterSeconds: 600 } },
+      signal,
+      gptLiveCapabilities,
+    );
     const c = f.client();
     f.hello(c);
     const task = {

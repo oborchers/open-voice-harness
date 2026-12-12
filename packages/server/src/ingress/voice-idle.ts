@@ -27,6 +27,7 @@ export class VoiceIdle {
   private speaking = false;
   private outputPlaying = false;
   private outputObserved = false;
+  private devicePlaying = false;
   private injecting = false;
   private pending: 'now' | 'pause' | 'silent' | undefined;
   private wakeAt: number | undefined;
@@ -303,6 +304,8 @@ export class VoiceIdle {
       this.outputObserved = true;
       if (control.playing && this.options.live.negotiate) this.output();
       else if (control.playing || this.outputPlaying) this.activity();
+      if (this.devicePlaying && !control.playing) this.delivery?.ended();
+      this.devicePlaying = control.playing;
       this.outputPlaying = control.playing;
     }
     if (
@@ -321,6 +324,7 @@ export class VoiceIdle {
   }
   away(): void {
     this.activity(false);
+    this.delivery?.disconnected();
     this.options.store.recordEvent(this.options.id, 'idle.away', {});
   }
   private deliver(): void {
@@ -392,6 +396,10 @@ export class VoiceIdle {
     this.interruption.stop(reason, this.outputPlaying);
     this.delivery?.interrupt(reason);
   }
+  providerClosed(): void {
+    this.interruption.stop(undefined, this.outputPlaying);
+    this.delivery?.disconnected();
+  }
   close(): void {
     this.interruption.reset();
     this.interruption.activity(false);
@@ -404,6 +412,7 @@ export class VoiceIdle {
     this.speaking = false;
     this.outputPlaying = false;
     this.outputObserved = false;
+    this.devicePlaying = false;
   }
   dispose(): void {
     this.close();

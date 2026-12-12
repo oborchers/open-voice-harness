@@ -323,6 +323,19 @@ test('WebRTC durable attention receives relay receipts and finishes uncertain wi
   });
   expect(messages.get(message.message.id).message.state).not.toBe('heard');
   f.time.advance(30000);
+  expect(messages.get(message.message.id).attempts[0]?.state).toBe('pending');
+  for (const playing of [true, false])
+    f.relay.receive(
+      c.link,
+      JSON.stringify({
+        type: 'media_output',
+        clientGen: f.state().clientGen,
+        providerGen: f.state().providerGen,
+        playbackEpoch: f.state().playbackEpoch,
+        time: 0,
+        playing,
+      }),
+    );
   const final = messages.get(message.message.id);
   expect(final.message.state).toBe('uncertain');
   expect(final.attempts).toHaveLength(1);
@@ -446,15 +459,23 @@ test('obsolete client fixture is rejected before provider reservation, including
   f.done();
 });
 
-test('initial RTC negotiation timeouts stop after the initial connection and three retries', () => {
+test('a slow RTC offer does not restart the provider, and an observed failed peer can retry', () => {
   const f = fixture();
   const c = f.client();
   c.hello();
-  for (let i = 0; i < 4; i++) f.time.advance(12000);
-  expect(c.sent.filter((event) => event['type'] === 'rtc.offer_requested')).toHaveLength(4);
-  expect(c.sent.at(-1)).toMatchObject({ reason: 'provider_unavailable' });
-  expect(c.closes).toBe(1);
-  f.time.advance(120000);
-  expect(c.sent.filter((event) => event['type'] === 'rtc.offer_requested')).toHaveLength(4);
+  f.time.advance(60000);
+  expect(c.sent.filter((event) => event['type'] === 'rtc.offer_requested')).toHaveLength(1);
+  expect(c.sent.some((event) => event['reason'] === 'provider_unavailable')).toBe(false);
+  f.relay.receive(
+    c.link,
+    JSON.stringify({
+      type: 'webrtc_failed',
+      clientGen: f.state().clientGen,
+      providerGen: f.state().providerGen,
+      playbackEpoch: f.state().playbackEpoch,
+    }),
+  );
+  f.time.advance(250);
+  expect(c.sent.filter((event) => event['type'] === 'rtc.offer_requested')).toHaveLength(2);
   f.done();
 });
