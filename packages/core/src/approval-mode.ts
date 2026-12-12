@@ -13,7 +13,7 @@ import type {
 interface ApprovalStore {
   approvals: ApprovalModes;
   conversations: { history(id: SessionId): { sequence: number }[] };
-  snapshot(id: SessionId): { session: { folder: string } };
+  session(id: SessionId): { folder: string };
   transaction<T>(work: () => T): T;
   recordEvent(id: SessionId, type: string, data: unknown): void;
 }
@@ -34,7 +34,7 @@ export class ApprovalModes {
     mode: ApprovalMode,
     fallback: ApprovalMode = 'ask',
   ): void {
-    const folder = store.snapshot(sessionId).session.folder;
+    const folder = store.session(sessionId).folder;
     const previous = this.get(folder, fallback);
     store.transaction(() => {
       this.db
@@ -71,7 +71,7 @@ export function voiceApprovalMode(
   requested: 'get' | ApprovalMode,
 ): JsonValue {
   const { store, sessionId } = ports;
-  const folder = store.snapshot(sessionId).session.folder;
+  const folder = store.session(sessionId).folder;
   const mode = store.approvals.get(folder, ports.fallback);
   if (requested === 'get' || requested === mode) return { mode };
   if (requested === 'ask') {

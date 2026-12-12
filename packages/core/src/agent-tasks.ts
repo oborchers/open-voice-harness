@@ -32,7 +32,6 @@ import type {
   SessionId,
   Task,
   TaskId,
-  Request,
   Scheduler,
 } from './contracts';
 import { Conflict, type Store } from './store';
@@ -76,29 +75,22 @@ export class AgentTasks {
       ) => import('./contracts').AttachmentContent[];
     },
   ) {
-    for (const record of ports.store.records(ports.sessionId)) {
-      if (
-        'conversationId' in record &&
-        ['queued', 'accepted', 'starting', 'running', 'waiting_input', 'cancel_requested'].includes(
-          record.state,
-        )
-      )
-        ports.store.putRecord({
-          ...record,
-          state: 'unknown',
-          data: {
-            ...record.data,
-            ...activityData({ activity: record.data['activity'] }, 'unknown'),
-            noticePending: true,
-          },
-        });
-      if (
-        record.id.startsWith('req_') &&
-        record.state === 'open' &&
-        !askMessageForRequest(ports.store, record)
-      )
-        ports.store.putRecord({ ...record, state: 'expired' } as Request);
+    const snapshot = ports.store.snapshot(ports.sessionId);
+    for (const task of snapshot.tasks) {
+      if (task.state === 'unknown') continue;
+      ports.store.putRecord({
+        ...task,
+        state: 'unknown',
+        data: {
+          ...task.data,
+          ...activityData({ activity: task.data['activity'] }, 'unknown'),
+          noticePending: true,
+        },
+      });
     }
+    for (const request of snapshot.requests)
+      if (!askMessageForRequest(ports.store, request))
+        ports.store.putRecord({ ...request, state: 'expired' });
   }
   register(
     name: string,
@@ -327,20 +319,9 @@ export class AgentTasks {
     };
   }
   async tasks(offset = 0): Promise<AgentTaskPage> {
-    const tasks = this.ports.store
-      .records(this.ports.sessionId)
-      .filter((task) => 'conversationId' in task)
-      .sort((a, b) => {
-        const aDone = terminal(a.state);
-        const bDone = terminal(b.state);
-        if (aDone && bDone) {
-          const order = b.data.finishedAt!.localeCompare(a.data.finishedAt!);
-          if (order) return order;
-        }
-        return Number(aDone) - Number(bDone) || b.id.localeCompare(a.id);
-      });
+    const { tasks, total } = this.ports.store.taskPage(this.ports.sessionId, 10, offset);
     const page = await Promise.all(
-      tasks.slice(offset, offset + 10).map(async (task): Promise<StoredTaskResult> => {
+      tasks.map(async (task): Promise<StoredTaskResult> => {
         const id = parseId('task', task.id);
         try {
           return await this.status(id);
@@ -356,9 +337,9 @@ export class AgentTasks {
     );
     return {
       tasks: page as AgentTaskPage['tasks'],
-      total: tasks.length,
+      total,
       offset,
-      nextOffset: offset + page.length < tasks.length ? offset + page.length : null,
+      nextOffset: offset + page.length < total ? offset + page.length : null,
     };
   }
   async requestCancel(taskId: TaskId): Promise<JsonValue> {

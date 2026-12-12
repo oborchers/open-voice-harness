@@ -5,6 +5,7 @@ import type {
   Task,
   TranscriptEntry,
   TypedMessage,
+  TypedMessageDelta,
 } from '@ovh/core/contracts';
 import { fields } from './json';
 
@@ -49,6 +50,10 @@ function applySnapshot(state: SessionState, snapshot: Snapshot): SessionState {
     tasks: byId(snapshot.tasks),
     requests: byId(snapshot.requests),
     entries: state.sessionId === id ? state.entries : {},
+    typed: {
+      ...(state.sessionId === id ? state.typed : {}),
+      ...byId(snapshot.typed ?? []),
+    },
   };
 }
 function applyRecord(state: SessionState, data: unknown): SessionState {
@@ -67,6 +72,18 @@ function applyEvent(state: SessionState, event: Event): SessionState {
   if (event.type === 'conversation.message') {
     const message = event.data as unknown as TypedMessage;
     return { ...state, typed: { ...state.typed, [message.id]: message } };
+  }
+  if (event.type === 'conversation.message_delta') {
+    const { id, position, text } = event.data as unknown as TypedMessageDelta;
+    const message = state.typed[id];
+    if (message?.state !== 'running' || position > (message.response?.length ?? 0)) return state;
+    return {
+      ...state,
+      typed: {
+        ...state.typed,
+        [id]: { ...message, response: (message.response ?? '').slice(0, position) + text },
+      },
+    };
   }
   if (event.type !== 'conversation.transcript') return state;
   const entry = event.data as unknown as TranscriptEntry;

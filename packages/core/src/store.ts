@@ -2,6 +2,8 @@ import { InputError } from './contracts';
 import { parseId } from './contracts';
 import type {
   Call,
+  Attempt,
+  Message,
   Clock,
   DatabasePort,
   Event,
@@ -11,16 +13,33 @@ import type {
   SessionId,
   Snapshot,
   TranscriptInput,
+  TranscriptEntry,
   ConnectionRequest,
   Digest,
   SecretAudit,
+  Task,
+  ToolCallData,
 } from './contracts';
 import { ApprovalModes } from './approval-mode';
 import { TypedInputs } from './typed-inputs';
 import { Conversations } from './conversations';
 import { ConversationMemory } from './conversation-memory';
 import { VoiceState } from './voice-state';
-import { initializeSchema } from './sqlite-schema';
+import {
+  actionableCalls,
+  failedForwards,
+  initializeSchema,
+  liveCalls,
+  openMessages,
+  openRequests,
+  openTasks,
+  pendingAttempts,
+  queuedMessages,
+  taskNotices,
+  taskOrder,
+  unfinishedCalls,
+  workingTasks,
+} from './sqlite-schema';
 import { conversationId } from './backend-contracts';
 import { parseEvent, parseRecord, parseSession } from './validation';
 import { AcpOutput } from './acp-output';
@@ -55,13 +74,14 @@ export class Store {
   transaction<T>(work: () => T): T {
     return this.atomic(work);
   }
-  private readSession(id: SessionId): Session {
+  session(id: SessionId): Session {
     const row = this.db.query('SELECT value FROM sessions WHERE id=?').get(id) as Row | null;
     if (!row) throw new Error('Session not found');
     return parseSession(JSON.parse(row.value));
   }
   private atomic<T>(work: () => T): T {
-    const before = this.watermark();
+    const before =
+      this.depth === 0 && !this.publishing && this.listeners.size ? this.watermark() : undefined;
     this.depth++;
     let result: T;
     try {
@@ -69,14 +89,14 @@ export class Store {
     } finally {
       this.depth--;
     }
-    if (this.depth === 0 && !this.publishing) this.publish(before);
+    if (before !== undefined) this.publish(before);
     return result;
   }
   private publish(cursor: number): void {
     this.publishing = true;
     try {
       for (;;) {
-        const events = this.events(cursor);
+        const events = this.events(cursor, 64);
         if (!events.length) return;
         for (const event of events) {
           cursor = event.seq;
@@ -98,7 +118,7 @@ export class Store {
   }
   resume(folder: string, fresh = false): Session {
     const selected = this.conversations.selected(folder);
-    if (selected && !fresh) return this.readSession(selected);
+    if (selected && !fresh) return this.session(selected);
     return this.create(folder);
   }
   create(folder: string): Session {
@@ -176,7 +196,7 @@ export class Store {
   }
   connect(id: SessionId, kind: ConnectionRequest['kind']): Session {
     return this.atomic(() => {
-      const session = this.readSession(id);
+      const session = this.session(id);
       const field = {
         client: 'clientGen',
         provider: 'providerGen',
@@ -197,7 +217,7 @@ export class Store {
     digest: Digest,
   ) {
     return this.atomic(() => {
-      if (this.readSession(id).clientGen !== expected) throw new Conflict('taken_over');
+      if (this.session(id).clientGen !== expected) throw new Conflict('taken_over');
       const recovery = this.voice.claim(id, input, digest);
       const session = this.connect(id, 'client');
       return { session, ...recovery };
@@ -205,7 +225,7 @@ export class Store {
   }
   voiceStatus(id: SessionId, state: Session['state']): void {
     this.atomic(() => {
-      const session = this.readSession(id);
+      const session = this.session(id);
       session.state = state;
       this.db.query('UPDATE sessions SET value=? WHERE id=?').run(JSON.stringify(session), id);
       this.append(session, 'session.voice', 'audio', [id], { state });
@@ -217,7 +237,7 @@ export class Store {
       Pick<Session, 'clientGen' | 'providerGen' | 'backendGen' | 'playbackEpoch'>
     >,
   ): boolean {
-    const session = this.readSession(id);
+    const session = this.session(id);
     return Object.entries(generations).every(
       ([key, value]) => session[key as keyof Session] === value,
     );
@@ -230,11 +250,11 @@ export class Store {
       } | null;
       if (prior && prior.session_id !== value.sessionId)
         throw new Conflict('Record belongs to another session');
-      const session = this.readSession(value.sessionId);
+      const session = this.session(value.sessionId);
       const encoded = JSON.stringify(value);
       this.db
         .query(
-          'INSERT INTO records VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value',
+          'INSERT INTO records(id,session_id,value) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value',
         )
         .run(value.id, value.sessionId, encoded);
       this.append(session, 'record.changed', 'runtime', [value.id], JSON.parse(encoded));
@@ -243,9 +263,7 @@ export class Store {
         if (
           typeof output === 'string' &&
           output &&
-          !this.conversations
-            .history(value.sessionId)
-            .some((entry) => entry.taskId === value.id && entry.kind === undefined)
+          !this.conversations.hasTaskOutput(value.sessionId, value.id)
         )
           this.transcript(value.sessionId, {
             role: 'agent',
@@ -258,16 +276,154 @@ export class Store {
     });
   }
   calls(id: SessionId): Call[] {
-    return (this.db.query('SELECT value FROM records WHERE session_id=?').all(id) as Row[])
-      .map((row) => parseRecord(JSON.parse(row.value)))
-      .filter((record): record is Call => record.id.startsWith('call_'));
+    return this.matchRecords<Call>(id, "kind='call'");
+  }
+  actionableCalls(id: SessionId): Call[] {
+    return this.matchRecords<Call>(id, actionableCalls, [], 'records_actionable_calls');
+  }
+  openRequests(id: SessionId): Snapshot['requests'] {
+    return this.matchRecords(id, openRequests, [], 'records_open_requests');
+  }
+  attentionRecords(id: SessionId): StateRecord[] {
+    const rows = this.db
+      .query(
+        `SELECT rowid,value FROM records INDEXED BY records_queued_messages WHERE session_id=? AND ${queuedMessages}
+        UNION SELECT rowid,value FROM records INDEXED BY records_open_requests WHERE session_id=? AND ${openRequests}
+        UNION SELECT rowid,value FROM records INDEXED BY records_failed_forwards WHERE session_id=? AND ${failedForwards}
+        UNION SELECT rowid,value FROM records INDEXED BY records_task_notices WHERE session_id=? AND ${taskNotices}
+        ORDER BY rowid`,
+      )
+      .all(id, id, id, id) as Row[];
+    return rows.map(({ value }) => parseRecord(JSON.parse(value)));
+  }
+  taskPage(id: SessionId, limit: number, offset: number): { tasks: Task[]; total: number } {
+    return this.db.transaction(() => {
+      const { total } = this.db
+        .query(
+          "SELECT count(*) AS total FROM records INDEXED BY records_kind WHERE session_id=? AND kind='task'",
+        )
+        .get(id) as { total: number };
+      const rows = this.db
+        .query(
+          `SELECT value FROM records INDEXED BY records_task_order
+        WHERE session_id=? AND kind='task' ORDER BY ${taskOrder} LIMIT ? OFFSET ?`,
+        )
+        .all(id, limit, offset) as Row[];
+      const tasks = rows.map(({ value }) => parseRecord(JSON.parse(value)) as Task);
+      return { tasks, total };
+    });
+  }
+  callByKey(
+    id: SessionId,
+    input: Pick<ToolCallData, 'taskId' | 'scope' | 'providerCallId'>,
+  ): Call | undefined {
+    const row = this.db
+      .query(
+        `SELECT value FROM records INDEXED BY records_call_key WHERE session_id=? AND kind='call'
+        AND coalesce(json_extract(value,'$.data.taskId'),'')=? AND json_extract(value,'$.data.scope')=?
+        AND json_extract(value,'$.data.providerCallId')=?`,
+      )
+      .get(id, input.taskId ?? '', input.scope, input.providerCallId) as Row | null;
+    return row ? (parseRecord(JSON.parse(row.value)) as Call) : undefined;
+  }
+  callState(id: SessionId, callId: Call['id']): Call['state'] | undefined {
+    return (
+      this.db
+        .query("SELECT state FROM records WHERE id=? AND session_id=? AND kind='call'")
+        .get(callId, id) as { state: Call['state'] } | null
+    )?.state;
+  }
+  interruptedCalls(id: SessionId, all: boolean, taskId?: ToolCallData['taskId']): Call[] {
+    const predicate = `${unfinishedCalls}${all ? '' : " AND coalesce(json_extract(value,'$.data.taskId'),'')=? AND json_type(value,'$.data.typedMessageId') IS NULL"}`;
+    return this.matchRecords<Call>(
+      id,
+      predicate,
+      all ? [] : [taskId ?? ''],
+      'records_unfinished_calls',
+    );
+  }
+  taskCalls(id: SessionId, taskId: ToolCallData['taskId']): Call[] {
+    return this.matchRecords<Call>(
+      id,
+      "kind='call' AND json_type(value,'$.data.result') IS NOT NULL AND json_extract(value,'$.data.taskId') IS ?",
+      [taskId ?? null],
+      'records_call_results',
+    );
+  }
+  hasLiveCalls(id: SessionId): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls} LIMIT 1`,
+      )
+      .get(id);
+  }
+  hasWorkingTasks(id: SessionId): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_working_tasks WHERE session_id=? AND ${workingTasks} LIMIT 1`,
+      )
+      .get(id);
+  }
+  pendingDelivery(id: SessionId): Attempt[] {
+    return this.matchRecords<Attempt>(id, pendingAttempts, [], 'records_pending_attempts');
+  }
+  deliveryAttempts(id: SessionId, messageId: string): Attempt[] {
+    return this.matchRecords<Attempt>(
+      id,
+      "kind='att' AND json_extract(value,'$.data.messageId')=?",
+      [messageId],
+      'records_message_attempts',
+    );
+  }
+  pendingNotices(id: SessionId): Snapshot['tasks'] {
+    return this.matchRecords(id, taskNotices, [], 'records_task_notices');
+  }
+  messages(id: SessionId, selection: 'all' | 'open' | 'queued' = 'all'): Message[] {
+    if (selection === 'open')
+      return this.matchRecords(id, openMessages, [], 'records_open_messages');
+    if (selection === 'queued')
+      return this.matchRecords(id, queuedMessages, [], 'records_queued_messages');
+    return this.matchRecords(id, "kind='msg'");
+  }
+  hasAnnouncement(id: SessionId, origin: string, text: string): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_message_origin WHERE session_id=? AND kind='msg'
+      AND json_extract(value,'$.data.originId')=? AND json_extract(value,'$.data.text')=? LIMIT 1`,
+      )
+      .get(id, origin, text);
+  }
+  recentPriorityAtLimit(id: SessionId, principal: string, since: string): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_priority_messages WHERE session_id=? AND kind='msg'
+      AND json_extract(value,'$.data.requestedPriority')='now' AND json_extract(value,'$.data.principal')=?
+      AND julianday(json_extract(value,'$.data.createdAt'))>julianday(?) LIMIT 1 OFFSET 2`,
+      )
+      .get(id, principal, since);
+  }
+  openMessagesAtLimit(id: SessionId, principal: string): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_open_messages WHERE session_id=? AND ${openMessages}
+      AND json_extract(value,'$.data.principal')=? LIMIT 1 OFFSET 99`,
+      )
+      .get(id, principal);
+  }
+  hostedOnce(id: SessionId, resultId: string, work: () => void): void {
+    this.atomic(() => {
+      const added = this.db
+        .query('INSERT INTO hosted_results VALUES(?,?) ON CONFLICT DO NOTHING RETURNING id')
+        .get(id, resultId);
+      if (added) work();
+    });
   }
   external(id: SessionId, data: unknown): void {
-    this.atomic(() => this.append(this.readSession(id), 'external.input', 'runtime', [id], data));
+    this.atomic(() => this.append(this.session(id), 'external.input', 'runtime', [id], data));
   }
-  transcript(id: SessionId, input: TranscriptInput): void {
-    this.atomic(() => {
-      const session = this.readSession(id);
+  transcript(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined {
+    return this.atomic(() => {
+      const session = this.session(id);
       const entry = this.conversations.append(id, input);
       if (!entry) return;
       if (input.role !== 'agent') {
@@ -275,20 +431,21 @@ export class Store {
         this.conversation.append(id, input.role, input.text);
       }
       this.append(session, 'conversation.transcript', 'runtime', [id], entry);
+      return entry;
     });
   }
   confirmTranscriptPlayback(id: SessionId, providerGen: number, responseId: string): void {
     this.atomic(() => {
-      const session = this.readSession(id);
+      const session = this.session(id);
       for (const entry of this.conversations.confirmPlayback(id, providerGen, responseId))
         this.append(session, 'conversation.transcript', 'runtime', [id], entry);
     });
   }
   recordEvent(id: SessionId, type: string, data: unknown): void {
-    this.atomic(() => this.append(this.readSession(id), type, 'audio', [id], data));
+    this.atomic(() => this.append(this.session(id), type, 'audio', [id], data));
   }
   auditSecret(id: SessionId, data: SecretAudit): void {
-    this.atomic(() => this.append(this.readSession(id), 'secret.updated', 'settings', [id], data));
+    this.atomic(() => this.append(this.session(id), 'secret.updated', 'settings', [id], data));
   }
   watermark(): number {
     return (
@@ -306,52 +463,56 @@ export class Store {
       (row) => parseRecord(JSON.parse(row.value)),
     );
   }
-  snapshot(id: SessionId): Snapshot {
-    return this.db.transaction(() => {
-      const session = this.readSession(id);
-      const records = (
-        this.db.query('SELECT value FROM records WHERE session_id=?').all(id) as Row[]
-      ).map((row) => parseRecord(JSON.parse(row.value)));
-      return {
-        session,
-        tasks: records.filter(
-          (r): r is Snapshot['tasks'][number] =>
-            r.id.startsWith('task_') &&
-            [
-              'queued',
-              'accepted',
-              'starting',
-              'running',
-              'waiting_input',
-              'cancel_requested',
-              'unknown',
-            ].includes(r.state),
-        ),
-        requests: records.filter(
-          (r): r is Snapshot['requests'][number] => r.id.startsWith('req_') && r.state === 'open',
-        ),
-        messages: records.filter(
-          (r): r is Snapshot['messages'][number] =>
-            r.id.startsWith('msg_') && ['queued', 'uncertain'].includes(r.state),
-        ),
-        watermark: this.watermark(),
-      };
-    });
+  private matchRecords<T extends StateRecord>(
+    id: SessionId,
+    predicate: string,
+    bindings: (string | null)[] = [],
+    index?: string,
+  ): T[] {
+    return (
+      this.db
+        .query(
+          `SELECT value FROM records${index ? ` INDEXED BY ${index}` : ''} WHERE session_id=? AND ${predicate} ORDER BY rowid`,
+        )
+        .all(id, ...bindings) as Row[]
+    ).map((row) => parseRecord(JSON.parse(row.value)) as T);
+  }
+  snapshot(id: SessionId, includeTyped = false): Snapshot {
+    return this.db.transaction(() => ({
+      session: this.session(id),
+      tasks: this.matchRecords(id, openTasks, [], 'records_open_tasks'),
+      requests: this.openRequests(id),
+      messages: this.matchRecords(id, queuedMessages, [], 'records_queued_messages'),
+      ...(includeTyped ? { typed: this.typed.active(id) } : {}),
+      watermark: this.watermark(),
+    }));
   }
   eventCount(id: SessionId, type: string): number {
     return (
       this.db
         .query(
-          "SELECT count(*) AS count FROM events WHERE session_id=? AND json_extract(value,'$.type')=?",
+          "SELECT count(*) AS count FROM events INDEXED BY events_session_type WHERE session_id=? AND json_extract(value,'$.type')=?",
         )
         .get(id, type) as { count: number }
     ).count;
   }
-  events(after: number, limit = Number.MAX_SAFE_INTEGER, sessionId?: SessionId): Event[] {
+  validateCursor(after: number): void {
     const { floor } = this.db.query('SELECT floor FROM retention').get() as { floor: number };
     if (!Number.isSafeInteger(after) || after < 0 || after > this.watermark())
       throw new InputError('Invalid event cursor');
     if (after < floor) throw new CursorExpired('Event cursor expired; take a new snapshot');
+  }
+  replayExceeds(after: number, limit: number, sessionId?: SessionId): boolean {
+    return !!(sessionId
+      ? this.db
+          .query('SELECT 1 FROM events WHERE session_id=? AND seq>? ORDER BY seq LIMIT 1 OFFSET ?')
+          .get(sessionId, after, limit)
+      : this.db
+          .query('SELECT 1 FROM events WHERE seq>? ORDER BY seq LIMIT 1 OFFSET ?')
+          .get(after, limit));
+  }
+  events(after: number, limit = Number.MAX_SAFE_INTEGER, sessionId?: SessionId): Event[] {
+    this.validateCursor(after);
     return (
       (sessionId
         ? this.db
@@ -362,14 +523,21 @@ export class Store {
             .all(after, limit)) as Row[]
     ).map((row) => parseEvent(JSON.parse(row.value)));
   }
-  prune(): void {
+  prune(limit = 512): boolean {
     const cutoff = new Date(Date.parse(this.clock.now()) - 30 * 24 * 60 * 60 * 1000).toISOString();
-    this.db.transaction(() => {
-      const { floor } = this.db
-        .query('SELECT coalesce(max(seq),0) AS floor FROM events WHERE time<?')
-        .get(cutoff) as { floor: number };
-      this.db.query('UPDATE retention SET floor=max(floor,?)').run(floor);
-      this.db.query('DELETE FROM events WHERE time<?').run(cutoff);
+    return this.db.transaction(() => {
+      const removed = this.db
+        .query(
+          `DELETE FROM events WHERE seq IN (
+        SELECT seq FROM events INDEXED BY events_time_seq WHERE time<? ORDER BY time,seq LIMIT ?
+      ) RETURNING seq`,
+        )
+        .all(cutoff, limit) as { seq: number }[];
+      if (removed.length)
+        this.db
+          .query('UPDATE retention SET floor=max(floor,?)')
+          .run(Math.max(...removed.map(({ seq }) => seq)));
+      return removed.length === limit;
     });
   }
   subscribe(listener: (event: Event) => void): () => void {

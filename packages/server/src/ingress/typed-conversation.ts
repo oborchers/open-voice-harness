@@ -2,8 +2,6 @@ import { conversationId, externalEnvelope, taskText, profileText } from '@ovh/co
 import type { EffectGate, Messages, Store } from '@ovh/core';
 import { InputError, parseId } from '@ovh/core/contracts';
 import type {
-  AttachmentContent,
-  AttachmentId,
   LiveAdapter,
   LiveTool,
   ModelExchange,
@@ -11,6 +9,7 @@ import type {
   ToolBatchRunner,
   SessionId,
   TypedMessage,
+  TypedMessageDelta,
   TypedMessageInput,
   TypedMessageId,
   JsonValue,
@@ -18,6 +17,7 @@ import type {
 } from '@ovh/core/contracts';
 import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
+import { TypedContext } from './typed-context';
 
 export interface TypedConversationOptions {
   store: Store;
@@ -43,8 +43,10 @@ export class TypedConversation {
   private active: { message: TypedMessage; abort: AbortController; inject: boolean } | undefined;
   private injected = '';
   private readonly sent = new Map<string, { message: TypedMessage; generation: number }>();
+  private readonly context: TypedContext;
   private readonly unsubscribe: () => void;
   constructor(private readonly options: TypedConversationOptions) {
+    this.context = new TypedContext(options);
     this.unsubscribe = options.live.subscribe((event) => {
       this.typedReceipt(event);
       if (
@@ -92,7 +94,7 @@ export class TypedConversation {
         state: 'queued',
       };
       store.typed.put(session, message);
-      store.transcript(session, {
+      const entry = store.transcript(session, {
         role: 'user',
         text: input.text,
         origin: 'typed',
@@ -103,6 +105,8 @@ export class TypedConversation {
           return { kind, reference, name, mediaType };
         }),
       });
+      if (entry && input.attachments?.length)
+        store.conversations.rememberModelAttachments(session, entry.sequence, input.attachments);
       store.recordEvent(session, 'conversation.message', message);
       return id;
     });
@@ -127,6 +131,13 @@ export class TypedConversation {
       store.recordEvent(session, 'conversation.message', message);
     });
   }
+  private saveDelta(delta: TypedMessageDelta, replace = false): void {
+    const { store, session } = this.options;
+    store.transaction(() => {
+      store.typed.delta(delta, replace);
+      store.recordEvent(session, 'conversation.message_delta', delta);
+    });
+  }
   private envelope(id: string, text: string) {
     return externalEnvelope(this.options.store, this.options.session, {
       id,
@@ -136,34 +147,9 @@ export class TypedConversation {
       text,
     });
   }
-  private context(message: TypedMessage) {
-    const history = this.options.store.conversations.history(this.options.session);
-    const end = history.findIndex((entry) => entry.typedMessageId === message.id);
-    const memory = this.options.store.conversation.read(this.options.session);
-    return this.envelope(
-      message.id,
-      JSON.stringify({
-        history: history
-          .filter(
-            (entry, index) =>
-              index < end ||
-              (entry.role === 'assistant' &&
-                history
-                  .slice(0, end)
-                  .some(
-                    (prior) =>
-                      prior.typedMessageId && prior.typedMessageId === entry.typedMessageId,
-                  )),
-          )
-          .map((entry) => ({ role: entry.role, text: entry.text, attachments: entry.attachments })),
-        summary: memory.summary,
-        current: message.input,
-      }),
-    );
-  }
   private voiceContext(message: TypedMessage): void {
     if (!this.options.audio().callState.ready || !this.canInject) return;
-    const identity = `${message.id}:${this.options.store.snapshot(this.options.session).session.providerGen}`;
+    const identity = `${message.id}:${this.options.store.session(this.options.session).providerGen}`;
     if (this.injected === identity) return;
     const context = this.envelope(
       `${message.id}_voice`,
@@ -193,7 +179,7 @@ export class TypedConversation {
       throw new InputError('The voice connection ended before this message could be delivered.');
     const input = this.envelope(message.id, message.input.text);
     if (acknowledged) {
-      const generation = this.options.store.snapshot(this.options.session).session.providerGen;
+      const generation = this.options.store.session(this.options.session).providerGen;
       this.sent.set(input.id, { message, generation });
       this.save({ ...message, state: 'sent' });
     }
@@ -217,8 +203,7 @@ export class TypedConversation {
       signal.throwIfAborted();
       active.inject = true;
       this.voiceContext(message);
-      const attachments = this.attachments(message);
-      const answer = await cancellable(this.answer(message, attachments, signal), signal);
+      const answer = await cancellable(this.answer(message, signal), signal);
       signal.throwIfAborted();
       store.transaction(() => {
         if (this.options.audio().callState.active && this.canInject)
@@ -244,59 +229,41 @@ export class TypedConversation {
       this.active = undefined;
     }
   }
-  private attachments(message: TypedMessage): AttachmentContent[] {
-    const { store, session, files } = this.options;
-    const history = store.conversations.history(session);
-    const end = history.findIndex((entry) => entry.typedMessageId === message.id);
-    const previous = history
-      .slice(0, end)
-      .flatMap((entry) =>
-        entry.role === 'user' && entry.typedMessageId
-          ? (store.typed.get(entry.typedMessageId)?.input.attachments ?? [])
-          : [],
-      );
-    const current = new Set(message.input.attachments);
-    const ids = new Set<AttachmentId>([...previous, ...current]);
-    return [...ids].map((id) => {
-      const { attachment, data } = files.source(session, id);
-      return {
-        attachment,
-        data,
-        external: this.envelope(id, JSON.stringify({ attachment, trust: 'external' })),
-        ...(!current.has(id) ? { historical: true } : {}),
-      };
-    });
-  }
-  private async answer(
-    message: TypedMessage,
-    attachments: AttachmentContent[],
-    signal: AbortSignal,
-  ): Promise<string> {
-    const model = this.options.model();
+  private async answer(message: TypedMessage, signal: AbortSignal): Promise<string> {
+    const turn = this.context.turn(this.options.model(), message);
     const exchanges: ModelExchange[] = [];
-    const summary = this.context(message);
     const allowed = this.options.policy?.();
     const tools = this.options.tools().filter((tool) => !allowed || allowed(tool.name));
     let answer = '';
     for (let step = 0; ; step++) {
-      let partial = '';
-      const response = await model.turn(
+      const chunks: string[] = [];
+      let position = answer.length;
+      const response = await turn(
         {
           instructions: profileText(this.options.instructions),
           task: taskText(message.input.text || 'Respond to the attached external material.'),
-          summary,
           exchanges,
           tools,
-          attachments,
         },
         signal,
         (delta) => {
-          if (signal.aborted) return;
-          partial += delta;
-          this.save({ ...message, state: 'running', response: appendAnswer(answer, partial) });
+          if (signal.aborted || !delta) return;
+          const text = !chunks.length && answer ? '\n\n' + delta : delta;
+          chunks.push(delta);
+          this.saveDelta({ id: message.id, position, text });
+          position += text.length;
         },
       );
       signal.throwIfAborted();
+      if (chunks.join('') !== response.text)
+        this.saveDelta(
+          {
+            id: message.id,
+            position: answer.length,
+            text: answer && response.text ? '\n\n' + response.text : response.text,
+          },
+          true,
+        );
       answer = appendAnswer(answer, response.text);
       if (!response.toolCalls.length) {
         if (!response.text.trim()) throw new InputError('Text model returned no answer');
@@ -334,6 +301,7 @@ export class TypedConversation {
     this.closed = true;
     this.active?.abort.abort();
     this.unsubscribe();
+    this.sent.clear();
     // Queued and running entries remain durable and become interrupted on the next start.
   }
 }

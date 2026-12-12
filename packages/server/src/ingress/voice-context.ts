@@ -1,25 +1,17 @@
 import { externalEnvelope, profileText, deliverySuppressed } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import type { Attempt, ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
+import type { ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
 
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
-  const attempts = store
-    .records(id)
-    .filter((record): record is Attempt => record.id.startsWith('att_'));
+  const callGeneration = store.voice.callGeneration(id);
   return {
     tasks: snapshot.tasks,
     requests: snapshot.requests,
     messages: snapshot.messages.filter(
-      (message) =>
-        !deliverySuppressed(
-          attempts.filter((a) => a.data.messageId === message.id),
-          store.voice.callGeneration(id),
-        ),
+      (message) => !deliverySuppressed(store.deliveryAttempts(id, message.id), callGeneration),
     ),
-    calls: store
-      .calls(id)
-      .filter((call) => ['requested', 'running', 'waiting_input', 'unknown'].includes(call.state)),
+    calls: store.actionableCalls(id),
   };
 }
 export function voiceContext(store: Store, id: SessionId): ExternalEnvelope {

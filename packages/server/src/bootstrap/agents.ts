@@ -224,15 +224,7 @@ function registerBackends({
 
 function stateAttention(store: Store, sessionId: SessionId) {
   return new StateAttention(() => {
-    const records = store
-      .records(sessionId)
-      .filter((record) =>
-        record.id.startsWith('msg_')
-          ? ['queued', 'uncertain'].includes(record.state)
-          : record.id.startsWith('req_')
-            ? record.state === 'open' || data(record.data)['forward_failed'] === true
-            : record.id.startsWith('task_') && data(record.data)['noticePending'] === true,
-      );
+    const records = store.attentionRecords(sessionId);
     return {
       count: new Set(records.map((record) => attentionIdentity(store, record))).size,
       summary: JSON.stringify({ records }),

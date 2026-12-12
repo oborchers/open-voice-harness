@@ -79,6 +79,16 @@ export type AgentRejectionCode =
 export type Record = Task | Message | Request | Call | Turn | Item | Attempt | Agent;
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TypedMessageId".
+ */
+export type TypedMessageId = string & {readonly __brand: "TypedMessageId"};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AttachmentId".
+ */
+export type AttachmentId = string & {readonly __brand: "AttachmentId"};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AdapterName".
  */
 export type AdapterName = string;
@@ -667,11 +677,6 @@ export type GptAudioFormat = "pcm24" | "pcm16" | "pcmu" | "pcma";
 export type TaskText = string & {readonly __taskBrand: unique symbol};
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AttachmentId".
- */
-export type AttachmentId = string & {readonly __brand: "AttachmentId"};
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AgentStatus".
  */
 export type AgentStatus =
@@ -1050,11 +1055,6 @@ export type LiveEvent =
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "TypedMessageId".
- */
-export type TypedMessageId = string & {readonly __brand: "TypedMessageId"};
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ApprovalScope".
  */
 export type ApprovalScope = "once" | "task" | "session";
@@ -1293,7 +1293,241 @@ export interface Snapshot {
   tasks: Task[];
   requests: Request[];
   messages: Message[];
+  typed?: TypedMessage[];
   watermark: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TypedMessage".
+ */
+export interface TypedMessage {
+  id: TypedMessageId;
+  conversationId: ConversationId;
+  input: TypedMessageInput;
+  /**
+   * Sent awaits the provider's context acknowledgement. Delivered means the Live input was accepted and does not guarantee a reply. Completed means the text model returned an answer.
+   */
+  state: "queued" | "running" | "sent" | "delivered" | "completed" | "interrupted" | "failed";
+  error?: string;
+  response?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TypedMessageInput".
+ */
+export interface TypedMessageInput {
+  text: string;
+  /**
+   * @maxItems 20
+   */
+  attachments?:
+    | []
+    | [AttachmentId]
+    | [AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ]
+    | [
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId,
+        AttachmentId
+      ];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4120,237 +4354,15 @@ export interface AttachmentUpload {
   data: string;
 }
 /**
+ * Replace the response suffix at the UTF-16 position. Normal stream fragments append at the end.
+ *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "TypedMessageInput".
+ * via the `definition` "TypedMessageDelta".
  */
-export interface TypedMessageInput {
-  text: string;
-  /**
-   * @maxItems 20
-   */
-  attachments?:
-    | []
-    | [AttachmentId]
-    | [AttachmentId, AttachmentId]
-    | [AttachmentId, AttachmentId, AttachmentId]
-    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId]
-    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
-    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
-    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
-    | [AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId, AttachmentId]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ]
-    | [
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId,
-        AttachmentId
-      ];
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "TypedMessage".
- */
-export interface TypedMessage {
+export interface TypedMessageDelta {
   id: TypedMessageId;
-  conversationId: ConversationId;
-  input: TypedMessageInput;
-  /**
-   * Sent awaits the provider's context acknowledgement. Delivered means the Live input was accepted and does not guarantee a reply. Completed means the text model returned an answer.
-   */
-  state: "queued" | "running" | "sent" | "delivered" | "completed" | "interrupted" | "failed";
-  error?: string;
-  response?: string;
+  position: number;
+  text: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

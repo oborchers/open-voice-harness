@@ -151,7 +151,7 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
           throw new ServiceUnavailable('Effective configuration unavailable');
         return json(options.publicConfig());
       case 'GET /v1/session':
-        return json(options.store.snapshot(state.read(identity)));
+        return json(options.store.snapshot(state.read(identity), true));
       case 'POST /v1/session/connections': {
         const input = parseConnection(await readJson(request));
         return json(
@@ -190,7 +190,7 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
 }
 function apiState(options: ApiOptions) {
   let session = options.sessionId;
-  const folder = options.store.snapshot(session).session.folder;
+  const folder = options.store.session(session).folder;
   const current = () => options.conversations?.current() ?? session;
   const control = options.conversations ?? {
     current,

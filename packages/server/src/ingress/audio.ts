@@ -105,7 +105,7 @@ export class VoiceRelay implements AudioRelay {
       scheduler: options.scheduler,
       profile: options.profile,
     });
-    this.session = options.store.snapshot(options.sessionId).session;
+    this.session = options.store.session(options.sessionId);
     this.rtc = new RtcRelay({
       live: options.live,
       send: (data) => this.send(data),
@@ -158,7 +158,7 @@ export class VoiceRelay implements AudioRelay {
     return this.active || (this.claimed && !this.stopped);
   }
   attach(link: ClientLink): void {
-    this.pending.set(link, this.options.store.snapshot(this.session.id).session.clientGen);
+    this.pending.set(link, this.options.store.session(this.session.id).clientGen);
   }
   revoke(link: ClientLink): void {
     this.pending.delete(link);

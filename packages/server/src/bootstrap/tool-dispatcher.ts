@@ -20,7 +20,6 @@ interface PendingCall {
 export class ToolDispatcher {
   private generation: number | undefined;
   private closed = false;
-  private readonly hosted = new Set<string>();
   private readonly pending = new Map<string, PendingCall>();
   private readonly batches = new Map<string, PendingCall[]>();
   private readonly unsubscribers: (() => void)[];
@@ -68,13 +67,14 @@ export class ToolDispatcher {
       for (const { event: request, abort } of this.pending.values())
         if (request.providerGen === event.providerGen && request.callId === event.callId)
           abort.abort();
-    } else if (event.type === 'hostedToolResult' && !this.hosted.has(event.id)) {
-      this.hosted.add(event.id);
-      this.envelope(
-        event.id,
-        event.text,
-        event.name === 'web_search' ? 'web:hosted-search' : `gpt-live:${event.name}`,
-      );
+    } else if (event.type === 'hostedToolResult') {
+      this.options.store.hostedOnce(this.options.sessionId, event.id, () => {
+        this.envelope(
+          event.id,
+          event.text,
+          event.name === 'web_search' ? 'web:hosted-search' : `gpt-live:${event.name}`,
+        );
+      });
     }
   }
   private request(event: ToolRequest): void {

@@ -147,12 +147,15 @@ async function command(op: string, args: Record<string, unknown>): Promise<unkno
   if (op.startsWith('summary-')) return summary.command(op, args);
   switch (op) {
     case 'hold-before-effect': {
-      const put = runtime.store.putRecord.bind(runtime.store);
-      runtime.store.putRecord = (record) => {
-        put(record);
-        if (record.id.startsWith('call_') && record.state === 'requested')
+      runtime.store.subscribe((change) => {
+        const record = change.data as { id?: string; state?: string };
+        if (
+          change.type === 'record.changed' &&
+          record.id?.startsWith('call_') &&
+          record.state === 'requested'
+        )
           park('call:prepared', { id: record.id });
-      };
+      });
       return null;
     }
     case 'call': {

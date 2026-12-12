@@ -18,7 +18,7 @@ export function messageRouting(options: {
 }) {
   const owned = (id: string) => {
     const record = options.store.record(id);
-    if (!record || options.store.snapshot(record.sessionId).session.folder !== options.folder)
+    if (!record || options.store.session(record.sessionId).folder !== options.folder)
       throw new InputError('Record not found');
     return record;
   };

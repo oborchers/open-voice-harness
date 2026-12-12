@@ -7,8 +7,8 @@ const mutations: Record<string, { file: string; before: string; after: string }>
   },
   journal: {
     file: 'core/src/tool-calls.ts',
-    before: 'if (prior) return { call: prior, fresh: false };',
-    after: 'if (false) return { call: prior, fresh: false };',
+    before: 'data: { ...input },',
+    after: "data: { ...input, providerCallId: input.providerCallId + this.ids.next('call') },",
   },
   'call-recovery': {
     file: 'core/src/tool-calls.ts',
@@ -17,13 +17,13 @@ const mutations: Record<string, { file: string; before: string; after: string }>
   },
   'agent-recovery': {
     file: 'core/src/agent-tasks.ts',
-    before: "...record,\n          state: 'unknown',",
-    after: "...record,\n          state: record.state,",
+    before: "...task,\n        state: 'unknown',",
+    after: "...task,\n        state: task.state,",
   },
   'message-recovery': {
     file: 'core/src/message-delivery.ts',
-    before: "if (record.id.startsWith('att_') && record.state === 'pending')",
-    after: 'if (false)',
+    before: "this.settle(attempt.id, { outcome: 'uncertain' });",
+    after: 'void attempt;',
   },
   'context-bridge': {
     file: 'server/src/ingress/voice-refresh.ts',

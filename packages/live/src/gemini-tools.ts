@@ -14,7 +14,6 @@ let nextSession = 0;
 
 export class GeminiTools {
   private scope = '';
-  private readonly seen = new Set<string>();
   private readonly pending = new Map<string, string>();
 
   constructor(private readonly emit: (event: LiveEvent) => void) {}
@@ -29,7 +28,6 @@ export class GeminiTools {
   }
 
   clear(): void {
-    this.seen.clear();
     this.pending.clear();
   }
 
@@ -40,8 +38,7 @@ export class GeminiTools {
       const call = object(raw);
       const id = text(call['id']);
       const name = text(call['name']);
-      if (!id || !name || this.seen.has(id)) continue;
-      this.seen.add(id);
+      if (!id || !name || this.pending.has(id)) continue;
       this.pending.set(id, name);
       this.emit({
         type: 'toolRequested',

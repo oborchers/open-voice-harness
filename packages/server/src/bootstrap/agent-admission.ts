@@ -16,7 +16,7 @@ export function agentAdmission(store: Store, profile: RuntimeConfig['profile']) 
   const unsubscribe = store.subscribe((event) => {
     if (event.type === 'connection.client') voice(event.sessionId, true);
     if (event.type === 'session.voice') {
-      const state = store.snapshot(event.sessionId).session.state;
+      const state = store.session(event.sessionId).state;
       if (!['live', 'client_away'].includes(state)) voice(event.sessionId, false);
     }
   });

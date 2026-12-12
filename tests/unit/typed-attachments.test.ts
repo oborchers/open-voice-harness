@@ -233,3 +233,31 @@ test('agent attachment admission fails synchronously when the backend has no att
   const { InputError } = await import('@ovh/core/contracts');
   expect(() => resolveAgentAttachments([attachments()[0]!.attachment.id])).toThrow(InputError);
 });
+
+test('the text transport loads supported historical content and passes unavailable formats by reference', () => {
+  const fixtures = attachments();
+  const image = fixtures[0]!;
+  const pdf = fixtures[1]!;
+  const file = { ...pdf, attachment: { ...pdf.attachment, mediaType: 'application/octet-stream' } };
+  let loaded = 0;
+  const messages = modelMessages(modelTurn(), 'openai', true, [
+    {
+      ...image,
+      historical: true,
+      load: () => {
+        loaded++;
+        return image.data;
+      },
+    },
+    {
+      ...file,
+      historical: true,
+      load: () => {
+        throw new Error('Unsupported source was read');
+      },
+    },
+  ]);
+  expect(loaded).toBe(1);
+  expect(JSON.stringify(messages)).toContain('data:image/png;base64,YWJj');
+  expect(JSON.stringify(messages)).toContain(file.attachment.reference);
+});

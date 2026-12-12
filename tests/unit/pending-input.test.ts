@@ -306,3 +306,38 @@ test('known forwarding conflicts remain 409 through REST instead of becoming unk
     s.store.close();
   }
 });
+
+test('REST repeats the accepted answer with 200 and returns 409 for a different choice', async () => {
+  const { Tokens, effectiveConfig } = await import('@ovh/core');
+  const { api } = await import('../../packages/server/src/ingress/api');
+  const s = setup();
+  const route = api({
+    resolveLive: () => ({ transport: 'websocket' }),
+    store: s.store,
+    tokens: new Tokens(s.db, { hash: (value) => value }),
+    sessionId: s.session.id,
+    config: effectiveConfig([], false),
+    origins: new Set(['http://localhost']),
+    openapi: {},
+    requestAnswer: (answer) => s.inputs.answer(answer),
+  });
+  const reply = (optionId: string) =>
+    route(
+      new Request('http://localhost/v1/requests/answer', {
+        method: 'POST',
+        headers: { Host: 'localhost' },
+        body: JSON.stringify({ requestId: s.input.requestId, outcome: 'answered', optionId }),
+      }),
+    );
+  try {
+    const first = await reply('yes');
+    const retry = await reply('yes');
+    const changed = await reply('no');
+    expect([first.status, retry.status, changed.status]).toEqual([200, 200, 409]);
+    expect(await retry.json()).toEqual(await first.json());
+    expect(s.answers).toHaveLength(1);
+  } finally {
+    s.inputs.close();
+    s.store.close();
+  }
+});

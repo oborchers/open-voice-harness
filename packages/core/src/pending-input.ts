@@ -24,6 +24,7 @@ type Entry = {
   answer?: RequestAnswer;
   submitted?: RequestAnswer;
   forwardFailed?: boolean;
+  conflict?: string;
   forwarding?: Promise<void>;
   taskEnded?: boolean;
   agentPermission?: boolean;
@@ -37,6 +38,8 @@ export class RequestAnswerConflict extends Conflict {
 export class PendingInputs implements PendingInputPort {
   private readonly scopes = new ApprovalScopes();
   private readonly entries = new Map<RequestId, Entry>();
+  private readonly expiredAtClose = new Set<RequestId>();
+  private readonly openedAt: number;
   constructor(
     private readonly ports: {
       store: Store;
@@ -48,7 +51,9 @@ export class PendingInputs implements PendingInputPort {
       automaticText?: string;
       beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
     },
-  ) {}
+  ) {
+    this.openedAt = ports.store.watermark();
+  }
   addAgent(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
     this.add(input, callback, true);
   }
@@ -58,7 +63,14 @@ export class PendingInputs implements PendingInputPort {
     agentPermission = false,
   ): void {
     parsePendingInput(input);
-    if (this.entries.has(input.requestId)) throw new Error('Request already exists');
+    if (this.ports.store.record(input.requestId)) throw new Error('Request already exists');
+    this.register(input, callback, agentPermission);
+  }
+  private register(
+    input: PendingInput,
+    callback: Entry['callback'],
+    agentPermission = false,
+  ): void {
     const value = structuredClone(input);
     const entry: Entry = { input: value, callback, cancel: () => {}, agentPermission };
     this.entries.set(input.requestId, entry);
@@ -82,13 +94,20 @@ export class PendingInputs implements PendingInputPort {
   }
   restore(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
     if (this.entries.has(input.requestId)) return;
+    parsePendingInput(input);
     const prior = this.ports.store.record(input.requestId);
     const data = asObject(prior?.data);
     if (data['answer']) {
       const answer = parseRequestAnswer(data['answer']);
-      this.entries.set(input.requestId, { input, answer, callback, cancel: () => {} });
+      this.ports.store.putRecord({
+        id: input.requestId,
+        sessionId: this.ports.sessionId,
+        kind: input.kind,
+        state: answer.outcome === 'timeout' ? 'expired' : 'resolved',
+        data: { ...data, openedAt: this.openedAt },
+      });
       void callback(answer);
-    } else this.add(input, callback);
+    } else this.register(input, callback);
   }
   expireRequest(id: RequestId | undefined): void {
     if (!id) return;
@@ -97,6 +116,7 @@ export class PendingInputs implements PendingInputPort {
     entry.answer = { requestId: id, outcome: 'timeout' };
     entry.cancel();
     this.persist(entry, 'expired');
+    this.entries.delete(id);
   }
   list(): PendingInput[] {
     return [...this.entries.values()]
@@ -139,7 +159,7 @@ export class PendingInputs implements PendingInputPort {
   async answer(value: RequestAnswer, automatic = false): Promise<RequestAnswer> {
     const answer = parseRequestAnswer(value);
     const entry = this.entries.get(answer.requestId);
-    if (!entry) throw new InputError('Request is not open');
+    if (!entry) return this.replayStored(answer);
     if (entry.forwardFailed) throw new Error('Answer forwarding outcome unknown');
     if (entry.answer) return this.replay(entry, answer);
     if (
@@ -160,16 +180,49 @@ export class PendingInputs implements PendingInputPort {
       answer.outcome === 'timeout' ? 'expired' : 'resolved',
       automatic,
     );
-    await entry.forwarding;
-    return structuredClone(entry.answer);
+    try {
+      await entry.forwarding;
+      return structuredClone(entry.answer);
+    } finally {
+      this.entries.delete(answer.requestId);
+    }
   }
   private async replay(entry: Entry, answer: RequestAnswer): Promise<RequestAnswer> {
     await entry.forwarding;
-    const accepted = entry.answer!;
+    return this.sameAnswer(entry.input, entry.answer!, entry.submitted, answer);
+  }
+  private replayStored(answer: RequestAnswer): RequestAnswer {
+    if (this.expiredAtClose.has(answer.requestId)) {
+      if (answer.outcome === 'timeout') return answer;
+      throw new InputError('Request expired');
+    }
+    const record = this.ports.store.record(answer.requestId);
+    const data = asObject(record?.data);
+    if (
+      record?.sessionId !== this.ports.sessionId ||
+      data['openedAt'] !== this.openedAt ||
+      !data['answer']
+    )
+      throw new InputError('Request is not open');
+    if (typeof data['conflict'] === 'string') throw new Conflict(data['conflict']);
+    if (data['forward_failed']) throw new Error('Answer forwarding outcome unknown');
+    return this.sameAnswer(
+      parsePendingInput(data['input']),
+      parseRequestAnswer(data['answer']),
+      data['submitted'] ? parseRequestAnswer(data['submitted']) : undefined,
+      answer,
+    );
+  }
+  private sameAnswer(
+    input: PendingInput,
+    accepted: RequestAnswer,
+    submitted: RequestAnswer | undefined,
+    answer: RequestAnswer,
+  ): RequestAnswer {
     if (answer.outcome === 'timeout') return structuredClone(accepted);
     if (accepted.outcome === 'timeout') throw new InputError('Request expired');
-    if (!sameChoice(entry.submitted ?? accepted, answer))
-      throw new RequestAnswerConflict(describeChoice(entry.input, accepted));
+    if (!sameChoice(submitted ?? accepted, answer))
+      throw new RequestAnswerConflict(describeChoice(input, accepted));
     return structuredClone(accepted);
   }
   private async forward(
@@ -195,7 +248,11 @@ export class PendingInputs implements PendingInputPort {
       await entry.callback(answer);
       if (!entry.taskEnded) this.scopes.remember(entry.input, answer, version);
     } catch (error) {
-      if (error instanceof Conflict) throw error;
+      if (error instanceof Conflict) {
+        entry.conflict = error.message;
+        this.persist(entry, state);
+        throw error;
+      }
       entry.forwardFailed = true;
       this.persist(entry, state);
       this.ports.store.recordEvent(this.ports.sessionId, 'request.forward_unknown', {
@@ -305,7 +362,10 @@ export class PendingInputs implements PendingInputPort {
       data: JSON.parse(
         JSON.stringify({
           input: entry.input,
+          openedAt: this.openedAt,
           answer: entry.answer ?? null,
+          submitted: entry.submitted,
+          conflict: entry.conflict,
           forward_failed: entry.forwardFailed ?? false,
         }),
       ) as import('./contracts').JsonValue,
@@ -320,6 +380,7 @@ export class PendingInputs implements PendingInputPort {
       entry.answer = { requestId: entry.input.requestId, outcome: 'timeout' };
       entry.cancel();
       this.persist(entry, 'expired');
+      this.entries.delete(entry.input.requestId);
     }
   }
   endSession(): void {
@@ -329,9 +390,9 @@ export class PendingInputs implements PendingInputPort {
     this.scopes.close();
     for (const entry of this.entries.values()) {
       entry.cancel();
-      if (expire && !entry.answer)
-        entry.answer = { requestId: entry.input.requestId, outcome: 'timeout' };
+      if (expire && !entry.answer) this.expiredAtClose.add(entry.input.requestId);
     }
+    this.entries.clear();
   }
 }
 

@@ -14,10 +14,12 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type {
   JsonValue,
   LiveTool,
+  ModelAttachmentSource,
   ModelConfig,
   ModelHttp,
   ModelProvider,
   ModelStep,
+  ModelTurn,
 } from '@ovh/core/contracts';
 
 const externalAdapter = 'openai-compatible';
@@ -49,33 +51,40 @@ export function sdkModelProvider(options: {
     throw new Error('OpenAI API selection requires an OpenAI adapter');
   if (config.adapter === externalAdapter && !config.base_url)
     throw new Error('Compatible model requires base_url');
+  async function turn(
+    input: ModelTurn,
+    signal: AbortSignal,
+    onText?: (text: string) => void,
+    sources?: readonly ModelAttachmentSource[],
+  ) {
+    signal.throwIfAborted();
+    const model = languageModel(options, await options.key());
+    signal.throwIfAborted();
+    const responses = usesResponses(config);
+    const externalChat = config.adapter === externalAdapter && !responses;
+    const maxOutputTokens =
+      input.maxOutputTokens === undefined || config.max_output_tokens === undefined
+        ? (input.maxOutputTokens ?? config.max_output_tokens)
+        : Math.min(input.maxOutputTokens, config.max_output_tokens);
+    const request = {
+      model,
+      system: input.instructions,
+      messages: modelMessages(input, config.adapter, responses, sources),
+      tools: modelTools(input.tools),
+      ...generationSettings(config),
+      ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+      providerOptions: providerOptions(config),
+      stopWhen: isStepCount(1),
+      abortSignal: signal,
+    };
+    return config.stream === false
+      ? singleResponse(request, externalChat, responses)
+      : streamedResponse(request, { externalChat, responses, ...(onText ? { onText } : {}) });
+  }
   return {
     capabilities: (signal) => modelCapabilities(config, options.http, signal),
-    async turn(input, signal, onText) {
-      signal.throwIfAborted();
-      const model = languageModel(options, await options.key());
-      signal.throwIfAborted();
-      const responses = usesResponses(config);
-      const externalChat = config.adapter === externalAdapter && !responses;
-      const maxOutputTokens =
-        input.maxOutputTokens === undefined || config.max_output_tokens === undefined
-          ? (input.maxOutputTokens ?? config.max_output_tokens)
-          : Math.min(input.maxOutputTokens, config.max_output_tokens);
-      const request = {
-        model,
-        system: input.instructions,
-        messages: modelMessages(input, config.adapter, responses),
-        tools: modelTools(input.tools),
-        ...generationSettings(config),
-        ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
-        providerOptions: providerOptions(config),
-        stopWhen: isStepCount(1),
-        abortSignal: signal,
-      };
-      return config.stream === false
-        ? singleResponse(request, externalChat, responses)
-        : streamedResponse(request, { externalChat, responses, ...(onText ? { onText } : {}) });
-    },
+    turn,
+    turnWithAttachments: turn,
   };
 }
 

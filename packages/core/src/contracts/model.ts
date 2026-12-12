@@ -1,9 +1,23 @@
-import type { LiveTool, ModelCapabilities, ModelStep, ModelTurn } from './generated';
+import type {
+  AttachmentContent,
+  LiveTool,
+  ModelCapabilities,
+  ModelStep,
+  ModelTurn,
+} from './generated';
+
+export type ModelAttachmentSource = Omit<AttachmentContent, 'data'> & { load: () => string };
 
 /** One model step only. OVH owns effects, call identity, history and repetition. */
 export interface ModelProvider {
   capabilities?(signal: AbortSignal): Promise<ModelCapabilities>;
   turn(input: ModelTurn, signal: AbortSignal, onText?: (delta: string) => void): Promise<ModelStep>;
+  turnWithAttachments?(
+    input: ModelTurn,
+    signal: AbortSignal,
+    onText: (delta: string) => void,
+    sources: readonly ModelAttachmentSource[],
+  ): Promise<ModelStep>;
 }
 /** Platform supplies HTTP. Adapters never discover credentials or a global fetch. */
 export type ModelHttp = (url: string | URL | Request, init?: RequestInit) => Promise<Response>;

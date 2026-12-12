@@ -2,64 +2,90 @@ import { CursorExpired } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type { Event, SessionId } from '@ovh/core/contracts';
 
-/** Subscribe and replay synchronously, with one monotonically increasing cursor. */
+interface StreamOptions {
+  limit?: number;
+  sessionId?: SessionId;
+  currentSession?: () => SessionId;
+  watch?: (expired: () => void) => () => void;
+}
+
+function eventFrame(event: Event): string {
+  return `id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+}
+
+/** Read committed events on demand. A slow reader retains a cursor, never a queue of events. */
 export function eventStream(
   store: Store,
   after: number,
   signal: AbortSignal,
-  options: {
-    limit?: number;
-    sessionId?: SessionId;
-    currentSession?: () => SessionId;
-    watch?: (expired: () => void) => () => void;
-  } = {},
+  options: StreamOptions = {},
 ): Response {
-  const limit = options.limit ?? 10000;
-  const backlog = store.events(after, limit + 1, options.currentSession?.() ?? options.sessionId);
-  if (backlog.length > limit)
+  const session = () => options.currentSession?.() ?? options.sessionId;
+  store.validateCursor(after);
+  if (options.limit !== undefined && store.replayExceeds(after, options.limit, session()))
     throw new CursorExpired(
       'Event replay limit exceeded; GET /v1/session for a new snapshot, then reconnect with its watermark',
     );
-  let unsubscribe: (() => void) | undefined;
+  const encoder = new TextEncoder();
+  let cursor = after;
+  let connected = false;
+  let closed = false;
+  let wake: (() => void) | undefined;
+  const unsubscribe = store.subscribe(() => wake?.());
   let unwatch: (() => void) | undefined;
-  let removeAbort: (() => void) | undefined;
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(new TextEncoder().encode(': connected\n\n'));
-      let cursor = after;
-      const send = (event: Event) => {
-        if (
-          event.seq <= cursor ||
-          ((options.currentSession || options.sessionId) &&
-            event.sessionId !== (options.currentSession?.() ?? options.sessionId))
-        )
+  let abort: (() => void) | undefined;
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    unsubscribe();
+    unwatch?.();
+    if (abort) signal.removeEventListener('abort', abort);
+    wake?.();
+  };
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        abort = () => {
+          if (closed) return;
+          cleanup();
+          controller.close();
+        };
+        signal.addEventListener('abort', abort, { once: true });
+        unwatch = options.watch?.(abort);
+        if (closed) unwatch?.();
+        else if (signal.aborted) abort();
+      },
+      async pull(controller) {
+        if (!connected) {
+          connected = true;
+          controller.enqueue(encoder.encode(': connected\n\n'));
           return;
-        controller.enqueue(
-          new TextEncoder().encode(
-            `id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
-          ),
-        );
-        cursor = event.seq;
-      };
-      backlog.forEach(send);
-      unsubscribe = store.subscribe(send);
-      const abort = () => {
-        unsubscribe?.();
-        unwatch?.();
-        removeAbort?.();
-        controller.close();
-      };
-      signal.addEventListener('abort', abort, { once: true });
-      removeAbort = () => signal.removeEventListener('abort', abort);
-      unwatch = options.watch?.(abort);
-      if (signal.aborted) abort();
+        }
+        while (!closed) {
+          try {
+            const event = store.events(cursor, 1, session())[0];
+            if (event) {
+              cursor = event.seq;
+              controller.enqueue(encoder.encode(eventFrame(event)));
+              return;
+            }
+            cursor = store.watermark();
+          } catch (error) {
+            cleanup();
+            if (error instanceof CursorExpired) controller.close();
+            else controller.error(error);
+            return;
+          }
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+          });
+          wake = undefined;
+        }
+      },
+      cancel: cleanup,
     },
-    cancel() {
-      unsubscribe?.();
-      removeAbort?.();
-      unwatch?.();
-    },
-  });
+    { highWaterMark: 0 },
+  );
   return new Response(stream, {
     headers: {
       'Content-Type': 'text/event-stream',

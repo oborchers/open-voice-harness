@@ -3798,6 +3798,12 @@
               "$ref": "#/components/schemas/Message"
             }
           },
+          "typed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedMessage"
+            }
+          },
           "watermark": {
             "type": "integer",
             "minimum": 0
@@ -11676,6 +11682,28 @@
           }
         },
         "required": [
+          "text"
+        ]
+      },
+      "TypedMessageDelta": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Replace the response suffix at the UTF-16 position. Normal stream fragments append at the end.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/TypedMessageId"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "position",
           "text"
         ]
       },

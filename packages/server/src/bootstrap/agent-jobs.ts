@@ -96,7 +96,7 @@ function owned(options: JobOptions, id: string, requester: string): Task {
     !requester ||
     !('conversationId' in task) ||
     task.data['requester'] !== requester ||
-    store.snapshot(task.sessionId).session.folder !== options.folder
+    store.session(task.sessionId).folder !== options.folder
   )
     throw new JobAccessError(404);
   return task;

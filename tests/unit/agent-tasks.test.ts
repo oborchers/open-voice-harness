@@ -1465,3 +1465,34 @@ test('observed completion, failure, cancellation and connection loss revoke task
     s.close();
   }
 });
+
+test('task list continuation reaches every older task in order', async () => {
+  const s = setup();
+  const ids = Array.from({ length: 23 }, (_, index) => {
+    const id = parseId('task', s.ids.next('task'));
+    s.store.putRecord({
+      id,
+      sessionId: s.session.id,
+      conversationId: s.session.conversationId,
+      state: 'completed',
+      data: {
+        agent: 'worker',
+        title: `Task ${index}`,
+        finishedAt: new Date(Date.UTC(2026, 11, 12, 0, index)).toISOString(),
+      },
+    });
+    return id;
+  });
+  try {
+    const first = await s.agents.tasks();
+    const second = await s.agents.tasks(first.nextOffset!);
+    const third = await s.agents.tasks(second.nextOffset!);
+    expect([first.nextOffset, second.nextOffset, third.nextOffset]).toEqual([10, 20, null]);
+    expect([first, second, third].map(({ total }) => total)).toEqual([23, 23, 23]);
+    expect(
+      [first, second, third].flatMap(({ tasks }) => tasks.map(({ taskId }) => taskId)),
+    ).toEqual(ids.reverse());
+  } finally {
+    s.close();
+  }
+});

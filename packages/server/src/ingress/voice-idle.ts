@@ -105,22 +105,11 @@ export class VoiceIdle {
       this.speaking ||
       (this.outputPlaying && !this.options.state().away) ||
       this.options.live.immediateWork === true ||
-      this.options.store
-        .calls(this.options.id)
-        .some((call) => ['requested', 'running'].includes(call.state))
+      this.options.store.hasLiveCalls(this.options.id)
     );
   }
   private agentWorking(): boolean {
-    return (
-      this.settings.policy === 'active' &&
-      this.options.store
-        .records(this.options.id)
-        .some(
-          (record) =>
-            record.id.startsWith('task_') &&
-            ['queued', 'accepted', 'starting', 'running', 'waiting_input'].includes(record.state),
-        )
-    );
+    return this.settings.policy === 'active' && this.options.store.hasWorkingTasks(this.options.id);
   }
   private decision(away: boolean) {
     const busy = this.busy();
@@ -212,7 +201,7 @@ export class VoiceIdle {
       ) > 0
     )
       return;
-    const session = this.options.store.snapshot(this.options.id).session;
+    const session = this.options.store.session(this.options.id);
     this.origin = {
       clientGen: session.clientGen,
       providerGen: session.providerGen,
@@ -258,7 +247,7 @@ export class VoiceIdle {
   }
   private forward(packet: AudioPacket): void {
     const o = this.options,
-      session = o.store.snapshot(o.id).session;
+      session = o.store.session(o.id);
     if (
       !o.live.sendAudio({
         ...packet,

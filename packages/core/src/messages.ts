@@ -39,14 +39,13 @@ export class Messages {
   private readonly timers = new Map<MessageId, () => void>();
   private readonly waiters = new Set<(deleted?: boolean) => void>();
   constructor(readonly ports: MessagePorts) {
-    for (const message of this.list()) {
+    for (const message of this.list('open')) {
       if (message.details.type === 'ask' && !this.terminal(message.message)) this.restore(message);
     }
   }
-  list(): MessageView[] {
+  list(selection?: 'open' | 'queued'): MessageView[] {
     return this.ports.store
-      .records(this.ports.sessionId)
-      .filter((record): record is Message => record.id.startsWith('msg_'))
+      .messages(this.ports.sessionId, selection)
       .map((message) => this.view(message));
   }
   get(id: string, principal?: string): MessageView {
@@ -61,8 +60,7 @@ export class Messages {
   }
   private owner(id: SessionId): Messages {
     if (
-      this.ports.store.snapshot(id).session.folder !==
-      this.ports.store.snapshot(this.ports.sessionId).session.folder
+      this.ports.store.session(id).folder !== this.ports.store.session(this.ports.sessionId).folder
     )
       throw new InputError('Message not found');
     const owner = this.ports.owner?.(id);
@@ -70,20 +68,13 @@ export class Messages {
     return owner;
   }
   private scope(kind: 'notify' | 'ask', principal: string): string {
-    return messageScope(
-      this.ports.store.snapshot(this.ports.sessionId).session.folder,
-      kind,
-      principal,
-    );
+    return messageScope(this.ports.store.session(this.ports.sessionId).folder, kind, principal);
   }
   private view(message: Message): MessageView {
     return {
       message,
       details: parseMessageData(message.data),
-      attempts: this.ports.store
-        .records(this.ports.sessionId)
-        .filter((record): record is MessageView['attempts'][number] => record.id.startsWith('att_'))
-        .filter((attempt) => attempt.data.messageId === message.id),
+      attempts: this.ports.store.deliveryAttempts(this.ports.sessionId, message.id),
     };
   }
   notify(value: unknown, principal = 'local'): MessageView {
@@ -97,7 +88,7 @@ export class Messages {
       () => {
         const priority = this.priority(input, principal);
         if (input.key) {
-          for (const prior of this.list()) {
+          for (const prior of this.list('queued')) {
             if (
               prior.details.principal === principal &&
               prior.details.key === input.key &&
@@ -172,10 +163,7 @@ export class Messages {
     text: string,
     transcript: Pick<TranscriptInput, 'kind' | 'text' | 'requestId' | 'taskId'>,
   ): void {
-    if (
-      this.list().some((view) => view.details.originId === originId && view.details.text === text)
-    )
-      return;
+    if (this.ports.store.hasAnnouncement(this.ports.sessionId, originId, text)) return;
     this.create(
       {
         type: 'notify',
@@ -260,7 +248,11 @@ export class Messages {
     const input = parsePendingInput(data['input']);
     this.timers.set(id, () => {});
     this.ports.inputs.restore(input, (answer) => {
-      this.complete(id, answer);
+      try {
+        this.complete(id, answer);
+      } finally {
+        this.timers.delete(id);
+      }
       return Promise.resolve();
     });
   }
@@ -295,24 +287,14 @@ export class Messages {
   }
   private priority(input: NotifyInput, principal: string): NotifyInput['priority'] {
     if (input.priority !== 'now') return input.priority;
-    const since = Date.parse(this.ports.clock.now()) - 60000;
-    if (
-      this.list().filter(
-        (view) =>
-          view.details.principal === principal &&
-          view.details.requestedPriority === 'now' &&
-          Date.parse(view.details.createdAt) > since,
-      ).length >= 3
-    )
-      return 'pause';
+    const { store, sessionId, clock } = this.ports;
+    const since = new Date(Date.parse(clock.now()) - 60000).toISOString();
+    if (store.recentPriorityAtLimit(sessionId, principal, since)) return 'pause';
     return 'now';
   }
   private capacity(principal: string): void {
-    if (
-      this.list().filter(
-        (view) => view.details.principal === principal && !this.terminal(view.message),
-      ).length >= 100
-    )
+    const { store, sessionId } = this.ports;
+    if (store.openMessagesAtLimit(sessionId, principal))
       throw new InputError('Sender queue is full');
   }
   terminal(message: Message): boolean {

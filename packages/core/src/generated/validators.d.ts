@@ -180,6 +180,7 @@ export function AttachmentUpload(data: unknown): data is import('../contracts/ge
 export function ConversationAttachment(data: unknown): data is import('../contracts/generated').ConversationAttachment;
 export function AttachmentContent(data: unknown): data is import('../contracts/generated').AttachmentContent;
 export function TypedMessageInput(data: unknown): data is import('../contracts/generated').TypedMessageInput;
+export function TypedMessageDelta(data: unknown): data is import('../contracts/generated').TypedMessageDelta;
 export function TypedMessage(data: unknown): data is import('../contracts/generated').TypedMessage;
 export function LiveSettingsInput(data: unknown): data is import('../contracts/generated').LiveSettingsInput;
 export function LiveSettings(data: unknown): data is import('../contracts/generated').LiveSettings;

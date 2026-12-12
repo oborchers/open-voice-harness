@@ -31,6 +31,8 @@ import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
 import { browserWatch, browserLogin } from './browser';
 import { configuredEarcons } from '../platform/earcon-assets';
+import { scheduler } from '../platform/provider';
+import { eventRetention } from './retention';
 
 interface BrowserResources {
   browserAuth: BrowserAuth | undefined;
@@ -64,7 +66,7 @@ function startLocked(
   const settings = configuredLiveSettings(loaded, earcons, registry, ports);
   registry.resolveLive(loaded.config.values.profile);
   const state = runtimeState(loaded, options.fresh);
-  const { store, browserSessions, session } = state;
+  const { store, browserSessions, session, retention } = state;
   const admission = agentAdmission(store, loaded.config.values.profile);
   const voicePorts = bindVoicePorts(ports, registry, admission);
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
@@ -110,7 +112,7 @@ function startLocked(
     load: runtimes.load,
   });
   const access = { browserAuth, attachments, earcons, settings };
-  const resources = [admission, browserAuth, runtimes, registry, store];
+  const resources = [retention, admission, browserAuth, runtimes, registry, store];
   const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { ...state, jobs }, access);
   const lifecycle = installRemoteOAuth(apiOptions, state.db, resources);
   const listener = startListeners(
@@ -126,6 +128,7 @@ function startLocked(
   );
   const close = closeRuntime(lifecycle, listener, lock);
   publishListener(lock, listener.url, close);
+  retention.start();
   return runtimeView({ runtimes, listener, loaded, store, apiOptions, close });
 }
 
@@ -198,7 +201,7 @@ function runtimeApi(
   const recordOwner = (id: string) => {
     const record = store.record(id);
     if (!record) return current();
-    if (store.snapshot(record.sessionId).session.folder !== loaded.cwd)
+    if (store.session(record.sessionId).folder !== loaded.cwd)
       throw new InputError('Record not found');
     return runtimes.load(record.sessionId);
   };
@@ -321,8 +324,15 @@ function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean)
     store.recordEvent(recovered.session, 'conversation.message', recovered.message);
   const session = store.resume(loaded.cwd, fresh);
   store.voice.recover(session.id);
-  store.prune();
-  return { db, store, tokens, session, browserSessions: new BrowserSessions(db, digest) };
+  const retention = eventRetention(store, scheduler);
+  return {
+    db,
+    store,
+    tokens,
+    session,
+    retention,
+    browserSessions: new BrowserSessions(db, digest),
+  };
 }
 
 function secureConfiguration(options: LaunchOptions) {

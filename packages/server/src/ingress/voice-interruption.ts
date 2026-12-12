@@ -31,7 +31,7 @@ export class VoiceInterruption {
   stop(reason: 'speech' | 'manual' | 'device' | undefined, playing: boolean): void {
     this.reset('superseded');
     if (reason === undefined) return;
-    const session = this.options.store.snapshot(this.options.id).session;
+    const session = this.options.store.session(this.options.id);
     this.stopId = `stop_${session.clientGen}_${session.providerGen}_${session.playbackEpoch}`;
     this.stoppedResponseId = this.responseId;
     this.log(playing ? 'stopped' : 'output_inactive', { reason: reason ?? 'unknown', playing });

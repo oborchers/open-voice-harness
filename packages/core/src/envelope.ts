@@ -13,9 +13,13 @@ export function externalEnvelope(
   session: SessionId,
   input: ExternalInput,
 ): ExternalEnvelope {
-  const parsed = parseExternal(input);
+  const parsed = storedExternalEnvelope(input);
   store.external(session, parsed);
-  return Object.freeze(parsed) as ExternalEnvelope;
+  return parsed;
+}
+/** Quote material already stored by its owner without writing a second copy to the event log. */
+export function storedExternalEnvelope(input: ExternalInput): ExternalEnvelope {
+  return Object.freeze(parseExternal(input)) as ExternalEnvelope;
 }
 /** Server-owned transient material, validated at the same brand boundary without transcript duplication. */
 export function internalEnvelope(input: Omit<ExternalInput, 'source' | 'kind'>): ExternalEnvelope {

@@ -15,16 +15,14 @@ import { parsePendingInput } from './validation';
 
 /** One durable delivery batch at a time; missing attribution can never become heard. */
 export class MessageDelivery implements AttentionDelivery {
-  private readonly excluded = new Set<string>();
   constructor(private readonly messages: Messages) {
     this.close();
   }
   take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined {
     const { store, sessionId, clock } = this.messages.ports;
-    if (store.records(sessionId).some((r) => r.id.startsWith('att_') && r.state === 'pending'))
-      return;
+    if (store.pendingDelivery(sessionId).length) return;
     this.materialize();
-    const eligible = this.messages.list().filter((view) => this.eligible(view, priority));
+    const eligible = this.messages.list('queued').filter((view) => this.eligible(view, priority));
     const view = eligible[0];
     if (!view) return;
     const batch = view.details.originId?.startsWith('task_')
@@ -72,7 +70,7 @@ export class MessageDelivery implements AttentionDelivery {
   private begin(view: MessageView): string {
     const { store, sessionId, ids, clock } = this.messages.ports;
     const attemptId = parseId('att', ids.next('att'));
-    const { clientGen, providerGen, playbackEpoch } = store.snapshot(sessionId).session;
+    const { clientGen, providerGen, playbackEpoch } = store.session(sessionId);
     const details: AttemptData = {
       messageId: view.message.id,
       callGen: store.voice.callGeneration(sessionId),
@@ -92,22 +90,18 @@ export class MessageDelivery implements AttentionDelivery {
       if (!this.messages.terminal(view.message)) this.messages.save(view, 'withdrawn');
       return false;
     }
-    const callGen = this.messages.ports.store.voice.callGeneration(this.messages.ports.sessionId);
+    const { store, sessionId } = this.messages.ports;
+    const callGen = store.voice.callGeneration(sessionId);
     if (deliverySuppressed(view.attempts, callGen)) {
-      const key = `${view.message.id}:${callGen}`;
-      if (!this.excluded.has(key)) {
-        this.excluded.add(key);
-        this.messages.ports.store.recordEvent(
-          this.messages.ports.sessionId,
-          'delivery.suppressed',
-          {
-            messageId: view.message.id,
-            callGen,
-            reason: 'previous_attempt_or_unknown_hearing',
-            attempts: view.attempts.length,
-          },
-        );
-      }
+      store.mutate(`delivery:${sessionId}`, `${view.message.id}:${callGen}`, '', () => {
+        store.recordEvent(sessionId, 'delivery.suppressed', {
+          messageId: view.message.id,
+          callGen,
+          reason: 'previous_attempt_or_unknown_hearing',
+          attempts: view.attempts.length,
+        });
+        return true;
+      });
       return false;
     }
     return (
@@ -245,36 +239,34 @@ export class MessageDelivery implements AttentionDelivery {
   }
   private materialize(): void {
     const { store, sessionId } = this.messages.ports;
-    for (const record of store.records(sessionId)) {
-      if (record.id.startsWith('req_') && record.state === 'open') {
-        if (askMessageForRequest(store, record)) continue;
-        let input;
-        try {
-          input = parsePendingInput(jsonObject(record.data)['input']);
-        } catch {
-          store.recordEvent(sessionId, 'request.announcement_invalid', { requestId: record.id });
-          continue;
-        }
-        this.messages.announcement(record.id, input.source, JSON.stringify(input), {
-          kind: 'input_request',
-          text: input.question.trim() || 'Input requested.',
-          requestId: input.requestId,
-          ...(input.taskId ? { taskId: input.taskId } : {}),
-        });
-      } else if ('conversationId' in record && record.data['noticePending'] === true)
-        this.messages.announcement(record.id, 'agent', JSON.stringify(record), {
-          kind: 'task_notice',
-          text: `Agent task (${record.data.title}): ${record.state.replaceAll('_', ' ')}.`,
-          taskId: parseId('task', record.id),
-        });
+    for (const record of store.openRequests(sessionId)) {
+      if (askMessageForRequest(store, record)) continue;
+      let input;
+      try {
+        input = parsePendingInput(jsonObject(record.data)['input']);
+      } catch {
+        store.recordEvent(sessionId, 'request.announcement_invalid', { requestId: record.id });
+        continue;
+      }
+      this.messages.announcement(record.id, input.source, JSON.stringify(input), {
+        kind: 'input_request',
+        text: input.question.trim() || 'Input requested.',
+        requestId: input.requestId,
+        ...(input.taskId ? { taskId: input.taskId } : {}),
+      });
+    }
+    for (const record of store.pendingNotices(sessionId)) {
+      this.messages.announcement(record.id, 'agent', JSON.stringify(record), {
+        kind: 'task_notice',
+        text: `Agent task (${record.data.title}): ${record.state.replaceAll('_', ' ')}.`,
+        taskId: parseId('task', record.id),
+      });
     }
   }
   close(): void {
     const { store, sessionId } = this.messages.ports;
-    for (const record of store.records(sessionId)) {
-      if (record.id.startsWith('att_') && record.state === 'pending')
-        this.settle(record.id, { outcome: 'uncertain' });
-    }
+    for (const attempt of store.pendingDelivery(sessionId))
+      this.settle(attempt.id, { outcome: 'uncertain' });
   }
 }
 

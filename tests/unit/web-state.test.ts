@@ -241,3 +241,32 @@ test('typed preview updates in place and the final transcript replaces it once',
   expect(items(draft, { 2: complete }).map(({ text }) => text)).toEqual(['Question', 'Final']);
   expect(items(draft, { 2: complete }).at(-1)?.id).toBe(id);
 });
+
+test('typed reply deltas append and correct the draft loaded at an event watermark', () => {
+  const id = 'txt_test' as TypedMessageId;
+  const draft: TypedMessage = {
+    id,
+    conversationId: conversationId(1),
+    input: { text: 'Question' },
+    state: 'running',
+    response: 'A🚀',
+  };
+  let state = sessionReducer(emptySession, {
+    type: 'snapshot',
+    snapshot: { ...snapshot(1), typed: [draft] },
+  });
+  const delta = (position: number, text: string) => {
+    state = sessionReducer(state, {
+      type: 'event',
+      event: { ...record({ id, position, text }), type: 'conversation.message_delta' },
+    });
+  };
+  delta(3, ' partial');
+  expect(state.typed[id]?.response).toBe('A🚀 partial');
+  delta(3, ' complete');
+  expect(state.typed[id]?.response).toBe('A🚀 complete');
+  delta(100, 'from a missing prefix');
+  expect(state.typed[id]?.response).toBe('A🚀 complete');
+  state = sessionReducer(state, { type: 'snapshot', snapshot: snapshot(2) });
+  expect(state.typed).toEqual({});
+});

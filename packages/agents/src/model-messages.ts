@@ -4,6 +4,7 @@ import type {
   AttachmentContent,
   JsonValue,
   ModelConfig,
+  ModelAttachmentSource,
   ModelExchange,
   ModelTurn,
 } from '@ovh/core/contracts';
@@ -26,7 +27,7 @@ function assistant(exchange: ModelExchange, step: number): ModelMessage[] {
   ];
 }
 function attachmentMessage(
-  { attachment, data, external, historical }: AttachmentContent,
+  { attachment, load, external, historical }: ModelAttachmentSource,
   endpoint: string,
   canDelegate: boolean,
 ): ModelMessage {
@@ -35,7 +36,7 @@ function attachmentMessage(
     attachment.kind === 'file' &&
     (attachment.mediaType.startsWith('text/') || attachment.mediaType === 'application/json')
   ) {
-    const bytes = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+    const bytes = Uint8Array.from(atob(load()), (character) => character.charCodeAt(0));
     return {
       role: 'user',
       content: JSON.stringify({
@@ -54,6 +55,7 @@ function attachmentMessage(
       content: JSON.stringify({ external, attachment, agentAttachmentId: attachment.id, reason }),
     };
   }
+  const data = load();
   return {
     role: 'user',
     content: [
@@ -87,13 +89,16 @@ export function modelMessages(
   input: ModelTurn,
   adapter: ModelConfig['adapter'] = 'openai',
   responses = false,
+  sources: readonly ModelAttachmentSource[] = [],
 ): ModelMessage[] {
   const result: ModelMessage[] = [{ role: 'user', content: input.task }];
   if (input.summary)
     result.push({ role: 'user', content: JSON.stringify({ external: input.summary }) });
   const canDelegate = input.tools.some(({ name }) => name === 'agent_submit');
-  for (const attachment of input.attachments ?? [])
-    result.push(attachmentMessage(attachment, responses ? 'responses' : adapter, canDelegate));
+  const endpoint = responses ? 'responses' : adapter;
+  for (const { data, ...attachment } of input.attachments ?? [])
+    result.push(attachmentMessage({ ...attachment, load: () => data }, endpoint, canDelegate));
+  for (const source of sources) result.push(attachmentMessage(source, endpoint, canDelegate));
   for (const [step, exchange] of input.exchanges.entries()) {
     if (exchange.results.length !== exchange.response.toolCalls.length)
       throw new Error('Model history requires one envelope per call');

@@ -101,6 +101,19 @@ Use the composer interrupt control or POST
 text message. The message remains visible with state `interrupted`. The next
 message can run even if an adapter takes longer to release the cancelled request.
 
+While a reply streams, `conversation.message_delta` replaces its response suffix
+at a UTF-16 position. Normal fragments append at the end. `GET /v1/session` pairs
+the current draft with its event watermark. Reconnect from that watermark to
+receive later fragments. The message endpoint can reconstruct the partial reply
+independently, including after server restart.
+
+The text runtime reads the prepared transcript in pages and forwards the full
+prior context. A bounded cache lets the next turn read only new transcript entries
+while the prepared prefix fits in memory. Stateless endpoints receive the full
+context with each request.
+The attachment converter loads bytes for quoted text or a supported native part.
+The conversation retains the download and agent references for other formats.
+
 The text provider can request another round of tools whenever it needs one.
 Consecutive reads marked in the tool catalog may run together. Writes and
 calls with unknown effects run in order. Authorization and journalling still
@@ -917,6 +930,9 @@ Every state write and its event share one SQLite transaction. Sequence numbers
 are assigned by SQLite and do not reset after retention deletes all events.
 Listeners run only after the outer transaction commits. A disconnected consumer
 cannot roll back committed state. Snapshot and watermark are read together.
+Event readers fetch rows on demand using their cursor. The runtime removes
+events older than 30 days in bounded batches while it runs. The transcript
+and effect correlation records have independent lifetimes.
 
 Idempotency stores the first result in the same transaction. Keys are scoped by
 sender, operation and working folder. A retry returns the saved result.

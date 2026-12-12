@@ -46,7 +46,7 @@ export class VoiceRefresh {
   pressure(ratio?: number): void {
     if (ratio === undefined || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) return;
     this.ratio = ratio;
-    const generation = this.options.store.snapshot(this.options.id).session.providerGen;
+    const generation = this.options.store.session(this.options.id).providerGen;
     if (generation !== this.generation) {
       this.generation = generation;
       this.bridged = false;

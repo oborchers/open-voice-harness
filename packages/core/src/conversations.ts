@@ -1,6 +1,7 @@
 import { conversationId } from './backend-contracts';
 import { parseId } from './contracts';
 import type {
+  AttachmentId,
   Clock,
   Conversation,
   ConversationId,
@@ -10,6 +11,7 @@ import type {
   SessionId,
   TranscriptEntry,
   TranscriptInput,
+  TypedMessageId,
 } from './contracts';
 import { parseTranscriptInput } from './validation';
 
@@ -24,6 +26,7 @@ interface Row {
   sequence: number;
   value: string;
 }
+type Prepared = { sequence: number; model_value: string };
 export interface LiveRecordingCheckpoint {
   id: string;
   signature: string;
@@ -118,6 +121,64 @@ export class Conversations {
   history(id: SessionId): TranscriptEntry[] {
     return this.rows(id, 0, Number.MAX_SAFE_INTEGER);
   }
+  hasTaskOutput(id: SessionId, taskId: string): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM transcript WHERE session_id=? AND json_extract(value,'$.taskId')=?
+      AND json_type(value,'$.kind') IS NULL LIMIT 1`,
+      )
+      .get(id, taskId);
+  }
+  typedSequence(id: SessionId, message: TypedMessageId): number {
+    const row = this.db
+      .query(
+        `SELECT sequence FROM transcript
+      WHERE session_id=? AND json_extract(value,'$.role')='user' AND json_extract(value,'$.typedMessageId')=?`,
+      )
+      .get(id, message) as { sequence: number } | null;
+    if (!row) throw new Error('Typed message has no transcript entry');
+    return row.sequence;
+  }
+  *modelHistory(id: SessionId, after: number, before: number): Iterable<string> {
+    const history = this.db.query(`SELECT sequence,model_value FROM transcript
+      WHERE session_id=? AND sequence>? AND sequence<? ORDER BY sequence LIMIT 128`);
+    yield* this.modelPages((cursor) => history.all(id, cursor, before) as Prepared[], after);
+  }
+  *lateModelReplies(id: SessionId, before: number): Iterable<string> {
+    const lateReplies = this.db.query(`SELECT reply.sequence,reply.model_value
+      FROM transcript AS reply INDEXED BY transcript_typed_replies
+      WHERE reply.session_id=? AND reply.sequence>? AND json_extract(reply.value,'$.role')='assistant'
+        AND json_type(reply.value,'$.typedMessageId') IS NOT NULL
+        AND EXISTS (SELECT 1 FROM transcript AS prompt INDEXED BY transcript_typed
+          WHERE prompt.session_id=reply.session_id AND json_extract(prompt.value,'$.role')='user'
+            AND json_extract(prompt.value,'$.typedMessageId')=json_extract(reply.value,'$.typedMessageId')
+            AND prompt.sequence<?)
+      ORDER BY reply.sequence LIMIT 128`);
+    yield* this.modelPages((cursor) => lateReplies.all(id, cursor, before) as Prepared[], before);
+  }
+  private *modelPages(read: (cursor: number) => Prepared[], cursor: number): Iterable<string> {
+    for (;;) {
+      const rows = read(cursor);
+      if (!rows.length) return;
+      yield rows.map((row) => row.model_value).join(',');
+      cursor = rows.at(-1)!.sequence;
+    }
+  }
+  rememberModelAttachments(id: SessionId, sequence: number, attachments: AttachmentId[]): void {
+    const insert = this.db.query(`INSERT INTO model_attachments VALUES(?,?,?,?)
+      ON CONFLICT(session_id,attachment_id) DO NOTHING`);
+    for (const [ordinal, attachment] of attachments.entries())
+      insert.run(id, attachment, sequence, ordinal);
+  }
+  modelAttachmentIds(id: SessionId, before: number): AttachmentId[] {
+    const rows = this.db
+      .query(
+        `SELECT attachment_id FROM model_attachments WHERE session_id=? AND first_sequence<?
+        ORDER BY first_sequence,ordinal`,
+      )
+      .all(id, before) as { attachment_id: AttachmentId }[];
+    return rows.map(({ attachment_id }) => attachment_id);
+  }
   recording(
     id: SessionId,
   ): LiveRecordingCheckpoint | Promise<LiveRecordingCheckpoint | undefined> | undefined {
@@ -162,8 +223,18 @@ export class Conversations {
     const time = this.clock.now();
     const entry = { ...input, conversationId: conversationId(id), time };
     const row = this.db
-      .query('INSERT INTO transcript(session_id,value) VALUES(?,?) RETURNING sequence')
-      .get(id, JSON.stringify(entry)) as { sequence: number };
+      .query(
+        'INSERT INTO transcript(session_id,value,model_value) VALUES(?,?,?) RETURNING sequence',
+      )
+      .get(
+        id,
+        JSON.stringify(entry),
+        JSON.stringify({
+          role: input.role,
+          text: input.text,
+          attachments: input.attachments,
+        }),
+      ) as { sequence: number };
     this.db
       .query(
         "UPDATE conversations SET activity_at=?,title=CASE WHEN title_open=1 AND ?='user' THEN substr(title||?,1,120) ELSE title END,title_open=CASE WHEN ?!='user' AND title!='' THEN 0 ELSE title_open END WHERE session_id=?",
@@ -225,6 +296,7 @@ export class Conversations {
       'conversation_memory',
       'voice_state',
       'records',
+      'hosted_results',
       'events',
       'conversations',
     ])
@@ -233,11 +305,12 @@ export class Conversations {
       .query(
         `
       DELETE FROM idempotency
-      WHERE scope=? OR scope GLOB ? OR scope GLOB ? OR scope GLOB ?
+      WHERE scope=? OR scope=? OR scope GLOB ? OR scope GLOB ? OR scope GLOB ?
         OR instr(result,?)>0 OR instr(result,?)>0`,
       )
       .run(
         `agent:${id}`,
+        `delivery:${id}`,
         `*:agent-event:${id}`,
         `*:typed:${id}`,
         `*:upload:${id}`,

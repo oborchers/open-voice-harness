@@ -829,9 +829,9 @@ test('typed Responses publishes text before complete arguments and journals the 
   });
   const first = Promise.withResolvers<TypedMessage>();
   const stop = f.runtime.store.subscribe((event) => {
-    if (event.type !== 'conversation.message') return;
-    const message = event.data as unknown as TypedMessage;
-    if (message.state === 'running' && message.response) first.resolve(message);
+    if (event.type !== 'conversation.message_delta') return;
+    const message = f.runtime.store.typed.get((event.data as { id: TypedMessageId }).id);
+    if (message) first.resolve(message);
   });
   try {
     const message = await submit(f, 'List agents');
@@ -842,6 +842,11 @@ test('typed Responses publishes text before complete arguments and journals the 
     });
     const read = await f.request(`${f.base}/messages/${message.id}`);
     expect(await read.json()).toMatchObject({ state: 'running', response: 'Before' });
+    const snapshot = await f.request('/v1/session');
+    expect(await snapshot.json()).toMatchObject({
+      typed: [{ id: message.id, state: 'running', response: 'Before' }],
+      watermark: f.runtime.store.watermark(),
+    });
     expect(f.runtime.store.calls(f.initial)).toHaveLength(0);
     peer.release();
     expect(await f.complete(message.id)).toMatchObject({
@@ -857,5 +862,146 @@ test('typed Responses publishes text before complete arguments and journals the 
     stop();
     f.close();
     peer.close();
+  }
+});
+
+test('paged model context still includes every prior entry and a late reply to an earlier prompt', async () => {
+  const turns: ModelTurn[] = [];
+  const release = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const model: ModelProvider = {
+    async turn(turn) {
+      turns.push(turn);
+      if (turn.task === 'first') {
+        started.resolve();
+        await release.promise;
+      }
+      return { text: `Answer: ${turn.task}`, toolCalls: [], finish: 'stop' };
+    },
+  };
+  const f = fixture({ model });
+  try {
+    const historyReads: number[] = [];
+    const conversations = f.runtime.store.conversations;
+    const readHistory = conversations.modelHistory.bind(conversations);
+    conversations.modelHistory = (session, after, before) => {
+      historyReads.push(after);
+      return readHistory(session, after, before);
+    };
+    for (let index = 0; index < 390; index++)
+      f.runtime.store.transcript(f.initial, {
+        role: index % 2 ? 'assistant' : 'user',
+        text: `Page content ${index} ${'ü🚀'.repeat(index % 7)}`,
+        origin: 'voice',
+        hearing: index % 2 ? 'heard' : 'received',
+      });
+    const first = await submit(f, 'first');
+    await started.promise;
+    const second = await submit(f, 'second');
+    const third = await submit(f, 'third');
+    release.resolve();
+    await f.complete(third.id);
+    f.runtime.store.transcript(f.initial, {
+      role: 'user',
+      text: 'long history '.repeat(41_000),
+      origin: 'voice',
+      hearing: 'received',
+    });
+    const fourth = await submit(f, 'fourth');
+    await f.complete(fourth.id);
+    const fifth = await submit(f, 'fifth');
+    await f.complete(fifth.id);
+    expect(historyReads).toHaveLength(5);
+    expect(historyReads[0]).toBe(0);
+    expect(historyReads[1]).toBeGreaterThan(0);
+    expect(historyReads[2]).toBeGreaterThan(historyReads[1]!);
+    expect(historyReads[3]).toBeGreaterThan(historyReads[2]!);
+    expect(historyReads[4]).toBe(0);
+    const all = f.runtime.store.conversations.history(f.initial);
+    for (const [index, message] of [first, second, third, fourth, fifth].entries()) {
+      const end = all.findIndex((entry) => entry.typedMessageId === message.id);
+      // Compare with the previous model context selection, including answers written after the prompt.
+      const prior = all.slice(0, end);
+      const history = all
+        .filter(
+          (entry, position) =>
+            position < end ||
+            (entry.role === 'assistant' &&
+              prior.some(
+                (candidate) =>
+                  candidate.typedMessageId && candidate.typedMessageId === entry.typedMessageId,
+              )),
+        )
+        .map(({ role, text, attachments }) => ({
+          role,
+          text,
+          ...(attachments && { attachments }),
+        }));
+      expect(JSON.parse(turns[index]!.summary!.text)).toEqual({ history, current: message.input });
+    }
+  } finally {
+    release.resolve();
+    f.close();
+  }
+});
+
+test('two active conversations assemble and cache their own model history', async () => {
+  const turns: ModelTurn[] = [];
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const f = fixture({
+    model: {
+      async turn(input) {
+        turns.push(input);
+        if (input.task === 'hold original') {
+          started.resolve();
+          await release.promise;
+        }
+        return { text: `Answer: ${input.task}`, toolCalls: [], finish: 'stop' };
+      },
+    },
+  });
+  try {
+    f.runtime.store.transcript(f.initial, {
+      role: 'user',
+      origin: 'voice',
+      hearing: 'received',
+      text: 'Original conversation history',
+    });
+    const first = await submit(f, 'hold original');
+    await started.promise;
+    const second = (await (
+      await f.request('/v1/conversations', 'POST')
+    ).json()) as ConversationSelection;
+    f.runtime.store.transcript(second.conversation.sessionId, {
+      role: 'user',
+      origin: 'voice',
+      hearing: 'received',
+      text: 'Second conversation history',
+    });
+    const reply = (await (
+      await f.request(`/v1/conversations/${second.conversation.id}/messages`, 'POST', {
+        text: 'answer second',
+      })
+    ).json()) as TypedMessage;
+    await f.complete(reply.id);
+    release.resolve();
+    await f.complete(first.id);
+    const next = await submit(f, 'continue original');
+    await f.complete(next.id);
+    expect(
+      turns.map(({ summary }) =>
+        (JSON.parse(summary!.text) as { history: { text: string }[] }).history.map(
+          ({ text }) => text,
+        ),
+      ),
+    ).toEqual([
+      ['Original conversation history'],
+      ['Second conversation history'],
+      ['Original conversation history', 'hold original', 'Answer: hold original'],
+    ]);
+  } finally {
+    release.resolve();
+    f.close();
   }
 });
