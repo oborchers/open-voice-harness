@@ -197,7 +197,7 @@ export class TypedConversation {
     } catch (error) {
       if (signal.aborted) return;
       this.save({
-        ...message,
+        ...(store.typed.get(id) ?? message),
         state: 'failed',
         error: error instanceof InputError ? error.message : 'Text response failed',
       });
@@ -238,7 +238,9 @@ export class TypedConversation {
     const summary = this.context(message);
     const allowed = this.options.policy?.();
     const tools = this.options.tools().filter((tool) => !allowed || allowed(tool.name));
+    let answer = '';
     for (let step = 0; ; step++) {
+      let partial = '';
       const response = await model.turn(
         {
           instructions: profileText(this.options.instructions),
@@ -249,11 +251,17 @@ export class TypedConversation {
           attachments,
         },
         signal,
+        (delta) => {
+          if (signal.aborted) return;
+          partial += delta;
+          this.save({ ...message, state: 'running', response: appendAnswer(answer, partial) });
+        },
       );
       signal.throwIfAborted();
+      answer = appendAnswer(answer, response.text);
       if (!response.toolCalls.length) {
         if (!response.text.trim()) throw new InputError('Text model returned no answer');
-        return response.text;
+        return answer;
       }
       const results = await this.options.runToolBatch(
         response.toolCalls,
@@ -289,6 +297,10 @@ export class TypedConversation {
     this.unsubscribe();
     // Queued and running entries remain durable and become interrupted on the next start.
   }
+}
+
+function appendAnswer(answer: string, step: string): string {
+  return answer && step ? answer + '\n\n' + step : answer || step;
 }
 
 /** Release the queue when an adapter ignores cancellation. The turn still checks the signal before effects. */

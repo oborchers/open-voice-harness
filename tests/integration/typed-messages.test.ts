@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { start, createToken } from '@ovh/server';
 import { FakeLive } from '@ovh/live';
 import { conversationId } from '@ovh/core';
+import { sdkModelProvider } from '@ovh/agents';
+import { responsesPeer } from './responses-peer';
 import type {
   ConversationAttachment,
   ConversationSelection,
@@ -813,5 +815,47 @@ test('upload idempotency stores SHA-256 rather than base64, and conversation del
   } finally {
     db.close();
     f.close();
+  }
+});
+
+test('typed Responses publishes text before complete arguments and journals the tool once', async () => {
+  const peer = responsesPeer({ tool: 'agent_list', input: '{}' });
+  const f = fixture({
+    model: sdkModelProvider({
+      config: { adapter: 'openai', model: 'gpt-5.1', base_url: peer.url },
+      key: () => Promise.resolve('fixture'),
+      http: fetch,
+    }),
+  });
+  const first = Promise.withResolvers<TypedMessage>();
+  const stop = f.runtime.store.subscribe((event) => {
+    if (event.type !== 'conversation.message') return;
+    const message = event.data as unknown as TypedMessage;
+    if (message.state === 'running' && message.response) first.resolve(message);
+  });
+  try {
+    const message = await submit(f, 'List agents');
+    expect(await first.promise).toMatchObject({
+      id: message.id,
+      state: 'running',
+      response: 'Before',
+    });
+    const read = await f.request(`${f.base}/messages/${message.id}`);
+    expect(await read.json()).toMatchObject({ state: 'running', response: 'Before' });
+    expect(f.runtime.store.calls(f.initial)).toHaveLength(0);
+    peer.release();
+    expect(await f.complete(message.id)).toMatchObject({
+      state: 'completed',
+      response: 'Before tool\n\nAnswer complete',
+    });
+    expect(f.runtime.store.calls(f.initial)).toHaveLength(1);
+    expect(
+      f.runtime.store.conversations.history(f.initial).filter(({ role }) => role === 'assistant'),
+    ).toMatchObject([{ text: 'Before tool\n\nAnswer complete' }]);
+    expect(peer.requests).toHaveLength(2);
+  } finally {
+    stop();
+    f.close();
+    peer.close();
   }
 });

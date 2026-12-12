@@ -153,7 +153,9 @@ content under the same principal, conversation and key returns 409.
 
 Read `GET /v1/conversations/{id}/messages/{message}` for the current state.
 States are `queued`, `running`, `delivered`, `completed`, `failed` and `interrupted`.
-Completed messages include `response`; failures include `error`.
+Running messages can include the text received so far in `response`. Completed
+messages include the final `response`. Failures include `error` and retain any
+text already received.
 `delivered` means the live transport accepted the text. A spoken answer arrives
 as an ordinary voice transcript.
 `conversation.message` events publish these changes through `/v1/events`.

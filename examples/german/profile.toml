@@ -21,6 +21,8 @@ api_key = "env:OPENAI_API_KEY"
 [profile.dispatcher]
 adapter = "openai"
 model = "gpt-5.6-luna"
+# OpenAI speichert Responses standardmäßig, wenn store fehlt.
+# store = false
 api_key = "env:OPENAI_API_KEY"
 [profile.idle]
 policy = "active"

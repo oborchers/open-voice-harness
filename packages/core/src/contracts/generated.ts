@@ -1165,6 +1165,27 @@ export interface AgentProfile {
 export interface ModelConfig {
   adapter: string;
   model: string;
+  /**
+   * OpenAI text endpoint. Defaults to Responses for openai, Chat Completions for openai-compatible.
+   */
+  api?: "responses" | "chat-completions";
+  /**
+   * Stream text by default. Set false for a single response body.
+   */
+  stream?: boolean;
+  temperature?: number;
+  top_p?: number;
+  top_k?: number;
+  frequency_penalty?: number;
+  presence_penalty?: number;
+  seed?: number;
+  stop_sequences?: string[];
+  reasoning_effort?: string;
+  text_verbosity?: string;
+  /**
+   * OpenAI response storage. Omit to use the provider default.
+   */
+  store?: boolean;
   api_key?: string;
   secret_store?: string;
   /**

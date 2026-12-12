@@ -69,6 +69,51 @@ are described in [the runtime contract](runtime-contract.md).
 | Keep the same provider session | [Provider resumption handle][gemini-resume] | Unsupported | Gap: DR-1254 (Wiederaufnahme, Kompression und Freigabe von Gemini Live als stabilen Anbieter im Open Voice Harness). |
 | Usage | [Per-message token metadata][gemini-wire] | Delta tokens | OVH derives its cost estimate from the reported token counts. |
 
+## Text inference
+
+This matrix applies to `profile.dispatcher` and the built-in agent's `model`.
+Provider references were checked on 2026-12-12. Protocol probes are offline and
+inspect actual HTTP requests from the SDK.
+
+| Endpoint | Model selection | Transport | Settings and limits | Offline conformance |
+| --- | --- | --- | --- | --- |
+| [OpenAI Responses][text-responses] | Default for `openai`. Select any supported model ID. GPT-5.1 covers reasoning and function calls. | HTTP with server-sent events by default. Set `stream = false` for JSON. | Output tokens, reasoning effort, text verbosity, storage and sampling where the model supports it. The API has no stop sequences, seed, top-k or frequency/presence penalty fields. | `model-responses.test.ts` checks the default request, incremental text, completion, partial arguments, abort and replay with `store = false`. |
+| [OpenAI Chat Completions][text-chat] | Select `api = "chat-completions"`. GPT-4.1 covers sampling and tool calls. | HTTP with server-sent events or JSON. | Sampling, penalties, seed, stop sequences and output tokens depend on the model. The endpoint has no top-k field. Use the model's documented reasoning effort and text verbosity where supported. | `model-provider.test.ts` checks the endpoint, generation fields, usage and tool exchange. |
+| [OpenRouter Chat Completions][text-openrouter] | Default with `openai-compatible`. Select a model with the required parameters and tool support, for example DeepSeek V4 Flash. | HTTP with server-sent events or JSON. | OpenRouter routes parameters according to model and provider. Use `reasoning_enabled` or `reasoning_effort` for models that accept them. | `model-provider.test.ts` checks reasoning settings, function arguments and replay of indexed reasoning details. |
+| [Ollama OpenAI endpoints][text-ollama] | Chat Completions is the default with `openai-compatible`. Opt into `api = "responses"` on a server that supports it. Choose an installed, tool-capable model, for example Gemma 4 or GPT-OSS. | HTTP with server-sent events or JSON. | Chat uses `max_tokens` and supports model-defined thinking effort. Use `store = false` on Ollama's stateless Responses endpoint. Ollama documents that stateful Responses and built-in web search are unavailable there. | `model-provider.test.ts` and `model-responses.test.ts` check both endpoints without credentials or network calls to Ollama. |
+| [Anthropic Messages][text-anthropic] | Select `anthropic` and a Messages model. | HTTP with server-sent events or JSON. | Anthropic accepts its own sampling, stop and thinking settings. OpenAI API selection and storage options apply to OpenAI endpoints. | `model-provider.test.ts` checks tool exchange, signed thinking replay and HTTP abort. |
+
+The SDK maps portable parameters to each API. For OpenAI, [reasoning model
+limitations][text-reasoning] govern sampling and effort. Omit generation fields
+to use provider defaults. Remove `max_output_tokens` to leave the model's output
+limit to the provider, subject to any explicit agent budget. On OpenAI Responses,
+omitting `store` uses OpenAI's storage default. Set `store = false` to send tool
+history inline and request encrypted reasoning from reasoning-capable models.
+Function schemas use non-strict mode so the provider preserves optional
+arguments. OVH validates complete arguments against the canonical schema before
+authorizing a local effect.
+
+Text inference exposes the canonical local tool catalog. Hosted provider tools
+run on the separate Live delegation path. This preserves the local effect
+gate's approvals and journal for text inference. Independent reads retain the
+existing parallel execution policy. The client dispatcher uses its tool decision
+without publishing its internal model text. The typed thread and built-in
+agent panel receive display text while inference runs.
+
+A browser reconnect reads the latest typed message or task state from OVH.
+The connection to the text provider stays open while a browser reconnects.
+The HTTP transports here supply no stream-resumption cursor. A lost provider
+stream fails the current step. Cancelling one message aborts its request and
+releases the queue. An already dispatched effect remains subject to its own
+journal outcome.
+
+[text-responses]: https://developers.openai.com/api/reference/resources/responses/methods/create
+[text-chat]: https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create
+[text-openrouter]: https://openrouter.ai/docs/api/reference/parameters
+[text-ollama]: https://docs.ollama.com/api/openai-compatibility
+[text-anthropic]: https://platform.claude.com/docs/en/api/messages/create
+[text-reasoning]: https://developers.openai.com/api/docs/guides/reasoning
+
 Call duration and cost limits are OVH settings. Leave either setting blank or
 set it to zero to disable it. WebRTC also has an optional standby policy.
 Use the active policy to leave standby off.

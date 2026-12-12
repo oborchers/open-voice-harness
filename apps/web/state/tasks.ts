@@ -22,6 +22,7 @@ export interface TaskView {
   subagents: Step[];
   truncated: boolean;
   approvals: ApprovalView[];
+  output?: string;
 }
 const taskStates: Record<Task['state'], [string, Tone]> = {
   queued: ['Queued', 'idle'],
@@ -80,6 +81,7 @@ function observed(activity: Record<string, unknown>) {
   };
 }
 function taskView(task: Task, approvals: ApprovalView[]): TaskView {
+  const output = task.state === 'running' ? text(task.data['output']) : '';
   const [status, tone] = approvals.length ? taskStates.waiting_input : taskStates[task.state];
   return {
     id: task.id,
@@ -88,6 +90,7 @@ function taskView(task: Task, approvals: ApprovalView[]): TaskView {
     status,
     tone,
     ...observed(fields(task.data['activity'])),
+    ...(output ? { output } : {}),
     approvals,
   };
 }

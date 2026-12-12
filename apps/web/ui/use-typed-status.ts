@@ -31,7 +31,11 @@ function merge(read: Record<string, TypedMessage>, live: Record<string, TypedMes
   const all = { ...read };
   for (const [id, message] of Object.entries(live)) {
     const stored = read[id];
-    all[id] = stored && unfinished(message) && !unfinished(stored) ? stored : message;
+    all[id] = stored && unfinished(message) && newerRead(stored, message) ? stored : message;
   }
   return all;
+}
+
+function newerRead(stored: TypedMessage, message: TypedMessage): boolean {
+  return !unfinished(stored) || (stored.response?.length ?? 0) > (message.response?.length ?? 0);
 }

@@ -190,12 +190,22 @@ references through the existing secret store. SDK environment fallback is never
 used. Adapter errors must not be presented as spoken output without the caller's
 normal error boundary.
 
-The Vercel AI SDK only translates model requests and responses. Tools have no
-`execute`, no SDK approval policy, no automatic retries, and a one-step stop
-condition. AbortSignal covers the HTTP response body. Invalid argument JSON and
-non-object arguments reject the step. The effect gate still validates arguments
-against the original schema. Usage is optional when a compatible server omits it.
-`finish: limit` preserves output-limit evidence instead of claiming completion.
+The Vercel AI SDK translates model requests and responses. Tools have no
+`execute` callback or SDK approval policy. A one-step stop condition gives OVH
+control of the tool loop. AbortSignal covers the HTTP response body. Invalid
+argument JSON and non-object arguments reject the step. The effect gate still
+validates arguments against the original schema. Usage is optional when a
+compatible server omits it. `finish: limit` preserves output-limit evidence.
+A stream must finish before OVH can execute its tool calls.
+
+OpenAI uses Responses by default, following [OpenAI's migration guide][text-api].
+Choose `api = "chat-completions"` to use Chat Completions. The
+`openai-compatible` adapter defaults to Chat Completions. Both model
+configurations accept `stream = false` for a single response body. Set model
+generation values in the shared model config. The
+[capability matrix](live-capabilities.md#text-inference) maps them to endpoints.
+
+[text-api]: https://developers.openai.com/api/docs/guides/migrate-to-responses
 
 The tool registry now retains canonical JSON Schema object roots, validated by
 Ajv, with optional properties and patterns intact. `Tools.modelDefinitions()`

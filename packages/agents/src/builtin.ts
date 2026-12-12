@@ -128,9 +128,15 @@ export class BuiltinAgent implements AgentBackend {
       run.controller.signal.throwIfAborted();
       run.result.state = 'running';
       this.emit(run, { type: 'progress' });
-      outcome = await builtinLoop(this.ports, run, tools, (usage) => {
-        run.result.usage = usage;
-        this.emit(run, { type: 'progress' });
+      outcome = await builtinLoop(this.ports, run, tools, {
+        usage: (usage) => {
+          run.result.usage = usage;
+          this.emit(run, { type: 'progress' });
+        },
+        text: (output) => {
+          run.result.output = output;
+          this.emit(run, { type: 'progress', output });
+        },
       });
     } catch (error) {
       outcome = run.effectPending

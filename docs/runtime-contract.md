@@ -2125,9 +2125,22 @@ No private referer or user identity is sent by the example.
 model requests. OpenRouter documents this as
 [disabling reasoning](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens).
 Reasoning can otherwise consume the output budget before tool arguments finish.
-Omitting the field preserves the endpoint default. It applies only to
-`openai-compatible`, not the direct OpenAI or Anthropic adapters.
-Voice and Responses routing still use OpenAI and their separate key.
+Omitting the field preserves the endpoint default. It applies to Chat
+Completions with `openai-compatible`. Voice and its hosted delegation use the
+separate OpenAI credential.
+
+For `profile.dispatcher` and a built-in agent's `model`, OpenAI defaults to
+Responses. Set `api = "chat-completions"` to use Chat Completions. Compatible
+endpoints default to Chat Completions and can opt into `api = "responses"`.
+Set `stream = false` to disable incremental output.
+
+Set any supported generation field on the model configuration: `temperature`,
+`top_p`, `top_k`, `frequency_penalty`, `presence_penalty`, `seed`,
+`stop_sequences`, `max_output_tokens`, `reasoning_effort`, `text_verbosity`
+or `store`. Omit values to leave the endpoint's defaults in effect.
+`provider_options` remains available for SDK-specific settings. The
+[capability matrix](live-capabilities.md#text-inference) lists which options
+each endpoint and model can use.
 
 `examples/ollama/profile.toml` runs task inference against an already installed
 Ollama model through its OpenAI-compatible `/v1` endpoint. Replace the [Qwen model example](https://ollama.com/library/qwen3:8b)

@@ -20,9 +20,12 @@ const label = {
 
 export function verifyLiveMatrix(markdown: string, descriptors: LiveAdapterDescriptor[]) {
   const sections = markdown.split(/^## /m).slice(1);
-  expect(sections.map((section) => section.split('\n')[0]).sort()).toEqual(
-    descriptors.map(({ id }) => id).sort(),
-  );
+  expect(
+    sections
+      .map((section) => section.split('\n')[0])
+      .filter((title) => title !== 'Text inference')
+      .sort(),
+  ).toEqual(descriptors.map(({ id }) => id).sort());
   for (const descriptor of descriptors) {
     const rows = matrixRows(markdown, descriptor.id);
     expect(Object.fromEntries(rows)).toMatchObject(descriptorRows(descriptor));

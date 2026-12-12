@@ -314,3 +314,42 @@ test('a two-second model turn followed by a 29-second tool fits separate 30-seco
     h.close();
   }
 });
+
+test('builtin publishes text during inference and waits for the step before effects', async () => {
+  const block = Promise.withResolvers<ModelStep>();
+  const output: string[] = [];
+  let count = 0;
+  const h = builtinHarness({
+    model: {
+      turn(_input, _signal, onText) {
+        if (++count !== 1) return Promise.resolve(done());
+        onText?.('Working');
+        onText?.(' on it');
+        return block.promise;
+      },
+    },
+  });
+  const stop = h.backend.subscribe((event) => {
+    if (event.type === 'progress' && event.output) output.push(event.output);
+  });
+  try {
+    h.backend.submit(h.submission);
+    await turns();
+    expect(output).toEqual(['Working', 'Working on it']);
+    expect(h.backend.result(h.submission.taskId)).toMatchObject({
+      state: 'running',
+      output: 'Working on it',
+    });
+    expect(h.proof.effects).toBe(0);
+    block.resolve({ ...step(), text: 'Working on it' });
+    await turns(40);
+    expect(h.proof.effects).toBe(1);
+    expect(h.backend.result(h.submission.taskId)).toMatchObject({
+      state: 'completed',
+      output: 'Done',
+    });
+  } finally {
+    stop();
+    h.close();
+  }
+});

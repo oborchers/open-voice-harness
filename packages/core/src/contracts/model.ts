@@ -3,7 +3,7 @@ import type { LiveTool, ModelCapabilities, ModelStep, ModelTurn } from './genera
 /** One model step only. OVH owns effects, call identity, history and repetition. */
 export interface ModelProvider {
   capabilities?(signal: AbortSignal): Promise<ModelCapabilities>;
-  turn(input: ModelTurn, signal: AbortSignal): Promise<ModelStep>;
+  turn(input: ModelTurn, signal: AbortSignal, onText?: (delta: string) => void): Promise<ModelStep>;
 }
 /** Platform supplies HTTP. Adapters never discover credentials or a global fetch. */
 export type ModelHttp = (url: string | URL | Request, init?: RequestInit) => Promise<Response>;

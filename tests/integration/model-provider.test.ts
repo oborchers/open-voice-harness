@@ -14,6 +14,8 @@ for (const adapter of ['anthropic', 'openai', 'openai-compatible']) {
       try {
         const config = {
           adapter,
+          stream: false,
+          ...(adapter === 'openai' ? { api: 'chat-completions' as const } : {}),
           model: 'fixture',
           base_url: peer.url,
           api_key: 'secret:model-fixture',
@@ -118,7 +120,13 @@ for (const adapter of ['anthropic', 'openai', 'openai-compatible']) {
         },
       ];
       const provider = sdkModelProvider({
-        config: { adapter, model: 'fixture', base_url: peer.url },
+        config: {
+          adapter,
+          model: 'fixture',
+          base_url: peer.url,
+          stream: false,
+          ...(adapter === 'openai' ? { api: 'chat-completions' } : {}),
+        },
         http: fetch,
         key: () => Promise.resolve('fixture'),
       });
@@ -200,7 +208,12 @@ for (const adapter of ['anthropic', 'openai']) {
     const urls: string[] = [];
     try {
       const provider = sdkModelProvider({
-        config: { adapter, model: 'fixture' },
+        config: {
+          adapter,
+          model: 'fixture',
+          stream: false,
+          ...(adapter === 'openai' ? { api: 'chat-completions' } : {}),
+        },
         key: () => Promise.resolve('fixture'),
         http: (url, init) => {
           urls.push(url instanceof Request ? url.url : url.toString());
@@ -303,6 +316,7 @@ for (const adapter of ['anthropic', 'openai-compatible']) {
           adapter,
           model: 'fixture',
           base_url: peer.url,
+          ...(adapter === 'anthropic' ? { stream: false } : {}),
           provider_options:
             adapter === 'anthropic'
               ? { anthropic: { thinking: { type: 'enabled', budgetTokens: 1024 } } }
@@ -363,3 +377,84 @@ test('DeepSeek thinking is explicitly disabled through the existing compatible p
     peer.close();
   }
 });
+
+for (const adapter of ['openai', 'openai-compatible']) {
+  test(`${adapter} Chat Completions sends generation parameters over SSE`, async () => {
+    const peer = modelPeer(adapter, 'stop');
+    try {
+      const direct = adapter === 'openai';
+      const provider = sdkModelProvider({
+        config: {
+          adapter,
+          ...(direct ? { api: 'chat-completions' } : {}),
+          model: direct ? 'gpt-4.1' : 'gemma4:31b',
+          base_url: peer.url,
+          temperature: 0,
+          top_p: 0.8,
+          frequency_penalty: 0.2,
+          presence_penalty: 0,
+          seed: 42,
+          stop_sequences: ['END'],
+          max_output_tokens: 80,
+          ...(direct ? { store: false } : { reasoning_effort: 'high' }),
+        },
+        http: fetch,
+        key: () => Promise.resolve(direct ? 'fixture' : undefined),
+      });
+      const chunks: string[] = [];
+      const result = await provider.turn(modelTurn(), new AbortController().signal, (chunk) =>
+        chunks.push(chunk),
+      );
+      expect(chunks.join('')).toBe('Done');
+      expect(result.text).toBe('Done');
+      const [request] = peer.requests;
+      expect(request!.path).toBe('/v1/chat/completions');
+      expect(request!.headers.has('authorization')).toBe(direct);
+      expect(request!.body).toMatchObject({
+        temperature: 0,
+        top_p: 0.8,
+        frequency_penalty: 0.2,
+        presence_penalty: 0,
+        seed: 42,
+        stop: ['END'],
+        stream: true,
+        ...(direct
+          ? { store: false, max_tokens: 80 }
+          : {
+              reasoning: { effort: 'high' },
+              max_tokens: 80,
+              model: 'gemma4:31b',
+            }),
+      });
+    } finally {
+      peer.close();
+    }
+  });
+}
+
+for (const mode of ['interrupted', 'unknown-finish']) {
+  test(`OpenAI Chat Completions reports ${mode} instead of completing partial text`, async () => {
+    const peer = modelPeer('openai', mode);
+    try {
+      const provider = sdkModelProvider({
+        config: {
+          adapter: 'openai',
+          api: 'chat-completions',
+          model: 'gpt-4.1',
+          base_url: peer.url,
+        },
+        http: fetch,
+        key: () => Promise.resolve('fixture'),
+      });
+      const chunks: string[] = [];
+      await rejects(
+        provider.turn(modelTurn(), new AbortController().signal, (chunk) => chunks.push(chunk)),
+        'without a complete response',
+      );
+      expect(chunks.join('')).toBe('Done');
+      expect(peer.requests).toHaveLength(1);
+    } finally {
+      peer.close();
+    }
+  });
+}

@@ -100,6 +100,7 @@ function TaskCard({ task, answer }: { task: TaskView; answer: Answer | undefined
         {task.approvals.map((approval) => (
           <ApprovalCard key={approval.id} approval={approval} {...(answer ? { answer } : {})} />
         ))}
+        {task.output && <p className="whitespace-pre-wrap break-words text-sm">{task.output}</p>}
         <Steps title="Plan" steps={task.plan} />
         <Steps title="Tools" steps={task.tools} tools />
         <Steps title="Subagents" steps={task.subagents} />

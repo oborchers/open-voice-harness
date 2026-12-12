@@ -99,7 +99,13 @@ for (const adapter of ['openai', 'openai-compatible']) {
       const { sdkModelProvider } = await import('@ovh/agents');
       const requests: { messages: { role: string; content: unknown }[] }[] = [];
       const provider = sdkModelProvider({
-        config: { adapter, model: 'fixture', base_url: 'http://model.test/v1' },
+        config: {
+          adapter,
+          model: 'fixture',
+          base_url: 'http://model.test/v1',
+          stream: false,
+          ...(adapter === 'openai' ? { api: 'chat-completions' } : {}),
+        },
         key: () => Promise.resolve('fixture-model-key'),
         http: (_url, init) => {
           if (typeof init?.body !== 'string') throw new Error('Expected serialized model request');

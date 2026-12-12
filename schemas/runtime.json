@@ -5086,6 +5086,48 @@
           "type": "string",
           "minLength": 1
         },
+        "api": {
+          "enum": ["responses", "chat-completions"],
+          "description": "OpenAI text endpoint. Defaults to Responses for openai, Chat Completions for openai-compatible."
+        },
+        "stream": {
+          "type": "boolean",
+          "description": "Stream text by default. Set false for a single response body."
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "top_p": {
+          "type": "number"
+        },
+        "top_k": {
+          "type": "integer"
+        },
+        "frequency_penalty": {
+          "type": "number"
+        },
+        "presence_penalty": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stop_sequences": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "reasoning_effort": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text_verbosity": {
+          "type": "string",
+          "minLength": 1
+        },
+        "store": {
+          "type": "boolean",
+          "description": "OpenAI response storage. Omit to use the provider default."
+        },
         "api_key": {
           "type": "string",
           "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$"

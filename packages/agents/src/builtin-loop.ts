@@ -68,14 +68,14 @@ function inference(
 ) {
   const signal = run.controller.signal;
   const budget = new BuiltinBudget(capabilities, ports.limits ?? {});
-  const infer = async (turn: ModelTurn) => {
+  const infer = async (turn: ModelTurn, onText?: (delta: string) => void) => {
     budget.check();
     if (
       ports.limits?.maxContextChars !== undefined &&
       JSON.stringify(turn).length > ports.limits.maxContextChars
     )
       throw new BuiltinFailure('context_limit');
-    const response = await modelWork(ports, run, () => ports.model.turn(turn, signal));
+    const response = await modelWork(ports, run, () => ports.model.turn(turn, signal, onText));
     signal.throwIfAborted();
     budget.observe(response);
     observe({ ...budget.usage });
@@ -89,9 +89,10 @@ export async function builtinLoop(
   ports: LoopPorts,
   run: LoopRun,
   tools: LiveTool[],
-  observe: UsageObserver,
+  observers: { usage: UsageObserver; text: (text: string) => void },
 ): Promise<LoopOutcome> {
   const signal = run.controller.signal;
+  const observe = observers.usage;
   const pending = session(ports, run, observe);
   const { budget, infer } = pending instanceof Promise ? await pending : pending;
   const context = new BuiltinContext(ports.envelope);
@@ -111,8 +112,13 @@ export async function builtinLoop(
       explicitLimit(ports.limits?.maxSteps, step + 1, 'step_limit');
       budget.check();
       let response: ModelStep;
+      let streamed = '';
       try {
-        response = await infer(context.turn(base()));
+        response = await infer(context.turn(base()), (delta) => {
+          if (signal.aborted) return;
+          streamed += delta;
+          observers.text(streamed);
+        });
       } catch (error) {
         if (!contextError(error)) throw error;
         await context.relieve(base(), budget.usage, infer);

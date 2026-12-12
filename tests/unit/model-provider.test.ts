@@ -135,7 +135,7 @@ test('compaction history keeps its external summary separate from profile instru
 test('model inference retries a transient provider response before returning tool calls', async () => {
   let requests = 0;
   const provider = sdkModelProvider({
-    config: { adapter: 'openai', model: 'fixture' },
+    config: { adapter: 'openai', model: 'fixture', api: 'chat-completions', stream: false },
     key: () => Promise.resolve('fixture'),
     http: () => {
       requests++;

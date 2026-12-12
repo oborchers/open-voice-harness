@@ -67,6 +67,24 @@ export function modelPeer(
           stop_sequence: null,
           usage: { input_tokens: 2, output_tokens: 3 },
         });
+      if (body['stream'] === true)
+        return chatStream({
+          text: stop || replyMode === 'interrupted' || replyMode === 'unknown-finish' ? 'Done' : '',
+          calls: stop || replyMode === 'interrupted' || replyMode === 'unknown-finish' ? [] : calls,
+          name: tool.name,
+          argument,
+          finish:
+            replyMode === 'interrupted'
+              ? null
+              : replyMode === 'unknown-finish'
+                ? 'unknown'
+                : replyMode === 'limit'
+                  ? 'length'
+                  : stop
+                    ? 'stop'
+                    : 'tool_calls',
+          usage: replyMode !== 'usage-missing',
+        });
       return Response.json({
         id: 'chat_fixture',
         object: 'chat.completion',
@@ -122,4 +140,72 @@ export function modelPeer(
       void server.stop(true);
     },
   };
+}
+
+function chatStream(reply: {
+  text: string;
+  calls: string[];
+  name: string;
+  argument: string;
+  finish: string | null;
+  usage: boolean;
+}): Response {
+  const identity = {
+    id: 'chat_fixture',
+    object: 'chat.completion.chunk',
+    created: 1,
+    model: 'fixture',
+  };
+  const details = {
+    type: 'reasoning.encrypted',
+    id: 'opaque-id',
+    format: 'anthropic-claude-v1',
+    index: 0,
+  };
+  const chunks = [
+    {
+      delta: {
+        role: 'assistant',
+        reasoning_content: 'Discard private reasoning',
+        reasoning_details: [{ ...details, data: 'opaque-' }],
+      },
+    },
+    { delta: { reasoning_details: [{ ...details, data: 'signed-data' }] } },
+    ...reply.text.split('').map((content) => ({ delta: { content } })),
+    ...reply.calls.flatMap((id, index) => [
+      {
+        delta: {
+          tool_calls: [
+            {
+              index,
+              id,
+              type: 'function',
+              function: { name: reply.name, arguments: reply.argument.slice(0, 3) },
+            },
+          ],
+        },
+      },
+      { delta: { tool_calls: [{ index, function: { arguments: reply.argument.slice(3) } }] } },
+    ]),
+    ...(reply.finish ? [{ delta: {}, finish_reason: reply.finish }] : []),
+  ].map((choice) => ({ ...identity, choices: [{ index: 0, finish_reason: null, ...choice }] }));
+  const withUsage = reply.usage
+    ? [
+        ...chunks,
+        {
+          ...identity,
+          choices: [],
+          usage: {
+            prompt_tokens: 2,
+            completion_tokens: 3,
+            total_tokens: 5,
+          },
+        },
+      ]
+    : chunks;
+  return new Response(
+    withUsage.map((chunk) => 'data: ' + JSON.stringify(chunk) + '\n\n').join('') +
+      (reply.finish ? 'data: [DONE]\n\n' : ''),
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
 }

@@ -1,6 +1,12 @@
 import type { ModelMessage } from 'ai';
 import { InputError } from '@ovh/core/contracts';
-import type { AttachmentContent, ModelConfig, ModelExchange, ModelTurn } from '@ovh/core/contracts';
+import type {
+  AttachmentContent,
+  JsonValue,
+  ModelConfig,
+  ModelExchange,
+  ModelTurn,
+} from '@ovh/core/contracts';
 
 function assistant(exchange: ModelExchange, step: number): ModelMessage[] {
   if (exchange.response.messages) return exchange.response.messages as unknown as ModelMessage[];
@@ -21,7 +27,7 @@ function assistant(exchange: ModelExchange, step: number): ModelMessage[] {
 }
 function attachmentMessage(
   { attachment, data, external, historical }: AttachmentContent,
-  adapter: ModelConfig['adapter'],
+  endpoint: string,
   canDelegate: boolean,
 ): ModelMessage {
   // Chat providers differ in text-file support. Quote text documents explicitly.
@@ -40,8 +46,8 @@ function attachmentMessage(
       }),
     };
   }
-  if (!supportsNative(attachment, adapter)) {
-    const reason = `${attachment.name} (${attachment.mediaType}) is unavailable as a file input for ${adapter}. The original remains downloadable.`;
+  if (!supportsNative(attachment, endpoint)) {
+    const reason = `${attachment.name} (${attachment.mediaType}) is unavailable as a file input for ${endpoint}. The original remains downloadable.`;
     if (!historical && !canDelegate) throw new InputError(reason);
     return {
       role: 'user',
@@ -65,24 +71,29 @@ function attachmentMessage(
 
 function supportsNative(
   { kind, mediaType }: AttachmentContent['attachment'],
-  adapter: ModelConfig['adapter'],
+  endpoint: string,
 ): boolean {
   if (kind === 'image' || mediaType === 'application/pdf') return true;
-  if (adapter === 'openai-compatible' && mediaType.startsWith('video/')) return true;
-  return adapter !== 'anthropic' && ['audio/wav', 'audio/mp3', 'audio/mpeg'].includes(mediaType);
+  if (endpoint === 'responses')
+    return /^(application\/(msword|vnd\.(openxmlformats-officedocument|ms-(excel|powerpoint)))[^;]*)$/.test(
+      mediaType,
+    );
+  if (endpoint === 'openai-compatible' && mediaType.startsWith('video/')) return true;
+  return endpoint !== 'anthropic' && ['audio/wav', 'audio/mp3', 'audio/mpeg'].includes(mediaType);
 }
 
 /** Replay the SDK's complete assistant messages, including signed reasoning and tool identities. */
 export function modelMessages(
   input: ModelTurn,
   adapter: ModelConfig['adapter'] = 'openai',
+  responses = false,
 ): ModelMessage[] {
   const result: ModelMessage[] = [{ role: 'user', content: input.task }];
   if (input.summary)
     result.push({ role: 'user', content: JSON.stringify({ external: input.summary }) });
   const canDelegate = input.tools.some(({ name }) => name === 'agent_submit');
   for (const attachment of input.attachments ?? [])
-    result.push(attachmentMessage(attachment, adapter, canDelegate));
+    result.push(attachmentMessage(attachment, responses ? 'responses' : adapter, canDelegate));
   for (const [step, exchange] of input.exchanges.entries()) {
     if (exchange.results.length !== exchange.response.toolCalls.length)
       throw new Error('Model history requires one envelope per call');
@@ -108,31 +119,65 @@ export function modelMessages(
 }
 
 /** Some endpoints carry opaque signed reasoning outside the SDK's normalized content. */
-export function captureMessages(
-  messages: ModelMessage[],
-  raw: unknown,
-  compatible: boolean,
-): import('@ovh/core/contracts').JsonValue[] {
+export function captureMessages(messages: ModelMessage[], details?: JsonValue[]): JsonValue[] {
   const captured = JSON.parse(JSON.stringify(messages)) as ModelMessage[];
-  if (compatible) preserveReasoning(captured, raw);
-  return captured as unknown as import('@ovh/core/contracts').JsonValue[];
-}
-function preserveReasoning(messages: ModelMessage[], raw: unknown): void {
-  const body = raw as
-    | {
-        choices?: { message?: { reasoning_details?: import('@ovh/core/contracts').JsonValue[] } }[];
-      }
-    | undefined;
-  const details = body?.choices?.[0]?.message?.reasoning_details;
-  if (!Array.isArray(details)) return;
-  for (const message of messages) {
-    if (message.role !== 'assistant') continue;
-    message.providerOptions = {
-      ...message.providerOptions,
-      openaiCompatible: {
-        ...message.providerOptions?.['openaiCompatible'],
-        reasoning_details: details,
-      },
-    };
+  if (details) {
+    for (const message of captured) {
+      if (message.role !== 'assistant') continue;
+      message.providerOptions = {
+        ...message.providerOptions,
+        openaiCompatible: {
+          ...message.providerOptions?.['openaiCompatible'],
+          reasoning_details: details,
+        },
+      };
+    }
   }
+  return captured as unknown as JsonValue[];
+}
+
+type ReasoningChunk = {
+  choices?: {
+    message?: { reasoning_details?: JsonValue[] };
+    delta?: { reasoning_details?: JsonValue[] };
+  }[];
+};
+
+export function dialectReasoning(raw: unknown): JsonValue[] | undefined {
+  return (raw as ReasoningChunk | undefined)?.choices?.[0]?.message?.reasoning_details;
+}
+
+/** OpenRouter sends an indexed sequence for each streamed reasoning detail. */
+export function streamReasoning() {
+  const details: JsonValue[] = [];
+  const indexed = new Map<number, number>();
+  return {
+    add(raw: unknown) {
+      const fragments = (raw as ReasoningChunk | undefined)?.choices?.[0]?.delta?.reasoning_details;
+      if (!Array.isArray(fragments)) return;
+      for (const fragment of fragments) {
+        const index =
+          fragment && typeof fragment === 'object' && !Array.isArray(fragment)
+            ? fragment['index']
+            : undefined;
+        const prior = typeof index === 'number' ? indexed.get(index) : undefined;
+        if (prior === undefined) {
+          if (typeof index === 'number') indexed.set(index, details.length);
+          details.push(fragment);
+        } else details[prior] = mergeReasoning(details[prior], fragment);
+      }
+    },
+    details: () => (details.length ? details : undefined),
+  };
+}
+
+function mergeReasoning(prior: JsonValue | undefined, fragment: JsonValue): JsonValue {
+  const before = prior as Record<string, JsonValue>;
+  const next = fragment as Record<string, JsonValue>;
+  const merged = { ...before, ...next };
+  for (const key of ['text', 'summary', 'data', 'signature']) {
+    if (typeof before[key] === 'string' && typeof next[key] === 'string')
+      merged[key] = before[key] + next[key];
+  }
+  return merged;
 }

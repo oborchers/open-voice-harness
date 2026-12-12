@@ -226,6 +226,37 @@ test('a stored failure wins over a state the stream stopped following', async ()
   expect(page()).toContain('Text response failed');
   expect(page()).not.toContain('Working on it');
 });
+test('a running typed answer catches up from its stored state and then follows streamed text', async () => {
+  const app = fakes();
+  const id = 'txt_9' as never;
+  const input = {
+    ...entry(2, 1, 'user', 'Question'),
+    origin: 'typed' as const,
+    typedMessageId: id,
+  };
+  app.histories[conversationId(2)] = [input];
+  const message = {
+    id,
+    conversationId: conversationId(2),
+    input: { text: input.text },
+    state: 'running' as const,
+  };
+  app.states['txt_9'] = { ...message, response: 'Stored preview' };
+  const publish = (response: string) =>
+    push(() =>
+      app.events().event({
+        type: 'conversation.message',
+        sessionId: session(2),
+        data: { ...message, response },
+      } as never),
+    );
+  await render(app);
+  await publish('Stored');
+  await click('Release notes');
+  expect(page()).toContain('Stored preview');
+  await publish('Stored preview and more');
+  expect(page()).toContain('Stored preview and more');
+});
 test('the limits of the server are applied before anything is sent', async () => {
   const app = fakes();
   await render(app);

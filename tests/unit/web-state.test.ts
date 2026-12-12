@@ -7,7 +7,7 @@ import { displayTitle } from '../../apps/web/ui/title';
 import { emptySession, sessionReducer } from '../../apps/web/state/session';
 import { taskBoard } from '../../apps/web/state/tasks';
 import { threadItems } from '../../apps/web/state/thread';
-import type { Request, Task } from '@ovh/core/contracts';
+import type { Request, Task, TypedMessage, TypedMessageId } from '@ovh/core/contracts';
 import { conversationId, entry, permission, record, snapshot, spoken, task } from './web-fakes';
 
 test('unknown JSON never throws', () => {
@@ -212,4 +212,32 @@ test('call labels and end notices', () => {
 test('an empty conversation is not listed under the name of the action that creates one', () => {
   expect(displayTitle('New conversation')).toBe('Untitled');
   expect(displayTitle('Release notes')).toBe('Release notes');
+});
+
+test('typed preview updates in place and the final transcript replaces it once', () => {
+  const id = 'txt_test' as TypedMessageId;
+  const input = {
+    ...entry(1, 1, 'user', 'Question'),
+    origin: 'typed' as const,
+    typedMessageId: id,
+  };
+  const draft: TypedMessage = {
+    id,
+    conversationId: input.conversationId,
+    input: { text: input.text },
+    state: 'running',
+    response: 'Par',
+  };
+  const items = (message: TypedMessage, live = {}) =>
+    threadItems([input], live, input.conversationId, { [id]: message });
+  expect(items(draft).at(-1)).toMatchObject({ id, role: 'assistant', text: 'Par' });
+  expect(items({ ...draft, response: 'Partial' }).at(-1)).toMatchObject({ id, text: 'Partial' });
+  expect(items({ ...draft, state: 'interrupted' }).at(-1)).toMatchObject({ text: 'Par' });
+  const complete = {
+    ...entry(1, 2, 'assistant', 'Final'),
+    origin: 'typed' as const,
+    typedMessageId: id,
+  };
+  expect(items(draft, { 2: complete }).map(({ text }) => text)).toEqual(['Question', 'Final']);
+  expect(items(draft, { 2: complete }).at(-1)?.id).toBe(id);
 });

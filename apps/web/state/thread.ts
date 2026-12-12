@@ -42,6 +42,45 @@ function extras(entry: TranscriptEntry, typed: Record<string, TypedMessage>) {
     ...(failed ? { error: message.error ?? 'No answer' } : {}),
   };
 }
+function pendingAnswer(
+  entry: TranscriptEntry,
+  typed: Record<string, TypedMessage>,
+  answered: Set<TranscriptEntry['typedMessageId']>,
+): ThreadItem | undefined {
+  const id = entry.typedMessageId;
+  if (entry.role !== 'user' || !id || answered.has(id)) return;
+  const message = typed[id];
+  if (!message?.response) return;
+  return {
+    id,
+    role: 'assistant',
+    text: message.response,
+    time: entry.time,
+    uncertain: false,
+    fresh: false,
+  };
+}
+
+function threadItem(
+  entry: TranscriptEntry,
+  fresh: boolean,
+  typed: Record<string, TypedMessage>,
+): ThreadItem {
+  return {
+    id:
+      entry.role === 'assistant' && entry.typedMessageId
+        ? entry.typedMessageId
+        : String(entry.sequence),
+    role: entry.role,
+    ...(entry.role === 'agent' ? { source: source(entry) } : {}),
+    text: entry.text,
+    time: entry.time,
+    uncertain: entry.role !== 'user' && entry.hearing === 'uncertain',
+    fresh,
+    ...extras(entry, typed),
+  };
+}
+
 export function threadItems(
   history: readonly TranscriptEntry[],
   live: Record<number, TranscriptEntry>,
@@ -52,27 +91,23 @@ export function threadItems(
   const known = new Set(history.map((entry) => entry.sequence));
   for (const entry of [...history, ...Object.values(live)])
     if (entry.conversationId === conversationId) bySequence.set(entry.sequence, entry);
+  const answered = new Set(
+    [...bySequence.values()]
+      .filter((entry) => entry.role === 'assistant')
+      .map((entry) => entry.typedMessageId),
+  );
   const items: ThreadItem[] = [];
   let previous: TranscriptEntry | undefined;
   for (const entry of [...bySequence.values()].sort((a, b) => a.sequence - b.sequence)) {
     const last = items.at(-1);
-    // Typed text is complete on arrival, so it does not appear word by word.
     const fresh = !known.has(entry.sequence) && entry.origin !== 'typed';
     if (last && previous && continues(previous, entry)) {
       last.text += entry.text;
       last.fresh ||= fresh;
       last.uncertain ||= entry.hearing === 'uncertain';
-    } else
-      items.push({
-        id: String(entry.sequence),
-        role: entry.role,
-        ...(entry.role === 'agent' ? { source: source(entry) } : {}),
-        text: entry.text,
-        time: entry.time,
-        uncertain: entry.role !== 'user' && entry.hearing === 'uncertain',
-        fresh,
-        ...extras(entry, typed),
-      });
+    } else items.push(threadItem(entry, fresh, typed));
+    const draft = pendingAnswer(entry, typed, answered);
+    if (draft) items.push(draft);
     previous = entry;
   }
   // Provider fragments carry their own leading space.

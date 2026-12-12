@@ -1,7 +1,13 @@
-import { generateText, isStepCount, jsonSchema } from 'ai';
+import { generateText, isStepCount, jsonSchema, streamText, wrapLanguageModel } from 'ai';
 import type { LanguageModel, ToolSet } from 'ai';
+import { InputError } from '@ovh/core/contracts';
 import { modelCapabilities } from './model-capabilities';
-import { captureMessages, modelMessages } from './model-messages';
+import {
+  captureMessages,
+  dialectReasoning,
+  modelMessages,
+  streamReasoning,
+} from './model-messages';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
@@ -11,7 +17,10 @@ import type {
   ModelConfig,
   ModelHttp,
   ModelProvider,
+  ModelStep,
 } from '@ovh/core/contracts';
+
+const externalAdapter = 'openai-compatible';
 
 /** No schema constraints are removed. Provider SDKs own their wire translation. */
 export function modelTools(definitions: LiveTool[]): ToolSet {
@@ -34,59 +43,179 @@ export function sdkModelProvider(options: {
   key: () => Promise<string | undefined>;
 }): ModelProvider {
   const { config } = options;
-  if (!['anthropic', 'openai', 'openai-compatible'].includes(config.adapter))
+  if (!['anthropic', 'openai', externalAdapter].includes(config.adapter))
     throw new Error('Unknown model adapter');
-  if (config.adapter === 'openai-compatible' && !config.base_url)
+  if (config.adapter === 'anthropic' && config.api !== undefined)
+    throw new Error('OpenAI API selection requires an OpenAI adapter');
+  if (config.adapter === externalAdapter && !config.base_url)
     throw new Error('Compatible model requires base_url');
   return {
     capabilities: (signal) => modelCapabilities(config, options.http, signal),
-    async turn(input, signal) {
+    async turn(input, signal, onText) {
       signal.throwIfAborted();
       const model = languageModel(options, await options.key());
       signal.throwIfAborted();
-      const result = await generateText({
+      const responses = usesResponses(config);
+      const externalChat = config.adapter === externalAdapter && !responses;
+      const maxOutputTokens =
+        input.maxOutputTokens === undefined || config.max_output_tokens === undefined
+          ? (input.maxOutputTokens ?? config.max_output_tokens)
+          : Math.min(input.maxOutputTokens, config.max_output_tokens);
+      const request = {
         model,
         system: input.instructions,
-        messages: modelMessages(input, config.adapter),
+        messages: modelMessages(input, config.adapter, responses),
         tools: modelTools(input.tools),
-        ...(input.maxOutputTokens === undefined ? {} : { maxOutputTokens: input.maxOutputTokens }),
+        ...generationSettings(config),
+        ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
         providerOptions: providerOptions(config),
-        include: { responseBody: config.adapter === 'openai-compatible' },
         stopWhen: isStepCount(1),
         abortSignal: signal,
-      });
-      signal.throwIfAborted();
-      const toolCalls = result.toolCalls.map((call) => {
-        if (
-          ('invalid' in call && call.invalid) ||
-          !call.input ||
-          typeof call.input !== 'object' ||
-          Array.isArray(call.input)
-        )
-          throw new Error('Invalid model tool call');
-        return { name: call.toolName, input: call.input as JsonValue, id: call.toolCallId };
-      });
-      const tokens = result.totalUsage.totalTokens;
-      return {
-        text: result.text,
-        toolCalls,
-        finish: result.finishReason === 'length' ? 'limit' : toolCalls.length ? 'tools' : 'stop',
-        ...(tokens === undefined ? {} : { tokens }),
-        ...(result.usage.inputTokens === undefined
-          ? {}
-          : { inputTokens: result.usage.inputTokens }),
-        ...(result.usage.outputTokens === undefined
-          ? {}
-          : { outputTokens: result.usage.outputTokens }),
-        messages: captureMessages(
-          result.responseMessages,
-          result.response.body,
-          config.adapter === 'openai-compatible',
-        ),
       };
+      return config.stream === false
+        ? singleResponse(request, externalChat, responses)
+        : streamedResponse(request, { externalChat, responses, ...(onText ? { onText } : {}) });
     },
   };
 }
+
+type Request = Parameters<typeof generateText>[0];
+type Result = Pick<
+  Awaited<ReturnType<typeof generateText>>,
+  'text' | 'toolCalls' | 'finishReason' | 'usage' | 'responseMessages'
+>;
+
+async function singleResponse(
+  request: Request,
+  externalChat: boolean,
+  responses: boolean,
+): Promise<ModelStep> {
+  const result = await generateText({
+    ...request,
+    include: { responseBody: externalChat || responses },
+  });
+  request.abortSignal?.throwIfAborted();
+  const body = result.response.body as ResponseStatus | undefined;
+  if (responses && body?.status !== 'incomplete') assertCompleteItems(body?.output);
+  return modelStep(
+    result,
+    externalChat ? dialectReasoning(body) : undefined,
+    !responses || body?.status !== 'incomplete',
+  );
+}
+
+async function streamedResponse(
+  request: Request,
+  options: { externalChat: boolean; responses: boolean; onText?: (text: string) => void },
+): Promise<ModelStep> {
+  const result = streamText({
+    ...request,
+    include: { rawChunks: options.externalChat || options.responses },
+    onError() {},
+  });
+  const reasoning = streamReasoning();
+  const protocol = responseStreamStatus();
+  for await (const part of result.fullStream) {
+    request.abortSignal?.throwIfAborted();
+    if (part.type === 'error') throw part.error;
+    if (part.type === 'text-delta') options.onText?.(part.text);
+    if (part.type === 'raw') {
+      if (options.externalChat) reasoning.add(part.rawValue);
+      if (options.responses) protocol.record(part.rawValue);
+    }
+  }
+  request.abortSignal?.throwIfAborted();
+  const [text, toolCalls, finishReason, usage, responseMessages] = await Promise.all([
+    result.text,
+    result.toolCalls,
+    result.finishReason,
+    result.usage,
+    result.responseMessages,
+  ]);
+  if (!options.responses) assertChatStreamFinish(finishReason);
+  return modelStep(
+    { text, toolCalls, finishReason, usage, responseMessages },
+    reasoning.details(),
+    !options.responses || protocol.complete(),
+  );
+}
+
+function assertChatStreamFinish(finishReason: Result['finishReason']): void {
+  if (finishReason === 'interrupted' || finishReason === 'other')
+    throw new InputError('Text model stream ended without a complete response');
+}
+
+type ResponseItem = { type: string; status?: string };
+type ResponseStatus = { status?: string; output?: ResponseItem[] };
+
+function responseStreamStatus() {
+  let terminal: 'response.completed' | 'response.incomplete' | undefined;
+  const items: ResponseItem[] = [];
+  return {
+    record(raw: unknown) {
+      const { type, item } = raw as { type?: string; item?: ResponseItem };
+      if (type === 'response.completed' || type === 'response.incomplete') terminal = type;
+      if (type === 'response.output_item.done' && item) items.push(item);
+    },
+    complete() {
+      if (!terminal) throw new Error('Model stream ended before the response finished');
+      if (terminal === 'response.incomplete') return false;
+      assertCompleteItems(items);
+      return true;
+    },
+  };
+}
+
+function assertCompleteItems(items: ResponseItem[] | undefined): void {
+  if (
+    items?.some(({ type, status }) => type === 'function_call' && status && status !== 'completed')
+  )
+    throw new Error('Incomplete model tool call');
+}
+
+function modelStep(result: Result, details: JsonValue[] | undefined, complete: boolean): ModelStep {
+  if (result.finishReason === 'error') throw new Error('Model response failed');
+  const finish = !complete || result.finishReason === 'length' ? 'limit' : 'stop';
+  const canCall =
+    complete && (result.finishReason === 'tool-calls' || result.finishReason === 'stop');
+  const toolCalls = canCall
+    ? result.toolCalls.map((call) => {
+        if ('invalid' in call && call.invalid) throw new Error('Invalid model tool call');
+        if (!call.input || typeof call.input !== 'object' || Array.isArray(call.input))
+          throw new Error('Invalid model tool call');
+        return { name: call.toolName, input: call.input as JsonValue, id: call.toolCallId };
+      })
+    : [];
+  const { totalTokens, inputTokens, outputTokens } = result.usage;
+  return {
+    text: result.text,
+    toolCalls,
+    finish: toolCalls.length ? 'tools' : finish,
+    ...(totalTokens === undefined ? {} : { tokens: totalTokens }),
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(outputTokens === undefined ? {} : { outputTokens }),
+    messages: captureMessages(result.responseMessages, details),
+  };
+}
+
+function usesResponses(config: ModelConfig): boolean {
+  return config.api === 'responses' || (config.adapter === 'openai' && config.api === undefined);
+}
+
+function generationSettings(config: ModelConfig) {
+  return {
+    ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
+    ...(config.top_p === undefined ? {} : { topP: config.top_p }),
+    ...(config.top_k === undefined ? {} : { topK: config.top_k }),
+    ...(config.frequency_penalty === undefined
+      ? {}
+      : { frequencyPenalty: config.frequency_penalty }),
+    ...(config.presence_penalty === undefined ? {} : { presencePenalty: config.presence_penalty }),
+    ...(config.seed === undefined ? {} : { seed: config.seed }),
+    ...(config.stop_sequences === undefined ? {} : { stopSequences: config.stop_sequences }),
+  };
+}
+
 function languageModel(
   options: Parameters<typeof sdkModelProvider>[0],
   key: string | undefined,
@@ -95,42 +224,85 @@ function languageModel(
   const settings = {
     fetch: http as typeof globalThis.fetch,
   };
-  if (config.adapter === 'openai-compatible')
+  if (config.adapter === externalAdapter && !usesResponses(config))
     return createOpenAICompatible({
       ...settings,
       baseURL: config.base_url!,
       name: 'compatible',
       ...(key ? { apiKey: key } : {}),
     })(config.model);
-  if (!key) throw new Error('Model credential unavailable');
+  if (!key && config.adapter !== externalAdapter) throw new Error('Model credential unavailable');
   if (config.adapter === 'anthropic')
     return createAnthropic({
       ...settings,
-      apiKey: key,
+      apiKey: key!,
       baseURL: config.base_url ?? 'https://api.anthropic.com/v1',
     })(config.model);
-  return createOpenAI({
+  const openai = createOpenAI({
     ...settings,
-    apiKey: key,
+    apiKey: key ?? 'unused',
+    ...(key ? {} : { fetch: withoutAuthorization(http) }),
     baseURL: config.base_url ?? 'https://api.openai.com/v1',
-  }).chat(config.model);
+  });
+  if (!usesResponses(config)) return openai.chat(config.model);
+  return wrapLanguageModel({
+    model: openai.responses(config.model),
+    middleware: {
+      specificationVersion: 'v4',
+      transformParams({ params }) {
+        // OVH supplies the tool catalog and lets the endpoint choose its default mode.
+        delete params.toolChoice;
+        return Promise.resolve(params);
+      },
+    },
+  });
 }
 
-function providerOptions(
-  config: ModelConfig,
-): NonNullable<Parameters<typeof generateText>[0]['providerOptions']> {
+function withoutAuthorization(http: ModelHttp): typeof globalThis.fetch {
+  return ((url, init) => {
+    const headers = new Headers(init?.headers);
+    headers.delete('authorization');
+    return http(url, { ...init, headers });
+  }) as typeof globalThis.fetch;
+}
+
+function providerOptions(config: ModelConfig): NonNullable<Request['providerOptions']> {
   const options = structuredClone(config.provider_options ?? {}) as NonNullable<
-    Parameters<typeof generateText>[0]['providerOptions']
+    Request['providerOptions']
   >;
-  if (config.adapter === 'openai-compatible' && config.reasoning_enabled !== undefined)
-    options['compatible'] = {
-      ...options['compatible'],
-      reasoning: { enabled: config.reasoning_enabled },
-    };
-  if (config.adapter === 'openai-compatible' && config.thinking_enabled !== undefined)
-    options['compatible'] = {
-      ...options['compatible'],
-      thinking: { type: config.thinking_enabled ? 'enabled' : 'disabled' },
-    };
+  if (config.adapter === 'openai' || usesResponses(config)) {
+    const openai = { ...options['openai'] };
+    if (config.reasoning_effort !== undefined) openai['reasoningEffort'] = config.reasoning_effort;
+    if (config.text_verbosity !== undefined) openai['textVerbosity'] = config.text_verbosity;
+    if (config.store !== undefined) openai['store'] = config.store;
+    // The SDK otherwise requests a detailed reasoning summary when effort is set.
+    if (usesResponses(config)) {
+      if (openai['reasoningEffort'] != null) openai['reasoningSummary'] ??= null;
+      openai['passThroughUnsupportedFiles'] ??= true;
+    }
+    options['openai'] = openai;
+  } else if (config.adapter === externalAdapter) {
+    options['compatible'] = externalChatOptions(config, options['compatible'] ?? {});
+  }
   return options;
+}
+
+function externalChatOptions(
+  config: ModelConfig,
+  options: NonNullable<Request['providerOptions']>[string],
+) {
+  const settings = { ...options };
+  if (config.top_k !== undefined) settings['top_k'] = config.top_k;
+  if (config.text_verbosity !== undefined) settings['textVerbosity'] = config.text_verbosity;
+  if (config.reasoning_enabled !== undefined || config.reasoning_effort !== undefined) {
+    const existing = settings['reasoning'];
+    settings['reasoning'] = {
+      ...(existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {}),
+      ...(config.reasoning_enabled === undefined ? {} : { enabled: config.reasoning_enabled }),
+      ...(config.reasoning_effort === undefined ? {} : { effort: config.reasoning_effort }),
+    };
+  }
+  if (config.thinking_enabled !== undefined)
+    settings['thinking'] = { type: config.thinking_enabled ? 'enabled' : 'disabled' };
+  return settings;
 }
