@@ -35,6 +35,7 @@ export interface RelayOptions {
   live: LiveAdapter;
   lease: ClientLease;
   profile: RuntimeConfig['profile'];
+  earconAssets?: RuntimeConfig['profile']['earcon_assets'];
   input: () => LiveConnect;
   scheduler: Scheduler;
   digest: Digest;
@@ -358,7 +359,8 @@ export class VoiceRelay implements AudioRelay {
     );
   }
   private welcome(token: string, resumed: boolean): void {
-    this.send(JSON.stringify(welcomeFrame(this.session, this.options.profile, token, resumed)));
+    const { profile, earconAssets } = this.options;
+    this.send(JSON.stringify(welcomeFrame(this.session, profile, token, resumed, earconAssets)));
   }
 
   private openProvider(update: boolean, before?: () => void, idleWake = false): void {

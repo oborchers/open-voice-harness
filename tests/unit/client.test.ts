@@ -61,6 +61,7 @@ function fixture(withPosition = false, withCapture = false) {
   let peersClosed = 0;
   const answers: string[] = [];
   let offer = Promise.resolve<string | undefined>('offer');
+  let endTone = Promise.resolve();
   const client = new VoiceClient({
     scheduler: time.scheduler,
     status: (state) => states.push(state),
@@ -110,6 +111,7 @@ function fixture(withPosition = false, withCapture = false) {
         },
         play(name) {
           plays.push(name);
+          if (name === 'ended') return endTone;
           return fails === 'play' ? Promise.reject(new Error('tone failed')) : Promise.resolve();
         },
         close() {
@@ -178,6 +180,9 @@ function fixture(withPosition = false, withCapture = false) {
     },
     deferConfigure(value: Promise<void>) {
       configure = value;
+    },
+    deferEndTone(value: Promise<void>) {
+      endTone = value;
     },
     async start() {
       await client.start();
@@ -894,4 +899,27 @@ test('silence safety closure ends capture with one end tone and never reconnects
   expect(f.states.at(-1)).toBe('silence_timeout');
   f.time.advance(30000);
   expect(f.counts.creates).toBe(1);
+});
+
+test('normal hangup stops capture immediately and lets the full end tone finish once before closing audio', async () => {
+  const f = fixture(false, true);
+  await f.start();
+  let ended!: () => void;
+  f.deferEndTone(
+    new Promise<void>((resolve) => {
+      ended = resolve;
+    }),
+  );
+  const finishing = f.client.finish();
+  await settle();
+  expect(f.captureStops).toBe(1);
+  expect(f.plays).toEqual(['ready', 'ended']);
+  expect(f.counts.closes).toBe(0);
+  expect(f.counts.disconnected).toBe(1);
+  await f.client.finish();
+  expect(f.plays).toEqual(['ready', 'ended']);
+  ended();
+  await finishing;
+  expect(f.counts.closes).toBe(1);
+  expect(f.client.phase).toBe('idle');
 });

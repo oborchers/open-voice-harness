@@ -61,7 +61,6 @@ function tone(frequencies: number[]): Uint8Array {
 export async function stockEarcons(root = 'dist/web'): Promise<void> {
   mkdirSync(`${root}/earcons`, { recursive: true });
   for (const [name, frequencies] of Object.entries({
-    ready: [660, 880],
     lost: [440, 220],
     restored: [440, 660],
     standby: [440],

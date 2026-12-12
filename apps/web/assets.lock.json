@@ -20,5 +20,21 @@
     "source": "dist/ort-wasm-simd-threaded.wasm",
     "target": "ort/ort-wasm-simd-threaded.wasm",
     "sha256": "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4"
+  },
+  {
+    "version": "1",
+    "source": "earcons/ready.wav",
+    "target": "earcons/ready.wav",
+    "sha256": "6b289d7f3f96569ffd522574736dafb6672b233b03bf8009d02947ac8b1b7831",
+    "license": "MIT",
+    "upstream": "scripts/generate-earcons.ts"
+  },
+  {
+    "version": "1",
+    "source": "earcons/ended.wav",
+    "target": "earcons/ended.wav",
+    "sha256": "b4cad26d0a370e414c3d169b007a8c666ee9650ffd68abd150e2702b8f93ba85",
+    "license": "MIT",
+    "upstream": "scripts/generate-earcons.ts"
   }
 ]

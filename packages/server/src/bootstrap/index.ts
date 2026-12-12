@@ -24,6 +24,13 @@ import { bindPolicy } from '../ingress/security';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
 import { browserWatch, browserLogin } from './browser';
+import { configuredEarcons } from '../platform/earcon-assets';
+
+interface BrowserResources {
+  browserAuth: BrowserAuth | undefined;
+  attachments: AttachmentFiles;
+  earcons: ReturnType<typeof configuredEarcons>;
+}
 
 export { trust, configuration } from './configuration';
 export type { LaunchOptions } from './configuration';
@@ -44,6 +51,7 @@ function startLocked(
   lock: ReturnType<typeof serverLock>,
 ) {
   const loaded = secureConfiguration(options);
+  const earcons = configuredEarcons(loaded);
   const { store, tokens, browserSessions, session } = runtimeState(loaded, options.fresh);
   const admission = agentAdmission(store, loaded.config.values.profile);
   ports = { ...ports, voiceActivity: admission.voice, agents: { ...ports.agents, ...admission } };
@@ -54,7 +62,7 @@ function startLocked(
     folder: loaded.cwd,
     initial: session.id,
     create: (id) =>
-      createOwnedRuntime(loaded, ports, store, id, {
+      createOwnedRuntime(loaded, { ...ports, earconAssets: earcons.paths }, store, id, {
         attachments,
         routing: {
           owner: (ownerId) => routing.owner(ownerId),
@@ -83,13 +91,8 @@ function startLocked(
     current: runtimes.id,
     load: runtimes.load,
   });
-  const apiOptions = runtimeApi(
-    loaded,
-    ports,
-    runtimes,
-    { store, tokens, session, jobs },
-    { browserAuth, attachments },
-  );
+  const access = { browserAuth, attachments, earcons };
+  const apiOptions = runtimeApi(loaded, ports, runtimes, { store, tokens, session, jobs }, access);
   const resources = [{ close: admission.close }, browserAuth, runtimes, store];
   const listener = startListeners(
     loaded.config,
@@ -149,7 +152,7 @@ function runtimeApi(
   state: Pick<ReturnType<typeof runtimeState>, 'store' | 'tokens' | 'session'> & {
     jobs: AgentJobs;
   },
-  access: { browserAuth: BrowserAuth | undefined; attachments: AttachmentFiles },
+  access: BrowserResources,
 ) {
   const { store, tokens, session } = state;
   const { browserAuth, attachments } = access;
@@ -212,7 +215,7 @@ function runtimeApi(
         return { mode: value.mode };
       },
     },
-    ...browserPages(loaded, ports.secrets, browser),
+    ...browserPages(loaded, ports.secrets, { ...browser, customAssets: access.earcons.asset }),
     agentEvents: (event: import('@ovh/core/contracts').AgentEvent, sender: string) =>
       recordOwner(event.taskId).agentControl.event(event, sender),
     requestAnswer: (answer: import('@ovh/core/contracts').RequestAnswer) =>

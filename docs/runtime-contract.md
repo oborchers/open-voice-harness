@@ -463,6 +463,58 @@ Model and locally supplied WASM bytes are checked against SHA-256 values in
 `apps/web/assets.lock.json` during build. WASM comes from a pinned package. Runtime
 inference uses one WASM thread. `/ASSET-LICENSES.txt` supplies their notices.
 
+### Call and connection sounds
+
+The first successful connection plays `ready`. Normal hang-up stops microphone
+capture immediately, then lets `ended` finish before closing the audio context.
+The original D-major call sounds are 48 kHz stereo WAV files, about -20 LUFS,
+with a natural room tail. They last 2.2 seconds, with no fade of the reverb tail.
+A timeout at the tone duration plus 500 ms releases playback if its completion
+event is missing, for example after an audio-context interruption.
+
+Each sound can be replaced or disabled in a profile:
+
+```toml
+[profile.earcon_assets]
+ready = "earcons/my-connect.wav"
+ended = "earcons/my-hangup.wav"
+lost = ""
+```
+
+| Key        | Event                          |
+| ---------- | ------------------------------ |
+| `ready`    | First connection becomes ready |
+| `ended`    | Normal hang-up                 |
+| `lost`     | Connection failure             |
+| `restored` | Reconnection succeeds          |
+| `standby`  | Standby or silence timeout     |
+| `wake`     | Return from standby            |
+
+Relative file paths resolve from the global OVH directory (`~/.ovh` by default),
+so the example reads `~/.ovh/earcons/my-connect.wav`. `~/` expands to the user's
+home directory. Absolute paths inside the current project are also allowed
+after `ovh trust`. Canonical file targets must remain inside the global
+`earcons/` folder or that trusted project, including when a symlink is used.
+Only the configured audio slots are served, never arbitrary file paths.
+
+Custom files must be PCM WAV, 16-bit, mono or stereo, 8 to 96 kHz, at most 5 MiB.
+The server validates their structure, type, size and location at startup.
+An invalid or missing replacement emits a startup warning and uses the stock
+sound for that slot. Other sounds remain available. A custom name without a
+stock sound is disabled instead. A bad audio path does not prevent server startup.
+Restart OVH after changing a file or profile. An empty string disables only
+that sound, without fetching an asset. `profile.earcons = false` disables all
+sounds. To restore a stock sound, use its built-in path, for example
+`ready = "/earcons/ready.wav"` or `ended = "/earcons/ended.wav"`.
+
+The MIT generator is `scripts/generate-earcons.ts`, with its synthesis in
+`scripts/earcon-synthesis.ts`. `bun run generate:earcons` reproduces the two
+committed WAV files with Bun 1.4.5 and FFmpeg 9.0.2. An optional output directory
+allows comparison without replacing them, for example
+`bun run generate:earcons /tmp/ovh-earcons`. The build verifies SHA-256 values
+from `apps/web/assets.lock.json`. FFmpeg is needed only for regeneration,
+not to build or run OVH. No paid service or external recording is used.
+
 `bun run check` includes free deterministic audio, controller, model and real
 socket tests. `bun run test:browser-server -- /path/to/speech.wav` starts a free
 browser probe with a synthetic provider and the actual local detector. Browser

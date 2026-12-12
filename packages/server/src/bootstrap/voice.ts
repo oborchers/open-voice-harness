@@ -94,6 +94,7 @@ export function voiceRelay(
     endSession?: () => void;
     callState?: (active: boolean) => void;
     key?: () => Promise<string>;
+    earconAssets?: RuntimeConfig['profile']['earcon_assets'];
   },
 ) {
   const dispatcherModel = config.profile.dispatcher_model ?? config.profile.backend_model;
@@ -103,6 +104,7 @@ export function voiceRelay(
     live,
     lease: new LastClient(),
     profile: config.profile,
+    earconAssets: tools.earconAssets,
     scheduler,
     digest,
     token: newToken,

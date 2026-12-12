@@ -38,6 +38,7 @@ export function browserPages(
     store: Store;
     sessionId: SessionId;
     browserAuth: BrowserAuth | undefined;
+    customAssets?: (request: Request) => Response | undefined;
   },
 ) {
   const settings = secretSettings({
@@ -50,7 +51,7 @@ export function browserPages(
   });
   return {
     settings,
-    assets: browserAssets(context.browserAuth),
+    assets: browserAssets(context.browserAuth, context.customAssets),
     ...(context.browserAuth ? { browserAuth: context.browserAuth } : {}),
   };
 }

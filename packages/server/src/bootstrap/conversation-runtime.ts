@@ -16,6 +16,7 @@ import type {
   WebRtcProvider,
   LiveAdapter,
   SessionId,
+  AudioWelcome,
 } from '@ovh/core/contracts';
 import type { SecretOptions } from '../platform/secrets';
 import { clock } from '../platform/runtime';
@@ -24,6 +25,7 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { typedModel } from './typed-model';
 export interface RuntimePorts {
+  earconAssets?: AudioWelcome['earconAssets'];
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
   live?: (id: SessionId) => LiveAdapter;
@@ -118,6 +120,7 @@ export function prepareVoice(
         .key,
       attention: agentControl.attention,
       endSession: () => agentControl.inputs.endSession(),
+      earconAssets: ports.earconAssets,
       ...(ports.voiceActivity
         ? { callState: (active: boolean) => ports.voiceActivity!(sessionId, active) }
         : {}),

@@ -5,9 +5,12 @@ import { oidcProtocol } from '../platform/oidc';
 import { BrowserAuth } from '../ingress/browser-auth';
 import { webAsset } from '../platform/assets';
 
-export function browserAssets(browserAuth: BrowserAuth | undefined) {
+export function browserAssets(
+  browserAuth: BrowserAuth | undefined,
+  custom?: (request: Request) => Response | undefined,
+) {
   return async (request: Request) => {
-    const response = await webAsset(request);
+    const response = custom?.(request) ?? (await webAsset(request));
     if (browserAuth && response) response.headers.set('Cache-Control', 'no-store');
     return response;
   };

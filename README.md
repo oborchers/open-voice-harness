@@ -103,6 +103,11 @@ changing how you work.
 
 ## Quickstart from source
 
+Call sounds can be replaced with your own local WAV files or disabled
+individually through `profile.earcon_assets`. See
+[call and connection sounds](docs/runtime-contract.md#call-and-connection-sounds)
+for the profile example, supported format and file locations.
+
 Install Bun 1.4.5, then clone and build the project:
 
 ```sh

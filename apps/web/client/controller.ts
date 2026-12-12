@@ -432,6 +432,7 @@ export class VoiceClient {
   private async endTone(device: typeof this.device, reason: string): Promise<void> {
     if (reason === 'silence_timeout') await device?.play('standby').catch(() => {});
     else if (this.failureTone(reason)) await device?.play('lost').catch(() => {});
+    else if (reason === 'ended') await device?.play('ended').catch(() => {});
   }
   async finish(reason = 'ended'): Promise<void> {
     if (this.phase === 'idle' || this.phase === 'ending') return;

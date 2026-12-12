@@ -36,6 +36,7 @@
     "test:device-change-browser": "bun run build && bun tests/browser/device-change-probe-server.ts",
     "test:web-search-live": "bun tests/live/web-search-probe.ts",
     "replay": "bun scripts/replay.ts",
+    "generate:earcons": "bun scripts/generate-earcons.ts",
     "test:agent-clients": "bun tests/live/agent-clients-probe.ts"
   },
   "devDependencies": {

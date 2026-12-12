@@ -106,6 +106,7 @@ const defaults: ConfigLayer = {
     },
     earcon_assets: {
       ready: '/earcons/ready.wav',
+      ended: '/earcons/ended.wav',
       lost: '/earcons/lost.wav',
       restored: '/earcons/restored.wav',
       standby: '/earcons/standby.wav',

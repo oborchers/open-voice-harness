@@ -330,6 +330,18 @@ test('earcons respect profile disable, missing names and suspended output', asyn
   f.context.state = 'suspended';
   await earcons.play('ready');
 });
+test('empty per-tone paths never fetch or decode an asset and other tones still load', async () => {
+  const f = fixture();
+  const loaded: string[] = [];
+  const earcons = new Earcons(f.environment.context(), (path) => {
+    loaded.push(path);
+    return f.environment.asset(path);
+  });
+  await earcons.configure(true, { ready: '', ended: '/earcons/custom/ended.wav' });
+  await earcons.play('ready');
+  await earcons.play('ended');
+  expect(loaded).toEqual(['/earcons/custom/ended.wav']);
+});
 test('browser socket uses secure transport, bounds buffered input and exposes lifecycle observations', () => {
   const values: (string | Uint8Array)[] = [];
   let opened = 0;

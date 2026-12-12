@@ -34,6 +34,7 @@ export function welcomeFrame(
   profile: RuntimeConfig['profile'],
   token: string,
   resumed: boolean,
+  earconAssets?: RuntimeConfig['profile']['earcon_assets'],
 ): AudioWelcome {
   return {
     type: 'welcome',
@@ -45,7 +46,7 @@ export function welcomeFrame(
     language: profile.language ?? 'en',
     earcons: profile.earcons ?? true,
     strings: profile.strings,
-    earconAssets: profile.earcon_assets ?? {},
+    earconAssets: earconAssets ?? profile.earcon_assets ?? {},
     resumeToken: token,
     resumed,
     transport:
