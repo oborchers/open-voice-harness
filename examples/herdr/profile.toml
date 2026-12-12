@@ -9,7 +9,6 @@ config_version = 1
 backend = "external-mcp"
 sessionRef = "example-agent"
 sender = "example-sender"
-operationTimeoutMs = 30000
 
 [profile.agents.existing.operations]
 submit = "mcp__herdr__submit"

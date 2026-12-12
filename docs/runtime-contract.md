@@ -1,8 +1,10 @@
 # Runtime contract
 
 The Bun runtime implements durable session state, replay, configuration and
-authentication. Its optional voice path connects a browser to GPT-Live through a
-server WebSocket relay. Effectful tools and real agent backends are separate increments.
+authentication. Its optional voice path connects a browser to GPT-Live through
+WebRTC or a server WebSocket relay. Local tools, MCP and agent backends share
+the runtime tool dispatch path. See the [quickstart](../README.md) for voice and
+first-agent setup.
 
 ## Run
 
@@ -10,6 +12,7 @@ Use Bun 1.4.5. Install `gitleaks` and `oasdiff` using your package manager, then
 
 ```sh
 bun install --frozen-lockfile
+bun run build
 bun run check
 bun run ovh --port 7878
 ```
@@ -684,7 +687,7 @@ idleTimeoutMs = 7200000 # two hours without ACP events
 ```
 
 Install the optional executable separately with
-`bun add --exact @agentclientprotocol/codex-acp@2.13.0` in a tooling directory.
+`bun add --exact @agentclientprotocol/codex-acp@2.14.0` in a tooling directory.
 OVH checks ACP v1 and a nonempty session ID, independently of vendor versions. This is an external
 executable, not a production dependency of OVH. Its existing CLI login stays in
 its owning credential store. No login, permission bypass or credential import
@@ -718,8 +721,8 @@ uses the same recursive restrictions. No metadata is added when omitted.
 These are native defaults, not stronger effect guarantees. Standard profiles
 respect each CLI's own settings. The Claude example includes a commented
 isolated alternative; none of those overrides is active by default.
-The backend keeps one active task per agent, independently of the platform's
-two-process limit. See [the launch examples](../examples/acp/README.md) for all
+Each ACP task owns a fresh process. The default limits are two active tasks per
+agent and four direct ACP children across the runtime; additional tasks queue. See [the launch examples](../examples/acp/README.md) for all
 five CLI profiles and their verification status. Windows remains untested.
 
 ACP agents load rules and skills through their native discovery. OVH does not
@@ -742,7 +745,8 @@ still reach ACP `session/new`, independently of source translation. Selected
 stdio and HTTP MCP sources preserve named
 environment variables. Unsupported declarations and tool filters fail instead
 of silently broadening access. Processes have bounded startup, an ACP silence guard, a
-limit of two simultaneous processes, bounded stderr and JSON-line framing.
+configurable process pool (four direct children by default), bounded stderr and
+JSON-line framing.
 Shutdown sends cancellation, closes stdin and terminates the process group,
 with a one-second kill fallback. An abrupt kill of OVH itself can leave an
 orphaned backend process. An adapter that exits on its own still receives
@@ -891,7 +895,10 @@ search_backend = "openai-hosted"
 Omitting `enabled` enables the installed local tools and hosted search. An empty
 list disables all tools, including subsequently registered agent/MCP functions.
 `search_backend` is an open implementation selector. The installed selectors are
-`openai-hosted` and `disabled`; an unknown selector fails at startup. Removing
+`openai-hosted`, `builtin` and `disabled`; an unknown selector fails at startup.
+`builtin` requires `profile.tools.search` and routes voice search through the
+local search tool and its pre-tool gate. Built-in task agents use that configured
+search provider independently of hosted voice search. See [web search](web-search.md). Removing
 `web_search` from `enabled` also disables it. Hosted search has provider search
 and Dispatcher inference charges in addition to Live audio charges. Automated tests
 use a synthetic provider and incur no model charges.
@@ -1936,8 +1943,9 @@ model configuration shape and their own secret reference.
 
 `gated` means journal plus the configured `pre_tool` hooks before each local tool
 attempt. No hook means no additional approval policy. It does not create a shell
-sandbox or prove exactly-once behavior at an external service. Hosted search is
-disabled in these examples because it is outside this task gate. See the
+sandbox or prove exactly-once behavior at an external service. Hosted voice search remains enabled by default and is outside this task gate.
+Built-in task search uses `profile.tools.search` and passes the gate; configure
+its provider key separately, or omit search configuration for file-only tasks. See the
 [built-in backend contract](backend-contracts.md#built-in-task-loop) for limits,
 cancellation, the fixed tool catalog and recovery evidence.
 

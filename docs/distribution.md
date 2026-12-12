@@ -68,6 +68,26 @@ The image build needs network only to obtain its base image. The test container
 contains Python for the probe, the packaged executable and its sidecars. It has
 no source checkout, Bun installation, provider credentials or display server.
 
+## Install the command from a local archive
+
+After building for your machine, extract the archive to a permanent directory.
+For example, on macOS Apple Silicon, from the checkout:
+
+```sh
+mkdir -p "$HOME/.local/lib/ovh" "$HOME/.local/bin"
+tar -xzf dist/distribution/ovh-darwin-arm64.tar.gz -C "$HOME/.local/lib/ovh"
+ln -s "$HOME/.local/lib/ovh/ovh" "$HOME/.local/bin/ovh"
+export PATH="$HOME/.local/bin:$PATH"
+ovh --help
+```
+
+Use the archive matching your platform. Choose an empty installation directory
+and an unused symlink path. Keep `web/` beside the executable and persist the
+PATH entry in your shell configuration. This local installation needs no release
+or installer download. To use the source checkout instead, run `bun link` in
+`apps/cli` and add `$HOME/.bun/bin` to PATH. That option needs Bun and the built
+checkout to remain available. Continue with the [voice and agent quickstart](../README.md).
+
 ## Installer and Homebrew template
 
 No release has been created by this change. After a separately approved release,

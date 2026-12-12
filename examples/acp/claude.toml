@@ -10,8 +10,6 @@ args = ["--yes", "@agentclientprotocol/claude-agent-acp@0.117.1"]
 env_allow = []
 effect_guarantee = "opaque"
 startTimeoutMs = 120000
-requestTimeoutMs = 300000
-operationTimeoutMs = 900000
 
 # Default: respect Claude Code's own model, instructions, skills, hooks and MCP
 # settings. An empty working folder does not disable user settings or their cost.

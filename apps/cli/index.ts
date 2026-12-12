@@ -2,6 +2,35 @@
 import { launch, createToken, trust, setSecret, report, formatReport } from '@ovh/server';
 import type { LaunchOptions } from '@ovh/server';
 
+const help = `Usage: ovh [options]
+       ovh <command> [options]
+
+Start the voice server in the current folder and print its browser URL.
+
+Commands:
+  trust                         Trust this folder's project configuration and sources
+  token create <sender>         Create a back-channel sender token
+  secrets set <name> [--stdin]  Store a secret from hidden terminal input or stdin
+  report [session-id]           Report a session (defaults to this folder's latest)
+
+Options:
+  --home <path>       Configuration directory (default: ~/.ovh)
+  --profile <name>    Select a named profile
+  --host <address>    Override the listener address (default: 127.0.0.1)
+  --port <number>     Override the listener port (default: 7878)
+  --new               Start a fresh session instead of resuming (server only)
+  --open              Open the browser after startup (server only)
+  --json              Print JSON (report only)
+  --as-of <time>      Report at an ISO timestamp (report only)
+  --stdin             Read the secret from stdin (secrets set only)
+  -h, --help          Show this help without starting the server
+
+Examples:
+  ovh --profile german --open
+  ovh trust
+  ovh report --json
+`;
+
 export function argumentsFor(args: string[], cwd: string): LaunchOptions {
   const options: LaunchOptions = { cwd };
   for (let i = 0; i < args.length; i++) {
@@ -47,6 +76,10 @@ function printReport(args: string[], cwd: string): void {
   if (result.status === 'FAIL') process.exitCode = 1;
 }
 export function main(args = process.argv.slice(2)): void | Promise<void> {
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(help);
+    return;
+  }
   const command = args[0];
   if (command === 'secrets') {
     return secretCommand(args);

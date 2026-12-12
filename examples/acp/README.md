@@ -1,6 +1,6 @@
 # ACP launch profiles
 
-Copy the chosen file's `[profile.agents.<name>]` section into an existing voice
+Copy the chosen file's agent tables (without its `config_version` line) into an existing voice
 profile, such as `~/.ovh/profiles/german/profile.toml`. Keep its live-model,
 voice and spoken-string settings. Alternatively copy a complete example to
 `~/.ovh/profiles/acp/profile.toml` and run `ovh --profile acp`; without live
@@ -13,13 +13,13 @@ The pinned `npx` commands download an optional executable to npm's cache on
 first use. They do not install it globally or add it to OVH's dependencies.
 Node.js and npm must be on PATH for these commands.
 
-| Example | Command and arguments | Verification |
-| --- | --- | --- |
+| Example     | Command and arguments                                     | Verification                                         |
+| ----------- | --------------------------------------------------------- | ---------------------------------------------------- |
 | Claude Code | `npx --yes @agentclientprotocol/claude-agent-acp@0.117.1` | ACP startup passed; spoken acceptance remains manual |
-| Codex | `npx --yes @agentclientprotocol/codex-acp@2.14.0` | ACP session startup passed on macOS |
-| OpenCode | `opencode acp` | Untested |
-| Gemini | `gemini --acp` | Untested |
-| Qwen Code | `qwen --acp` | Untested; confirm the installed CLI's flag |
+| Codex       | `npx --yes @agentclientprotocol/codex-acp@2.14.0`         | ACP session startup passed on macOS                  |
+| OpenCode    | `opencode acp`                                            | Untested                                             |
+| Gemini      | `gemini --acp`                                            | Untested                                             |
+| Qwen Code   | `qwen --acp`                                              | Untested; confirm the installed CLI's flag           |
 
 Windows is untested. Command resolution, PATHEXT and `.cmd` shims are handled
 inside the platform layer using cross-spawn. Arguments remain separate strings.
@@ -60,11 +60,12 @@ semantics. For example, a native budget may stop only after a response and
 cannot cap that response's cost in advance.
 
 `acp` is vendor-neutral. Each CLI discovers its native instructions and skills
-in its working folder and own configuration. OVH's selected `rules` and `skills`
-are translated only by the compatible `codex-acp` alias. Both selectors send
+in its working folder and own configuration. OVH source translation requires `translate_sources = true` on a compatible
+Codex agent. Without that opt-in, `rules` and `skills` selections do not replace
+native discovery. Both selectors send
 selected MCP declarations in `session/new`. Neither selector edits CLI settings.
-The alias still supplies process-local `CODEX_CONFIG`, `CODEX_HOME` and
-`CODEX_PATH` as before. Other agents receive no Codex settings unless explicitly
+The alias uses the compatible Codex launch policy. `CODEX_CONFIG` is supplied
+only for an explicit model override or source translation. Other agents receive no Codex settings unless explicitly
 selected by name.
 
 The only supported `effect_guarantee` is `opaque`, which is also the default.
@@ -72,6 +73,11 @@ ACP permissions pass through the agent's real options. OVH never chooses an
 allow option automatically. Expiry or cancellation returns `cancelled`.
 Agents may execute native tools without asking OVH. Permissions do not establish
 complete effect visibility or enforcement.
+
+Tasks and questions have no fixed deadline by default. `operationTimeoutMs`
+(task duration, including answers) and `requestTimeoutMs` (question duration)
+are optional limits. `startTimeoutMs` still bounds startup. The default
+two-hour silence guard warns without cancelling; it pauses during questions.
 
 Each task gets a fresh process, started only when a slot is available. The
 following optional settings show the defaults:
