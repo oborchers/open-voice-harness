@@ -272,3 +272,100 @@ test('child environments remove Git repository overrides and preserve other valu
   });
   expect(source.GIT_DIR).toBe('/victim/.git');
 });
+
+test('local API bind failure releases the browser listener, and fixed ports survive restart', async () => {
+  const config = options();
+  const blocker = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => new Response('occupied'),
+  });
+  const browser = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => new Response('reserved'),
+  });
+  const port = browser.port!;
+  const apiPort = blocker.port!;
+  await browser.stop(true);
+  writeFileSync(
+    join(config.home, 'config.toml'),
+    `config_version=1
+[server]
+api_scope="local"
+api_port=${apiPort}
+[auth]
+mode="token"
+`,
+  );
+  try {
+    expect(() => start({ ...config, port })).toThrow();
+  } finally {
+    await blocker.stop(true);
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const runtime = start({ ...config, port });
+    try {
+      expect(runtime.apiUrl).toBe(`http://127.0.0.1:${apiPort}/`);
+      expect(runtime.config.origins['server.api_port']).toBe('global');
+      expect((await fetch(runtime.apiUrl + 'mcp')).status).toBe(401);
+      expect((await fetch(runtime.url + 'mcp')).status).toBe(404);
+    } finally {
+      runtime.close();
+    }
+  }
+});
+
+test('CLI prints the local API address separately and shuts down both listeners', async () => {
+  const config = options();
+  writeFileSync(
+    join(config.home, 'config.toml'),
+    'config_version=1\n[server]\napi_scope="local"\n[auth]\nmode="token"\n',
+  );
+  const callbacks: (() => void)[] = [];
+  const output = spyOn(console, 'log').mockImplementation(() => {});
+  const once = spyOn(process, 'once').mockImplementation(
+    (_signal: string | symbol, callback: (...args: never[]) => void) => {
+      callbacks.push(callback);
+      return process;
+    },
+  );
+  const exit = spyOn(process, 'exit').mockImplementation(() => {
+    throw new Error('test exit');
+  });
+  try {
+    await main(['--port', '0', '--home', config.home]);
+    const browser = String(output.mock.calls[0]?.[0]);
+    const local = String(output.mock.calls[1]?.[0]);
+    expect(local).toStartWith('Local API: http://127.0.0.1:');
+    const api = local.slice('Local API: '.length);
+    expect((await fetch(api + 'mcp')).status).toBe(401);
+    expect((await fetch(browser + 'mcp')).status).toBe(404);
+    expect(() => callbacks[0]!()).toThrow('test exit');
+    expect(fetch(api)).rejects.toThrow();
+    expect(fetch(browser)).rejects.toThrow();
+  } finally {
+    once.mockRestore();
+    exit.mockRestore();
+    output.mockRestore();
+  }
+});
+
+test('unauthenticated loopback public_url keeps one listener unless local scope is explicit', async () => {
+  const config = options();
+  const path = join(config.home, 'config.toml');
+  const text = 'config_version=1\n[server]\npublic_url="http://localhost:7878"\n';
+  writeFileSync(path, text);
+  const runtime = start(config);
+  try {
+    expect(runtime.config.values.server.api_scope).toBe('public');
+    expect(runtime.apiUrl).toBeUndefined();
+    expect((await fetch(runtime.url + 'v1/config/effective')).status).toBe(200);
+  } finally {
+    runtime.close();
+  }
+  writeFileSync(path, text + 'api_scope="local"\n');
+  expect(() => start(config)).toThrow(
+    'Authentication is required for local API scope (bearer token)',
+  );
+});

@@ -13,14 +13,14 @@ import { browserPages } from './secret-settings';
 import openapi from '../../../../schemas/openapi.json';
 import { openDatabase } from '../platform/database';
 import { clock, digest, environment, identity, newToken } from '../platform/runtime';
-import { listen } from '../platform/listener';
-import { api, rejection } from '../ingress/api';
+import { runtimeListeners } from './listeners';
+import { rejection } from '../ingress/api';
 import { MessageMcp } from '../ingress/mcp';
 import { mcpTransport } from '../platform/mcp-transport';
 import { bindPolicy } from '../ingress/security';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
-import { browserWatch, browserLogin, browserOrigins } from './browser';
+import { browserWatch, browserLogin } from './browser';
 
 export { trust, configuration } from './configuration';
 export type { LaunchOptions } from './configuration';
@@ -64,26 +64,26 @@ function startLocked(
     current: runtimes.id,
     load: runtimes.load,
   });
-  const { host, port } = loaded.config.values.server;
-  const apiOptions = runtimeApi(
-    loaded,
-    ports,
-    runtimes,
-    { store, tokens, session },
-    { browserAuth, attachments },
-  );
-  const listener = listen(host, port, lock.handler(api(apiOptions)), {
-    relay: runtimes.relay,
-    authorize: (request) => rejection(request, apiOptions),
-    ...browserWatch(browserAuth, tokens),
-  });
-  browserOrigins(loaded.config.values, listener.port!).forEach((origin) =>
-    apiOptions.origins.add(origin),
-  );
+  const access = { browserAuth, attachments };
+  const apiOptions = runtimeApi(loaded, ports, runtimes, { store, tokens, session }, access);
+  let listener: ReturnType<typeof runtimeListeners>;
+  try {
+    listener = runtimeListeners(loaded.config, apiOptions, lock, {
+      relay: runtimes.relay,
+      authorize: (request) => rejection(request, apiOptions),
+      ...browserWatch(browserAuth, tokens),
+    });
+  } catch (error) {
+    browserAuth?.close();
+    runtimes.close();
+    store.close();
+    throw error;
+  }
   const close = closeRuntime([browserAuth, runtimes, store], listener, lock);
-  publishListener(lock, listener.url.toString(), close);
+  publishListener(lock, listener.url, close);
   return {
-    url: listener.url.toString(),
+    url: listener.url,
+    apiUrl: listener.apiUrl,
     store,
     get live() {
       return runtimes.current().live;

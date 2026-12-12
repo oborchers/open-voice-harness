@@ -157,7 +157,7 @@ test('token mode authenticates the real public listener and binds idempotency to
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[auth]\nmode="token"\n[server]\npublic_url="https://example.org"\n',
+    'config_version=1\n[auth]\nmode="token"\n[server]\npublic_url="https://example.org"\napi_scope="public"\n',
   );
   const a = createToken(options, 'agent:a');
   const b = createToken(options, 'agent:b');

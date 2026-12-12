@@ -24,9 +24,12 @@ import type {
   ApprovalSettings,
 } from '@ovh/core/contracts';
 import { checkWebBoundary } from './security';
+import { browserAccess, listenerRejection } from './access';
+import type { ListenerAccess } from './access';
 import { eventStream } from './events';
 
 export interface ApiOptions {
+  access?: ListenerAccess;
   store: Store;
   conversations?: ConversationControl;
   conversationInputs?: ConversationInputControl;
@@ -47,6 +50,8 @@ export interface ApiOptions {
 class ServiceUnavailable extends Error {}
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 export function rejection(request: Request, options: ApiOptions): Response | undefined {
+  const hidden = listenerRejection(request, options.access);
+  if (hidden) return hidden;
   if (!checkWebBoundary(request, options.origins))
     return json({ error: 'Foreign Host or Origin' }, 403);
   if (
@@ -61,24 +66,6 @@ export function rejection(request: Request, options: ApiOptions): Response | und
   if (options.config.values.auth.mode !== 'none' && !authenticate(request, options))
     return json({ error: 'Bearer token required' }, 401);
   return undefined;
-}
-function browserAccess(request: Request): boolean {
-  const path = new URL(request.url).pathname;
-  return (
-    path === '/v1/settings/approvals' ||
-    path === '/v1/requests/answer' ||
-    path === '/v1/audio' ||
-    browserRead(request) ||
-    isConversationPath(path) ||
-    (!path.startsWith('/v1/') && path !== '/mcp')
-  );
-}
-
-function browserRead(request: Request): boolean {
-  return (
-    request.method === 'GET' &&
-    ['/v1/session', '/v1/events'].includes(new URL(request.url).pathname)
-  );
 }
 function authenticate(request: Request, options: ApiOptions): string | undefined {
   const header = request.headers.get('authorization');
@@ -233,6 +220,7 @@ function apiHandler(
   return async (request: Request, peer?: string) => {
     try {
       const rejected =
+        listenerRejection(request, options.access) ??
         (await options.settings?.(request, peer)) ??
         (await browserRoute(request, options)) ??
         rejection(request, options);

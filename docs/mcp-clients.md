@@ -24,12 +24,24 @@ The proof verifies actual authenticated MCP requests and four durable messages,
 not just CLI exit codes. The normal delivery gate tests the server separately,
 without requiring either coding-agent executable.
 
+## Server address for normal client configuration
+
+The proof uses a token-authenticated single listener without `server.public_url`.
+The README's `http://127.0.0.1:7878/mcp` examples describe that configuration.
+With an authenticated `public_url`, `server.api_scope` defaults to `local` and
+MCP uses the separate `Local API` address printed at startup, with `mcp` appended.
+Set `server.api_port = 7879` for a stable URL, `http://127.0.0.1:7879/mcp`, in both
+Claude Code and Codex. The local API still requires the sender's bearer token.
+Forward only the browser listener through the HTTPS proxy. Explicit
+`server.api_scope = "public"` preserves the single listener and public HTTPS MCP
+URL. See [the listener contract](runtime-contract.md#separate-local-api-listener).
+
 ## Observed on 2026-12-12
 
-| Client | Protocol path | Tools listed | `notify` | `ask` |
-| --- | --- | --- | --- | --- |
-| Claude Code 2.1.346 | `server/discover`, revision `2026-07-28` | yes | durable message | durable question |
-| Codex 0.174.0 | `initialize`, revision `2025-06-18`, `notifications/initialized` | yes | durable message | durable question |
+| Client              | Protocol path                                                    | Tools listed | `notify`        | `ask`            |
+| ------------------- | ---------------------------------------------------------------- | ------------ | --------------- | ---------------- |
+| Claude Code 2.1.346 | `server/discover`, revision `2026-07-28`                         | yes          | durable message | durable question |
+| Codex 0.174.0       | `initialize`, revision `2025-06-18`, `notifications/initialized` | yes          | durable message | durable question |
 
 Before the compatibility change, Codex's `initialize` returned HTTP 400 with
 `Missing or mismatched routing headers`. Claude already connected through July

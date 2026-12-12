@@ -9,6 +9,8 @@ export function bindPolicy(config: ConfigLayer): void {
   if (mode === 'none' && !isLoopback(host))
     throw new Error('Authentication is required for a non-loopback bind');
   if (!['none', 'token', 'oidc'].includes(mode)) throw new Error('Unsupported auth mode');
+  if (config.server?.api_scope === 'local' && mode === 'none')
+    throw new Error('Authentication is required for local API scope (bearer token)');
   if (mode === 'oidc') validateOidc(config);
   if (config.server?.public_url) validatePublicUrl(config.server.public_url, mode);
 }

@@ -6,6 +6,8 @@ config_version = 1
 host = "127.0.0.1"
 port = 7878
 public_url = "https://voice.example.org"
+api_scope = "local"
+api_port = 7879 # Local REST and MCP only. Never forward this port through the proxy.
 
 [auth]
 mode = "oidc"

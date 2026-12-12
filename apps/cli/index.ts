@@ -101,6 +101,7 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
       args.includes('--open'),
     ).then(async ({ runtime, open }) => {
       console.log(runtime.config.values.server.public_url ?? runtime.url);
+      if (runtime.apiUrl) console.log(`Local API: ${runtime.apiUrl}`);
       const stop = () => {
         runtime.close();
         process.exit(0);

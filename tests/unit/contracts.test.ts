@@ -57,7 +57,12 @@ test('configuration precedence preserves per-leaf provenance and replaces arrays
     ],
     true,
   );
-  expect(config.values.server).toEqual({ host: '127.0.0.1', port: 4 });
+  expect(config.values.server).toEqual({
+    host: '127.0.0.1',
+    port: 4,
+    api_scope: 'public',
+    api_port: 0,
+  });
   expect(config.values.trusted_folders).toEqual(['/b']);
   expect(config.origins['server.port']).toBe('command-line');
   expect(config.origins['profile.model']).toBe('profile');

@@ -200,6 +200,15 @@ identifies the sender and owns its messages. For a remote server, create the
 token on that server and provide it through your client's environment. Use a
 reachable HTTPS endpoint for remote connections.
 
+The `127.0.0.1:7878/mcp` examples below use the original single listener without
+`server.public_url`. With an authenticated `public_url`, API scope defaults to
+`local`: use the separate `Local API` address printed at startup and append `mcp`.
+For stable client configuration, set `server.api_port = 7879` and replace every
+MCP URL below with `http://127.0.0.1:7879/mcp`. Only the browser port goes through
+the HTTPS proxy. Explicit `server.api_scope = "public"` keeps a single listener
+and allows API access through the public HTTPS URL with a bearer token.
+See [API listener configuration](docs/runtime-contract.md#separate-local-api-listener).
+
 ### Claude Code
 
 Run this from the project where you use Claude Code. The single quotes keep the

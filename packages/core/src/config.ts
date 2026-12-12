@@ -36,7 +36,7 @@ const defaults: ConfigLayer = {
   config_version: 1,
   default_profile: 'default',
   trusted_folders: [],
-  server: { host: '127.0.0.1', port: 7878 },
+  server: { host: '127.0.0.1', port: 7878, api_port: 0 },
   auth: { mode: 'none' },
   profile: {
     attachments: {
@@ -146,6 +146,11 @@ export function effectiveConfig(layers: Layer[], projectTrusted: boolean): Effec
     overlay(values, { ...parseConfig(layer.value) }, layer.name, origins);
   }
   const parsed = parseRuntimeConfig(values);
+  if (parsed.server.api_scope === undefined) {
+    parsed.server.api_scope =
+      parsed.server.public_url && parsed.auth.mode !== 'none' ? 'local' : 'public';
+    origins['server.api_scope'] = 'defaults';
+  }
   if (parsed.profile.live && parsed.profile.live.transport === undefined) {
     parsed.profile.live.transport = parsed.profile.live.adapter === 'fake' ? 'websocket' : 'webrtc';
     origins['profile.live.transport'] = 'defaults';

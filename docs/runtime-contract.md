@@ -541,15 +541,16 @@ makes unauthenticated mode acceptable.
 ### Browser OIDC login
 
 Set `auth.mode = "oidc"` to protect the voice page, every static asset and
-`/v1/audio` with a browser login. The read-only `GET /v1/session` and
-`GET /v1/events` also accept the cookie, bound to the same runtime session as audio.
-Other REST routes and `/mcp` require their existing bearer token. Bearer
-authentication remains available on audio and event readers too.
+`/v1/audio` with a browser login. The browser operations listed below also accept
+that cookie. Other REST routes and `/mcp` require their existing bearer token.
+Bearer authentication remains available on audio and browser event readers too.
 
 ```toml
 [server]
 host = "127.0.0.1" # Or a private interface reachable only by the TLS proxy.
 public_url = "https://voice.example.org"
+api_scope = "local"
+api_port = 7879 # Optional fixed port for local agent clients. Default: 0 (available port).
 
 [auth]
 mode = "oidc"
@@ -585,13 +586,83 @@ A complete Google configuration example lives in `examples/oidc-google.toml`.
 OIDC always requires an HTTPS `server.public_url`, including a loopback backend.
 OVH does not terminate TLS. Run a trusted HTTPS reverse proxy that preserves
 Host and Origin and supports WebSocket upgrades. Only the configured public Host
-is accepted in OIDC mode. Forwarded and X-Forwarded headers are ignored and never
-establish trust or change the callback origin. Restrict backend access to the
-proxy using loopback, a private network or a firewall. Do not expose its plaintext
-listener directly to untrusted clients. In OIDC mode, local agents, hooks and MCP
-clients must use `public_url` too. A loopback Host receives 403.
-The command prints the public URL.
+is accepted for browser operations in OIDC mode. Forwarded and X-Forwarded headers
+never establish trust or change the callback origin. Restrict backend access to
+the proxy using loopback, a private network or a firewall. Do not expose its
+plaintext listener directly to untrusted clients. The command prints the public
+URL and, in local API scope, a separate `Local API: http://127.0.0.1:<port>/` line.
 Provider endpoints require HTTPS, except HTTP loopback for local identity fixtures.
+
+### Separate local API listener
+
+`server.api_scope` accepts `local` or `public`. Without an explicit value, a
+configured `server.public_url` selects `local` when `auth.mode` is `token` or
+`oidc`. Without `public_url`, or with `auth.mode = "none"`, the default is `public`,
+preserving the existing single-listener loopback setup. Unauthenticated mode still
+rejects non-loopback public URLs. Explicit `local` without authentication fails at
+startup with a bearer-authentication error. Effective
+configuration includes the resolved scope and its provenance. Existing remote API
+clients must explicitly set `api_scope = "public"` to keep using the public URL.
+This deliberate default change prevents publishing agent interfaces when only the
+browser should be public.
+
+In `local` scope, the server opens two listeners:
+
+| Listener  | Address                                                 | Operations                                                     | Authentication                                                                            |
+| --------- | ------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Browser   | `server.host:server.port`, reached through `public_url` | Page, assets, login, settings and the browser operations below | Existing OIDC cookie or existing bearer access. Secret settings still require the cookie. |
+| Agent API | `127.0.0.1:server.api_port`                             | Other `/v1` operations and `/mcp`                              | Bearer token only. Browser cookies grant no API access.                                   |
+
+The browser listener returns 404 for agent API paths before checking Host, Origin
+or credentials. Forging a loopback Host or forwarding header cannot reach the
+agent API through this listener, even when the HTTPS proxy shares its machine.
+The agent listener binds only to IPv4 loopback. It accepts loopback Host aliases
+(`127.0.0.1`, `localhost`, `[::1]`) with its own actual port, and either no Origin
+or an allowed loopback Origin with that port. The IPv6 Host alias does not create
+an IPv6 listener. A public or foreign Host/Origin returns 403. Forwarding headers
+grant no authority. Browser operations on the agent port return 404, including
+with a cookie or bearer. Local scope requires `auth.mode = "token"` or `"oidc"`.
+
+Browser exceptions are explicit method/path pairs:
+
+- `GET /v1/audio`, `GET /v1/session`, `GET /v1/events`.
+- `GET /v1/settings/approvals`, `PUT /v1/settings/approvals`.
+- `POST /v1/requests/answer`.
+- `GET /v1/conversations`, `POST /v1/conversations`.
+- `GET /v1/conversations/:id`, `DELETE /v1/conversations/:id`.
+- `POST /v1/conversations/:id/resume`.
+- `POST /v1/conversations/:id/messages`, `GET /v1/conversations/:id/messages/:message`.
+- `POST /v1/conversations/:id/attachments`, `GET /v1/conversations/:id/attachments/:attachment`.
+
+All other `/v1` paths and `/mcp` paths are agent API paths, including future
+endpoints. Browser exceptions keep their existing OIDC, Origin and operator
+confirmation checks. They do not become local API endpoints.
+
+`api_port` defaults to 0, selecting an available port. Startup prints the resulting
+address, and `GET /v1/config/effective` on the agent port reports the actual
+`server.api_port` with provenance `listener` when dynamically assigned. Set a fixed
+port, such as 7879 above, for persistent client configuration. Both listeners close
+on shutdown. A failure to bind the agent port also closes the browser listener.
+
+For Claude Code and Codex, configure the HTTP MCP server URL as
+`http://127.0.0.1:7879/mcp` and send `Authorization: Bearer <sender-token>`.
+Local hooks and REST clients use the same base address, for example
+`http://127.0.0.1:7879/v1/messages/notify`. Create each sender token with
+`bun run ovh token create <sender>` and keep it in the client's credential store.
+Only the public browser URL goes through the HTTPS proxy. A minimal Caddy example:
+
+```caddyfile
+voice.example.org {
+    reverse_proxy 127.0.0.1:7878
+}
+```
+
+This forwards the browser listener and supports its WebSocket upgrades. No API
+path filter is needed in the proxy. Do not forward the agent listener.
+
+With explicit `api_scope = "public"`, only the original listener opens. All
+operations keep their previous authentication and Host/Origin rules. In OIDC
+mode, local agents then use `public_url`, and a loopback Host receives 403.
 
 The unauthenticated page responds with 401 and a sign-in link. `GET /auth/login`
 redirects to the provider. `GET /auth/callback` consumes a browser-bound, one-use,

@@ -626,6 +626,14 @@ export interface ConfigLayer {
     host?: string;
     port?: number;
     public_url?: string;
+    /**
+     * Agent API exposure. Defaults to local with authenticated public_url, otherwise public.
+     */
+    api_scope?: "public" | "local";
+    /**
+     * Loopback API listener port in local scope. Zero selects an available port.
+     */
+    api_port?: number;
   };
   auth?: {
     mode?: "none" | "token" | "oidc";
@@ -1186,6 +1194,14 @@ export interface RuntimeConfig {
     host: string;
     port: number;
     public_url?: string;
+    /**
+     * Agent API exposure. Defaults to local with authenticated public_url, otherwise public.
+     */
+    api_scope?: "public" | "local";
+    /**
+     * Loopback API listener port in local scope. Zero selects an available port.
+     */
+    api_port?: number;
   };
   auth: {
     mode: "none" | "token" | "oidc";

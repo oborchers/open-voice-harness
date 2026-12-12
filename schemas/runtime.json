@@ -455,6 +455,17 @@
             },
             "public_url": {
               "type": "string"
+            },
+            "api_scope": {
+              "type": "string",
+              "enum": ["public", "local"],
+              "description": "Agent API exposure. Defaults to local with authenticated public_url, otherwise public."
+            },
+            "api_port": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Loopback API listener port in local scope. Zero selects an available port."
             }
           },
           "required": []
@@ -890,6 +901,17 @@
             },
             "public_url": {
               "type": "string"
+            },
+            "api_scope": {
+              "type": "string",
+              "enum": ["public", "local"],
+              "description": "Agent API exposure. Defaults to local with authenticated public_url, otherwise public."
+            },
+            "api_port": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "Loopback API listener port in local scope. Zero selects an available port."
             }
           },
           "required": ["host", "port"]

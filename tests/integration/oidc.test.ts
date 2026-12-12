@@ -9,7 +9,13 @@ import { join } from 'node:path';
 import { start, createToken } from '@ovh/server';
 import { fakeIdp, invalidTokens } from '../fixtures/oidc-provider';
 import { oidcProtocol } from '../../packages/server/src/platform/oidc';
-import type { AudioWelcome, WebRtcProvider, OidcConfig } from '@ovh/core/contracts';
+import type {
+  AudioWelcome,
+  WebRtcProvider,
+  OidcConfig,
+  ConversationAttachment,
+  TypedMessage,
+} from '@ovh/core/contracts';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -18,7 +24,7 @@ afterEach(() => {
   delete process.env['OVH_OIDC_TEST_SECRET'];
 });
 const origin = 'https://harness.example';
-function setup(extra = '', allow = 'sub', value = 'allowed') {
+function setup(extra = '', allow = 'sub', value = 'allowed', server = 'api_scope="public"') {
   const idp = fakeIdp();
   cleanup.push(() => {
     void idp.stop();
@@ -33,6 +39,7 @@ function setup(extra = '', allow = 'sub', value = 'allowed') {
 [server]
 host="0.0.0.0"
 public_url="${origin}"
+${server}
 [auth]
 mode="oidc"
 [auth.oidc]
@@ -54,8 +61,8 @@ function launch(s: ReturnType<typeof setup>, ports: Parameters<typeof start>[1] 
       ...init,
       redirect: 'manual',
       headers: {
-        Host: new URL(origin).host,
-        'X-Forwarded-Proto': 'https',
+        host: new URL(origin).host,
+        'x-forwarded-proto': 'https',
         ...Object.fromEntries(new Headers(init.headers)),
       },
     });
@@ -542,3 +549,206 @@ test('OIDC provider disconnect during callback cannot create a session or revoke
   ).toBe(false);
   expect((await app.request('/auth/session', { headers: { Cookie: cookie } })).status).toBe(200);
 });
+
+for (const scope of ['', 'api_scope="local"'])
+  test(`separate loopback API keeps the public OIDC browser usable (${scope || 'safe default'})`, async () => {
+    const s = setup('', 'sub', 'allowed', scope);
+    const token = createToken(s.options, 'local-agent');
+    const app = launch(s, {
+      textModel: {
+        turn: () => Promise.resolve({ text: 'Fixture answer', toolCalls: [], finish: 'stop' }),
+      },
+    });
+    const base = app.runtime.apiUrl!;
+    const authorization = { Authorization: `Bearer ${token}` };
+    expect(base).toStartWith('http://127.0.0.1:');
+    expect(base).not.toBe(app.base);
+    expect(app.runtime.config.values.server.api_port).toBe(Number(new URL(base).port));
+    expect(app.runtime.config.origins['server.api_port']).toBe('listener');
+    expect((await app.request('/')).status).toBe(401);
+    const { cookie } = await login(app);
+    for (const path of ['/', '/client.js'])
+      expect((await app.request(path, { headers: { Cookie: cookie } })).status).toBe(200);
+    for (const path of ['/v1/session', '/v1/events', '/v1/conversations']) {
+      const response = await app.request(path, { headers: { Cookie: cookie, Origin: origin } });
+      expect(response.status).toBe(200);
+      await response.body?.cancel();
+    }
+    const conversations = await app.request('/v1/conversations', {
+      headers: { Cookie: cookie, Origin: origin },
+    });
+    const selection = (await conversations.json()) as { selectedId: string };
+    const conversation = `/v1/conversations/${selection.selectedId}`;
+    const browserHeaders = { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' };
+    const upload = await app.request(`${conversation}/attachments`, {
+      method: 'POST',
+      headers: { ...browserHeaders, 'Idempotency-Key': 'browser-upload' },
+      body: JSON.stringify({ name: 'fixture.txt', mediaType: 'text/plain', data: 'Zml4dHVyZQ==' }),
+    });
+    expect(upload.status).toBe(200);
+    const attachment = (await upload.json()) as ConversationAttachment;
+    const submitted = await app.request(`${conversation}/messages`, {
+      method: 'POST',
+      headers: { ...browserHeaders, 'Idempotency-Key': 'browser-message' },
+      body: JSON.stringify({ text: 'Fixture question', attachments: [attachment.id] }),
+    });
+    expect(submitted.status).toBe(200);
+    const message = (await submitted.json()) as TypedMessage;
+    const readPaths = [
+      `${conversation}/messages/${message.id}`,
+      `${conversation}/attachments/${attachment.id}`,
+    ];
+    for (const path of readPaths) {
+      expect((await app.request(path, { headers: browserHeaders })).status).toBe(200);
+      expect(
+        (
+          await app.request(path, {
+            headers: { Cookie: cookie, Origin: 'https://foreign.example' },
+          })
+        ).status,
+      ).toBe(403);
+      expect((await app.request(path, { headers: { Origin: origin } })).status).toBe(401);
+      expect((await fetch(new URL(path, base), { headers: authorization })).status).toBe(404);
+    }
+    expect(await (await app.request(readPaths[1]!, { headers: browserHeaders })).text()).toBe(
+      'fixture',
+    );
+    for (const path of [`${conversation}/messages`, `${conversation}/attachments`]) {
+      expect(
+        (
+          await app.request(path, {
+            method: 'POST',
+            headers: { Cookie: cookie, Origin: 'https://foreign.example' },
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (await fetch(new URL(path, base), { method: 'POST', headers: authorization })).status,
+      ).toBe(404);
+    }
+    const audio = socket(app, cookie);
+    await audio.opened;
+    audio.ws.close();
+    await audio.closed;
+    for (const path of [
+      '/mcp',
+      '/mcp/new',
+      '/v1',
+      '/v1/config/effective',
+      '/v1/agents/jobs',
+      '/v1/conversations/new/future',
+    ]) {
+      for (const host of [
+        new URL(origin).host,
+        new URL(base).host,
+        new URL(app.base).host,
+        'forged.example',
+      ]) {
+        expect(
+          (
+            await app.request(path, {
+              headers: {
+                ...authorization,
+                Cookie: cookie,
+                Host: host,
+                Origin: origin,
+                Forwarded: `host=${new URL(base).host};for=127.0.0.1`,
+                'X-Forwarded-Host': new URL(base).host,
+                'X-Forwarded-For': '127.0.0.1',
+              },
+            })
+          ).status,
+        ).toBe(404);
+      }
+      expect((await app.request(path)).status).toBe(404);
+    }
+    expect(
+      (await app.request('/v1/session', { method: 'POST', headers: authorization })).status,
+    ).toBe(404);
+    expect((await post(app.base, 'server/discover', {}, true, authorization)).status).toBe(404);
+    for (const headers of [{}, { Cookie: cookie }, { Authorization: 'Bearer invalid' }]) {
+      expect((await fetch(base + 'v1/config/effective', { headers })).status).toBe(401);
+      expect((await post(base, 'server/discover', {}, true, headers)).status).toBe(401);
+    }
+    const discovered = await post(base, 'server/discover', {}, true, authorization);
+    expect(discovered.status).toBe(200);
+    expect(await discovered.json()).toHaveProperty('result');
+    const configResponse = await fetch(base + 'v1/config/effective', { headers: authorization });
+    expect(configResponse.status).toBe(200);
+    const config = (await configResponse.json()) as {
+      values: { server: { api_scope: string; api_port: number } };
+    };
+    expect(config.values.server.api_scope).toBe('local');
+    expect(config.values.server.api_port).toBe(Number(new URL(base).port));
+    const created = await fetch(base + 'v1/session', {
+      method: 'POST',
+      headers: { ...authorization, 'Idempotency-Key': 'local-session' },
+    });
+    expect(created.status).toBe(200);
+    expect(await created.json()).toHaveProperty('session.id');
+    for (const path of [
+      '',
+      'client.js',
+      'auth/login',
+      'settings/secrets',
+      'v1/audio',
+      'v1/session',
+      'v1/events',
+      'v1/conversations',
+    ])
+      expect(
+        (
+          await fetch(base + path, {
+            headers: {
+              ...authorization,
+              Cookie: cookie,
+              Host: new URL(origin).host,
+              Origin: origin,
+            },
+          })
+        ).status,
+      ).toBe(404);
+    for (const host of [new URL(origin).host, 'foreign.example', '127.0.0.1:1'])
+      expect(
+        (
+          await fetch(base + 'v1/config/effective', {
+            headers: {
+              ...authorization,
+              Host: host,
+              'X-Forwarded-Host': new URL(base).host,
+              'X-Forwarded-For': '127.0.0.1',
+            },
+          })
+        ).status,
+      ).toBe(403);
+    for (const originValue of [origin, 'https://foreign.example', 'null'])
+      expect(
+        (
+          await fetch(base + 'v1/config/effective', {
+            headers: { ...authorization, Origin: originValue },
+          })
+        ).status,
+      ).toBe(403);
+    for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
+      const localOrigin = `http://${host}:${new URL(base).port}`;
+      expect(
+        (
+          await fetch(base + 'v1/config/effective', {
+            headers: { ...authorization, Host: new URL(localOrigin).host, Origin: localOrigin },
+          })
+        ).status,
+      ).toBe(200);
+    }
+    // The local API origin never extends the browser or secret-settings boundary.
+    for (const path of ['/', '/v1/session', '/settings/secrets'])
+      expect(
+        (await app.request(path, { headers: { ...authorization, Host: new URL(base).host } }))
+          .status,
+      ).toBe(403);
+    expect(
+      (await app.request('/v1/session', { headers: { Cookie: cookie, Origin: base.slice(0, -1) } }))
+        .status,
+    ).toBe(403);
+    app.runtime.close();
+    for (const address of [app.base, base]) expect(fetch(address)).rejects.toThrow();
+  });
