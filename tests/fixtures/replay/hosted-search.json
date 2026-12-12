@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "scenario": "hosted-search",
+  "source": {
+    "date": "2026-12-11",
+    "fromSeq": 1346,
+    "toSeq": 1406
+  },
+  "events": [
+    {
+      "seq": 1346,
+      "at": 0,
+      "type": "live.hostedToolResult",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "name": "web_search",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 1363,
+      "at": 2072,
+      "type": "live.hostedToolResult",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "name": "web_search",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 1393,
+      "at": 6248,
+      "type": "live.paused",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "observation": "observed"
+      }
+    },
+    {
+      "seq": 1394,
+      "at": 6249,
+      "type": "idle.standby",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {}
+    },
+    {
+      "seq": 1405,
+      "at": 11309,
+      "type": "idle.closed",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {}
+    }
+  ]
+}

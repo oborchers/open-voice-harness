@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "seq": 1,
+  "time": "2026-12-11T12:00:00.000Z",
+  "type": "live.transcript",
+  "sessionId": "ses_00000000000000000000000000",
+  "clientGen": 1,
+  "providerGen": 1,
+  "source": "private-project",
+  "refs": ["private-reference"],
+  "data": {
+    "role": "user",
+    "text": "Confidential transcript",
+    "folder": "/projects/confidential",
+    "name": "Private Person",
+    "input": { "text": "nested private text" },
+    "probability": 0.75,
+    "speaking": true
+  }
+}

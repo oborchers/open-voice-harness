@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "scenario": "restart",
+  "source": {
+    "date": "2026-12-11",
+    "fromSeq": 800,
+    "toSeq": 950
+  },
+  "events": [
+    {
+      "seq": 861,
+      "at": 2666,
+      "type": "live.transcript",
+      "clientGen": 3,
+      "providerGen": 3,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 864,
+      "at": 2725,
+      "type": "live.transcript",
+      "clientGen": 3,
+      "providerGen": 3,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 873,
+      "at": 3100,
+      "type": "live.transcript",
+      "clientGen": 3,
+      "providerGen": 3,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 884,
+      "at": 3501,
+      "type": "live.closed",
+      "clientGen": 3,
+      "providerGen": 3,
+      "data": {
+        "reason": "close_requested"
+      }
+    },
+    {
+      "seq": 895,
+      "at": 29613,
+      "type": "live.ready",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {}
+    },
+    {
+      "seq": 946,
+      "at": 31915,
+      "type": "live.transcript",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 950,
+      "at": 32096,
+      "type": "live.transcript",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    }
+  ]
+}

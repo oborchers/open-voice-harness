@@ -58,6 +58,8 @@ The [setup guide](docs/runtime-contract.md#built-in-task-model-examples) also
 describes Ollama for local inference and direct Anthropic models.
 
 For development, install `gitleaks` and `oasdiff`, then run `bun run check`.
+See the [lean test strategy](docs/test-strategy.md) and required
+[release listening checklist](docs/release-listening-checklist.md).
 The [neutrality evidence](docs/neutrality.md) describes the isolated process test,
 the scan and their limits. See also [runtime setup and contracts](docs/runtime-contract.md),
 [architecture](docs/architecture.md) and [requirements](docs/core-requirements.md).

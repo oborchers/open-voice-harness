@@ -4,3 +4,4 @@ dist/
 .ovh/
 *.sqlite*
 .DS_Store
+/scratch/

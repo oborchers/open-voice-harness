@@ -1,0 +1,3289 @@
+{
+  "version": 1,
+  "scenario": "playback-idle",
+  "source": {
+    "date": "2026-12-11",
+    "fromSeq": 887,
+    "toSeq": 1450
+  },
+  "events": [
+    {
+      "seq": 894,
+      "at": 881,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 0,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 895,
+      "at": 1044,
+      "type": "live.ready",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {}
+    },
+    {
+      "seq": 896,
+      "at": 1126,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 0,
+        "position": 0
+      }
+    },
+    {
+      "seq": 898,
+      "at": 1227,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 1,
+        "position": 2400
+      }
+    },
+    {
+      "seq": 900,
+      "at": 1339,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 2,
+        "position": 4800
+      }
+    },
+    {
+      "seq": 902,
+      "at": 1429,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 3,
+        "position": 7200
+      }
+    },
+    {
+      "seq": 904,
+      "at": 1526,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 4,
+        "position": 9600
+      }
+    },
+    {
+      "seq": 906,
+      "at": 1626,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 5,
+        "position": 12000
+      }
+    },
+    {
+      "seq": 908,
+      "at": 1725,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 6,
+        "position": 14400
+      }
+    },
+    {
+      "seq": 910,
+      "at": 1826,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 7,
+        "position": 16800
+      }
+    },
+    {
+      "seq": 913,
+      "at": 1884,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 3456,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 914,
+      "at": 1926,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 8,
+        "position": 19200
+      }
+    },
+    {
+      "seq": 916,
+      "at": 2025,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 9,
+        "position": 21600
+      }
+    },
+    {
+      "seq": 918,
+      "at": 2128,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 10,
+        "position": 24000
+      }
+    },
+    {
+      "seq": 920,
+      "at": 2226,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 11,
+        "position": 26400
+      }
+    },
+    {
+      "seq": 922,
+      "at": 2334,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 12,
+        "position": 28800
+      }
+    },
+    {
+      "seq": 924,
+      "at": 2427,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 13,
+        "position": 31200
+      }
+    },
+    {
+      "seq": 926,
+      "at": 2536,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 14,
+        "position": 33600
+      }
+    },
+    {
+      "seq": 928,
+      "at": 2626,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 15,
+        "position": 36000
+      }
+    },
+    {
+      "seq": 930,
+      "at": 2727,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 16,
+        "position": 38400
+      }
+    },
+    {
+      "seq": 932,
+      "at": 2825,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 17,
+        "position": 40800
+      }
+    },
+    {
+      "seq": 935,
+      "at": 2886,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 3392,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 936,
+      "at": 2929,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 18,
+        "position": 43200
+      }
+    },
+    {
+      "seq": 938,
+      "at": 3025,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 19,
+        "position": 45600
+      }
+    },
+    {
+      "seq": 940,
+      "at": 3126,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 20,
+        "position": 48000
+      }
+    },
+    {
+      "seq": 942,
+      "at": 3226,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 21,
+        "position": 50400
+      }
+    },
+    {
+      "seq": 944,
+      "at": 3328,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 22,
+        "position": 52800
+      }
+    },
+    {
+      "seq": 947,
+      "at": 3434,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 23,
+        "position": 55200
+      }
+    },
+    {
+      "seq": 949,
+      "at": 3526,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 24,
+        "position": 57600
+      }
+    },
+    {
+      "seq": 952,
+      "at": 3628,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 25,
+        "position": 60000
+      }
+    },
+    {
+      "seq": 954,
+      "at": 3731,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 26,
+        "position": 62400
+      }
+    },
+    {
+      "seq": 956,
+      "at": 3829,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 27,
+        "position": 64800
+      }
+    },
+    {
+      "seq": 960,
+      "at": 3885,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 3328,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 961,
+      "at": 3926,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 28,
+        "position": 67200
+      }
+    },
+    {
+      "seq": 963,
+      "at": 4025,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 29,
+        "position": 69600
+      }
+    },
+    {
+      "seq": 965,
+      "at": 4128,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 30,
+        "position": 72000
+      }
+    },
+    {
+      "seq": 967,
+      "at": 4226,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 31,
+        "position": 74400
+      }
+    },
+    {
+      "seq": 970,
+      "at": 4325,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 32,
+        "position": 76800
+      }
+    },
+    {
+      "seq": 972,
+      "at": 4426,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 33,
+        "position": 79200
+      }
+    },
+    {
+      "seq": 975,
+      "at": 4525,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 34,
+        "position": 81600
+      }
+    },
+    {
+      "seq": 977,
+      "at": 4625,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 35,
+        "position": 84000
+      }
+    },
+    {
+      "seq": 979,
+      "at": 4725,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 36,
+        "position": 86400
+      }
+    },
+    {
+      "seq": 981,
+      "at": 4828,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 37,
+        "position": 88800
+      }
+    },
+    {
+      "seq": 985,
+      "at": 4891,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 3264,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 986,
+      "at": 4928,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 38,
+        "position": 91200
+      }
+    },
+    {
+      "seq": 988,
+      "at": 5034,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 39,
+        "position": 93600
+      }
+    },
+    {
+      "seq": 990,
+      "at": 5129,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 40,
+        "position": 96000
+      }
+    },
+    {
+      "seq": 992,
+      "at": 5227,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 41,
+        "position": 98400
+      }
+    },
+    {
+      "seq": 995,
+      "at": 5331,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 42,
+        "position": 100800
+      }
+    },
+    {
+      "seq": 997,
+      "at": 5427,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 43,
+        "position": 103200
+      }
+    },
+    {
+      "seq": 999,
+      "at": 5527,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 44,
+        "position": 105600
+      }
+    },
+    {
+      "seq": 1001,
+      "at": 5625,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 45,
+        "position": 108000
+      }
+    },
+    {
+      "seq": 1004,
+      "at": 5725,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 46,
+        "position": 110400
+      }
+    },
+    {
+      "seq": 1006,
+      "at": 5826,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 47,
+        "position": 112800
+      }
+    },
+    {
+      "seq": 1009,
+      "at": 5894,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 3200,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 1010,
+      "at": 5926,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 48,
+        "position": 115200
+      }
+    },
+    {
+      "seq": 1012,
+      "at": 6026,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 49,
+        "position": 117600
+      }
+    },
+    {
+      "seq": 1015,
+      "at": 6132,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 50,
+        "position": 120000
+      }
+    },
+    {
+      "seq": 1017,
+      "at": 6225,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 51,
+        "position": 122400
+      }
+    },
+    {
+      "seq": 1019,
+      "at": 6334,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 52,
+        "position": 124800
+      }
+    },
+    {
+      "seq": 1021,
+      "at": 6426,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 53,
+        "position": 127200
+      }
+    },
+    {
+      "seq": 1023,
+      "at": 6528,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 54,
+        "position": 129600
+      }
+    },
+    {
+      "seq": 1025,
+      "at": 6625,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 55,
+        "position": 132000
+      }
+    },
+    {
+      "seq": 1028,
+      "at": 6732,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 56,
+        "position": 134400
+      }
+    },
+    {
+      "seq": 1030,
+      "at": 6826,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 57,
+        "position": 136800
+      }
+    },
+    {
+      "seq": 1033,
+      "at": 6892,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 3136,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 1034,
+      "at": 6925,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 58,
+        "position": 139200
+      }
+    },
+    {
+      "seq": 1036,
+      "at": 7026,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 59,
+        "position": 141600
+      }
+    },
+    {
+      "seq": 1039,
+      "at": 7126,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 60,
+        "position": 144000
+      }
+    },
+    {
+      "seq": 1041,
+      "at": 7233,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 61,
+        "position": 146400
+      }
+    },
+    {
+      "seq": 1043,
+      "at": 7329,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 62,
+        "position": 148800
+      }
+    },
+    {
+      "seq": 1045,
+      "at": 7426,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 63,
+        "position": 151200
+      }
+    },
+    {
+      "seq": 1048,
+      "at": 7526,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 64,
+        "position": 153600
+      }
+    },
+    {
+      "seq": 1050,
+      "at": 7629,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 65,
+        "position": 156000
+      }
+    },
+    {
+      "seq": 1053,
+      "at": 7725,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 66,
+        "position": 158400
+      }
+    },
+    {
+      "seq": 1055,
+      "at": 7828,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 67,
+        "position": 160800
+      }
+    },
+    {
+      "seq": 1059,
+      "at": 7894,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 3072,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 1060,
+      "at": 7926,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 68,
+        "position": 163200
+      }
+    },
+    {
+      "seq": 1062,
+      "at": 8026,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 69,
+        "position": 165600
+      }
+    },
+    {
+      "seq": 1064,
+      "at": 8126,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 70,
+        "position": 168000
+      }
+    },
+    {
+      "seq": 1066,
+      "at": 8226,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 71,
+        "position": 170400
+      }
+    },
+    {
+      "seq": 1068,
+      "at": 8327,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 72,
+        "position": 172800
+      }
+    },
+    {
+      "seq": 1070,
+      "at": 8425,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 73,
+        "position": 175200
+      }
+    },
+    {
+      "seq": 1072,
+      "at": 8527,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 74,
+        "position": 177600
+      }
+    },
+    {
+      "seq": 1074,
+      "at": 8625,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 75,
+        "position": 180000
+      }
+    },
+    {
+      "seq": 1077,
+      "at": 8726,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 76,
+        "position": 182400
+      }
+    },
+    {
+      "seq": 1079,
+      "at": 8825,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 77,
+        "position": 184800
+      }
+    },
+    {
+      "seq": 1082,
+      "at": 8902,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 3008,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 1083,
+      "at": 8925,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 78,
+        "position": 187200
+      }
+    },
+    {
+      "seq": 1085,
+      "at": 9026,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 79,
+        "position": 189600
+      }
+    },
+    {
+      "seq": 1087,
+      "at": 9126,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 80,
+        "position": 192000
+      }
+    },
+    {
+      "seq": 1089,
+      "at": 9226,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 81,
+        "position": 194400
+      }
+    },
+    {
+      "seq": 1091,
+      "at": 9327,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 82,
+        "position": 196800
+      }
+    },
+    {
+      "seq": 1093,
+      "at": 9425,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 83,
+        "position": 199200
+      }
+    },
+    {
+      "seq": 1096,
+      "at": 9526,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 84,
+        "position": 201600
+      }
+    },
+    {
+      "seq": 1098,
+      "at": 9625,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 85,
+        "position": 204000
+      }
+    },
+    {
+      "seq": 1101,
+      "at": 9727,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 86,
+        "position": 206400
+      }
+    },
+    {
+      "seq": 1103,
+      "at": 9826,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 87,
+        "position": 208800
+      }
+    },
+    {
+      "seq": 1106,
+      "at": 9905,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 2944,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 1107,
+      "at": 9925,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 88,
+        "position": 211200
+      }
+    },
+    {
+      "seq": 1109,
+      "at": 10026,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 89,
+        "position": 213600
+      }
+    },
+    {
+      "seq": 1112,
+      "at": 10125,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 90,
+        "position": 216000
+      }
+    },
+    {
+      "seq": 1114,
+      "at": 10232,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 91,
+        "position": 218400
+      }
+    },
+    {
+      "seq": 1116,
+      "at": 10327,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 92,
+        "position": 220800
+      }
+    },
+    {
+      "seq": 1119,
+      "at": 10426,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 93,
+        "position": 223200
+      }
+    },
+    {
+      "seq": 1122,
+      "at": 10528,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 94,
+        "position": 225600
+      }
+    },
+    {
+      "seq": 1124,
+      "at": 10625,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 95,
+        "position": 228000
+      }
+    },
+    {
+      "seq": 1126,
+      "at": 10728,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 96,
+        "position": 230400
+      }
+    },
+    {
+      "seq": 1128,
+      "at": 10825,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 97,
+        "position": 232800
+      }
+    },
+    {
+      "seq": 1131,
+      "at": 10903,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 2880,
+        "targetMs": 120,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 1132,
+      "at": 10925,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 98,
+        "position": 235200
+      }
+    },
+    {
+      "seq": 1135,
+      "at": 11029,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 99,
+        "position": 237600
+      }
+    },
+    {
+      "seq": 1137,
+      "at": 11125,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 100,
+        "position": 240000
+      }
+    },
+    {
+      "seq": 1139,
+      "at": 11227,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 101,
+        "position": 242400
+      }
+    },
+    {
+      "seq": 1141,
+      "at": 11328,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 102,
+        "position": 244800
+      }
+    },
+    {
+      "seq": 1143,
+      "at": 11426,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 103,
+        "position": 247200
+      }
+    },
+    {
+      "seq": 1145,
+      "at": 11526,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 104,
+        "position": 249600
+      }
+    },
+    {
+      "seq": 1147,
+      "at": 11626,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 105,
+        "position": 252000
+      }
+    },
+    {
+      "seq": 1150,
+      "at": 11725,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 106,
+        "position": 254400
+      }
+    },
+    {
+      "seq": 1152,
+      "at": 11832,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 107,
+        "position": 256800
+      }
+    },
+    {
+      "seq": 1155,
+      "at": 11912,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 2816,
+        "targetMs": 110,
+        "backlogFaults": 0,
+        "underruns": 0
+      }
+    },
+    {
+      "seq": 1156,
+      "at": 12497,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 108,
+        "position": 259200
+      }
+    },
+    {
+      "seq": 1157,
+      "at": 12500,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 109,
+        "position": 261600
+      }
+    },
+    {
+      "seq": 1158,
+      "at": 12507,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 110,
+        "position": 264000
+      }
+    },
+    {
+      "seq": 1162,
+      "at": 12519,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 111,
+        "position": 266400
+      }
+    },
+    {
+      "seq": 1164,
+      "at": 12569,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 112,
+        "position": 268800
+      }
+    },
+    {
+      "seq": 1165,
+      "at": 12569,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 113,
+        "position": 271200
+      }
+    },
+    {
+      "seq": 1166,
+      "at": 12569,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 114,
+        "position": 273600
+      }
+    },
+    {
+      "seq": 1171,
+      "at": 12917,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 7072,
+        "targetMs": 150,
+        "backlogFaults": 2,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1172,
+      "at": 13015,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 115,
+        "position": 276000
+      }
+    },
+    {
+      "seq": 1173,
+      "at": 13015,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 116,
+        "position": 278400
+      }
+    },
+    {
+      "seq": 1175,
+      "at": 13016,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 117,
+        "position": 280800
+      }
+    },
+    {
+      "seq": 1176,
+      "at": 13016,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 118,
+        "position": 283200
+      }
+    },
+    {
+      "seq": 1181,
+      "at": 13075,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 119,
+        "position": 285600
+      }
+    },
+    {
+      "seq": 1183,
+      "at": 13127,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 120,
+        "position": 288000
+      }
+    },
+    {
+      "seq": 1186,
+      "at": 13557,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 121,
+        "position": 290400
+      }
+    },
+    {
+      "seq": 1187,
+      "at": 13557,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 122,
+        "position": 292800
+      }
+    },
+    {
+      "seq": 1188,
+      "at": 13557,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 123,
+        "position": 295200
+      }
+    },
+    {
+      "seq": 1190,
+      "at": 13558,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 124,
+        "position": 297600
+      }
+    },
+    {
+      "seq": 1195,
+      "at": 13626,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 125,
+        "position": 300000
+      }
+    },
+    {
+      "seq": 1199,
+      "at": 13919,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 9408,
+        "targetMs": 150,
+        "backlogFaults": 8,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1201,
+      "at": 14077,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 126,
+        "position": 302400
+      }
+    },
+    {
+      "seq": 1202,
+      "at": 14077,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 127,
+        "position": 304800
+      }
+    },
+    {
+      "seq": 1203,
+      "at": 14077,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 128,
+        "position": 307200
+      }
+    },
+    {
+      "seq": 1205,
+      "at": 14078,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 129,
+        "position": 309600
+      }
+    },
+    {
+      "seq": 1210,
+      "at": 14126,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 130,
+        "position": 312000
+      }
+    },
+    {
+      "seq": 1212,
+      "at": 14225,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 131,
+        "position": 314400
+      }
+    },
+    {
+      "seq": 1214,
+      "at": 14589,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 132,
+        "position": 316800
+      }
+    },
+    {
+      "seq": 1215,
+      "at": 14590,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 133,
+        "position": 319200
+      }
+    },
+    {
+      "seq": 1217,
+      "at": 14590,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 134,
+        "position": 321600
+      }
+    },
+    {
+      "seq": 1221,
+      "at": 14626,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 135,
+        "position": 324000
+      }
+    },
+    {
+      "seq": 1224,
+      "at": 14913,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 9344,
+        "targetMs": 150,
+        "backlogFaults": 15,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1225,
+      "at": 15116,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 136,
+        "position": 326400
+      }
+    },
+    {
+      "seq": 1226,
+      "at": 15118,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 137,
+        "position": 328800
+      }
+    },
+    {
+      "seq": 1227,
+      "at": 15118,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 138,
+        "position": 331200
+      }
+    },
+    {
+      "seq": 1228,
+      "at": 15119,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 139,
+        "position": 333600
+      }
+    },
+    {
+      "seq": 1233,
+      "at": 15126,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 140,
+        "position": 336000
+      }
+    },
+    {
+      "seq": 1235,
+      "at": 15226,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 141,
+        "position": 338400
+      }
+    },
+    {
+      "seq": 1238,
+      "at": 15645,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 142,
+        "position": 340800
+      }
+    },
+    {
+      "seq": 1239,
+      "at": 15646,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 143,
+        "position": 343200
+      }
+    },
+    {
+      "seq": 1240,
+      "at": 15647,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 144,
+        "position": 345600
+      }
+    },
+    {
+      "seq": 1241,
+      "at": 15647,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 145,
+        "position": 348000
+      }
+    },
+    {
+      "seq": 1246,
+      "at": 15726,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 146,
+        "position": 350400
+      }
+    },
+    {
+      "seq": 1251,
+      "at": 15918,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 11680,
+        "targetMs": 150,
+        "backlogFaults": 21,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1252,
+      "at": 16164,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 147,
+        "position": 352800
+      }
+    },
+    {
+      "seq": 1253,
+      "at": 16166,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 148,
+        "position": 355200
+      }
+    },
+    {
+      "seq": 1254,
+      "at": 16167,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 149,
+        "position": 357600
+      }
+    },
+    {
+      "seq": 1255,
+      "at": 16167,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 150,
+        "position": 360000
+      }
+    },
+    {
+      "seq": 1260,
+      "at": 16226,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 151,
+        "position": 362400
+      }
+    },
+    {
+      "seq": 1262,
+      "at": 16328,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 152,
+        "position": 364800
+      }
+    },
+    {
+      "seq": 1264,
+      "at": 16685,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 153,
+        "position": 367200
+      }
+    },
+    {
+      "seq": 1265,
+      "at": 16686,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 154,
+        "position": 369600
+      }
+    },
+    {
+      "seq": 1268,
+      "at": 16687,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 155,
+        "position": 372000
+      }
+    },
+    {
+      "seq": 1272,
+      "at": 16729,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 156,
+        "position": 374400
+      }
+    },
+    {
+      "seq": 1276,
+      "at": 16926,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 11616,
+        "targetMs": 150,
+        "backlogFaults": 28,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1277,
+      "at": 17210,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 157,
+        "position": 376800
+      }
+    },
+    {
+      "seq": 1278,
+      "at": 17211,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 158,
+        "position": 379200
+      }
+    },
+    {
+      "seq": 1279,
+      "at": 17211,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 159,
+        "position": 381600
+      }
+    },
+    {
+      "seq": 1280,
+      "at": 17211,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 160,
+        "position": 384000
+      }
+    },
+    {
+      "seq": 1285,
+      "at": 17226,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 161,
+        "position": 386400
+      }
+    },
+    {
+      "seq": 1288,
+      "at": 17326,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 162,
+        "position": 388800
+      }
+    },
+    {
+      "seq": 1290,
+      "at": 17551,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 163,
+        "position": 391200
+      }
+    },
+    {
+      "seq": 1291,
+      "at": 17551,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 164,
+        "position": 393600
+      }
+    },
+    {
+      "seq": 1294,
+      "at": 17627,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 165,
+        "position": 396000
+      }
+    },
+    {
+      "seq": 1296,
+      "at": 17728,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 166,
+        "position": 398400
+      }
+    },
+    {
+      "seq": 1300,
+      "at": 17928,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 11552,
+        "targetMs": 150,
+        "backlogFaults": 35,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1301,
+      "at": 18087,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 167,
+        "position": 400800
+      }
+    },
+    {
+      "seq": 1302,
+      "at": 18087,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 168,
+        "position": 403200
+      }
+    },
+    {
+      "seq": 1303,
+      "at": 18087,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 169,
+        "position": 405600
+      }
+    },
+    {
+      "seq": 1307,
+      "at": 18127,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 170,
+        "position": 408000
+      }
+    },
+    {
+      "seq": 1310,
+      "at": 18229,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 171,
+        "position": 410400
+      }
+    },
+    {
+      "seq": 1312,
+      "at": 18327,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 172,
+        "position": 412800
+      }
+    },
+    {
+      "seq": 1314,
+      "at": 18425,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 173,
+        "position": 415200
+      }
+    },
+    {
+      "seq": 1316,
+      "at": 18636,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 174,
+        "position": 417600
+      }
+    },
+    {
+      "seq": 1317,
+      "at": 18637,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 175,
+        "position": 420000
+      }
+    },
+    {
+      "seq": 1320,
+      "at": 18726,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 176,
+        "position": 422400
+      }
+    },
+    {
+      "seq": 1322,
+      "at": 18831,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 177,
+        "position": 424800
+      }
+    },
+    {
+      "seq": 1325,
+      "at": 18931,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 13888,
+        "targetMs": 150,
+        "backlogFaults": 45,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1327,
+      "at": 19116,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 178,
+        "position": 427200
+      }
+    },
+    {
+      "seq": 1328,
+      "at": 19116,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 179,
+        "position": 429600
+      }
+    },
+    {
+      "seq": 1331,
+      "at": 19126,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 180,
+        "position": 432000
+      }
+    },
+    {
+      "seq": 1333,
+      "at": 19227,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 181,
+        "position": 434400
+      }
+    },
+    {
+      "seq": 1336,
+      "at": 19339,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 182,
+        "position": 436800
+      }
+    },
+    {
+      "seq": 1339,
+      "at": 19443,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 183,
+        "position": 439200
+      }
+    },
+    {
+      "seq": 1341,
+      "at": 19648,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 184,
+        "position": 441600
+      }
+    },
+    {
+      "seq": 1343,
+      "at": 19648,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 185,
+        "position": 444000
+      }
+    },
+    {
+      "seq": 1346,
+      "at": 19725,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 186,
+        "position": 446400
+      }
+    },
+    {
+      "seq": 1349,
+      "at": 19826,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 187,
+        "position": 448800
+      }
+    },
+    {
+      "seq": 1351,
+      "at": 19930,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 188,
+        "position": 451200
+      }
+    },
+    {
+      "seq": 1353,
+      "at": 19934,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 13824,
+        "targetMs": 150,
+        "backlogFaults": 54,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1356,
+      "at": 20165,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 189,
+        "position": 453600
+      }
+    },
+    {
+      "seq": 1358,
+      "at": 20165,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 190,
+        "position": 456000
+      }
+    },
+    {
+      "seq": 1361,
+      "at": 20226,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 191,
+        "position": 458400
+      }
+    },
+    {
+      "seq": 1363,
+      "at": 20329,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 192,
+        "position": 460800
+      }
+    },
+    {
+      "seq": 1365,
+      "at": 20426,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 193,
+        "position": 463200
+      }
+    },
+    {
+      "seq": 1367,
+      "at": 20525,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 194,
+        "position": 465600
+      }
+    },
+    {
+      "seq": 1369,
+      "at": 20696,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 195,
+        "position": 468000
+      }
+    },
+    {
+      "seq": 1372,
+      "at": 20725,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 196,
+        "position": 470400
+      }
+    },
+    {
+      "seq": 1374,
+      "at": 20826,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 197,
+        "position": 472800
+      }
+    },
+    {
+      "seq": 1377,
+      "at": 20925,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 198,
+        "position": 475200
+      }
+    },
+    {
+      "seq": 1380,
+      "at": 20934,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 16160,
+        "targetMs": 150,
+        "backlogFaults": 65,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1382,
+      "at": 21044,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 199,
+        "position": 477600
+      }
+    },
+    {
+      "seq": 1384,
+      "at": 21293,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 200,
+        "position": 480000
+      }
+    },
+    {
+      "seq": 1385,
+      "at": 21305,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 201,
+        "position": 482400
+      }
+    },
+    {
+      "seq": 1388,
+      "at": 21404,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 202,
+        "position": 484800
+      }
+    },
+    {
+      "seq": 1391,
+      "at": 21427,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 203,
+        "position": 487200
+      }
+    },
+    {
+      "seq": 1393,
+      "at": 21525,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 204,
+        "position": 489600
+      }
+    },
+    {
+      "seq": 1395,
+      "at": 21626,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 205,
+        "position": 492000
+      }
+    },
+    {
+      "seq": 1397,
+      "at": 21736,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 206,
+        "position": 494400
+      }
+    },
+    {
+      "seq": 1399,
+      "at": 21826,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 207,
+        "position": 496800
+      }
+    },
+    {
+      "seq": 1401,
+      "at": 21927,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 208,
+        "position": 499200
+      }
+    },
+    {
+      "seq": 1405,
+      "at": 21934,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 16096,
+        "targetMs": 150,
+        "backlogFaults": 74,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1406,
+      "at": 22027,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 209,
+        "position": 501600
+      }
+    },
+    {
+      "seq": 1408,
+      "at": 22128,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 210,
+        "position": 504000
+      }
+    },
+    {
+      "seq": 1411,
+      "at": 22261,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 211,
+        "position": 506400
+      }
+    },
+    {
+      "seq": 1414,
+      "at": 22326,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 212,
+        "position": 508800
+      }
+    },
+    {
+      "seq": 1416,
+      "at": 22451,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 213,
+        "position": 511200
+      }
+    },
+    {
+      "seq": 1418,
+      "at": 22525,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 214,
+        "position": 513600
+      }
+    },
+    {
+      "seq": 1420,
+      "at": 22626,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 215,
+        "position": 516000
+      }
+    },
+    {
+      "seq": 1423,
+      "at": 22784,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 216,
+        "position": 518400
+      }
+    },
+    {
+      "seq": 1425,
+      "at": 22826,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 217,
+        "position": 520800
+      }
+    },
+    {
+      "seq": 1428,
+      "at": 22935,
+      "type": "playback.diagnostic",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "sampleRate": 24000,
+        "queueSamples": 13632,
+        "targetMs": 140,
+        "backlogFaults": 83,
+        "underruns": 1
+      }
+    },
+    {
+      "seq": 1429,
+      "at": 22977,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 218,
+        "position": 523200
+      }
+    },
+    {
+      "seq": 1431,
+      "at": 23026,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 219,
+        "position": 525600
+      }
+    },
+    {
+      "seq": 1434,
+      "at": 23141,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 6,
+        "samples": 2400,
+        "segment": 220,
+        "position": 528000
+      }
+    },
+    {
+      "seq": 1442,
+      "at": 23309,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 7,
+        "samples": 2400,
+        "segment": 221,
+        "position": 530400
+      }
+    },
+    {
+      "seq": 1445,
+      "at": 23326,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 7,
+        "samples": 2400,
+        "segment": 222,
+        "position": 532800
+      }
+    },
+    {
+      "seq": 1447,
+      "at": 23500,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 7,
+        "samples": 2400,
+        "segment": 223,
+        "position": 535200
+      }
+    },
+    {
+      "seq": 1449,
+      "at": 23526,
+      "type": "playback.received",
+      "clientGen": 4,
+      "providerGen": 4,
+      "data": {
+        "playbackEpoch": 7,
+        "samples": 2400,
+        "segment": 224,
+        "position": 537600
+      }
+    }
+  ]
+}
