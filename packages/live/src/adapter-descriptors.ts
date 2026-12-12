@@ -1,31 +1,68 @@
-import type { LiveAdapterDescriptor, LiveSettingsCatalog } from '@ovh/core/contracts';
+import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
 import { gptActiveUsdPerMinute, gptLiveCapabilities } from './gpt-live';
 import { geminiLiveCapabilities } from './gemini-live';
 import { fakeLiveCapabilities } from './fake-live';
-import { geminiPricing } from './gemini-budget';
+import { geminiPricing } from './gemini-usage';
 import { webRtcStandbyUsdPerMinute } from './webrtc';
 
 type Field = LiveAdapterDescriptor['settings'][number];
-const sensitivityOptions = ['low', 'high'] as const;
+const sensitivityOptions = [
+  { value: 'low', label: 'Low' },
+  { value: 'high', label: 'High' },
+] as const;
 const pcm24 = { encoding: 'pcm16le', sampleRate: 24000, channels: 1 } as const;
+
+type Option = NonNullable<Field['options']>[number];
+type Choice = string | Option;
+const websocket = { value: 'websocket', label: 'WebSocket' };
+const webrtc = { value: 'webrtc', label: 'WebRTC' };
+const local = { value: 'local', label: 'Local detector' };
+const provider = { value: 'provider', label: 'Provider detection' };
 
 function choice(
   key: string,
   label: string,
-  values: readonly [string, ...string[]],
-  defaultValue = values[0],
+  values: readonly [Choice, ...Choice[]],
+  defaultValue?: string,
   writable: Field['writable'] = 'browser',
 ): Field {
-  const option = (value: string) => ({ value, label: value });
+  const option = (value: Choice) => (typeof value === 'string' ? { value, label: value } : value);
   return {
     key,
     label,
     kind: 'choice',
+    group: 'voice',
     writable,
-    default: defaultValue,
+    default: defaultValue ?? option(values[0]).value,
     options: [option(values[0]), ...values.slice(1).map(option)],
   };
 }
+
+const sessionTime: Field = {
+  key: 'maxSessionSeconds',
+  label: 'Call time limit',
+  group: 'limits',
+  kind: 'integer',
+  writable: 'browser',
+  description: 'Leave blank for unlimited call time.',
+  unlimitedAtZero: true,
+  minimum: 0,
+  maximum: 2147483,
+  unit: 'min',
+  displayScale: 60,
+};
+
+const costLimit: Field = {
+  key: 'maxCostUsd',
+  label: 'Live cost limit',
+  group: 'limits',
+  description: 'Estimated total across calls. Resets on server restart. Blank means unlimited.',
+  kind: 'number',
+  writable: 'browser',
+  unlimitedAtZero: true,
+  minimum: 0,
+  unit: 'USD',
+};
 
 export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   id: 'fake',
@@ -37,7 +74,12 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   transports: ['websocket'],
   audio: { input: pcm24, output: pcm24, conversion: 'none' },
   interruption: { sources: [], manualStop: 'unsupported' },
-  settings: [],
+  settings: [
+    choice('transport', 'Transport', [websocket]),
+    choice('delegation', 'Delegation', ['none', 'client'], 'none', 'profile'),
+    sessionTime,
+    costLimit,
+  ],
   secrets: [],
   tools: { modes: ['none'], hostedTools: [] },
   context: { injection: 'unacknowledged' },
@@ -56,11 +98,27 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
   audio: { input: pcm24, output: pcm24, conversion: 'none' },
   interruption: { sources: gptLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
-    choice('model', 'Model', ['gpt-live-1.1']),
-    choice('voice', 'Voice', ['nuri', 'juni', 'flitz']),
-    choice('transport', 'Transport', ['webrtc', 'websocket']),
-    choice('interruptionSource', 'Interruption source', ['local']),
-    choice('startSensitivity', 'Start sensitivity', sensitivityOptions, 'high'),
+    choice('model', 'Live model', [{ value: 'gpt-live-1.1', label: 'GPT-Live 1.1' }]),
+    choice('voice', 'Voice', [
+      { value: 'nuri', label: 'Nuri' },
+      { value: 'juni', label: 'Juni' },
+      { value: 'flitz', label: 'Flitz' },
+    ]),
+    choice('transport', 'Transport', [webrtc, websocket]),
+    { ...choice('interruptionSource', 'Interruption source', [local]), group: 'detection' },
+    {
+      ...choice('startSensitivity', 'Start sensitivity', sensitivityOptions, 'high'),
+      group: 'detection',
+    },
+    sessionTime,
+    costLimit,
+    {
+      key: 'contextLimit',
+      label: 'Context limit',
+      kind: 'integer',
+      writable: 'profile',
+      minimum: 1,
+    },
     choice('delegation', 'Delegation', ['responses', 'client'], 'responses', 'profile'),
     { key: 'responsesModel', label: 'Responses model', kind: 'string', writable: 'profile' },
     {
@@ -105,13 +163,22 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   audio: { input: { ...pcm24, sampleRate: 16000 }, output: pcm24, conversion: 'input-resample' },
   interruption: { sources: geminiLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
-    choice('model', 'Model', ['gemini-4-live']),
+    choice('model', 'Live model', ['gemini-4-live']),
     choice('voice', 'Voice', ['Kore']),
-    choice('transport', 'Transport', ['websocket']),
-    choice('interruptionSource', 'Interruption source', ['provider', 'local']),
-    choice('startSensitivity', 'Start sensitivity', sensitivityOptions, 'low'),
+    choice('transport', 'Transport', [websocket]),
+    {
+      ...choice('interruptionSource', 'Interruption source', [provider, local]),
+      group: 'detection',
+    },
+    {
+      ...choice('startSensitivity', 'Start sensitivity', sensitivityOptions, 'low'),
+      group: 'detection',
+    },
+    sessionTime,
+    costLimit,
     {
       ...choice('endSensitivity', 'End sensitivity', sensitivityOptions, 'high'),
+      group: 'detection',
       visibleWhen: { key: 'interruptionSource', value: 'provider' },
     },
     duration('prefixPaddingMs', 'Prefix padding', 100),
@@ -136,36 +203,7 @@ function duration(key: string, label: string, value: number): Field {
     minimum: 0,
     maximum: 2000,
     unit: 'ms',
+    group: 'detection',
     visibleWhen: { key: 'interruptionSource', value: 'provider' },
   };
 }
-
-function choices(descriptor: LiveAdapterDescriptor, key: string): string[] {
-  return (
-    descriptor.settings
-      .find((field) => field.key === key)
-      ?.options?.map((option) => option.value) ?? []
-  );
-}
-
-function settingsEntry(
-  descriptor: LiveAdapterDescriptor & { id: LiveSettingsCatalog['adapter'] },
-  detectionSettings: NonNullable<LiveSettingsCatalog['detectionSettings']>,
-): LiveSettingsCatalog {
-  return {
-    adapter: descriptor.id,
-    label: descriptor.label,
-    transports: descriptor.transports,
-    models: choices(descriptor, 'model'),
-    voices: choices(descriptor, 'voice'),
-    interruptionSources: descriptor.interruption.sources,
-    detectionSettings,
-  };
-}
-
-/** The settings endpoint still serves its existing public shape. */
-export const liveSettingsCatalog = [
-  settingsEntry(geminiDescriptor, geminiLiveCapabilities.detectionSettings!),
-  settingsEntry(gptDescriptor, gptLiveCapabilities.detectionSettings!),
-  settingsEntry(fakeDescriptor, fakeLiveCapabilities.detectionSettings),
-];

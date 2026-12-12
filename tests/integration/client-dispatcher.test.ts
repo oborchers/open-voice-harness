@@ -71,15 +71,16 @@ for (const tool of ['read', 'write', 'bash']) {
       join(home, 'config.toml'),
       `config_version=1
 [profile]
-model="test-live"
-voice="nuri"
 prompt="Experimental read-only voice"
 [profile.live]
 adapter="gpt-live"
-transport="websocket"
-delegation="client"
-confirmationTimeoutSeconds=60
-[profile.live.dispatcher]
+[profile.live.adapters.gpt-live]
+model = "test-live"
+voice = "nuri"
+transport = "websocket"
+delegation = "client"
+confirmationTimeoutSeconds = 60
+[profile.dispatcher]
 adapter="openai-compatible"
 model="fixture-dispatcher"
 base_url="http://127.0.0.1:1/v1"

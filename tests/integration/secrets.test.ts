@@ -1,3 +1,4 @@
+import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { afterEach, expect, test, spyOn } from 'bun:test';
 import {
   mkdtempSync,
@@ -14,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
 import { secretStore } from '../../packages/server/src/platform/secrets';
-import { profileSecrets } from '../../packages/server/src/bootstrap/secrets';
+import { liveSecrets, summarySecrets } from '../../packages/server/src/bootstrap/secrets';
 import {
   readRestrictedFile,
   createRestrictedFile,
@@ -34,6 +35,10 @@ function setup() {
   mkdirSync(home, { mode: 0o700 });
   return { home, cwd: root, port: 0 };
 }
+const gpt = liveRegistry().definitions.find(
+  ({ descriptor }) => descriptor.id === 'gpt-live',
+)!.descriptor;
+
 test('file roundtrip persists, replaces atomically and rejects loose permissions and symlinks', async () => {
   const options = setup();
   const store = secretStore('file', options);
@@ -106,7 +111,7 @@ test('bootstrap reference resolves lazily for provider use, values stay out of r
   await secretStore('file', options).set('openai', sentinel);
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile]\napi_key="secret:openai"\nsecret_store="file"\n',
+    'config_version=1\n[profile]\nsecret_store="file"\n[profile.live.adapters.gpt-live]\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:openai"\n[profile.summary]\nadapter="responses"\napi_key="secret:openai"\n',
   );
   const logs: unknown[] = [];
   const log = spyOn(console, 'log').mockImplementation((...args) => {
@@ -115,7 +120,7 @@ test('bootstrap reference resolves lazily for provider use, values stay out of r
   clean.push(() => log.mockRestore());
   const runtime = start(options);
   clean.push(() => runtime.close());
-  const key = profileSecrets(runtime.config.values.profile, options).key;
+  const key = summarySecrets(runtime.config.values.profile, options).resolve;
   const transport = spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
       (_input: URL | RequestInfo, init?: RequestInit) => {
@@ -131,7 +136,7 @@ test('bootstrap reference resolves lazily for provider use, values stay out of r
   const config = await (await fetch(runtime.url + 'v1/config/effective')).text();
   const openapi = await (await fetch(runtime.url + 'v1/openapi.json')).text();
   const state = await (await fetch(runtime.url + 'v1/session')).text();
-  expect(config).toContain('secret:openai');
+  expect(config).not.toContain('secret:openai');
   for (const text of [config, openapi, state, JSON.stringify(logs)])
     expect(text).not.toContain(sentinel);
   // No credential is stored in the runtime database or its log sidecars.
@@ -141,11 +146,10 @@ test('bootstrap reference resolves lazily for provider use, values stay out of r
         false,
       );
   }
-  const missing = profileSecrets(
-    { ...runtime.config.values.profile, api_key: 'secret:missing' },
-    options,
-  );
-  expect(missing.key()).rejects.toThrow('Credential unavailable: secret:missing');
+  const profile = structuredClone(runtime.config.values.profile);
+  profile.live.adapters!['gpt-live']!.secrets!.api_key = 'secret:missing';
+  const missing = liveSecrets(profile, gpt, options).resolve;
+  expect(missing('api_key')()).rejects.toThrow('Credential unavailable for live.gpt-live.api_key');
 });
 test('environment and store credential references resolve without modifying config', async () => {
   const options = setup();
@@ -153,21 +157,13 @@ test('environment and store credential references resolve without modifying conf
   clean.push(() => {
     delete process.env['OVH_TEST_ENV'];
   });
-  const config = effectiveConfig(
-    [{ name: 'test', value: { config_version: 1, profile: { api_key: 'env:OVH_TEST_ENV' } } }],
-    false,
-  );
-  expect(await profileSecrets(config.values.profile, options).key()).toBe('env-sentinel');
+  const profile = effectiveConfig([], false).values.profile;
+  profile.live.adapters = { 'gpt-live': { secrets: { api_key: 'env:OVH_TEST_ENV' } } };
+  expect(await liveSecrets(profile, gpt, options).resolve('api_key')()).toBe('env-sentinel');
   await secretStore('file', options).set('openai', 'file-sentinel');
-  expect(
-    await profileSecrets(
-      {
-        ...effectiveConfig([], false).values.profile,
-        credentials: { api_key: { store: 'file', name: 'openai' } },
-      },
-      options,
-    ).key(),
-  ).toBe('file-sentinel');
+  profile.secret_store = 'file';
+  profile.live.adapters['gpt-live']!.secrets!.api_key = 'secret:openai';
+  expect(await liveSecrets(profile, gpt, options).resolve('api_key')()).toBe('file-sentinel');
 });
 test('deferred sockets cancel before key resolution and hide rejected key errors', async () => {
   const events = {
@@ -238,7 +234,9 @@ test('Claude example starts with a voice reference and keeps credentials out of 
   );
   clean.push(() => runtime.close());
   expect(reads).toBe(0);
-  expect(runtime.config.values.profile.api_key).toBe('secret:openai');
+  expect(runtime.config.values.profile.live.adapters?.['gpt-live']?.secrets?.api_key).toBe(
+    'secret:openai',
+  );
   runtime.agents.submit('claude', taskText('Run tests'), 'example');
   await ready;
   expect(JSON.stringify(calls)).toContain('existing-claude-session');
@@ -336,7 +334,7 @@ test('bootstrap sends the resolved key only in the provider header and sanitizes
   await secretStore('file', options).set('openai', sentinel);
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\n[profile]\napi_key="secret:openai"\nsecret_store="file"\nmodel="gpt-live-1.1"\nvoice="nuri"\ndispatcher_model="test"\nprompt="Be brief"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n',
+    'config_version=1\n[profile]\nsecret_store="file"\nprompt="Be brief"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test"\ntransport = "websocket"\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:openai"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test"\napi_key = "env:OPENAI_API_KEY"\n',
   );
   const events: unknown[] = [];
   const printed: unknown[] = [];

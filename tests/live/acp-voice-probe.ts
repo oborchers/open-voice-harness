@@ -54,7 +54,10 @@ writeFileSync(
   'Die Testlieferung umfasst sieben blaue Kisten. Prüfcode 731.\n',
 );
 const profile = (await Bun.file('examples/german/profile.toml').text())
-  .replace('max_session_seconds = 7200', 'max_session_seconds = 60')
+  .replace(
+    '[profile.live.adapters.gpt-live]',
+    '[profile.live.adapters.gpt-live]\nmaxSessionSeconds = 60',
+  )
   .replace('transport = "webrtc"', 'transport = "websocket"')
   .replace(
     'backend_prompt = "',

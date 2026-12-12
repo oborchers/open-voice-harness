@@ -8,7 +8,7 @@ test('a profile starts with a secret reference without exposing a value', async 
   const root = mkdtempSync(join(tmpdir(), 'ovh-secret-acceptance-'));
   writeFileSync(
     join(root, 'config.toml'),
-    'config_version=1\n[profile]\napi_key="secret:VOICE_TOKEN"\nsecret_store="env"\n',
+    'config_version=1\n[profile]\nsecret_store="env"\n[profile.live.adapters.gpt-live]\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:VOICE_TOKEN"\n',
   );
   let runtime: ReturnType<typeof start> | undefined;
   let failure: unknown;
@@ -20,8 +20,7 @@ test('a profile starts with a secret reference without exposing a value', async 
     }
     expect(failure).toBeUndefined();
     const response = await fetch(runtime!.url + 'v1/config/effective');
-    const config = (await response.json()) as { values: { profile: { api_key: string } } };
-    expect(config.values.profile.api_key).toBe('secret:VOICE_TOKEN');
+    expect(await response.text()).not.toContain('VOICE_TOKEN');
   } finally {
     runtime?.close();
     rmSync(root, { recursive: true, force: true });

@@ -3,12 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start, createToken, trust, configuration } from '@ovh/server';
-import type {
-  ConversationSelection,
-  Snapshot,
-  Session,
-  EffectiveConfig,
-} from '@ovh/core/contracts';
+import type { ConversationSelection, Snapshot, Session, PublicConfig } from '@ovh/core/contracts';
 import { parseEvent } from '@ovh/core';
 
 const cleanup: (() => void)[] = [];
@@ -204,31 +199,31 @@ test('effective configuration merges trusted project, selected profile, global a
   mkdirSync(join(options.cwd, '.ovh/profiles/test'), { recursive: true });
   writeFileSync(
     join(options.home, 'config.toml'),
-    'config_version=1\ndefault_profile="test"\n[profile]\nmodel="global"\nvoice="global"\n',
+    'config_version=1\ndefault_profile="test"\n[profile]\nprompt="Config fixture"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "global"\nvoice = "global"\nresponsesModel="test"\n',
   );
   writeFileSync(
     join(options.home, 'profiles/test/profile.toml'),
-    'config_version=1\n[profile]\nmodel="profile"\n',
+    'config_version=1\n[profile]\n[profile.live.adapters.gpt-live]\nmodel = "profile"\n',
   );
   writeFileSync(
     join(options.cwd, '.ovh/profiles/test/profile.toml'),
-    'config_version=1\n[profile]\nvoice="project-profile"\n',
+    'config_version=1\n[profile]\n[profile.live.adapters.gpt-live]\nvoice = "project-profile"\n',
   );
   writeFileSync(
     join(options.cwd, '.ovh/config.toml'),
-    'config_version=1\n[profile]\nmodel="project"\n',
+    'config_version=1\n[profile]\n[profile.live.adapters.gpt-live]\nmodel = "project"\n',
   );
   const untrusted = configuration(options);
-  expect(untrusted.config.values.profile?.model).toBe('profile');
+  expect(untrusted.config.values.profile.live.adapters?.['gpt-live']?.model).toBe('profile');
   expect(untrusted.config.projectTrusted).toBe(false);
   trust(options);
   trust(options);
   const runtime = launch(options);
-  const effective = await read<EffectiveConfig>(await fetch(runtime.url + 'v1/config/effective'));
-  expect(effective.values.profile?.model).toBe('project');
-  expect(effective.values.profile?.voice).toBe('project-profile');
-  expect(effective.origins['profile.model']).toBe('project');
-  expect(effective.origins['profile.voice']).toBe('profile:project:test');
+  const effective = await read<PublicConfig>(await fetch(runtime.url + 'v1/config/effective'));
+  expect(effective.values.profile.live.adapters?.['gpt-live']?.model).toBe('project');
+  expect(effective.values.profile.live.adapters?.['gpt-live']?.voice).toBe('project-profile');
+  expect(effective.origins['profile.live.adapters.gpt-live.model']).toBe('project');
+  expect(effective.origins['profile.live.adapters.gpt-live.voice']).toBe('profile:project:test');
   expect(effective.origins['server.port']).toBe('command-line');
   expect(effective.projectTrusted).toBe(true);
   expect(() => configuration({ ...options, profile: '../../escape' })).toThrow('profile');

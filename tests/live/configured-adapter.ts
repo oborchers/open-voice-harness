@@ -1,12 +1,13 @@
 import type { LiveSocketFactory, RuntimeConfig } from '@ovh/core/contracts';
 import { liveAdapter } from '../../packages/server/src/bootstrap/voice';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
-import { environment } from '../../packages/server/src/platform/runtime';
+import { liveSecrets } from '../../packages/server/src/bootstrap/secrets';
 
 export function configuredLive(config: RuntimeConfig, sockets?: LiveSocketFactory) {
-  return liveAdapter(liveRegistry().resolveLive(config.profile), {
+  const selection = liveRegistry().resolveLive(config.profile);
+  return liveAdapter(selection, {
     sockets,
-    key: (defaultEnv) => () => environment(defaultEnv ?? '') ?? '',
+    secret: liveSecrets(config.profile, selection.descriptor, { home: '.' }).resolve,
   });
 }
 

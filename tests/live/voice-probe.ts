@@ -46,8 +46,8 @@ mkdirSync(join(home, 'profiles/german'), { recursive: true });
 writeFileSync(
   join(home, 'profiles/german/profile.toml'),
   (await Bun.file('examples/german/profile.toml').text()).replace(
-    'max_session_seconds = 7200',
-    'max_session_seconds = 45',
+    '[profile.live.adapters.gpt-live]',
+    '[profile.live.adapters.gpt-live]\nmaxSessionSeconds = 45',
   ),
 );
 const runtime = start({ cwd: root, home, profile: 'german', port: 0 });

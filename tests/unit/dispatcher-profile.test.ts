@@ -4,7 +4,7 @@ import { voiceRelay } from '../../packages/server/src/bootstrap/voice';
 import { configuredLive, resolvedLive } from '../live/configured-adapter';
 import { harness } from './helpers';
 
-test('dispatcher_model selects the Dispatcher through voice bootstrap', async () => {
+test('responsesModel selects the hosted model through voice bootstrap', async () => {
   const config = effectiveConfig(
     [
       {
@@ -12,12 +12,18 @@ test('dispatcher_model selects the Dispatcher through voice bootstrap', async ()
         value: {
           config_version: 1,
           profile: {
-            model: 'test-live',
-            voice: 'nuri',
             prompt: 'Voice instructions',
             backend_prompt: 'Dispatcher instructions',
-            dispatcher_model: 'test-dispatcher',
-            live: { adapter: 'gpt-live', transport: 'websocket' },
+            live: {
+              adapter: 'gpt-live',
+              adapters: {
+                'gpt-live': {
+                  model: 'test-live',
+                  responsesModel: 'test-dispatcher',
+                  transport: 'websocket',
+                },
+              },
+            },
           },
         },
       },
@@ -43,6 +49,9 @@ test('dispatcher_model selects the Dispatcher through voice bootstrap', async ()
     resolved: resolvedLive(config.profile),
     definitions: () => [],
     hostedTools: [],
+    summarySecrets: () => () => {
+      throw new Error('Unexpected summary request');
+    },
   });
   try {
     const client = { send: () => true, close() {} };
@@ -55,7 +64,7 @@ test('dispatcher_model selects the Dispatcher through voice bootstrap', async ()
       type: 'responses',
       responses: { model: 'test-dispatcher', parallel_tool_calls: false },
     });
-    config.profile.live.transport = 'webrtc';
+    config.profile.live.adapters!['gpt-live']!.transport = 'webrtc';
     expect(() => configuredLive(config)).not.toThrow();
   } finally {
     relay.close();

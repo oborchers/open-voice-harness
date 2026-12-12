@@ -89,7 +89,11 @@ test('configuration precedence preserves per-leaf provenance and replaces arrays
       },
       {
         name: 'profile',
-        value: { config_version: 1, server: { port: 2 }, profile: { model: 'fake' } },
+        value: {
+          config_version: 1,
+          server: { port: 2 },
+          profile: { live: { adapters: { 'gpt-live': { model: 'fixture' } } } },
+        },
       },
       {
         name: 'project',
@@ -107,7 +111,7 @@ test('configuration precedence preserves per-leaf provenance and replaces arrays
   });
   expect(config.values.trusted_folders).toEqual(['/b']);
   expect(config.origins['server.port']).toBe('command-line');
-  expect(config.origins['profile.model']).toBe('profile');
+  expect(config.origins['profile.live.adapters.gpt-live.model']).toBe('profile');
   expect(config.origins['server.host']).toBe('defaults');
 });
 test('external content is validated and logged before the fake provider sees it', () => {

@@ -2,3 +2,24 @@
 # The UTC expiry date is the last day the entry is valid.
 # DR-1242 (Alte API-Route, parallele Agentenschnittstellen und interne Werkzeugaliase im Open Voice Harness entfernen).
 DR-1242 2027-01-12 POST /v1/session API removed without deprecation
+# DR-1249 (Profil, Schlüssel-Slots, Einstellungen und generische Oberfläche des Open Voice Harness auf den Adaptervertrag umstellen).
+DR-1249 2027-01-12 GET /v1/config/effective removed the required property `values/auth` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/config/effective removed the required property `values/config_version` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/config/effective removed the required property `values/default_profile` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/config/effective removed the required property `values/profile/budget` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/config/effective removed the required property `values/profile/strings` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/config/effective removed the required property `values/server/host` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/config/effective removed the required property `values/trusted_folders` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/settings/live removed the required property `catalog` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/settings/live removed the required property `defaults` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/settings/live removed the required property `origins` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/settings/live removed the required property `overrides` from the response with the `200` status
+DR-1249 2027-01-12 GET /v1/settings/live removed the required property `values` from the response with the `200` status
+DR-1249 2027-01-12 PUT /v1/settings/live the `adapter` request property's minLength was set to `1`
+DR-1249 2027-01-12 PUT /v1/settings/live added the pattern `^(?!(?:constructor|prototype)$)[a-z][a-z0-9-]*$` to the request property `adapter`
+DR-1249 2027-01-12 PUT /v1/settings/live the `adapter` request property `type` changed from `any` to `string`
+DR-1249 2027-01-12 PUT /v1/settings/live removed the required property `catalog` from the response with the `200` status
+DR-1249 2027-01-12 PUT /v1/settings/live removed the required property `defaults` from the response with the `200` status
+DR-1249 2027-01-12 PUT /v1/settings/live removed the required property `origins` from the response with the `200` status
+DR-1249 2027-01-12 PUT /v1/settings/live removed the required property `overrides` from the response with the `200` status
+DR-1249 2027-01-12 PUT /v1/settings/live removed the required property `values` from the response with the `200` status

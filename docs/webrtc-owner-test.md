@@ -10,11 +10,11 @@ Die koordinierende Session baut den Client mit `bun run build` und startet zwei
 getrennte Loopback-Server über den vorhandenen Secret-Provider. Als Vorlage dient
 `examples/german/profile.toml`. Für beide gelten dieselbe Stimme `nuri`, derselbe
 Prompt, dasselbe Modell, dieselben Silero-Schwellen und dieselben Hörsignale.
-Nur `profile.live.transport` unterscheidet sich: `websocket` und `webrtc`.
+Nur `profile.live.adapters.gpt-live.transport` unterscheidet sich: `websocket` und `webrtc`.
 WebRTC ist ohne diese Auswahl der Standard. Es gibt keinen Transportwechsel
 innerhalb einer Sitzung.
 
-Für diesen Test in beiden Profilen `max_session_seconds = 90`,
+Für diesen Test in beiden Profilen `maxSessionSeconds = 90` im jeweiligen Adapterblock,
 `standbyAfterSeconds = 5` und `closeAfterSeconds = 60` setzen. Die 90 Sekunden
 begrenzen die gesamte offene Anbieterzeit, einschließlich Wiederverbindungen.
 Server nach der Probe beenden. Ohne Start-Tipp entsteht keine Anbietersitzung.

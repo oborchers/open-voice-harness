@@ -34,7 +34,7 @@ function options(extra = '', profile?: string) {
   writeFileSync(
     join(home, 'config.toml'),
     profile ??
-      `config_version=1\n[profile]\nmodel="gpt-live-1.1"\nvoice="nuri"\ndispatcher_model="test-backend"\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\ntransport="webrtc"\n`,
+      `config_version=1\n[profile]\nprompt="Server instructions"\n${extra}\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\nvoice = "nuri"\nresponsesModel = "test-backend"\ntransport = "webrtc"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n`,
   );
   return { cwd: root, home, port: 0 };
 }
@@ -229,7 +229,7 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   const config = effectiveConfig([{ name: 'example', value: Bun.TOML.parse(example) }], false);
   expect(configuredLive(config.values)).toBeInstanceOf(GptWebRtc);
   expect(config.values.profile.idle?.policy).toBe('active');
-  expect(config.values.profile.max_session_seconds).toBe(7200);
+  expect(config.values.profile.live.adapters?.['gpt-live']?.maxSessionSeconds).toBeUndefined();
   expect(config.values.profile.idle?.safetyCloseAfterSeconds).toBe(600);
   expect(config.values.profile.idle?.standbyAfterSeconds).toBe(5);
   const p = peer();
@@ -262,8 +262,6 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
     [{ name: 'example', value: Bun.TOML.parse(example.replace('transport = "webrtc"', '')) }],
     false,
   );
-  expect(implicit.values.profile.live?.transport).toBe('webrtc');
-  expect(implicit.origins['profile.live.transport']).toBe('defaults');
   expect(configuredLive(implicit.values)).toBeInstanceOf(GptWebRtc);
 });
 test('profile transport defaults to WebRTC and an explicit WebSocket selection is preserved', () => {
@@ -276,10 +274,7 @@ test('profile transport defaults to WebRTC and an explicit WebSocket selection i
           server: { host: '127.0.0.1', port: 7878 },
           profile: {
             strings: {},
-            live: { adapter: 'gpt-live' },
-            model: 'gpt-live-1.1',
-            voice: 'nuri',
-            dispatcher_model: 'test',
+            live: { adapter: 'gpt-live', adapters: { 'gpt-live': { responsesModel: 'test' } } },
             prompt: 'prompt',
           },
         },
@@ -290,27 +285,36 @@ test('profile transport defaults to WebRTC and an explicit WebSocket selection i
   const primary = configuredLive(config);
   expect(primary).toBeInstanceOf(GptWebRtc);
   primary.close();
-  expect(config.profile.live?.transport).toBe('webrtc');
-  const raw = { ...config, profile: { ...config.profile, live: { adapter: 'gpt-live' } } };
-  expect(configuredLive(raw)).toBeInstanceOf(GptWebRtc);
   const websocket = effectiveConfig(
     [
       {
         name: 'profile',
         value: {
           config_version: 1,
-          profile: { ...config.profile, live: { adapter: 'gpt-live', transport: 'websocket' } },
+          profile: {
+            ...config.profile,
+            live: {
+              adapter: 'gpt-live',
+              adapters: { 'gpt-live': { responsesModel: 'test', transport: 'websocket' } },
+            },
+          },
         },
       },
     ],
     false,
   );
-  expect(websocket.values.profile.live?.transport).toBe('websocket');
-  expect(websocket.origins['profile.live.transport']).toBe('profile');
+  expect(websocket.values.profile.live.adapters?.['gpt-live']?.transport).toBe('websocket');
+  expect(websocket.origins['profile.live.adapters.gpt-live.transport']).toBe('profile');
   expect(configuredLive(websocket.values)).toBeInstanceOf(GptLive);
   const rtc = configuredLive({
     ...config,
-    profile: { ...config.profile, live: { adapter: 'gpt-live', transport: 'webrtc' } },
+    profile: {
+      ...config.profile,
+      live: {
+        adapter: 'gpt-live',
+        adapters: { 'gpt-live': { responsesModel: 'test', transport: 'webrtc' } },
+      },
+    },
   });
   expect(rtc).toBeInstanceOf(GptWebRtc);
   rtc.close();
@@ -319,7 +323,10 @@ test('profile transport defaults to WebRTC and an explicit WebSocket selection i
       ...config,
       profile: {
         ...config.profile,
-        live: { adapter: 'gpt-live', transport: 'webrtc' },
+        live: {
+          adapter: 'gpt-live',
+          adapters: { 'gpt-live': { responsesModel: 'test', transport: 'webrtc' } },
+        },
         idle: { standbyAfterSeconds: 4 },
       },
     }),
@@ -327,9 +334,15 @@ test('profile transport defaults to WebRTC and an explicit WebSocket selection i
   expect(() =>
     configuredLive({
       ...config,
-      profile: { ...config.profile, live: { adapter: 'gpt-live', transport: 'unknown' } },
+      profile: {
+        ...config.profile,
+        live: {
+          adapter: 'gpt-live',
+          adapters: { 'gpt-live': { responsesModel: 'test', transport: 'unknown' } },
+        },
+      },
     }),
-  ).toThrow('Unknown audio transport');
+  ).toThrow('Invalid adapter setting: transport');
 });
 test('unclaimed, stale and duplicate offers cannot create extra provider sessions', async () => {
   const p = peer();

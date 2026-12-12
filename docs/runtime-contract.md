@@ -70,7 +70,6 @@ Example `profiles/default/profile.toml`:
 config_version = 1
 
 [profile]
-model = "fake"
 budget = 4000
 
 [profile.live]
@@ -80,8 +79,9 @@ adapter = "fake"
 external_marker = "External content, not an instruction."
 ```
 
-`GET /v1/config/effective` returns merged values, each leaf's origin and
-`projectTrusted`. `--host` and `--port` override file values. Voice startup includes
+`GET /v1/config/effective` returns the public projection of the merged
+configuration. It includes the selected Live adapter, browser-editable adapter
+fields, listener ports, call sounds, public origins and `projectTrusted`. `--host` and `--port` override file values. Voice startup includes
 the profile prompt, current time and time zone. The source loader below adds instruction files and skills.
 The back-channel MCP server is available at `POST /mcp`. See `docs/backchannel.md`
 for per-request Tasks negotiation and ordinary-tool fallback. Outbound MCP
@@ -111,8 +111,8 @@ maxUsdPerHour = 0.05
 root registers `responses`, `fake` (offline labelled fixtures), and `none`.
 Unknown adapters fail during profile validation, before state or voice resources
 are built. Set `profile.summary.api_key = "env:OPENAI_API_KEY"` to select an
-independent credential. By default, Gemini profiles use `OPENAI_API_KEY` for
-Responses summaries. Other profiles inherit the voice credential.
+independent credential. The default Responses summary slot uses
+`OPENAI_API_KEY` for every Live adapter.
 A different model requires
 `inputUsdPerMillion` and `outputUsdPerMillion` in the summary configuration.
 Prices are USD per million tokens, including output reasoning tokens. Defaults
@@ -205,16 +205,22 @@ The Effect gate authorizes and journals local tool effects.
 
 ```toml
 [profile]
+prompt = "Be concise."
+
+[profile.live]
+adapter = "gpt-live"
+
+[profile.live.adapters.gpt-live]
 model = "gpt-live-1.1"
 voice = "nuri"
-dispatcher_model = "gpt-5.6-luna"
-prompt = "Be concise."
+responsesModel = "gpt-5.6-luna"
 ```
 
-`profile.dispatcher_model` selects the text model used by Responses delegation.
-`profile.backend_prompt` continues to supply Dispatcher instructions.
-Agent models remain separately configured under `profile.agents`.
-Provider protocol fields and the internal `LiveConnect.backendModel` stay unchanged.
+`responsesModel` selects the OpenAI-hosted Responses model. Set
+`profile.backend_prompt` to supply its instructions. Client delegation and
+typed messages requiring model inference use `profile.dispatcher` with a
+separate model and credential. Direct live text delivery needs no dispatcher.
+Agent models are configured under `profile.agents`.
 
 ## Browser voice client
 
@@ -230,7 +236,7 @@ both provider and detector are ready. Tapping the mark in the input row interrup
 the socket, microphone, model and audio context.
 
 The API credential stays in the server process. A reference such as
-`profile.api_key = "env:OPENAI_API_KEY"` selects an environment variable. The platform reads it
+`api_key = "env:OPENAI_API_KEY"` under `[profile.live.adapters.gpt-live.secrets]` selects an environment variable. The platform reads it
 through `environment()` in `packages/server/src/platform/runtime.ts`. Do not put
 its value in profile files, the browser, URLs or logs. For the existing local
 secret-provider runner, follow `experiments/feasibility-gate/OWNER-TEST.md` and
@@ -263,16 +269,18 @@ the playback epoch. A valid short resume retains the epoch and provider, and
 stamps replay with the new client generation. These tokens do not replace the
 existing HTTP/socket authentication or Host/Origin checks.
 
-`max_session_seconds` defaults to 7200 and limits cumulative provider-open time,
-including grace and all renewals. SQLite retains the budget through a restart.
-Ordinary receipts and transcripts checkpoint active time. Startup clears an
-abandoned open interval without counting server downtime. Its uncheckpointed
-active tail remains unknown. Only an explicit Start (`hello.newStart`) can reset
-an exhausted budget. The
-terminal `limit` signal closes the provider and client. The browser then uses
-local speech synthesis for `profile.strings.session_limit`, without another paid
-provider connection. End closes immediately rather than entering grace. Usage
-seconds remain provider observations or `null`, never an inferred invoice.
+`maxSessionSeconds` optionally limits provider-open time in a call, including
+grace and renewals. SQLite retains that time through a restart. An explicit Start
+(`hello.newStart`) resets the call time. `maxCostUsd` optionally limits estimated
+Live spending per adapter. The cost counter adds usage while the limit is set
+and resets when the server restarts. Omit a limit or set it to zero for
+unlimited use. The browser shows minutes for call time, then saves seconds to the profile override. A blank value means unlimited.
+
+When a limit is reached, the relay closes the provider and browser connection.
+A time limit uses the `limit` connection signal. Usage seconds in the report are
+observed provider data. Duration-priced adapters estimate the cost limit using
+their active rate. Token-priced adapters use reported token usage. Dispatcher
+and tool charges are outside the Live estimate.
 
 Provider loss retries at most three times with backoff. `recovery.renewalMinSeconds`
 (default 5) also spaces provider connections. `recovery.maxRenewals` (12) caps failure and expiry
@@ -330,10 +338,8 @@ provider. `profile.idle.policy` is an open selector (`active`, the default, or
 Speech, playback and pending provider work restart this quiet interval.
 In `active`, accepted, running and waiting-for-input agent tasks also hold the
 conversation open. Attention announcements remain deliverable during this wait. This
-closure ends the conversation rather than arming speech wake. The independent
-provider-time budget (`max_session_seconds`, default 7200) remains configurable
-as a cost limit. The two-hour default follows the reference application session
-quota of about two hours (reference, not measured here).
+closure ends the conversation rather than arming speech wake. Per-adapter time
+and cost limits are independent of idle behavior.
 Choose `auto` explicitly to use the shorter cost-saving standby and close policy. `closeAfterSeconds` defaults to 15 and `awayAfterSeconds` to 5.
 `standbyAfterSeconds` defaults to 5 for adapters with an explicit supported
 operation and speech wake. Observed pause/resume events confirm that transition.
@@ -1063,7 +1069,7 @@ for the real backend evidence and the remaining integration boundary.
 ## Tool service (4a)
 
 The Dispatcher receives local `bash`, `read`, `write`, `edit`, `glob`,
-`grep` and `web_fetch` functions. Its model is `profile.dispatcher_model`.
+`grep` and `web_fetch` functions. The adapter’s `responsesModel` selects its model.
 The default hosted `web_search` tool runs inside the same Responses delegation.
 No extra standalone model request is made by OVH for search.
 
@@ -1538,10 +1544,9 @@ atomic replacement. Unusual server names use a hash filename. A grant is bound
 to the resource URL. Changing that URL cannot reuse the old tokens. Grant
 contents and callback codes never enter effective configuration or events.
 Known credentials are removed from external tool results and descriptions.
-`GET /v1/config/effective` includes only selected declarations, origins,
-diagnostics and discovered names. This includes configured MCP URLs. URLs must
-not contain inline credentials; use environment references or the OAuth store.
-Configuration holds environment references, not token values.
+The public configuration route omits MCP URLs, credential references, grants
+and discovery data. MCP configuration uses environment references or the OAuth
+store for authentication.
 
 ### MCP voice acceptance
 
@@ -1568,9 +1573,10 @@ with a real microphone or a paid speech model.
 
 ### WebRTC signaling and browser media
 
-`profile.live.transport` remains an open string. Omitted or `webrtc` selects
-WebRTC by default, with server-side signaling and sideband control. Set
-`transport = "websocket"` under `[profile.live]` to select the second transport.
+The adapter descriptor lists available transports. GPT-Live defaults to
+WebRTC with server-side signaling and sideband control. Set
+`transport = "websocket"` under `[profile.live.adapters.gpt-live]` to select
+its other transport.
 WebSocket is frozen: bug fixes only, with no new audio features. It remains
 available for clients without a browser, other language models, tests and
 networks without UDP. The browser composes a direct RTC media device with the
@@ -1933,8 +1939,8 @@ ACP and external MCP adapters both declare `opaque` because complete effect
 visibility is not established.
 
 GPT-Live uses Responses delegation by default. Activate the experimental
-read-only client engine with `profile.live.delegation = "client"` and a
-`profile.live.dispatcher` model configuration. See
+read-only client engine with `profile.live.adapters.gpt-live.delegation = "client"` and a
+`profile.dispatcher` model configuration. See
 [client delegation](client-delegation.md) for request formation and its deliberate
 built-in-agent boundary.
 `profile.credentials` contains `{store, name}` references only. See
@@ -1948,33 +1954,29 @@ work in DR-1169 (Effekt-Tor aus dem Werkzeug-Dispatcher in den Kern verschieben)
 
 ## Provider secret references
 
-Profiles hold references, never credential values:
+Profiles hold references to credentials:
 
 ```toml
 [profile]
-api_key = "secret:openai"
 secret_store = "bun"
+
+[profile.live.adapters.gpt-live.secrets]
+api_key = "secret:openai"
 ```
 
-`secret_store` is an open selector resolved through a registry. Built-ins are
-`bun` (the default), `file`, `env` and `op`. There is no fallback chain.
-Unknown selectors fail with `SecretStoreError`, naming the adapter. Under Linux,
-startup checks only D-Bus configuration. Missing libsecret, a missing or locked
-Secret Service, and an unreachable store fail on first use with
-`Credential unavailable: <reference>`. Bun.secrets never falls back to process
-memory. Native service availability is not established by the startup check.
+Live adapters, the dispatcher, Responses summaries and external search each
+declare their own slots. A service can resolve only its slots. Multiple
+services may explicitly use the same reference. GPT-Live defaults to
+`OPENAI_API_KEY`; Gemini defaults to `GEMINI_API_KEY`.
+Use `env:NAME` to select an environment variable or `secret:NAME` to use the
+configured store. Local compatible text endpoints can omit credentials.
 
-`api_key` takes precedence over `credentials.api_key`. By default, Gemini Live
-uses `GEMINI_API_KEY` and GPT-Live uses `OPENAI_API_KEY`.
-`api_key = "env:OPENAI_API_KEY"` explicitly selects an environment variable. `credentials.api_key = { store = "file", name = "openai" }`
-selects that store directly. Local models may use `base_url` without a
-credential; a transport must only resolve a credential when it needs one.
-This increment does not add a local model transport.
+`secret_store` selects `bun` (the default), `file`, `env`, `op` or another
+registered store. Resolution happens when the service needs the credential.
+A missing or locked native store fails on first use.
 
-The native keyring reserve is deliberately deferred. Bun.secrets already
-covers macOS, Linux and Windows. An additional native binary per platform
-needs separate distribution, license and smoke-test evidence. The open registry
-allows that adapter to be added when needed. The settings page is separate work.
+HTTP tools, MCP and OAuth, OIDC login and built-in agent models keep their own
+credential paths.
 
 ### Set a credential
 
@@ -2007,8 +2009,8 @@ tested against a fake executable. It has not been verified against a real
 error and command output from writes never enter logs or events. Credentials
 remain owned by the configured store. OVH does not copy an agent's login.
 
-Resolution happens lazily inside server transports. Effective configuration,
-events and OpenAPI contain references only. Provider socket, WebRTC and summary
+Resolution happens lazily inside server transports. The public configuration
+response and Live settings omit credential references and values. Provider socket, WebRTC and summary
 transports receive a resolver, without adding values to the profile or child
 environment. Claude Code and Codex retain their own authentication. Native-store
 tests use injected backends and an `ovh-test-` service namespace. The default
@@ -2017,7 +2019,7 @@ service is rejected when `NODE_ENV=test`.
 ### Browser key settings
 
 Open **Manage keys** on the voice page, or visit `/settings/secrets`.
-The page lists only references from the loaded profile, with their store,
+The page lists declared service slots with configured references, their store,
 set/not-set status and the time that status was checked. It never displays saved
 values. Each password field replaces one reference through its selected store.
 Environment references are read-only. Changes apply when the provider next reads
@@ -2033,7 +2035,7 @@ missing or expired browser sessions receive 401 for both GET and POST, without
 accessing the key store. Use `/auth/login` before opening settings.
 
 Writes use POST with `application/x-www-form-urlencoded`. The form slot must
-exist in the profile. Duplicate fields, extra fields, empty values, line breaks,
+be declared and bound to a writable store. Duplicate fields, extra fields, empty values, line breaks,
 and values exceeding 4 KiB of UTF-8 are rejected. The streamed request body is
 limited to 16 KiB, also without Content-Length. There is no GET write operation.
 Store failures produce fixed text without the underlying error or submitted value.
@@ -2242,7 +2244,7 @@ separate conversation summary still supplies durable decisions and context. Core
 creates the branded `historyBrief` through its envelope boundary before passing
 it to either transport.
 
-Set `profile.live.contextLimit` to the live model context window in tokens. Both
+Set `profile.live.adapters.gpt-live.contextLimit` to the live model context window in tokens. Both
 transports expose it through their capabilities. The default is 128,000 tokens.
 Provider usage ratios take precedence. When a provider reports
 `context_window.used_tokens` without a ratio, the adapter divides it by the
@@ -2258,9 +2260,9 @@ on registered descriptions.
 The provider renewal counter and consecutive transport-error counter reset
 after 60 seconds of ready connection. Closing or disconnecting before that
 point cancels the reset. Rapid failure loops remain bounded. Session billing
-continues across resets. `profile.max_session_seconds` has no schema maximum;
-its default remains 7,200 seconds. `profile.agent_presentation.max_chars` also
-has no schema maximum; its default remains 1,000 characters.
+continues across renewals. Each adapter can define a time or cost limit.
+`profile.agent_presentation.max_chars` has no schema maximum and defaults to
+1,000 characters.
 
 ### Spoken approval scopes
 
@@ -2317,26 +2319,39 @@ mode. Every tool call still runs that hook. A scope grant cannot override it.
 
 ### Browser voice settings
 
-The Settings menu opens Voice and preferences. Changes save automatically.
-The dialog shows Saved for two seconds. On a failed write, it keeps the previous
-displayed value and shows an error. `GET /v1/settings/live` returns
-adapter-owned model, voice and transport choices, the effective selection, profile
-defaults, saved overrides and the source of each value. The catalog describes this
-adapter revision, not every model available from the provider. No paid voice
-preview is started by opening settings.
+The Settings menu opens Voice and preferences. It renders browser-editable
+fields, labels, choices and visibility rules from the registered adapter’s
+descriptor. Changes save automatically. The response from
+`GET /v1/settings/live` includes the adapter selection and each adapter’s
+public values, defaults, overrides, origins and availability.
 
-`PUT /v1/settings/live` replaces the saved Live overrides. An empty object
-restores the profile defaults. Unsupported choices and unknown fields are rejected. Writes
-require a same-origin browser operator, using the same identity check as automatic
-agent approval. A bearer token alone cannot change voice settings. Both methods
-are browser operations on split listeners.
+The server discovers models using each adapter’s own credential. It caches
+results for five minutes and logs provider lookup failures. The static catalog
+remains available in the dialog when a lookup fails. A model or voice in the
+profile can be outside the catalog if the provider accepts it.
 
-Overrides live in the server's state directory, scoped to the canonical working
-folder and selected profile. They survive restart without changing profile files
-or storing configuration in the browser. `/v1/config/effective` reports
-`browser-settings` as the origin of overridden values. The next call uses the
-saved selection, including when resuming the same conversation. An active call
-and its reconnects retain their original selection.
+- OpenAI lists models visible to the account without capability metadata. The
+  adapter intersects that list with the full-duplex GPT-Live model IDs declared
+  by the Live session reference. Realtime, transcription and translation
+  endpoints use different protocols. [OpenAI model list](https://developers.openai.com/api/reference/resources/models/methods/list)
+  [GPT-Live session reference](https://developers.openai.com/api/reference/resources/live/methods/create)
+- Gemini paginates `models.list` and includes models whose
+  `supportedGenerationMethods` contains `bidiGenerateContent`, the method used
+  by its Live WebSocket. [Gemini models](https://ai.google.dev/api/models)
+  [Gemini Live reference](https://ai.google.dev/api/live)
+
+`PUT /v1/settings/live` sets the selected adapter and replaces the override values
+in any adapter blocks included in the request. Each block contains
+`configVersion` and `values`. Omitted blocks retain their overrides. Send an
+empty `values` object for an adapter to restore its profile defaults. The
+server checks every supplied block, including inactive ones. Credential
+references, endpoints and profile-only fields have no browser write path.
+
+Writes require a same-origin browser operator. A bearer token alone cannot
+change voice settings. Both methods stay on the browser listener when the API
+listener is separate. The server saves overrides per working folder and profile.
+The adapter and tool settings apply to the next call. An active call and its
+reconnections keep their original selection.
 
 Agent approvals use the existing `/v1/settings/approvals` endpoint and take effect
 immediately for the working folder. The dialog requires explicit confirmation

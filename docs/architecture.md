@@ -32,7 +32,7 @@ Status: revision 3, 2026-12-10. Applies the completed feasibility gate, audio re
 | Term | Meaning |
 |---|---|
 | Voice | The speech model that listens and speaks, initially GPT-Live 1.1. |
-| Dispatcher | The text model to which Voice delegates. It formulates tasks and selects tools, including Agent tools. Configure it with `profile.dispatcher_model`. |
+| Dispatcher | The text model to which Voice delegates. It formulates tasks and selects tools, including Agent tools. Hosted delegation uses the selected adapter’s `responsesModel`. Client delegation and text inference use `profile.dispatcher`. |
 | Agent | An executing backend, represented by `AgentBackend`, `agent_submit` and `profile.agents`. |
 | Effect gate | The core `EffectGate` that journals and authorizes local tool effects before execution. Native tools inside external Agents remain outside this gate. |
 
@@ -326,7 +326,7 @@ These are proposed additive port details for the voice-client stage. Coordinate 
 #### GPT-Live profile recommendation and evidence
 
 **Current default.** Conversations use `active`, with no standby, a configurable
-600-second silence safety limit and a 7200-second cumulative provider budget.
+600-second silence safety limit. Time and cost limits are optional per adapter.
 The earlier cost-saving recommendation below describes the optional `auto`
 policy. See [the runtime contract](runtime-contract.md#browser-voice-client) for
 current settings.
@@ -411,7 +411,7 @@ Feature-detect audio-session controls. Observe ended tracks, suspended/interrupt
 <folder>/AGENTS.md         project instruction file
 ```
 
-- **Installation target.** An installer writes skills, instruction files, MCP entries, profiles and hooks into these places, as it does for Claude Code and Codex. Each concern has its own file. `GET /v1/config/effective` shows every value with its layer.
+- **Installation target.** An installer writes skills, instruction files, MCP entries, profiles and hooks into these places, as it does for Claude Code and Codex. Each concern has its own file. `GET /v1/config/effective` shows public values with their configuration layers.
 - **Profiles.** Adapter, model, voice (example default `nuri`, owner-tested), prompt, detector choice and thresholds, idle policy, tool set, budgets, persona, language rules and every spoken template are profile files. The core contains no spoken text (Requirements, R5).
 - **Instruction files.** Global rules come only from `~/.ovh/AGENTS.md`. Trusted project folders contribute `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`. Voice and built-in tasks share the resolved rules and complete skill catalog. Native skill and agent definition directories supplement OVH locations. See the runtime source-loading contract for precedence and trust boundaries.
 - **MCP.** stdio and Streamable HTTP, with OAuth for HTTP. A schema the provider cannot express makes a tool "unavailable" (Requirements, R9). Codex import comes first: `~/.codex/config.toml` is read, never written (codex-architecture, 2 "MCP, SDK, configuration, and authentication").

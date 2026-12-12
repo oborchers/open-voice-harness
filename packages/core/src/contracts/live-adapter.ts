@@ -1,4 +1,5 @@
 import type {
+  AdapterSettingValue,
   DetectorConfig,
   ExternalEnvelope,
   IdleConfig,
@@ -28,6 +29,7 @@ export type LiveConnectionConfig = Pick<
 >;
 
 export interface LiveAdapterInput {
+  settings?: Readonly<Record<string, AdapterSettingValue>>;
   transport?: string | undefined;
   connection: LiveConnectionConfig;
   hasPrompt: boolean;
@@ -39,6 +41,13 @@ export interface LiveAdapterInput {
 }
 
 export interface ResolvedLive {
+  maxSessionSeconds?: number;
+  maxCostUsd?: number;
+  billing?: {
+    adapter: string;
+    priceVersion?: string;
+    usdPerMinute: number | null;
+  };
   transport: LiveTransport;
   interruptionSource: NonNullable<LiveDetection['interruptionSource']>;
   localDetector: DetectorConfig;
@@ -62,6 +71,7 @@ export interface ClientDispatcherPorts {
 }
 
 export type LiveSecret = () => string | Promise<string>;
+export type SlotResolver = (slot: string) => LiveSecret;
 
 export interface LiveAuthorization {
   header: string;
@@ -85,15 +95,21 @@ export interface LiveHttpRequest {
 export interface LiveAdapterPorts {
   scheduler: Scheduler;
   digest: Digest;
-  secret(slot: string): LiveSecret;
+  secret: SlotResolver;
   socket(options: LiveSocketOptions): LiveSocketFactory;
   http(request: LiveHttpRequest): Promise<{ status: number; json(): Promise<unknown> }>;
   webRtc?: WebRtcProvider;
   dispatcher?: ClientDispatcherPorts;
 }
 
+export interface LiveModelCatalogPorts {
+  secret: SlotResolver;
+  get(url: string, authorization: LiveAuthorization): Promise<unknown>;
+}
+
 export interface LiveAdapterDefinition<C> {
   descriptor: LiveAdapterDescriptor;
+  listModels?(ports: LiveModelCatalogPorts): Promise<string[]>;
   validate(raw: LiveAdapterInput): C;
   resolve(config: C): ResolvedLive;
   create(config: C, ports: LiveAdapterPorts): LiveAdapter;
@@ -108,6 +124,7 @@ export interface SelectedLive {
 
 export interface RegisteredLiveAdapter {
   descriptor: LiveAdapterDescriptor;
+  listModels?(ports: LiveModelCatalogPorts): Promise<string[]>;
   select(raw: LiveAdapterInput): SelectedLive;
   close?(): void;
 }

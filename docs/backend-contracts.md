@@ -6,8 +6,8 @@ validators and OpenAPI remain reproducible through `bun run generate`.
 ## Roles
 
 The [role glossary](architecture.md#role-glossary) defines Voice, Dispatcher,
-Agent and Effect gate. The Dispatcher is the text model selected by
-`profile.dispatcher_model`.
+Agent and Effect gate. Hosted Responses delegation uses the adapter’s
+`responsesModel`. Client delegation and text inference use `profile.dispatcher`.
 Agents are the executing backends configured in `profile.agents` and exposed
 through `AgentBackend` and `agent_submit`. The Dispatcher chooses an Agent tool;
 it is separate from the Agent's own model. The Effect gate owns local effects.
@@ -48,8 +48,8 @@ bootstrap, so generated model arguments no longer become `ProfileText`.
 
 ## Delegation and selectors
 
-`profile.live.delegation` accepts `responses` (the default for GPT-Live) or
-`client`. Configure `profile.live.dispatcher` to use experimental read-only
+`profile.live.adapters.gpt-live.delegation` accepts `responses` (the default for GPT-Live) or
+`client`. Configure `profile.dispatcher` to use experimental read-only
 [client delegation](client-delegation.md).
 
 Implementation selectors such as `profile.live.adapter`, transport and agent
@@ -121,10 +121,10 @@ sequence and interruption during a pending hook without an effect.
 
 ## Credentials and platform boundary
 
-`profile.credentials` maps logical names to `{store, name}` references.
-The server resolves provider references lazily through the `SecretStore` port.
-`profile.api_key` accepts `secret:<name>` or `env:<name>`, and `secret_store` selects
-an open adapter. See [provider secret references](runtime-contract.md#provider-secret-references).
+`profile.credentials` maps names used by HTTP tools to `{store, name}` references.
+Live adapters, dispatcher, summary and external search each resolve only their
+own declared slots. References use `secret:<name>` or `env:<name>`. The server
+resolves them lazily through the selected `SecretStore`. See [provider secret references](runtime-contract.md#provider-secret-references).
 Existing runtime credentials keep their owning stores. Raw values do not belong in
 profiles or effective configuration.
 

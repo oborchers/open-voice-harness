@@ -178,8 +178,7 @@ export function toolServices(
     hostedTools,
     prompt,
     voiceTools: {
-      definitions: () =>
-        tools.definitions().filter((tool) => !hostedTools.length || tool.name !== 'web_search'),
+      definitions: () => tools.definitions(),
       hostedTools,
       prompt,
     },
@@ -193,11 +192,9 @@ function searchCatalog(
 ) {
   const install = backends.get(profile.tools?.search_backend ?? 'openai-hosted');
   if (!install) throw new Error('Unknown search backend');
-  return profile.live.delegation === 'client'
-    ? []
-    : !profile.tools?.enabled || profile.tools.enabled.includes('web_search')
-      ? install(tools)
-      : [];
+  return !profile.tools?.enabled || profile.tools.enabled.includes('web_search')
+    ? install(tools)
+    : [];
 }
 
 function permissionBoundary(boundary: ToolBoundary) {

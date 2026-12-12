@@ -62,20 +62,14 @@ test('ACP prompt carries image content and file resources, and idempotency inclu
   }
 });
 
-test('text model selection accepts dispatcher config and backend aliases without opening paid connections', () => {
+test('text inference requires the profile dispatcher and does not resolve its key eagerly', () => {
   const profile = effectiveConfig([], false).values.profile;
   expect(() => typedModel(profile, { home: '/test' })).toThrow('require');
-  for (const fields of [
-    { dispatcher_model: 'test' },
-    { dispatcher_model: 'test' },
-    {
-      live: {
-        adapter: 'fake',
-        dispatcher: { adapter: 'openai-compatible', model: 'test', base_url: 'http://127.0.0.1:1' },
-      },
-    },
+  for (const dispatcher of [
+    { adapter: 'openai', model: 'test', api_key: 'env:FIXTURE' },
+    { adapter: 'openai-compatible', model: 'test', base_url: 'http://127.0.0.1:1' },
   ])
-    expect(typeof typedModel({ ...profile, ...fields }, { home: '/test' }).turn).toBe('function');
+    expect(typeof typedModel({ ...profile, dispatcher }, { home: '/test' }).turn).toBe('function');
 });
 
 test('builtin agents forward attachment parts through their existing model loop', async () => {

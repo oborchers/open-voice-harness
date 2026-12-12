@@ -32,7 +32,7 @@ export interface TypedConversationOptions {
   live: LiveAdapter;
   audio(): VoiceRelay;
   messages: Messages;
-  allowed?: (name: string, input: JsonValue) => boolean;
+  policy?(): (name: string, input?: JsonValue) => boolean;
 }
 /** A conversation owns one ordered queue, independent of its selected UI or audio connection. */
 export class TypedConversation {
@@ -220,7 +220,8 @@ export class TypedConversation {
     const model = this.options.model();
     const exchanges: ModelExchange[] = [];
     const summary = this.context(message);
-    const tools = this.options.tools();
+    const allowed = this.options.policy?.();
+    const tools = this.options.tools().filter((tool) => !allowed || allowed(tool.name));
     for (let step = 0; step < 16; step++) {
       const response = await model.turn(
         {
@@ -253,9 +254,7 @@ export class TypedConversation {
             canonical: true,
             signal: this.abort.signal,
             allowedTools:
-              this.options.allowed && !this.options.allowed(call.name, call.input)
-                ? []
-                : tools.map((tool) => tool.name),
+              allowed && !allowed(call.name, call.input) ? [] : tools.map((tool) => tool.name),
           },
         );
         if (!result) throw new InputError('Typed tool execution was interrupted');

@@ -19,8 +19,8 @@ const packet: AudioPacket = {
 };
 test('live adapter selection retains its layer origin', () => {
   const defaults = effectiveConfig([], false);
-  expect(defaults.selectedAdapter).toEqual({ name: 'fake', origin: 'defaults' });
-  expect(defaults.values.profile.live).toEqual({ adapter: 'fake', transport: 'websocket' });
+  expect(defaults.selectedAdapter).toBeUndefined();
+  expect(defaults.values.profile.live).toEqual({});
   const config = effectiveConfig(
     [
       {
@@ -32,11 +32,6 @@ test('live adapter selection retains its layer origin', () => {
     true,
   );
   expect(config.selectedAdapter).toEqual({ name: 'gpt-live', origin: 'profile:example' });
-  const fake = effectiveConfig(
-    [{ name: 'profile', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
-    false,
-  );
-  expect(fake.values.profile.live?.transport).toBe('websocket');
 });
 test('versioned binary framing preserves PCM and generations at unaligned byte offsets', () => {
   const encoded = encodeAudio(packet);

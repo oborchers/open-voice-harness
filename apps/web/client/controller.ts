@@ -208,7 +208,7 @@ export class VoiceClient {
       this.send({ type: 'webrtc_offer', ...this.generations(), sdp });
   }
   private async connection(event: AudioSignal, token: number): Promise<void> {
-    if (event.reason === 'client_outdated') return this.finish(event.reason);
+    if (terminalBeforeWelcome(event.reason, this.welcome)) return this.finish(event.reason);
     if (event.reason === 'webrtc_answer') return this.answer(event, token);
     if (
       !['provider_generation', 'reconnecting'].includes(event.reason) &&
@@ -242,7 +242,9 @@ export class VoiceClient {
   private failureTone(reason: string): boolean {
     return (
       this.everReady &&
-      !['ended', 'taken_over', 'limit', 'provider_limit', 'wake_limit'].includes(reason)
+      !['ended', 'taken_over', 'limit', 'cost_limit', 'provider_limit', 'wake_limit'].includes(
+        reason,
+      )
     );
   }
   private async generation(event: AudioSignal, token: number): Promise<void> {
@@ -269,6 +271,7 @@ export class VoiceClient {
   private limitLine(reason: string): string | undefined {
     const keys: { [key: string]: string } = {
       limit: 'session_limit',
+      cost_limit: 'cost_limit',
       provider_limit: 'provider_limit',
       wake_limit: 'wake_limit',
     };
@@ -478,4 +481,8 @@ function confirmsUser(event: LiveEvent): boolean {
     event.type === 'userActivity' ||
     (event.type === 'transcript' && event.role === 'user' && !!event.text.trim())
   );
+}
+
+function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | undefined): boolean {
+  return reason === 'client_outdated' || (reason === 'cost_limit' && !welcome);
 }

@@ -9,18 +9,21 @@ import { builtinPorts } from './builtin';
 import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
 import { liveAdapter, voiceRelay } from './voice';
-import { profileSecrets } from './secrets';
+import { liveSecrets, summarySecrets } from './secrets';
 import type { configuration } from './configuration';
 import { externalEnvelope } from '@ovh/core';
 import type { Store, EffectGate, Messages } from '@ovh/core';
 import type {
   LiveSocketFactory,
+  LiveModelCatalogPorts,
   SearchBackend,
   WebRtcProvider,
   LiveAdapter,
   SessionId,
   AudioWelcome,
   RegisteredLiveAdapter,
+  JsonValue,
+  RuntimeConfig,
   Scheduler,
 } from '@ovh/core/contracts';
 import type { SecretOptions } from '../platform/secrets';
@@ -33,9 +36,11 @@ import { typedModel } from './typed-model';
 export interface RuntimePorts {
   liveDefinitions?: readonly RegisteredLiveAdapter[];
   liveScheduler?: Scheduler;
+  liveModelGet?: LiveModelCatalogPorts['get'];
   earconAssets?: AudioWelcome['earconAssets'] | (() => NonNullable<AudioWelcome['earconAssets']>);
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
+  /** Test seam for the live connection. Adapter extensions use liveDefinitions. */
   live?: (id: SessionId) => LiveAdapter;
   dispatcherModel?: import('@ovh/core/contracts').ModelProvider;
   liveSockets?: LiveSocketFactory;
@@ -89,12 +94,19 @@ export function prepareVoice(
   const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
   const gate = services.createGate();
   const tools = services.bind(gate);
+  const provider = runtimeLive(loaded, ports, store, sessionId, services);
+  const usesClient = () => provider.resolved().needsDispatcher;
+  const callToolPolicy = () => {
+    const client = usesClient();
+    const profile = provider.profile();
+    return (name: string, input?: JsonValue) => !client || clientToolAllowed(profile, name, input);
+  };
   const adapters = agentAdapters(services, ports.agents);
   adapters.builtin ??= builtinPorts(
     services,
     gate,
     { home: loaded.home, ...ports.secrets },
-    loaded.config.values.profile.live.delegation === 'client',
+    usesClient,
   );
   const agentControl = agentRuntime({
     store,
@@ -106,7 +118,6 @@ export function prepareVoice(
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     ...(messageRouting ? { messageRouting } : {}),
   });
-  const provider = runtimeLive(loaded, ports, store, sessionId, services);
   const live = provider.adapter;
   const dispatcher = new ToolDispatcher({
     store,
@@ -115,28 +126,8 @@ export function prepareVoice(
     gate,
     now: () => clock.now(),
     stop: () => stopTools(services, gate),
-    ...(loaded.config.values.profile.live.delegation === 'client'
-      ? {
-          allowed: (name: string, input: import('@ovh/core/contracts').JsonValue) =>
-            clientToolAllowed(loaded.config.values.profile, name, input),
-        }
-      : {}),
+    allowed: (name, input) => callToolPolicy()(name, input),
   });
-  const makeAudio = () => {
-    const resolved = provider.resolved();
-    return voiceRelay(store, sessionId, structuredClone(loaded.config.values), live, {
-      ...services.voiceTools,
-      resolved,
-      ...summaryAccess(loaded, ports, resolved.summary),
-      attention: agentControl.attention,
-      endSession: () => agentControl.inputs.endSession(),
-      earconAssets:
-        typeof ports.earconAssets === 'function' ? ports.earconAssets() : ports.earconAssets,
-      ...(ports.voiceActivity
-        ? { callState: (active: boolean) => ports.voiceActivity!(sessionId, active) }
-        : {}),
-    });
-  };
   let revision = JSON.stringify(loaded.config.values.profile);
   const refresh = () => {
     const next = JSON.stringify(loaded.config.values.profile);
@@ -145,10 +136,23 @@ export function prepareVoice(
       revision = next;
     }
   };
-  const owned = ownedVoice({ live, services, tools, agentControl, dispatcher, gate }, makeAudio, {
-    refresh,
-    changed: () => revision !== JSON.stringify(loaded.config.values.profile),
-  });
+  const owned = ownedVoice(
+    {
+      live,
+      services,
+      tools,
+      agentControl,
+      dispatcher,
+      gate,
+      callToolPolicy,
+      callProfile: provider.profile,
+    },
+    () => callAudio(loaded, ports, store, sessionId, { provider, services, agentControl }),
+    {
+      refresh,
+      changed: () => revision !== JSON.stringify(loaded.config.values.profile),
+    },
+  );
   return {
     ...attachTyped(owned, { loaded, ports, store, sessionId, files }),
     get audio() {
@@ -157,6 +161,39 @@ export function prepareVoice(
     liveProvider: provider.current,
   };
 }
+function callAudio(
+  loaded: ReturnType<typeof configuration>,
+  ports: VoiceRuntimePorts,
+  store: Store,
+  sessionId: SessionId,
+  context: {
+    provider: ReturnType<typeof runtimeLive>;
+    services: ReturnType<typeof toolServices>;
+    agentControl: ReturnType<typeof agentRuntime>;
+  },
+) {
+  const { provider, services, agentControl } = context;
+  const profile = provider.profile();
+  const resolved = provider.resolved();
+  return voiceRelay(store, sessionId, { ...loaded.config.values, profile }, provider.adapter, {
+    ...services.voiceTools,
+    resolved,
+    timers: ports.liveScheduler,
+    spend:
+      resolved.maxCostUsd && resolved.billing
+        ? ports.liveRegistry.spend(resolved.billing.adapter)
+        : undefined,
+    summarySecrets: summarySecrets(profile, { home: loaded.home, ...ports.secrets }).resolve,
+    attention: agentControl.attention,
+    endSession: () => agentControl.inputs.endSession(),
+    earconAssets:
+      typeof ports.earconAssets === 'function' ? ports.earconAssets() : ports.earconAssets,
+    ...(ports.voiceActivity
+      ? { callState: (active: boolean) => ports.voiceActivity!(sessionId, active) }
+      : {}),
+  });
+}
+
 function attachTyped(
   owned: ReturnType<typeof ownedVoice>,
   options: {
@@ -168,7 +205,7 @@ function attachTyped(
   },
 ) {
   const { loaded, ports, store, sessionId, files } = options;
-  const { services, gate, live, agentControl } = owned;
+  const { services, gate, live, agentControl, callToolPolicy } = owned;
   const typed = new TypedConversation({
     store,
     session: sessionId,
@@ -179,21 +216,9 @@ function attachTyped(
     model: () =>
       ports.textModel ??
       ports.dispatcherModel ??
-      typedModel(loaded.config.values.profile, { home: loaded.home, ...ports.secrets }),
-    tools: () =>
-      services.tools
-        .modelDefinitions()
-        .filter(
-          (tool) =>
-            loaded.config.values.profile.live.delegation !== 'client' ||
-            clientToolAllowed(loaded.config.values.profile, tool.name),
-        ),
-    ...(loaded.config.values.profile.live.delegation === 'client'
-      ? {
-          allowed: (name: string, input: import('@ovh/core/contracts').JsonValue) =>
-            clientToolAllowed(loaded.config.values.profile, name, input),
-        }
-      : {}),
+      typedModel(owned.callProfile(), { home: loaded.home, ...ports.secrets }),
+    tools: () => services.tools.modelDefinitions(),
+    policy: callToolPolicy,
     instructions: [
       loaded.config.values.profile.backend_prompt ?? loaded.config.values.profile.prompt ?? '',
       services.prompt,
@@ -225,6 +250,8 @@ function ownedVoice(
     agentControl: ReturnType<typeof agentRuntime>;
     dispatcher: ToolDispatcher;
     gate: EffectGate;
+    callProfile(this: void): RuntimeConfig['profile'];
+    callToolPolicy(this: void): (name: string, input?: JsonValue) => boolean;
   },
   makeAudio: () => ReturnType<typeof voiceRelay>,
   provider: { refresh(): void; changed(): boolean },
@@ -284,7 +311,7 @@ function runtimeLive(
   services: ReturnType<typeof toolServices>,
 ) {
   return replaceableLive(() => {
-    const profile = loaded.config.values.profile;
+    const profile = structuredClone(loaded.config.values.profile);
     const secrets = { home: loaded.home, ...ports.secrets };
     const selection = ports.liveRegistry.resolveLive(profile);
     const adapter =
@@ -292,33 +319,17 @@ function runtimeLive(
       liveAdapter(selection, {
         sockets: ports.liveSockets,
         webRtc: ports.webRtc,
-        key: (defaultEnv) => profileSecrets(profile, secrets, defaultEnv).key,
-        dispatcher: selection.resolved.needsDispatcher
-          ? clientDispatcherPorts({
-              profile,
-              store,
-              sessionId,
-              secrets,
-              validate: (name, input) => services.tools.validateArguments(name, input),
-              ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
-            })
-          : undefined,
+        secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
+        dispatcher: clientDispatcherPorts({
+          enabled: selection.resolved.needsDispatcher,
+          profile,
+          store,
+          sessionId,
+          secrets,
+          validate: (name, input) => services.tools.validateArguments(name, input),
+          ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
+        }),
       });
-    return { adapter, resolved: selection.resolved };
+    return { adapter, resolved: selection.resolved, profile };
   });
-}
-
-function summaryAccess(
-  loaded: ReturnType<typeof configuration>,
-  ports: RuntimePorts,
-  enabled: boolean,
-) {
-  return enabled
-    ? {
-        summaryKey: profileSecrets(loaded.config.values.profile, {
-          home: loaded.home,
-          ...ports.secrets,
-        }).key,
-      }
-    : {};
 }

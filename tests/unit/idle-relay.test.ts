@@ -55,7 +55,7 @@ function power(
   );
 }
 test('idle closes only the provider, speech wakes within the original cumulative budget', () => {
-  const f = fixture({ ...profile, max_session_seconds: 3 }, undefined, gptLiveCapabilities);
+  const f = fixture({ ...profile, maxSessionSeconds: 3 }, undefined, gptLiveCapabilities);
   const c = f.client();
   f.store.voice.transcript(f.state().id, 'user', 'Old question');
   f.hello(c);
@@ -465,7 +465,7 @@ test('attention wake debounce retains a pending announcement until the configure
 test('provider close requests retain user, policy, limit and shutdown causes; microphone observations persist', () => {
   for (const reason of ['user_ended', 'idle_policy', 'time_limit', 'shutdown'] as const) {
     const f = fixture(
-      { ...profile, max_session_seconds: reason === 'time_limit' ? 1 : 300 },
+      { ...profile, maxSessionSeconds: reason === 'time_limit' ? 1 : 300 },
       undefined,
       gptLiveCapabilities,
     );
@@ -636,7 +636,7 @@ test('auto holds standby and closure during hosted tools and the remaining open 
   f.done();
 });
 
-test('default provider budget permits continuous work for two hours and then ends it', () => {
+test('default provider budget permits continuous work beyond two hours', () => {
   const f = fixture({}, undefined, gptLiveCapabilities);
   const c = f.client();
   Object.defineProperty(f.live, 'immediateWork', { value: true });
@@ -645,8 +645,7 @@ test('default provider budget permits continuous work for two hours and then end
   f.time.advance(59999);
   expect(c.closes).toBe(0);
   f.time.advance(1);
-  expect(c.closes).toBe(1);
-  expect(c.controls().at(-1)).toMatchObject({ reason: 'limit' });
+  expect(c.closes).toBe(0);
   f.done();
 });
 

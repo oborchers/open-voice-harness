@@ -27,7 +27,10 @@ import { digest } from './relay.test';
 const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
-function fixture(profile: Partial<RuntimeConfig['profile']> = {}, attention?: AttentionSignal) {
+function fixture(
+  profile: Partial<RuntimeConfig['profile']> & { maxSessionSeconds?: number } = {},
+  attention?: AttentionSignal,
+) {
   const time = virtualTime();
   const { store } = harness(undefined, time.clock);
   const id = store.resume('/test').id;
@@ -55,15 +58,13 @@ function fixture(profile: Partial<RuntimeConfig['profile']> = {}, attention?: At
   };
   const live = new GptWebRtc(provider, time.scheduler, digest, 1000);
   let tokens = 0;
+  const { maxSessionSeconds, ...overrides } = profile;
   const configured = {
     ...effectiveConfig([], false).values.profile,
-    live: { adapter: 'gpt-live', transport: 'webrtc' },
-    model: 'gpt-live-1.1',
-    voice: 'nuri',
-    dispatcher_model: 'test-backend',
+    live: { adapter: 'gpt-live', adapters: { 'gpt-live': { responsesModel: 'test-backend' } } },
     prompt: 'prompt',
     recovery: { renewalMinSeconds: 1 },
-    ...profile,
+    ...overrides,
   };
   const relay = new VoiceRelay({
     store,
@@ -71,7 +72,10 @@ function fixture(profile: Partial<RuntimeConfig['profile']> = {}, attention?: At
     live,
     lease: new LastClient(),
     profile: configured,
-    resolved: resolvedLive(configured),
+    resolved: {
+      ...resolvedLive(configured),
+      ...(maxSessionSeconds === undefined ? {} : { maxSessionSeconds }),
+    },
     input: () => ({
       instructions: profileText('prompt'),
       history: [],
@@ -141,7 +145,7 @@ function fixture(profile: Partial<RuntimeConfig['profile']> = {}, attention?: At
 }
 
 test('RTC offers consume the original hard budget even before attachment and cannot reopen after limit', async () => {
-  const f = fixture({ max_session_seconds: 2 });
+  const f = fixture({ maxSessionSeconds: 2 });
   const c = f.client();
   c.hello();
   f.time.advance(1500);
@@ -228,7 +232,7 @@ test('RTC idle wake requests a new offer and enforces the separate hourly wake c
   f.done();
 });
 test('sideband recovery stays inside the original session budget and late attachment cannot resurrect it', async () => {
-  const f = fixture({ max_session_seconds: 1 });
+  const f = fixture({ maxSessionSeconds: 1 });
   const c = f.client();
   c.hello();
   c.offer();

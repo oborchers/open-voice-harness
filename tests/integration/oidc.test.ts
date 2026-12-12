@@ -574,12 +574,13 @@ test('logout closes an authenticated WebRTC provider session through the leased 
     readFileSync(join(s.options.home, 'config.toml'), 'utf8') +
       `
 [profile]
-model="gpt-live-1.1"
-voice="nuri"
-dispatcher_model="test-backend"
 prompt="Fixture"
 [profile.live]
 adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+voice="nuri"
+responsesModel="test-backend"
 transport="webrtc"
 `,
   );
@@ -655,7 +656,7 @@ test('startup rejects unsupported modes, missing OIDC settings, empty allowlists
   }
 });
 
-test('confidential clients consume the secret only from the environment, and effective config exposes only its reference', async () => {
+test('confidential clients consume the secret only from the environment, and effective config omits the reference', async () => {
   process.env['OVH_OIDC_TEST_SECRET'] = 'fixture-secret';
   const s = setup('client_secret_env="OVH_OIDC_TEST_SECRET"', email);
   s.idp.requireClientSecret('fixture-secret');
@@ -675,7 +676,7 @@ test('confidential clients consume the secret only from the environment, and eff
     headers: { Authorization: `Bearer ${token}` },
   });
   const config = await response.text();
-  expect(config).toContain('OVH_OIDC_TEST_SECRET');
+  expect(config).not.toContain('OVH_OIDC_TEST_SECRET');
   expect(config).not.toContain('fixture-secret');
   s.idp.fault('HS256');
   const flow = await begin(app);

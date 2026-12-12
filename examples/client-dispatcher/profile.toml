@@ -1,18 +1,20 @@
 config_version = 1
 
 [profile]
-model = "gpt-live-1.1"
-voice = "nuri"
-api_key = "env:OPENAI_API_KEY"
 prompt = "Speak briefly. Use the named agent for delegated read-only work. Never invent file contents or claim a task is running before its start is confirmed."
 
 [profile.live]
 adapter = "gpt-live"
+
+[profile.live.adapters.gpt-live]
+model = "gpt-live-1.1"
+voice = "nuri"
 transport = "webrtc"
 delegation = "client"
 confirmationTimeoutSeconds = 60
-
-[profile.live.dispatcher]
+[profile.live.adapters.gpt-live.secrets]
+api_key = "env:OPENAI_API_KEY"
+[profile.dispatcher]
 adapter = "openai-compatible"
 model = "deepseek-flash"
 base_url = "https://api.deepseek.com"

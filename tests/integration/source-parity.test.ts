@@ -117,12 +117,13 @@ test('voice and builtin receive the same complete 100-skill catalog and rules, t
   });
   close.push(() => peer.close());
   const opts = workspace(`[profile]
-model="gpt-live-1.1"
-voice="nuri"
-dispatcher_model="fixture"
 prompt="Voice routing"
 [profile.live]
 adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+voice="nuri"
+responsesModel="fixture"
 transport="websocket"
 [profile.idle]
 policy="active"

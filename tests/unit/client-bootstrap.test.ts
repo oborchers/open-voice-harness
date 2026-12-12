@@ -1,29 +1,32 @@
+import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { expect, test } from 'bun:test';
 import { effectiveConfig } from '@ovh/core';
 import { clientDispatcherPorts } from '../../packages/server/src/bootstrap/client-dispatcher';
 import { harness } from './helpers';
 
 test('client configuration requires a dispatcher', () => {
-  const config = effectiveConfig([], false).values;
-  const parseRuntimeConfig = (value: unknown) =>
-    effectiveConfig([{ name: 'test', value }], false).values;
-  expect(() =>
-    parseRuntimeConfig({
-      ...config,
-      profile: { ...config.profile, live: { adapter: 'gpt-live', delegation: 'client' } },
-    }),
-  ).toThrow('requires live.dispatcher');
+  const profile = effectiveConfig([], false).values.profile;
+  profile.prompt = 'Fixture';
+  profile.live = { adapter: 'gpt-live', adapters: { 'gpt-live': { delegation: 'client' } } };
+  expect(() => liveRegistry().resolveLive(profile)).toThrow('requires profile.dispatcher');
 });
 test('bootstrap uses the shared model adapter, profile instructions and envelope boundary without eager credentials', () => {
   const { store } = harness();
   const sessionId = store.create('/test').id;
   const profile = effectiveConfig([], false).values.profile;
-  const options = { profile, store, sessionId, secrets: { home: '.' }, validate: () => false };
+  const options = {
+    profile,
+    store,
+    sessionId,
+    secrets: { home: '.' },
+    validate: () => false,
+    enabled: false,
+  };
   try {
     expect(clientDispatcherPorts(options)).toBeUndefined();
-    profile.live = { adapter: 'gpt-live', delegation: 'client' };
-    expect(() => clientDispatcherPorts(options)).toThrow('requires live.dispatcher');
-    profile.live.dispatcher = {
+    options.enabled = true;
+    expect(() => clientDispatcherPorts(options)).toThrow('requires profile.dispatcher');
+    profile.dispatcher = {
       adapter: 'openai-compatible',
       model: 'fixture',
       base_url: 'http://127.0.0.1:1/v1',

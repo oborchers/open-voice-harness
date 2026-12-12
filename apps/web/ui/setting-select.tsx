@@ -2,25 +2,17 @@ import { Select } from 'radix-ui';
 import { Check, ChevronDown } from 'lucide-react';
 import { useId } from 'react';
 
-const labels: Record<string, string> = {
-  'gpt-live-1.1': 'GPT Live 1.1',
-  nuri: 'Nuri',
-  juni: 'Juni',
-  flitz: 'Flitz',
-  webrtc: 'WebRTC (recommended)',
-  websocket: 'WebSocket',
-};
 export function SettingSelect({
   label,
   value,
   options,
   change,
-  disabled = false,
+  disabled,
   hideLabel = false,
 }: {
   label: string;
   value: string;
-  options: { value: string; label?: string }[];
+  options: { value: string; label: string; disabled?: boolean }[];
   change: (value: string) => void;
   disabled?: boolean;
   hideLabel?: boolean;
@@ -40,9 +32,7 @@ export function SettingSelect({
           className="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50"
         >
           <span className="truncate">
-            <Select.Value>
-              {selected?.label ?? labels[value] ?? (value || 'Not configured')}
-            </Select.Value>
+            <Select.Value>{selected?.label ?? 'Not configured'}</Select.Value>
           </span>
           <Select.Icon>
             <ChevronDown className="size-4 shrink-0 text-muted" />
@@ -59,12 +49,11 @@ export function SettingSelect({
                 <Select.Item
                   key={option.value}
                   value={option.value}
+                  disabled={option.disabled}
                   data-value={option.value}
-                  className="relative flex min-h-10 cursor-pointer items-center rounded-lg pr-9 pl-3 text-sm text-ink outline-none data-highlighted:bg-soft"
+                  className="relative flex min-h-10 cursor-pointer items-center rounded-lg pr-9 pl-3 text-sm text-ink outline-none data-highlighted:bg-soft data-disabled:opacity-50"
                 >
-                  <Select.ItemText>
-                    {option.label ?? labels[option.value] ?? option.value}
-                  </Select.ItemText>
+                  <Select.ItemText>{option.label}</Select.ItemText>
                   <Select.ItemIndicator className="absolute right-3">
                     <Check className="size-4" />
                   </Select.ItemIndicator>

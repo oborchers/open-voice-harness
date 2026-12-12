@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createToken, start } from '@ovh/server';
-import type { AudioWelcome, EffectiveConfig } from '@ovh/core/contracts';
+import type { AudioWelcome, PublicConfig } from '@ovh/core/contracts';
 import { earconWav } from '../fixtures/earcons';
 
 test('configured local audio reaches the welcome frame and shares the asset Origin boundary', async () => {
@@ -59,7 +59,7 @@ ended=""
     expect(foreign.status).toBe(403);
     const config = (await (
       await fetch(new URL('/v1/config/effective', runtime.apiUrl), { headers })
-    ).json()) as EffectiveConfig;
+    ).json()) as PublicConfig;
     expect(config.values.profile.earcon_assets?.['ready']).toBe('earcons/custom.wav');
     const stock = await fetch(new URL('/earcons/ended.wav', runtime.url), { headers });
     expect(stock.status).toBe(200);

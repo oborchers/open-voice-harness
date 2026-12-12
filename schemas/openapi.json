@@ -14,7 +14,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EffectiveConfig"
+                  "$ref": "#/components/schemas/PublicConfig"
                 }
               }
             }
@@ -3772,12 +3772,6 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "model": {
-                "type": "string"
-              },
-              "voice": {
-                "type": "string"
-              },
               "prompt": {
                 "type": "string"
               },
@@ -3790,10 +3784,6 @@
               "budget": {
                 "type": "integer",
                 "minimum": 1
-              },
-              "dispatcher_model": {
-                "type": "string",
-                "description": "Text model delegated to by the voice model."
               },
               "backend_prompt": {
                 "type": "string"
@@ -3813,76 +3803,8 @@
                   "type": "string"
                 }
               },
-              "max_session_seconds": {
-                "type": "integer",
-                "minimum": 15
-              },
               "live": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "adapter": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "transport": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "contextLimit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "Live model context window in tokens. Defaults to the adapter compatibility value."
-                  },
-                  "delegation": {
-                    "type": "string",
-                    "enum": [
-                      "responses",
-                      "client"
-                    ],
-                    "description": "Experimental client delegation is read-only. Fixed for the voice session."
-                  },
-                  "dispatcher": {
-                    "$ref": "#/components/schemas/ModelConfig"
-                  },
-                  "confirmationTimeoutSeconds": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 3600,
-                    "description": "Experimental client pending-confirmation lifetime in seconds. Defaults to 60."
-                  },
-                  "interruptionSource": {
-                    "enum": [
-                      "provider",
-                      "local"
-                    ]
-                  },
-                  "startSensitivity": {
-                    "enum": [
-                      "low",
-                      "high"
-                    ]
-                  },
-                  "endSensitivity": {
-                    "enum": [
-                      "low",
-                      "high"
-                    ]
-                  },
-                  "prefixPaddingMs": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2000
-                  },
-                  "silenceDurationMs": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2000
-                  }
-                },
-                "required": [
-                  "adapter"
-                ]
+                "$ref": "#/components/schemas/LiveProfile"
               },
               "recovery": {
                 "$ref": "#/components/schemas/RecoveryConfig"
@@ -4037,13 +3959,6 @@
                   "$ref": "#/components/schemas/SecretReference"
                 }
               },
-              "api_key": {
-                "type": "string",
-                "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$",
-                "not": {
-                  "pattern": "^env:(sk_|ghp_|github_pat_)"
-                }
-              },
               "secret_store": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]*$"
@@ -4097,6 +4012,9 @@
               },
               "attachments": {
                 "$ref": "#/components/schemas/AttachmentPolicy"
+              },
+              "dispatcher": {
+                "$ref": "#/components/schemas/ModelConfig"
               }
             },
             "required": []
@@ -4288,12 +4206,6 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "model": {
-                "type": "string"
-              },
-              "voice": {
-                "type": "string"
-              },
               "prompt": {
                 "type": "string"
               },
@@ -4306,10 +4218,6 @@
               "budget": {
                 "type": "integer",
                 "minimum": 1
-              },
-              "dispatcher_model": {
-                "type": "string",
-                "description": "Text model delegated to by the voice model."
               },
               "backend_prompt": {
                 "type": "string"
@@ -4329,76 +4237,8 @@
                   "type": "string"
                 }
               },
-              "max_session_seconds": {
-                "type": "integer",
-                "minimum": 15
-              },
               "live": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "adapter": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "transport": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "contextLimit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "Live model context window in tokens. Defaults to the adapter compatibility value."
-                  },
-                  "delegation": {
-                    "type": "string",
-                    "enum": [
-                      "responses",
-                      "client"
-                    ],
-                    "description": "Experimental client delegation is read-only. Fixed for the voice session."
-                  },
-                  "dispatcher": {
-                    "$ref": "#/components/schemas/ModelConfig"
-                  },
-                  "confirmationTimeoutSeconds": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 3600,
-                    "description": "Experimental client pending-confirmation lifetime in seconds. Defaults to 60."
-                  },
-                  "interruptionSource": {
-                    "enum": [
-                      "provider",
-                      "local"
-                    ]
-                  },
-                  "startSensitivity": {
-                    "enum": [
-                      "low",
-                      "high"
-                    ]
-                  },
-                  "endSensitivity": {
-                    "enum": [
-                      "low",
-                      "high"
-                    ]
-                  },
-                  "prefixPaddingMs": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2000
-                  },
-                  "silenceDurationMs": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2000
-                  }
-                },
-                "required": [
-                  "adapter"
-                ]
+                "$ref": "#/components/schemas/LiveProfile"
               },
               "recovery": {
                 "$ref": "#/components/schemas/RecoveryConfig"
@@ -4553,13 +4393,6 @@
                   "$ref": "#/components/schemas/SecretReference"
                 }
               },
-              "api_key": {
-                "type": "string",
-                "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$",
-                "not": {
-                  "pattern": "^env:(sk_|ghp_|github_pat_)"
-                }
-              },
               "secret_store": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]*$"
@@ -4613,6 +4446,9 @@
               },
               "attachments": {
                 "$ref": "#/components/schemas/AttachmentPolicy"
+              },
+              "dispatcher": {
+                "$ref": "#/components/schemas/ModelConfig"
               }
             },
             "required": [
@@ -4675,9 +4511,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "^[a-z][a-z0-9-]*$"
+            "$ref": "#/components/schemas/AdapterName"
           },
           "label": {
             "type": "string",
@@ -4800,119 +4634,7 @@
           "settings": {
             "type": "array",
             "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "key": {
-                  "type": "string",
-                  "minLength": 1,
-                  "pattern": "^[a-z][a-zA-Z0-9_]*$"
-                },
-                "label": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "description": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "kind": {
-                  "enum": [
-                    "choice",
-                    "string",
-                    "integer",
-                    "number",
-                    "boolean"
-                  ]
-                },
-                "writable": {
-                  "enum": [
-                    "browser",
-                    "profile"
-                  ]
-                },
-                "default": {
-                  "type": [
-                    "string",
-                    "number",
-                    "boolean"
-                  ]
-                },
-                "visibleWhen": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "key": {
-                      "type": "string",
-                      "minLength": 1,
-                      "pattern": "^[a-z][a-zA-Z0-9_]*$"
-                    },
-                    "value": {
-                      "type": [
-                        "string",
-                        "number",
-                        "boolean"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "key",
-                    "value"
-                  ]
-                },
-                "options": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "value": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "label": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "value",
-                      "label"
-                    ]
-                  },
-                  "minItems": 1
-                },
-                "minimum": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "maximum": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "step": {
-                  "type": "number",
-                  "exclusiveMinimum": 0
-                },
-                "unit": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "presets": {
-                  "type": "array",
-                  "items": {
-                    "type": "number",
-                    "minimum": 0
-                  },
-                  "uniqueItems": true
-                }
-              },
-              "required": [
-                "key",
-                "label",
-                "kind",
-                "writable"
-              ]
+              "$ref": "#/components/schemas/LiveSettingField"
             }
           },
           "secrets": {
@@ -6734,6 +6456,9 @@
               "contextUsageRatio": {
                 "type": "number",
                 "minimum": 0
+              },
+              "final": {
+                "const": true
               }
             },
             "required": [
@@ -8898,11 +8623,10 @@
           },
           "api_key": {
             "type": "string",
-            "pattern": "^env:[A-Za-z_][A-Za-z0-9_]*$",
+            "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$",
             "not": {
               "pattern": "^env:(sk_|ghp_|github_pat_)"
-            },
-            "description": "Optional OpenAI summary credential reference (env:NAME). Gemini defaults to OPENAI_API_KEY. Other adapters inherit the profile credential."
+            }
           }
         },
         "required": [
@@ -9046,7 +8770,8 @@
           "client_away",
           "shutdown",
           "client_replaced",
-          "silence_timeout"
+          "silence_timeout",
+          "cost_limit"
         ]
       },
       "ConversationId": {
@@ -10921,149 +10646,34 @@
         "additionalProperties": false,
         "properties": {
           "adapter": {
-            "enum": [
-              "fake",
-              "gpt-live",
-              "gemini-live"
-            ]
+            "$ref": "#/components/schemas/AdapterName"
           },
-          "model": {
-            "type": "string",
-            "minLength": 1
-          },
-          "voice": {
-            "type": "string",
-            "minLength": 1
-          },
-          "transport": {
-            "enum": [
-              "websocket",
-              "webrtc"
-            ]
-          },
-          "interruptionSource": {
-            "enum": [
-              "provider",
-              "local"
-            ]
-          },
-          "startSensitivity": {
-            "enum": [
-              "low",
-              "high"
-            ]
-          },
-          "endSensitivity": {
-            "enum": [
-              "low",
-              "high"
-            ]
-          },
-          "prefixPaddingMs": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 2000
-          },
-          "silenceDurationMs": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 2000
+          "adapters": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AdapterSettingsBlock"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/AdapterName"
+            }
           }
         },
         "required": []
-      },
-      "LiveSettingsCatalog": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "adapter": {
-            "enum": [
-              "fake",
-              "gpt-live",
-              "gemini-live"
-            ]
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1
-          },
-          "models": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "voices": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "transports": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "websocket",
-                "webrtc"
-              ]
-            }
-          },
-          "interruptionSources": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "provider",
-                "local"
-              ]
-            },
-            "uniqueItems": true
-          },
-          "detectionSettings": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "startSensitivity",
-                "endSensitivity",
-                "prefixPaddingMs",
-                "silenceDurationMs"
-              ]
-            },
-            "uniqueItems": true
-          }
-        },
-        "required": [
-          "adapter",
-          "label",
-          "models",
-          "voices",
-          "transports"
-        ]
       },
       "LiveSettings": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "values": {
-            "$ref": "#/components/schemas/LiveSettingsInput"
+          "selected": {
+            "$ref": "#/components/schemas/AdapterName"
           },
-          "defaults": {
-            "$ref": "#/components/schemas/LiveSettingsInput"
+          "selectedOrigin": {
+            "type": "string"
           },
-          "overrides": {
-            "$ref": "#/components/schemas/LiveSettingsInput"
-          },
-          "origins": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "catalog": {
+          "adapters": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LiveSettingsCatalog"
+              "$ref": "#/components/schemas/LiveAdapterSettings"
             }
           },
           "applies": {
@@ -11071,11 +10681,9 @@
           }
         },
         "required": [
-          "values",
-          "defaults",
-          "overrides",
-          "origins",
-          "catalog",
+          "selected",
+          "selectedOrigin",
+          "adapters",
           "applies"
         ]
       },
@@ -11200,6 +10808,409 @@
         "required": [
           "agent",
           "title"
+        ]
+      },
+      "AdapterName": {
+        "type": "string",
+        "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-z0-9-]*$",
+        "minLength": 1
+      },
+      "AdapterSettingValue": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "AdapterProfile": {
+        "type": "object",
+        "propertyNames": {
+          "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-zA-Z0-9_]*$"
+        },
+        "properties": {
+          "secrets": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-zA-Z0-9_]*$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^(secret:[A-Za-z0-9_][A-Za-z0-9_./ -]*|env:[A-Za-z_][A-Za-z0-9_]*)$",
+              "not": {
+                "pattern": "^env:(sk_|ghp_|github_pat_)"
+              }
+            }
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/AdapterSettingValue"
+        }
+      },
+      "LiveProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "$ref": "#/components/schemas/AdapterName"
+          },
+          "adapters": {
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/components/schemas/AdapterName"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AdapterProfile"
+            }
+          }
+        }
+      },
+      "PublicConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "values": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "server": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "port": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  },
+                  "api_scope": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "local"
+                    ],
+                    "description": "Agent API exposure. Defaults to local with authenticated public_url, otherwise public."
+                  },
+                  "api_port": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535,
+                    "description": "Loopback API listener port in local scope. Zero selects an available port."
+                  }
+                },
+                "required": [
+                  "port"
+                ]
+              },
+              "profile": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "live": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "adapter": {
+                        "$ref": "#/components/schemas/AdapterName"
+                      },
+                      "adapters": {
+                        "type": "object",
+                        "propertyNames": {
+                          "$ref": "#/components/schemas/AdapterName"
+                        },
+                        "additionalProperties": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/AdapterSettingValue"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "adapter",
+                      "adapters"
+                    ]
+                  },
+                  "earcon_assets": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "live"
+                ]
+              }
+            },
+            "required": [
+              "server",
+              "profile"
+            ]
+          },
+          "origins": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "projectTrusted": {
+            "type": "boolean"
+          },
+          "selectedAdapter": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "origin": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "origin"
+            ]
+          }
+        },
+        "required": [
+          "values",
+          "origins",
+          "projectTrusted",
+          "selectedAdapter"
+        ]
+      },
+      "AdapterSettingsValues": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/AdapterSettingValue"
+        },
+        "propertyNames": {
+          "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-zA-Z0-9_]*$"
+        }
+      },
+      "AdapterSettingsBlock": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "configVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "values": {
+            "$ref": "#/components/schemas/AdapterSettingsValues"
+          }
+        },
+        "required": [
+          "configVersion",
+          "values"
+        ]
+      },
+      "LiveSettingsDescriptor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AdapterName"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "stable",
+              "experimental"
+            ]
+          },
+          "configVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveSettingField"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "status",
+          "configVersion",
+          "settings"
+        ]
+      },
+      "LiveAdapterSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "descriptor": {
+            "$ref": "#/components/schemas/LiveSettingsDescriptor"
+          },
+          "values": {
+            "$ref": "#/components/schemas/AdapterSettingsValues"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/AdapterSettingsValues"
+          },
+          "overrides": {
+            "$ref": "#/components/schemas/AdapterSettingsValues"
+          },
+          "origins": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "selectable": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "descriptor",
+          "values",
+          "defaults",
+          "overrides",
+          "origins",
+          "selectable",
+          "issues"
+        ]
+      },
+      "LiveSettingField": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z][a-zA-Z0-9_]*$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "choice",
+              "string",
+              "integer",
+              "number",
+              "boolean"
+            ]
+          },
+          "writable": {
+            "enum": [
+              "browser",
+              "profile"
+            ]
+          },
+          "default": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "visibleWhen": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[a-z][a-zA-Z0-9_]*$"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            },
+            "required": [
+              "key",
+              "value"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "value",
+                "label"
+              ]
+            },
+            "minItems": 1
+          },
+          "minimum": {
+            "type": "number",
+            "minimum": 0
+          },
+          "maximum": {
+            "type": "number",
+            "minimum": 0
+          },
+          "step": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            },
+            "uniqueItems": true
+          },
+          "unlimitedAtZero": {
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "voice",
+              "detection",
+              "limits"
+            ]
+          },
+          "displayScale": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Internal units per unit shown in the browser."
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "writable"
         ]
       }
     }

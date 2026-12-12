@@ -1,19 +1,18 @@
-import type { SummaryTransport } from '@ovh/core/contracts';
-import { providerKey } from './provider';
-import type { CredentialSource } from './provider';
+import type { SlotResolver, SummaryTransport } from '@ovh/core/contracts';
 
-/** Existing environment credential ownership stays in the runtime boundary. */
 export function summaryTransport(
-  apiKeyEnv: CredentialSource,
+  secret: SlotResolver,
   endpoint = 'https://api.openai.com/v1/responses',
 ): SummaryTransport {
   return {
     async send(body, signal) {
       if (signal.aborted) throw notSent('Summary request aborted before sending');
-      const key = await providerKey(apiKeyEnv).catch(() => {
+      let key: string;
+      try {
+        key = await secret('api_key')();
+      } catch {
         throw notSent('Configured summary API key reference is missing');
-      });
-      if (!key) throw notSent('Configured summary API key environment variable is missing');
+      }
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },

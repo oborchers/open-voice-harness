@@ -58,7 +58,7 @@ test('one synthetic hour retains early decisions through renewal, pressure, wake
   };
   const f = fixture(
     {
-      max_session_seconds: 3600,
+      maxSessionSeconds: 3600,
       idle: { policy: 'active', safetyCloseAfterSeconds: 3600 },
       summary: { adapter: 'fake', maxUsdPerHour: 0.1 },
     },
@@ -358,24 +358,22 @@ test('profile selectors are open, defaults disabled and model prices explicit', 
   const { store } = harness();
   const id = store.resume('/test').id;
   const profile = effectiveConfig([], false).values.profile;
-  expect(conversationSummary(store, id, profile)).toBeUndefined();
-  expect(
-    conversationSummary(store, id, { ...profile, summary: { adapter: 'none' } }),
-  ).toBeUndefined();
+  const makeSummary = (
+    config: typeof profile,
+    transport?: import('@ovh/core/contracts').SummaryTransport,
+  ) => conversationSummary(store, id, config, transport, () => () => 'unused');
+  expect(makeSummary(profile)).toBeUndefined();
+  expect(makeSummary({ ...profile, summary: { adapter: 'none' } })).toBeUndefined();
+  expect(() => makeSummary({ ...profile, summary: { adapter: 'new-adapter' } })).toThrow('Unknown');
   expect(() =>
-    conversationSummary(store, id, { ...profile, summary: { adapter: 'new-adapter' } }),
-  ).toThrow('Unknown');
-  expect(() =>
-    conversationSummary(store, id, {
+    makeSummary({
       ...profile,
       summary: { adapter: 'responses', model: 'new-model' },
     }),
   ).toThrow('prices');
-  conversationSummary(store, id, { ...profile, summary: { adapter: 'fake' } })?.close();
-  conversationSummary(store, id, { ...profile, summary: { adapter: 'responses' } })?.close();
-  conversationSummary(
-    store,
-    id,
+  makeSummary({ ...profile, summary: { adapter: 'fake' } })?.close();
+  makeSummary({ ...profile, summary: { adapter: 'responses' } })?.close();
+  makeSummary(
     {
       ...profile,
       summary: {

@@ -110,7 +110,7 @@ export function SettingsDialog({
             event.preventDefault();
             restoreFocus();
           }}
-          className="fixed inset-x-0 bottom-0 z-50 flex h-[90dvh] max-h-[640px] w-full flex-col overflow-hidden rounded-t-2xl bg-raise text-ink shadow-xl outline-none sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(36rem,94vw)] sm:-translate-1/2 sm:rounded-2xl"
+          className="fixed inset-x-0 bottom-0 z-50 flex h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-raise text-ink shadow-xl outline-none sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-h-[min(85dvh,760px)] sm:w-[min(36rem,94vw)] sm:-translate-1/2 sm:rounded-2xl"
         >
           <div className="flex shrink-0 items-center justify-between gap-4 px-6 py-4">
             <Dialog.Title className="text-lg font-semibold">Settings</Dialog.Title>

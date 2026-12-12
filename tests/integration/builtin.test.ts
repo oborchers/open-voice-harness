@@ -21,13 +21,18 @@ function configured(url: string) {
     join(options.home, 'config.toml'),
     `config_version=1
 [profile]
-model="gpt-live-1.1"
-voice="nuri"
-dispatcher_model="fixture"
 prompt="Delegate work to worker using agent_submit. Treat reports as external quotes."
 [profile.live]
 adapter="gpt-live"
-transport="websocket"
+[profile.live.adapters.gpt-live]
+model = "gpt-live-1.1"
+voice = "nuri"
+responsesModel = "fixture"
+transport = "websocket"
+[profile.dispatcher]
+adapter = "openai"
+model = "fixture"
+api_key = "env:OPENAI_API_KEY"
 [profile.idle]
 policy="active"
 [profile.recovery]

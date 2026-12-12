@@ -4,6 +4,7 @@ import type { SessionId, LiveAdapter } from '@ovh/core/contracts';
 import type {
   AudioPacket,
   AudioControl,
+  AudioSignal,
   AudioWelcome,
   LiveEvent,
   RuntimeConfig,
@@ -95,9 +96,18 @@ export function rememberTranscript(
     hearing: event.role === 'user' ? 'received' : 'uncertain',
   });
 }
-export function recordProviderOpened(store: Store, id: SessionId, live: LiveAdapter): void {
+export function recordProviderOpened(
+  store: Store,
+  id: SessionId,
+  live: LiveAdapter,
+  resolved: ResolvedLive,
+): void {
+  const { billing, connection } = resolved;
   store.recordEvent(id, 'provider.opened', {
-    usdPerMinute: live.capabilities.idleCapabilities?.activeBilling.perMinute ?? null,
+    ...(billing ? { adapter: billing.adapter, priceVersion: billing.priceVersion ?? null } : {}),
+    ...(connection.model ? { model: connection.model } : {}),
+    usdPerMinute:
+      billing?.usdPerMinute ?? live.capabilities.idleCapabilities?.activeBilling.perMinute ?? null,
   });
 }
 
@@ -133,4 +143,13 @@ export function reserveProvider(
 
 export function controlGeneration(control: Exclude<AudioControl, { type: 'hello' | 'finish' }>) {
   return control.type === 'receipt' ? control.progress : control;
+}
+
+export function connectionSignal(session: Session, reason: string): AudioSignal {
+  return { type: 'connection', reason, providerGen: session.providerGen };
+}
+
+export function recordInactiveProviderEvent(store: Store, id: SessionId, event: LiveEvent): void {
+  if (['usage', 'closed', 'rtc.close_requested'].includes(event.type))
+    store.recordEvent(id, `live.${event.type}`, event);
 }

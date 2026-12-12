@@ -56,13 +56,12 @@ const defaults: ConfigLayer = {
       ],
     },
     approvals: { mode: 'ask' },
-    live: { adapter: 'fake' },
+    live: {},
     minimum_effect_guarantee: 'opaque',
     idle: idleDefaults,
     report: reportDefaults,
     budget: 4000,
     event_replay_limit: 10000,
-    max_session_seconds: 7200,
     language: 'en',
     strings: {
       task_notice:
@@ -99,6 +98,7 @@ const defaults: ConfigLayer = {
         'We are connected again after {seconds} seconds. Summarize the current state briefly. There are {tasks} open tasks, {requests} questions and {messages} messages.',
       session_limit:
         'The voice session has reached its time limit. Start a new session to continue.',
+      cost_limit: 'The estimated voice cost reached the configured limit.',
       wake_limit: 'The voice wake limit for this hour has been reached. Try again later.',
       provider_limit:
         'The provider could not maintain a stable connection. Start a new session to try again.',
@@ -128,9 +128,11 @@ function overlay(
   prefix = '',
 ): void {
   for (const [key, value] of Object.entries(input)) {
+    if (['__proto__', 'constructor', 'prototype'].includes(key))
+      throw new Error('Invalid configuration key');
     const path = prefix ? `${prefix}.${key}` : key;
     if (isObject(value)) {
-      const existing = target[key];
+      const existing = Object.hasOwn(target, key) ? target[key] : undefined;
       const nested = isObject(existing) ? existing : {};
       target[key] = nested;
       overlay(nested, value, source, origins, path);
@@ -152,18 +154,13 @@ export function effectiveConfig(layers: Layer[], projectTrusted: boolean): Effec
       parsed.server.public_url && parsed.auth.mode !== 'none' ? 'local' : 'public';
     origins['server.api_scope'] = 'defaults';
   }
-  if (parsed.profile.live.transport === undefined) {
-    parsed.profile.live.transport =
-      parsed.profile.live.adapter === 'gpt-live' ? 'webrtc' : 'websocket';
-    origins['profile.live.transport'] = 'defaults';
-  }
+  const adapter = parsed.profile.live.adapter;
   return {
     values: parsed,
     origins,
     projectTrusted,
-    selectedAdapter: {
-      name: parsed.profile.live.adapter,
-      origin: origins['profile.live.adapter']!,
-    },
+    ...(adapter
+      ? { selectedAdapter: { name: adapter, origin: origins['profile.live.adapter']! } }
+      : {}),
   };
 }

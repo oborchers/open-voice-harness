@@ -67,6 +67,16 @@ export type ConversationId = string & {readonly __brand: "ConversationId"};
 export type Record = Task | Message | Request | Call | Turn | Item | Attempt | Agent;
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AdapterName".
+ */
+export type AdapterName = string;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AdapterSettingValue".
+ */
+export type AdapterSettingValue = string | number | boolean;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "EffectGuarantee".
  */
 export type EffectGuarantee = "gated" | "observed" | "opaque";
@@ -391,6 +401,7 @@ export type LiveEvent =
       seconds: number | null;
       details: JsonValue;
       contextUsageRatio?: number;
+      final?: true;
     }
   | {
       type: "closed";
@@ -483,7 +494,8 @@ export type ProviderCloseReason =
   | "client_away"
   | "shutdown"
   | "client_replaced"
-  | "silence_timeout";
+  | "silence_timeout"
+  | "cost_limit";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "EarconChoice".
@@ -727,17 +739,11 @@ export interface ConfigLayer {
     oidc?: OidcConfig;
   };
   profile?: {
-    model?: string;
-    voice?: string;
     prompt?: string;
     strings?: {
       [k: string]: string;
     };
     budget?: number;
-    /**
-     * Text model delegated to by the voice model.
-     */
-    dispatcher_model?: string;
     backend_prompt?: string;
     detector?: DetectorConfig;
     player?: PlayerConfig;
@@ -745,29 +751,7 @@ export interface ConfigLayer {
     earcon_assets?: {
       [k: string]: string;
     };
-    max_session_seconds?: number;
-    live?: {
-      adapter: string;
-      transport?: string;
-      /**
-       * Live model context window in tokens. Defaults to the adapter compatibility value.
-       */
-      contextLimit?: number;
-      /**
-       * Experimental client delegation is read-only. Fixed for the voice session.
-       */
-      delegation?: "responses" | "client";
-      dispatcher?: ModelConfig;
-      /**
-       * Experimental client pending-confirmation lifetime in seconds. Defaults to 60.
-       */
-      confirmationTimeoutSeconds?: number;
-      interruptionSource?: "provider" | "local";
-      startSensitivity?: "low" | "high";
-      endSensitivity?: "low" | "high";
-      prefixPaddingMs?: number;
-      silenceDurationMs?: number;
-    };
+    live?: LiveProfile;
     recovery?: RecoveryConfig;
     tools?: {
       enabled?: string[];
@@ -810,7 +794,6 @@ export interface ConfigLayer {
     credentials?: {
       [k: string]: SecretReference;
     };
-    api_key?: string;
     secret_store?: string;
     base_url?: string;
     /**
@@ -831,6 +814,7 @@ export interface ConfigLayer {
       require_idle_voice?: boolean;
     };
     attachments?: AttachmentPolicy;
+    dispatcher?: ModelConfig;
   };
 }
 /**
@@ -957,32 +941,28 @@ export interface DuckingConfig {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ModelConfig".
+ * via the `definition` "LiveProfile".
  */
-export interface ModelConfig {
-  adapter: string;
-  model: string;
-  api_key?: string;
-  secret_store?: string;
-  /**
-   * OpenAI-compatible endpoints only: send reasoning.enabled when explicitly configured.
-   */
-  reasoning_enabled?: boolean;
-  base_url?: string;
-  context_window_tokens?: number;
-  max_output_tokens?: number;
-  input_cost_per_token?: number;
-  output_cost_per_token?: number;
-  /**
-   * Explicit AI SDK provider options, including reasoning controls.
-   */
-  provider_options?: {
-    [k: string]: JsonValue;
+export interface LiveProfile {
+  adapter?: AdapterName;
+  adapters?: {
+    [k: string]: AdapterProfile;
   };
-  /**
-   * OpenAI-compatible endpoints only: explicitly send thinking.type enabled or disabled (DeepSeek).
-   */
-  thinking_enabled?: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AdapterProfile".
+ */
+export interface AdapterProfile {
+  secrets?: {
+    [k: string]: string;
+  };
+  [k: string]:
+    | AdapterSettingValue
+    | {
+        [k: string]: string;
+      }
+    | undefined;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1132,6 +1112,35 @@ export interface AgentProfile {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelConfig".
+ */
+export interface ModelConfig {
+  adapter: string;
+  model: string;
+  api_key?: string;
+  secret_store?: string;
+  /**
+   * OpenAI-compatible endpoints only: send reasoning.enabled when explicitly configured.
+   */
+  reasoning_enabled?: boolean;
+  base_url?: string;
+  context_window_tokens?: number;
+  max_output_tokens?: number;
+  input_cost_per_token?: number;
+  output_cost_per_token?: number;
+  /**
+   * Explicit AI SDK provider options, including reasoning controls.
+   */
+  provider_options?: {
+    [k: string]: JsonValue;
+  };
+  /**
+   * OpenAI-compatible endpoints only: explicitly send thinking.type enabled or disabled (DeepSeek).
+   */
+  thinking_enabled?: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "BuiltinLimits".
  */
 export interface BuiltinLimits {
@@ -1183,9 +1192,6 @@ export interface SummaryConfig {
   inputUsdPerMillion?: number;
   outputUsdPerMillion?: number;
   maxCharacters?: number;
-  /**
-   * Optional OpenAI summary credential reference (env:NAME). Gemini defaults to OPENAI_API_KEY. Other adapters inherit the profile credential.
-   */
   api_key?: string;
 }
 /**
@@ -1286,17 +1292,11 @@ export interface RuntimeConfig {
     oidc?: OidcConfig;
   };
   profile: {
-    model?: string;
-    voice?: string;
     prompt?: string;
     strings: {
       [k: string]: string;
     };
     budget: number;
-    /**
-     * Text model delegated to by the voice model.
-     */
-    dispatcher_model?: string;
     backend_prompt?: string;
     detector?: DetectorConfig;
     player?: PlayerConfig;
@@ -1304,29 +1304,7 @@ export interface RuntimeConfig {
     earcon_assets?: {
       [k: string]: string;
     };
-    max_session_seconds?: number;
-    live: {
-      adapter: string;
-      transport?: string;
-      /**
-       * Live model context window in tokens. Defaults to the adapter compatibility value.
-       */
-      contextLimit?: number;
-      /**
-       * Experimental client delegation is read-only. Fixed for the voice session.
-       */
-      delegation?: "responses" | "client";
-      dispatcher?: ModelConfig;
-      /**
-       * Experimental client pending-confirmation lifetime in seconds. Defaults to 60.
-       */
-      confirmationTimeoutSeconds?: number;
-      interruptionSource?: "provider" | "local";
-      startSensitivity?: "low" | "high";
-      endSensitivity?: "low" | "high";
-      prefixPaddingMs?: number;
-      silenceDurationMs?: number;
-    };
+    live: LiveProfile;
     recovery?: RecoveryConfig;
     tools?: {
       enabled?: string[];
@@ -1369,7 +1347,6 @@ export interface RuntimeConfig {
     credentials?: {
       [k: string]: SecretReference;
     };
-    api_key?: string;
     secret_store?: string;
     base_url?: string;
     /**
@@ -1390,6 +1367,7 @@ export interface RuntimeConfig {
       require_idle_voice?: boolean;
     };
     attachments?: AttachmentPolicy;
+    dispatcher?: ModelConfig;
   };
 }
 /**
@@ -1516,7 +1494,7 @@ export interface HistoryItem {
  * via the `definition` "LiveAdapterDescriptor".
  */
 export interface LiveAdapterDescriptor {
-  id: string;
+  id: AdapterName;
   label: string;
   status: "stable" | "experimental";
   contractVersion: 1;
@@ -1543,36 +1521,7 @@ export interface LiveAdapterDescriptor {
     sources: ("provider" | "local")[];
     manualStop: "supported" | "unsupported" | "unverified";
   };
-  settings: {
-    key: string;
-    label: string;
-    description?: string;
-    kind: "choice" | "string" | "integer" | "number" | "boolean";
-    writable: "browser" | "profile";
-    default?: string | number | boolean;
-    visibleWhen?: {
-      key: string;
-      value: string | number | boolean;
-    };
-    /**
-     * @minItems 1
-     */
-    options?: [
-      {
-        value: string;
-        label: string;
-      },
-      ...{
-        value: string;
-        label: string;
-      }[]
-    ];
-    minimum?: number;
-    maximum?: number;
-    step?: number;
-    unit?: string;
-    presets?: number[];
-  }[];
+  settings: LiveSettingField[];
   secrets: {
     slot: string;
     label: string;
@@ -1601,6 +1550,46 @@ export interface LiveAdapterDescriptor {
       };
     };
   };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveSettingField".
+ */
+export interface LiveSettingField {
+  key: string;
+  label: string;
+  description?: string;
+  kind: "choice" | "string" | "integer" | "number" | "boolean";
+  writable: "browser" | "profile";
+  default?: string | number | boolean;
+  visibleWhen?: {
+    key: string;
+    value: string | number | boolean;
+  };
+  /**
+   * @minItems 1
+   */
+  options?: [
+    {
+      value: string;
+      label: string;
+    },
+    ...{
+      value: string;
+      label: string;
+    }[]
+  ];
+  minimum?: number;
+  maximum?: number;
+  step?: number;
+  unit?: string;
+  presets?: number[];
+  unlimitedAtZero?: boolean;
+  group?: "voice" | "detection" | "limits";
+  /**
+   * Internal units per unit shown in the browser.
+   */
+  displayScale?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3432,42 +3421,61 @@ export interface TypedMessage {
  * via the `definition` "LiveSettingsInput".
  */
 export interface LiveSettingsInput {
-  adapter?: "fake" | "gpt-live" | "gemini-live";
-  model?: string;
-  voice?: string;
-  transport?: "websocket" | "webrtc";
-  interruptionSource?: "provider" | "local";
-  startSensitivity?: "low" | "high";
-  endSensitivity?: "low" | "high";
-  prefixPaddingMs?: number;
-  silenceDurationMs?: number;
+  adapter?: AdapterName;
+  adapters?: {
+    [k: string]: AdapterSettingsBlock;
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "LiveSettingsCatalog".
+ * via the `definition` "AdapterSettingsBlock".
  */
-export interface LiveSettingsCatalog {
-  adapter: "fake" | "gpt-live" | "gemini-live";
-  label: string;
-  models: string[];
-  voices: string[];
-  transports: ("websocket" | "webrtc")[];
-  interruptionSources?: ("provider" | "local")[];
-  detectionSettings?: ("startSensitivity" | "endSensitivity" | "prefixPaddingMs" | "silenceDurationMs")[];
+export interface AdapterSettingsBlock {
+  configVersion: number;
+  values: AdapterSettingsValues;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AdapterSettingsValues".
+ */
+export interface AdapterSettingsValues {
+  [k: string]: AdapterSettingValue;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "LiveSettings".
  */
 export interface LiveSettings {
-  values: LiveSettingsInput;
-  defaults: LiveSettingsInput;
-  overrides: LiveSettingsInput;
+  selected: AdapterName;
+  selectedOrigin: string;
+  adapters: LiveAdapterSettings[];
+  applies: "next-call";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveAdapterSettings".
+ */
+export interface LiveAdapterSettings {
+  descriptor: LiveSettingsDescriptor;
+  values: AdapterSettingsValues;
+  defaults: AdapterSettingsValues;
+  overrides: AdapterSettingsValues;
   origins: {
     [k: string]: string;
   };
-  catalog: LiveSettingsCatalog[];
-  applies: "next-call";
+  selectable: boolean;
+  issues: string[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveSettingsDescriptor".
+ */
+export interface LiveSettingsDescriptor {
+  id: AdapterName;
+  label: string;
+  status: "stable" | "experimental";
+  configVersion: number;
+  settings: LiveSettingField[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3508,4 +3516,44 @@ export interface EarconSettings {
 export interface BrowserSettingsInput {
   live?: LiveSettingsInput;
   earcons?: EarconSettingsInput;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "PublicConfig".
+ */
+export interface PublicConfig {
+  values: {
+    server: {
+      port: number;
+      /**
+       * Agent API exposure. Defaults to local with authenticated public_url, otherwise public.
+       */
+      api_scope?: "public" | "local";
+      /**
+       * Loopback API listener port in local scope. Zero selects an available port.
+       */
+      api_port?: number;
+    };
+    profile: {
+      live: {
+        adapter: AdapterName;
+        adapters: {
+          [k: string]: {
+            [k: string]: AdapterSettingValue;
+          };
+        };
+      };
+      earcon_assets?: {
+        [k: string]: string;
+      };
+    };
+  };
+  origins: {
+    [k: string]: string;
+  };
+  projectTrusted: boolean;
+  selectedAdapter: {
+    name: string;
+    origin: string;
+  };
 }

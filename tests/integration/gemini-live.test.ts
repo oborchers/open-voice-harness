@@ -131,8 +131,12 @@ test('experimental profile connects through local Gemini socket, clears playback
     const settings = (await (
       await fetch(new URL('/v1/settings/live', runtime.url))
     ).json()) as LiveSettings;
-    expect(settings.values.adapter).toBe('gemini-live');
-    expect(settings.catalog.map((item) => item.adapter)).toEqual(['gemini-live', 'fake']);
+    expect(settings.selected).toBe('gemini-live');
+    expect(
+      settings.adapters
+        .filter(({ selectable }) => selectable)
+        .map(({ descriptor }) => descriptor.id),
+    ).toEqual(['fake', 'gemini-live']);
     expect(reads).toBe(0);
     const connection = await client(runtime.url, cleanup);
     connection.ws.binaryType = 'arraybuffer';
@@ -348,7 +352,7 @@ test('typed Gemini input waits for setup and times out when a reconnect stays un
 }, 10000);
 
 for (const limit of ['time_limit', 'cost_limit'] as const) {
-  test(`server-wide Gemini allowance survives profile replacement and conversation changes: ${limit}`, async () => {
+  test(`Gemini limits after a provider switch and a new conversation: ${limit}`, async () => {
     const { virtualTime } = await import('../unit/time');
     const time = virtualTime();
     const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-budget-'));
@@ -409,12 +413,7 @@ for (const limit of ['time_limit', 'cost_limit'] as const) {
       const offline = await client(runtime.url, cleanup);
       offline.ws.send(JSON.stringify({ type: 'finish' }));
       await offline.closed;
-      await settings({
-        adapter: 'gemini-live',
-        model: 'gemini-4-live',
-        voice: 'Kore',
-        transport: 'websocket',
-      });
+      await settings({ adapter: 'gemini-live' });
       const response = await fetch(new URL('/v1/conversations', runtime.url), {
         method: 'POST',
         headers: {
@@ -426,7 +425,7 @@ for (const limit of ['time_limit', 'cost_limit'] as const) {
       });
       expect(response.status).toBe(200);
       const next = await client(runtime.url, cleanup);
-      if (limit === 'time_limit') time.advance(300000);
+      if (limit === 'time_limit') time.advance(600000);
       else
         connections
           .at(-1)!
@@ -445,8 +444,9 @@ for (const limit of ['time_limit', 'cost_limit'] as const) {
       if (limit === 'cost_limit') {
         const events = runtime.store.events(0).filter((event) => event.type === 'live.usage');
         expect(
-          (events.at(-1)!.data as { details: { estimatedUsd: number } }).details.estimatedUsd,
-        ).toBeCloseTo(1.02);
+          (events.at(-1)!.data as { details: { estimatedTurnUsd: number } }).details
+            .estimatedTurnUsd,
+        ).toBeCloseTo(0.72);
       }
     } finally {
       cleanup.forEach((close) => close());

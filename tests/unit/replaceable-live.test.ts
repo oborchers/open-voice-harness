@@ -15,8 +15,9 @@ test('provider replacement retains subscriptions and forwards optional and requi
   const activity: boolean[] = [];
   second.activity = (speaking) => activity.push(speaking);
   let count = 0;
-  const resolved = resolvedLive(effectiveConfig([], false).values.profile);
-  const owned = replaceableLive(() => ({ adapter: count++ ? second : first, resolved }));
+  const profile = effectiveConfig([], false).values.profile;
+  const resolved = resolvedLive(profile);
+  const owned = replaceableLive(() => ({ adapter: count++ ? second : first, resolved, profile }));
   const live = owned.adapter;
   const seen: LiveEvent[] = [];
   const unsubscribe = live.subscribe((event) => seen.push(event));

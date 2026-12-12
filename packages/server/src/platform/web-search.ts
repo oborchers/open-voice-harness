@@ -1,6 +1,11 @@
-import type { JsonValue, SearchConfig, SearchResult, WebSearchInput } from '@ovh/core/contracts';
-import { secretStore, validateSecretName } from './secrets';
-import type { SecretOptions } from './secrets';
+import type {
+  JsonValue,
+  SearchConfig,
+  SearchResult,
+  SlotResolver,
+  WebSearchInput,
+} from '@ovh/core/contracts';
+import { validateSecretName } from './secrets';
 
 export type SearchHttp = (url: URL, init: RequestInit) => Promise<Response>;
 const http: SearchHttp = (url, init) => fetch(url, { ...init, redirect: 'error' });
@@ -81,20 +86,6 @@ async function responseJson(response: Response, maxBytes: number): Promise<unkno
     await reader.cancel();
   }
 }
-async function key(config: SearchConfig, secrets: SecretOptions): Promise<string> {
-  const match = /^(secret|env):(.+)$/.exec(config.api_key ?? '');
-  if (!match) throw new Error('Search credential reference required');
-  try {
-    const value = await secretStore(
-      match[1] === 'env' ? 'env' : (config.secret_store ?? 'bun'),
-      secrets,
-    ).get(match[2]!);
-    if (value) return value;
-  } catch {
-    /* Do not expose store errors or secret values. */
-  }
-  throw new Error('Search credential unavailable');
-}
 function request(
   config: SearchConfig,
   input: WebSearchInput,
@@ -165,7 +156,7 @@ export async function searchWeb(
   config: SearchConfig,
   input: WebSearchInput,
   ports: {
-    secrets: SecretOptions;
+    secret: SlotResolver;
     http?: SearchHttp | undefined;
     mcp?: (input: JsonValue, signal: AbortSignal) => Promise<JsonValue>;
   },
@@ -179,7 +170,7 @@ export async function searchWeb(
     if (config.mcp_count_argument) args[config.mcp_count_argument] = input.count ?? 5;
     results = mcpResults(await ports.mcp(args, signal), input.count ?? 5);
   } else {
-    const credential = config.provider === 'searxng' ? undefined : await key(config, ports.secrets);
+    const credential = config.provider === 'searxng' ? undefined : await ports.secret('api_key')();
     signal.throwIfAborted();
     const [url, init] = request(config, input, credential);
     let body: unknown;

@@ -40,7 +40,7 @@ function fixture(
     `config_version=1
 [auth]
 mode="token"
-${options.client ? '[profile.live]\nadapter="fake"\ndelegation="client"\n[profile.live.dispatcher]\nadapter="openai-compatible"\nmodel="test"\nbase_url="http://127.0.0.1:1"' : ''}
+${options.client ? '[profile.live]\nadapter="fake"\n[profile.live.adapters.fake]\ndelegation="client"\n[profile.dispatcher]\nadapter="openai-compatible"\nmodel="test"\nbase_url="http://127.0.0.1:1"' : ''}
 ${options.limits ?? ''}
 `,
   );

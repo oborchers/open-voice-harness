@@ -1,3 +1,9 @@
+import type {
+  AdapterSettingsValues,
+  LiveAdapterDescriptor,
+  LiveSettings,
+  LiveSettingsInput,
+} from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { entry, fakes, session, snapshot, permission, record, spoken, task } from './web-fakes';
@@ -460,40 +466,86 @@ test('the bundle entry mounts the app and stops its stream when the page goes', 
   await push(() => window.dispatchEvent(new Event('pagehide')));
 });
 
+function field(
+  key: string,
+  label: string,
+  options: [string, ...string[]],
+  labels = options,
+): LiveAdapterDescriptor['settings'][number] {
+  const format = (value: string, index: number) => ({ value, label: labels[index] ?? value });
+  return {
+    key,
+    label,
+    kind: 'choice',
+    writable: 'browser',
+    options: [format(options[0], 0), ...options.slice(1).map((value, i) => format(value, i + 1))],
+  };
+}
+function changed(values: AdapterSettingsValues): LiveSettingsInput {
+  return { adapters: { 'gpt-live': { configVersion: 1, values } } };
+}
 function voiceSettings(value: Fakes) {
-  const initial: import('@ovh/core/contracts').LiveSettings = {
-    values: { adapter: 'gpt-live', model: 'gpt-live-1.1', voice: 'nuri', transport: 'webrtc' },
-    defaults: { adapter: 'gpt-live', model: 'gpt-live-1.1', voice: 'nuri', transport: 'webrtc' },
-    overrides: {},
-    origins: { voice: 'global' },
+  const defaults = { model: 'gpt-live-1.1', voice: 'nuri', transport: 'webrtc' };
+  const initial: LiveSettings = {
+    selected: 'gpt-live',
+    selectedOrigin: 'global',
     applies: 'next-call',
-    catalog: [
+    adapters: [
       {
-        adapter: 'gpt-live',
-        label: 'OpenAI GPT-Live',
-        models: ['gpt-live-1.1'],
-        voices: ['nuri', 'juni'],
-        transports: ['webrtc', 'websocket'],
+        descriptor: {
+          id: 'gpt-live',
+          label: 'OpenAI GPT-Live',
+          status: 'stable',
+          configVersion: 1,
+          settings: [
+            field('model', 'Live model', ['gpt-live-1.1'], ['GPT-Live 1.1']),
+            field('voice', 'Voice', ['nuri', 'juni'], ['Nuri', 'Juni']),
+            field('transport', 'Transport', ['webrtc', 'websocket'], ['WebRTC', 'WebSocket']),
+          ],
+        },
+        values: { ...defaults },
+        defaults,
+        overrides: {},
+        origins: { voice: 'global' },
+        selectable: true,
+        issues: [],
       },
       {
-        adapter: 'fake',
-        label: 'Offline test adapter',
-        models: [],
-        voices: [],
-        transports: ['websocket'],
+        descriptor: {
+          id: 'fake',
+          label: 'Offline test adapter',
+          status: 'stable',
+          configVersion: 1,
+          settings: [],
+        },
+        values: {},
+        defaults: {},
+        overrides: {},
+        origins: {},
+        issues: [],
+        selectable: true,
       },
     ],
   };
   let settings = initial;
-  const saves: import('@ovh/core/contracts').LiveSettingsInput[] = [];
+  const saves: LiveSettingsInput[] = [];
   value.ports.api.liveSettings = () => Promise.resolve(settings);
-  value.ports.api.saveLiveSettings = (overrides) => {
-    saves.push(overrides);
+  value.ports.api.saveLiveSettings = (input) => {
+    saves.push(input);
     settings = {
-      ...initial,
-      overrides,
-      values: { ...initial.defaults, ...overrides },
-      origins: { voice: overrides.voice ? 'browser-settings' : 'global' },
+      ...settings,
+      selected: input.adapter ?? settings.selected,
+      adapters: settings.adapters.map((item) => {
+        const overrides = input.adapters?.[item.descriptor.id]?.values;
+        return overrides
+          ? {
+              ...item,
+              overrides,
+              values: { ...item.defaults, ...overrides },
+              origins: { voice: overrides.voice ? 'browser-settings' : 'global' },
+            }
+          : item;
+      }),
     };
     return Promise.resolve(settings);
   };
@@ -533,30 +585,31 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   const { saves } = voiceSettings(value);
   await settings(value);
   expect(document.activeElement).toBe(get('Voice'));
-  expect(combo('Live model').textContent).toContain('GPT Live 1.1');
+  expect(activePanel().textContent).toContain('GPT-Live 1.1');
+  expect(activePanel().textContent).toContain('Only option for this provider');
   expect(combo('Voice').textContent).toContain('Nuri');
   expect(saves).toEqual([]);
   await choose('Voice', 'nuri');
   expect(saves).toEqual([]);
   await choose('Voice', 'juni');
-  expect(saves.at(-1)).toEqual({ voice: 'juni' });
+  expect(saves.at(-1)).toEqual(changed({ voice: 'juni' }));
   expect(activePanel().querySelector('footer')!.textContent).toContain('Saved');
   await push(() => value.env.tick());
   expect(activePanel().querySelector('footer')!.textContent).toContain(
     'Changes save automatically',
   );
-  await click('Advanced');
+  await click('Setting sources');
   expect(activePanel().textContent).toContain('Saved in Settings');
-  expect(combo('Transport').textContent).toContain('WebRTC (recommended)');
+  expect(combo('Transport').textContent).toContain('WebRTC');
   await choose('Transport', 'websocket');
-  expect(saves.at(-1)).toEqual({ voice: 'juni', transport: 'websocket' });
+  expect(saves.at(-1)).toEqual(changed({ voice: 'juni', transport: 'websocket' }));
   await choose('Provider', 'fake');
-  expect(saves.at(-1)).toEqual({ adapter: 'fake', transport: 'websocket' });
+  expect(saves.at(-1)).toEqual({ adapter: 'fake' });
   await choose('Provider', 'gpt-live');
-  expect(saves.at(-1)).toEqual({});
-  await choose('Voice', 'juni');
+  expect(saves.at(-1)).toEqual({ adapter: 'gpt-live' });
+  expect(combo('Voice').dataset['value']).toBe('juni');
   await click('Reset to defaults');
-  expect(saves.at(-1)).toEqual({});
+  expect(saves.at(-1)).toEqual(changed({}));
   expect(combo('Voice').dataset['value']).toBe('nuri');
 });
 
@@ -585,8 +638,13 @@ test('Settings explains load failures, retains the old choice on failed writes a
   await push(() =>
     resolve({
       ...initial,
-      values: { ...initial.values, voice: 'juni' },
-      overrides: { voice: 'juni' },
+      adapters: [
+        {
+          ...initial.adapters[0]!,
+          values: { ...initial.adapters[0]!.values, voice: 'juni' },
+          overrides: { voice: 'juni' },
+        },
+      ],
     }),
   );
   expect(combo('Voice').dataset['value']).toBe('juni');
@@ -703,93 +761,124 @@ for (const narrow of [false, true]) {
   });
 }
 
-test('new adapter-reported models and voices render with their raw fallback labels', async () => {
+test('adapter-reported choices render a current profile value outside the catalog', async () => {
   const value = fakes();
-  const { initial } = voiceSettings(value);
-  const values = { ...initial.values, model: 'future-model', voice: 'future-voice' };
-  const catalog = [
-    { ...initial.catalog[0]!, models: ['future-model', 'future-next'], voices: ['future-voice'] },
-  ];
-  const saves: import('@ovh/core/contracts').LiveSettingsInput[] = [];
-  value.ports.api.liveSettings = () =>
-    Promise.resolve({ ...initial, values, defaults: values, catalog });
-  value.ports.api.saveLiveSettings = (overrides) => {
-    saves.push(overrides);
-    return Promise.resolve({
-      ...initial,
-      values: { ...values, ...overrides },
-      defaults: values,
-      catalog,
-      overrides,
-    });
-  };
+  const { initial, saves } = voiceSettings(value);
+  const adapter = initial.adapters[0]!;
+  adapter.values.model = adapter.defaults.model = 'future-model';
+  adapter.values.voice = adapter.defaults.voice = 'future-voice';
+  adapter.descriptor.settings[0] = field('model', 'Live model', [
+    'future-next',
+    'future-alternate',
+  ]);
   await settings(value);
   expect(combo('Live model').textContent).toContain('future-model');
   expect(combo('Voice').textContent).toContain('future-voice');
   await choose('Live model', 'future-next');
-  expect(saves.at(-1)).toEqual({ model: 'future-next' });
+  expect(saves.at(-1)).toEqual(changed({ model: 'future-next' }));
 });
 
-test('Voice Advanced uses adapter detection capabilities, saves source and sensitivity and hides inactive provider controls', async () => {
+test('descriptor renders conditional choices, integers, text and switches and preserves hidden values', async () => {
   const value = fakes();
   const { initial, saves } = voiceSettings(value);
-  initial.catalog[0]!.interruptionSources = ['local'];
-  initial.catalog[0]!.detectionSettings = ['startSensitivity'];
-  initial.values.interruptionSource = initial.defaults.interruptionSource = 'local';
-  initial.values.startSensitivity = initial.defaults.startSensitivity = 'high';
-  await settings(value);
-  await click('Advanced');
-  await choose('Speech start sensitivity', 'low');
-  expect(saves.at(-1)).toMatchObject({ startSensitivity: 'low' });
-  expect(combo('Interruption detection').textContent).toContain('Silero');
-  expect(activePanel().textContent).not.toContain('Speech end sensitivity');
-  await choose('Provider', 'fake');
-  expect(activePanel().textContent).not.toContain('Speech start sensitivity');
-});
-
-test('Gemini Advanced offers both sources and provider timing, with numeric persisted values', async () => {
-  const value = fakes();
-  const { initial, saves } = voiceSettings(value);
-  initial.catalog[0] = {
-    adapter: 'gemini-live',
-    label: 'Gemini Live',
-    models: ['gemini-4-live'],
-    voices: ['Kore'],
-    transports: ['websocket'],
-    interruptionSources: ['provider', 'local'],
-    detectionSettings: [
-      'startSensitivity',
-      'endSensitivity',
-      'prefixPaddingMs',
-      'silenceDurationMs',
-    ],
-  };
-  initial.values = initial.defaults = {
-    adapter: 'gemini-live',
-    model: 'gemini-4-live',
-    voice: 'Kore',
-    transport: 'websocket',
-    interruptionSource: 'provider',
-    startSensitivity: 'low',
-    endSensitivity: 'high',
-    prefixPaddingMs: 100,
-    silenceDurationMs: 300,
-  };
-  await settings(value);
-  await click('Advanced');
-  await choose('Speech start sensitivity', 'high');
-  await choose('Speech end sensitivity', 'low');
-  await choose('Speech prefix', '200');
-  await choose('Silence before speech ends', '500');
-  expect(saves.at(-1)).toMatchObject({
-    startSensitivity: 'high',
-    endSensitivity: 'low',
-    prefixPaddingMs: 200,
-    silenceDurationMs: 500,
+  const adapter = initial.adapters[0]!;
+  adapter.descriptor.settings.push(
+    field('interruptionSource', 'Detection', ['provider', 'local']),
+    {
+      ...field('endSensitivity', 'End sensitivity', ['high', 'low']),
+      visibleWhen: { key: 'interruptionSource', value: 'provider' },
+      group: 'detection',
+    },
+    {
+      key: 'prefix',
+      label: 'Prefix padding',
+      kind: 'integer',
+      writable: 'browser',
+      minimum: 0,
+      unit: 'ms',
+    },
+    {
+      key: 'text',
+      label: 'Example text',
+      kind: 'string',
+      writable: 'browser',
+      description: 'Text help',
+    },
+    {
+      key: 'toggle',
+      label: 'Example switch',
+      kind: 'boolean',
+      writable: 'browser',
+      description: 'Switch help',
+    },
+    {
+      key: 'cost',
+      group: 'limits',
+      label: 'Live cost limit',
+      kind: 'number',
+      writable: 'browser',
+      minimum: 0,
+      unlimitedAtZero: true,
+      description: 'Restarting the server resets the total.',
+    },
+  );
+  adapter.descriptor.settings.push({
+    key: 'time',
+    label: 'Call time limit',
+    kind: 'integer',
+    writable: 'browser',
+    group: 'limits',
+    minimum: 0,
+    displayScale: 60,
+    unit: 'min',
+    unlimitedAtZero: true,
   });
-  await choose('Interruption detection', 'local');
-  expect(saves.at(-1)).toMatchObject({ interruptionSource: 'local' });
-  expect(activePanel().textContent).not.toContain('Speech end sensitivity');
-  await choose('Interruption detection', 'provider');
-  expect(combo('Speech end sensitivity').dataset['value']).toBe('low');
+  for (const fields of [adapter.defaults, adapter.values])
+    Object.assign(fields, {
+      interruptionSource: 'provider',
+      endSensitivity: 'high',
+      prefix: 10,
+      cost: 0,
+    });
+  await settings(value);
+  await choose('End sensitivity', 'low');
+  expect(saves.at(-1)).toEqual(changed({ endSensitivity: 'low' }));
+  await choose('Detection', 'local');
+  expect(saves.at(-1)).toEqual(changed({ endSensitivity: 'low', interruptionSource: 'local' }));
+  expect(activePanel().textContent).not.toContain('End sensitivity');
+  await choose('Detection', 'provider');
+  expect(combo('End sensitivity').dataset['value']).toBe('low');
+  expect(activePanel().textContent).toContain('Restarting the server resets the total.');
+  expect(activePanel().querySelector('input[placeholder=Unlimited]')).toBeDefined();
+  const [prefix, text, toggle] = activePanel().querySelectorAll<HTMLInputElement>('input');
+  expect(prefix!.value).toBe('10');
+  expect(text!.type).toBe('text');
+  await push(() => toggle!.click());
+  expect(saves.at(-1)).toEqual(changed({ endSensitivity: 'low', toggle: true }));
+  const saveInput = async (label: string, value: string) => {
+    const input = [...activePanel().querySelectorAll<HTMLInputElement>('input')].find((control) =>
+      control.closest('label')?.textContent?.startsWith(label),
+    )!;
+    await push(() => {
+      input.focus();
+      input.value = value;
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+  };
+  await saveInput('Prefix padding', '200');
+  expect(saves.at(-1)?.adapters?.['gpt-live']?.values.prefix).toBe(200);
+  await saveInput('Example text', 'new text');
+  expect(saves.at(-1)?.adapters?.['gpt-live']?.values.text).toBe('new text');
+  await saveInput('Live cost limit', '0.5');
+  expect(saves.at(-1)?.adapters?.['gpt-live']?.values.cost).toBe(0.5);
+  await saveInput('Live cost limit', '');
+  expect(saves.at(-1)?.adapters?.['gpt-live']?.values.cost).toBeUndefined();
+  const count = saves.length;
+  await saveInput('Live cost limit', '-0.5');
+  expect(saves).toHaveLength(count);
+  await saveInput('Call time limit', '2.5');
+  expect(saves.at(-1)?.adapters?.['gpt-live']?.values.time).toBe(150);
+  const panel = activePanel().textContent;
+  expect(panel.indexOf('Model and voice')).toBeLessThan(panel.indexOf('Limits'));
+  expect(panel.indexOf('Limits')).toBeLessThan(panel.indexOf('Turn detection'));
 });

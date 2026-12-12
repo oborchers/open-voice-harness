@@ -28,7 +28,7 @@ export function builtinPorts(
   },
   gate: EffectGate,
   secrets: SecretOptions,
-  readOnly = false,
+  readOnly = () => false,
 ): BuiltinPorts {
   return {
     envelope: services.envelope,
@@ -43,7 +43,7 @@ export function builtinPorts(
           () => !signal.aborted,
           {
             signal,
-            allowedTools: readOnly
+            allowedTools: readOnly()
               ? allowedTools.filter((name) => clientReadTools.includes(name))
               : allowedTools,
           },
@@ -53,7 +53,7 @@ export function builtinPorts(
     tools: () =>
       services.tools
         .modelDefinitions()
-        .filter((tool) => !readOnly || clientReadTools.includes(tool.name)),
+        .filter((tool) => !readOnly() || clientReadTools.includes(tool.name)),
     instructions: profileText(services.prompt),
     model: (config) => sdkModelProvider({ config, ...modelAccess(config, secrets) }),
   };

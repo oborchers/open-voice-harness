@@ -23,6 +23,7 @@ import {
 import type { Store, Tokens, Messages } from '@ovh/core';
 import type {
   EffectiveConfig,
+  PublicConfig,
   SessionId,
   AgentEvent,
   RequestAnswer,
@@ -41,6 +42,7 @@ export interface ApiOptions {
   conversationInputs?: ConversationInputControl;
   tokens: Tokens;
   config: EffectiveConfig;
+  publicConfig?: () => PublicConfig;
   resolveLive(): Pick<ResolvedLive, 'transport'>;
   sessionId: SessionId;
   origins: Set<string>;
@@ -57,10 +59,10 @@ export interface ApiOptions {
     ): import('@ovh/core/contracts').EarconSettings;
   };
   liveSettings?: {
-    get(): import('@ovh/core/contracts').LiveSettings;
+    get(): Promise<import('@ovh/core/contracts').LiveSettings>;
     set(
       value: import('@ovh/core/contracts').LiveSettingsInput,
-    ): import('@ovh/core/contracts').LiveSettings;
+    ): Promise<import('@ovh/core/contracts').LiveSettings>;
   };
   approvals?: { get(): ApprovalSettings; set(value: ApprovalSettings): ApprovalSettings };
   browserAuth?: BrowserAuth;
@@ -116,7 +118,9 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
       case 'GET /v1/openapi.json':
         return json(options.openapi);
       case 'GET /v1/config/effective':
-        return json(options.config);
+        if (!options.publicConfig)
+          throw new ServiceUnavailable('Effective configuration unavailable');
+        return json(options.publicConfig());
       case 'GET /v1/session':
         return json(options.store.snapshot(state.read(request)));
       case 'POST /v1/session/connections': {
@@ -350,10 +354,10 @@ async function liveSettingsRoute(
   )
     return;
   if (!options.liveSettings) throw new ServiceUnavailable('Live settings unavailable');
-  if (request.method === 'GET') return json(options.liveSettings.get());
+  if (request.method === 'GET') return json(await options.liveSettings.get());
   if (!operatorRequest(request, options))
     return json({ error: 'Browser confirmation required for Live settings' }, 403);
-  return json(options.liveSettings.set(parseLiveSettingsInput(await readJson(request))));
+  return json(await options.liveSettings.set(parseLiveSettingsInput(await readJson(request))));
 }
 
 async function earconSettingsRoute(

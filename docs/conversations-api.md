@@ -165,11 +165,11 @@ returns 409 while typed work is unfinished. Restart marks unfinished work
 to explicitly continue after inspecting the previous result.
 
 Without a call, the configured text backend answers without opening audio.
-The backend uses `profile.live.dispatcher` when present. Otherwise it uses
-`profile.dispatcher_model` with the
-existing OpenAI credential. Tool calls use the core effect gate and existing
-hooks, tool policies and agent permission requests. Experimental client
-mode retains its read-only tool policy.
+Text inference requires `profile.dispatcher` and uses its own credential.
+A live adapter that accepts text directly can accept a typed message without
+running inference through the dispatcher. Tool calls use the core effect gate
+and existing hooks, tool policies and agent permission requests. During a call,
+typed tool calls use the policy selected when the call began.
 
 During a GPT-Live call, OVH appends the typed input as external context to the current
 voice session. The text backend produces the answer. OVH stores it as

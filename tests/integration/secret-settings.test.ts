@@ -10,7 +10,7 @@ test('loopback settings writes only a profile reference and never returns its va
   const root = mkdtempSync(join(tmpdir(), 'ovh-settings-'));
   writeFileSync(
     join(root, 'config.toml'),
-    'config_version=1\n[profile]\napi_key="secret:VOICE_TOKEN"\nsecret_store="fixture"\n',
+    'config_version=1\n[profile]\nsecret_store="fixture"\n[profile.live.adapters.gpt-live]\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:VOICE_TOKEN"\n',
   );
   const values = new Map<string, string>();
   const runtime = start(
@@ -44,7 +44,10 @@ test('loopback settings writes only a profile reference and never returns its va
     const result = await fetch(runtime.url + 'settings/secrets', {
       method: 'POST',
       headers: { Origin: new URL(runtime.url).origin },
-      body: new URLSearchParams({ reference: 'api_key', value: 'synthetic-settings-sentinel' }),
+      body: new URLSearchParams({
+        reference: 'live.gpt-live.api_key',
+        value: 'synthetic-settings-sentinel',
+      }),
     });
     expect(result.status).toBe(200);
     expect(await result.text()).not.toContain('synthetic-settings-sentinel');
@@ -84,7 +87,7 @@ test('sentinel stays out of responses, console, report log and report after succ
   const root = mkdtempSync(join(tmpdir(), 'ovh-settings-sentinel-'));
   writeFileSync(
     join(root, 'config.toml'),
-    'config_version=1\n[profile]\napi_key="secret:VOICE_TOKEN"\nsecret_store="fixture"\n',
+    'config_version=1\n[profile]\nsecret_store="fixture"\n[profile.live.adapters.gpt-live]\n[profile.live.adapters.gpt-live.secrets]\napi_key = "secret:VOICE_TOKEN"\n',
   );
   const sentinel = 'synthetic-settings-sentinel-never-echo';
   const options = { cwd: root, home: root, port: 0 };
@@ -119,7 +122,7 @@ test('sentinel stays out of responses, console, report log and report after succ
       call('settings/secrets', {
         method: 'POST',
         headers: { Origin: new URL(runtime.url).origin },
-        body: new URLSearchParams({ reference: 'api_key', value: sentinel }),
+        body: new URLSearchParams({ reference: 'live.gpt-live.api_key', value: sentinel }),
       });
     const responses = [
       await call('settings/secrets'),
@@ -182,8 +185,10 @@ issuer="${idp.issuer}"
 client_id="test-client"
 allowed_users=[{claim="sub",value="allowed"}]
 [profile]
-api_key="secret:VOICE_TOKEN"
 secret_store="fixture"
+[profile.live.adapters.gpt-live]
+[profile.live.adapters.gpt-live.secrets]
+api_key = "secret:VOICE_TOKEN"
 `,
   );
   const values = new Map<string, string>();
@@ -253,7 +258,7 @@ secret_store="fixture"
       'settings/secrets',
       { Cookie: cookie, Origin: publicOrigin },
       'POST',
-      new URLSearchParams({ reference: 'api_key', value: 'synthetic-oidc-value' }),
+      new URLSearchParams({ reference: 'live.gpt-live.api_key', value: 'synthetic-oidc-value' }),
     );
     expect(response.status).toBe(200);
     expect(values.get('VOICE_TOKEN')).toBe('synthetic-oidc-value');

@@ -10,11 +10,10 @@ import type {
   LiveSocketFactory,
   PlaybackProgress,
   ProfileText,
-  Scheduler,
 } from '@ovh/core/contracts';
 import { object, text } from './protocol';
 import { GeminiInput } from './gemini-media';
-import { GeminiBudget } from './gemini-budget';
+import { geminiUsage } from './gemini-usage';
 
 export const geminiLiveCapabilities: LiveCapabilities = {
   interruptionSources: ['provider', 'local'],
@@ -36,7 +35,6 @@ export const geminiLiveCapabilities: LiveCapabilities = {
 export class GeminiLive implements LiveAdapter {
   readonly capabilities = geminiLiveCapabilities;
   private readonly listeners = new Set<(event: LiveEvent) => void>();
-  private cancelBudget: (() => void) | undefined;
   private socket: LiveSocket | undefined;
   private active = false;
   private ready = false;
@@ -52,11 +50,7 @@ export class GeminiLive implements LiveAdapter {
   private prefix = '';
   private outputActive = false;
   private input = new GeminiInput();
-  constructor(
-    private readonly factory: LiveSocketFactory,
-    scheduler: Scheduler,
-    private readonly budget = new GeminiBudget(scheduler),
-  ) {}
+  constructor(private readonly factory: LiveSocketFactory) {}
   subscribe(listener: (event: LiveEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -65,17 +59,12 @@ export class GeminiLive implements LiveAdapter {
     this.listeners.forEach((listener) => listener(event));
   }
   connect(input: LiveConnect): void {
-    if (input.model !== 'gemini-4-live' || !input.voice)
-      throw new Error('Experimental Gemini requires gemini-4-live and a voice');
+    if (!input.model || !input.voice)
+      throw new Error('Experimental Gemini requires a model and a voice');
     if (input.tools?.length || input.hostedTools?.length || input.delegation)
       throw new Error('Experimental Gemini does not support tools or delegation');
     this.close();
     this.generation = input.providerGen;
-    this.cancelBudget = this.budget.subscribe((reason) => {
-      this.emit({ type: 'sessionLimit', providerGen: this.generation, reason });
-      this.close(reason);
-    });
-    if (!this.budget.start()) return;
     this.active = true;
     this.input = new GeminiInput();
     this.position = this.segment = this.turn = this.turnStart = 0;
@@ -139,9 +128,8 @@ export class GeminiLive implements LiveAdapter {
         return;
       }
       if (event['usageMetadata']) {
-        const details = this.budget.usage(event['usageMetadata']);
+        const details = geminiUsage(event['usageMetadata']);
         this.emit({ type: 'usage', providerGen: this.generation, seconds: null, details });
-        this.budget.check();
         if (!this.active) return;
       }
       if (event['setupComplete']) {
@@ -263,8 +251,6 @@ export class GeminiLive implements LiveAdapter {
   }
   close(reason = 'close_requested'): void {
     ++this.token;
-    this.cancelBudget?.();
-    this.cancelBudget = undefined;
     const socket = this.socket;
     this.socket = undefined;
     this.ended(reason);

@@ -41,7 +41,7 @@ on loopback. Keep each paid session short. End it explicitly after each group.
    Confirm the spoken reentry and current state. Gaps count toward the time limit.
 4. Open another tab and press Start there. Confirm that it takes over. The old
    tab must end with `taken_over` and stay stopped. A stale tab must not play audio.
-5. For a separate bounded run, set `max_session_seconds = 15` in the test profile.
+5. For a separate bounded run, set `maxSessionSeconds = 15` in the test profile’s adapter block.
    Confirm the profile's limit announcement and automatic closure. Confirm that
    only an explicit Start opens a new paid session. End it immediately.
 

@@ -1,64 +1,53 @@
 import { earconSettings, applyEarcons } from './earcon-settings';
 import { InputError } from '@ovh/core/contracts';
-import type { EffectiveConfig, LiveSettings, LiveSettingsInput } from '@ovh/core/contracts';
-import { liveSettingsCatalog } from '@ovh/live';
+import type {
+  AdapterSettingValue,
+  AdapterSettingsBlock,
+  EarconSettingsInput,
+  EffectiveConfig,
+  LiveSettings,
+  LiveSettingsInput,
+  RegisteredLiveAdapter,
+  RuntimeConfig,
+} from '@ovh/core/contracts';
 import { parseLiveSettingsInput } from '@ovh/core';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
+import { adapterValues, profileValues, validField, visibleField } from './adapter-profile';
+import type { LiveRegistry } from './live-registry';
+import { defaultLiveAdapter } from './live-registry';
+
+type Profile = RuntimeConfig['profile'];
+type ModelList = (definition: RegisteredLiveAdapter) => Promise<string[]>;
+type DefinitionMap = ReadonlyMap<string, RegisteredLiveAdapter>;
 
 export function settingsPath(home: string, cwd: string, profile: string): string {
   return `${home}/state/settings/${digest.hash(JSON.stringify([cwd, profile]))}.toml`;
 }
-function selection(config: EffectiveConfig): LiveSettingsInput {
-  const profile = config.values.profile;
-  return {
-    adapter: profile.live.adapter as NonNullable<LiveSettingsInput['adapter']>,
-    ...(profile.model ? { model: profile.model } : {}),
-    ...(profile.voice ? { voice: profile.voice } : {}),
-    transport: profile.live.transport === 'webrtc' ? 'webrtc' : 'websocket',
-    ...detectionSelection(profile),
-  };
-}
-export function liveSettings(config: EffectiveConfig, path: string, paths: Record<string, string>) {
+
+export function liveSettings(
+  config: EffectiveConfig,
+  path: string,
+  earconPaths: Record<string, string>,
+  registry: LiveRegistry,
+  listModels: ModelList,
+) {
   const base = structuredClone(config);
-  const sounds = earconSettings(base, paths);
-  const stored = readGroups(path);
-  let overrides = savedGroup(
-    'Live',
-    stored.live,
-    (value) => {
-      const parsed = parseLiveSettingsInput(value);
-      validateSelection(parsed, base);
-      return parsed;
-    },
-    {},
+  const defs = new Map(
+    registry.definitions.map((definition) => [definition.descriptor.id, definition]),
   );
+  const sounds = earconSettings(base, earconPaths);
+  const stored = readGroups(path);
+  const issues = new Map<string, string>();
+  let overrides = loadLive(stored.live, base.values.profile, defs, registry, issues);
   let soundOverrides = savedGroup('sound', stored.earcons, sounds.validate, {});
   const apply = () => applySettings(base, config, overrides, soundOverrides);
-  const get = (): LiveSettings => ({
-    values: selection(config),
-    defaults: selection(base),
-    overrides: { ...overrides },
-    origins: Object.fromEntries(
-      Object.keys(selection(config)).map((key) => [
-        key,
-        config.origins[originPath(key)] ?? 'defaults',
-      ]),
-    ),
-    catalog: structuredClone(
-      liveSettingsCatalog.filter(
-        (item) =>
-          selectableAdapter(item.adapter, base) &&
-          (item.adapter === 'fake' || voiceProfileReady(base.values.profile)),
-      ),
-    ),
-    applies: 'next-call',
-  });
+  const get = () => publicSettings(base, config, overrides, { registry, listModels, issues });
   apply();
   return {
     get,
     earcons: {
       get: () => sounds.get(config, soundOverrides),
-      set(value: import('@ovh/core/contracts').EarconSettingsInput) {
+      set(value: EarconSettingsInput) {
         sounds.validate(value);
         writeLayer(path, { live: overrides, earcons: value });
         soundOverrides = structuredClone(value);
@@ -66,56 +55,244 @@ export function liveSettings(config: EffectiveConfig, path: string, paths: Recor
         return sounds.get(config, soundOverrides);
       },
     },
-    set(value: LiveSettingsInput): LiveSettings {
-      validateSelection(value, base);
-      writeLayer(path, { live: value, earcons: soundOverrides });
-      overrides = { ...value };
+    async set(value: LiveSettingsInput): Promise<LiveSettings> {
+      const changes = Object.entries(value.adapters ?? {});
+      await Promise.all(
+        changes.map(async ([id, block]) => {
+          const definition = lookup(defs, id);
+          validateBlock(block, definition);
+          if (
+            typeof block.values.model === 'string' &&
+            definition.descriptor.settings.some(
+              (field) => field.key === 'model' && field.kind === 'choice',
+            )
+          ) {
+            const models = await listModels(definition);
+            validateModel(block.values.model, definition, models, base.values.profile);
+          }
+        }),
+      );
+      const versioned = new Map(Object.entries(overrides.adapters ?? {}));
+      for (const [id, block] of changes) {
+        if (Object.keys(block.values).length) versioned.set(id, block);
+        else versioned.delete(id);
+      }
+      const adapter = value.adapter ?? overrides.adapter;
+      const next = {
+        ...(adapter && adapter !== (base.values.profile.live.adapter ?? defaultLiveAdapter)
+          ? { adapter }
+          : {}),
+        adapters: Object.fromEntries(versioned),
+      };
+      const target = mergedProfile(base.values.profile, next);
+      for (const id of new Set([target.live.adapter!, ...changes.map(([id]) => id)]))
+        if (selectionIssue(registry, target, id))
+          throw new InputError(`Unavailable Live adapter: ${id}`);
+      writeLayer(path, { live: next, earcons: soundOverrides });
+      overrides = next;
+      for (const [id] of changes) issues.delete(id);
       apply();
       return get();
     },
   };
 }
-function originPath(key: string): string {
-  return ['model', 'voice'].includes(key) ? `profile.${key}` : `profile.live.${key}`;
+
+async function publicSettings(
+  base: EffectiveConfig,
+  config: EffectiveConfig,
+  saved: LiveSettingsInput,
+  context: { registry: LiveRegistry; listModels: ModelList; issues: ReadonlyMap<string, string> },
+): Promise<LiveSettings> {
+  const { registry, listModels, issues } = context;
+  const snapshot = { ...config, values: { ...config.values } };
+  return {
+    selected: snapshot.values.profile.live.adapter ?? defaultLiveAdapter,
+    selectedOrigin: snapshot.origins['profile.live.adapter'] ?? 'defaults',
+    adapters: await Promise.all(
+      registry.definitions.map(async (definition) => {
+        const id = definition.descriptor.id;
+        const available = selectionIssue(registry, snapshot.values.profile, id);
+        return publicAdapter(definition, {
+          base,
+          config: snapshot,
+          block: saved.adapters?.[id],
+          selectable: available === undefined,
+          models: available ? [] : await listModels(definition),
+          issues: [available, issues.get(id)].filter(
+            (issue): issue is string => issue !== undefined,
+          ),
+        });
+      }),
+    ),
+    applies: 'next-call',
+  };
 }
-function voiceProfileReady(profile: EffectiveConfig['values']['profile']): boolean {
-  return Boolean(
-    profile.prompt &&
-    (profile.live.adapter === 'gemini-live' ||
-      profile.live.delegation === 'client' ||
-      profile.dispatcher_model),
+
+function publicAdapter(
+  { descriptor }: RegisteredLiveAdapter,
+  options: {
+    base: EffectiveConfig;
+    config: EffectiveConfig;
+    block: AdapterSettingsBlock | undefined;
+    models: string[];
+    selectable: boolean;
+    issues: string[];
+  },
+): LiveSettings['adapters'][number] {
+  const { id, label, status, configVersion } = descriptor;
+  const { base, config, models, block, issues, selectable } = options;
+  const rawDefaults = adapterValues(
+    descriptor,
+    profileValues(base.values.profile.live.adapters?.[id]),
   );
-}
-function validateSelection(value: LiveSettingsInput, base: EffectiveConfig): void {
-  if (!Object.keys(value).length) return;
-  const defaults = selection(base);
-  const next = { ...defaults, ...value };
-  const adapter = liveSettingsCatalog.find((item) => item.adapter === next.adapter);
-  if (!adapter || !selectableAdapter(adapter.adapter, base))
-    throw new InputError('Unsupported Live adapter');
-  const switched = value.adapter !== undefined && value.adapter !== defaults.adapter;
-  const changed = (key: keyof LiveSettingsInput) => value[key] !== undefined || switched;
-  if (changed('transport') && !adapter.transports.includes(next.transport!))
-    throw new InputError('Unsupported Live adapter or transport');
-  validateDetection(value, adapter);
-  if (adapter.adapter === 'fake') return;
-  if (switched && !voiceProfileReady(base.values.profile))
-    throw new InputError(
-      'Configure the voice prompt and dispatcher in the profile before selecting GPT-Live',
+  const rawValues = adapterValues(
+    descriptor,
+    profileValues(config.values.profile.live.adapters?.[id]),
+  );
+  const published = browserFields(descriptor.settings, rawValues);
+  const publicValues = (source: Record<string, AdapterSettingValue>) =>
+    Object.fromEntries(
+      published.flatMap(({ key }) => (Object.hasOwn(source, key) ? [[key, source[key]!]] : [])),
     );
-  if (changed('model') && !adapter.models.includes(next.model!))
-    throw new InputError('Unsupported Live model');
-  if (changed('voice') && !adapter.voices.includes(next.voice!))
-    throw new InputError('Unsupported Live voice');
+  return {
+    descriptor: {
+      id,
+      label,
+      status,
+      configVersion,
+      settings: published.map((field) => {
+        const [first, ...rest] = models;
+        if (field.key !== 'model' || first === undefined) return field;
+        const label = (value: string) =>
+          field.options?.find((option) => option.value === value)?.label ?? value;
+        return {
+          ...field,
+          options: [
+            { value: first, label: label(first) },
+            ...rest.map((value) => ({ value, label: label(value) })),
+          ],
+        };
+      }),
+    },
+    values: publicValues(rawValues),
+    defaults: publicValues(rawDefaults),
+    overrides: block?.values ?? {},
+    origins: Object.fromEntries(
+      published.map(({ key }) => [key, config.origins[originPath(id, key)] ?? 'defaults']),
+    ),
+    issues,
+    selectable,
+  };
 }
-function readGroups(path: string): {
-  [K in keyof import('@ovh/core/contracts').BrowserSettingsInput]?: unknown;
-} {
+
+function browserFields(
+  fields: RegisteredLiveAdapter['descriptor']['settings'],
+  values: Record<string, AdapterSettingValue>,
+) {
+  const editable = fields.filter((field) => field.writable === 'browser');
+  const keys = new Set(editable.map(({ key }) => key));
+  return editable.flatMap((field) => {
+    const { visibleWhen, ...publicField } = field;
+    if (!visibleWhen || keys.has(visibleWhen.key)) return [field];
+    return visibleField(field, values) ? [publicField] : [];
+  });
+}
+
+function lookup(definitions: DefinitionMap, id: string): RegisteredLiveAdapter {
+  const definition = definitions.get(id);
+  if (!definition) throw new InputError(`Unknown Live adapter: ${id}`);
+  return definition;
+}
+
+function validateBlock(block: AdapterSettingsBlock, { descriptor }: RegisteredLiveAdapter): void {
+  if (block.configVersion !== descriptor.configVersion)
+    throw new InputError(`Unsupported settings version for ${descriptor.id}`);
+  const writable = new Map(
+    descriptor.settings
+      .filter((field) => field.writable === 'browser')
+      .map((field) => [field.key, field]),
+  );
+  for (const [key, value] of Object.entries(block.values)) {
+    const field = writable.get(key);
+    if (key === 'secrets' || !field || !validField(field, value))
+      throw new InputError(`Invalid browser setting for ${descriptor.id}: ${key}`);
+    if (
+      field.kind === 'choice' &&
+      field.key === 'voice' &&
+      !field.options?.some((option) => option.value === value)
+    )
+      throw new InputError(`Unsupported browser voice for ${descriptor.id}`);
+  }
+}
+
+function validateModel(
+  model: string,
+  { descriptor }: RegisteredLiveAdapter,
+  models: string[],
+  profile: Profile,
+): void {
+  const listed = descriptor.settings.find(({ key }) => key === 'model')?.options;
+  if (model === profile.live.adapters?.[descriptor.id]?.model) return;
+  if (models.length ? models.includes(model) : listed?.some((option) => option.value === model))
+    return;
+  throw new InputError(`Unsupported browser model for ${descriptor.id}`);
+}
+
+function selectionIssue(registry: LiveRegistry, profile: Profile, id: string): string | undefined {
+  try {
+    const selected = registry.resolveLive({ ...profile, live: { ...profile.live, adapter: id } });
+    const refs = profile.live.adapters?.[id]?.secrets ?? {};
+    if (
+      selected.descriptor.secrets.some(
+        ({ slot, required, defaultEnv }) => required && !defaultEnv && !Object.hasOwn(refs, slot),
+      )
+    )
+      return 'Configure the required credentials in the profile.';
+  } catch {
+    return 'Complete this adapter’s configuration in the profile.';
+  }
+}
+
+function loadLive(
+  value: unknown,
+  base: Profile,
+  defs: DefinitionMap,
+  registry: LiveRegistry,
+  issues: Map<string, string>,
+): LiveSettingsInput {
+  const parsed = savedGroup('Live', value, parseLiveSettingsInput, {});
+  const adapters = new Map<string, AdapterSettingsBlock>();
+  for (const [id, block] of Object.entries(parsed.adapters ?? {})) {
+    try {
+      validateBlock(block, lookup(defs, id));
+      if (selectionIssue(registry, mergedProfile(base, { adapters: { [id]: block } }), id))
+        throw new InputError('Unavailable adapter');
+      adapters.set(id, block);
+    } catch {
+      issues.set(id, 'Saved settings could not be applied.');
+      console.warn(`Ignoring saved Live settings for ${id}.`);
+    }
+  }
+  const normalized = { adapters: Object.fromEntries(adapters) };
+  if (!parsed.adapter) return normalized;
+  if (
+    !selectionIssue(
+      registry,
+      mergedProfile(base, { ...normalized, adapter: parsed.adapter }),
+      parsed.adapter,
+    )
+  )
+    return { ...normalized, adapter: parsed.adapter };
+  console.warn('Ignoring saved Live adapter selection. Using the profile adapter.');
+  return normalized;
+}
+
+function readGroups(path: string): { live?: unknown; earcons?: unknown } {
   try {
     const value = (readLayer(path) ?? {}) as { [key: string]: unknown };
     if (Object.keys(value).some((key) => key !== 'live' && key !== 'earcons'))
       console.warn('Ignoring unknown saved browser settings fields.');
-    return value;
+    return { live: value.live, earcons: value.earcons };
   } catch {
     console.warn(
       'Ignoring saved browser settings: file could not be read or parsed. Using profile defaults.',
@@ -123,6 +300,7 @@ function readGroups(path: string): {
     return {};
   }
 }
+
 function savedGroup<T>(name: string, value: unknown, parse: (value: unknown) => T, fallback: T): T {
   if (value === undefined) return fallback;
   try {
@@ -135,75 +313,36 @@ function savedGroup<T>(name: string, value: unknown, parse: (value: unknown) => 
   }
 }
 
+function originPath(id: string, key: string): string {
+  return `profile.live.adapters.${id}.${key}`;
+}
+
+function mergedProfile(base: Profile, overrides: LiveSettingsInput): Profile {
+  const profile = structuredClone(base);
+  profile.live.adapter = overrides.adapter ?? profile.live.adapter ?? defaultLiveAdapter;
+  const adapters = new Map(Object.entries(profile.live.adapters ?? {}));
+  for (const [id, block] of Object.entries(overrides.adapters ?? {}))
+    adapters.set(id, { ...adapters.get(id), ...block.values });
+  profile.live.adapters = Object.fromEntries(adapters);
+  return profile;
+}
+
 function applySettings(
   base: EffectiveConfig,
   config: EffectiveConfig,
   overrides: LiveSettingsInput,
-  soundOverrides: import('@ovh/core/contracts').EarconSettingsInput,
+  soundOverrides: EarconSettingsInput,
 ): void {
-  const profile = structuredClone(base.values.profile);
+  const profile = mergedProfile(base.values.profile, overrides);
   const origins = { ...base.origins };
-  if (overrides.adapter) profile.live.adapter = overrides.adapter;
-  if (overrides.transport) profile.live.transport = overrides.transport;
-  for (const key of detectionKeys) {
-    const value = overrides[key];
-    if (value !== undefined) Object.assign(profile.live, { [key]: value });
-  }
-  if (overrides.model) profile.model = overrides.model;
-  if (overrides.voice) profile.voice = overrides.voice;
-  for (const key of Object.keys(overrides)) origins[originPath(key)] = 'browser-settings';
+  if (overrides.adapter) origins['profile.live.adapter'] = 'browser-settings';
+  for (const [id, block] of Object.entries(overrides.adapters ?? {}))
+    for (const key of Object.keys(block.values)) origins[originPath(id, key)] = 'browser-settings';
   applyEarcons(profile, origins, soundOverrides);
   config.values.profile = profile;
   config.origins = origins;
   config.selectedAdapter = {
-    name: profile.live.adapter,
-    origin: origins['profile.live.adapter']!,
+    name: profile.live.adapter!,
+    origin: origins['profile.live.adapter'] ?? 'defaults',
   };
-}
-
-function selectableAdapter(adapter: string, base: EffectiveConfig): boolean {
-  const gemini = base.values.profile.live.adapter === 'gemini-live';
-  return adapter === 'fake' || (gemini ? adapter === 'gemini-live' : adapter !== 'gemini-live');
-}
-
-const detectionKeys = [
-  'interruptionSource',
-  'startSensitivity',
-  'endSensitivity',
-  'prefixPaddingMs',
-  'silenceDurationMs',
-] as const;
-function detectionSelection(profile: EffectiveConfig['values']['profile']): LiveSettingsInput {
-  const adapter = liveSettingsCatalog.find((item) => item.adapter === profile.live.adapter);
-  if (!adapter?.interruptionSources?.length) return {};
-  return {
-    interruptionSource: profile.live.interruptionSource ?? adapter.interruptionSources[0]!,
-    ...Object.fromEntries(
-      (adapter.detectionSettings ?? []).map((key) => [
-        key,
-        profile.live[key] ??
-          {
-            startSensitivity: adapter.adapter === 'gemini-live' ? 'low' : 'high',
-            endSensitivity: 'high',
-            prefixPaddingMs: 100,
-            silenceDurationMs: 300,
-          }[key],
-      ]),
-    ),
-  };
-}
-function validateDetection(
-  value: LiveSettingsInput,
-  adapter: import('@ovh/core/contracts').LiveSettingsCatalog,
-): void {
-  if (value.interruptionSource && !adapter.interruptionSources?.includes(value.interruptionSource))
-    throw new InputError('Unsupported interruption source');
-  for (const key of detectionKeys.slice(1))
-    if (
-      value[key] !== undefined &&
-      !adapter.detectionSettings?.includes(
-        key as NonNullable<typeof adapter.detectionSettings>[number],
-      )
-    )
-      throw new InputError('Unsupported speech detection setting');
 }

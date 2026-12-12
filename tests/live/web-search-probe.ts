@@ -9,7 +9,8 @@ import { configuration } from '../../packages/server/src/bootstrap/configuration
 import { toolServices } from '../../packages/server/src/bootstrap/tools';
 import { builtinPorts } from '../../packages/server/src/bootstrap/builtin';
 import { ToolDispatcher } from '../../packages/server/src/bootstrap/tool-dispatcher';
-import { profileSecrets } from '../../packages/server/src/bootstrap/secrets';
+import { liveSecrets } from '../../packages/server/src/bootstrap/secrets';
+import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { clock, identity } from '../../packages/server/src/platform/runtime';
 import { gptSockets } from './transport';
@@ -50,8 +51,7 @@ if (mode === 'gpt-live') {
   const rate = gptLiveCapabilities.idleCapabilities!.activeBilling.perMinute;
   if (rate === null) throw new Error('Live billing rate unavailable');
   budget.reserve(rate);
-  if (!profile.model || !profile.voice || !profile.dispatcher_model)
-    throw new Error('GPT-Live profile requires model, voice and dispatcher model');
+  if (profile.live.adapter !== 'gpt-live') throw new Error('GPT-Live profile required');
 }
 const secrets = { home: loaded.home };
 function provider(config: ModelConfig) {
@@ -195,7 +195,9 @@ async function run() {
     let responses = 0,
       position = 0;
     let feed: ReturnType<typeof setInterval> | undefined;
-    const raw = gptSockets(profileSecrets(profile, secrets).key);
+    const selection = liveRegistry().resolveLive(profile);
+    const key = liveSecrets(profile, selection.descriptor, secrets).resolve('api_key');
+    const raw = gptSockets(async () => key());
     const factory: LiveSocketFactory = {
       open(events) {
         const socket = raw.open({
@@ -263,9 +265,7 @@ async function run() {
         profile.prompt ?? 'Use web_search once for the spoken question. Then report one result.',
       ),
       history: [],
-      model: profile.model!,
-      voice: profile.voice!,
-      backendModel: profile.dispatcher_model!,
+      ...selection.resolved.connection,
       tools: services.voiceTools.definitions(),
       hostedTools: [],
     });

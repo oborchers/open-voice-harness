@@ -22,7 +22,7 @@ import { virtualTime } from './time';
 
 export const digest = { hash: (text: string) => createHash('sha256').update(text).digest('hex') };
 export function fixture(
-  profile: Partial<RuntimeConfig['profile']> = {},
+  profile: Partial<RuntimeConfig['profile']> & { maxSessionSeconds?: number } = {},
   attention?: AttentionSignal,
   capabilities?: LiveCapabilities,
   summaryModel?: ConversationSummarizer & SummaryPricing,
@@ -45,9 +45,10 @@ export function fixture(
     connect(input);
   };
   let tokens = 0;
+  const { maxSessionSeconds, ...overrides } = profile;
   const configured = {
     ...effectiveConfig([], false).values.profile,
-    ...profile,
+    ...overrides,
     strings: {
       ...effectiveConfig([], false).values.profile.strings,
       resume_gap: 'Gap {seconds} messages {messages}',
@@ -61,7 +62,10 @@ export function fixture(
     live,
     lease: new LastClient(),
     profile: configured,
-    resolved: resolvedLive(configured),
+    resolved: {
+      ...resolvedLive(configured),
+      ...(maxSessionSeconds === undefined ? {} : { maxSessionSeconds }),
+    },
     input: () => ({ instructions: profileText('test'), history: [], providerGen: 0 }),
     scheduler: time.scheduler,
     digest,

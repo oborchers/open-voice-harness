@@ -11,6 +11,10 @@ interface GenerationRate {
   rate: number | null;
   usageKnown: boolean;
   rateSource: string;
+  adapter?: string;
+  model?: string;
+  priceVersion?: string;
+  finalUsage?: true;
   tokenEstimatedUsd?: number;
   promptTokens?: number;
   responseTokens?: number;
@@ -39,6 +43,15 @@ function observeRate(
     item.rate = data['usdPerMinute'];
     item.rateSource = 'recorded';
   }
+  if (typeof data['adapter'] === 'string') {
+    item.adapter = data['adapter'];
+    if (typeof data['model'] === 'string') item.model = data['model'];
+    if (typeof data['priceVersion'] === 'string') item.priceVersion = data['priceVersion'];
+    if (data['usdPerMinute'] === null) {
+      item.rate = null;
+      item.rateSource = 'unknown';
+    }
+  }
 }
 
 /** Usage seconds are cumulative per provider generation, including late close usage. */
@@ -58,7 +71,10 @@ export function reportCosts(events: Event[], config: ReportConfig = {}, metadata
         item.seconds = Math.max(item.seconds, d['seconds']);
         item.usageKnown = true;
       }
-      if (e.type === 'live.usage') observeTokens(item, d);
+      if (e.type === 'live.usage') {
+        if (d['final'] === true) item.finalUsage = true;
+        observeTokens(item, d);
+      }
       generations.set(e.providerGen, item);
     }
     if (e.type === 'summary.updated' && typeof d['usd'] === 'number') summaryUsd += d['usd'];
@@ -96,14 +112,11 @@ export function reportCosts(events: Event[], config: ReportConfig = {}, metadata
 
 function observeTokens(item: GenerationRate, data: { [key: string]: unknown }): void {
   const details = data['details'] as { [key: string]: unknown } | undefined;
-  if (details?.['provider'] === 'gemini-live') {
-    for (const key of ['promptTokens', 'responseTokens', 'thoughtsTokens'] as const)
-      if (typeof details[key] === 'number') item[key] = (item[key] ?? 0) + details[key];
-    const delta = details['estimatedTurnUsd'];
-    if (typeof delta === 'number') item.tokenEstimatedUsd = (item.tokenEstimatedUsd ?? 0) + delta;
-    if (item.tokenEstimatedUsd !== undefined) {
-      item.usageKnown = true;
-      item.rateSource = 'provider_token_usage';
-    }
-  }
+  const delta = details?.['estimatedTurnUsd'];
+  if (!details || typeof delta !== 'number') return;
+  for (const key of ['promptTokens', 'responseTokens', 'thoughtsTokens'] as const)
+    if (typeof details[key] === 'number') item[key] = (item[key] ?? 0) + details[key];
+  item.tokenEstimatedUsd = (item.tokenEstimatedUsd ?? 0) + delta;
+  item.usageKnown = true;
+  item.rateSource = 'provider_token_usage';
 }

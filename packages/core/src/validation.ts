@@ -46,15 +46,7 @@ export const parseExternal = (value: unknown): ExternalInput =>
   assertValid(validators.ExternalInput, value, 'external input');
 
 export const parseRuntimeConfig = (value: unknown): RuntimeConfig =>
-  validateClientMode(
-    validateHarnessModels(assertValid(validators.RuntimeConfig, value, 'effective configuration')),
-  );
-function validateClientMode(config: RuntimeConfig): RuntimeConfig {
-  const profile = config.profile;
-  if (profile.live.delegation === 'client' && !profile.live.dispatcher)
-    throw new Error('Experimental client delegation requires live.dispatcher');
-  return config;
-}
+  validateHarnessModels(assertValid(validators.RuntimeConfig, value, 'effective configuration'));
 export const parseAudioControl = (value: unknown): AudioControl =>
   assertValid(validators.AudioControl, value, 'audio control');
 

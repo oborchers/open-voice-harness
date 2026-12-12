@@ -81,7 +81,7 @@ test('builtin loop receives search tools and external results while voice keeps 
     services.mcp.close();
   });
   expect(services.hostedTools).toEqual([{ type: 'web_search' }]);
-  expect(services.voiceTools.definitions().some((tool) => tool.name === 'web_search')).toBe(false);
+  expect(services.voiceTools.definitions().some((tool) => tool.name === 'web_search')).toBe(true);
   expect(services.tools.modelDefinitions().some((tool) => tool.name === 'web_search')).toBe(true);
   const builtin = builtinPorts(services, gate, { home: options.home, ...ports.secrets });
   const turns: ModelTurn[] = [];
@@ -194,12 +194,13 @@ test('MCP search discovers and calls configured tool, with denial before any MCP
 for (const backend of ['openai-hosted', 'builtin']) {
   test(`GPT-Live advertises ${backend} and dispatches its explicit search through the gate`, async () => {
     const opts = workspace(`[profile]
-model="gpt-live-1.1"
-voice="nuri"
-dispatcher_model="fixture"
 prompt="Search when asked"
 [profile.live]
 adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+voice="nuri"
+responsesModel="fixture"
 transport="websocket"
 [profile.tools]
 search_backend="${backend}"

@@ -18,10 +18,12 @@ function fixture(live?: RuntimeConfig['profile']['live']) {
   const config = effectiveConfig([], false);
   if (live)
     Object.assign(config.values.profile, {
-      live,
-      model: 'gpt-live-1.1',
-      voice: 'nuri',
-      dispatcher_model: 'fixture-dispatcher',
+      live: {
+        ...live,
+        adapters: {
+          'gpt-live': { responsesModel: 'fixture-dispatcher', ...live.adapters?.['gpt-live'] },
+        },
+      },
       prompt: 'Fixture voice prompt',
     });
   const route = api({
@@ -205,7 +207,10 @@ test('voice selection includes the transport-specific initial handshake', async 
   const rtc = (await (await f.request('', 'POST', 'rtc')).json()) as ConversationSelection;
   expect(rtc.audio.transport).toBe('webrtc');
   expect(rtc.audio.hello.capabilities).toEqual(['rtc']);
-  const other = fixture({ adapter: 'gpt-live', transport: 'websocket' });
+  const other = fixture({
+    adapter: 'gpt-live',
+    adapters: { 'gpt-live': { transport: 'websocket' } },
+  });
   const pcm = (await (await other.request('', 'POST', 'pcm')).json()) as ConversationSelection;
   expect(pcm.audio.transport).toBe('websocket');
   f.store.close();

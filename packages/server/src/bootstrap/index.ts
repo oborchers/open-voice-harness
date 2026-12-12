@@ -1,5 +1,7 @@
+import { publicConfig } from './public-config';
 import { liveRegistry } from './live-registry';
 import { liveSettings, settingsPath } from './live-settings';
+import { liveModels } from './live-models';
 import { agentAdmission } from './agent-admission';
 import { agentJobs } from './agent-jobs';
 import type { AgentJobs } from '../ingress/mcp-jobs';
@@ -55,14 +57,12 @@ function startLocked(
 ) {
   const loaded = secureConfiguration(options);
   const earcons = configuredEarcons(loaded);
-  const registry = liveRegistry(ports.liveDefinitions, ports.liveScheduler);
+  const registry = liveRegistry(ports.liveDefinitions);
+  registry.validateProfiles(loaded.config.values.profile);
+  const settings = configuredLiveSettings(loaded, earcons, registry, ports);
+  registry.resolveLive(loaded.config.values.profile);
   const state = runtimeState(loaded, options.fresh);
   const { store, tokens, browserSessions, session } = state;
-  const settings = liveSettings(
-    loaded.config,
-    settingsPath(loaded.home, loaded.cwd, loaded.config.values.default_profile),
-    earcons.paths,
-  );
   const admission = agentAdmission(store, loaded.config.values.profile);
   const voicePorts = bindVoicePorts(ports, registry, admission);
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
@@ -124,6 +124,25 @@ function startLocked(
   const close = closeRuntime(resources, listener, lock);
   publishListener(lock, listener.url, close);
   return runtimeView({ runtimes, listener, loaded, store, apiOptions, close });
+}
+
+function configuredLiveSettings(
+  loaded: ReturnType<typeof configuration>,
+  earcons: ReturnType<typeof configuredEarcons>,
+  registry: ReturnType<typeof liveRegistry>,
+  ports: RuntimePorts,
+) {
+  return liveSettings(
+    loaded.config,
+    settingsPath(loaded.home, loaded.cwd, loaded.config.values.default_profile),
+    earcons.paths,
+    registry,
+    liveModels(loaded.config.values.profile, {
+      home: loaded.home,
+      ...ports.secrets,
+      ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
+    }),
+  );
 }
 
 function createOwnedRuntime(
@@ -214,6 +233,7 @@ function runtimeApi(
     tokens,
     jobs: state.jobs,
     config: loaded.config,
+    publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
     sessionId: session.id,
     origins,
@@ -221,7 +241,11 @@ function runtimeApi(
     liveSettings: access.settings,
     earconSettings: access.settings.earcons,
     approvals: approvalSettings(store, loaded, runtimes.id),
-    ...browserPages(loaded, ports.secrets, { ...browser, customAssets: access.earcons.asset }),
+    ...browserPages(loaded, ports.secrets, {
+      ...browser,
+      registry: ports.liveRegistry,
+      customAssets: access.earcons.asset,
+    }),
     agentEvents: (event: import('@ovh/core/contracts').AgentEvent, sender: string) =>
       recordOwner(event.taskId).agentControl.event(event, sender),
     requestAnswer: (answer: import('@ovh/core/contracts').RequestAnswer) =>

@@ -223,6 +223,7 @@ export class GptLive implements LiveAdapter {
       providerGen: this.generation,
       seconds: number(usage['seconds']) ?? null,
       details: {},
+      final: true,
     });
     this.ended(event['reason'] === 'expired' ? 'expired' : 'provider_closed');
     this.socket?.close();

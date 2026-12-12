@@ -1,4 +1,4 @@
-import { gptLiveCapabilities } from '@ovh/live';
+import { defaultLiveAdapter, liveRegistry } from './live-registry';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
 import { clock } from '../platform/runtime';
@@ -10,14 +10,20 @@ export function report(options: LaunchOptions, sessionId?: string, asOf?: string
   const loaded = configuration(options);
   const events = readReportLog(loaded.statePath, loaded.cwd, sessionId);
   const profile = loaded.config.values.profile;
+  const registry = liveRegistry();
+  const adapter = profile.live.adapter ?? defaultLiveAdapter;
+  const descriptor = registry.definitions.find(
+    (item) => item.descriptor.id === adapter,
+  )?.descriptor;
+  registry.close();
+  const listedModel = descriptor?.settings.find(({ key }) => key === 'model')?.default;
+  const model = profile.live.adapters?.[adapter]?.model ?? listedModel;
   const knownRate =
-    profile.live.adapter === 'gpt-live' && profile.model === 'gpt-live-1.1'
-      ? gptLiveCapabilities.idleCapabilities?.activeBilling.perMinute
-      : null;
+    model === listedModel ? descriptor?.usage.pricing?.rates['activeUsdPerMinute'] : undefined;
   return sessionReport(events, profile, {
     asOf: asOf ?? clock.now(),
-    ...(knownRate !== null && knownRate !== undefined
-      ? { metadataRate: { model: profile.model!, usdPerMinute: knownRate } }
+    ...(typeof model === 'string' && knownRate !== undefined
+      ? { metadataRate: { model, usdPerMinute: knownRate } }
       : {}),
   });
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { SearchConfig, SecretStore } from '@ovh/core/contracts';
+import type { SearchConfig } from '@ovh/core/contracts';
 import {
   searchResults,
   searchWeb,
@@ -9,16 +9,23 @@ import type { SearchHttp } from '../../packages/server/src/platform/web-search';
 import { fetchPage } from '../../packages/server/src/platform/tool-web';
 import type { WebNetwork } from '../../packages/server/src/platform/tool-web';
 import { searchHandler } from '../../packages/server/src/bootstrap/search';
+import { effectiveConfig } from '@ovh/core';
+import { searchSecrets } from '../../packages/server/src/bootstrap/secrets';
 import { harness } from './helpers';
 import { rejects as rejected } from '../rejections';
 
 const rejects = (run: () => Promise<unknown>, message: string) => rejected(run(), message);
 
-const secret: SecretStore = {
-  get: () => Promise.resolve('fixture-key'),
-  set: () => Promise.resolve(),
-};
-const secrets = { home: '/unused', registry: new Map([['fake', secret]]) };
+const profile = effectiveConfig([], false).values.profile;
+const searchKey = (get: () => Promise<string | undefined>) =>
+  searchSecrets(
+    {
+      ...profile,
+      tools: { search: { provider: 'brave', api_key: 'secret:search', secret_store: 'fake' } },
+    },
+    { home: '/unused', registry: new Map([['fake', { get, set: () => Promise.resolve() }]]) },
+  ).resolve;
+const secret = searchKey(() => Promise.resolve('fixture-key'));
 const signal = () => new AbortController().signal;
 const result = { title: 'Result', url: 'https://example.org/', snippet: 'Summary' };
 
@@ -85,7 +92,7 @@ for (const provider of ['brave', 'tavily', 'exa', 'searxng'] as const) {
         base_url: 'http://localhost:8888/instance',
       },
       { query: 'search words', count: 1 },
-      { secrets, http },
+      { secret, http },
       signal(),
     );
     expect(response).toEqual({ provider, results: [result] });
@@ -102,7 +109,7 @@ test('MCP maps configured arguments and projects only normalized search metadata
     config,
     { query: 'find it' },
     {
-      secrets,
+      secret,
       mcp: (input, abort) => {
         expect(input).toEqual({ q: 'find it', limit: 5 });
         expect(abort.aborted).toBe(false);
@@ -112,13 +119,13 @@ test('MCP maps configured arguments and projects only normalized search metadata
     signal(),
   );
   expect(response).toEqual({ provider: 'mcp', results: [result] });
-  await rejects(() => searchWeb(config, { query: 'x' }, { secrets }, signal()), 'unavailable');
+  await rejects(() => searchWeb(config, { query: 'x' }, { secret }, signal()), 'unavailable');
   await rejects(
     () =>
       searchWeb(
         config,
         { query: 'x' },
-        { secrets, mcp: () => Promise.resolve({ status: 'failed' }) },
+        { secret, mcp: () => Promise.resolve({ status: 'failed' }) },
         signal(),
       ),
     'failed',
@@ -128,7 +135,7 @@ test('MCP maps configured arguments and projects only normalized search metadata
       { provider: 'mcp' },
       { query: 'x' },
       {
-        secrets,
+        secret,
         mcp: (input) => {
           expect(input).toEqual({ query: 'x' });
           return Promise.resolve({ results: [] });
@@ -146,7 +153,18 @@ test('search credentials and provider failures stay bounded and do not expose se
     secret_store: 'fake',
   };
   await rejects(
-    () => searchWeb({ provider: 'brave' }, { query: 'x' }, { secrets }, signal()),
+    () =>
+      searchWeb(
+        { provider: 'brave' },
+        { query: 'x' },
+        {
+          secret: searchSecrets(
+            { ...profile, tools: { search: { provider: 'brave' } } },
+            { home: '.' },
+          ).resolve,
+        },
+        signal(),
+      ),
     'reference required',
   );
   for (const get of [
@@ -154,14 +172,8 @@ test('search credentials and provider failures stay bounded and do not expose se
     () => Promise.reject(new Error('fixture-key')),
   ]) {
     await rejects(
-      () =>
-        searchWeb(
-          config,
-          { query: 'x' },
-          { secrets: { home: '/unused', registry: new Map([['fake', { ...secret, get }]]) } },
-          signal(),
-        ),
-      'Search credential unavailable',
+      () => searchWeb(config, { query: 'x' }, { secret: searchKey(get) }, signal()),
+      'Credential unavailable for search.brave.api_key',
     );
   }
   for (const http of [
@@ -170,7 +182,7 @@ test('search credentials and provider failures stay bounded and do not expose se
     () => Promise.resolve(new Response('invalid json')),
   ])
     await rejects(
-      () => searchWeb(config, { query: 'x' }, { secrets, http }, signal()),
+      () => searchWeb(config, { query: 'x' }, { secret, http }, signal()),
       'Search provider brave unavailable',
     );
   await rejects(
@@ -178,13 +190,13 @@ test('search credentials and provider failures stay bounded and do not expose se
       searchWeb(
         config,
         { query: 'x' },
-        { secrets, http: () => Promise.resolve(Response.json({})) },
+        { secret, http: () => Promise.resolve(Response.json({})) },
         signal(),
       ),
     'Invalid search response',
   );
   await rejects(
-    () => searchWeb({ provider: 'searxng' }, { query: 'x' }, { secrets }, signal()),
+    () => searchWeb({ provider: 'searxng' }, { query: 'x' }, { secret }, signal()),
     'base_url required',
   );
   await rejects(
@@ -192,14 +204,14 @@ test('search credentials and provider failures stay bounded and do not expose se
       searchWeb(
         { provider: 'searxng', base_url: 'file:///path' },
         { query: 'x' },
-        { secrets },
+        { secret },
         signal(),
       ),
     'Invalid SearXNG',
   );
   const abort = new AbortController();
   abort.abort(new Error('stopped'));
-  await rejects(() => searchWeb(config, { query: 'x' }, { secrets }, abort.signal), 'stopped');
+  await rejects(() => searchWeb(config, { query: 'x' }, { secret }, abort.signal), 'stopped');
 });
 
 test('normalization rejects non-web links and caps snippets without retaining provider fields', () => {
@@ -224,7 +236,7 @@ test('session limit reserves parallel attempts, survives handler recreation and 
   const config: SearchConfig = { provider: 'mcp', max_calls_per_session: 1 };
   let calls = 0;
   const ports = {
-    secrets,
+    secret,
     mcp: () => {
       calls++;
       return Promise.resolve({ results: [] });
@@ -305,7 +317,7 @@ test('MCP accepts ok and absent status while HTTP response bytes are bounded', a
         { provider: 'mcp' },
         { query: 'x' },
         {
-          secrets,
+          secret,
           mcp: () => Promise.resolve({ ...(status ? { status } : {}), results: [result] }),
         },
         signal(),
@@ -328,7 +340,7 @@ test('MCP accepts ok and absent status while HTTP response bytes are bounded', a
   };
   const oversized = () => Promise.resolve(new Response('x'.repeat(1025)));
   await rejects(
-    () => searchWeb(config, { query: 'x' }, { secrets, http: oversized }, signal()),
+    () => searchWeb(config, { query: 'x' }, { secret, http: oversized }, signal()),
     'provider searxng unavailable',
   );
   await rejects(
@@ -336,7 +348,7 @@ test('MCP accepts ok and absent status while HTTP response bytes are bounded', a
       searchWeb(
         config,
         { query: 'x' },
-        { secrets, http: () => Promise.resolve(new Response()) },
+        { secret, http: () => Promise.resolve(new Response()) },
         signal(),
       ),
     'provider searxng unavailable',

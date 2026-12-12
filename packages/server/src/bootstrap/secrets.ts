@@ -1,42 +1,107 @@
-import { profileKeyEnvironment } from './live-registry';
-import type { RuntimeConfig, SecretStore } from '@ovh/core/contracts';
-import { secretStore, SecretStoreError } from '../platform/secrets';
+import type { LiveAdapterDescriptor, RuntimeConfig, SlotResolver } from '@ovh/core/contracts';
+import type { SecretSlot } from '../ingress/secret-settings';
+import { secretStore, validateSecretName } from '../platform/secrets';
 import type { SecretOptions } from '../platform/secrets';
 
-export function profileSecrets(
-  profile: RuntimeConfig['profile'],
+type Profile = RuntimeConfig['profile'];
+type Declaration = Pick<LiveAdapterDescriptor['secrets'][number], 'slot' | 'defaultEnv'>;
+
+interface BoundSlots {
+  resolve: SlotResolver;
+  entries: ReadonlyMap<string, SecretSlot>;
+}
+
+function slotSecrets(
+  owner: string,
+  declarations: readonly Declaration[],
+  references: Readonly<Record<string, string | undefined>>,
   options: SecretOptions,
-  defaultEnv = profileKeyEnvironment(profile),
-): {
-  store: SecretStore;
-  key: () => Promise<string>;
-} {
-  const selector = profile.secret_store ?? 'bun';
-  const configured = profile.credentials?.['api_key'];
-  const needsStore = profile.api_key?.startsWith('secret:') || profile.secret_store;
-  const store = secretStore(needsStore ? selector : 'env', options);
-  const reference =
-    profile.api_key ?? (configured ? `secret:${configured.name}` : `env:${defaultEnv}`);
-  const [kind, ...names] = reference.split(':');
-  const name = names.join(':');
-  const source =
-    kind === 'env'
-      ? secretStore('env', options)
-      : configured && !profile.api_key
-        ? secretStore(configured.store, options)
-        : store;
+  defaultStore = 'bun',
+): BoundSlots {
+  const local = new Map<string, SecretSlot | undefined>();
+  const entries = new Map<string, SecretSlot>();
+  for (const { slot, defaultEnv } of declarations) {
+    const reference = Object.hasOwn(references, slot) ? references[slot] : undefined;
+    const target = reference ?? (defaultEnv ? `env:${defaultEnv}` : undefined);
+    const bound = target ? binding(target, defaultStore, options) : undefined;
+    local.set(slot, bound);
+    if (bound) entries.set(`${owner}.${slot}`, bound);
+  }
   return {
-    store,
-    async key() {
-      try {
-        const value = await source.get(name);
-        if (!value) throw new SecretStoreError(kind === 'env' ? 'env' : selector, 'missing');
+    entries,
+    resolve(slot) {
+      if (!local.has(slot)) throw new Error(`Unknown secret slot for ${owner}`);
+      return async () => {
+        const bound = local.get(slot);
+        if (!bound) throw new Error(`Credential reference required for ${owner}.${slot}`);
+        const value = await bound
+          .open()
+          .get(bound.name)
+          .catch(() => undefined);
+        if (!value) throw new Error(`Credential unavailable for ${owner}.${slot}`);
         return value;
-      } catch {
-        throw new Error(`Credential unavailable: ${reference}`);
-      }
+      };
     },
   };
+}
+
+function binding(reference: string, defaultStore: string, options: SecretOptions): SecretSlot {
+  const match = /^(secret|env):(.+)$/.exec(reference);
+  if (!match) throw new Error('Invalid credential reference');
+  const [, kind, name] = match;
+  validateSecretName(name!);
+  if (kind === 'env' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name!))
+    throw new Error('Invalid environment credential reference');
+  const store = kind === 'env' ? 'env' : defaultStore;
+  return { name: name!, store, open: () => secretStore(store, options) };
+}
+
+export function liveSecrets(
+  profile: Profile,
+  descriptor: LiveAdapterDescriptor,
+  options: SecretOptions,
+): BoundSlots {
+  return slotSecrets(
+    `live.${descriptor.id}`,
+    descriptor.secrets,
+    profile.live.adapters?.[descriptor.id]?.secrets ?? {},
+    options,
+    profile.secret_store,
+  );
+}
+
+export function dispatcherSecrets(profile: Profile, options: SecretOptions): BoundSlots {
+  const config = profile.dispatcher;
+  return slotSecrets(
+    'dispatcher',
+    config ? [{ slot: 'api_key' }] : [],
+    { api_key: config?.api_key },
+    options,
+    config?.secret_store ?? profile.secret_store,
+  );
+}
+
+export function summarySecrets(profile: Profile, options: SecretOptions): BoundSlots {
+  const config = profile.summary;
+  return slotSecrets(
+    'summary',
+    config?.adapter === 'responses' ? [{ slot: 'api_key', defaultEnv: 'OPENAI_API_KEY' }] : [],
+    { api_key: config?.api_key },
+    options,
+    profile.secret_store,
+  );
+}
+
+export function searchSecrets(profile: Profile, options: SecretOptions): BoundSlots {
+  const config = profile.tools?.search;
+  const needsKey = config && ['brave', 'tavily', 'exa'].includes(config.provider);
+  return slotSecrets(
+    `search.${config?.provider ?? 'none'}`,
+    needsKey ? [{ slot: 'api_key' }] : [],
+    { api_key: config?.api_key },
+    options,
+    config?.secret_store ?? profile.secret_store,
+  );
 }
 
 export async function setSecret(

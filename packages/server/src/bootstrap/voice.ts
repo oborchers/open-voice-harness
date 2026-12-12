@@ -11,11 +11,13 @@ import type {
   HostedTool,
   WebRtcProvider,
   ClientDispatcherPorts,
-  LiveSecret,
+  SlotResolver,
+  Scheduler,
   ResolvedLive,
   SelectedLive,
 } from '@ovh/core/contracts';
 import { VoiceRelay } from '../ingress/audio';
+import type { LiveSpend } from '../ingress/voice-limits';
 import { LastClient } from '../ingress/lease';
 import { liveHttp, liveSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
@@ -26,7 +28,7 @@ export function liveAdapter(
   overrides: {
     sockets?: LiveSocketFactory | undefined;
     webRtc?: WebRtcProvider | undefined;
-    key(defaultEnv: string | undefined): LiveSecret;
+    secret: SlotResolver;
     dispatcher?: ClientDispatcherPorts | undefined;
   },
 ): LiveAdapter {
@@ -35,12 +37,7 @@ export function liveAdapter(
     digest,
     socket: (options) => overrides.sockets ?? liveSockets(options),
     http: liveHttp,
-    secret(slot) {
-      const environmentName = selection.descriptor.secrets.find(
-        (secret) => secret.slot === slot,
-      )?.defaultEnv;
-      return overrides.key(environmentName);
-    },
+    secret: overrides.secret,
     ...(overrides.webRtc ? { webRtc: overrides.webRtc } : {}),
     ...(overrides.dispatcher ? { dispatcher: overrides.dispatcher } : {}),
   });
@@ -59,7 +56,9 @@ export function voiceRelay(
     attention?: AttentionSignal;
     endSession?: () => void;
     callState?: (active: boolean) => void;
-    summaryKey?: () => Promise<string>;
+    summarySecrets: SlotResolver;
+    timers?: Scheduler | undefined;
+    spend?: LiveSpend | undefined;
     earconAssets?: RuntimeConfig['profile']['earcon_assets'];
   },
 ) {
@@ -72,12 +71,13 @@ export function voiceRelay(
     lease: new LastClient(),
     profile: config.profile,
     earconAssets: tools.earconAssets,
-    scheduler,
+    scheduler: tools.timers ?? scheduler,
+    spend: tools.spend,
     digest,
     token: newToken,
     summary: !resolved.summary
       ? undefined
-      : conversationSummary(store, sessionId, config.profile, undefined, tools.summaryKey),
+      : conversationSummary(store, sessionId, config.profile, undefined, tools.summarySecrets),
     ...(tools.attention && resolved.summary ? { attention: tools.attention } : {}),
     ...(tools.endSession ? { endSession: tools.endSession } : {}),
     ...(tools.callState ? { callState: tools.callState } : {}),
@@ -108,10 +108,15 @@ function voiceToolCatalog(
 ) {
   const { offerTools, needsDispatcher, hostedTools } = tools.resolved;
   if (!offerTools) return { tools: [], hostedTools: [] };
+  const hosted = tools.hostedTools.filter((tool) => hostedTools.includes(tool.type));
   return {
     tools: tools
       .definitions()
-      .filter((tool) => !needsDispatcher || clientToolAllowed(profile, tool.name)),
-    hostedTools: tools.hostedTools.filter((tool) => hostedTools.includes(tool.type)),
+      .filter(
+        (tool) =>
+          (tool.name !== 'web_search' || !hosted.some(({ type }) => type === 'web_search')) &&
+          (!needsDispatcher || clientToolAllowed(profile, tool.name)),
+      ),
+    hostedTools: hosted,
   };
 }

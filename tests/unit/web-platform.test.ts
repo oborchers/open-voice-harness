@@ -207,14 +207,18 @@ test('only a selection change passes from another session', async () => {
 test('settings API uses server routes and same-origin mutations', async () => {
   const { sent, api } = server(() => Response.json({ values: {}, mode: 'ask' }));
   await api.liveSettings();
-  await api.saveLiveSettings({ voice: 'juni' });
+  await api.saveLiveSettings({
+    adapters: { 'gpt-live': { configVersion: 1, values: { voice: 'juni' } } },
+  });
   await api.setApprovalMode('ask');
   expect(sent.map((item) => [item.path, item.method])).toEqual([
     ['/v1/settings/live', 'GET'],
     ['/v1/settings/live', 'PUT'],
     ['/v1/settings/approvals', 'PUT'],
   ]);
-  expect(sent[1]?.body).toBe(JSON.stringify({ voice: 'juni' }));
+  expect(sent[1]?.body).toBe(
+    JSON.stringify({ adapters: { 'gpt-live': { configVersion: 1, values: { voice: 'juni' } } } }),
+  );
 });
 
 test('sound settings stay on the server settings route', async () => {

@@ -229,7 +229,7 @@ test('provider failures have bounded retries and cancel every timer', () => {
   g.done();
 });
 test('ten renewals share one hard budget; explicit start can open again', () => {
-  const f = fixture({ max_session_seconds: 15 });
+  const f = fixture({ maxSessionSeconds: 15 });
   const a = f.client();
   f.hello(a);
   for (let i = 0; i < 10; i++) {

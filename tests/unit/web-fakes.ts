@@ -282,20 +282,26 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     },
     liveSettings: () =>
       Promise.resolve({
-        values: { adapter: 'fake', transport: 'websocket' },
-        defaults: { adapter: 'fake', transport: 'websocket' },
-        overrides: {},
-        origins: {},
-        catalog: [
+        selected: 'fake',
+        selectedOrigin: 'defaults',
+        applies: 'next-call',
+        adapters: [
           {
-            adapter: 'fake',
-            label: 'Offline test adapter',
-            models: [],
-            voices: [],
-            transports: ['websocket'],
+            descriptor: {
+              id: 'fake',
+              label: 'Offline test adapter',
+              status: 'stable',
+              configVersion: 1,
+              settings: [],
+            },
+            values: {},
+            defaults: {},
+            overrides: {},
+            origins: {},
+            issues: [],
+            selectable: true,
           },
         ],
-        applies: 'next-call',
       }),
     saveLiveSettings: async () => api.liveSettings(),
     setApprovalMode: async (mode) => {

@@ -634,3 +634,47 @@ test('Gemini token costs cover every generation without charging cumulative proc
   ).costs;
   expect(missing.liveEstimatedUsd).toBeNull();
 });
+
+test('recorded adapter, model and price version survive a profile switch in the report', () => {
+  const costs = sessionReport(
+    [
+      event('provider.opened', 0, {
+        adapter: 'gpt-live',
+        model: 'gpt-live-1.1',
+        priceVersion: '2026-12-11',
+        usdPerMinute: 0.05,
+      }),
+      event('live.usage', 15, { seconds: 15 }),
+      event('live.usage', 60, { seconds: 60, final: true }),
+      event('provider.opened', 61, { adapter: 'echo', model: 'synthetic', usdPerMinute: null }, 2),
+      event('live.usage', 90, { seconds: 30 }, 2),
+      event('provider.opened', 91, { adapter: 'another-adapter', usdPerMinute: null }, 3),
+      event(
+        'live.usage',
+        92,
+        { seconds: null, details: { estimatedTurnUsd: 0.25, responseTokens: 200 } },
+        3,
+      ),
+    ],
+    defaults,
+    { asOf: '2026-12-12T00:00:00.000Z', metadataRate: { model: 'current-model', usdPerMinute: 9 } },
+  ).costs;
+  expect(costs.generations).toMatchObject([
+    {
+      adapter: 'gpt-live',
+      model: 'gpt-live-1.1',
+      priceVersion: '2026-12-11',
+      finalUsage: true,
+      rateSource: 'recorded',
+      estimatedUsd: 0.05,
+    },
+    { adapter: 'echo', rateSource: 'unknown', estimatedUsd: null },
+    {
+      adapter: 'another-adapter',
+      rateSource: 'provider_token_usage',
+      estimatedUsd: 0.25,
+      responseTokens: 200,
+    },
+  ]);
+  expect(costs.rateAssumptions).toEqual([]);
+});

@@ -89,7 +89,7 @@ test('lazy stdio and HTTP discovery route duplicate names, wrap descriptions and
     );
   expect(descriptions.length).toBeGreaterThan(1);
   const effective = await fetch(`${app.url}v1/config/effective`).then((r) => r.text());
-  expect(effective).toContain('OVH_MCP_FIXTURE_SECRET');
+  expect(effective).not.toContain('OVH_MCP_FIXTURE_SECRET');
   expect(effective).not.toContain('fixture-explicit');
 });
 

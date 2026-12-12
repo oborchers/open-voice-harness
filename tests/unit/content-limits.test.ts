@@ -82,26 +82,34 @@ test('profile accepts larger deliberate limits and configures both live transpor
         value: {
           config_version: 1,
           profile: {
-            max_session_seconds: 90000,
             agent_presentation: { max_chars: 20000 },
-            live: { adapter: 'gpt-live', contextLimit: 256000 },
+            live: {
+              adapter: 'gpt-live',
+              adapters: { 'gpt-live': { contextLimit: 256000, maxSessionSeconds: 90000 } },
+            },
           },
         },
       },
     ],
     false,
   ).values;
-  expect(config.profile.max_session_seconds).toBe(90000);
+  expect(config.profile.live.adapters?.['gpt-live']?.maxSessionSeconds).toBe(90000);
   for (const transport of ['webrtc', 'websocket'] as const) {
     const live = configuredLive({
       ...config,
       profile: {
         ...config.profile,
-        model: 'test',
-        voice: 'test',
-        dispatcher_model: 'test',
         prompt: 'test',
-        live: { ...config.profile.live, adapter: 'gpt-live', transport },
+        live: {
+          adapter: 'gpt-live',
+          adapters: {
+            'gpt-live': {
+              ...config.profile.live.adapters?.['gpt-live'],
+              responsesModel: 'test',
+              transport,
+            },
+          },
+        },
       },
     });
     expect(live.capabilities.contextLimit).toBe(256000);

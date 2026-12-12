@@ -108,9 +108,10 @@ individually through `profile.earcon_assets`. See
 [call and connection sounds](docs/runtime-contract.md#call-and-connection-sounds)
 for the profile example, supported format and file locations.
 
-Open Settings, then Voice and preferences, to select the configured Live model,
-voice and transport, manage agent approvals, and preview or disable call sounds.
-Voice and sound changes apply to the next call and are saved on the server.
+Open Settings, then Voice and preferences, to select a Live adapter, model,
+voice or transport. You can also set optional time and cost limits, manage agent
+approvals, and preview or disable call sounds. The server saves voice and sound
+changes for the next call.
 
 Install Bun 1.4.5, then clone and build the project:
 
@@ -138,14 +139,15 @@ Open the printed loopback address in a browser. Click Start, allow microphone
 access and speak. WebRTC is the default transport. The default idle policy is
 `active`: the conversation stays connected during short pauses. After ten minutes
 of silence without active agent work, it closes for safety. Set `policy = "auto"`
-under `[profile.idle]` to opt into cost-saving standby. The voice session still
-has a configurable provider-time limit, `max_session_seconds` (default 7200).
-This profile uses a paid cloud voice provider. The key stays
+under `[profile.idle]` to opt into cost-saving standby. Calls have no time or
+cost limit by default. Set `maxSessionSeconds` or `maxCostUsd` in the adapter
+block or in the browser settings to add a limit. This profile uses a paid cloud
+voice provider. The key stays
 in the server process. The [standalone distribution guide](docs/distribution.md)
 explains how to build and install a single executable with its browser assets.
 
 To select the second transport, set `transport = "websocket"` under
-`[profile.live]` in the profile and restart the server. WebSocket is frozen:
+`[profile.live.adapters.gpt-live]` in the profile and restart the server. WebSocket is frozen:
 bug fixes only, with no new audio features. It remains available for clients
 without a browser, other language models, tests and networks without UDP.
 Profiles that already select WebSocket explicitly keep using it. Profiles that

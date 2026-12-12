@@ -1,4 +1,3 @@
-export { GeminiBudget } from './gemini-budget';
 export { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 export { GptLive, gptLiveCapabilities } from './gpt-live';
 export { ClientDispatcher } from './client-dispatcher';
@@ -9,7 +8,6 @@ export { FakeLive } from './fake-live';
 export { GptWebRtc, webRtcCapabilities, webRtcSession, webRtcIdleTimeout } from './webrtc';
 export { ResponsesSummarizer, summaryInstructions, summaryDefaults } from './summary';
 export { FakeSummarizer } from './summary';
-export { liveSettingsCatalog } from './adapter-descriptors';
 export { liveAdapterDefinitions, registerLiveAdapter, geminiSocketUrl } from './registry';
 export { gptAuthorization, gptSocketOptions } from './gpt-transport';
 export { gptWebRtcProvider } from './gpt-webrtc-provider';

@@ -16,15 +16,19 @@ for (const mode of ['responses', 'client']) {
       join(home, 'config.toml'),
       `config_version=1
 [profile]
-model="gpt-live-1.1"
-voice="nuri"
-dispatcher_model="test-backend"
 prompt="Fixture"
 [profile.live]
 adapter="gpt-live"
-transport="websocket"
-delegation="${mode}"
-${mode === 'client' ? '[profile.live.dispatcher]\nadapter="openai-compatible"\nmodel="fixture"\nbase_url="http://127.0.0.1:1"' : ''}
+[profile.live.adapters.gpt-live]
+model = "gpt-live-1.1"
+voice = "nuri"
+responsesModel = "test-backend"
+transport = "websocket"
+delegation = "${mode}"
+[profile.dispatcher]
+adapter="openai-compatible"
+model="fixture"
+base_url="http://127.0.0.1:1"
 `,
     );
     const peer = provider();

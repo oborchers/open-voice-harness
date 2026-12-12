@@ -7,7 +7,6 @@ import type {
   LiveSocketOptions,
   Scheduler,
 } from '@ovh/core/contracts';
-import { environment } from './runtime';
 
 export const scheduler: Scheduler = {
   after(milliseconds, work) {
@@ -16,12 +15,6 @@ export const scheduler: Scheduler = {
     return () => clearTimeout(timer);
   },
 };
-export type CredentialSource = string | (() => Promise<string>);
-export async function providerKey(source: CredentialSource): Promise<string> {
-  const key = typeof source === 'string' ? environment(source) : await source();
-  if (!key) throw new Error('Configured API key reference is missing');
-  return key;
-}
 function authorizationHeaders(authorization: LiveAuthorization, key: string) {
   return { [authorization.header]: (authorization.prefix ?? '') + key };
 }
@@ -49,6 +42,25 @@ export async function liveHttp(request: LiveHttpRequest): Promise<Response> {
     body: JSON.stringify(request.body),
     signal: AbortSignal.timeout(request.timeoutMs),
   });
+}
+
+export async function liveCatalogGet(
+  url: string,
+  authorization: LiveAuthorization,
+  signal: AbortSignal,
+): Promise<unknown> {
+  const key = await authorization.secret();
+  signal.throwIfAborted();
+  const response = await fetch(url, {
+    headers: authorizationHeaders(authorization, key),
+    redirect: 'error',
+    signal,
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error('Live model lookup failed');
+  }
+  return response.json();
 }
 
 function openSocket(options: LiveSocketOptions, events: LiveSocketEvents, key: string): LiveSocket {

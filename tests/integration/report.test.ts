@@ -102,7 +102,7 @@ test('report command selects latest folder session or explicit ID, works offline
     expect(readFileSync(path).equals(before)).toBe(true);
     writeFileSync(
       join(home, 'config.toml'),
-      'config_version=1\n[profile]\nmodel="gpt-live-1.1"\n[profile.live]\nadapter="gpt-live"\n',
+      'config_version=1\n[profile]\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\n',
     );
     const priced = report({ home, cwd });
     expect(priced.costs.liveEstimatedUsd).toBeCloseTo(0.0475);

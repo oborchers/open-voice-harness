@@ -7,16 +7,18 @@ import type {
   SessionId,
   WebSearchInput,
   RuntimeConfig,
+  SlotResolver,
 } from '@ovh/core/contracts';
 import { searchWeb } from '../platform/web-search';
 import type { SearchHttp } from '../platform/web-search';
 import type { SecretOptions } from '../platform/secrets';
+import { searchSecrets } from './secrets';
 
 export function searchHandler(
   config: SearchConfig,
   scope: { store: Store; sessionId: SessionId },
   ports: {
-    secrets: SecretOptions;
+    secret: SlotResolver;
     http?: SearchHttp | undefined;
     mcp: (input: JsonValue, signal: AbortSignal) => Promise<JsonValue>;
   },
@@ -59,10 +61,10 @@ export function builtinExecutor(context: {
   const runSearch =
     search &&
     searchHandler(
-      { ...search, secret_store: search.secret_store ?? profile.secret_store ?? 'bun' },
+      search,
       { store, sessionId },
       {
-        secrets: { home, ...ports.secrets },
+        secret: searchSecrets(profile, { home, ...ports.secrets }).resolve,
         http: ports.searchHttp,
         mcp: (input, signal) => {
           if (!search.mcp_server || !search.mcp_tool)

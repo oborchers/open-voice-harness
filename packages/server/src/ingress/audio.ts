@@ -7,7 +7,6 @@ import type {
   AttentionSignal,
   AudioPacket,
   AudioRelay,
-  AudioSignal,
   ClientLease,
   ClientLink,
   Digest,
@@ -30,6 +29,8 @@ import {
   playbackPacket,
   rememberTranscript,
   recordProviderOpened,
+  recordInactiveProviderEvent,
+  connectionSignal,
   recordPlaybackControl,
   reserveProvider,
 } from './relay-output';
@@ -39,6 +40,8 @@ import type { ConversationSummaryWorker } from './conversation-summary';
 import { VoiceRefresh } from './voice-refresh';
 import { resumeLine, voiceContext } from './voice-context';
 import { VoiceIdle } from './voice-idle';
+import { VoiceLimits } from './voice-limits';
+import type { LiveSpend } from './voice-limits';
 
 export interface RelayOptions {
   store: Store;
@@ -47,6 +50,7 @@ export interface RelayOptions {
   lease: ClientLease;
   profile: RuntimeConfig['profile'];
   resolved: ResolvedLive;
+  spend?: LiveSpend | undefined;
   earconAssets?: RuntimeConfig['profile']['earcon_assets'];
   input: () => LiveConnect;
   scheduler: Scheduler;
@@ -74,7 +78,7 @@ export class VoiceRelay implements AudioRelay {
   private readonly pending = new Map<ClientLink, number>();
   private readonly buffer: RecoveryBuffer;
   private readonly bufferMs: number;
-  private cancelLimit: (() => void) | undefined;
+  private readonly limits: VoiceLimits;
   private cancelGrace: (() => void) | undefined;
   private cancelBuffer: (() => void) | undefined;
   private cancelRetry: (() => void) | undefined;
@@ -84,6 +88,7 @@ export class VoiceRelay implements AudioRelay {
   private readonly rtc: RtcRelay;
   private readonly turnPlayback: TurnPlayback;
   constructor(private readonly options: RelayOptions) {
+    this.limits = new VoiceLimits(options, (reason) => this.limit(reason));
     this.turnPlayback = new TurnPlayback(options.store, options.sessionId);
     this.bufferMs = (options.profile.recovery?.bufferSeconds ?? 5) * 1000;
     this.buffer = new RecoveryBuffer(Math.ceil(this.bufferMs * 24));
@@ -185,12 +190,7 @@ export class VoiceRelay implements AudioRelay {
     return this.options.store.voice.now();
   }
   private signal(reason: string): void {
-    const signal: AudioSignal = {
-      type: 'connection',
-      reason,
-      providerGen: this.session.providerGen,
-    };
-    this.send(JSON.stringify(signal));
+    this.send(JSON.stringify(connectionSignal(this.session, reason)));
   }
   private send(data: string | Uint8Array): void {
     const link = this.options.lease.current;
@@ -369,12 +369,9 @@ export class VoiceRelay implements AudioRelay {
   private openProvider(update: boolean, before?: () => void, idleWake = false): void {
     this.closeProvider('renewal');
     this.buffer.clear();
-    const spent = this.options.store.voice.budget(this.session.id, false);
-    const remaining = (this.options.profile.max_session_seconds ?? 7200) * 1000 - spent;
-    if (remaining <= 0) {
-      this.limit();
-      return;
-    }
+    const remaining = this.limits.remaining();
+    if (remaining <= 0) return this.limit();
+    if (!this.limits.available()) return this.limit('cost_limit');
     if (!this.options.lease.current) return;
     const recovery = this.options.profile.recovery;
     const delay = this.options.store.voice.connectionDelay(
@@ -394,10 +391,14 @@ export class VoiceRelay implements AudioRelay {
     this.turnPlayback.reset();
     this.session = this.options.store.connect(this.session.id, 'provider');
     this.active = true;
-    recordProviderOpened(this.options.store, this.session.id, this.options.live);
+    recordProviderOpened(
+      this.options.store,
+      this.session.id,
+      this.options.live,
+      this.options.resolved,
+    );
     this.ready = false;
-    this.options.store.voice.budget(this.session.id, true);
-    this.cancelLimit = this.options.scheduler.after(remaining, () => this.limit());
+    this.limits.open(remaining);
     if (update) {
       this.signal('reconnecting');
       this.session = this.options.store.connect(this.session.id, 'playback');
@@ -444,11 +445,11 @@ export class VoiceRelay implements AudioRelay {
   private closeProvider(reason: ProviderCloseReason): void {
     this.cancelStable?.();
     this.cancelStable = undefined;
-    this.cancelLimit?.();
+    this.limits.close();
     this.cancelExpiry?.();
     this.context.close();
     this.cancelRetry?.();
-    this.cancelLimit = this.cancelExpiry = this.cancelRetry = undefined;
+    this.cancelExpiry = this.cancelRetry = undefined;
     const active = this.active;
     this.active = false;
     this.ready = false;
@@ -462,7 +463,7 @@ export class VoiceRelay implements AudioRelay {
   }
   private limit(reason = 'limit'): void {
     this.signal(reason);
-    this.finish('time_limit');
+    this.finish(reason === 'cost_limit' ? 'cost_limit' : 'time_limit');
   }
   private interrupt(reason?: 'speech' | 'manual' | 'device'): void {
     this.turnPlayback.interrupt();
@@ -483,8 +484,7 @@ export class VoiceRelay implements AudioRelay {
     if (event.providerGen !== this.session.providerGen) return;
     if (!this.active) {
       if (event.type === 'rtc.close_requested') this.send(JSON.stringify(event));
-      if (['usage', 'closed', 'rtc.close_requested'].includes(event.type))
-        this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
+      recordInactiveProviderEvent(this.options.store, this.session.id, event);
       return;
     }
     if (event.type === 'audio') {
@@ -500,6 +500,7 @@ export class VoiceRelay implements AudioRelay {
       this.idle.activity();
     }
     this.turnPlayback.event(event);
+    this.limits.usage(event);
     if (event.type === 'sessionLimit') return this.limit(event.reason);
     if (event.type === 'outputInterrupted') {
       this.session = this.options.store.connect(this.session.id, 'playback');

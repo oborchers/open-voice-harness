@@ -1,7 +1,12 @@
 import { test, expect } from 'bun:test';
 import { secretStore, SecretStoreError } from '../../packages/server/src/platform/secrets';
-import { profileSecrets } from '../../packages/server/src/bootstrap/secrets';
+import { liveSecrets } from '../../packages/server/src/bootstrap/secrets';
 import { effectiveConfig } from '@ovh/core';
+import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
+
+const gpt = liveRegistry().definitions.find(
+  ({ descriptor }) => descriptor.id === 'gpt-live',
+)!.descriptor;
 import { opStore } from '../../packages/server/src/platform/secrets-op';
 
 const options = { home: '/unused', service: 'ovh-test-unit' };
@@ -52,7 +57,7 @@ test('open registry, unknown adapter and environment read-only', async () => {
     custom,
   );
 });
-test('api_key wins over credentials without resolving eagerly', async () => {
+test('a live slot ignores unrelated credential names and does not resolve eagerly', async () => {
   let calls = 0;
   const profile = effectiveConfig(
     [
@@ -61,7 +66,7 @@ test('api_key wins over credentials without resolving eagerly', async () => {
         value: {
           config_version: 1,
           profile: {
-            api_key: 'secret:openai',
+            live: { adapters: { 'gpt-live': { secrets: { api_key: 'secret:openai' } } } },
             secret_store: 'custom',
             credentials: { api_key: { store: 'absent', name: 'ignored' } },
           },
@@ -83,16 +88,16 @@ test('api_key wins over credentials without resolving eagerly', async () => {
       },
     ],
   ]);
-  const resolved = profileSecrets(profile, { ...options, registry });
+  const resolved = liveSecrets(profile, gpt, { ...options, registry });
   expect(calls).toBe(0);
-  expect(await resolved.key()).toBe('sentinel');
+  expect(await resolved.resolve('api_key')()).toBe('sentinel');
   expect(calls).toBe(1);
   expect(JSON.stringify(profile)).not.toContain('sentinel');
-  const missing = profileSecrets(
-    { ...profile, api_key: 'env:OVH_MISSING_TEST_KEY' },
-    { ...options, registry },
+  profile.live.adapters!['gpt-live']!.secrets!.api_key = 'env:OVH_MISSING_TEST_KEY';
+  const missing = liveSecrets(profile, gpt, { ...options, registry });
+  expect(missing.resolve('api_key')()).rejects.toThrow(
+    'Credential unavailable for live.gpt-live.api_key',
   );
-  expect(missing.key()).rejects.toThrow('Credential unavailable: env:OVH_MISSING_TEST_KEY');
 });
 test('op uses argv references, stdin values and sanitized failures', async () => {
   const calls: { args: string[]; input?: string }[] = [];
@@ -246,7 +251,11 @@ test('op permits common vault and item names as single argv entries', async () =
         value: {
           config_version: 1,
           profile: {
-            api_key: 'secret:My-Vault/Voice Key/password',
+            live: {
+              adapters: {
+                'gpt-live': { secrets: { api_key: 'secret:My-Vault/Voice Key/password' } },
+              },
+            },
             secret_store: 'custom',
           },
         },
@@ -254,8 +263,11 @@ test('op permits common vault and item names as single argv entries', async () =
     ],
     false,
   ).values.profile;
-  const resolved = profileSecrets(profile, { ...options, registry: new Map([['custom', store]]) });
-  expect(await resolved.key()).toBe('sentinel');
+  const resolved = liveSecrets(profile, gpt, {
+    ...options,
+    registry: new Map([['custom', store]]),
+  });
+  expect(await resolved.resolve('api_key')()).toBe('sentinel');
   await store.set('My-Vault/Voice Key/password', 'sentinel');
   expect(calls[0]).toEqual(['read', 'op://My-Vault/Voice Key/password', '--no-newline']);
   expect(calls[1]).toEqual(['item', 'get', 'Voice Key', '--vault', 'My-Vault', '--format', 'json']);

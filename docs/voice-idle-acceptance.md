@@ -41,7 +41,7 @@ Use a foreground laptop first. Keep each session short and always press End.
    For a task requiring input, confirm the spoken question instead.
 4. Trigger a `pause` update during speech or output. Confirm that it waits for
    a pause. A `silent` update while closed must not wake the provider.
-5. In a separate short run set `max_session_seconds = 20`. Wake once after idle
+5. In a separate short run set `maxSessionSeconds = 20`. Wake once after idle
    closure. Confirm that cumulative open time still reaches the local spoken
    limit and no further provider opens until an explicit Start.
 6. End. Confirm no provider, microphone or detector remains active.

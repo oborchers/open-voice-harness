@@ -47,13 +47,18 @@ function setup(extra = '') {
     join(home, 'config.toml'),
     `config_version=1
 [profile]
-model="gpt-live-1.1"
-voice="nuri"
 prompt="Recovery test"
-dispatcher_model="test-backend"
 [profile.live]
 adapter="gpt-live"
-transport="websocket"
+[profile.live.adapters.gpt-live]
+model = "gpt-live-1.1"
+voice = "nuri"
+responsesModel = "test-backend"
+transport = "websocket"
+[profile.dispatcher]
+adapter = "openai"
+model = "test-backend"
+api_key = "env:OPENAI_API_KEY"
 [profile.idle]
 policy="active"
 [profile.recovery]

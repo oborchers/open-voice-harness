@@ -1,3 +1,4 @@
+import { summarySecrets } from '../../packages/server/src/bootstrap/secrets';
 import { start } from '@ovh/server';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
@@ -55,22 +56,22 @@ test('summary HTTP consumes the named environment only in platform and obeys abo
     },
   });
   process.env['OVH_SUMMARY_TEST_KEY'] = 'nonfunctional-test-value';
+  const profile = (await import('@ovh/core')).effectiveConfig([], false).values.profile;
+  profile.summary = { adapter: 'responses', api_key: 'env:OVH_SUMMARY_TEST_KEY' };
+  const key = summarySecrets(profile, { home: '.' }).resolve;
   try {
-    const transport = summaryTransport('OVH_SUMMARY_TEST_KEY', server.url.href);
+    const transport = summaryTransport(key, server.url.href);
     expect(await transport.send('{"model":"test"}', new AbortController().signal)).toEqual({
       status: 'completed',
     });
     expect(body).toBe('{"model":"test"}');
     expect(authorization).toBe('Bearer nonfunctional-test-value');
-    const rejected = await summaryTransport('OVH_SUMMARY_TEST_KEY', server.url.href + 'fail')
+    const rejected = await summaryTransport(key, server.url.href + 'fail')
       .send('{}', new AbortController().signal)
       .catch((error: unknown) => error);
     expect(rejected).toMatchObject({ chargeable: false });
     expect(
-      summaryTransport('OVH_SUMMARY_TEST_KEY', server.url.href + 'fail').send(
-        '{}',
-        new AbortController().signal,
-      ),
+      summaryTransport(key, server.url.href + 'fail').send('{}', new AbortController().signal),
     ).rejects.toThrow('Summary request failed');
     const controller = new AbortController();
     controller.abort();
@@ -170,8 +171,10 @@ test('Gemini profiles use an independent OpenAI summary credential, including ex
       const h = harness();
       const id = h.store.create('/test').id;
       const profile = effectiveConfig([], false).values.profile;
-      profile.live = { adapter: 'gemini-live', transport: 'websocket' };
-      profile.api_key = 'env:GEMINI_API_KEY';
+      profile.live = {
+        adapter: 'gemini-live',
+        adapters: { 'gemini-live': { secrets: { api_key: 'env:GEMINI_API_KEY' } } },
+      };
       profile.summary = {
         adapter: 'responses',
         debounceSeconds: 0,
@@ -180,8 +183,12 @@ test('Gemini profiles use an independent OpenAI summary credential, including ex
       const called = new Promise<void>((resolve) => {
         requested = resolve;
       });
-      const worker = conversationSummary(h.store, id, profile, undefined, () =>
-        Promise.resolve('fixture-gemini-only'),
+      const worker = conversationSummary(
+        h.store,
+        id,
+        profile,
+        undefined,
+        summarySecrets(profile, { home: '.' }).resolve,
       )!;
       try {
         worker.transcript('user', 'Explain a refrigerator.');
@@ -208,12 +215,11 @@ test('Gemini profiles use an independent OpenAI summary credential, including ex
   }
 });
 
-test('GPT profile credentials remain effective for summaries and the text dispatcher, while Gemini text uses OpenAI', async () => {
+test('summary and dispatcher each resolve their own credentials independently of adapter selection', async () => {
   const { spyOn } = await import('bun:test');
   const { effectiveConfig } = await import('@ovh/core');
   const { conversationSummary } = await import('../../packages/server/src/bootstrap/summary');
   const { typedModel } = await import('../../packages/server/src/bootstrap/typed-model');
-  const { profileSecrets } = await import('../../packages/server/src/bootstrap/secrets');
   const { secretStore } = await import('../../packages/server/src/platform/secrets');
   const { harness } = await import('../unit/helpers');
   const { modelTurn } = await import('../model-turn');
@@ -236,21 +242,16 @@ test('GPT profile credentials remain effective for summaries and the text dispat
       { preconnect() {} },
     ),
   );
-  const selections: Partial<import('@ovh/core/contracts').RuntimeConfig['profile']>[] = [
-    { api_key: 'secret:profile-key', secret_store: 'file' },
-    { credentials: { api_key: { name: 'profile-key', store: 'file' } } },
-    { api_key: 'env:OVH_SUMMARY_TEST_KEY' },
-  ];
   try {
-    for (const fields of selections) {
+    for (const adapter of ['gpt-live', 'gemini-live']) {
       const h = harness();
       const id = h.store.create('/test').id;
       const profile = {
         ...effectiveConfig([], false).values.profile,
-        ...fields,
-        live: { adapter: 'gpt-live' },
-        dispatcher_model: 'test',
-        summary: { adapter: 'responses', debounceSeconds: 0 },
+        live: { adapter, adapters: { [adapter]: { secrets: { api_key: 'env:OPENAI_API_KEY' } } } },
+        secret_store: 'file',
+        dispatcher: { adapter: 'openai', model: 'test', api_key: 'env:OPENAI_API_KEY' },
+        summary: { adapter: 'responses', debounceSeconds: 0, api_key: 'secret:profile-key' },
       };
       const called = new Promise<void>((resolve) => {
         requested = resolve;
@@ -260,7 +261,7 @@ test('GPT profile credentials remain effective for summaries and the text dispat
         id,
         profile,
         undefined,
-        profileSecrets(profile, { home: folder }).key,
+        summarySecrets(profile, { home: folder }).resolve,
       )!;
       try {
         worker.transcript('user', 'A decision.');
@@ -275,27 +276,12 @@ test('GPT profile credentials remain effective for summaries and the text dispat
         await typedModel(profile, { home: folder })
           .turn(modelTurn(), new AbortController().signal)
           .catch(() => {});
-        expect(authorization.at(-1)).toBe('Bearer fixture-profile-only');
+        expect(authorization.at(-1)).toBe('Bearer fixture-openai-only');
       } finally {
         worker.close();
         h.store.close();
       }
     }
-    const before = authorization.length;
-    await typedModel(
-      {
-        ...effectiveConfig([], false).values.profile,
-        live: { adapter: 'gemini-live' },
-        dispatcher_model: 'test',
-        api_key: 'secret:profile-key',
-        secret_store: 'file',
-      },
-      { home: folder },
-    )
-      .turn(modelTurn(), new AbortController().signal)
-      .catch(() => {});
-    expect(authorization.length).toBe(before + 1);
-    expect(authorization.at(-1)).toBe('Bearer fixture-openai-only');
   } finally {
     transport.mockRestore();
     for (const [name, value] of saved) {

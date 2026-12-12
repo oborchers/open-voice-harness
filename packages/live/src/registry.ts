@@ -6,11 +6,10 @@ import type {
   LiveTransport,
   RegisteredLiveAdapter,
   ResolvedLive,
-  Scheduler,
 } from '@ovh/core/contracts';
 import { fakeDescriptor, geminiDescriptor, gptDescriptor } from './adapter-descriptors';
 import { FakeLive, fakeLiveCapabilities } from './fake-live';
-import { GeminiBudget } from './gemini-budget';
+import { listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
 import { gptAuthorization, gptSocketOptions } from './gpt-transport';
@@ -22,11 +21,24 @@ export function registerLiveAdapter<C>(
 ): RegisteredLiveAdapter {
   return {
     descriptor: definition.descriptor,
+    ...(definition.listModels ? { listModels: definition.listModels.bind(definition) } : {}),
     select(raw) {
       const config = definition.validate(raw);
+      const resolved = definition.resolve(config);
+      const { maxSessionSeconds, maxCostUsd } = raw.settings ?? {};
+      const { id, usage } = definition.descriptor;
       return {
         descriptor: definition.descriptor,
-        resolved: definition.resolve(config),
+        resolved: {
+          ...resolved,
+          ...(typeof maxSessionSeconds === 'number' ? { maxSessionSeconds } : {}),
+          ...(typeof maxCostUsd === 'number' ? { maxCostUsd } : {}),
+          billing: {
+            adapter: id,
+            ...(usage.pricing ? { priceVersion: usage.pricing.version } : {}),
+            usdPerMinute: usage.pricing?.rates['activeUsdPerMinute'] ?? null,
+          },
+        },
         create: (ports) => definition.create(config, ports),
       };
     },
@@ -34,11 +46,11 @@ export function registerLiveAdapter<C>(
   };
 }
 
-export function liveAdapterDefinitions(scheduler: Scheduler): RegisteredLiveAdapter[] {
+export function liveAdapterDefinitions(): RegisteredLiveAdapter[] {
   return [
     registerLiveAdapter(fakeDefinition),
     registerLiveAdapter(gptDefinition),
-    registerLiveAdapter(geminiDefinition(scheduler)),
+    registerLiveAdapter(geminiDefinition),
   ];
 }
 
@@ -61,6 +73,7 @@ type GptConfig = LiveAdapterInput & { transport: LiveTransport };
 
 const gptDefinition: LiveAdapterDefinition<GptConfig> = {
   descriptor: gptDescriptor,
+  listModels: listGptLiveModels,
   validate(input) {
     validateDetection(input, gptLiveCapabilities);
     const transport = input.transport ?? 'webrtc';
@@ -68,7 +81,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
       throw new Error('Unknown audio transport');
     const { model, voice, delegation, backendModel } = input.connection;
     if (!model || !voice || !input.hasPrompt || (delegation !== 'client' && !backendModel))
-      throw new Error('Live profile requires model, voice, dispatcher_model and prompt');
+      throw new Error('Live profile requires model, voice, responsesModel and prompt');
     if (transport === 'webrtc') webRtcIdleTimeout(input.idle);
     return { ...input, transport };
   },
@@ -119,37 +132,32 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
 export const geminiSocketUrl =
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
-function geminiDefinition(scheduler: Scheduler): LiveAdapterDefinition<LiveAdapterInput> {
-  const budget = new GeminiBudget(scheduler);
-  return {
-    descriptor: geminiDescriptor,
-    validate(input) {
-      validateDetection(input, geminiLiveCapabilities);
-      if (input.transport !== 'websocket' || !input.hasPrompt || input.connection.delegation)
-        throw new Error('Experimental Gemini requires websocket, a prompt and no delegation');
-      return input;
-    },
-    resolve: (input) => ({
-      ...resolveDetection(input, 'provider', 'low'),
-      transport: 'websocket',
-      capabilities: geminiLiveCapabilities,
-      offerTools: false,
-      hostedTools: [],
-      needsDispatcher: false,
-      summary: false,
-    }),
-    create: (_config, ports) =>
-      new GeminiLive(
-        ports.socket({
-          url: geminiSocketUrl,
-          authorization: { header: 'x-goog-api-key', secret: ports.secret('api_key') },
-        }),
-        ports.scheduler,
-        budget,
-      ),
-    close: () => budget.close(),
-  };
-}
+const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
+  descriptor: geminiDescriptor,
+  listModels: listGeminiLiveModels,
+  validate(input) {
+    validateDetection(input, geminiLiveCapabilities);
+    if (input.transport !== 'websocket' || !input.hasPrompt || input.connection.delegation)
+      throw new Error('Experimental Gemini requires websocket, a prompt and no delegation');
+    return input;
+  },
+  resolve: (input) => ({
+    ...resolveDetection(input, 'provider', 'low'),
+    transport: 'websocket',
+    capabilities: geminiLiveCapabilities,
+    offerTools: false,
+    hostedTools: [],
+    needsDispatcher: false,
+    summary: false,
+  }),
+  create: (_config, ports) =>
+    new GeminiLive(
+      ports.socket({
+        url: geminiSocketUrl,
+        authorization: { header: 'x-goog-api-key', secret: ports.secret('api_key') },
+      }),
+    ),
+};
 
 function validateDetection(input: LiveAdapterInput, capabilities: LiveCapabilities): void {
   const { interruptionSource, ...settings } = input.detection;

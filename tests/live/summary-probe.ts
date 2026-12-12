@@ -51,7 +51,10 @@ try {
         ...summaryDefaults,
         instructions: profileText(summaryInstructions),
         transport: summaryTransport(
-          args.includes('--api-key-env') ? value('--api-key-env')! : 'OPENAI_API_KEY',
+          () => () =>
+            process.env[
+              args.includes('--api-key-env') ? value('--api-key-env')! : 'OPENAI_API_KEY'
+            ] ?? '',
         ),
       });
   const quote = model.quote(material);

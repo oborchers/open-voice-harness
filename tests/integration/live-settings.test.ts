@@ -7,7 +7,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start, createToken } from '@ovh/server';
 import { FakeLive } from '@ovh/live';
-import type { LiveConnect, LiveSettings, LiveSettingsInput } from '@ovh/core/contracts';
+import type {
+  AdapterSettingsValues,
+  LiveConnect,
+  LiveSettings,
+  LiveSettingsInput,
+} from '@ovh/core/contracts';
+
+const patch = (values: AdapterSettingsValues, id = 'gpt-live'): LiveSettingsInput => ({
+  adapters: { [id]: { configVersion: 1, values } },
+});
+const state = (settings: LiveSettings, id = settings.selected) =>
+  settings.adapters.find(({ descriptor }) => descriptor.id === id)!;
 
 class ObservedLive extends FakeLive {
   readonly inputs: LiveConnect[] = [];
@@ -26,13 +37,18 @@ function fixtureRuntime(auth = '', config?: string) {
       `config_version=1
 ${auth}
 [profile]
-model="gpt-live-1.1"
-voice="nuri"
-dispatcher_model="fake"
 prompt="Local settings fixture"
 [profile.live]
 adapter="gpt-live"
-transport="websocket"
+[profile.live.adapters.gpt-live]
+model = "gpt-live-1.1"
+voice = "nuri"
+responsesModel = "fake"
+transport = "websocket"
+[profile.dispatcher]
+adapter = "openai"
+model = "fake"
+api_key = "env:OPENAI_API_KEY"
 `,
   );
   if (config?.includes('earcons/custom.wav')) {
@@ -84,48 +100,65 @@ test('Live choices persist per folder and profile, report origins, reset and rej
   const f = fixtureRuntime();
   try {
     const initial = await f.read();
-    expect(initial.values).toEqual({
-      adapter: 'gpt-live',
+    const previous = state(initial);
+    expect(initial.selected).toBe('gpt-live');
+    expect(previous.values).toMatchObject({
       model: 'gpt-live-1.1',
       voice: 'nuri',
       transport: 'websocket',
       interruptionSource: 'local',
       startSensitivity: 'high',
     });
-    expect(initial.origins.voice).toBe('global');
-    expect(initial.catalog[0]?.voices).toContain('juni');
-    expect((await f.request({ model: 'gpt-live-1.1' })).status).toBe(200);
+    expect(previous.origins.voice).toBe('global');
+    expect(previous.descriptor.settings.find(({ key }) => key === 'voice')?.options).toContainEqual(
+      { value: 'juni', label: 'Juni' },
+    );
+    expect((await f.request(patch({ model: 'gpt-live-1.1' }))).status).toBe(200);
     for (const bad of [
-      { voice: 'invented' },
-      { model: 'invented' },
+      patch({ voice: 'invented' }),
+      patch({ model: 'invented' }),
       { adapter: 'invented' },
-      { transport: 'udp' },
-      { voice: 1 },
+      patch({ transport: 'udp' }),
+      patch({ voice: 1 }),
       { extra: true },
-      { adapter: 'fake', transport: 'webrtc' },
+      { adapter: 'fake', ...patch({ transport: 'webrtc' }, 'fake') },
+      patch({ api_key: 'env:FIXTURE' }, 'fake'),
+      patch({ responsesModel: 'test' }),
+      patch({ endpoint: 'fixture' }),
+      { adapters: { fake: { configVersion: 99, values: {} } } },
+      JSON.parse('{"adapters":{"constructor":{"configVersion":1,"values":{}}}}'),
     ]) {
       expect((await f.request(bad)).status).toBe(400);
     }
-    expect((await f.request({ voice: 'juni' }, { Origin: 'https://foreign.example' })).status).toBe(
+    expect(
+      (await f.request(patch({ voice: 'juni' }), { Origin: 'https://foreign.example' })).status,
+    ).toBe(403);
+    expect((await f.request(patch({ voice: 'juni' }), { Forwarded: 'for=127.0.0.1' })).status).toBe(
       403,
     );
-    expect((await f.request({ voice: 'juni' }, { Forwarded: 'for=127.0.0.1' })).status).toBe(403);
-    const saved = (await (
-      await f.request({ voice: 'juni', transport: 'webrtc' })
-    ).json()) as LiveSettings;
+    const saved = state(
+      (await (
+        await f.request(patch({ voice: 'juni', transport: 'webrtc' }))
+      ).json()) as LiveSettings,
+    );
     expect(saved.values.voice).toBe('juni');
     expect(saved.origins.voice).toBe('browser-settings');
     expect(saved.defaults.voice).toBe('nuri');
-    expect(f.runtime.config.origins['profile.voice']).toBe('browser-settings');
-    expect(f.runtime.config.values.profile.live?.transport).toBe('webrtc');
+    expect(f.runtime.config.origins['profile.live.adapters.gpt-live.voice']).toBe(
+      'browser-settings',
+    );
+    expect(f.runtime.config.values.profile.live.adapters?.['gpt-live']?.transport).toBe('webrtc');
     f.restart();
-    expect((await f.read()).overrides).toEqual({ voice: 'juni', transport: 'webrtc' });
-    expect(f.runtime.config.values.profile.voice).toBe('juni');
-    const reset = (await (await f.request({})).json()) as LiveSettings;
-    expect(reset.values).toEqual(initial.values);
-    expect(reset.origins).toEqual(initial.origins);
+    expect(state(await f.read()).overrides).toEqual({ voice: 'juni', transport: 'webrtc' });
+    expect(f.runtime.config.values.profile.live.adapters?.['gpt-live']?.voice).toBe('juni');
+    expect((await f.request({ adapter: 'fake' })).status).toBe(200);
+    expect((await f.read()).selected).toBe('fake');
+    expect(state(await f.read(), 'gpt-live').overrides.voice).toBe('juni');
+    expect((await f.request({ adapter: 'gpt-live' })).status).toBe(200);
+    const reset = state((await (await f.request(patch({}))).json()) as LiveSettings);
+    expect(reset.values).toEqual(previous.values);
+    expect(reset.origins).toEqual(previous.origins);
     expect(reset.overrides).toEqual({});
-    expect((await f.request({ adapter: 'fake', transport: 'websocket' })).status).toBe(200);
   } finally {
     f.close();
   }
@@ -134,9 +167,9 @@ test('tokens cannot change browser settings and split listeners keep browser ope
   const f = fixtureRuntime('[auth]\nmode="token"\n[server]\napi_scope="local"');
   try {
     const token = f.token();
-    expect((await f.request({ voice: 'juni' }, { Authorization: `Bearer ${token}` })).status).toBe(
-      403,
-    );
+    expect(
+      (await f.request(patch({ voice: 'juni' }), { Authorization: `Bearer ${token}` })).status,
+    ).toBe(403);
     expect((await f.request()).status).toBe(401);
     expect(
       (
@@ -180,7 +213,7 @@ test('a Live setting updates the provider only on the next call, including resum
   try {
     const first = await connect();
     const original = f.runtime.live;
-    expect((await f.request({ voice: 'flitz' } satisfies LiveSettingsInput)).status).toBe(200);
+    expect((await f.request(patch({ voice: 'flitz' }))).status).toBe(200);
     expect((await f.sound({ enabled: false, assets: { ended: 'off' } })).status).toBe(200);
     expect(first.welcome.earcons).toBe(true);
     expect(f.runtime.live).toBe(original);
@@ -207,23 +240,15 @@ test('settings support fresh offline profiles without a Live section', async () 
   const f = fixtureRuntime('', 'config_version=1\n');
   try {
     const initial = await f.read();
-    expect(initial.values).toEqual({ adapter: 'fake', transport: 'websocket' });
-    expect((await f.request({ transport: 'websocket' })).status).toBe(200);
-    expect((await f.read()).origins.transport).toBe('browser-settings');
-    expect(
-      (
-        await f.request({
-          adapter: 'gpt-live',
-          model: 'gpt-live-1.1',
-          voice: 'juni',
-          transport: 'websocket',
-        })
-      ).status,
-    ).toBe(400);
-    expect((await f.request({ adapter: 'fake', transport: 'websocket' })).status).toBe(200);
-    expect((await f.read()).origins.adapter).toBe('browser-settings');
-    expect((await f.request({})).status).toBe(200);
-    expect((await f.read()).values).toEqual(initial.values);
+    expect(initial.selected).toBe('fake');
+    expect(initial.selectedOrigin).toBe('defaults');
+    expect(state(initial).values).toEqual({ transport: 'websocket' });
+    expect(state(initial, 'gpt-live').selectable).toBe(false);
+    expect((await f.request(patch({ transport: 'websocket' }, 'fake'))).status).toBe(200);
+    expect(state(await f.read()).origins.transport).toBe('browser-settings');
+    expect((await f.request({ adapter: 'gpt-live' })).status).toBe(400);
+    expect((await f.request(patch({}, 'fake'))).status).toBe(200);
+    expect(state(await f.read()).values).toEqual(state(initial).values);
   } finally {
     f.close();
   }
@@ -251,6 +276,13 @@ test('sound overrides preserve Live choices, preview custom profile WAVs, surviv
     writeFileSync(
       join(f.home, 'config.toml'),
       `config_version=1
+[profile]
+prompt="Local settings fixture"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+responsesModel="fake"
+transport="websocket"
 [profile.earcon_assets]
 ready=${JSON.stringify(join(f.home, 'earcons', 'custom.wav'))}
 ended=""
@@ -272,15 +304,15 @@ ended=""
     expect((await f.sound({ enabled: false }, { Forwarded: 'for=127.0.0.1' })).status).toBe(403);
     expect((await f.sound({ enabled: false }, { Origin: '' })).status).toBe(403);
     expect((await f.sound({ enabled: false, assets: { ready: 'off' } })).status).toBe(200);
-    expect((await f.request({ voice: 'juni' })).status).toBe(200);
+    expect((await f.request(patch({ voice: 'juni' }))).status).toBe(200);
     f.restart();
     const saved = await read();
     expect(saved.values.enabled).toBe(false);
     expect(saved.previews['ready']).toBe('');
     expect(saved.origins['enabled']).toBe('browser-settings');
     expect(f.runtime.config.origins['profile.earcon_assets.ready']).toBe('browser-settings');
-    expect((await f.read()).values.voice).toBe('juni');
-    await f.request({});
+    expect(state(await f.read()).values.voice).toBe('juni');
+    await f.request(patch({}));
     expect((await read()).values.enabled).toBe(false);
     await f.sound({});
     expect((await read()).values).toEqual(initial.values);
@@ -320,7 +352,7 @@ test('saved choices do not cross working folders or selected profiles', async ()
   const f = fixtureRuntime();
   let other: ReturnType<typeof start> | undefined;
   try {
-    await f.request({ voice: 'juni' });
+    await f.request(patch({ voice: 'juni' }));
     f.runtime.close();
     const cwd = join(f.cwd, 'other');
     mkdirSync(cwd);
@@ -328,13 +360,13 @@ test('saved choices do not cross working folders or selected profiles', async ()
     let settings = (await (
       await fetch(new URL('/v1/settings/live', other.url))
     ).json()) as LiveSettings;
-    expect(settings.overrides).toEqual({});
-    expect(settings.values.voice).toBe('nuri');
+    expect(state(settings).overrides).toEqual({});
+    expect(state(settings).values.voice).toBe('nuri');
     other.close();
     mkdirSync(join(f.home, 'profiles', 'second'), { recursive: true });
     writeFileSync(
       join(f.home, 'profiles', 'second', 'profile.toml'),
-      'config_version=1\n[profile]\nvoice="flitz"\n',
+      'config_version=1\n[profile]\n[profile.live.adapters.gpt-live]\nvoice = "flitz"\n',
     );
     other = start(
       { cwd: f.cwd, home: f.home, profile: 'second', port: 0 },
@@ -343,11 +375,11 @@ test('saved choices do not cross working folders or selected profiles', async ()
     settings = (await (
       await fetch(new URL('/v1/settings/live', other.url))
     ).json()) as LiveSettings;
-    expect(settings.overrides).toEqual({});
-    expect(settings.values.voice).toBe('flitz');
+    expect(state(settings).overrides).toEqual({});
+    expect(state(settings).values.voice).toBe('flitz');
     other.close();
     f.restart();
-    expect((await f.read()).values.voice).toBe('juni');
+    expect(state(await f.read()).values.voice).toBe('juni');
   } finally {
     other?.close();
     f.close();
@@ -359,12 +391,12 @@ for (const fixture of invalidSavedSettings) {
     const f = fixtureRuntime();
     const warning = spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      await f.request({ voice: 'juni' });
+      await f.request(patch({ voice: 'juni' }));
       const directory = join(f.home, 'state', 'settings');
       const file = readdirSync(directory).find((name) => name.endsWith('.toml'))!;
       writeFileSync(join(directory, file), fixture.value);
       f.restart();
-      expect((await f.read()).overrides).toEqual(fixture.live ? { voice: 'juni' } : {});
+      expect(state(await f.read()).overrides).toEqual(fixture.live ? { voice: 'juni' } : {});
       const sound = (await (
         await f.sound()
       ).json()) as import('@ovh/core/contracts').EarconSettings;
@@ -382,17 +414,13 @@ test('a profile change invalidates a saved provider switch without discarding so
   const f = fixtureRuntime();
   const warning = spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    await f.request({
-      adapter: 'gpt-live',
-      model: 'gpt-live-1.1',
-      voice: 'juni',
-      transport: 'websocket',
-    });
+    await f.request(patch({ voice: 'juni' }));
+    await f.request({ adapter: 'gemini-live' });
     await f.sound({ enabled: false });
     writeFileSync(join(f.home, 'config.toml'), 'config_version=1\n');
     f.restart();
-    expect((await f.read()).values.adapter).toBe('fake');
-    expect((await f.read()).overrides).toEqual({});
+    expect((await f.read()).selected).toBe('fake');
+    expect(state(await f.read(), 'gpt-live').overrides).toEqual({});
     expect(
       ((await (await f.sound()).json()) as import('@ovh/core/contracts').EarconSettings).values
         .enabled,
@@ -409,26 +437,31 @@ test('reset never validates profile defaults against the adapter catalog and par
     '',
     `config_version=1
 [profile]
-model="future-profile-model"
-voice="future-profile-voice"
-dispatcher_model="fake"
 prompt="Profile outside the current adapter catalog"
 [profile.live]
 adapter="gpt-live"
-transport="websocket"
+[profile.live.adapters.gpt-live]
+model = "future-profile-model"
+voice = "future-profile-voice"
+responsesModel = "fake"
+transport = "websocket"
+[profile.dispatcher]
+adapter = "openai"
+model = "fake"
+api_key = "env:OPENAI_API_KEY"
 `,
   );
   try {
-    expect((await f.request({ voice: 'juni' })).status).toBe(200);
-    expect((await f.read()).values.model).toBe('future-profile-model');
-    expect((await f.request({ model: 'gpt-live-1.1' })).status).toBe(200);
-    expect((await f.read()).values.voice).toBe('future-profile-voice');
-    expect((await f.request({})).status).toBe(200);
-    expect((await f.read()).values.model).toBe('future-profile-model');
-    expect((await f.read()).values.voice).toBe('future-profile-voice');
-    expect((await f.read()).origins.model).toBe('global');
+    expect((await f.request(patch({ voice: 'juni' }))).status).toBe(200);
+    expect(state(await f.read()).values.model).toBe('future-profile-model');
+    expect((await f.request(patch({ model: 'gpt-live-1.1' }))).status).toBe(200);
+    expect(state(await f.read()).values.voice).toBe('future-profile-voice');
+    expect((await f.request(patch({}))).status).toBe(200);
+    expect(state(await f.read()).values.model).toBe('future-profile-model');
+    expect(state(await f.read()).values.voice).toBe('future-profile-voice');
+    expect(state(await f.read()).origins.model).toBe('global');
     f.restart();
-    expect((await f.read()).overrides).toEqual({});
+    expect(state(await f.read()).overrides).toEqual({});
   } finally {
     f.close();
   }
@@ -440,7 +473,7 @@ test('an unreadable settings location warns and starts with profile defaults', a
   try {
     mkdirSync(settingsPath(f.home, f.cwd, 'default'), { recursive: true });
     f.restart();
-    expect((await f.read()).overrides).toEqual({});
+    expect(state(await f.read()).overrides).toEqual({});
     expect(
       ((await (await f.sound()).json()) as import('@ovh/core/contracts').EarconSettings).overrides,
     ).toEqual({});
@@ -456,54 +489,70 @@ test('an unreadable settings location warns and starts with profile defaults', a
 test('adapter capabilities constrain detection overrides and persist local Gemini choice for the next call', async () => {
   const config = `config_version=1
 [profile]
-model="gemini-4-live"
-voice="Kore"
 prompt="Sprich Deutsch."
 [profile.live]
 adapter="gemini-live"
-transport="websocket"
+[profile.live.adapters.gemini-live]
+model = "gemini-4-live"
+voice = "Kore"
+transport = "websocket"
 `;
   const f = fixtureRuntime('', config);
   try {
     const initial = await f.read();
-    expect(initial.values.interruptionSource).toBe('provider');
-    expect(initial.values.startSensitivity).toBe('low');
-    expect(initial.catalog[0]?.interruptionSources).toEqual(['provider', 'local']);
-    const response = await f.request({
-      interruptionSource: 'local',
-      startSensitivity: 'high',
-      endSensitivity: 'low',
-      prefixPaddingMs: 200,
-      silenceDurationMs: 500,
-    });
-    expect(response.status).toBe(200);
-    expect(f.runtime.config.values.profile.live).toMatchObject({
-      interruptionSource: 'local',
-      startSensitivity: 'high',
-      endSensitivity: 'low',
-      prefixPaddingMs: 200,
-      silenceDurationMs: 500,
-    });
-    expect((await f.read()).origins.interruptionSource).toBe('browser-settings');
-    f.restart();
-    expect((await f.read()).values.interruptionSource).toBe('local');
-    const reset = (await (await f.request({})).json()) as LiveSettings;
-    expect(reset.values.interruptionSource).toBe('provider');
-    expect((await f.request({ prefixPaddingMs: -1 })).status).toBe(400);
-    expect((await f.request({ silenceDurationMs: 2001 })).status).toBe(400);
+    expect(state(initial).values.interruptionSource).toBe('provider');
+    expect(state(initial).values.startSensitivity).toBe('low');
     expect(
-      (await f.request({ adapter: 'fake', transport: 'websocket', interruptionSource: 'local' }))
-        .status,
+      state(initial)
+        .descriptor.settings.find((field) => field.key === 'interruptionSource')
+        ?.options?.map(({ value }) => value),
+    ).toEqual(['provider', 'local']);
+    const response = await f.request(
+      patch(
+        {
+          interruptionSource: 'local',
+          startSensitivity: 'high',
+          endSensitivity: 'low',
+          prefixPaddingMs: 200,
+          silenceDurationMs: 500,
+        },
+        'gemini-live',
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(f.runtime.config.values.profile.live.adapters?.['gemini-live']).toMatchObject({
+      interruptionSource: 'local',
+      startSensitivity: 'high',
+      endSensitivity: 'low',
+      prefixPaddingMs: 200,
+      silenceDurationMs: 500,
+    });
+    expect(state(await f.read()).origins.interruptionSource).toBe('browser-settings');
+    f.restart();
+    expect(state(await f.read()).values.interruptionSource).toBe('local');
+    const reset = (await (await f.request(patch({}, 'gemini-live'))).json()) as LiveSettings;
+    expect(state(reset).values.interruptionSource).toBe('provider');
+    expect((await f.request(patch({ prefixPaddingMs: -1 }, 'gemini-live'))).status).toBe(400);
+    expect((await f.request(patch({ silenceDurationMs: 2001 }, 'gemini-live'))).status).toBe(400);
+    expect(
+      (
+        await f.request(
+          patch(
+            { adapter: 'fake', transport: 'websocket', interruptionSource: 'local' },
+            'gemini-live',
+          ),
+        )
+      ).status,
     ).toBe(400);
   } finally {
     f.close();
   }
   const gpt = fixtureRuntime();
   try {
-    expect((await gpt.read()).catalog[0]?.interruptionSources).toEqual(['local']);
-    expect((await gpt.request({ interruptionSource: 'provider' })).status).toBe(400);
-    expect((await gpt.request({ silenceDurationMs: 100 })).status).toBe(400);
-    expect((await gpt.request({ startSensitivity: 'low' })).status).toBe(200);
+    expect(state(await gpt.read()).values.interruptionSource).toBe('local');
+    expect((await gpt.request(patch({ interruptionSource: 'provider' }))).status).toBe(400);
+    expect((await gpt.request(patch({ silenceDurationMs: 100 }))).status).toBe(400);
+    expect((await gpt.request(patch({ startSensitivity: 'low' }))).status).toBe(200);
   } finally {
     gpt.close();
   }

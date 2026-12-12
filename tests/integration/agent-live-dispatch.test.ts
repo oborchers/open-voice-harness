@@ -23,7 +23,7 @@ function config() {
   mkdirSync(home);
   writeFileSync(
     join(home, 'config.toml'),
-    'config_version=1\n[profile]\nmodel="test-live"\nvoice="nuri"\ndispatcher_model="test-backend"\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\ntransport="websocket"\n[profile.agents.worker]\nbackend="acp"\nharness="codex"\ncommand="scripted-acp"\n',
+    'config_version=1\n[profile]\nprompt="Test profile"\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "test-live"\nvoice = "nuri"\nresponsesModel = "test-backend"\ntransport = "websocket"\n[profile.dispatcher]\nadapter = "openai"\nmodel = "test-backend"\napi_key = "env:OPENAI_API_KEY"\n[profile.agents.worker]\nbackend="acp"\nharness="codex"\ncommand="scripted-acp"\n',
   );
   return { cwd, home, port: 0 };
 }

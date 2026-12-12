@@ -1,3 +1,4 @@
+import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { expect, test } from 'bun:test';
 import { BrowserSessions, effectiveConfig } from '@ovh/core';
 import type { RuntimeConfig, SecretAudit, SecretStore, OidcConfig } from '@ovh/core/contracts';
@@ -214,37 +215,26 @@ test('profile slots retain their selected store without fallback, env is read-on
     get: () => Promise.resolve('present'),
     set: () => Promise.resolve(),
   };
-  const slots = secretSlots(
-    {
-      ...config.profile,
-      api_key: 'secret:voice',
-      secret_store: 'fixture',
-      credentials: {
-        other: { name: 'other', store: 'fixture' },
-        api_key: { name: 'legacy', store: 'fixture' },
-      },
-    },
-    { home: '.', registry: new Map([['fixture', custom]]) },
+  const registry = liveRegistry();
+  const profile = {
+    ...config.profile,
+    live: { adapters: { 'gpt-live': { secrets: { api_key: 'secret:voice' } } } },
+    secret_store: 'fixture',
+    credentials: { other: { name: 'other', store: 'fixture' } },
+  };
+  const options = { home: '.', registry: new Map([['fixture', custom]]) };
+  const slots = secretSlots(profile, options, registry);
+  expect(slots.get('live.gpt-live.api_key')!.open()).toBe(custom);
+  expect(slots.get('live.gpt-live.api_key')!.name).toBe('voice');
+  expect(slots.has('credentials.other')).toBe(false);
+  expect(slots.get('live.gemini-live.api_key')!.name).toBe('GEMINI_API_KEY');
+  profile.live.adapters['gpt-live'].secrets.api_key = 'env:VOICE';
+  const env = secretSlots(profile, options, registry).get('live.gpt-live.api_key')!;
+  expect(env.store).toBe('env');
+  expect(env.name).toBe('VOICE');
+  expect(secretSlots(config.profile, options, registry).get('live.gpt-live.api_key')!.name).toBe(
+    'OPENAI_API_KEY',
   );
-  expect(slots.get('api_key')!.open()).toBe(custom);
-  expect(slots.get('credentials.other')!.name).toBe('other');
-  expect(slots.get('credentials.api_key')!.name).toBe('legacy');
-  expect(
-    secretSlots(
-      { ...config.profile, credentials: { api_key: { store: 'env', name: 'OLD' } } },
-      { home: '.' },
-    ).has('api_key'),
-  ).toBe(false);
-  expect(
-    secretSlots({ ...config.profile, api_key: 'secret:voice' }, { home: '.' }).get('api_key')!.name,
-  ).toBe('voice');
-  expect(
-    secretSlots({ ...config.profile, api_key: 'env:VOICE' }, { home: '.' }).get('api_key')!.store,
-  ).toBe('env');
-  expect(
-    secretSlots({ ...config.profile, api_key: 'env:VOICE' }, { home: '.' }).get('api_key')!.name,
-  ).toBe('VOICE');
-  expect(secretSlots(config.profile, { home: '.' }).get('api_key')!.name).toBe('OPENAI_API_KEY');
   const f = fixture();
   f.options.slots.set('api_key', { name: '<unsafe>', store: 'env', open: () => custom });
   const response = (await f.route(f.request('POST', form()), 'peer'))!;

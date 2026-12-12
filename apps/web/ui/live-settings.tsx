@@ -1,76 +1,16 @@
 import { useState } from 'react';
-import type { LiveSettings, LiveSettingsInput } from '@ovh/core/contracts';
+import type {
+  AdapterSettingValue,
+  AdapterSettingsValues,
+  LiveSettings,
+  LiveSettingsInput,
+} from '@ovh/core/contracts';
 import type { Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
-import { LiveDetectionSettings } from './live-detection-settings';
+import { AdapterSetting } from './adapter-setting';
 import { SettingSelect } from './setting-select';
 import { SettingsFooter, useSaveStatus } from './settings-status';
 
-function useLiveOptions(initial: LiveSettings, api: Api, env: BrowserEnv) {
-  const [settings, setSettings] = useState(initial);
-  const status = useSaveStatus(env, 'Voice settings could not be saved. Try again.');
-  const save = (value: LiveSettingsInput) =>
-    status.run(async () => {
-      const overrides = Object.fromEntries(
-        Object.entries(value).filter(
-          ([key, current]) => current !== settings.defaults[key as keyof LiveSettingsInput],
-        ),
-      );
-      setSettings(await api.saveLiveSettings(overrides));
-    });
-  return {
-    settings,
-    status,
-    update: (patch: LiveSettingsInput) => void save({ ...settings.values, ...patch }),
-    reset: () => void save({}),
-    provider: (adapter: string) => {
-      const next = settings.catalog.find((item) => item.adapter === adapter)!;
-      void save({
-        adapter: next.adapter,
-        ...(next.models[0] ? { model: next.models[0] } : {}),
-        ...(next.voices[0] ? { voice: next.voices[0] } : {}),
-        transport: next.transports[0]!,
-        ...(next.interruptionSources?.length
-          ? { interruptionSource: next.interruptionSources[0]! }
-          : {}),
-      });
-    },
-  };
-}
-function Advanced({ state }: { state: ReturnType<typeof useLiveOptions> }) {
-  const { settings, status, update } = state;
-  const options = settings.catalog.find(
-    (item) => item.adapter === settings.values.adapter,
-  )!.transports;
-  return (
-    <details className="text-sm">
-      <summary className="min-h-11 cursor-pointer py-3 font-medium">Advanced</summary>
-      <div className="space-y-4 pb-2">
-        <SettingSelect
-          label="Transport"
-          value={settings.values.transport!}
-          options={options.map((value) => ({ value }))}
-          change={(transport) => update({ transport: transport as 'webrtc' | 'websocket' })}
-          disabled={status.busy}
-        />
-        <LiveDetectionSettings settings={settings} update={update} disabled={status.busy} />
-        <div>
-          <h4 className="mb-2 text-xs font-medium text-muted">Where these settings come from</h4>
-          <dl className="grid grid-cols-2 gap-3 text-xs text-muted">
-            {Object.entries(settings.origins).map(([key, source]) => (
-              <div key={key}>
-                <dt className="capitalize">{key}</dt>
-                <dd className="break-words">
-                  {source === 'browser-settings' ? 'Saved in Settings' : source}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </div>
-    </details>
-  );
-}
 export function LiveOptions({
   initial,
   api,
@@ -80,9 +20,26 @@ export function LiveOptions({
   api: Api;
   env: BrowserEnv;
 }) {
-  const state = useLiveOptions(initial, api, env);
-  const { settings, status, update, provider, reset } = state;
-  const catalog = settings.catalog.find((item) => item.adapter === settings.values.adapter)!;
+  const [settings, setSettings] = useState(initial);
+  const status = useSaveStatus(env, 'Voice settings could not be saved. Try again.');
+  const current = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
+  const save = (value: LiveSettingsInput) =>
+    void status.run(async () => {
+      setSettings(await api.saveLiveSettings(value));
+    });
+  const saveFields = (values: AdapterSettingsValues) => {
+    save({
+      adapters: {
+        [settings.selected]: { configVersion: current.descriptor.configVersion, values },
+      },
+    });
+  };
+  const change = (key: string, value: AdapterSettingValue) => {
+    const overrides = { ...current.overrides, [key]: value };
+    if (current.defaults[key] === value || (value === 0 && current.defaults[key] === undefined))
+      delete overrides[key];
+    saveFields(overrides);
+  };
   return (
     <section aria-labelledby="live-settings-heading" className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
@@ -94,35 +51,83 @@ export function LiveOptions({
         </div>
         <SettingSelect
           label="Provider"
-          value={settings.values.adapter!}
-          options={settings.catalog.map((item) => ({ value: item.adapter, label: item.label }))}
-          change={provider}
+          value={settings.selected}
+          options={settings.adapters.map(({ descriptor, selectable }) => ({
+            value: descriptor.id,
+            label: selectable ? descriptor.label : `${descriptor.label} (configure in profile)`,
+            disabled: !selectable,
+          }))}
+          change={(adapter) => save({ adapter })}
           disabled={status.busy}
         />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SettingSelect
-            label="Live model"
-            value={settings.values.model ?? ''}
-            options={catalog.models.map((value) => ({ value }))}
-            change={(model) => update({ model })}
-            disabled={status.busy || !catalog.models.length}
-          />
-          <SettingSelect
-            label="Voice"
-            value={settings.values.voice ?? ''}
-            options={catalog.voices.map((value) => ({ value }))}
-            change={(voice) => update({ voice })}
-            disabled={status.busy || !catalog.voices.length}
-          />
-        </div>
-        <p className="text-xs text-muted">Voice previews need a live call.</p>
-        <Advanced state={state} />
+        <AdapterFields settings={current} disabled={status.busy} change={change} />
       </div>
       <SettingsFooter
         status={status}
-        reset={reset}
-        disabled={!Object.keys(settings.overrides).length}
+        reset={() => saveFields({})}
+        disabled={!Object.keys(current.overrides).length}
       />
     </section>
+  );
+}
+
+const groups = [
+  { id: 'voice', title: 'Model and voice' },
+  { id: 'limits', title: 'Limits' },
+  { id: 'detection', title: 'Turn detection' },
+] as const;
+
+function AdapterFields({
+  settings,
+  disabled,
+  change,
+}: {
+  settings: LiveSettings['adapters'][number];
+  disabled: boolean;
+  change: (key: string, value: AdapterSettingValue) => void;
+}) {
+  const visible = settings.descriptor.settings.filter(
+    ({ visibleWhen }) => !visibleWhen || settings.values[visibleWhen.key] === visibleWhen.value,
+  );
+  return (
+    <>
+      {settings.issues.map((issue) => (
+        <p key={issue} className="text-sm text-muted">
+          {issue}
+        </p>
+      ))}
+      {groups.map(({ id, title }) => {
+        const fields = visible.filter((field) => (field.group ?? 'voice') === id);
+        return fields.length ? (
+          <section key={id} className="space-y-3">
+            <h4 className="text-xs font-medium text-muted">{title}</h4>
+            {fields.map((field) => (
+              <AdapterSetting
+                key={field.key}
+                field={field}
+                value={settings.values[field.key]}
+                disabled={disabled}
+                change={(value) => change(field.key, value)}
+              />
+            ))}
+          </section>
+        ) : null;
+      })}
+      <details className="text-sm">
+        <summary className="min-h-11 cursor-pointer py-3 font-medium">Setting sources</summary>
+        <dl className="grid grid-cols-2 gap-3 text-xs text-muted">
+          {visible.map(({ key, label }) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd className="break-words">
+                {settings.origins[key] === 'browser-settings'
+                  ? 'Saved in Settings'
+                  : settings.origins[key]}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+    </>
   );
 }

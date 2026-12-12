@@ -1,6 +1,6 @@
 import { profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
-import type { RuntimeConfig, SessionId, SummaryTransport } from '@ovh/core/contracts';
+import type { RuntimeConfig, SessionId, SlotResolver, SummaryTransport } from '@ovh/core/contracts';
 import {
   FakeSummarizer,
   ResponsesSummarizer,
@@ -8,7 +8,6 @@ import {
   summaryDefaults,
 } from '@ovh/live';
 import { ConversationSummaryWorker } from '../ingress/conversation-summary';
-import { profileKeyEnvironment } from './live-registry';
 import { scheduler } from '../platform/provider';
 import { summaryTransport } from '../platform/summary';
 
@@ -29,8 +28,8 @@ export function conversationSummary(
   store: Store,
   id: SessionId,
   profile: RuntimeConfig['profile'],
-  transport?: SummaryTransport,
-  key?: () => Promise<string>,
+  transport: SummaryTransport | undefined,
+  secret: SlotResolver,
 ): ConversationSummaryWorker | undefined {
   validateSummaryProfile(profile);
   const config = profile.summary;
@@ -40,16 +39,7 @@ export function conversationSummary(
     config.adapter === 'fake'
       ? new FakeSummarizer(config.maxCharacters ?? 6000)
       : new ResponsesSummarizer({
-          transport:
-            transport ??
-            summaryTransport(
-              config.api_key?.slice(4) ??
-                // DR-1249 (Profil, Schlüssel-Slots, Einstellungen und generische Oberfläche des Open Voice
-                // Harness auf den Adaptervertrag umstellen) gives summaries their own slot.
-                (profile.live.adapter === 'gemini-live'
-                  ? 'OPENAI_API_KEY'
-                  : (key ?? profileKeyEnvironment(profile))),
-            ),
+          transport: transport ?? summaryTransport(secret),
           instructions: profileText(summaryInstructions),
           model,
           maxCharacters: config.maxCharacters ?? 6000,

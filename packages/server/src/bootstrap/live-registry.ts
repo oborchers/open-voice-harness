@@ -1,29 +1,66 @@
-import type {
-  LiveAdapterInput,
-  RegisteredLiveAdapter,
-  RuntimeConfig,
-  Scheduler,
-} from '@ovh/core/contracts';
+import { InputError } from '@ovh/core/contracts';
+import type { RegisteredLiveAdapter, RuntimeConfig } from '@ovh/core/contracts';
 import { liveAdapterDefinitions } from '@ovh/live';
-import { scheduler } from '../platform/provider';
+import type { LiveSpend } from '../ingress/voice-limits';
+import { adapterInput, adapterValues, profileValues } from './adapter-profile';
 
 type Profile = RuntimeConfig['profile'];
 
-export function liveRegistry(
-  extra: readonly RegisteredLiveAdapter[] = [],
-  timers: Scheduler = scheduler,
-) {
+export const defaultLiveAdapter = 'fake';
+
+export function liveRegistry(extra: readonly RegisteredLiveAdapter[] = []) {
   const definitions = new Map<string, RegisteredLiveAdapter>();
-  for (const definition of [...liveAdapterDefinitions(timers), ...extra]) {
+  const costs = new Map<string, LiveSpend>();
+  for (const definition of [...liveAdapterDefinitions(), ...extra]) {
     const { id } = definition.descriptor;
+    if (!/^(?!(?:constructor|prototype)$)[a-z][a-z0-9-]*$/.test(id))
+      throw new Error(`Invalid Live adapter ID: ${id}`);
     if (definitions.has(id)) throw new Error(`Duplicate Live adapter: ${id}`);
     definitions.set(id, definition);
   }
+  const definitionFor = (id: string) => {
+    const definition = definitions.get(id);
+    if (!definition) throw new InputError(`Unknown Live adapter: ${id}`);
+    return definition;
+  };
   return {
+    definitions: [...definitions.values()],
+    spend(id: string): LiveSpend {
+      const current = costs.get(id) ?? { usd: 0 };
+      costs.set(id, current);
+      return current;
+    },
+    validateProfiles(profile: Profile) {
+      for (const [id, block] of Object.entries(profile.live.adapters ?? {})) {
+        const { descriptor } = definitionFor(id);
+        adapterValues(descriptor, profileValues(block));
+        const declared = new Set(descriptor.secrets.map(({ slot }) => slot));
+        for (const slot of Object.keys(block.secrets ?? {}))
+          if (!declared.has(slot)) throw new InputError(`Unknown secret slot: live.${id}.${slot}`);
+      }
+    },
     resolveLive(profile: Profile) {
-      const definition = definitions.get(profile.live.adapter);
-      if (!definition) throw new Error('Unknown Live adapter');
-      return definition.select(profileSelection(profile));
+      const id = profile.live.adapter ?? defaultLiveAdapter;
+      const definition = definitionFor(id);
+      const fields = profileValues(profile.live.adapters?.[id]);
+      const values = adapterValues(definition.descriptor, fields);
+      if (
+        profile.detector?.startThreshold !== undefined &&
+        !Object.hasOwn(fields, 'startSensitivity')
+      )
+        delete values.startSensitivity;
+      const selection = definition.select(adapterInput(profile, definition.descriptor, values));
+      if (selection.resolved.needsDispatcher && !profile.dispatcher)
+        throw new InputError('Client delegation requires profile.dispatcher');
+      const { billing } = selection.resolved;
+      return {
+        ...selection,
+        descriptor: definition.descriptor,
+        resolved: {
+          ...selection.resolved,
+          ...(billing ? { billing: { ...billing, adapter: id } } : {}),
+        },
+      };
     },
     close() {
       for (const definition of definitions.values()) definition.close?.();
@@ -32,51 +69,3 @@ export function liveRegistry(
 }
 
 export type LiveRegistry = ReturnType<typeof liveRegistry>;
-
-// DR-1249 (Profil, Schlüssel-Slots, Einstellungen und generische Oberfläche des Open Voice
-// Harness auf den Adaptervertrag umstellen) replaces shared profile key defaults with slots.
-export function profileKeyEnvironment(profile: Profile): string {
-  return profile.api_key?.startsWith('env:')
-    ? profile.api_key.slice(4)
-    : profile.live.adapter === 'gemini-live'
-      ? 'GEMINI_API_KEY'
-      : 'OPENAI_API_KEY';
-}
-
-// Remove this profile mapping in DR-1249 (Profil, Schlüssel-Slots, Einstellungen und
-// generische Oberfläche des Open Voice Harness auf den Adaptervertrag umstellen).
-function profileSelection(profile: Profile): LiveAdapterInput {
-  const {
-    transport,
-    delegation,
-    confirmationTimeoutSeconds,
-    contextLimit,
-    interruptionSource,
-    startSensitivity,
-    endSensitivity,
-    prefixPaddingMs,
-    silenceDurationMs,
-  } = profile.live;
-  return {
-    hasPrompt: Boolean(profile.prompt),
-    transport,
-    contextLimit,
-    idle: profile.idle,
-    localDetector: profile.detector,
-    renewalMinSeconds: profile.recovery?.renewalMinSeconds,
-    detection: {
-      ...(interruptionSource === undefined ? {} : { interruptionSource }),
-      ...(startSensitivity === undefined ? {} : { startSensitivity }),
-      ...(endSensitivity === undefined ? {} : { endSensitivity }),
-      ...(prefixPaddingMs === undefined ? {} : { prefixPaddingMs }),
-      ...(silenceDurationMs === undefined ? {} : { silenceDurationMs }),
-    },
-    connection: {
-      ...(profile.model ? { model: profile.model } : {}),
-      ...(profile.voice ? { voice: profile.voice } : {}),
-      ...(profile.dispatcher_model ? { backendModel: profile.dispatcher_model } : {}),
-      ...(delegation ? { delegation } : {}),
-      ...(confirmationTimeoutSeconds === undefined ? {} : { confirmationTimeoutSeconds }),
-    },
-  };
-}

@@ -20,6 +20,7 @@ const welcome: AudioWelcome = {
   strings: {
     ready: 'profile-ready',
     session_limit: 'Limit reached',
+    cost_limit: 'Cost limit reached',
     wake_limit: 'Wake limit reached',
   },
   resumeToken: 'resume-token',
@@ -510,6 +511,24 @@ test('provider generation updates reuse the device and reject stale ready; termi
   expect(f.spoken).toEqual(['Limit reached']);
   expect(f.time.pending).toBe(0);
 });
+test('a configured cost limit ends the call and also stops a refused new connection', async () => {
+  const active = fixture();
+  await active.start();
+  active.network.data(JSON.stringify({ type: 'connection', reason: 'cost_limit', providerGen: 1 }));
+  await settle();
+  expect(active.client.phase).toBe('idle');
+  expect(active.spoken).toEqual(['Cost limit reached']);
+  const refused = fixture();
+  await refused.client.start();
+  refused.network.open();
+  refused.network.data(
+    JSON.stringify({ type: 'connection', reason: 'cost_limit', providerGen: 1 }),
+  );
+  await settle();
+  expect(refused.client.phase).toBe('idle');
+  expect(refused.time.pending).toBe(0);
+});
+
 test('microphone/control congestion triggers reconnect without closing capture', async () => {
   for (const control of [false, true]) {
     const f = fixture();

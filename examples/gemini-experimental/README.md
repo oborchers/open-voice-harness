@@ -37,27 +37,23 @@ command argument, log or a second credential file.
 
 ## Limits and known behavior
 
-- The adapter closes after ten wall-clock minutes from its first connection,
-  including reconnect delays. It also closes when reported token usage reaches
-  an estimated USD 1. Neither a new socket, another Start, a browser setting change nor a different
-  conversation resets this server's allowance. Restarting the server creates a new allowance.
-- `ovh report` includes Gemini token counts and estimated USD per provider
-  generation and for the retained session. New usage reports carry a per-report
-  `details.estimatedTurnUsd`, separate from the process-wide budget.
-- `live.usage` records raw usage, modality counts and `details.estimatedUsd`.
-  Every report adds its billed prompt history again. Text/audio rates per million
-  tokens are 0.75/3 USD input and 4.5/12 USD output. Missing modality details use
-  the higher audio rate. Thoughts and otherwise unclassified tokens use 12 USD.
-  Repeated usage reports can overestimate cost. The cutoff is an estimate based
-  on received reports, not a provider billing cap. Delayed or missing reports
-  can allow spending beyond USD 1 before the ten-minute cutoff.
-- `live.sessionLimit` records `cost_limit` or `time_limit`. The browser shows the
-  reason and the relay ends the call without retrying. The existing profile time
-  limit may fire first and appears as connection reason `limit`.
+- This test profile sets `maxSessionSeconds = 600` and `maxCostUsd = 1`.
+  Provider-open time counts across renewals in a call. Estimated cost counts
+  across calls while the limit is configured. Restarting the server clears the
+  cost counter.
+- `ovh report` includes token counts and estimated USD per provider generation
+  and for the retained session. `live.usage` records raw usage, modality counts
+  and the per-report `details.estimatedTurnUsd`.
+- Text and audio rates per million tokens are 0.75 and 3 USD for input, and
+  4.5 and 12 USD for output. Missing modality details and thought tokens use the
+  higher audio rate. Usage reports can include billed history. Delayed or missing
+  reports can allow spending beyond the estimate.
+- `live.sessionLimit` records `cost_limit` or `time_limit`. The relay ends the
+  call without retrying.
 - Browser input stays PCM16LE mono at 24 kHz. A streaming area resampler converts
   it to 16 kHz for Gemini. Gemini output stays at 24 kHz. Large output chunks are
   split to fit the relay's one-second packet limit.
-- Interruption detection is configurable under Settings, Voice, Advanced. The
+- Interruption detection is configurable under Settings, Voice and preferences. The
   adapter advertises supported sources and controls. Gemini defaults to `provider`,
   GPT-Live supports `local` only. Browser overrides apply on the next call and
   Reset restores the profile. Gemini's automatic speech detection interrupts generation. An observed
@@ -140,7 +136,7 @@ Gemini reports `generationComplete` and `turnComplete` separately. The adapter
 uses `turnComplete` to finish a turn and `live.outputInterrupted` to record an
 interruption.
 
-Profile detection controls live in `[profile.live]`:
+Profile detection controls live in `[profile.live.adapters.gemini-live]`:
 
 ```toml
 interruptionSource = "provider" # or "local"
@@ -165,10 +161,8 @@ through the end of the range. Deliberate quiet trimming during catch-up counts
 separately from lost samples. Interrupted, partial or unobserved playback stays
 uncertain. This is evidence of device playback.
 
-For Gemini profiles, Responses summaries default to `OPENAI_API_KEY`.
-Set `profile.summary.api_key = "env:NAME"` to select a different OpenAI credential. The
-OpenAI text dispatcher also uses `OPENAI_API_KEY` for Gemini profiles. GPT profiles
-retain their configured profile credential for summaries and the text dispatcher.
-Configure `profile.live.dispatcher` with its own credential reference for another
-text backend. Search already requires its own reference.
-The experimental Gemini voice adapter still does not inject summaries or tools.
+Responses summaries use `OPENAI_API_KEY` by default. Set
+`profile.summary.api_key` to choose a different reference. A typed message handled
+directly by Gemini uses the live connection. Text inference uses
+`profile.dispatcher` and its own credential. External search has its own slot.
+The experimental Gemini voice adapter does not inject summaries or tools.

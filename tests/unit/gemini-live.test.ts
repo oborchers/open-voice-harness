@@ -3,7 +3,7 @@ import { GeminiLive } from '@ovh/live';
 import { effectiveConfig, profileText } from '@ovh/core';
 import type { AudioPacket, LiveConnect, LiveEvent, LiveSocketEvents } from '@ovh/core/contracts';
 import { GeminiInput } from '../../packages/live/src/gemini-media';
-import { GeminiBudget } from '../../packages/live/src/gemini-budget';
+import { geminiUsage } from '../../packages/live/src/gemini-usage';
 import { configuredLive, resolvedLive } from '../live/configured-adapter';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
 import { LastClient } from '../../packages/server/src/ingress/lease';
@@ -37,7 +37,7 @@ function fixture() {
       };
     },
   };
-  const live = new GeminiLive(factory, time.scheduler);
+  const live = new GeminiLive(factory);
   const events: LiveEvent[] = [];
   live.subscribe((e) => events.push(e));
   const receive = (value: object) => connections.at(-1)!.events.message(JSON.stringify(value));
@@ -174,11 +174,6 @@ test('streaming resampling keeps duration, polarity and carry across packet boun
 });
 
 test('cost accounting prices modalities, history on every report, thoughts and missing details conservatively', () => {
-  const time = virtualTime();
-  const limits: string[] = [];
-  const budget = new GeminiBudget(time.scheduler);
-  budget.subscribe((r) => limits.push(r));
-  budget.start();
   const usage = {
     promptTokenCount: 100000,
     responseTokenCount: 10000,
@@ -191,48 +186,21 @@ test('cost accounting prices modalities, history on every report, thoughts and m
       { modality: 'AUDIO', tokenCount: 9000 },
     ],
   };
-  expect(budget.usage(usage)['estimatedUsd']).toBeCloseTo(0.39);
-  budget.check();
-  expect(budget.usage(usage)['estimatedUsd']).toBeCloseTo(0.78);
+  expect(geminiUsage(usage).estimatedTurnUsd).toBeCloseTo(0.39);
   expect(
-    budget.usage({
+    geminiUsage({
       promptTokenCount: 10000,
       responseTokenCount: 10000,
       thoughtsTokenCount: 1000,
       totalTokenCount: 22000,
-    })['estimatedUsd'],
-  ).toBeCloseTo(0.954);
-  expect(budget.usage({ totalTokenCount: 10000 })['estimatedUsd']).toBeCloseTo(1.074);
-  budget.check();
-  budget.check();
-  expect(limits).toEqual(['cost_limit']);
-  expect(budget.start()).toBe(false);
-  time.advance(600000);
-  expect(limits).toEqual(['cost_limit', 'cost_limit']);
+    }).estimatedTurnUsd,
+  ).toBeCloseTo(0.174);
+  expect(geminiUsage({ totalTokenCount: 10000 }).estimatedTurnUsd).toBeCloseTo(0.12);
 });
 
-test('time and dollar limits survive socket replacement, block audio and prevent another socket', () => {
-  for (const reason of ['time_limit', 'cost_limit'] as const) {
-    const s = fixture();
-    s.start();
-    s.time.advance(300000);
-    s.live.close('renewal');
-    s.live.connect({ ...input, providerGen: 2 });
-    s.ready();
-    if (reason === 'time_limit') s.time.advance(300000);
-    else s.receive({ usageMetadata: { responseTokenCount: 100000 } });
-    expect(s.events).toContainEqual({ type: 'sessionLimit', providerGen: 2, reason });
-    expect(s.live.sendAudio(packet(undefined, 2))).toBe(false);
-    expect(s.connections[1]!.closes).toBe(1);
-    s.live.connect({ ...input, providerGen: 3 });
-    expect(s.connections).toHaveLength(2);
-    expect(s.events.at(-1)).toMatchObject({ type: 'sessionLimit', providerGen: 3, reason });
-  }
-});
-
-test('Gemini rejects tools and other models, ignores stale socket callbacks and reports transport failures', () => {
+test('Gemini rejects tools and missing model or voice, ignores stale socket callbacks and reports transport failures', () => {
   const s = fixture();
-  expect(() => s.live.connect({ ...input, model: 'other' })).toThrow();
+  expect(() => s.live.connect({ ...input, model: '' })).toThrow();
   expect(() => s.live.connect({ ...input, voice: '' })).toThrow();
   expect(() =>
     s.live.connect({ ...input, tools: [{ name: 'effect', description: '', parameters: {} }] }),
@@ -283,32 +251,37 @@ test('relay clears the playback epoch on provider interruption and ends a limite
         value: {
           config_version: 1,
           profile: {
-            model: input.model,
-            voice: input.voice,
             prompt: input.instructions,
-            live: { adapter: 'gemini-live' },
+            live: {
+              adapter: 'gemini-live',
+              adapters: { 'gemini-live': { model: input.model, voice: input.voice } },
+            },
           },
         },
       },
     ],
     false,
   );
-  expect(config.values.profile.live?.transport).toBe('websocket');
+  expect(resolvedLive(config.values.profile).transport).toBe('websocket');
   const selected = configuredLive(config.values, s.factory);
   expect(selected.capabilities.toolMode).toBe('none');
   expect(() =>
     configuredLive({
       ...config.values,
-      profile: { ...config.values.profile, live: { adapter: 'gemini-live', transport: 'webrtc' } },
+      profile: {
+        ...config.values.profile,
+        live: { adapter: 'gemini-live', adapters: { 'gemini-live': { transport: 'webrtc' } } },
+      },
     }),
-  ).toThrow('websocket');
+  ).toThrow('Invalid adapter setting: transport');
   const relay = new VoiceRelay({
     store,
     sessionId: id,
     live: s.live,
     lease: new LastClient(),
     profile: config.values.profile,
-    resolved: resolvedLive(config.values.profile),
+    resolved: { ...resolvedLive(config.values.profile), maxCostUsd: 1 },
+    spend: { usd: 0 },
     input: () => input,
     scheduler: s.time.scheduler,
     digest: { hash: (t) => t },
@@ -354,7 +327,8 @@ test('relay clears the playback epoch on provider interruption and ends a limite
 });
 
 test('Gemini defaults resolve only its own environment key, with explicit references preserved', async () => {
-  const { profileSecrets } = await import('../../packages/server/src/bootstrap/secrets');
+  const { liveSecrets } = await import('../../packages/server/src/bootstrap/secrets');
+  const { liveRegistry } = await import('../../packages/server/src/bootstrap/live-registry');
   const { secretSlots } = await import('../../packages/server/src/bootstrap/secret-settings');
   const profile = effectiveConfig(
     [
@@ -383,10 +357,19 @@ test('Gemini defaults resolve only its own environment key, with explicit refere
       ],
     ]),
   };
-  expect(await profileSecrets(profile, options).key()).toBe('fixture');
+  const registry = liveRegistry();
+  const descriptor = registry.definitions.find(
+    (item) => item.descriptor.id === 'gemini-live',
+  )!.descriptor;
+  const resolve = () => liveSecrets(profile, descriptor, options).resolve;
+  expect(() => resolve()('live.gpt-live.api_key')).toThrow('Unknown secret slot');
+  expect(await resolve()('api_key')()).toBe('fixture');
   expect(reads).toEqual(['GEMINI_API_KEY']);
-  expect(secretSlots(profile, options).get('api_key')!.name).toBe('GEMINI_API_KEY');
-  await profileSecrets({ ...profile, api_key: 'env:EXPLICIT_GEMINI' }, options).key();
+  expect(secretSlots(profile, options, registry).get('live.gemini-live.api_key')!.name).toBe(
+    'GEMINI_API_KEY',
+  );
+  profile.live.adapters = { 'gemini-live': { secrets: { api_key: 'env:EXPLICIT_GEMINI' } } };
+  await resolve()('api_key')();
   expect(reads).toEqual(['GEMINI_API_KEY', 'EXPLICIT_GEMINI']);
 });
 
@@ -479,16 +462,16 @@ test('Gemini local defaults really use LOW Silero sensitivity and preserve expli
   const session = store.create('/test');
   const profile = effectiveConfig([], false).values.profile;
   profile.prompt = 'Fixture prompt';
-  profile.live = { adapter: 'gemini-live', transport: 'websocket', interruptionSource: 'local' };
+  profile.live = {
+    adapter: 'gemini-live',
+    adapters: { 'gemini-live': { interruptionSource: 'local' } },
+  };
   const welcome = () =>
     welcomeFrame(session, { profile, resolved: resolvedLive(profile) }, 'token', false);
   expect(welcome().detector.startThreshold).toBe(0.8);
-  profile.live.startSensitivity = 'high';
+  profile.live.adapters!['gemini-live']!.startSensitivity = 'high';
   expect(welcome().detector.startThreshold).toBe(0.65);
-  profile.live = { adapter: 'gpt-live' };
-  profile.model = 'gpt-live-1.1';
-  profile.voice = 'nuri';
-  profile.dispatcher_model = 'fixture';
+  profile.live = { adapter: 'gpt-live', adapters: { 'gpt-live': { responsesModel: 'fixture' } } };
   profile.detector = { implementation: 'silero', startThreshold: 0.9 };
   expect(welcome().detector.startThreshold).toBe(0.9);
   db.close();
@@ -501,7 +484,10 @@ test('local speech ends on microphone pause, client loss and provider shutdown',
       id = h.store.create('/test').id;
     const profile = effectiveConfig([], false).values.profile;
     profile.prompt = 'Fixture prompt';
-    profile.live = { adapter: 'gemini-live', transport: 'websocket', interruptionSource: 'local' };
+    profile.live = {
+      adapter: 'gemini-live',
+      adapters: { 'gemini-live': { interruptionSource: 'local' } },
+    };
     const relay = new VoiceRelay({
       store: h.store,
       sessionId: id,

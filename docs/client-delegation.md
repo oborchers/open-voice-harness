@@ -1,19 +1,19 @@
 # Experimental client delegation
 
-Set `profile.live.delegation = "client"` to run the Dispatcher in OVH through
+Set `profile.live.adapters.gpt-live.delegation = "client"` to run the Dispatcher in OVH through
 its model-provider port. GPT-Live sends a delegation ID and a media offset,
 not an instruction. OVH forms a candidate from user transcripts before the
 Dispatcher selects a tool. Responses delegation remains the default.
 
 See [the example profile](../examples/client-dispatcher/profile.toml).
-`live.dispatcher` uses the same adapter, model, base URL and credential
+`profile.dispatcher` uses the same adapter, model, base URL and credential
 references as built-in agents. It supports Anthropic, OpenAI and compatible
 endpoints, including local endpoints without a key. The example uses DeepSeek
 Flash with thinking explicitly disabled. No OpenAI text Dispatcher is required.
 The audio model still needs its own Live credential.
 
-The mode is fixed when the voice session connects. Start a new session after
-changing `profile.live.delegation`.
+The adapter, delegation mode, tool rules and tool catalog are fixed when the
+call begins. Settings changes apply at the next call.
 
 ## Request formation
 
