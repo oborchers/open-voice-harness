@@ -1,8 +1,37 @@
 # Configuration and machine interfaces
 
-Use an installed `ovh` executable. From a source checkout, build and link it as
-explained in the repository README. The following commands run from the user's
-project folder. Replace `<home>` with the selected configuration directory.
+## Command selection
+
+First check `command -v ovh`. If found, verify it with `ovh --help`.
+Otherwise, use an Open Voice Harness checkout with Bun installed. Prepare a
+fresh checkout with `bun install --frozen-lockfile` and `bun run build`, as in
+the README. From its root, use:
+
+```console
+bun run ovh --help
+```
+
+Replace the `ovh` prefix in every recipe with `bun run ovh` when working in
+that checkout. For example, read its latest session without installing a command:
+
+```console
+bun run ovh report --home <home> --json
+```
+
+The current folder selects project configuration, trust and the latest session.
+Do not change to the checkout to diagnose a different project's latest session.
+For another project folder, run Bun with the checkout's absolute CLI entry path
+(`bun /path/to/open-voice-harness/apps/cli/index.ts`) from that project folder,
+then append the same arguments. Alternatively, follow the README's
+[command installation](../../../README.md#install-the-ovh-command): build the
+checkout and run `bun link` in `apps/cli`, or install the
+[standalone archive](../../../docs/distribution.md#install-the-command-from-a-local-archive)
+for use without Bun. If neither Bun and a checkout nor an installed command is
+available, use one of those installation paths before continuing.
+
+The following recipes use `ovh` from the user's project folder. Apply the chosen
+prefix consistently, including token capture and managed server startup.
+Replace `<home>` with the selected configuration directory.
 
 ## Profiles, agents and rules
 

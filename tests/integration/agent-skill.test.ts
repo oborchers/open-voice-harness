@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cleanup, workspace, put, launch } from './mcp-helpers';
 import { rpc } from './mcp-helper';
@@ -11,7 +11,7 @@ const examples = texts.flatMap((text) =>
   [...text.matchAll(/```console\n([\s\S]*?)```/g)].flatMap((match) => match[1]!.trim().split('\n')),
 );
 const inline = texts.flatMap((text) =>
-  [...text.matchAll(/`(ovh(?: [^`\n]+)?)`/g)].map((match) => match[1]!),
+  [...text.matchAll(/`((?:bun run )?ovh(?: [^`\n]+)?)`/g)].map((match) => match[1]!),
 );
 const commands = [...new Set([...examples, ...inline])];
 const documentedTools = [
@@ -48,6 +48,7 @@ test('every skill CLI command and option is supported by the executable', async 
   const help = run(['--help'], opts).stdout.toString();
   for (const command of commands) {
     const args = command
+      .replace(/^bun run /, '')
       .split(/\s+/)
       .slice(1)
       .map((arg) => (arg === '<home>' ? opts.home : arg));
@@ -78,6 +79,41 @@ test('every skill CLI command and option is supported by the executable', async 
     }
   }
 }, 20000);
+
+test('checkout commands read a report without ovh on PATH', () => {
+  const opts = workspace();
+  const bin = join(opts.root, 'bin');
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, 'bun'));
+  const env = { ...process.env, PATH: bin };
+  expect(Bun.which('ovh', { PATH: bin })).toBeNull();
+  const checkout = resolve('.');
+  launch({ ...opts, cwd: checkout }).close();
+  const fallback = commands.filter((command) => command.startsWith('bun run ovh '));
+  expect(fallback).toContain('bun run ovh --help');
+  expect(fallback).toContain('bun run ovh report --home <home> --json');
+  for (const command of fallback) {
+    const args = command
+      .split(/\s+/)
+      .slice(1)
+      .map((arg) => (arg === '<home>' ? opts.home : arg));
+    const result = Bun.spawnSync([process.execPath, ...args], { cwd: checkout, env });
+    expect(result.exitCode).toBe(0);
+    if (args.includes('report')) {
+      const report = JSON.parse(result.stdout.toString()) as { status: string };
+      expect(report.status).toBe('PASS');
+    }
+  }
+  // The absolute entry path preserves a different project's latest-session selection.
+  launch(opts).close();
+  const result = Bun.spawnSync([process.execPath, cli, 'report', '--home', opts.home, '--json'], {
+    cwd: opts.cwd,
+    env,
+  });
+  expect(result.exitCode).toBe(0);
+  const report = JSON.parse(result.stdout.toString()) as { status: string };
+  expect(report.status).toBe('PASS');
+});
 
 test('skill MCP tools match discovery, send an offline notice, ask and read a JSON report', async () => {
   const opts = workspace('[auth]\nmode="token"\n[profile.live]\nadapter="fake"');
