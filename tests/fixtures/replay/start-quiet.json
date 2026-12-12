@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "scenario": "start-quiet",
+  "source": {
+    "date": "2026-12-12",
+    "fromSeq": 4848,
+    "toSeq": 7775
+  },
+  "events": [
+    {
+      "seq": 4854,
+      "at": 1680,
+      "type": "live.ready",
+      "clientGen": 2,
+      "providerGen": 2,
+      "data": {}
+    },
+    {
+      "seq": 4856,
+      "at": 1700,
+      "type": "record.changed",
+      "clientGen": 2,
+      "providerGen": 2,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 0,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 4968,
+      "at": 8452,
+      "type": "record.changed",
+      "clientGen": 2,
+      "providerGen": 2,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 0,
+        "accepted": true,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 5022,
+      "at": 13212,
+      "type": "record.changed",
+      "clientGen": 2,
+      "providerGen": 2,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 0,
+        "accepted": true,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 5047,
+      "at": 16702,
+      "type": "record.changed",
+      "clientGen": 2,
+      "providerGen": 2,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 0,
+        "accepted": true,
+        "state": "uncertain"
+      }
+    },
+    {
+      "seq": 5049,
+      "at": 16709,
+      "type": "record.changed",
+      "clientGen": 2,
+      "providerGen": 2,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 1,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 5154,
+      "at": 22466,
+      "type": "record.changed",
+      "clientGen": 2,
+      "providerGen": 2,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 1,
+        "accepted": true,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 5190,
+      "at": 25567,
+      "type": "record.changed",
+      "clientGen": 2,
+      "providerGen": 2,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 1,
+        "accepted": true,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 5235,
+      "at": 31711,
+      "type": "record.changed",
+      "clientGen": 2,
+      "providerGen": 2,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 1,
+        "accepted": true,
+        "state": "uncertain"
+      }
+    },
+    {
+      "seq": 7663,
+      "at": 226938,
+      "type": "live.closed",
+      "clientGen": 2,
+      "providerGen": 2,
+      "data": {
+        "reason": "user_ended"
+      }
+    },
+    {
+      "seq": 7677,
+      "at": 284122,
+      "type": "live.ready",
+      "clientGen": 3,
+      "providerGen": 3,
+      "data": {}
+    }
+  ]
+}

@@ -38,12 +38,17 @@ const packet: AudioPacket = {
 function scripted() {
   const connections: { events: LiveSocketEvents; sent: object[]; closes: number }[] = [];
   let backpressure = false;
+  let throwSend = false;
   const live = new GptLive({
     open(events) {
       const connection = { events, sent: [] as object[], closes: 0 };
       connections.push(connection);
       return {
         send(data) {
+          if (throwSend) {
+            throwSend = false;
+            throw new Error('test send failure');
+          }
           if (backpressure) return false;
           connection.sent.push(JSON.parse(data) as object);
           return true;
@@ -68,6 +73,9 @@ function scripted() {
     connections,
     receive,
     start,
+    failSend() {
+      throwSend = true;
+    },
     congest() {
       backpressure = true;
     },
@@ -93,12 +101,62 @@ test('trusted steering uses the Live instruction event without claiming cancella
   expect(s.live.steer(profileText('Stop and listen.'))).toBe(true);
   expect(s.connections[0]!.sent.at(-1)).toEqual({
     type: 'session.instructions.append',
-    event_id: 'steer_1',
+    event_id: 'steer_2',
     delegation_id: null,
     content: 'Stop and listen.',
   });
   expect(s.live.steer(profileText('ü'.repeat(251)))).toBe(false);
   expect(gptLiveCapabilities.cancel).toBe('unsupported');
+  s.live.close();
+});
+test('steering records real socket acceptance and preserves supplied transcript identifiers', () => {
+  const s = scripted();
+  s.start();
+  s.receive({
+    type: 'session.output_transcript.delta',
+    delta: 'answer',
+    event_id: 'provider-event',
+    response_id: 'answer-1',
+  });
+  expect(s.events.at(-1)).toMatchObject({
+    type: 'transcript',
+    providerEventId: 'provider-event',
+    responseId: 'answer-1',
+  });
+  const context = { interruptionId: 'stop-1', responseId: 'answer-1' };
+  expect(s.live.steer(profileText('Stop.'), context)).toBe(true);
+  expect(s.events.at(-1)).toMatchObject({
+    type: 'steerResult',
+    ...context,
+    eventId: 'steer_1',
+    bytes: 5,
+    transportResult: 'accepted',
+    providerAcceptance: 'unknown',
+  });
+  s.congest();
+  expect(s.live.steer(profileText('Stop.'), context)).toBe(false);
+  expect(s.events.at(-1)).toMatchObject({
+    type: 'steerResult',
+    ...context,
+    eventId: 'steer_2',
+    transportResult: 'rejected',
+    providerAcceptance: 'unknown',
+  });
+  s.live.close();
+});
+test('a thrown instruction send is recorded as rejected without a success claim', () => {
+  const s = scripted();
+  s.start();
+  s.failSend();
+  expect(s.live.steer(profileText('Stop.'), { interruptionId: 'stop-1', responseId: null })).toBe(
+    false,
+  );
+  expect(s.events.at(-1)).toMatchObject({
+    type: 'steerResult',
+    interruptionId: 'stop-1',
+    responseId: null,
+    transportResult: 'rejected',
+  });
   s.live.close();
 });
 for (const ending of ['assistant', 'user'] as const) {

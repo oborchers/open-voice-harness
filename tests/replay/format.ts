@@ -7,6 +7,7 @@ export const scenarios = [
   'hosted-search',
   'parrot-interruption',
   'repeated-result',
+  'start-quiet',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 type Scalar = number | boolean | string;
@@ -25,6 +26,7 @@ export interface Replay {
   events: ReplayEvent[];
 }
 const types: Record<Scenario, readonly string[]> = {
+  'start-quiet': ['live.ready', 'live.closed', 'record.changed'],
   restart: ['live.transcript', 'live.closed', 'live.ready'],
   'playback-idle': ['playback.received', 'playback.diagnostic', 'live.ready'],
   interruption: [

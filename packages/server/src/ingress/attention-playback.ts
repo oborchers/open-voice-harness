@@ -1,4 +1,4 @@
-import { externalEnvelope } from '@ovh/core';
+import { externalEnvelope, profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   AttentionSignal,
@@ -11,14 +11,15 @@ import type {
 
 /** Correlate all append acknowledgements with one durable delivery attempt. */
 export class AttentionPlayback {
-  private current: { id: string; pending: Set<string> } | undefined;
-  private pendingStop: string | undefined;
+  private current: { id: string; others: string[]; pending: Set<string> } | undefined;
+  private pendingStop: string[] | undefined;
   constructor(
     private readonly options: {
       attention: AttentionSignal;
       store: Store;
       id: SessionId;
       live: LiveAdapter;
+      noticeInstructions?: string | undefined;
     },
   ) {}
   inject(priority: 'now' | 'pause' | 'silent'): boolean {
@@ -26,8 +27,14 @@ export class AttentionPlayback {
       item = o.attention.take?.(priority);
     if (!item) return false;
     const parts = this.parts(item.envelope);
-    this.current = { id: item.attemptId, pending: new Set(parts.map((part) => part.id)) };
+    this.current = {
+      id: item.attemptId,
+      others: item.additionalAttemptIds ?? [],
+      pending: new Set(parts.map((part) => part.id)),
+    };
     try {
+      if (item.envelope.kind === 'task_notice' && o.noticeInstructions)
+        o.live.inject(profileText(o.noticeInstructions), 'silent');
       for (const part of parts) o.live.inject(part, item.mode);
     } catch {
       this.settle({ outcome: 'uncertain' });
@@ -59,7 +66,11 @@ export class AttentionPlayback {
       !this.current.pending.size
     )
       this.settle({ outcome: 'accepted' });
-    if (event.type === 'deliveryEvidence' && event.attemptId === this.current.id)
+    if (
+      event.type === 'deliveryEvidence' &&
+      event.attemptId === this.current.id &&
+      !this.current.others.length
+    )
       this.settle({ outcome: 'attributed', evidence: event.evidence });
   }
   receipt(progress: PlaybackProgress): void {
@@ -68,25 +79,29 @@ export class AttentionPlayback {
   interrupt(reason?: 'speech' | 'manual' | 'device'): void {
     const current = this.current;
     this.current = undefined;
-    this.pendingStop = reason === 'speech' ? current?.id : undefined;
+    this.pendingStop = reason === 'speech' && current ? [current.id, ...current.others] : undefined;
     if (current)
-      this.options.attention.settle?.(current.id, {
-        outcome: reason === 'speech' ? 'uncertain' : 'interrupted',
-        ...(reason === 'manual' ? { interruptionReason: reason } : {}),
-      });
+      for (const id of [current.id, ...current.others])
+        this.options.attention.settle?.(id, {
+          outcome: reason === 'speech' ? 'uncertain' : 'interrupted',
+          ...(reason === 'manual' ? { interruptionReason: reason } : {}),
+        });
   }
   confirmInterruption(): void {
     if (this.pendingStop)
-      this.options.attention.settle?.(this.pendingStop, {
-        outcome: 'interrupted',
-        interruptionReason: 'speech',
-      });
+      for (const id of this.pendingStop)
+        this.options.attention.settle?.(id, {
+          outcome: 'interrupted',
+          interruptionReason: 'speech',
+        });
     this.pendingStop = undefined;
   }
   abandonInterruption(): void {
     this.pendingStop = undefined;
   }
   private settle(receipt: import('@ovh/core/contracts').DeliveryReceipt): void {
-    if (this.current) this.options.attention.settle?.(this.current.id, receipt);
+    if (this.current)
+      for (const id of [this.current.id, ...this.current.others])
+        this.options.attention.settle?.(id, receipt);
   }
 }

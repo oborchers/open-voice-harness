@@ -79,6 +79,10 @@ class UnconfirmedInputs {
       this.generation = next;
       this.speaking = false;
     }
+    if (e.type === 'playback.interruption_released') {
+      this.release(e);
+      return;
+    }
     const d = eventData(e),
       now = Date.parse(e.time);
     this.expire(now);
@@ -102,6 +106,17 @@ class UnconfirmedInputs {
       (e.type === 'session.voice' && d['state'] === 'detached')
     )
       this.finish('session or provider ended');
+  }
+  private release(e: Event): void {
+    this.pending = this.pending.filter((input) => {
+      if (input.check !== 'stop_without_user_transcript') return true;
+      this.information.push({
+        check: 'stop_released',
+        seq: input.event.seq,
+        detail: `Client released the stop at ${e.time}.`,
+      });
+      return false;
+    });
   }
   private add(event: Event, check: string): void {
     this.pending.push({ event, check, ended: this.speaking ? undefined : Date.parse(event.time) });

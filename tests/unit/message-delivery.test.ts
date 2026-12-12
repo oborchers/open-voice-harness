@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { conversationId, MessageDelivery } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { Attempt, DeliveryEvidence, PlaybackProgress } from '@ovh/core/contracts';
-import { messagesFixture } from './messages.test';
+import { messagesFixture } from './messages-fixture';
 import malformedInput from '../fixtures/malformed-announcement-input.json';
 
 const notice = { text: 'All tests passed', sender: 'worker', priority: 'pause' } as const;
@@ -155,7 +155,7 @@ test('silent is never spoken and is context_accepted only after provider acknowl
   expect(f.messages.get(view.message.id).attempts[0]!.state).toBe('context_accepted');
   f.close();
 });
-test('interruption requeues, unknown delivery retries once and remains visibly uncertain', () => {
+test('interruption requeues but unknown hearing never retries automatically', () => {
   const f = messagesFixture();
   const view = f.messages.notify(notice);
   const first = f.delivery.take('pause')!;
@@ -164,14 +164,13 @@ test('interruption requeues, unknown delivery retries once and remains visibly u
   const second = f.delivery.take('pause')!;
   f.delivery.settle(second.attemptId, { outcome: 'uncertain' });
   expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
-  const third = f.delivery.take('pause')!;
+  expect(f.delivery.take('pause')).toBeUndefined();
   f.time.advance(15000);
   expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
   expect(f.delivery.take('pause')).toBeUndefined();
-  f.delivery.settle(third.attemptId, { outcome: 'accepted' });
+  f.delivery.settle(second.attemptId, { outcome: 'accepted' });
   expect(f.messages.get(view.message.id).attempts.map((a) => a.state)).toEqual([
     'interrupted',
-    'uncertain',
     'uncertain',
   ]);
   f.close();
@@ -308,7 +307,7 @@ test('a backend question answered before announcement is never spoken again', as
   f.close();
 });
 
-test('approval and lost task announcements persist typed readable entries while preserving voice payloads', () => {
+test('approval questions retain options while task announcements contain only short status data', () => {
   const f = messagesFixture();
   const requestId = parseId('req', f.ids.next('req'));
   const taskId = parseId('task', f.ids.next('task'));
@@ -363,7 +362,12 @@ test('approval and lost task announcements persist typed readable entries while 
   f.delivery.settle(first.attemptId, { outcome: 'attributed', evidence: proof });
   f.delivery.settle(first.attemptId, { outcome: 'played', progress: progress() });
   const second = f.delivery.take('pause')!;
-  expect((JSON.parse(second.envelope.text) as { quote: string }).quote).toBe(JSON.stringify(task));
+  expect(JSON.parse(second.envelope.text)).toEqual({
+    taskId,
+    agent: null,
+    title: 'Verify tests',
+    state: 'unknown',
+  });
   f.delivery.settle(second.attemptId, { outcome: 'interrupted' });
   f.delivery.take('pause');
   expect(page().entries).toHaveLength(2);

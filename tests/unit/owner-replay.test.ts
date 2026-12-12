@@ -13,6 +13,7 @@ import { parseReplay } from '../replay/format';
 import type { Replay } from '../replay/format';
 import { fixture } from './relay-fixture';
 import { virtualTime } from './time';
+import { startQuiet } from '../replay/start-quiet';
 import { parrotInterruption, repeatedResult } from '../replay/interruption-delivery';
 
 const files = process.env['OVH_REPLAY_FIXTURE']
@@ -25,6 +26,7 @@ const files = process.env['OVH_REPLAY_FIXTURE']
       'hosted-search',
       'parrot-interruption',
       'repeated-result',
+      'start-quiet',
     ].map((name) => join(import.meta.dir, '../fixtures/replay', `${name}.json`));
 function restart(r: Replay) {
   const f = fixture({}, undefined, gptLiveCapabilities);
@@ -284,6 +286,7 @@ function hosted(r: Replay) {
   }
 }
 const drivers = {
+  'start-quiet': startQuiet,
   restart,
   'playback-idle': playback,
   interruption,

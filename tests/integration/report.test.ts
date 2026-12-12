@@ -32,6 +32,21 @@ test('report command selects latest folder session or explicit ID, works offline
       for (const e of events)
         db.query('INSERT INTO events VALUES(?,?,?)').run(e.seq, id, JSON.stringify(e));
     }
+    const linked = {
+      ...healthy[healthy.length - 1]!,
+      seq: 100000,
+      type: 'live.steerResult',
+      data: {
+        interruptionId: 'stop_1_1_3',
+        responseId: null,
+        eventId: 'steer_1',
+        instruction: 'Stop.',
+        bytes: 5,
+        transportResult: 'rejected',
+        providerAcceptance: 'unknown',
+      },
+    };
+    db.query('INSERT INTO events VALUES(?,?,?)').run(linked.seq, 'latest', JSON.stringify(linked));
     db.close();
     const before = readFileSync(path);
     const output = spyOn(console, 'log').mockImplementation(() => {});
@@ -61,6 +76,23 @@ test('report command selects latest folder session or explicit ID, works offline
     const plain = Bun.spawnSync([process.execPath, cli, 'report', '--home', home], { cwd });
     expect(plain.exitCode).toBe(0);
     expect(plain.stdout.toString()).toContain('Timeline:');
+    for (const field of ['stop_1_1_3', 'steer_1', 'rejected', 'providerAcceptance'])
+      expect(plain.stdout.toString()).toContain(field);
+    const linkedJson = Bun.spawnSync(
+      [process.execPath, cli, 'report', 'latest', '--home', home, '--json'],
+      { cwd },
+    );
+    expect(linkedJson.exitCode).toBe(0);
+    expect(
+      (JSON.parse(linkedJson.stdout.toString()) as ReturnType<typeof report>).timeline.at(-1)
+        ?.observations,
+    ).toMatchObject({
+      interruptionId: 'stop_1_1_3',
+      responseId: null,
+      eventId: 'steer_1',
+      transportResult: 'rejected',
+      providerAcceptance: 'unknown',
+    });
     expect(formatReport(report({ home, cwd }, 'old'))).toContain('FAIL unsolicited_output');
     expect(readFileSync(path).equals(before)).toBe(true);
     writeFileSync(

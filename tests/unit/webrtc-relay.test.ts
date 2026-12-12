@@ -315,7 +315,7 @@ test('WebRTC durable attention receives relay receipts and finishes uncertain wi
   f.time.advance(30000);
   const final = messages.get(message.message.id);
   expect(final.message.state).toBe('uncertain');
-  expect(final.attempts).toHaveLength(2);
+  expect(final.attempts).toHaveLength(1);
   expect(final.attempts.every((attempt) => attempt.state === 'uncertain')).toBe(true);
   delivery.close();
   messages.close();

@@ -1,4 +1,4 @@
-import { taskText } from '@ovh/core';
+import { taskText, effectiveConfig } from '@ovh/core';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -574,16 +574,21 @@ test('agent completion wakes a closed provider through the shared signal and inj
     output: 'Synthetic agent completed its task.',
   });
   expect(runtime.attention.snapshot().count).toBe(1);
-  expect(context).toEqual([]);
+  expect(context).toEqual([effectiveConfig([], false).values.profile.strings['task_notice']!]);
   const parts = commentary.map(
     (content) =>
       (JSON.parse(content) as { external: { text: string; kind: string; id: string } }).external,
   );
   const state = parts.map((part) => part.text).join('');
-  const quote = JSON.parse(state) as { quote: string; sender: string };
-  expect(quote.quote).toContain('Synthetic agent completed its task.');
-  expect(quote.quote).toContain(accepted.taskId);
-  expect(parts.every((part) => part.kind === 'notify' && part.id.startsWith('att_'))).toBe(true);
+  expect(JSON.parse(state)).toMatchObject({
+    taskId: accepted.taskId,
+    agent: 'worker',
+    state: 'completed',
+  });
+  expect(state).not.toContain('Synthetic agent completed its task.');
+  expect(parts.every((part) => part.kind === 'task_notice' && part.id.startsWith('att_'))).toBe(
+    true,
+  );
   expect(commentary.every((content) => new TextEncoder().encode(content).length <= 500)).toBe(true);
   client.socket.send(JSON.stringify({ type: 'finish' }));
   await client.closed;

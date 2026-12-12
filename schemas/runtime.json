@@ -1981,10 +1981,24 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "type": { "const": "interruption_released" },
-            "clientGen": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-            "providerGen": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-            "playbackEpoch": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+            "type": {
+              "const": "interruption_released"
+            },
+            "clientGen": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "providerGen": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "playbackEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
           },
           "required": ["type", "clientGen", "providerGen", "playbackEpoch"]
         },
@@ -2483,6 +2497,12 @@
             },
             "text": {
               "type": "string"
+            },
+            "providerEventId": {
+              "type": "string"
+            },
+            "responseId": {
+              "type": "string"
             }
           },
           "required": ["type", "providerGen", "role", "text"]
@@ -2689,6 +2709,53 @@
             }
           },
           "required": ["type", "providerGen"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "steerResult"
+            },
+            "providerGen": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "interruptionId": {
+              "type": ["string", "null"]
+            },
+            "responseId": {
+              "type": ["string", "null"]
+            },
+            "eventId": {
+              "type": "string"
+            },
+            "instruction": {
+              "type": "string"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "transportResult": {
+              "enum": ["accepted", "rejected", "unavailable"]
+            },
+            "providerAcceptance": {
+              "const": "unknown"
+            }
+          },
+          "required": [
+            "type",
+            "providerGen",
+            "interruptionId",
+            "responseId",
+            "eventId",
+            "instruction",
+            "bytes",
+            "transportResult",
+            "providerAcceptance"
+          ]
         }
       ]
     },
@@ -4107,6 +4174,11 @@
       "properties": {
         "messageId": {
           "$ref": "#/$defs/MessageId"
+        },
+        "callGen": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
         "clientGen": {
           "type": "integer",

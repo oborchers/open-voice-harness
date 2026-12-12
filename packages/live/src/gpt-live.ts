@@ -183,6 +183,8 @@ export class GptLive implements LiveAdapter {
       providerGen: this.generation,
       role: type === 'session.input_transcript.delta' ? 'user' : 'assistant',
       text: text(event['delta']),
+      ...(typeof event['event_id'] === 'string' ? { providerEventId: event['event_id'] } : {}),
+      ...(typeof event['response_id'] === 'string' ? { responseId: event['response_id'] } : {}),
     });
   }
   private powerEvent(type: string): boolean {
@@ -288,16 +290,41 @@ export class GptLive implements LiveAdapter {
   cancelResponse(): void {
     // Unsupported. Local stop sends no provider command and leaves input flowing.
   }
-  steer(instruction: ProfileText): boolean {
-    if (!this.ready || !this.active) return false;
-    if (new TextEncoder().encode(instruction).length > 500) return false;
-    this.send({
-      type: 'session.instructions.append',
-      event_id: `steer_${++this.injection}`,
-      delegation_id: null,
-      content: instruction,
+  steer(
+    instruction: ProfileText,
+    context?: { interruptionId: string; responseId: string | null },
+  ): boolean {
+    const bytes = new TextEncoder().encode(instruction).length;
+    const eventId = `steer_${++this.injection}`;
+    let transportResult: 'accepted' | 'rejected' | 'unavailable' = 'unavailable';
+    if (this.ready && this.active && bytes <= 500) {
+      try {
+        transportResult = this.socket?.send(
+          JSON.stringify({
+            type: 'session.instructions.append',
+            event_id: eventId,
+            delegation_id: null,
+            content: instruction,
+          }),
+        )
+          ? 'accepted'
+          : 'rejected';
+      } catch {
+        transportResult = 'rejected';
+      }
+    }
+    this.emit({
+      type: 'steerResult',
+      providerGen: this.generation,
+      interruptionId: context?.interruptionId ?? null,
+      responseId: context?.responseId ?? null,
+      eventId,
+      instruction,
+      bytes,
+      transportResult,
+      providerAcceptance: 'unknown',
     });
-    return this.ready && this.active;
+    return transportResult === 'accepted';
   }
   protected suspendClient(): void {
     this.client?.suspend();

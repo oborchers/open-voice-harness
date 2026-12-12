@@ -2,6 +2,7 @@ import type { Clock, DatabasePort, HistoryItem, SessionId, Digest } from './cont
 
 interface VoiceData {
   token: string;
+  callGen: number;
   awayAt: number | null;
   history: HistoryItem[];
   spentMs: number;
@@ -31,6 +32,7 @@ export class VoiceState {
       spentMs: 0,
       openAt: null,
       ...data,
+      callGen: data?.callGen ?? 0,
       providerOpens: data?.providerOpens ?? 0,
       lastOpenAt: data?.lastOpenAt ?? null,
       idleOpens: data?.idleOpens ?? [],
@@ -54,6 +56,7 @@ export class VoiceState {
     const gap = data.awayAt === null ? 0 : this.now() - data.awayAt;
     data.token = digest.hash(input.token);
     data.awayAt = null;
+    if (input.newStart && input.resumeToken === undefined) data.callGen++;
     if (input.newStart) {
       data.spentMs = 0;
       data.openAt = null;
@@ -62,6 +65,9 @@ export class VoiceState {
     }
     this.write(id, data);
     return { gap, resumed };
+  }
+  callGeneration(id: SessionId): number {
+    return this.read(id).callGen;
   }
   recover(id: SessionId): void {
     const data = this.read(id);

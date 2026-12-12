@@ -14,7 +14,8 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
   try {
     const first = harness(database(path), time.clock);
     const id = first.store.resume('/test').id;
-    first.store.claimVoice(id, 0, { token: 'first-token' }, digest);
+    first.store.claimVoice(id, 0, { token: 'first-token', newStart: true }, digest);
+    expect(first.store.voice.callGeneration(id)).toBe(1);
     expect(first.store.voice.connectionDelay(id, 5000)).toBe(0);
     expect(first.store.voice.reserveProvider(id, 1)).toBe(true);
     expect(first.store.voice.connectionDelay(id, 5000)).toBe(5000);
@@ -33,6 +34,7 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     time.advance(1000);
     const second = harness(database(path), time.clock);
     second.store.voice.recover(id);
+    expect(second.store.voice.callGeneration(id)).toBe(1);
     expect(second.store.voice.budget(id, false)).toBe(5000);
     expect(second.store.voice.reserveIdleProvider(id, 1)).toBe(false);
     expect(second.store.voice.history(id)).toMatchObject([
@@ -47,6 +49,7 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     );
     expect(second.store.voice.reserveProvider(id, 1)).toBe(true);
     expect(second.store.voice.reserveProvider(id, 1)).toBe(false);
+    expect(second.store.voice.callGeneration(id)).toBe(1);
     expect(resumed).toMatchObject({ resumed: true, gap: 1000, session: { clientGen: 2 } });
     expect(second.store.accepts(id, { clientGen: 1 })).toBe(false);
     expect(() => second.store.claimVoice(id, 1, { token: 'loser' }, digest)).toThrow('taken_over');
@@ -60,6 +63,14 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     second.store.voice.recover(id);
     expect(second.store.voice.budget(id, false)).toBe(5000);
     second.store.claimVoice(id, 3, { token: 'restart', newStart: true }, digest);
+    expect(second.store.voice.callGeneration(id)).toBe(2);
+    second.store.claimVoice(
+      id,
+      4,
+      { token: 'resume', newStart: true, resumeToken: 'restart' },
+      digest,
+    );
+    expect(second.store.voice.callGeneration(id)).toBe(2);
     expect(second.store.voice.connectionDelay(id, 5000)).toBe(0);
     expect(second.store.voice.budget(id, false)).toBe(0);
     expect(second.store.voice.reserveIdleProvider(id, 1)).toBe(false);

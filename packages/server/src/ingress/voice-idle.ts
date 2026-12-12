@@ -63,6 +63,7 @@ export class VoiceIdle {
           store: options.store,
           id: options.id,
           live: options.live,
+          noticeInstructions: options.profile.strings['task_notice'],
         })
       : undefined;
     this.interruption = new VoiceInterruption({
@@ -286,7 +287,7 @@ export class VoiceIdle {
     });
   }
   playback(control: AudioControl): void {
-    if (control.type === 'interruption_released') this.interruption.reset();
+    if (control.type === 'interruption_released') this.interruption.reset('released');
     if (control.type === 'media_output') {
       this.outputObserved = true;
       if (control.playing && this.options.live.negotiate) this.output();

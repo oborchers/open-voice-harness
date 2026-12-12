@@ -38,6 +38,20 @@ export function reportTimeline(events: Event[]) {
     observations: Object.fromEntries(
       Object.entries(eventData(e)).filter(([key]) =>
         [
+          'callGen',
+          'interruptionId',
+          'responseId',
+          'providerEventId',
+          'eventId',
+          'transportResult',
+          'providerAcceptance',
+          'instruction',
+          'bytes',
+          'accepted',
+          'phase',
+          'attemptId',
+          'messageId',
+          'attempts',
           'role',
           'reason',
           'state',

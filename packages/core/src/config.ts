@@ -50,6 +50,8 @@ const defaults: ConfigLayer = {
     max_session_seconds: 7200,
     language: 'en',
     strings: {
+      task_notice:
+        'Announce these task statuses together in one short sentence. Give no result details. Use agent_result only when the user asks for details.',
       interruption_instructions:
         'The user interrupted. Stop speaking and listen. Do not repeat, predict or complete the user words. Do not resume the interrupted answer or repeat earlier task results unless asked. Respond to the new request when the user has finished. Keep listening for later requests.',
       history_boundary:

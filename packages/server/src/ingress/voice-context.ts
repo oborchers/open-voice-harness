@@ -1,4 +1,4 @@
-import { externalEnvelope, profileText, compactState, deliveryStopped } from '@ovh/core';
+import { externalEnvelope, profileText, compactState, deliverySuppressed } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type { ExternalEnvelope, SessionId } from '@ovh/core/contracts';
 
@@ -10,8 +10,9 @@ export function voiceSnapshot(store: Store, id: SessionId) {
     requests: snapshot.requests,
     messages: snapshot.messages.filter(
       (message) =>
-        !deliveryStopped(
+        !deliverySuppressed(
           attempts.filter((a) => (a.data as { messageId: string }).messageId === message.id),
+          store.voice.callGeneration(id),
         ),
     ),
     calls: store

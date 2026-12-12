@@ -47,7 +47,8 @@ Neither path cancels agent work or interrupts microphone capture.
 Confirmed stops persist on delivery attempts, including attempts whose deadline
 already expired. The message remains `uncertain` and is excluded from automatic
 delivery and voice attention refresh. A disconnect alone can still retry.
-Without an explicit stop, uncertainty permits at most one retry.
+Unknown hearing now prevents automatic retry, including without an explicit stop.
+See [brief task notices](start-quiet.md) for the refined startup behavior.
 Unconfirmed speech clears remain uncertain. Other interruptions permit at most
 three total attempts. The profile loader rejects instructions over 500 UTF-8
 bytes, and runtime steering rejects them without closing the session.

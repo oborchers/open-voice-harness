@@ -147,12 +147,15 @@ test('SIGKILL preserves notify delivery uncertainty, Tasks ask identity and one 
   expect((await state(child)).records.find((r) => r.id === notification.message.id)?.state).toBe(
     'uncertain',
   );
-  const retry = await child.command<AttentionItem>('take', { priority: 'pause' });
-  expect(retry.attemptId).not.toBe(attempt.attemptId);
-  expect(retry.envelope.text).toContain(notification.message.id);
-  await child.command('settle', { id: retry.attemptId, receipt: { outcome: 'accepted' } });
+  const questionDelivery = await child.command<AttentionItem>('take', { priority: 'pause' });
+  expect(questionDelivery.attemptId).not.toBe(attempt.attemptId);
+  expect(questionDelivery.envelope.text).toContain('Which branch?');
   await child.command('settle', {
-    id: retry.attemptId,
+    id: questionDelivery.attemptId,
+    receipt: { outcome: 'accepted' },
+  });
+  await child.command('settle', {
+    id: questionDelivery.attemptId,
     receipt: {
       outcome: 'attributed',
       evidence: {
@@ -169,7 +172,7 @@ test('SIGKILL preserves notify delivery uncertainty, Tasks ask identity and one 
     },
   });
   await child.command('settle', {
-    id: retry.attemptId,
+    id: questionDelivery.attemptId,
     receipt: {
       outcome: 'played',
       progress: {
@@ -196,7 +199,7 @@ test('SIGKILL preserves notify delivery uncertainty, Tasks ask identity and one 
     },
   });
   expect((await state(child)).records.find((r) => r.id === notification.message.id)?.state).toBe(
-    'heard',
+    'uncertain',
   );
   await child.command('answer', { id, text: 'main' });
   const answered = await state(child);
@@ -214,7 +217,7 @@ test('SIGKILL preserves notify delivery uncertainty, Tasks ask identity and one 
     (await rpc(child.url, 'tools/call', { name: 'notify', arguments: notifyInput }, false)).result,
   ).toMatchObject({ structuredContent: { message: { id: notification.message.id } } });
   const final = await state(child);
-  expect(final.records.find((r) => r.id === notification.message.id)?.state).toBe('heard');
+  expect(final.records.find((r) => r.id === notification.message.id)?.state).toBe('uncertain');
   expect(final.records.filter((r) => r.id.startsWith('att_') && r.state === 'heard')).toHaveLength(
     1,
   );
@@ -623,16 +626,19 @@ test('SIGKILL after agent completion retains the terminal result and one announc
     data: { output: 'Durable completed agent result' },
   });
   expect(before.inputs).toHaveLength(0);
-  expect(attempt.envelope.text).toContain(notice.id);
+  expect(JSON.parse(attempt.envelope.text)).toMatchObject({
+    taskId: accepted.taskId,
+    state: 'completed',
+  });
+  expect(attempt.envelope.text).not.toContain('Durable completed agent result');
   expect(await child.kill()).toEqual({ code: null, signal: 'SIGKILL' });
   child = await launch(options);
   const restored = await state(child);
   expect(restored.records.find((r) => r.id === accepted.taskId)).toEqual(
     before.records.find((r) => r.id === accepted.taskId),
   );
-  const retry = await child.command<AttentionItem>('take', { priority: 'pause' });
-  expect(retry.envelope.text).toContain(notice.id);
-  expect(retry.attemptId).not.toBe(attempt.attemptId);
+  expect(restored.records.find((record) => record.id === notice.id)?.state).toBe('uncertain');
+  expect(restored.records.filter((record) => record.id.startsWith('att_'))).toHaveLength(1);
   expect(await child.command('take', { priority: 'pause' })).toBeNull();
   expect((await state(child)).records.filter((r) => r.id.startsWith('msg_'))).toHaveLength(1);
   expect(await child.command('submit', { key: 'completed' })).toEqual(accepted);

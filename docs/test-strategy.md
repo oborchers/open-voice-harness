@@ -3,7 +3,7 @@
 Every pull request runs the existing `bun run check` gate. The intended PR runner
 is Linux only, with a target below five minutes. It includes unit tests with
 network access blocked, integration tests with local fakes, backend conformance,
-the native standalone smoke and five owner-test replays. No paid provider,
+the native standalone smoke and eight owner-test replays. No paid provider,
 evaluation suite, audio test matrix or network-fault campaign belongs in this gate.
 The workflow templates remain inactive in `.github/workflows-disabled/`.
 `bun run check` is also the local pre-push hook. Do not run a second copy beside it.
@@ -28,8 +28,8 @@ bun run replay capture restart scratch/copy.sqlite 800 950 scratch/restart.json
 bun run replay run scratch/restart.json
 ```
 
-Capture takes a scenario (`restart`, `playback-idle`, `interruption` or
-`hosted-search`), a copied database, an inclusive sequence range and a new output
+Capture takes a scenario (`restart`, `playback-idle`, `interruption`,
+`hosted-search`, `parrot-interruption`, `repeated-result` or `start-quiet`), a copied database, an inclusive sequence range and a new output
 file. Add the session ID as the last argument if the range spans sessions.
 Existing output files are never overwritten. Narrow the range to one relevant
 incident, including enough preceding context and subsequent observations.
@@ -46,7 +46,7 @@ A synthetic capture test proves that private strings and nested payloads are rem
 Playback invokes only `tests/unit/owner-replay.test.ts` with the unit network
 preload. Tests use virtual time, fake providers and the real player, relay,
 startup serializer, RTC recovery, response tracking and report components.
-Default unit discovery runs all five recordings. Adding a fixture requires
+Default unit discovery runs all eight recordings. Adding a fixture requires
 adding its name to that test's file list. The scenario driver supplies missing
 inputs explicitly. A recorded failure is evidence, not the expected output
 of the repaired system. For example, old assistant speech is not injected back
@@ -93,3 +93,7 @@ in the PR. Keep warm-cache local measurements distinct from Linux CI timing.
 There is no active GitHub workflow in this increment, so no remote CI duration
 is claimed. If the gate reaches five minutes, investigate before adding more
 checks. Keep release-only listening and cross-platform smoke outside the PR gate.
+
+The [brief task notice replay](start-quiet.md) uses neutral events from the
+December 12 startup incident. It verifies first delivery of never attempted
+results, suppression of prior-call attempts and no retry on unknown hearing.

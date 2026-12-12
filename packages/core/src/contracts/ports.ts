@@ -66,7 +66,10 @@ export interface LiveAdapter {
   submitToolResult(callId: string, envelope: ExternalEnvelope, providerGen?: number): void;
   cancelResponse(): void;
   /** Best-effort behavioral correction, never cancellation or playback proof. */
-  steer?(instruction: ProfileText): boolean;
+  steer?(
+    instruction: ProfileText,
+    context?: { interruptionId: string; responseId: string | null },
+  ): boolean;
   power?(state: string): boolean;
   negotiate?(offer: string): Promise<string>;
   close(reason?: ProviderCloseReason): void;
@@ -181,6 +184,7 @@ export interface AttentionSignal {
 
 export interface AttentionItem {
   attemptId: string;
+  additionalAttemptIds?: string[];
   envelope: ExternalEnvelope;
   mode: InjectionMode;
 }

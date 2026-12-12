@@ -30,7 +30,7 @@ export type { PresentationOptions } from './agent-presentation';
 export { parseUserRequestAnswer } from './validation';
 
 export { Messages, askMessageForRequest } from './messages';
-export { MessageDelivery, deliveryStopped } from './message-delivery';
+export { MessageDelivery, deliveryStopped, deliverySuppressed } from './message-delivery';
 export { parseNotify, parseAsk, parseMessageLookup } from './validation';
 
 export { parseConversationSummary, parseSummaryResult } from './validation';

@@ -1,0 +1,192 @@
+import { expect, test } from 'bun:test';
+import { MessageDelivery } from '@ovh/core';
+import type { Attempt } from '@ovh/core/contracts';
+import { parseId } from '@ovh/core/contracts';
+import { FakeLive } from '@ovh/live';
+import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
+import { voiceSnapshot } from '../../packages/server/src/ingress/voice-context';
+import { messagesFixture } from './messages-fixture';
+
+function task(f: ReturnType<typeof messagesFixture>, title = 'Readme') {
+  const id = parseId('task', f.ids.next('task'));
+  f.store.putRecord({
+    id,
+    sessionId: f.sessionId,
+    state: 'completed',
+    data: {
+      title,
+      noticePending: true,
+      output: 'Detailed result '.repeat(400),
+    },
+  });
+  return id;
+}
+for (const state of ['interrupted', 'uncertain', 'heard'] as const) {
+  test(`a ${state} attempt from a prior call stays silent while a new result is delivered`, () => {
+    const f = messagesFixture();
+    try {
+      const taskId = task(f);
+      const first = f.delivery.take('pause')!;
+      f.delivery.settle(first.attemptId, { outcome: 'uncertain' });
+      const attempt = f.store.record(first.attemptId) as Attempt;
+      f.store.putRecord({ ...attempt, state });
+      f.store.claimVoice(
+        f.sessionId,
+        f.store.snapshot(f.sessionId).session.clientGen,
+        { token: 'new', newStart: true },
+        { hash: (text) => text },
+      );
+      expect(f.delivery.take('pause')).toBeUndefined();
+      expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(0);
+      expect(f.store.record(taskId)?.data).toMatchObject({
+        output: 'Detailed result '.repeat(400),
+      });
+      expect(
+        f.store.conversations.history(f.sessionId).filter((entry) => entry.kind === 'task_notice'),
+      ).toMatchObject([{ kind: 'task_notice', taskId }]);
+      const fresh = task(f, 'New work');
+      const next = f.delivery.take('pause')!;
+      expect(JSON.parse(next.envelope.text)).toMatchObject({
+        taskId: fresh,
+        title: 'New work',
+        state: 'completed',
+      });
+      expect(next.envelope.text).not.toContain('Detailed result');
+    } finally {
+      f.close();
+    }
+  });
+}
+test('never attempted results completed while disconnected are announced once together', () => {
+  const f = messagesFixture();
+  try {
+    task(f);
+    task(f, 'Tests');
+    f.store.claimVoice(
+      f.sessionId,
+      f.store.snapshot(f.sessionId).session.clientGen,
+      { token: 'new', newStart: true },
+      { hash: (text) => text },
+    );
+    const injections: { text: unknown; mode: string }[] = [];
+    const live = new FakeLive();
+    live.inject = (text, mode) => injections.push({ text, mode });
+    const playback = new AttentionPlayback({
+      attention: f.attention,
+      store: f.store,
+      id: f.sessionId,
+      live,
+      noticeInstructions: 'Give one short status sentence. Details on request.',
+    });
+    expect(playback.inject('pause')).toBe(true);
+    const spoken = injections.filter((item) => item.mode === 'spoken');
+    expect(spoken).toHaveLength(1);
+    const envelope = spoken[0]!.text as { id: string; text: string };
+    expect(JSON.parse(envelope.text)).toEqual({ count: 2, states: { completed: 2 } });
+    playback.event({ type: 'injectAck', providerGen: 0, id: envelope.id, mode: 'spoken' });
+    expect(
+      f.messages
+        .list()
+        .every(
+          (message) =>
+            message.attempts[0]?.data &&
+            (message.attempts[0].data as { accepted: boolean }).accepted,
+        ),
+    ).toBe(true);
+    f.time.advance(15001);
+    expect(playback.inject('pause')).toBe(false);
+    expect(f.messages.list().map((message) => message.message.state)).toEqual([
+      'uncertain',
+      'uncertain',
+    ]);
+    expect(f.messages.list().map((message) => message.attempts.length)).toEqual([1, 1]);
+    f.delivery.close();
+    const restored = new MessageDelivery(f.messages);
+    expect(restored.take('pause')).toBeUndefined();
+    restored.close();
+  } finally {
+    f.close();
+  }
+});
+test('new long task results yield a bounded status with details retained for retrieval', () => {
+  const f = messagesFixture();
+  try {
+    f.store.claimVoice(
+      f.sessionId,
+      f.store.snapshot(f.sessionId).session.clientGen,
+      { token: 'new', newStart: true },
+      { hash: (text) => text },
+    );
+    const taskId = task(f);
+    const item = f.delivery.take('pause')!;
+    expect(JSON.parse(item.envelope.text)).toEqual({
+      taskId,
+      agent: null,
+      title: 'Readme',
+      state: 'completed',
+    });
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    f.time.advance(30000);
+    expect(f.delivery.take('pause')).toBeUndefined();
+    expect(f.messages.list()[0]!.attempts).toHaveLength(1);
+    expect(f.store.record(taskId)?.data).toMatchObject({ output: 'Detailed result '.repeat(400) });
+  } finally {
+    f.close();
+  }
+});
+
+test('resuming a call preserves interrupted retries while an explicit new call suppresses them', () => {
+  const f = messagesFixture();
+  const digest = { hash: (text: string) => text };
+  try {
+    f.store.claimVoice(f.sessionId, 0, { token: 'first', newStart: true }, digest);
+    expect(f.store.voice.callGeneration(f.sessionId)).toBe(1);
+    task(f);
+    const first = f.delivery.take('pause')!;
+    f.delivery.settle(first.attemptId, { outcome: 'interrupted' });
+    const resumed = f.store.claimVoice(
+      f.sessionId,
+      1,
+      { token: 'second', resumeToken: 'first' },
+      digest,
+    );
+    expect(resumed.resumed).toBe(true);
+    expect(resumed.session.clientGen).toBe(2);
+    expect(f.store.voice.callGeneration(f.sessionId)).toBe(1);
+    expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(1);
+    const retry = f.delivery.take('pause')!;
+    expect(retry).toBeDefined();
+    expect(
+      f.messages
+        .list()[0]!
+        .attempts.map((attempt) => (attempt.data as { callGen: number }).callGen),
+    ).toEqual([1, 1]);
+    f.delivery.settle(retry.attemptId, { outcome: 'interrupted' });
+    f.store.claimVoice(f.sessionId, 2, { token: 'third', newStart: true }, digest);
+    expect(f.store.voice.callGeneration(f.sessionId)).toBe(2);
+    expect(f.delivery.take('pause')).toBeUndefined();
+    expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(0);
+  } finally {
+    f.close();
+  }
+});
+test('previously attempted unanswered questions stay open and answerable on a later call', async () => {
+  const f = messagesFixture();
+  try {
+    const question = f.messages.ask({
+      sender: 'worker',
+      question: 'Continue?',
+      idempotency_key: 'question',
+    });
+    const attempt = f.delivery.take('pause')!;
+    f.delivery.settle(attempt.attemptId, { outcome: 'interrupted' });
+    f.store.claimVoice(f.sessionId, 0, { token: 'new', newStart: true }, { hash: (text) => text });
+    expect(f.delivery.take('pause')).toBeUndefined();
+    expect(f.inputs.list()).toHaveLength(1);
+    await f.messages.answer(question.message.id, 'Yes');
+    expect(f.messages.get(question.message.id).message.state).toBe('answered');
+    expect(f.messages.get(question.message.id).details.answer?.text).toBe('Yes');
+  } finally {
+    f.close();
+  }
+});

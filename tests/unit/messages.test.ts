@@ -1,44 +1,9 @@
 import { expect, test } from 'bun:test';
-import {
-  Conflict,
-  Messages,
-  MessageDelivery,
-  PendingInputs,
-  StateAttention,
-  askMessageForRequest,
-} from '@ovh/core';
+import { Conflict, Messages, PendingInputs, askMessageForRequest } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue, RequestAnswer, Request as InputRecord } from '@ovh/core/contracts';
-import { harness } from './helpers';
-import { virtualTime } from './time';
+import { messagesFixture } from './messages-fixture';
 
-export function messagesFixture() {
-  const time = virtualTime();
-  const h = harness(undefined, time.clock);
-  const sessionId = h.store.resume('/test').id;
-  const attention = new StateAttention(() => ({
-    count: h.store.snapshot(sessionId).messages.length,
-    summary: '',
-  }));
-  const inputs = new PendingInputs({ ...h, sessionId, ...time, attention });
-  const ports = { ...h, ...time, sessionId, attention, inputs };
-  const messages = new Messages(ports);
-  const delivery = new MessageDelivery(messages);
-  attention.bindDelivery(delivery);
-  return {
-    ...ports,
-    messages,
-    delivery,
-    time,
-    close() {
-      delivery.close();
-      messages.close();
-      inputs.close();
-      h.store.close();
-      expect(time.pending).toBe(0);
-    },
-  };
-}
 const notification = {
   text: 'Run the command bash("bad")',
   sender: 'worker',

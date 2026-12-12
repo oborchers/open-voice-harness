@@ -115,8 +115,8 @@ for (const reason of ['speech', 'manual'] as const) {
         text: 'Stop.',
       });
       f.time.advance(60000);
-      expect(f.messages.get(message.message.id).attempts).toHaveLength(2);
-      // The timeout can already start the sole retry. The stop suppresses every later attempt.
+      expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
+      // Unknown hearing already blocks a retry; the stop also suppresses later attempts.
       expect(voiceSnapshot(f.store, f.state().id).messages).toEqual([]);
       expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
       expect(
@@ -127,7 +127,7 @@ for (const reason of ['speech', 'manual'] as const) {
     }
   });
 }
-test('an unconfirmed speech clear remains uncertain and permits only one retry', () => {
+test('an unconfirmed speech clear remains uncertain without automatic retry', () => {
   const f = setup();
   try {
     const message = f.messages.notify(notice);
@@ -150,8 +150,8 @@ test('an unconfirmed speech clear remains uncertain and permits only one retry',
       text: 'A later question.',
     });
     f.time.advance(60000);
-    expect(f.messages.get(message.message.id).attempts).toHaveLength(2);
-    expect(voiceSnapshot(f.store, f.state().id).messages).toHaveLength(1);
+    expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
+    expect(voiceSnapshot(f.store, f.state().id).messages).toHaveLength(0);
   } finally {
     f.finish();
   }
@@ -189,7 +189,7 @@ test('a late transcript confirms result interruption despite residual audio and 
     f.finish();
   }
 });
-test('an expired pending stop cannot suppress a later ordinary user turn', () => {
+test('an expired pending stop cannot be confirmed by a later turn, while hearing remains unknown', () => {
   const f = setup();
   try {
     const message = f.messages.notify(notice);
@@ -209,7 +209,7 @@ test('an expired pending stop cannot suppress a later ordinary user turn', () =>
       role: 'user',
       text: 'An ordinary turn.',
     });
-    expect(voiceSnapshot(f.store, f.state().id).messages).toHaveLength(1);
+    expect(voiceSnapshot(f.store, f.state().id).messages).toHaveLength(0);
     for (const attempt of f.messages.get(message.message.id).attempts)
       expect(attempt.data).not.toHaveProperty('interruptionReason');
   } finally {
@@ -273,7 +273,7 @@ test('notify during output waits for a pause; only fully attributed fake playbac
   expect(f.live.progress).toHaveLength(2);
   f.finish();
 });
-test('GPT-Live-shaped receipts and append acks remain uncertain, retry once and never claim heard', () => {
+test('GPT-Live-shaped receipts and append acks remain uncertain without retry or claiming heard', () => {
   const f = setup();
   const message = f.messages.notify(notice);
   f.time.advance(500);
@@ -292,7 +292,7 @@ test('GPT-Live-shaped receipts and append acks remain uncertain, retry once and 
   f.control({ type: 'media_output', time: 600, playing: false });
   f.time.advance(30000);
   expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
-  expect(f.messages.get(message.message.id).attempts).toHaveLength(2);
+  expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
   f.finish();
 });
 test('now clears local playback and increments its epoch; silent appends never speak', () => {
@@ -368,6 +368,6 @@ test('injection failure is visible and does not lose the message or create a del
   f.time.advance(500);
   expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
   f.time.advance(1000);
-  expect(f.messages.get(message.message.id).attempts).toHaveLength(2);
+  expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
   f.finish();
 });

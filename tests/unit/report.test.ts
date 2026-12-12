@@ -568,3 +568,44 @@ test('session report exposes the latest builtin task context and compaction metr
   expect(formatReport(report)).toContain('"compactions":2');
   expect(formatReport(report)).toContain('"contextUsageRatio":0.3');
 });
+
+test('report displays linked stop and transport evidence while released stops are informational', () => {
+  const interruptionId = 'stop_1_1_2';
+  const report = sessionReport(
+    [
+      ...start(),
+      event('playback.clear', 1, { reason: 'speech' }),
+      event('live.interruption', 1.1, { interruptionId, responseId: null, phase: 'stopped' }),
+      event('playback.interruption_released', 1.2),
+      event('live.interruption', 1.3, { interruptionId, phase: 'released' }),
+      event('live.steerResult', 2, {
+        interruptionId: 'stop_1_1_3',
+        responseId: 'answer',
+        eventId: 'steer_1',
+        instruction: 'Stop.',
+        bytes: 5,
+        transportResult: 'rejected',
+        providerAcceptance: 'unknown',
+      }),
+      event('live.closed', 3),
+    ],
+    profile,
+  );
+  expect(report.findings.filter((item) => item.check === 'stop_without_user_transcript')).toEqual(
+    [],
+  );
+  expect(report.information.map((item) => item.check)).toContain('stop_released');
+  expect(
+    report.timeline.find((item) => item.type === 'live.steerResult')?.observations,
+  ).toMatchObject({
+    interruptionId: 'stop_1_1_3',
+    responseId: 'answer',
+    eventId: 'steer_1',
+    transportResult: 'rejected',
+    providerAcceptance: 'unknown',
+    bytes: 5,
+  });
+  const formatted = formatReport(report);
+  for (const text of ['stop_1_1_2', 'answer', 'steer_1', 'rejected', 'unknown', 'stop_released'])
+    expect(formatted).toContain(text);
+});

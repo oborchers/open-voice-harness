@@ -175,3 +175,58 @@ test('a missing speech-end event cannot leave confirmation pending beyond fiftee
     f.done();
   }
 });
+
+test('confirmed, released and expired stops retain their IDs and generation evidence', () => {
+  const f = setup();
+  try {
+    f.output();
+    f.emit({
+      type: 'transcript',
+      providerGen: f.state().providerGen,
+      role: 'assistant',
+      text: 'answer',
+      responseId: 'original-answer',
+    });
+    f.clear('speech');
+    f.emit({
+      type: 'transcript',
+      providerGen: f.state().providerGen,
+      role: 'assistant',
+      text: 'tail',
+      responseId: 'later-answer',
+    });
+    f.transcript('user');
+    const requested = f.store
+      .events(0)
+      .find((event) => event.type === 'live.interruption_requested')!;
+    const data = requested.data as { interruptionId: string; responseId: string };
+    expect(data.responseId).toBe('original-answer');
+    expect(data.interruptionId).toBe(
+      `stop_${requested.clientGen}_${requested.providerGen}_${f.state().playbackEpoch}`,
+    );
+    expect(
+      f.store
+        .events(0)
+        .filter(
+          (event) =>
+            event.type === 'live.interruption' &&
+            (event.data as { interruptionId: string }).interruptionId === data.interruptionId,
+        )
+        .map((event) => (event.data as { phase: string }).phase),
+    ).toEqual(['stopped', 'confirmed', 'completed']);
+    f.output();
+    f.clear('speech');
+    f.control({ type: 'interruption_released' });
+    f.output();
+    f.clear('speech');
+    f.time.advance(8000);
+    const phases = f.store
+      .events(0)
+      .filter((event) => event.type === 'live.interruption')
+      .map((event) => (event.data as { phase: string }).phase);
+    expect(phases).toContain('released');
+    expect(phases).toContain('confirmation_timeout');
+  } finally {
+    f.done();
+  }
+});

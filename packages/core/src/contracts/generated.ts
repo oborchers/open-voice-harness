@@ -368,6 +368,8 @@ export type LiveEvent =
       providerGen: number;
       role: "user" | "assistant";
       text: string;
+      providerEventId?: string;
+      responseId?: string;
     }
   | {
       type: "injectAck";
@@ -423,6 +425,17 @@ export type LiveEvent =
   | {
       type: "rtc.offer_requested" | "rtc.close_requested" | "rtc.disconnected";
       providerGen: number;
+    }
+  | {
+      type: "steerResult";
+      providerGen: number;
+      interruptionId: string | null;
+      responseId: string | null;
+      eventId: string;
+      instruction: string;
+      bytes: number;
+      transportResult: "accepted" | "rejected" | "unavailable";
+      providerAcceptance: "unknown";
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2245,6 +2258,7 @@ export interface MessageView {
  */
 export interface AttemptData {
   messageId: MessageId;
+  callGen?: number;
   clientGen: number;
   providerGen: number;
   playbackEpoch: number;

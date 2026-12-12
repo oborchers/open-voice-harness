@@ -13,8 +13,9 @@ import { askMessageForRequest, jsonObject, jsonValue } from './messages';
 import { externalEnvelope } from './envelope';
 import { parseAttemptData, parsePendingInput } from './validation';
 
-/** One durable attempt at a time; missing attribution can never become heard. */
+/** One durable delivery batch at a time; missing attribution can never become heard. */
 export class MessageDelivery implements AttentionDelivery {
+  private readonly excluded = new Set<string>();
   private readonly cancel = new Map<string, () => void>();
   constructor(private readonly messages: Messages) {
     for (const record of messages.ports.store.records(messages.ports.sessionId)) {
@@ -23,16 +24,62 @@ export class MessageDelivery implements AttentionDelivery {
     }
   }
   take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined {
-    const { store, sessionId, ids, clock, scheduler } = this.messages.ports;
+    const { store, sessionId, clock } = this.messages.ports;
     if (store.records(sessionId).some((r) => r.id.startsWith('att_') && r.state === 'pending'))
       return;
     this.materialize();
-    const view = this.messages.list().find((view) => this.eligible(view, priority));
+    const eligible = this.messages.list().filter((view) => this.eligible(view, priority));
+    const view = eligible[0];
     if (!view) return;
+    const batch = view.details.originId?.startsWith('task_')
+      ? eligible.filter((item) => item.details.originId?.startsWith('task_'))
+      : [view];
+    const attempts = batch.map((item) => this.begin(item));
+    const envelope = externalEnvelope(store, sessionId, {
+      id: attempts[0]!,
+      source: view.details.sender,
+      kind:
+        batch.length > 1 || view.details.originId?.startsWith('task_')
+          ? 'task_notice'
+          : view.details.type,
+      time: clock.now(),
+      text: view.details.originId?.startsWith('task_')
+        ? JSON.stringify(
+            batch.length === 1
+              ? taskNotice(view)
+              : {
+                  count: batch.length,
+                  states: batch
+                    .map((item) => taskNotice(item).state)
+                    .reduce((counts: { [key: string]: number }, state) => {
+                      const key = String(state);
+                      counts[key] = (counts[key] ?? 0) + 1;
+                      return counts;
+                    }, {}),
+                },
+          )
+        : JSON.stringify({
+            messageId: view.message.id,
+            sender: view.details.sender,
+            quote: view.details.text,
+            options: view.details.options ?? [],
+            requestId: view.details.requestId ?? null,
+          }),
+    });
+    return {
+      attemptId: attempts[0]!,
+      additionalAttemptIds: attempts.slice(1),
+      envelope,
+      mode: view.details.priority === 'silent' ? 'silent' : 'spoken',
+    };
+  }
+  private begin(view: MessageView): string {
+    const { store, sessionId, ids, clock, scheduler } = this.messages.ports;
     const attemptId = parseId('att', ids.next('att'));
     const { clientGen, providerGen, playbackEpoch } = store.snapshot(sessionId).session;
     const details: AttemptData = {
       messageId: view.message.id,
+      callGen: store.voice.callGeneration(sessionId),
       clientGen,
       providerGen,
       playbackEpoch,
@@ -41,22 +88,16 @@ export class MessageDelivery implements AttentionDelivery {
     store.putRecord({ id: attemptId, sessionId, state: 'pending', data: jsonValue(details) });
     this.cancel.set(
       attemptId,
-      scheduler.after(15000, () => this.settle(attemptId, { outcome: 'uncertain' })),
-    );
-    const envelope = externalEnvelope(store, sessionId, {
-      id: attemptId,
-      source: view.details.sender,
-      kind: view.details.type,
-      time: clock.now(),
-      text: JSON.stringify({
-        messageId: view.message.id,
-        sender: view.details.sender,
-        quote: view.details.text,
-        options: view.details.options ?? [],
-        requestId: view.details.requestId ?? null,
+      scheduler.after(15000, () => {
+        store.recordEvent(sessionId, 'delivery.deadline', {
+          attemptId,
+          messageId: view.message.id,
+          reason: 'hearing_unknown',
+        });
+        this.settle(attemptId, { outcome: 'uncertain' });
       }),
-    });
-    return { attemptId, envelope, mode: view.details.priority === 'silent' ? 'silent' : 'spoken' };
+    );
+    return attemptId;
   }
   private eligible(view: MessageView, priority: string): boolean {
     if (
@@ -66,11 +107,27 @@ export class MessageDelivery implements AttentionDelivery {
       if (!this.messages.terminal(view.message)) this.messages.save(view, 'withdrawn');
       return false;
     }
+    const callGen = this.messages.ports.store.voice.callGeneration(this.messages.ports.sessionId);
+    if (deliverySuppressed(view.attempts, callGen)) {
+      const key = `${view.message.id}:${callGen}`;
+      if (!this.excluded.has(key)) {
+        this.excluded.add(key);
+        this.messages.ports.store.recordEvent(
+          this.messages.ports.sessionId,
+          'delivery.suppressed',
+          {
+            messageId: view.message.id,
+            callGen,
+            reason: 'previous_attempt_or_unknown_hearing',
+            attempts: view.attempts.length,
+          },
+        );
+      }
+      return false;
+    }
     return (
       ['queued', 'uncertain'].includes(view.message.state) &&
-      !deliveryStopped(view.attempts) &&
       view.attempts.length < 3 &&
-      view.attempts.filter((a) => a.state === 'uncertain').length < 2 &&
       (view.details.priority === priority ||
         (priority === 'pause' && ['now', 'silent'].includes(view.details.priority)))
     );
@@ -168,6 +225,12 @@ export class MessageDelivery implements AttentionDelivery {
     // Both records and their events commit before the next injection can start.
     store.transaction(() => {
       store.putRecord({ ...attempt, state, data: jsonValue(data) });
+      store.recordEvent(attempt.sessionId, 'delivery.finished', {
+        attemptId: attempt.id,
+        messageId: data.messageId,
+        callGen: data.callGen ?? null,
+        state,
+      });
       if (!this.messages.terminal(view.message))
         this.messages.save(
           view,
@@ -245,4 +308,32 @@ function semanticProof(e: import('./contracts').DeliveryEvidence): boolean {
     e.uninterrupted &&
     e.end > e.start
   );
+}
+
+/** Prior-call attempts and unknown hearing never trigger automatic redelivery. */
+export function deliverySuppressed(
+  attempts: { data: JsonValue; state: string }[],
+  callGen: number,
+): boolean {
+  return (
+    deliveryStopped(attempts) ||
+    attempts.some(
+      (attempt) =>
+        attempt.state === 'uncertain' || parseAttemptData(attempt.data).callGen !== callGen,
+    )
+  );
+}
+
+function taskNotice(view: MessageView) {
+  const task = jsonObject(JSON.parse(view.details.text) as JsonValue);
+  const data = jsonObject(task['data'] ?? null);
+  return {
+    taskId: view.details.originId,
+    agent: typeof data['agent'] === 'string' ? data['agent'] : null,
+    title: typeof data['title'] === 'string' ? data['title'].slice(0, 80) : null,
+    state: typeof task['state'] === 'string' ? task['state'] : 'unknown',
+    ...(typeof data['startError'] === 'string'
+      ? { startError: data['startError'].slice(0, 120) }
+      : {}),
+  };
 }
