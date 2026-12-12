@@ -50,6 +50,7 @@ reject the TypeScript 7 compiler API.
 
 Knip reads package export/bin entries automatically. The generated validator is an
 extra entry because it loads the format runtime used by the standalone output.
+Tailwind is loaded by a CSS import, which Knip does not follow.
 The Bun plugin is disabled in child workspaces because otherwise it interprets
 the root preload path relative to each child. The root plugin stays enabled.
 Only the dependency graph and license inventory CLIs need explicit dependency

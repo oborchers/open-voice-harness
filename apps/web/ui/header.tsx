@@ -1,0 +1,116 @@
+import { CircleAlert, ListTree, LoaderCircle, Moon, PanelLeft, Sun, Zap } from 'lucide-react';
+import type { Board } from '../state/tasks';
+import { Button, IconButton } from './button';
+import { cn } from './cn';
+import { Logo } from './logo';
+
+export interface HeaderProps {
+  title: string;
+  board: Board;
+  dark: boolean;
+  autoApprove: boolean;
+  /** The task panel or the transcript already says what waits. */
+  quiet: boolean;
+  /** Absent while the desktop side bar is already open. */
+  showConversations: (() => void) | undefined;
+  toggleTasks: () => void;
+  toggleTheme: () => void;
+}
+
+export function Brand() {
+  return (
+    <span className="flex items-center gap-2 text-sm font-semibold">
+      <Logo /> OVH
+    </span>
+  );
+}
+
+function TasksButton({ board, toggle }: { board: Board; toggle: () => void }) {
+  const count = board.waiting || board.tasks.filter((task) => task.tone === 'running').length;
+  return (
+    <Button size="md" className="px-3" aria-label={tasksLabel(board, count)} onClick={toggle}>
+      <ListTree className="size-4" />
+      <span className="hidden sm:inline">Tasks</span>
+      {count > 0 && (
+        <span className={cn('text-xs font-semibold', board.waiting ? 'text-warn' : 'text-muted')}>
+          {count}
+        </span>
+      )}
+    </Button>
+  );
+}
+function tasksLabel(board: Board, count: number): string {
+  if (board.waiting) return `Tasks, ${count} waiting for you`;
+  return count ? `Tasks, ${count} running` : 'Tasks';
+}
+
+function StatusLine({ board, toggle }: { board: Board; toggle: () => void }) {
+  const Icon = board.waiting ? CircleAlert : LoaderCircle;
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      className={cn(
+        // A row of its own on narrow screens, part of the top row otherwise.
+        'order-last flex h-8 w-full min-w-0 cursor-pointer items-center justify-center gap-2 px-2 text-sm md:order-none md:w-auto md:max-w-[45%]',
+        board.waiting ? 'font-medium text-warn' : 'text-muted',
+      )}
+    >
+      <Icon className={cn('size-4 shrink-0', !board.waiting && 'motion-safe:animate-spin')} />
+      <span className="truncate">{board.summary}</span>
+    </button>
+  );
+}
+
+function AutoApprove() {
+  return (
+    <span
+      title="Agents act without asking"
+      className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-muted px-2 text-xs font-semibold"
+    >
+      <Zap className="size-3.5" />
+      <span className="sm:hidden">Auto</span>
+      <span className="hidden sm:inline">Auto-approve</span>
+    </span>
+  );
+}
+
+export function Header(props: HeaderProps) {
+  const { board } = props;
+  return (
+    <header className="shrink-0">
+      <div className="flex min-h-14 flex-wrap items-center gap-x-2 px-2 py-1.5 md:flex-nowrap md:px-4">
+        {props.showConversations && (
+          <>
+            <IconButton label="Show conversations" onClick={props.showConversations}>
+              <PanelLeft className="size-4" />
+            </IconButton>
+            <Brand />
+          </>
+        )}
+        <h1 className="hidden min-w-0 flex-1 truncate px-2 text-sm font-semibold md:block">
+          {props.title}
+        </h1>
+        <span className="flex-1 md:hidden" />
+        {board.summary && !props.quiet && <StatusLine board={board} toggle={props.toggleTasks} />}
+        {props.autoApprove && <AutoApprove />}
+        <TasksButton board={board} toggle={props.toggleTasks} />
+        <IconButton
+          label={props.dark ? 'Use light theme' : 'Use dark theme'}
+          onClick={props.toggleTheme}
+        >
+          {props.dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+        </IconButton>
+      </div>
+      {props.title && (
+        <p className="truncate px-6 py-1 text-center text-sm font-semibold md:hidden">
+          {props.title}
+        </p>
+      )}
+      {/* Present from the start, so that a new request is announced. */}
+      <p role="status" className="sr-only">
+        {board.waiting ? board.summary : ''}
+      </p>
+    </header>
+  );
+}

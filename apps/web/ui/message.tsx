@@ -1,0 +1,129 @@
+import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
+import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
+import { EarOff } from 'lucide-react';
+import { Tooltip } from 'radix-ui';
+import { createContext, useContext } from 'react';
+import type { ComponentProps } from 'react';
+import type { BrowserEnv } from '../platform/browser';
+import { cn } from './cn';
+import { fadeWords, useReveal, words } from './reveal';
+
+export interface MessageMeta {
+  time: string;
+  uncertain: boolean;
+  source?: string;
+  /** The user's turn that is still being spoken. */
+  live: boolean;
+  /** Arrived during this call, so its words fade in. */
+  fresh: boolean;
+  text: string;
+}
+export const MessageEnv = createContext<BrowserEnv | undefined>(undefined);
+
+function SafeLink({ children, href }: ComponentProps<'a'>) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  );
+}
+/** Agent output is external text. A remote image would disclose data by loading. */
+function NoImage({ alt }: ComponentProps<'img'>) {
+  return <span>{alt}</span>;
+}
+function Markdown() {
+  const meta = useMeta();
+  const env = useContext(MessageEnv)!;
+  const shown = useReveal(env, meta.text, meta.fresh);
+  return (
+    <MarkdownTextPrimitive
+      smooth={false}
+      className="markdown"
+      components={{ a: SafeLink, img: NoImage }}
+      {...(meta.fresh ? { rehypePlugins: [fadeWords], preprocess: () => shown } : {})}
+    />
+  );
+}
+/** The user's own words, shown as they are recognised. */
+function Spoken() {
+  const meta = useMeta();
+  const env = useContext(MessageEnv)!;
+  const shown = useReveal(env, meta.text, meta.fresh);
+  if (!meta.fresh) return <>{meta.text}</>;
+  return (
+    <>
+      {words(shown).map((value, index) => (
+        <span key={index} className="word">
+          {value}
+        </span>
+      ))}
+    </>
+  );
+}
+
+function useMeta(): MessageMeta {
+  return useAuiState((state) => state.message.metadata.custom) as unknown as MessageMeta;
+}
+function clock(time: string): string {
+  return new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+function Unheard() {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger
+        aria-label="May not have been heard"
+        className="flex size-6 cursor-help items-center justify-center rounded-full text-muted"
+      >
+        <EarOff className="size-3.5" />
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content
+          sideOffset={4}
+          className="z-50 rounded-lg bg-ink px-2 py-1 text-xs text-bg"
+        >
+          May not have been heard
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
+export function UserMessage() {
+  const meta = useMeta();
+  return (
+    <MessagePrimitive.Root className="flex flex-col items-end gap-1">
+      <span className="flex items-center gap-2 text-xs text-muted">
+        {meta.live && (
+          <span
+            aria-hidden="true"
+            className="size-2 rounded-full bg-accent motion-safe:animate-pulse"
+          />
+        )}
+        {meta.live ? 'You now' : `You ${clock(meta.time)}`}
+      </span>
+      <div
+        className={cn(
+          'max-w-[85%] rounded-2xl px-4 py-2 text-base break-words whitespace-pre-wrap',
+          meta.live ? 'bg-action text-on-action' : 'bg-soft',
+        )}
+      >
+        <Spoken />
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+export function AssistantMessage() {
+  const meta = useMeta();
+  return (
+    <MessagePrimitive.Root className="flex flex-col items-start">
+      <span className="flex min-h-6 items-center gap-1 text-xs text-muted">
+        {meta.source ?? 'OVH'} {clock(meta.time)}
+        {meta.uncertain && <Unheard />}
+      </span>
+      <div className="w-full min-w-0 text-base break-words">
+        <MessagePrimitive.Parts components={{ Text: Markdown }} />
+      </div>
+    </MessagePrimitive.Root>
+  );
+}

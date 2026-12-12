@@ -14,7 +14,7 @@
       ],
       "project": ["scripts/**/*.ts", "tests/**/*.ts"],
       "ignore": ["tests/fixtures/**"],
-      "ignoreDependencies": ["dependency-cruiser", "license-checker-rseidelsohn"]
+      "ignoreDependencies": ["dependency-cruiser", "license-checker-rseidelsohn", "tailwindcss"]
     },
     "packages/*": {
       "entry": ["src/generated/validators.js"],
@@ -28,7 +28,7 @@
     },
     "apps/web": {
       "entry": ["index.ts", "client.ts", "worklet.ts"],
-      "project": ["**/*.ts"],
+      "project": ["**/*.{ts,tsx}"],
       "bun": false
     }
   }

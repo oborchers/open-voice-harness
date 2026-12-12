@@ -48,7 +48,7 @@ const advisory = new ESLint({
     rules: { 'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }] },
   },
 });
-for (const result of await advisory.lintFiles(['packages/**/*.ts', 'apps/**/*.ts'])) {
+for (const result of await advisory.lintFiles(['packages/**/*.ts', 'apps/**/*.{ts,tsx}'])) {
   for (const message of result.messages.filter((m) => m.ruleId === 'max-lines' && m.severity === 1))
     console.warn(`${result.filePath}: ${message.message}`);
 }
@@ -67,10 +67,10 @@ run(['bun', '--bun', 'node_modules/.bin/knip']);
 const production = [
   ...new Bun.Glob('packages/*/src/**/*.ts').scanSync('.'),
   ...new Bun.Glob('apps/cli/**/*.ts').scanSync('.'),
-  ...new Bun.Glob('apps/web/**/*.ts').scanSync('.'),
+  ...new Bun.Glob('apps/web/**/*.{ts,tsx}').scanSync('.'),
 ].filter((path) => !/\/(generated|contracts)\//.test(path));
 scanPolicies([...new Bun.Glob('packages/*/src/**/*.{ts,js}').scanSync('.')], false);
-scanPolicies([...new Bun.Glob('tests/unit/**/*.ts').scanSync('.')], true);
+scanPolicies([...new Bun.Glob('tests/unit/**/*.{ts,tsx}').scanSync('.')], true);
 console.log(`${await fixtures()} invalid guardrail fixtures rejected`);
 run(['bun', 'run', 'build']);
 run(['bun', 'scripts/distribution.ts', '--target=native']);

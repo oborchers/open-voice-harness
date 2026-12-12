@@ -1,2 +1,2 @@
-import { mountPage } from './platform/page';
-mountPage(document);
+import { mountApp } from './ui/mount';
+mountApp(document);

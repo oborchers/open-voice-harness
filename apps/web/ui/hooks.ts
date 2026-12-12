@@ -1,0 +1,161 @@
+import { useCallback, useEffect, useReducer, useState, useSyncExternalStore } from 'react';
+import { darkQuery } from '../platform/browser';
+import type { Api } from '../platform/api';
+import type { BrowserEnv } from '../platform/browser';
+import type { Call } from '../platform/call';
+import type { connectEvents, EventConsumer } from '../platform/events';
+
+import type { CallState } from '../state/call';
+import { emptySession, sessionReducer } from '../state/session';
+import type { Conversation, ConversationPage, TranscriptEntry } from '@ovh/core/contracts';
+
+/** Everything with a browser effect, injected so the interface runs on fakes. */
+export interface Ports {
+  api: Api;
+  env: BrowserEnv;
+  createCall: (changed: (state: CallState) => void) => Call;
+  subscribe: (consumer: EventConsumer) => ReturnType<typeof connectEvents>;
+}
+
+export function useCall(ports: Ports) {
+  const [state, setState] = useState<CallState>({ phase: 'idle', status: '' });
+  const [call] = useState(() => ports.createCall(setState));
+  useEffect(() => ports.env.onPageHide(() => call.finish()), [call, ports]);
+  return { state, call };
+}
+
+const signInNotice = 'Sign in again to receive updates.';
+const reloadNotice = 'Updates could not be recovered. Fully reload this page to continue.';
+
+/** `generation` restarts the stream after the selected conversation changed. */
+export function useSession(ports: Ports, generation: number, switched: (id: string) => void) {
+  const [session, dispatch] = useReducer(sessionReducer, emptySession);
+  const [notice, setNotice] = useState<string>();
+  useEffect(() => {
+    const disconnect = ports.subscribe({
+      snapshot: (snapshot) => {
+        dispatch({ type: 'snapshot', snapshot });
+        // Read on every connection; changes arrive as events afterwards.
+        ports.api.approvalMode().then(
+          (mode) => dispatch({ type: 'mode', mode }),
+          () => {},
+        );
+      },
+      event: (event) => {
+        if (event.type === 'conversation.selected') switched(event.sessionId);
+        else dispatch({ type: 'event', event });
+      },
+      signIn: () => setNotice(signInNotice),
+      reload: () => setNotice(reloadNotice),
+    });
+    const unlisten = ports.env.onPageHide(disconnect);
+    return () => {
+      unlisten();
+      disconnect();
+    };
+  }, [ports, generation, switched]);
+  return { session, notice };
+}
+
+export function useConversations({ api }: Ports, revision: string) {
+  const [page, setPage] = useState<ConversationPage>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let current = true;
+    api.conversations().then(
+      (next) => {
+        if (!current) return;
+        setPage(next);
+        setFailed(false);
+      },
+      () => current && setFailed(true),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, revision]);
+  const loadMore = useCallback(() => {
+    if (page?.nextCursor === undefined) return;
+    api.conversations(page.nextCursor).then(
+      (next) =>
+        // A list reloaded in the meantime wins over this older page.
+        setPage((current) =>
+          current === page
+            ? { ...next, conversations: [...page.conversations, ...next.conversations] }
+            : current,
+        ),
+      () => setFailed(true),
+    );
+  }, [api, page]);
+  return { page, failed, loadMore };
+}
+
+export interface History {
+  id: string;
+  conversation?: Conversation;
+  entries: TranscriptEntry[];
+  failed: boolean;
+}
+export function useHistory({ api }: Ports, id: string | undefined, revision: string) {
+  const [history, setHistory] = useState<History>();
+  useEffect(() => {
+    if (!id) return;
+    let current = true;
+    api.view(id).then(
+      (view) => current && setHistory({ id, ...view, failed: false }),
+      () => current && setHistory({ id, entries: [], failed: true }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, id, revision]);
+  return history && history.id === id ? history : undefined;
+}
+
+export function useAuth({ api }: Ports) {
+  const [auth, setAuth] = useState<'none' | 'signed-in' | 'signed-out'>();
+  useEffect(() => {
+    let current = true;
+    api.auth().then(
+      (value) => current && setAuth(value),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [api]);
+  return auth;
+}
+
+export function useMedia({ env }: Ports, query: string): boolean {
+  const subscribe = useCallback((changed: () => void) => env.watch(query, changed), [env, query]);
+  return useSyncExternalStore(subscribe, () => env.matches(query));
+}
+
+export function usePreference({ env }: Ports, key: string, fallback: boolean) {
+  const [value, setValue] = useState(() => {
+    const stored = env.stored(key);
+    return stored === undefined ? fallback : stored === 'true';
+  });
+  const set = useCallback(
+    (next: boolean) => {
+      env.store(key, String(next));
+      setValue(next);
+    },
+    [env, key],
+  );
+  return [value, set] as const;
+}
+
+export function useTheme(ports: Ports) {
+  const system = useMedia(ports, darkQuery);
+  const [chosen, setChosen] = useState(() => ports.env.stored('ovh.theme'));
+  const dark = chosen ? chosen === 'dark' : system;
+  useEffect(() => ports.env.theme(dark), [ports, dark]);
+  const toggle = () => {
+    const next = dark ? 'light' : 'dark';
+    ports.env.store('ovh.theme', next);
+    setChosen(next);
+  };
+  return { dark, toggle };
+}

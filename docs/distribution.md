@@ -35,13 +35,15 @@ Artifacts under `dist/distribution/`:
 Each archive has `ovh` and `web/` at its root. Keep them together when moving an
 installation. Asset lookup follows the real executable, including through the
 installer or Homebrew symlink. Build metadata and source files are not packaged.
+The web client (React, Tailwind) is bundled into `client.js` and `client.css`, and the
+licence texts of the bundled packages are appended to `ASSET-LICENSES.txt`.
 The model and WASM bytes are checked against `apps/web/assets.lock.json` before
 packaging. Runtime asset requests do not download models from a CDN.
 
 The local gate builds the native archive and runs the distribution integration
 tests. They extract into a temporary directory, start from an unrelated project
 with an isolated home, fake provider and no Bun on `PATH`, then check the session,
-OpenAPI, all twelve asset routes byte for byte, state persistence after restart
+OpenAPI, all thirteen asset routes byte for byte, state persistence after restart
 and clean SIGTERM exit. The installer test downloads from a loopback release
 fixture, runs the installed symlink and rejects a changed checksum without
 changing the existing installation. These tests make no paid calls.

@@ -1,18 +1,15 @@
 import { expect, test } from 'bun:test';
-import { harness } from './helpers';
 import { rtcFixture } from './rtc-browser.test';
 import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
 import type { DeviceEnvironment } from '../../apps/web/platform/device';
 import { Earcons } from '../../apps/web/platform/earcons';
 import { connectBrowser } from '../../apps/web/platform/network';
-import { mountPage as mountRealPage } from '../../apps/web/platform/page';
+import { createCall } from '../../apps/web/platform/call';
 import type { DeviceEvents, DeviceState } from '../../apps/web/client/ports';
 import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detector';
 import type { WorkletControl, WorkletEvent } from '../../apps/web/audio/bridge';
 import type { AudioWelcome } from '@ovh/core/contracts';
 
-const mountPage: typeof mountRealPage = (page, factory) =>
-  mountRealPage(page, factory, () => () => {});
 const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
@@ -396,64 +393,10 @@ test('browser socket uses secure transport, bounds buffered input and exposes li
   expect(ended).toBe(4);
   expect(values).toHaveLength(8);
 });
-test('page buttons expose one start, stop and end, including action failures', async () => {
-  const start = { disabled: false, onclick: undefined as (() => void) | undefined };
-  const stop = { ...start };
-  const end = { ...start };
-  const status = { textContent: '' };
-  const elements: { [key: string]: object } = {
-    '#start': start,
-    '#stop': stop,
-    '#end': end,
-    '#status': status,
-  };
-  const page = { querySelector: (selector: string) => elements[selector] } as unknown as Document;
-  let notify!: (value: string) => void;
-  let stopped = 0;
-  let failing = false;
-  const client = {
-    phase: 'idle',
-    start() {
-      client.phase = 'active';
-      notify('ready');
-      return failing ? Promise.reject(new Error('start')) : Promise.resolve();
-    },
-    stopPlayback() {
-      stopped++;
-    },
-    finish() {
-      client.phase = 'idle';
-      notify('ended');
-      return failing ? Promise.reject(new Error('close')) : Promise.resolve();
-    },
-  };
-  mountPage(page, (callback) => {
-    notify = callback;
-    return client;
-  });
-  start.onclick?.();
-  stop.onclick?.();
-  end.onclick?.();
-  await settle();
-  expect(stopped).toBe(1);
-  expect(status.textContent).toBe('ended');
-  expect(start.disabled).toBe(false);
-  for (const reason of ['client_outdated', 'connection_failed', 'provider_unavailable']) {
-    notify(reason);
-    expect(status.textContent).toMatch(/Reload|3 retries/);
-  }
-  failing = true;
-  start.onclick?.();
-  await settle();
-  expect(status.textContent).toBe('audio_start_failed');
-  end.onclick?.();
-  await settle();
-  expect(status.textContent).toBe('audio_close_failed');
-});
 test('browser platform defaults request browser processing and allow a device-rate fallback', async () => {
   const f = fixture();
   const saved = new Map<string, PropertyDescriptor | undefined>();
-  for (const key of ['AudioContext', 'AudioWorkletNode', 'navigator', 'document', 'location'])
+  for (const key of ['AudioContext', 'AudioWorkletNode', 'navigator', 'location'])
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
   let attempts = 0;
   Object.assign(globalThis, {
@@ -494,24 +437,14 @@ test('browser platform defaults request browser processing and allow a device-ra
       (error: unknown) => String(error),
     );
     expect(failure).toContain('Network access is forbidden');
-    const buttons: {
-      [key: string]: { onclick?: () => void; disabled: boolean; textContent: string };
-    } = {
-      '#start': { disabled: false, textContent: '' },
-      '#stop': { disabled: true, textContent: '' },
-      '#end': { disabled: true, textContent: '' },
-      '#status': { disabled: false, textContent: '' },
-    };
-    Object.assign(globalThis, {
-      location: { href: 'http://localhost/' },
-      document: { querySelector: (selector: string) => buttons[selector] },
-    });
-    await import('../../apps/web/client');
-    buttons['#start']!.onclick?.();
+    Object.assign(globalThis, { location: { href: 'http://localhost/' } });
+    const statuses: string[] = [];
+    const call = createCall(({ status }) => statuses.push(status));
+    call.start(() => Promise.resolve());
     await settle();
-    expect(buttons['#status']!.textContent).toBe('reconnecting');
-    buttons['#stop']!.onclick?.();
-    buttons['#end']!.onclick?.();
+    expect(statuses.at(-1)).toBe('reconnecting');
+    call.stopPlayback();
+    call.finish();
     await settle();
   } finally {
     for (const [key, descriptor] of saved) {
@@ -691,33 +624,6 @@ test('profile-selected RTC shares BrowserDevice capture with Silero and suppress
   await device.close();
   expect(f.counts.stopped).toBe(1);
   expect(rtc.time.pending).toBe(0);
-});
-
-test('pagehide ends the conversation synchronously before browser teardown', async () => {
-  const lifecycle = new EventTarget();
-  const elements: Record<string, object> = {
-    '#start': {},
-    '#stop': {},
-    '#end': {},
-    '#status': {},
-  };
-  const page = {
-    defaultView: lifecycle,
-    querySelector: (key: string) => elements[key],
-  } as unknown as Document;
-  let closes = 0;
-  mountPage(page, () => ({
-    phase: 'active',
-    start: () => Promise.resolve(),
-    stopPlayback() {},
-    finish() {
-      closes++;
-      return Promise.reject(new Error('page already closing'));
-    },
-  }));
-  lifecycle.dispatchEvent(new Event('pagehide'));
-  expect(closes).toBe(1);
-  await settle();
 });
 
 test('audio authentication failures return to sign-in while ordinary network loss stays recoverable', async () => {
@@ -1157,69 +1063,4 @@ test('failed device enumeration falls back to unknown and retains suspicion duck
   await device.configure(welcome);
   expect(f.states.some((s) => s.duckingDeviceReason === 'unknown' && s.duckingAllowed)).toBe(true);
   await device.close();
-});
-
-test('page renders recovered transcript and updates as text and exposes the full reload notice', () => {
-  const { store } = harness();
-  const session = store.resume('/project');
-  const log = {
-    textContent: '',
-    appendChild(line: { textContent: string }) {
-      lines.push(line.textContent);
-    },
-  };
-  const lines: string[] = [];
-  const notice = { textContent: '' };
-  const elements: Record<string, object> = {
-    '#start': {},
-    '#stop': {},
-    '#end': {},
-    '#status': {},
-    '#events': log,
-    '#event-status': notice,
-  };
-  const page = {
-    querySelector: (key: string) => elements[key],
-    createElement: () => ({ textContent: '' }),
-  } as unknown as Document;
-  mountRealPage(
-    page,
-    () => ({
-      phase: 'idle',
-      start: () => Promise.resolve(),
-      stopPlayback() {},
-      finish: async () => {},
-    }),
-    (consumer) => {
-      consumer.snapshot(store.snapshot(session.id));
-      for (const [type, data] of [
-        ['live.transcript', { text: '<script>hello</script>', role: 'user' }],
-        ['live.transcript', { text: 'reply', role: 'assistant' }],
-        ['record.changed', { title: 'Task ready' }],
-        ['record.changed', { text: 'A message' }],
-        ['record.changed', { state: 'running', data: { title: 'Nested task' } }],
-        ['ignored', null],
-        ['ignored', []],
-        ['ignored', 1],
-        ['ignored', {}],
-      ] as const) {
-        store.recordEvent(session.id, type, data);
-        consumer.event(store.events(store.watermark() - 1)[0]!);
-      }
-      consumer.signIn?.();
-      expect(notice.textContent).toContain('Sign in again');
-      consumer.reload();
-      return () => {};
-    },
-  );
-  expect(log.textContent).toContain('0 tasks');
-  expect(lines).toEqual([
-    'You: <script>hello</script>',
-    'Assistant: reply',
-    'Task ready',
-    'A message',
-    'Nested task: running',
-  ]);
-  expect(notice.textContent).toContain('Fully reload');
-  store.close();
 });

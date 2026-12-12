@@ -1,0 +1,63 @@
+import type { TranscriptEntry } from '@ovh/core/contracts';
+
+export interface ThreadItem {
+  id: string;
+  role: 'user' | 'assistant' | 'agent';
+  /** Set for agent entries. */
+  source?: 'Agent request' | 'Task update' | 'Agent message' | 'Agent result';
+  text: string;
+  time: string;
+  /** The listener may not have heard all of it. */
+  uncertain: boolean;
+  /** Some of it came over the stream after the history was read. */
+  fresh: boolean;
+}
+/** Provider transcripts arrive as fragments. A longer pause starts a new message. */
+const fragmentGapMs = 20_000;
+
+/** What an agent entry is: the runtime marks its own announcements. */
+function source(entry: TranscriptEntry): NonNullable<ThreadItem['source']> {
+  if (entry.kind === 'input_request') return 'Agent request';
+  if (entry.kind === 'task_notice') return 'Task update';
+  return entry.messageId ? 'Agent message' : 'Agent result';
+}
+function continues(previous: TranscriptEntry, next: TranscriptEntry): boolean {
+  return (
+    previous.role === next.role &&
+    previous.origin === 'voice' &&
+    next.origin === 'voice' &&
+    Date.parse(next.time) - Date.parse(previous.time) <= fragmentGapMs
+  );
+}
+export function threadItems(
+  history: readonly TranscriptEntry[],
+  live: Record<number, TranscriptEntry>,
+  conversationId: string,
+): ThreadItem[] {
+  const bySequence = new Map<number, TranscriptEntry>();
+  const known = new Set(history.map((entry) => entry.sequence));
+  for (const entry of [...history, ...Object.values(live)])
+    if (entry.conversationId === conversationId) bySequence.set(entry.sequence, entry);
+  const items: ThreadItem[] = [];
+  let previous: TranscriptEntry | undefined;
+  for (const entry of [...bySequence.values()].sort((a, b) => a.sequence - b.sequence)) {
+    const last = items.at(-1);
+    const fresh = !known.has(entry.sequence);
+    if (last && previous && continues(previous, entry)) {
+      last.text += entry.text;
+      last.fresh ||= fresh;
+    } else
+      items.push({
+        id: String(entry.sequence),
+        role: entry.role,
+        ...(entry.role === 'agent' ? { source: source(entry) } : {}),
+        text: entry.text,
+        time: entry.time,
+        uncertain: entry.role !== 'user' && entry.hearing === 'uncertain',
+        fresh,
+      });
+    previous = entry;
+  }
+  // Provider fragments carry their own leading space.
+  return items.map((item) => ({ ...item, text: item.text.trimStart() }));
+}

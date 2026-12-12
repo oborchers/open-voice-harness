@@ -49,6 +49,7 @@ export async function distribution(target: DistributionTarget): Promise<string> 
     'web/index.html',
     'web/meta.json',
     'web/client.js',
+    'web/client.css',
     'web/worklet.js',
     'web/ASSET-LICENSES.txt',
   ];

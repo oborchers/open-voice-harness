@@ -228,7 +228,7 @@ The example selects GPT-Live 1.1, the `nuri` voice and a Dispatcher using Respon
 browser opens the printed loopback address. Start creates and resumes one
 AudioContext, requests one processed microphone stream, loads the local model,
 and opens `WS /v1/audio` with subprotocol `ovh.audio.v1`. The ready tone means
-both provider and detector are ready. Stop playback flushes locally. End closes
+both provider and detector are ready. Tapping the mark in the input row interrupts and flushes locally. End closes
 the socket, microphone, model and audio context.
 
 The API credential stays in the server process. `profile.api_key_env` names the

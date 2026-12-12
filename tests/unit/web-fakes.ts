@@ -1,0 +1,276 @@
+import type {
+  Event,
+  Snapshot,
+  Task,
+  UserRequestAnswer,
+  ConversationId,
+  ConversationSelection,
+  SessionId,
+} from '@ovh/core/contracts';
+import type { Api } from '../../apps/web/platform/api';
+import type { BrowserEnv } from '../../apps/web/platform/browser';
+import { createCall } from '../../apps/web/platform/call';
+import type { EventConsumer } from '../../apps/web/platform/events';
+import type { Phase } from '../../apps/web/state/call';
+import type { Conversation, TranscriptEntry } from '@ovh/core/contracts';
+import type { Ports } from '../../apps/web/ui/hooks';
+
+export const session = (n: number) => `ses_${String(n).padStart(26, '0')}`;
+export const conversationId = (n: number) =>
+  `conv_${String(n).padStart(26, '0')}` as ConversationId;
+const at = '2026-12-12T13:00:00.000Z';
+
+const conversation = (n: number, title: string): Conversation => ({
+  id: conversationId(n),
+  sessionId: session(n) as SessionId,
+  title,
+  createdAt: at,
+  lastActivityAt: at,
+});
+export const entry = (
+  n: number,
+  sequence: number,
+  role: TranscriptEntry['role'],
+  text: string,
+): TranscriptEntry => ({
+  sequence,
+  conversationId: conversationId(n),
+  time: at,
+  role,
+  text,
+  origin: role === 'agent' ? 'agent' : 'voice',
+  hearing: role === 'user' ? 'received' : 'uncertain',
+});
+export const snapshot = (n: number, tasks: Task[] = []): Snapshot =>
+  ({
+    session: {
+      id: session(n),
+      folder: '/work/inventory',
+      state: 'live',
+      clientGen: 0,
+      providerGen: 0,
+      backendGen: 0,
+      playbackEpoch: 0,
+    },
+    tasks,
+    requests: [],
+    messages: [],
+    watermark: 0,
+  }) as unknown as Snapshot;
+export const record = (data: unknown) => ({ type: 'record.changed', data }) as unknown as Event;
+export const spoken = (value: TranscriptEntry) =>
+  ({ type: 'conversation.transcript', data: value }) as unknown as Event;
+
+export const task = (state = 'waiting_input') =>
+  ({
+    id: 'task_00000000000000000000000001',
+    sessionId: session(1),
+    state,
+    data: {
+      agent: 'Claude',
+      title: 'Fix the import test',
+      activity: {
+        freshness: 'current',
+        truncated: true,
+        plan: [{ content: 'Reproduce', status: 'completed' }],
+        toolCalls: [
+          { toolCallId: 'a', title: 'parse.ts', kind: 'read', status: 'in_progress' },
+          { toolCallId: 'b', title: 'other', kind: 'other', status: 'odd' },
+          { toolCallId: 'c', title: 'child', kind: 'other', status: 'pending', isSubagent: true },
+        ],
+        subagents: [{ id: 's', title: 'Check samples', status: 'running' }],
+      },
+    },
+  }) as unknown as Task;
+export const permission = (state = 'open') => ({
+  id: 'req_00000000000000000000000001',
+  sessionId: session(1),
+  kind: 'permission',
+  state,
+  data: {
+    input: {
+      taskId: task().id,
+      correlationId: 'call',
+      question: 'Run a command?',
+      options: [
+        { id: 'allow', label: 'Allow', kind: 'allow_once' },
+        { id: 'deny', label: 'Deny', kind: 'reject_once' },
+      ],
+      approval: { action: 'execute', target: 'bun test', context: 'here' },
+      details: {},
+    },
+  },
+});
+
+interface FakeEnv extends BrowserEnv {
+  values: Map<string, string>;
+  queries: Set<string>;
+  hide: () => void;
+  /** Runs every live interval once. */
+  tick: () => void;
+  dark: boolean;
+  change: () => void;
+}
+function fakeEnv(queries: string[] = []): FakeEnv {
+  const hidden = new Set<() => void>();
+  const watchers = new Set<() => void>();
+  const intervals = new Set<() => void>();
+  const env: FakeEnv = {
+    values: new Map(),
+    queries: new Set(queries),
+    dark: false,
+    stored: (key) => env.values.get(key),
+    store: (key, value) => void env.values.set(key, value),
+    matches: (query) => env.queries.has(query),
+    watch(_query, changed) {
+      watchers.add(changed);
+      return () => watchers.delete(changed);
+    },
+    theme: (dark) => {
+      env.dark = dark;
+    },
+    every(_milliseconds, work) {
+      intervals.add(work);
+      return () => intervals.delete(work);
+    },
+    tick: () => [...intervals].forEach((work) => work()),
+    onPageHide(work) {
+      hidden.add(work);
+      return () => hidden.delete(work);
+    },
+    hide: () => [...hidden].forEach((work) => work()),
+    change: () => [...watchers].forEach((work) => work()),
+  };
+  return env;
+}
+
+export interface Fakes {
+  ports: Ports;
+  env: FakeEnv;
+  log: string[];
+  answers: UserRequestAnswer[];
+  events: () => EventConsumer;
+  status: (key: string, phase?: Phase) => void;
+  fail: Set<string>;
+  busy: Task[];
+  /** Pending work the next call start or older page waits for. */
+  gate: Promise<void>;
+  /** Pending work a new conversation waits for. */
+  slow: Promise<void>;
+  auth: 'none' | 'signed-in' | 'signed-out';
+  mode: 'ask' | 'auto';
+}
+/** Speech appears at once unless a test asks for the word by word reveal. */
+export function fakes(queries: string[] = [], motion = false): Fakes {
+  const list = [conversation(1, 'Import test'), conversation(2, 'Release notes')];
+  const histories: Record<string, TranscriptEntry[]> = {
+    [conversationId(2)]: [entry(2, 1, 'user', 'Write the notes'), entry(2, 2, 'assistant', 'Done')],
+  };
+  let consumer: EventConsumer | undefined;
+  let report: (key: string) => void = () => {};
+  let phase: Phase = 'idle';
+  let selected = 1;
+  const value: Fakes = {
+    env: fakeEnv(motion ? queries : [...queries, '(prefers-reduced-motion: reduce)']),
+    log: [],
+    answers: [],
+    fail: new Set(),
+    busy: [],
+    gate: Promise.resolve(),
+    slow: Promise.resolve(),
+    auth: 'none',
+    mode: 'ask',
+    events: () => consumer!,
+    status(key, next) {
+      if (next) phase = next;
+      report(key);
+    },
+    ports: undefined as unknown as Ports,
+  };
+  const run = <T>(name: string, result: () => T): Promise<T> => {
+    value.log.push(name);
+    return value.fail.has(name) ? Promise.reject(new Error(name)) : Promise.resolve(result());
+  };
+  const selection = (n: number) => {
+    selected = n;
+    return {
+      conversation: list.find((c) => c.id === conversationId(n))!,
+      snapshot: snapshot(n),
+    } as ConversationSelection;
+  };
+  const api: Api = {
+    conversations: async (cursor) => {
+      if (cursor !== undefined) await value.gate;
+      return run('list', () =>
+        cursor === undefined
+          ? { conversations: [...list], selectedId: conversationId(selected), nextCursor: 1 }
+          : { conversations: [conversation(3, 'Older')], selectedId: conversationId(selected) },
+      );
+    },
+    view: (id) =>
+      run('view', () => ({
+        conversation: list.find((c) => c.id === id) ?? conversation(3, 'Older'),
+        entries: histories[id] ?? [],
+      })),
+    create: async () => {
+      const created = await run('create', () => selection(1));
+      await value.slow;
+      return created;
+    },
+    resume: (id) => run(`resume ${id.at(-1)}`, () => selection(Number(id.at(-1)))),
+    remove: (id) =>
+      run('remove', () => {
+        if (value.busy.length) return { busy: value.busy };
+        list.splice(
+          list.findIndex((c) => c.id === id),
+          1,
+        );
+        return {};
+      }),
+    answer: (answer) => run('answer', () => void value.answers.push(answer)),
+    approvalMode: () => run('mode', () => value.mode),
+    auth: () => run('auth', () => value.auth),
+  };
+  value.ports = {
+    api,
+    env: value.env,
+    subscribe(next) {
+      consumer = next;
+      value.log.push('subscribe');
+      queueMicrotask(() => next.snapshot(snapshot(selected)));
+      return () => value.log.push('disconnect');
+    },
+    createCall: (changed) =>
+      createCall(changed, (status, claim) => {
+        report = status;
+        return {
+          get phase() {
+            return phase;
+          },
+          async start() {
+            phase = 'starting';
+            status('starting');
+            if (value.fail.has('start')) {
+              phase = 'idle';
+              throw new Error('start');
+            }
+            const select = claim();
+            await value.gate;
+            if (phase !== 'starting') return;
+            await select();
+            phase = 'active';
+            status('ready');
+          },
+          stopPlayback: () => void value.log.push('stop'),
+          finish() {
+            value.log.push('finish');
+            if (value.fail.has('finish')) return Promise.reject(new Error('finish'));
+            phase = 'idle';
+            status('ended');
+            return Promise.resolve();
+          },
+        };
+      }),
+  };
+  return value;
+}

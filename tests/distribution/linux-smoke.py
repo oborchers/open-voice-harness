@@ -10,7 +10,7 @@ import tempfile
 import urllib.request
 
 ASSETS = [
-    "index.html", "client.js", "worklet.js", "ASSET-LICENSES.txt",
+    "index.html", "client.js", "client.css", "worklet.js", "ASSET-LICENSES.txt",
     "vad/silero_vad_v6.3.onnx", "ort/ort-wasm-simd-threaded.mjs",
     "ort/ort-wasm-simd-threaded.wasm",
     *[f"earcons/{name}.wav" for name in ["ready", "lost", "restored", "standby", "wake"]],

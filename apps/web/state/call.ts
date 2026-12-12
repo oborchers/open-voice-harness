@@ -1,0 +1,48 @@
+export type Phase =
+  'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending';
+export interface CallState {
+  phase: Phase;
+  status: string;
+}
+const phaseLabels: Record<Phase, string> = {
+  idle: '',
+  starting: 'Connecting',
+  active: 'Listening',
+  reconnecting: 'Reconnecting',
+  standby: 'Standing by. Speak to continue',
+  waking: 'Waking up',
+  ending: 'Ending',
+};
+const notices: Record<string, string> = {
+  silence_timeout: 'Conversation ended after a long silence. Start again to continue.',
+  client_outdated: 'Browser client outdated. Reload this page before starting again.',
+  connection_failed: 'Connection failed after 3 retries. Check the connection and start again.',
+  provider_unavailable:
+    'Voice connection failed after 3 retries. Check the connection and start again.',
+  lost: 'The connection was lost. Start again to continue.',
+  error: 'The conversation could not continue. Check microphone access and start again.',
+  audio_start_failed: 'Audio could not start. Check microphone access and try again.',
+  audio_close_failed: 'Audio could not be closed. Reload this page.',
+  taken_over: 'This conversation continued on another device.',
+  conversation_changed: 'Another conversation was selected, so this call ended.',
+  limit: 'The session limit was reached.',
+  provider_limit: 'The provider limit was reached.',
+  wake_limit: 'The wake limit was reached.',
+};
+const activeNotices: Record<string, string> = {
+  playback_latency_fault: 'Playback is lagging',
+  message_wake_unsupported: 'A message cannot wake this conversation',
+  suspended: 'Audio is paused by the browser',
+  interrupted: 'Audio is interrupted',
+  audio_close_failed: 'Audio could not be closed. Reload this page.',
+};
+export function inCall(phase: Phase): boolean {
+  return phase !== 'idle';
+}
+export function callLabel({ phase, status }: CallState): string {
+  return activeNotices[status] ?? phaseLabels[phase];
+}
+/** Why the last call ended, if that needs saying. */
+export function endNotice({ phase, status }: CallState): string | undefined {
+  return phase === 'idle' ? notices[status] : undefined;
+}

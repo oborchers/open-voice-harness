@@ -1,0 +1,41 @@
+import { Dialog } from 'radix-ui';
+import type { ReactNode } from 'react';
+import { cn } from './cn';
+
+/** The narrow-screen form of a side bar. */
+export function Drawer({
+  open,
+  close,
+  side,
+  title,
+  children,
+}: {
+  open: boolean;
+  close: () => void;
+  side: 'left' | 'right';
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={(next) => !next && close()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-30 bg-black/60" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          // Focusing the first button would pop up its tooltip on every opening.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }}
+          className={cn(
+            'fixed inset-y-0 z-40 flex w-[min(20rem,88vw)] flex-col border-line bg-side shadow-xl',
+            side === 'left' ? 'left-0 border-r' : 'right-0 border-l',
+          )}
+        >
+          <Dialog.Title className="sr-only">{title}</Dialog.Title>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

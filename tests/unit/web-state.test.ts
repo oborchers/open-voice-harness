@@ -1,0 +1,209 @@
+import { expect, test } from 'bun:test';
+import { approvalView } from '../../apps/web/state/approvals';
+import { callLabel, endNotice, inCall } from '../../apps/web/state/call';
+import { fields, list, text } from '../../apps/web/state/json';
+import { displayTitle } from '../../apps/web/ui/title';
+import { conversationOf, emptySession, sessionReducer } from '../../apps/web/state/session';
+import { taskBoard } from '../../apps/web/state/tasks';
+import { threadItems } from '../../apps/web/state/thread';
+import type { Request, Task } from '@ovh/core/contracts';
+import {
+  conversationId,
+  entry,
+  permission,
+  record,
+  session,
+  snapshot,
+  spoken,
+  task,
+} from './web-fakes';
+
+test('unknown JSON never throws', () => {
+  expect(fields(null)).toEqual({});
+  expect(fields([1])).toEqual({});
+  expect(text(3)).toBe('');
+  expect(list('no')).toEqual([]);
+});
+test('session state follows records and transcript of one conversation', () => {
+  expect(conversationOf(session(1))).toBe(conversationId(1));
+  let state = sessionReducer(emptySession, { type: 'snapshot', snapshot: snapshot(1, [task()]) });
+  expect(state.folder).toBe('/work/inventory');
+  const apply = (event: Parameters<typeof sessionReducer>[1]) => {
+    state = sessionReducer(state, event);
+  };
+  apply({ type: 'event', event: spoken(entry(1, 1, 'user', 'Hi')) });
+  apply({ type: 'event', event: record(permission()) });
+  apply({ type: 'event', event: record(task('running')) });
+  for (const ignored of [record({ id: 'msg_1' }), record({}), record(null)])
+    apply({ type: 'event', event: ignored });
+  apply({ type: 'event', event: { ...record({}), type: 'live.transcript' } });
+  expect(Object.keys(state.entries)).toEqual(['1']);
+  expect(Object.keys(state.requests)).toHaveLength(1);
+  expect(state.tasks[task().id]!.state).toBe('running');
+  apply({ type: 'snapshot', snapshot: snapshot(1) });
+  expect(Object.keys(state.entries)).toEqual(['1']);
+  apply({ type: 'snapshot', snapshot: snapshot(2) });
+  expect(state.entries).toEqual({});
+});
+test('speech fragments join into one message until the speaker or the moment changes', () => {
+  const at = (sequence: number, role: 'user' | 'assistant', words: string, seconds: number) => ({
+    ...entry(1, sequence, role, words),
+    time: new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)).toISOString(),
+  });
+  const items = threadItems(
+    [at(1, 'user', 'Why ', 0), at(2, 'user', 'so?', 1), at(3, 'assistant', 'Because', 2)],
+    {
+      2: at(2, 'user', 'so?', 1),
+      4: at(4, 'assistant', ' later', 60),
+      5: entry(2, 5, 'user', 'other conversation'),
+      6: entry(1, 6, 'agent', 'report'),
+    },
+    conversationId(1),
+  );
+  expect(items.map((item) => [item.role, item.text, item.uncertain])).toEqual([
+    ['user', 'Why so?', false],
+    ['assistant', 'Because', true],
+    ['assistant', 'later', true],
+    ['agent', 'report', true],
+  ]);
+  expect(items.at(-1)!.source).toBe('Agent result');
+  const note = { ...entry(1, 7, 'agent', 'note'), messageId: 'msg_1' };
+  expect(threadItems([note as ReturnType<typeof entry>], {}, conversationId(1))[0]!.source).toBe(
+    'Agent message',
+  );
+});
+test('agent entries are labelled by what the runtime says they are', () => {
+  const from = (sequence: number, extra: object) => ({
+    ...entry(1, sequence, 'agent', '{"requestId":"customer-1"}'),
+    ...extra,
+  });
+  const items = threadItems(
+    [
+      from(1, { messageId: 'msg_1', kind: 'input_request' }),
+      from(2, { messageId: 'msg_2', kind: 'task_notice' }),
+      from(3, { messageId: 'msg_3' }),
+      from(4, {}),
+    ],
+    {},
+    conversationId(1),
+  );
+  expect(items.map((item) => item.source)).toEqual([
+    'Agent request',
+    'Task update',
+    'Agent message',
+    'Agent result',
+  ]);
+  expect(items[2]!.text).toBe('{"requestId":"customer-1"}');
+});
+test('mode and cancellation questions keep their own wording', () => {
+  const base = permission() as unknown as Request;
+  const input = permission().data.input;
+  for (const patch of [{ source: 'approval_mode' }, { correlationId: 'cancel:task' }]) {
+    const view = approvalView({ ...base, data: { input: { ...input, ...patch } } })!;
+    expect(view.choices.map((choice) => choice.label)).toEqual(['Allow', 'Deny']);
+    expect([view.detail, view.grant]).toEqual(['', undefined]);
+  }
+});
+test('the mode follows its event and only transcript entries after the history are fresh', () => {
+  const changed = { type: 'approvals.mode_changed', data: { mode: 'auto' } } as never;
+  const state = sessionReducer(emptySession, { type: 'event', event: changed });
+  expect(state.approvalMode).toBe('auto');
+  expect(sessionReducer(state, { type: 'mode', mode: 'ask' }).approvalMode).toBe('ask');
+  const items = threadItems(
+    [entry(1, 1, 'user', 'old')],
+    { 1: entry(1, 1, 'user', 'old'), 2: entry(1, 2, 'assistant', 'new') },
+    conversationId(1),
+  );
+  expect(items.map((item) => item.fresh)).toEqual([false, true]);
+});
+test('approval choices respect what the request allows', () => {
+  const base = permission() as unknown as Request;
+  expect(approvalView(base)!.choices.map((choice) => choice.label)).toEqual([
+    'Allow once',
+    'This task',
+    'This session',
+    'Deny',
+  ]);
+  const input = permission().data.input;
+  const make = (patch: object, extra: object = {}) =>
+    approvalView({ ...base, ...extra, data: { input: { ...input, ...patch } } });
+  expect(make({ approval: undefined })!.choices.map((c) => c.label)).toEqual([
+    'Allow once',
+    'Deny',
+  ]);
+  expect(make({ taskId: undefined })!.choices.map((c) => c.label)).toEqual([
+    'Allow once',
+    'This session',
+    'Deny',
+  ]);
+  expect(make({ options: [] })!.choices).toEqual([]);
+  const question = make(
+    { question: '', presentation: { question: 'Which?', details: 'Two files' }, approval: null },
+    { kind: 'input' },
+  )!;
+  expect([question.question, question.detail, question.choices[0]!.label]).toEqual([
+    'Which?',
+    'Two files',
+    'Allow',
+  ]);
+  expect(make({ question: '' })!.question).toBe('Input needed');
+  expect(approvalView({ ...base, state: 'resolved' })).toBeUndefined();
+});
+test('an approval shows the exact action and what a wider grant would also allow', () => {
+  const base = permission() as unknown as Request;
+  const input = permission().data.input;
+  const make = (patch: object) =>
+    approvalView({ ...base, data: { input: { ...input, ...patch } } })!;
+  const push = make({ details: { rawInput: { command: 'git push --force', cwd: '/work' } } });
+  expect([push.detail, push.grant]).toEqual(['git push --force\nin /work', 'bun test']);
+  expect(make({ details: { rawInput: { command: 'ls' } } }).detail).toBe('ls');
+  expect(make({ details: { rawInput: { url: 'x' } } }).detail).toContain('"url": "x"');
+  const shown = { presentation: { details: 'rm file' }, approval: undefined };
+  expect([make(shown).detail, make(shown).grant]).toEqual(['rm file', undefined]);
+  expect(make({ presentation: { details: '{}' } }).detail).toBe('');
+});
+test('the task board puts waiting work first and never claims stale work is running', () => {
+  const requests = { r: permission() as unknown as Request };
+  const waiting = task();
+  const ended = {
+    ...task('completed'),
+    id: 'task_00000000000000000000000002',
+    data: {
+      title: '',
+      activity: {
+        freshness: 'historical',
+        subagents: [{ id: 'x', title: 'Child', status: 'running' }],
+      },
+    },
+  } as unknown as Task;
+  const board = taskBoard({ [ended.id]: ended, [waiting.id]: waiting }, requests);
+  expect(board.tasks.map((view) => view.status)).toEqual(['Needs you', 'Done']);
+  expect(board.summary).toBe('Claude is waiting for approval');
+  expect(board.waiting).toBe(1);
+  expect(board.tasks[0]!.tools.map((step) => step.status)).toEqual(['In progress', 'Unknown']);
+  expect(board.tasks[1]!.title).toBe('Agent');
+  expect(board.tasks[1]!.subagents[0]!.status).toBe('Last seen running');
+  const running = task('running');
+  expect(taskBoard({ a: running }, {}).summary).toBe('Claude is working: Fix the import test');
+  const second = { ...running, id: ended.id };
+  expect(taskBoard({ a: running, b: second }, {}).summary).toBe('2 tasks are running');
+  expect(taskBoard({}, {}).summary).toBe('');
+  const loose = taskBoard({}, { r: { ...permission(), kind: 'input' } as unknown as Request });
+  expect(loose.loose).toHaveLength(1);
+  expect(loose.summary).toBe('An agent is waiting for an answer');
+});
+test('call labels and end notices', () => {
+  expect(inCall('idle')).toBe(false);
+  expect(inCall('standby')).toBe(true);
+  expect(callLabel({ phase: 'active', status: 'ready' })).toBe('Listening');
+  expect(callLabel({ phase: 'active', status: 'playback_latency_fault' })).toBe(
+    'Playback is lagging',
+  );
+  expect(endNotice({ phase: 'idle', status: 'client_outdated' })).toContain('Reload');
+  expect(endNotice({ phase: 'idle', status: 'ended' })).toBeUndefined();
+  expect(endNotice({ phase: 'active', status: 'error' })).toBeUndefined();
+});
+test('an empty conversation is not listed under the name of the action that creates one', () => {
+  expect(displayTitle('New conversation')).toBe('Untitled');
+  expect(displayTitle('Release notes')).toBe('Release notes');
+});

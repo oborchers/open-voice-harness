@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import tailwind from 'bun-plugin-tailwind';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { webSourceVersion, webFileVersion } from '../packages/server/src/platform/web-build';
@@ -68,10 +69,64 @@ export async function stockEarcons(root = 'dist/web'): Promise<void> {
   }))
     await Bun.write(`${root}/earcons/${name}.wav`, tone(frequencies));
 }
+type Inputs = Record<string, unknown>;
+
+/** The page (React, Tailwind) is minified; the audio worklet is bundled as it is. */
+export async function bundleClient(outdir = 'dist/web'): Promise<{ inputs: Inputs }> {
+  const page = await Bun.build({
+    entrypoints: ['apps/web/client.ts', 'apps/web/client.css'],
+    root: 'apps/web',
+    outdir,
+    target: 'browser',
+    minify: true,
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: [tailwind],
+    metafile: true,
+  });
+  const worklet = await Bun.build({
+    entrypoints: ['apps/web/worklet.ts'],
+    root: 'apps/web',
+    outdir,
+    target: 'browser',
+    metafile: true,
+  });
+  return { inputs: { ...page.metafile?.inputs, ...worklet.metafile?.inputs } };
+}
+/** Licences require their text to travel with the bundled code. */
+export async function bundledNotices(inputs: string[]): Promise<string> {
+  const roots = new Set<string>();
+  for (const input of inputs) {
+    const match = /^(.*node_modules\/(?:@[^/]+\/)?[^/@.][^/]*)\//.exec(input);
+    if (match) roots.add(match[1]!);
+  }
+  const notices = new Map<string, string>();
+  for (const root of roots) {
+    const manifest = (await Bun.file(`${root}/package.json`).json()) as {
+      name: string;
+      version: string;
+      license?: string;
+    };
+    if (!licenseAllowed(manifest.license))
+      throw new Error(`Disallowed bundled license: ${manifest.name}`);
+    const file = [...new Bun.Glob('{LICENSE,LICENCE,license}*').scanSync(root)].sort()[0];
+    const body = file ? (await Bun.file(`${root}/${file}`).text()).trim() : manifest.license!;
+    notices.set(
+      `${manifest.name}@${manifest.version}`,
+      `${manifest.name} ${manifest.version} (${manifest.license})\n\n${body}\n`,
+    );
+  }
+  return [...notices.keys()]
+    .sort()
+    .map((key) => notices.get(key)!)
+    .join('\n');
+}
 if (import.meta.main) {
+  const metadata = await bundleClient();
   await voiceAssets();
   await stockEarcons();
-  const metadata = (await Bun.file('dist/web/meta.json').json()) as Record<string, unknown>;
+  const notices = await bundledNotices(Object.keys(metadata.inputs));
+  const assets = await Bun.file('apps/web/ASSET-LICENSES.txt').text();
+  await Bun.write('dist/web/ASSET-LICENSES.txt', `${assets}\nBundled packages\n\n${notices}`);
   await Bun.write(
     'dist/web/meta.json',
     JSON.stringify({

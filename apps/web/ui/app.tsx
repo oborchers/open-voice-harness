@@ -1,0 +1,199 @@
+import { ShieldQuestion } from 'lucide-react';
+import { Tooltip } from 'radix-ui';
+import { useState } from 'react';
+import { narrowQuery } from '../platform/browser';
+import type { Answer } from './approval-card';
+import { CallElsewhere } from './call-elsewhere';
+import { Composer } from './composer';
+import { ConversationList } from './conversation-list';
+import { DeleteDialog } from './delete-dialog';
+import { Drawer } from './drawer';
+import { Header } from './header';
+import { Home } from './home';
+import { useAuth, useMedia, usePreference, useTheme } from './hooks';
+import type { Ports } from './hooks';
+import { TasksPanel } from './tasks-panel';
+import { Thread } from './thread';
+import { useWorkspace } from './workspace';
+import type { Workspace } from './workspace';
+
+/** Side bars stay as the user left them; on narrow screens they are drawers. */
+function usePanels(ports: Ports) {
+  const narrow = useMedia(ports, narrowQuery);
+  const [nav, setNav] = usePreference(ports, 'ovh.conversations', true);
+  const [tasks, setTasks] = usePreference(ports, 'ovh.tasks', false);
+  const [drawer, setDrawer] = useState<'nav' | 'tasks'>();
+  return {
+    narrow,
+    nav,
+    tasks,
+    drawer,
+    tasksOpen: narrow ? drawer === 'tasks' : tasks,
+    close: () => setDrawer(undefined),
+    showNav: () => (narrow ? setDrawer('nav') : setNav(true)),
+    hideNav: () => setNav(false),
+    toggleTasks: () => (narrow ? setDrawer('tasks') : setTasks(!tasks)),
+    showTasks: () => (narrow ? setDrawer('tasks') : setTasks(true)),
+    hideTasks: () => (narrow ? setDrawer(undefined) : setTasks(false)),
+  };
+}
+type Panels = ReturnType<typeof usePanels>;
+
+function Content({ ws, panels, env }: ContentProps) {
+  const { state, call, viewed, live, calling } = ws;
+  const finish = () => call.finish();
+  const elsewhere = calling && live && <CallElsewhere back={() => ws.open(live)} finish={finish} />;
+  if (!viewed) {
+    const connecting = state.phase === 'starting';
+    return (
+      <>
+        <Home
+          folder={ws.folder}
+          notice={ws.notice}
+          connecting={connecting}
+          busy={calling}
+          start={ws.start}
+          cancel={finish}
+        />
+        {!connecting && elsewhere}
+      </>
+    );
+  }
+  const here = calling && (viewed === live || state.phase === 'starting');
+  return (
+    <>
+      {ws.notice && (
+        <p role="alert" className="px-4 py-1 text-center text-sm text-warn">
+          {ws.notice}
+        </p>
+      )}
+      <Thread
+        key={viewed}
+        env={env}
+        items={ws.items}
+        speaking={here}
+        empty={emptyText(ws, here)}
+        footer={
+          viewed === live && ws.board.waiting > 0 && !panels.tasksOpen ? (
+            <button
+              type="button"
+              className="flex cursor-pointer items-center gap-2 self-start text-sm text-muted hover:text-ink"
+              onClick={panels.showTasks}
+            >
+              <ShieldQuestion className="size-4" /> Waiting for approval
+            </button>
+          ) : null
+        }
+      />
+      {here || !calling ? (
+        <Composer
+          state={state}
+          inCall={here}
+          interrupt={() => call.stopPlayback()}
+          start={() => ws.resume(viewed)}
+          finish={finish}
+        />
+      ) : (
+        elsewhere
+      )}
+    </>
+  );
+}
+interface ContentProps {
+  ws: Workspace;
+  panels: Panels;
+  env: Ports['env'];
+}
+function emptyText(ws: Workspace, here: boolean): string {
+  if (ws.historyFailed) return 'This conversation could not be loaded.';
+  if (ws.loading) return 'Loading';
+  return here ? 'Speak after the tone.' : 'Nothing was said yet.';
+}
+
+function Navigation({ ws, panels, signedIn }: NavigationProps) {
+  const page = ws.conversations.page;
+  const then = (action: () => void) => () => {
+    action();
+    panels.close();
+  };
+  const list = (
+    <ConversationList
+      items={page?.conversations ?? []}
+      current={ws.viewed}
+      more={page?.nextCursor !== undefined}
+      failed={ws.conversations.failed}
+      signedIn={signedIn}
+      open={(id) => then(() => ws.open(id))()}
+      home={then(ws.home)}
+      loadMore={ws.conversations.loadMore}
+      remove={(conversation) => then(() => ws.askDelete(conversation))()}
+      {...(panels.narrow ? { close: panels.close } : { collapse: panels.hideNav })}
+    />
+  );
+  if (panels.narrow)
+    return (
+      <Drawer open={panels.drawer === 'nav'} close={panels.close} side="left" title="Conversations">
+        {list}
+      </Drawer>
+    );
+  return panels.nav ? <div className="flex w-66 shrink-0 flex-col bg-side">{list}</div> : null;
+}
+interface NavigationProps {
+  ws: Workspace;
+  panels: Panels;
+  signedIn: boolean;
+}
+
+function Activity({ ws, panels, answer }: ActivityProps) {
+  const panel = <TasksPanel board={ws.board} answer={answer} close={panels.hideTasks} />;
+  if (panels.narrow)
+    return (
+      <Drawer open={panels.drawer === 'tasks'} close={panels.close} side="right" title="Tasks">
+        {panel}
+      </Drawer>
+    );
+  return panels.tasks ? (
+    <div className="flex w-88 shrink-0 flex-col border-l border-line">{panel}</div>
+  ) : null;
+}
+
+interface ActivityProps {
+  ws: Workspace;
+  panels: Panels;
+  answer: Answer | undefined;
+}
+
+export function App({ ports }: { ports: Ports }) {
+  const ws = useWorkspace(ports);
+  const panels = usePanels(ports);
+  const theme = useTheme(ports);
+  const auth = useAuth(ports);
+  // The live transcript carries its own "Waiting for approval" line.
+  const viewedLive = ws.viewed && ws.viewed === ws.live;
+  return (
+    <Tooltip.Provider delayDuration={300}>
+      <div className="flex h-dvh overflow-hidden bg-bg text-ink">
+        <Navigation ws={ws} panels={panels} signedIn={auth === 'signed-in'} />
+        <main className="flex min-w-0 flex-1 flex-col">
+          <Header
+            title={ws.title}
+            board={ws.board}
+            dark={theme.dark}
+            autoApprove={ws.autoApprove}
+            quiet={panels.tasksOpen || (!!viewedLive && ws.board.waiting > 0)}
+            showConversations={panels.narrow || !panels.nav ? panels.showNav : undefined}
+            toggleTasks={panels.toggleTasks}
+            toggleTheme={theme.toggle}
+          />
+          <Content ws={ws} panels={panels} env={ports.env} />
+        </main>
+        <Activity
+          ws={ws}
+          panels={panels}
+          answer={auth && auth !== 'signed-out' ? (answer) => ports.api.answer(answer) : undefined}
+        />
+        <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
+      </div>
+    </Tooltip.Provider>
+  );
+}

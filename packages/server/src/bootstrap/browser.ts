@@ -8,19 +8,8 @@ import { webAsset } from '../platform/assets';
 export function browserAssets(browserAuth: BrowserAuth | undefined) {
   return async (request: Request) => {
     const response = await webAsset(request);
-    if (!browserAuth || !response) return response;
-    response.headers.set('Cache-Control', 'no-store');
-    if (!['/', '/index.html'].includes(new URL(request.url).pathname)) return response;
-    return new Response(
-      (await response.text()).replace(
-        '</main>',
-        '<p><a href="/auth/session">Manage sign-in</a></p></main>',
-      ),
-      {
-        status: response.status,
-        headers: { ...Object.fromEntries(response.headers), 'Cache-Control': 'no-store' },
-      },
-    );
+    if (browserAuth && response) response.headers.set('Cache-Control', 'no-store');
+    return response;
   };
 }
 export function browserWatch(browserAuth: BrowserAuth | undefined, tokens: Tokens) {

@@ -35,7 +35,7 @@ export function webRoot(): { directory: string; source?: string } {
 }
 export function webFileVersion(directory: string): string {
   const hash = createHash('sha256');
-  for (const name of ['client.js', 'worklet.js', 'index.html'])
+  for (const name of ['client.js', 'client.css', 'worklet.js', 'index.html'])
     hash
       .update(name)
       .update('\0')

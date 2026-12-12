@@ -14,7 +14,7 @@ test('startup stamp rejects missing metadata, obsolete client fixture and source
   try {
     for (const dir of ['dist/web', 'apps/web', 'schemas', 'scripts', 'packages/core/src/contracts'])
       mkdirSync(join(source, dir), { recursive: true });
-    for (const name of ['client.js', 'worklet.js', 'index.html'])
+    for (const name of ['client.js', 'client.css', 'worklet.js', 'index.html'])
       writeFileSync(join(directory, name), 'current');
     for (const name of [
       'apps/web/client.ts',

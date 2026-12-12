@@ -86,6 +86,11 @@ web client                                                  -> contracts
 ```
 
 - `contracts` is a dependency-free entry of `core`. Only a package's entry file is importable.
+- The web client (`apps/web`) has three layers. `ui/` is React: assistant-ui for the
+  transcript, Radix and Tailwind for the rest. `state/` turns snapshots and events into
+  what the interface shows, without browser effects. `platform/` owns every browser API.
+  The audio modules (`audio/`, `client/`, the worklet and `platform/` media code) do not
+  know React. Bun bundles the client; there is no other build server or framework.
 - `live`, `tools` and `agents` never import each other. Bootstrap injects interfaces.
 
 The `LiveAdapter` interface must not assume a speech-to-speech provider: a later cascade adapter (streaming STT, any text LLM such as Claude, streaming TTS such as ElevenLabs), which most voice-agent platforms use, fits behind the same interface and declares `duplex: turn-based` (research/competitive-landscape.md; research/market-business.md). Proposal: roadmap item, not v0.1.

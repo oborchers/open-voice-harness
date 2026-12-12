@@ -7,6 +7,7 @@ import { run } from './run';
 export const shippedAssets = [
   'index.html',
   'client.js',
+  'client.css',
   'worklet.js',
   'ASSET-LICENSES.txt',
   'vad/silero_vad_v6.3.onnx',

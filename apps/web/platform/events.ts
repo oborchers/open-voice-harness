@@ -11,7 +11,8 @@ export interface EventConsumer {
 export function connectEvents(
   consumer: EventConsumer,
   environment = {
-    fetch: globalThis.fetch,
+    // Browsers reject fetch when it is called as a method of another object.
+    fetch: globalThis.fetch.bind(globalThis),
     after: (milliseconds: number, work: () => void) => {
       const timer = setTimeout(work, milliseconds);
       return () => clearTimeout(timer);
@@ -46,8 +47,10 @@ export function connectEvents(
       if (terminal(response)) return;
       if (!response.ok || !response.body) throw new Error('Events unavailable');
       await consume(response.body, abort.signal, (event) => {
-        if (event.sessionId !== session || !Number.isSafeInteger(event.seq)) return;
-        if (event.seq <= cursor!) return;
+        if (!Number.isSafeInteger(event.seq) || event.seq <= cursor!) return;
+        // A selection made elsewhere is announced under the newly selected session.
+        const elsewhere = event.sessionId !== session;
+        if (elsewhere && event.type !== 'conversation.selected') return;
         consumer.event(event);
         cursor = event.seq;
         retryMs = 1000;

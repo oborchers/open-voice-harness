@@ -264,7 +264,8 @@ secret_store="fixture"
     });
     const voice = await call('', { Cookie: cookie });
     expect(voice.status).toBe(200);
-    expect(await voice.text()).toContain('Manage keys');
+    // The key link is rendered by the client; tests/unit/web-ui.test.tsx covers it.
+    expect(await voice.text()).toContain('src="/client.js"');
   } finally {
     runtime.close();
     await idp.stop();

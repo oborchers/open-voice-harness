@@ -26,7 +26,7 @@ nicht automatisch.
 5. Prüfe, ob die laufende Ausgabe aufhört und die neue kurze Antwort folgt.
 6. Wiederhole eine Unterbrechung mit einer anderen Frage innerhalb derselben Sitzung.
 7. Lass eine Antwort ohne Reinsprechen laufen. Sie darf nicht grundlos abbrechen.
-8. Beende mit **End conversation**. Die Seite muss `ended` zeigen.
+8. Beende mit **End conversation**. Die Seite muss danach unten rechts wieder den Anrufknopf zeigen.
 
 Das Mikrofon muss während der Assistentenantwort offen bleiben. Zum Unterbrechen
 ist kein Tippen nötig. Wenn der automatische Stopp ausfällt, einmal **Stop

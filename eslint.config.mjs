@@ -62,7 +62,7 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
-    files: ['**/*.ts'],
+    files: ['**/*.ts', '**/*.tsx'],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
@@ -74,12 +74,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/**/*.ts', 'apps/**/*.ts'],
+    files: ['packages/**/*.ts', 'apps/**/*.ts', 'apps/**/*.tsx'],
     plugins: { ovh: { rules: { speech: speechRule } } },
     rules: { ...shapeRules, 'ovh/speech': 'error' },
   },
   {
-    files: ['packages/{core,live,tools,agents}/**/*.ts', 'apps/web/**/*.ts'],
+    files: ['packages/{core,live,tools,agents}/**/*.ts', 'apps/web/**/*.ts', 'apps/web/**/*.tsx'],
     rules: {
       'no-restricted-imports': [
         'error',

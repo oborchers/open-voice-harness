@@ -1,0 +1,175 @@
+import { expect, test } from 'bun:test';
+import { ApiError, httpApi } from '../../apps/web/platform/api';
+import { browserEnv } from '../../apps/web/platform/browser';
+import { connectEvents } from '../../apps/web/platform/events';
+
+interface Sent {
+  path: string;
+  method: string;
+  key: string | undefined;
+  body: unknown;
+}
+function server(answer: (path: string, method: string) => Response) {
+  const sent: Sent[] = [];
+  const fetch = ((path: string, init: RequestInit) => {
+    sent.push({
+      path,
+      method: init.method!,
+      key: (init.headers as Record<string, string> | undefined)?.['Idempotency-Key'],
+      body: init.body,
+    });
+    return Promise.resolve(answer(path, init.method!));
+  }) as unknown as typeof globalThis.fetch;
+  return { sent, api: httpApi(fetch, () => 'key-1') };
+}
+
+test('conversation routes follow every transcript page and key each mutation', async () => {
+  const { sent, api } = server((path) => {
+    if (path.endsWith('cursor=0')) return Response.json({ entries: [1], nextCursor: 7 });
+    if (path.endsWith('cursor=7')) return Response.json({ entries: [2], conversation: 'c' });
+    return Response.json({});
+  });
+  await api.conversations();
+  await api.conversations(3);
+  expect((await api.view('conv_1')).entries).toEqual([1, 2] as never);
+  await api.create();
+  await api.resume('conv_1');
+  await api.remove('conv_1');
+  await api.answer({ requestId: 'req_1', outcome: 'declined' } as never);
+  expect(sent.map((call) => `${call.method} ${call.path}`)).toEqual([
+    'GET /v1/conversations',
+    'GET /v1/conversations?cursor=3',
+    'GET /v1/conversations/conv_1?limit=100&cursor=0',
+    'GET /v1/conversations/conv_1?limit=100&cursor=7',
+    'POST /v1/conversations',
+    'POST /v1/conversations/conv_1/resume',
+    'DELETE /v1/conversations/conv_1',
+    'POST /v1/requests/answer',
+  ]);
+  expect(sent.map((call) => call.key)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'key-1',
+    'key-1',
+    'key-1',
+    'key-1',
+  ]);
+  expect(sent.at(-1)!.body).toBe('{"requestId":"req_1","outcome":"declined"}');
+});
+test('failures keep their status, busy deletion returns the tasks', async () => {
+  let status = 409;
+  let body: unknown = { tasks: ['t'] };
+  const { api } = server(() => Response.json(body, { status }));
+  expect(await api.remove('conv_1')).toEqual({ busy: ['t'] } as never);
+  body = {};
+  const conflict = await api.remove('conv_1').catch((error: unknown) => error);
+  expect((conflict as ApiError).status).toBe(409);
+  status = 500;
+  expect(await api.create().catch((error: unknown) => String(error))).toContain('500');
+  expect(await api.auth()).toBe('signed-out');
+  status = 404;
+  expect(await api.auth()).toBe('none');
+  status = 200;
+  expect(await api.auth()).toBe('signed-in');
+});
+test('the default client key and the event stream call fetch on the global object', async () => {
+  const original = globalThis.fetch;
+  const receivers: unknown[] = [];
+  const keys: string[] = [];
+  globalThis.fetch = function (this: unknown, _path: string, init?: RequestInit) {
+    receivers.push(this);
+    const key = (init?.headers as Record<string, string> | undefined)?.['Idempotency-Key'];
+    if (key) keys.push(key);
+    return Promise.resolve(Response.json({}, { status: 401 }));
+  } as unknown as typeof globalThis.fetch;
+  try {
+    let signIn = 0;
+    connectEvents({
+      snapshot() {},
+      event() {},
+      reload() {},
+      signIn: () => signIn++,
+    })();
+    await httpApi()
+      .create()
+      .catch(() => {});
+    await Bun.sleep(0);
+    expect(receivers.every((receiver) => receiver === globalThis)).toBe(true);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+test('browser facts survive refused storage and report media and page changes', () => {
+  const stored = new Map<string, string>();
+  let refuse = false;
+  const listeners = new Map<string, () => void>();
+  const listen = (name: string, work: () => void) => listeners.set(name, work);
+  const unlisten = (name: string) => listeners.delete(name);
+  const root = { dataset: {} as Record<string, string> };
+  const timers: string[] = [];
+  const env = browserEnv({
+    setInterval: (_work: () => void, milliseconds: number) => timers.push(`set ${milliseconds}`),
+    clearInterval: (timer: number) => timers.push(`clear ${timer}`),
+    localStorage: {
+      getItem: (key: string) => {
+        if (refuse) throw new Error('blocked');
+        return stored.get(key) ?? null;
+      },
+      setItem: (key: string, value: string) => {
+        if (refuse) throw new Error('blocked');
+        stored.set(key, value);
+      },
+    },
+    matchMedia: (query: string) => ({
+      matches: query === 'yes',
+      addEventListener: listen,
+      removeEventListener: unlisten,
+    }),
+    document: { documentElement: root },
+    addEventListener: listen,
+    removeEventListener: unlisten,
+  } as unknown as Window);
+  env.store('a', '1');
+  expect(env.stored('a')).toBe('1');
+  expect(env.stored('b')).toBeUndefined();
+  refuse = true;
+  env.store('a', '2');
+  expect(env.stored('a')).toBeUndefined();
+  expect(env.matches('yes')).toBe(true);
+  const stop = env.watch('yes', () => {});
+  const leave = env.onPageHide(() => {});
+  expect([...listeners.keys()]).toEqual(['change', 'pagehide']);
+  stop();
+  leave();
+  expect(listeners.size).toBe(0);
+  env.every(45, () => {})();
+  expect(timers).toEqual(['set 45', 'clear 1']);
+  env.theme(true);
+  expect(root.dataset['theme']).toBe('dark');
+  env.theme(false);
+  expect(root.dataset['theme']).toBe('light');
+});
+test('only a selection change passes from another session', async () => {
+  const frame = (seq: number, sessionId: string, type: string) =>
+    `data: ${JSON.stringify({ seq, sessionId, type })}\n\n`;
+  const seen: string[] = [];
+  const body = frame(1, 'other', 'record.changed') + frame(2, 'other', 'conversation.selected');
+  const stop = connectEvents(
+    { snapshot() {}, reload() {}, event: (event) => seen.push(event.type) },
+    {
+      fetch: ((path: string) =>
+        Promise.resolve(
+          path === '/v1/session'
+            ? Response.json({ session: { id: 'mine' }, watermark: 0 })
+            : new Response(body),
+        )) as typeof globalThis.fetch,
+      after: () => () => {},
+    },
+  );
+  await Bun.sleep(5);
+  stop();
+  expect(seen).toEqual(['conversation.selected']);
+});
