@@ -1,0 +1,182 @@
+import { internalEnvelope } from '@ovh/core';
+import type { LiveRecordingCheckpoint, Store } from '@ovh/core';
+import type {
+  Digest,
+  ExternalEnvelope,
+  LiveAdapter,
+  LiveConnect,
+  LiveRecording,
+  LiveRecordingHistory,
+  ResolvedLive,
+  RuntimeConfig,
+  SessionId,
+  TranscriptEntry,
+} from '@ovh/core/contracts';
+import { restoration } from './summary-context';
+import { voiceContext } from './voice-context';
+
+interface ConnectionContext {
+  store: Store;
+  sessionId: SessionId;
+  digest: Digest;
+  recordingProfile?: string | undefined;
+  resolved: ResolvedLive;
+  profile: RuntimeConfig['profile'];
+  live: LiveAdapter;
+  input(): LiveConnect;
+}
+type Gap = LiveRecordingCheckpoint['missing'][number];
+type VoiceInput = LiveConnect & { stateBrief: ExternalEnvelope };
+
+export function connectVoiceProvider(
+  context: ConnectionContext,
+  providerGen: number,
+  allowFork: boolean,
+  callbacks: { current(): boolean; waiting(): void; failed(error: unknown): void },
+): void {
+  const { store, resolved, profile, live, sessionId } = context;
+  const policy = resolved.recording;
+  const start = (source?: LiveRecordingCheckpoint) => {
+    if (!callbacks.current()) return;
+    try {
+      const input = {
+        ...context.input(),
+        ...resolved.detection,
+        providerGen,
+        ...(profile.idle ? { idle: profile.idle } : {}),
+        stateBrief: voiceContext(store, sessionId),
+        ...restoration(store, sessionId, profile),
+      };
+      live.connect(input, policy ? recordingConnection(context, input, policy, source) : undefined);
+    } catch (error) {
+      callbacks.failed(error);
+    }
+  };
+  const source = policy && allowFork ? store.conversations.recording(sessionId) : undefined;
+  if (source instanceof Promise) {
+    callbacks.waiting();
+    void source.then(start);
+  } else start(source);
+}
+
+function recordingConnection(
+  context: ConnectionContext,
+  input: VoiceInput,
+  policy: NonNullable<ResolvedLive['recording']>,
+  source: LiveRecordingCheckpoint | undefined,
+): LiveRecording {
+  const { store, sessionId } = context;
+  const { inherited: settings, overrides } = policy.configuration(input);
+  const signature = context.digest.hash(
+    JSON.stringify({
+      profile: context.recordingProfile ?? input.instructions,
+      settings,
+    }),
+  );
+  const entries = store.conversations.history(sessionId);
+  const through = entries.at(-1)?.sequence ?? 0;
+  if (
+    source?.signature !== signature ||
+    store.voice.now() - source.finalizedAt >= policy.maxAgeMs ||
+    source.overrides.some((key) => !overrides.includes(key))
+  )
+    source = undefined;
+  const gaps = new Map(source?.missing.map((gap) => [gap.sequence, gap]));
+  if (source)
+    for (const { sequence } of entries)
+      if (sequence > source.through) gaps.set(sequence, { sequence });
+  const continuation = source ? continuationContext(input, entries, gaps) : undefined;
+  const confirmed = new Set<string>();
+  let complete: LiveRecording['finished'] | undefined;
+  return {
+    ...(source && continuation
+      ? { source: { id: source.id, context: continuation, contextTokens: source.contextTokens } }
+      : {}),
+    started(id, forked, admitted) {
+      const finish = store.conversations.beginRecording(sessionId);
+      const previous = forked ? gaps : startupGaps(entries, admitted);
+      complete = (result, contextTokens) =>
+        finish(
+          result
+            ? () => {
+                const history = store.conversations.history(sessionId);
+                const appended = continuation !== undefined && confirmed.has(continuation.id);
+                return {
+                  id,
+                  signature,
+                  overrides,
+                  contextTokens,
+                  through: history.at(-1)?.sequence ?? 0,
+                  missing: history.flatMap((entry) => {
+                    if (recordedEntry(entry, input.providerGen, confirmed)) return [];
+                    if (entry.sequence > through) return [{ sequence: entry.sequence }];
+                    const gap = previous.get(entry.sequence);
+                    return gap && !appended ? [gap] : [];
+                  }),
+                  finalizedAt: store.voice.now(),
+                };
+              }
+            : undefined,
+        );
+    },
+    unavailable: () => store.conversations.discardRecording(sessionId),
+    acknowledged: (id) => {
+      confirmed.add(id);
+    },
+    finished: (finalized, contextTokens) => complete?.(finalized, contextTokens),
+  };
+}
+
+function startupGaps(
+  entries: TranscriptEntry[],
+  admitted?: LiveRecordingHistory,
+): Map<number, Gap> {
+  const gaps = new Map<number, Gap>();
+  if (!admitted) return gaps;
+  let group = admitted.suffixLengths.length;
+  let role: TranscriptEntry['role'] | undefined,
+    remaining = 0;
+  // The startup builder groups adjacent roles and may retain only the end of one group.
+  for (const { sequence, text, role: current } of entries.slice().reverse()) {
+    if (current === 'agent') {
+      if (!admitted.agentResults) gaps.set(sequence, { sequence });
+      continue;
+    }
+    if (current !== role) {
+      role = current;
+      remaining = admitted.suffixLengths[--group]!;
+    }
+    const prefix = text.length - remaining;
+    if (prefix > 0) gaps.set(sequence, { sequence, prefix });
+    remaining = Math.max(0, -prefix);
+  }
+  return gaps;
+}
+
+function recordedEntry(entry: TranscriptEntry, generation: number, confirmed: Set<string>) {
+  return (
+    (entry.origin === 'voice' && entry.providerGen === generation) ||
+    (entry.typedMessageId !== undefined &&
+      entry.role === 'user' &&
+      (confirmed.has(entry.typedMessageId) || confirmed.has(`${entry.typedMessageId}_voice`))) ||
+    (entry.messageId !== undefined && confirmed.has(entry.messageId))
+  );
+}
+
+function continuationContext(
+  input: VoiceInput,
+  entries: TranscriptEntry[],
+  gaps: Map<number, Gap>,
+): ExternalEnvelope {
+  return internalEnvelope({
+    id: `fork_history_${input.providerGen}`,
+    time: input.stateBrief.time,
+    text: JSON.stringify({
+      current_state: input.stateBrief.text,
+      saved_history: entries.flatMap(({ sequence, role, text, taskId, attachments }) => {
+        const gap = gaps.get(sequence);
+        return gap ? [{ role, text: text.slice(0, gap.prefix), taskId, attachments }] : [];
+      }),
+    }),
+  });
+}

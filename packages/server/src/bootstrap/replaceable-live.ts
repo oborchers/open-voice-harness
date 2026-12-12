@@ -16,7 +16,7 @@ export function replaceableLive(
       return current.adapter.immediateWork ?? false;
     },
 
-    connect: (input) => current.adapter.connect(input),
+    connect: (input, recording) => current.adapter.connect(input, recording),
     inject: (input, mode) => current.adapter.inject(input, mode),
     sendAudio: (frame) => current.adapter.sendAudio(frame),
     reportPlayed: (progress) => current.adapter.reportPlayed(progress),

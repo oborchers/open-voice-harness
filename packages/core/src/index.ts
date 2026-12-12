@@ -3,6 +3,7 @@ export { effectiveConfig, idleDefaults, reportDefaults } from './config';
 export type { Layer } from './config';
 export { Tokens } from './auth';
 export { externalEnvelope, internalEnvelope, profileText, taskText } from './envelope';
+export type { LiveRecordingCheckpoint } from './conversations';
 export {
   parseConfig,
   parseHooks,

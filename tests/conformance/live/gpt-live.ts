@@ -103,10 +103,89 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
               verifyHostedTool(f, type);
             });
         finishUsage(f);
+        await probe('fork', () => verifyFork(f, transport, delegation));
       },
     })),
   ),
 );
+
+async function verifyFork(
+  f: LiveFixture,
+  transport: 'websocket' | 'webrtc',
+  delegation: 'responses' | 'client' | 'decisions',
+): Promise<void> {
+  const { peer, live } = f;
+  const source = 'stored/source';
+  const context = f.envelope('History added while away.');
+  const lifecycle: unknown[] = [];
+  const offset = peer.sent.length;
+  f.connect(
+    70,
+    {
+      source: { id: source, context, contextTokens: 2000 },
+      started: (id, forked) => lifecycle.push({ id, forked }),
+      acknowledged: (id) => lifecycle.push(id),
+      finished: (confirmed) => lifecycle.push(confirmed),
+    },
+    [{ role: 'user', text: 'Already in the recording.' }],
+  );
+  const session =
+    delegation === 'responses'
+      ? {
+          store: true,
+          delegation: {
+            type: 'responses',
+            responses: {
+              model: 'fixture-responses',
+            },
+          },
+        }
+      : { store: true };
+  if (transport === 'webrtc') {
+    expect(await live.negotiate!(sdpOffer)).toBe('answer');
+    expect(peer.requests.at(-1)).toMatchObject({
+      url: 'https://api.openai.com/v1/live/sessions/stored%2Fsource/fork',
+      body: {
+        transport: { type: 'webrtc', sdp: sdpOffer },
+        session: {
+          ...session,
+          client: { data_channel: { allowed_client_events: [] } },
+        },
+      },
+    });
+    expect(peer.requests.at(-1)?.body).not.toHaveProperty('session.audio');
+    expect(peer.urls.at(-1)).toBe('wss://api.openai.com/v1/live/sessions/provider-child/attach');
+  } else {
+    await Promise.resolve();
+    expect(peer.urls.at(-1)).toBe('wss://api.openai.com/v1/live/sessions/stored%2Fsource/fork');
+    expect(JSON.parse(peer.sent[offset]!) as object).toMatchObject({
+      type: 'session.start',
+      session: { ...session, audio: { format: { type: 'audio/pcmu' } } },
+    });
+    peer.receive({ type: 'session.started', session: { id: 'provider-child', store: true } });
+  }
+  const wire =
+    transport === 'webrtc'
+      ? peer.requests.at(-1)!.body
+      : (JSON.parse(peer.sent[offset]!) as object);
+  for (const field of ['model', 'instructions', 'input'])
+    expect(wire).not.toHaveProperty('session.' + field);
+  if (delegation !== 'responses') expect(wire).not.toHaveProperty('session.delegation');
+  else expect(wireTools(wire)).toMatchObject([{ name: 'read' }, ...wireTools(wire).slice(1)]);
+  const append = JSON.parse(peer.sent.at(-1)!) as { event_id: string; content: string };
+  expect(append).toMatchObject({ type: 'session.thinking.append' });
+  expect(JSON.parse(append.content)).toEqual({ external: context });
+  expect(f.events.some((event) => event.type === 'ready' && event.providerGen === 70)).toBe(true);
+  expect(lifecycle).toEqual([{ id: 'provider-child', forked: true }]);
+  peer.receive({ type: 'session.thinking.appended', client_event_id: append.event_id });
+  live.close();
+  peer.receive({
+    type: 'session.closed',
+    session: { id: 'provider-child', store: true },
+    reason: 'close_requested',
+  });
+  expect(lifecycle).toEqual([{ id: 'provider-child', forked: true }, context.id, true]);
+}
 
 function verifyOptions(startup: object, model: string) {
   if (model === 'gpt-live-1.1') {

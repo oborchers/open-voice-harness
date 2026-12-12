@@ -24,6 +24,7 @@ import type {
   PlaybackProgress,
   ProfileText,
   ProviderCloseReason,
+  GptForkWebRtcRequest,
 } from './generated';
 
 export type ApprovalTargetResolver = (
@@ -55,7 +56,7 @@ export interface Digest {
 export interface LiveAdapter {
   readonly capabilities: LiveCapabilities;
   readonly immediateWork?: boolean;
-  connect(input: LiveConnect): void;
+  connect(input: LiveConnect, recording?: LiveRecording): void;
   inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): boolean | void;
   sendAudio(frame: AudioPacket): boolean;
   /** Submit user text to the open channel. Success means acceptance by the transport. */
@@ -74,6 +75,19 @@ export interface LiveAdapter {
   power?(state: string): boolean;
   negotiate?(offer: string): Promise<string>;
   close(reason?: ProviderCloseReason): void;
+}
+/** Server-owned checkpoint. Provider session identifiers stay off the browser channel. */
+export interface LiveRecording {
+  source?: { id: string; context: ExternalEnvelope; contextTokens: number };
+  started(id: string, forked: boolean, admitted?: LiveRecordingHistory): void;
+  unavailable?(): void;
+  acknowledged(id: string): void;
+  finished(confirmed: boolean, contextTokens: number): void;
+}
+/** Characters retained from the end of each startup history item. */
+export interface LiveRecordingHistory {
+  suffixLengths: number[];
+  agentResults: boolean;
 }
 export interface AudioPacket {
   header: AudioHeader;
@@ -100,17 +114,21 @@ export interface LiveSocketFactory {
 }
 /** Trusted server creates WebRTC media; the browser receives only the SDP answer. */
 export interface WebRtcProvider {
-  create(
-    session: object,
+  create(session: object, offer: string, signal?: AbortSignal): Promise<WebRtcSession>;
+  fork?(
+    source: string,
+    session: NonNullable<GptForkWebRtcRequest['session']>,
     offer: string,
     signal?: AbortSignal,
-  ): Promise<{
-    id?: string;
-    answer: string;
-    attach(events: LiveSocketEvents, signal?: AbortSignal): Promise<LiveSocket>;
-    close(): Promise<void>;
-    expiresAt?: number;
-  }>;
+  ): Promise<WebRtcSession>;
+}
+export interface WebRtcSession {
+  id?: string;
+  recordingEnabled?: boolean;
+  answer: string;
+  attach(events: LiveSocketEvents, signal?: AbortSignal): Promise<LiveSocket>;
+  close(finalized?: (data: string) => void): Promise<void>;
+  expiresAt?: number;
 }
 export interface ClientLink {
   send(data: string | Uint8Array): boolean;

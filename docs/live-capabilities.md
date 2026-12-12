@@ -51,7 +51,8 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Context updates | [Acknowledged][openai-context] | Acknowledged | |
 | Context window | [128000 tokens by default][openai-context] | 128000 tokens | Profile can set an explicit context limit. |
 | Context message size | [500 content tokens][openai-context] | 500 content tokens | Larger updates are split without shortening the content. |
-| Keep the same provider session | [Attach controls to an active session][openai-sideband] or [start a new session from a stored recording][openai-context] | Unsupported | WebRTC reattaches to the active media session after losing its control connection. Gap: DR-1265 (Gespeicherten GPT-Live-Anbieterzustand beim Wechsel im Open Voice Harness weiterverwenden). OVH starts replacement sessions from local context. |
+| Keep the same provider session | [Attach controls to an active session][openai-sideband] | Unsupported | WebRTC reattaches to the active media session after losing its control connection. Only the control channel reconnects. |
+| Fork a stored provider session | [Fork a finalized recording][openai-fork] | Supported | GPT-Live 1 and 1.1 use the [WebSocket][openai-fork-ws] or [WebRTC][openai-fork-rtc] fork endpoint when storage is enabled and settings can be inherited or overridden. |
 | Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. |
 
 ## gemini-live
@@ -141,7 +142,25 @@ Put `store`, `safety_identifier`, `acknowledgement_delay_ms`, `triggers` and
 questions in `gptOptions.decisions`. The `gptOptions.responses` table accepts
 `parallel_tool_calls`, `max_output_tokens`, `reasoning`, `service_tier`,
 `text`, `tool_choice` and `hostedTools`. Omit a field to use the provider's
-default. `store = false` disables provider recording.
+default. Set `store = true` to fork a finalized recording on a later call in
+the same conversation. OpenAI must permit storage for the project. OpenAI
+keeps recordings for 30 days and disables storage under Zero Data Retention.
+OVH sends the current task state and any local history missing from the
+recording. Omit `store` or set it to `false` to start from local history.
+OVH also uses local history if finalization is unconfirmed, the recording is
+unavailable, or the requested settings cannot be inherited or overridden.
+The fork inherits the voice model, voice, and startup instructions. The
+WebRTC fork endpoint offers no override for standby or speech wake settings.
+OVH uses the provider's last reported context usage, when available, to
+budget the appended history. If the inherited context and the missing
+history exceed the configured window, OVH starts from local history.
+When finalization is still in progress, the browser shows “Restoring
+conversation” while it waits for the recorded context. Audio starts after
+the append is sent. OpenAI
+acknowledges it when the session timeline reaches the end of the added
+context, so holding audio until acknowledgement could keep it pending.
+[OpenAI context acknowledgement timing][openai-context-ack], checked on
+2026-12-12.
 
 The [search profile][search] can enable local search in either tool mode.
 To also offer OpenAI's hosted search in Responses mode, add
@@ -165,8 +184,12 @@ delegation.
 [openai-audio]: https://developers.openai.com/api/docs/guides/voice-websockets#choose-the-audio-format
 [openai-live]: https://developers.openai.com/api/docs/guides/live
 [openai-context]: https://developers.openai.com/api/docs/guides/live-conversations
+[openai-context-ack]: https://developers.openai.com/api/docs/guides/live-conversations#understand-when-context-reaches-the-model
 [openai-tools]: https://developers.openai.com/api/docs/guides/live-delegation
 [openai-sideband]: https://developers.openai.com/api/reference/resources/live/sideband-websocket
+[openai-fork]: https://developers.openai.com/api/docs/guides/live-conversations#store-and-fork-a-session
+[openai-fork-ws]: https://developers.openai.com/api/reference/resources/live/fork-websocket
+[openai-fork-rtc]: https://developers.openai.com/api/reference/resources/live/subresources/sessions/methods/fork
 [gemini-live]: https://aistudio.google.com/docs/live-api
 [gemini-wire]: https://aistudio.google.com/api-reference/live
 [gemini-tools]: https://aistudio.google.com/docs/live-api/tools

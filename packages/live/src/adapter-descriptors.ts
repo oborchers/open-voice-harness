@@ -271,6 +271,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
     appendTokens: gptAppendTokens,
   },
   resume: 'unsupported',
+  fork: 'supported',
   usage: {
     unit: 'seconds',
     reporting: 'cumulative',

@@ -74,6 +74,10 @@ export interface ResolvedLive {
   canonicalTools?: boolean;
   readOnlyTools?: boolean;
   summary: boolean;
+  recording?: {
+    maxAgeMs: number;
+    configuration(input: LiveConnect): { inherited: object; overrides: string[] };
+  };
 }
 
 export interface ClientDispatcherPorts {

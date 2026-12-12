@@ -8,6 +8,8 @@ import type {
   LiveAdapterPorts,
   LiveTransport,
   LiveEvent,
+  LiveConnect,
+  LiveRecording,
   LiveSocketEvents,
   SlotResolver,
 } from '@ovh/core/contracts';
@@ -33,6 +35,8 @@ export function livePeer() {
   const credentials: Promise<string>[] = [];
   const requests: { body: object; url: string }[] = [];
   const urls: string[] = [];
+  let rejectFork = false;
+  let recordingEnabled: boolean | undefined;
   const ports: Omit<LiveAdapterPorts, 'secret'> = {
     scheduler: time.scheduler,
     digest: { hash: (message) => message },
@@ -57,13 +61,14 @@ export function livePeer() {
       };
     },
     http({ body, authorization, url }) {
+      const fork = url.endsWith('/fork');
       requests.push({ body, url });
       if (authorization) credentials.push(Promise.resolve(authorization.secret()));
       return Promise.resolve({
-        status: 201,
+        status: fork && rejectFork ? 404 : 201,
         json: () =>
           Promise.resolve({
-            session: { id: 'provider-session' },
+            session: { id: fork ? 'provider-child' : 'provider-session', store: recordingEnabled },
             transport: { type: 'webrtc', sdp: 'answer' },
           }),
       });
@@ -76,6 +81,12 @@ export function livePeer() {
     sockets,
     requests,
     urls,
+    rejectFork() {
+      rejectFork = true;
+    },
+    disableRecording() {
+      recordingEnabled = false;
+    },
     credentials,
     receive(event: object, index = sockets.length - 1) {
       sockets[index]!.events.message(JSON.stringify(event));
@@ -165,20 +176,29 @@ function liveFixture(id: string, settings: LiveCase['settings']) {
         verifyLimits({ store, sessionId, scheduler: peer.scheduler, resolved: configured }, limit);
       }
     },
-    connect(providerGen: number) {
-      live.connect({
-        instructions: profileText(profile.prompt!),
-        providerGen,
-        history: [],
-        ...selection.resolved.connection,
-        ...selection.resolved.detection,
-        hostedTools: resolved.hostedTools.includes('web_search') ? [{ type: 'web_search' }] : [],
-        ...(selection.resolved.offerTools
-          ? {
-              tools: [{ name: 'read', description: 'Read', parameters: { type: 'object' } }],
-            }
-          : {}),
-      });
+    connect(providerGen: number, recording?: LiveRecording, history: LiveConnect['history'] = []) {
+      live.connect(
+        {
+          instructions: profileText(profile.prompt!),
+          providerGen,
+          history,
+          ...selection.resolved.connection,
+          ...selection.resolved.detection,
+          ...(recording
+            ? {
+                gptOptions: { ...selection.resolved.connection.gptOptions, store: true },
+                ...(resolved.transport === 'websocket' ? { audioFormat: 'pcmu' as const } : {}),
+              }
+            : {}),
+          hostedTools: resolved.hostedTools.includes('web_search') ? [{ type: 'web_search' }] : [],
+          ...(selection.resolved.offerTools
+            ? {
+                tools: [{ name: 'read', description: 'Read', parameters: { type: 'object' } }],
+              }
+            : {}),
+        },
+        recording,
+      );
     },
     close() {
       live.close();

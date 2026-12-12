@@ -42,13 +42,13 @@ import {
   providerStartFailure,
 } from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
-import { restoration } from './summary-context';
 import type { ConversationSummaryWorker } from './conversation-summary';
 import { VoiceRefresh } from './voice-refresh';
-import { resumeLine, voiceContext } from './voice-context';
+import { resumeLine } from './voice-context';
 import { VoiceIdle } from './voice-idle';
 import { VoiceLimits } from './voice-limits';
 import type { LiveSpend } from './voice-limits';
+import { connectVoiceProvider } from './voice-recording';
 
 export interface RelayOptions {
   store: Store;
@@ -62,6 +62,7 @@ export interface RelayOptions {
   input: () => LiveConnect;
   scheduler: Scheduler;
   digest: Digest;
+  recordingProfile?: string | undefined;
   token: () => string;
   attention?: AttentionSignal;
   summary?: ConversationSummaryWorker | undefined;
@@ -394,18 +395,12 @@ export class VoiceRelay implements AudioRelay {
       this.welcomeTokenless();
     }
     before?.();
-    try {
-      this.options.live.connect({
-        ...this.options.input(),
-        ...this.options.resolved.detection,
-        providerGen: this.session.providerGen,
-        ...(this.options.profile.idle ? { idle: this.options.profile.idle } : {}),
-        stateBrief: voiceContext(this.options.store, this.session.id),
-        ...restoration(this.options.store, this.session.id, this.options.profile),
-      });
-    } catch (error) {
-      this.handleFailure(providerStartFailure(error));
-    }
+    const providerGen = this.session.providerGen;
+    connectVoiceProvider(this.options, providerGen, !update && !idleWake, {
+      current: () => this.active && this.session.providerGen === providerGen,
+      waiting: () => this.signal('restoring_conversation'),
+      failed: (error) => this.handleFailure(providerStartFailure(error)),
+    });
   }
   private providerUnavailable(): void {
     this.signal('provider_unavailable');
@@ -488,6 +483,8 @@ export class VoiceRelay implements AudioRelay {
     }
     this.turnPlayback.event(event);
     this.limits.usage(event);
+    if (event.type === 'error' && event.code === 'fork_start_failed')
+      return this.openProvider(true);
     if (event.type === 'sessionLimit') return this.limit(event.reason);
     if (event.type === 'outputInterrupted') {
       this.session = this.options.store.connect(this.session.id, 'playback');

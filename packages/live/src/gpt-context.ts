@@ -1,12 +1,15 @@
 import { contextBridgeRatio } from '@ovh/core/contracts';
-import type { LiveConnect } from '@ovh/core/contracts';
+import type { LiveConnect, LiveRecordingHistory } from '@ovh/core/contracts';
 import { countAppendTokens, preloadTokenizer } from './gpt-injection';
 import { startup } from './protocol';
 
 type Startup = ReturnType<typeof startup>;
 type Message = Startup['session']['input'][number];
 
-export function startupContext(input: LiveConnect, window: number) {
+export function startupContext(
+  input: LiveConnect,
+  window: number,
+): { event: Startup; used: number; omitted: number; admitted?: LiveRecordingHistory } {
   // Keep the 85% startup budget aligned with bridge admission. See docs/runtime-contract.md.
   const limit = Math.floor(window * contextBridgeRatio(input.contextRenewalRatio));
   preloadTokenizer();
@@ -52,7 +55,8 @@ export function startupContext(input: LiveConnect, window: number) {
   if (boundary) include(boundary);
   for (const message of messages.slice(0, stateAndSummary)) include(message);
   let partial: { original: Message; message: Message } | undefined;
-  for (const message of messages.slice(briefs, briefs + input.history.length).reverse()) {
+  const history = messages.slice(briefs, briefs + input.history.length);
+  for (const message of history.slice().reverse()) {
     if (include(message)) continue;
     const suffix = fitSuffix(message, (candidate) => tokens(candidate) <= remaining);
     if (suffix) {
@@ -68,7 +72,22 @@ export function startupContext(input: LiveConnect, window: number) {
       selected.has(message) ? [message] : partial?.original === message ? [partial.message] : [],
     ),
   ];
-  return { event, used: limit - remaining, omitted: messages.length - selected.size };
+  return {
+    event,
+    used: limit - remaining,
+    omitted: messages.length - selected.size,
+    admitted: {
+      suffixLengths: history.map((message) => {
+        const kept = selected.has(message)
+          ? message
+          : partial?.original === message
+            ? partial.message
+            : undefined;
+        return kept?.content[0]?.text.length ?? 0;
+      }),
+      agentResults: Boolean(input.historyBrief && selected.has(messages[briefs - 1]!)),
+    },
+  };
 }
 
 function fitSuffix(message: Message, fits: (message: Message) => boolean): Message | undefined {

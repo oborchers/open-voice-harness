@@ -4,7 +4,7 @@ export function requireLiveCapabilities(
   descriptor: LiveAdapterDescriptor,
   cases: readonly { transport: string; model?: string; capabilities: readonly string[] }[],
 ): void {
-  const { id, settings, interruption, tools, context, resume, usage } = descriptor;
+  const { id, settings, interruption, tools, context, resume, fork, usage } = descriptor;
   const modelOptions = settings.find(({ key }) => key === 'model')?.options;
   const models = modelOptions?.map(({ value }) => value) ?? [undefined];
   const required = [
@@ -16,6 +16,7 @@ export function requireLiveCapabilities(
     'usage:' + (usage.reporting ?? usage.unit),
     ...(interruption.manualStop === 'supported' ? ['manual-stop'] : []),
     ...(resume === 'supported' ? ['resume'] : []),
+    ...(fork === 'supported' ? ['fork'] : []),
   ];
   for (const transport of descriptor.transports) {
     for (const model of models) {

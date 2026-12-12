@@ -2281,6 +2281,7 @@ export interface LiveAdapterDescriptor {
     appendTokens?: number;
   };
   resume: "supported" | "unsupported" | "unverified";
+  fork?: "supported";
   usage: {
     unit: "none" | "seconds" | "tokens";
     reporting?: "delta" | "cumulative";
@@ -2407,6 +2408,81 @@ export interface IdleCapabilities {
     max: number;
   };
   microphoneRequired?: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "GptForkDelegation".
+ */
+export interface GptForkDelegation {
+  type: "responses";
+  acknowledgement_delay_ms?: number;
+  responses: {
+    [k: string]: JsonValue;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "GptForkWebSocketStart".
+ */
+export interface GptForkWebSocketStart {
+  type: string;
+  session: {
+    store?: boolean;
+    delegation?: GptForkDelegation;
+    audio?: {
+      format:
+        | {
+            type: "audio/pcm";
+            rate: 16000 | 24000;
+          }
+        | {
+            type: "audio/pcmu" | "audio/pcma";
+          };
+    };
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "GptForkWebRtcRequest".
+ */
+export interface GptForkWebRtcRequest {
+  session?: {
+    store?: boolean;
+    delegation?: GptForkDelegation;
+    client?: {
+      data_channel: {
+        /**
+         * @maxItems 0
+         */
+        allowed_client_events: [];
+        allowed_server_events: {
+          type: string;
+        }[];
+      };
+    };
+  };
+  transport: {
+    type: "webrtc";
+    sdp: string;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "GptWebRtcSessionResponse".
+ */
+export interface GptWebRtcSessionResponse {
+  session: {
+    id: string;
+    expires_at?: number;
+    store?: boolean;
+    [k: string]: unknown;
+  };
+  transport: {
+    type: "webrtc";
+    sdp: string;
+    [k: string]: unknown;
+  };
+  [k: string]: unknown;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

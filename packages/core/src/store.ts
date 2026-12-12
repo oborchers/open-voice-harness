@@ -380,6 +380,7 @@ export class Store {
   }
   close(): void {
     this.listeners.clear();
+    this.conversations.stopRecordings();
     this.db.close();
   }
 }

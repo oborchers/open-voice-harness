@@ -65,6 +65,12 @@ export function voiceRelay(
   },
 ) {
   const { resolved } = tools;
+  const promptParts = [
+    config.profile.strings['backchannel_instructions'],
+    config.profile.strings['agent_task_instructions'],
+    tools.prompt,
+  ];
+  const prompt = [config.profile.prompt, ...promptParts].join('\n');
   return new VoiceRelay({
     store,
     sessionId,
@@ -76,6 +82,7 @@ export function voiceRelay(
     scheduler: tools.timers ?? scheduler,
     spend: tools.spend,
     digest,
+    recordingProfile: recordingProfile(config.profile, prompt),
     token: newToken,
     summary: !resolved.summary
       ? undefined
@@ -87,7 +94,7 @@ export function voiceRelay(
       instructions: profileText(
         !resolved.summary
           ? (config.profile.prompt ?? '')
-          : `${config.profile.prompt ?? ''}\n${config.profile.strings['backchannel_instructions'] ?? ''}\n${config.profile.strings['agent_task_instructions'] ?? ''}\n${tools.prompt ?? ''}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+          : `${prompt}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
       ),
       providerGen: 0,
       history: [],
@@ -97,11 +104,21 @@ export function voiceRelay(
       ...(config.profile.backend_prompt
         ? {
             backendInstructions: profileText(
-              `${config.profile.backend_prompt}\n${config.profile.strings['backchannel_instructions'] ?? ''}\n${config.profile.strings['agent_task_instructions'] ?? ''}\n${tools.prompt ?? ''}`,
+              [config.profile.backend_prompt, ...promptParts].join('\n'),
             ),
           }
         : {}),
     }),
+  });
+}
+
+function recordingProfile(profile: RuntimeConfig['profile'], prompt: string) {
+  const adapter = profile.live.adapter;
+  return JSON.stringify({
+    prompt,
+    adapter,
+    credentials: profile.live.adapters?.[adapter ?? '']?.secrets,
+    secretStore: profile.secret_store,
   });
 }
 

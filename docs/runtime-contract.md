@@ -244,6 +244,12 @@ typed messages requiring model inference use `profile.dispatcher` with a
 separate model and credential. Direct live text delivery needs no dispatcher.
 Agent models are configured under `profile.agents`.
 
+Set `store = true` in `[profile.live.adapters.gpt-live.gptOptions]` to let
+OpenAI store a recording. When you return to the conversation, WebSocket and
+WebRTC can start from that recording after OpenAI confirms finalization. By
+default, or with `store = false`, the call starts from local history. See the
+[Live capability matrix](live-capabilities.md#gpt-live) for the conditions.
+
 ## Browser voice client
 
 Copy `examples/german/profile.toml` to `~/.ovh/profiles/german/profile.toml`, then

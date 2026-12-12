@@ -32,6 +32,7 @@ const notices: Record<string, string> = {
   wake_limit: 'The wake limit was reached.',
 };
 const activeNotices: Record<string, string> = {
+  restoring_conversation: 'Restoring conversation',
   playback_replay_gap: 'Some audio could not be replayed after reconnecting.',
   playback_latency_fault: 'Playback is lagging',
   message_wake_unsupported: 'A message cannot wake this conversation',

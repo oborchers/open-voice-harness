@@ -4,6 +4,7 @@ import type {
   ClientDispatcherPorts,
   LiveCapabilities,
   LiveConnect,
+  LiveRecording,
   LiveSocket,
   LiveSocketEvents,
   Scheduler,
@@ -15,6 +16,7 @@ import type {
 import { GptLive, gptLiveCapabilities } from './gpt-live';
 import { object, voiceOutput } from './protocol';
 import { startupContext } from './gpt-context';
+import { mediaForkConfig, webRtcClient } from './gpt-recording';
 
 type MediaSession = Awaited<ReturnType<WebRtcProvider['create']>>;
 export const webRtcStandbyUsdPerMinute = 0.02;
@@ -104,9 +106,9 @@ export class GptWebRtc extends GptLive {
     );
     this.bridge = bridge;
   }
-  override connect(input: LiveConnect): void {
+  override connect(input: LiveConnect, recording?: LiveRecording): void {
     webRtcIdleTimeout(input.idle);
-    super.connect(input);
+    super.connect(input, recording);
     this.input = input;
     this.seen.clear();
     this.abort = new AbortController();
@@ -118,16 +120,14 @@ export class GptWebRtc extends GptLive {
     this.negotiating = true;
     const revision = this.revision;
     try {
-      const session = await this.provider.create(
-        webRtcSession(this.input, this.startupFrame!.session),
-        offer,
-        this.abort?.signal,
-      );
+      const { session, forked } = await this.createMedia(offer);
       if (revision !== this.revision) {
         void session.close().catch(() => {});
         throw new Error('Stale WebRTC negotiation');
       }
+      this.forked = forked;
       this.session = session;
+      this.recordingStarted({ id: session.id, store: session.recordingEnabled });
       try {
         await this.attach(false);
       } catch (error) {
@@ -138,17 +138,39 @@ export class GptWebRtc extends GptLive {
       }
       return session.answer;
     } catch (error) {
-      if (revision === this.revision && error instanceof LiveConnectionRejected)
-        this.rejected(this.input.providerGen);
+      if (revision === this.revision && error instanceof LiveConnectionRejected) {
+        if (this.forked) this.forkFailed();
+        else this.rejected(this.input.providerGen);
+      }
       throw error;
     } finally {
       if (revision === this.revision) this.negotiating = false;
     }
   }
+  private async createMedia(offer: string): Promise<{ session: MediaSession; forked: boolean }> {
+    const input = this.input!;
+    const signal = this.abort?.signal;
+    const source = this.recording?.port.source;
+    if (source && this.provider.fork) {
+      try {
+        const session = await this.provider.fork(source.id, mediaForkConfig(input), offer, signal);
+        return { session, forked: true };
+      } catch {
+        signal?.throwIfAborted();
+      }
+    }
+    const session = await this.provider.create(
+      webRtcSession(input, this.startupFrame!.session),
+      offer,
+      signal,
+    );
+    return { session, forked: false };
+  }
   private async attach(replay: boolean): Promise<void> {
     const revision = this.revision;
     const epoch = ++this.epoch;
     const callbacks = this.callbacks!;
+    const recording = this.recording;
     const pending: string[] = [];
     let attached = false;
     const current = () => revision === this.revision && epoch === this.epoch;
@@ -156,7 +178,10 @@ export class GptWebRtc extends GptLive {
       {
         open() {},
         message: (data) => {
-          if (!current()) return;
+          if (!current()) {
+            if (revision !== this.revision) recording?.receive(data);
+            return;
+          }
           if (attached) this.receiveSideband(data);
           else pending.push(data);
         },
@@ -164,6 +189,7 @@ export class GptWebRtc extends GptLive {
           if (attached && current()) this.lost();
         },
         closed: () => {
+          if (revision !== this.revision) recording?.finish();
           if (attached && current()) this.lost();
         },
       },
@@ -189,7 +215,11 @@ export class GptWebRtc extends GptLive {
     callbacks.message(
       JSON.stringify({
         type: gptProviderEvents.sessionStarted,
-        session: { id: this.session?.id, expires_at: this.session?.expiresAt },
+        session: {
+          id: this.session?.id,
+          expires_at: this.session?.expiresAt,
+          store: this.session?.recordingEnabled,
+        },
       }),
     );
     for (const data of pending) this.receiveSideband(data);
@@ -228,6 +258,10 @@ export class GptWebRtc extends GptLive {
     return false;
   }
   private lost(): void {
+    if (this.forked) {
+      this.forkFailed();
+      return;
+    }
     this.suspendClient();
     const old = this.attachment;
     this.attachment = undefined;
@@ -290,6 +324,7 @@ export class GptWebRtc extends GptLive {
     this.cancelWait?.();
     this.cancelWait = undefined;
     const unattached = this.session && !this.attachment ? this.session : undefined;
+    const recording = this.recording;
     const input = this.input;
     this.input = undefined;
     this.session = undefined;
@@ -302,7 +337,11 @@ export class GptWebRtc extends GptLive {
     this.negotiating = false;
     this.reconnectAttempts = 0;
     this.results.clear();
-    if (unattached) void unattached.close().catch(() => {});
+    if (unattached)
+      void unattached
+        .close(recording ? (data) => recording.receive(data) : undefined)
+        .catch(() => {})
+        .finally(() => recording?.finish());
   }
 }
 
@@ -314,15 +353,7 @@ export function webRtcSession(
   return {
     ...session,
     audio: input.voice ? voiceOutput(input.voice) : undefined,
-    client: {
-      data_channel: {
-        allowed_client_events: [],
-        allowed_server_events: [
-          { type: gptProviderEvents.inputTranscriptDelta },
-          { type: gptProviderEvents.outputTranscriptDelta },
-        ],
-      },
-    },
+    client: webRtcClient,
     ...((input.idle?.policy ?? 'active') === 'active' ? {} : { idle_timeout_s: timeout }),
     ...(input.wakeThreshold === undefined
       ? {}

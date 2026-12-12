@@ -217,9 +217,8 @@ export class VoiceClient {
       this.power(event.power ?? 'active');
     } else if (event.reason === 'provider_generation' && this.welcome) {
       await this.generation(event, token);
-    } else if (event.reason === 'playback_replay_gap') {
-      this.replayGap = true;
-      this.ports.status(event.reason);
+    } else if (this.connectionNotice(event.reason)) {
+      return;
     } else if (event.reason === 'reconnecting') {
       this.recover();
     } else {
@@ -228,6 +227,13 @@ export class VoiceClient {
       await this.finish(event.reason);
       if (line) await device?.say?.(line);
     }
+  }
+
+  private connectionNotice(reason: string): boolean {
+    if (reason === 'playback_replay_gap') this.replayGap = true;
+    else if (reason !== 'restoring_conversation') return false;
+    this.ports.status(reason);
+    return true;
   }
 
   private recover(): void {

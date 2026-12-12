@@ -4,6 +4,7 @@ import { decodeAudio, encodeAudio, retryDelay } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, PlaybackProgress } from '@ovh/core/contracts';
 import { virtualTime } from './time';
 import { VoiceClient } from '../../apps/web/client/controller';
+import { callLabel } from '../../apps/web/state/call';
 import type { ClientPorts, DeviceEvents } from '../../apps/web/client/ports';
 
 const settle = async () => {
@@ -832,6 +833,30 @@ test('WebSocket provider recovery accepts reconnecting for next generation befor
   await settle();
   expect(f.client.phase).toBe('active');
   expect(f.plays.at(-1)).toBe('restored');
+  await f.client.finish();
+});
+
+test('the browser shows that a conversation is being restored without ending startup', async () => {
+  const f = fixture();
+  await f.client.start();
+  f.network.open();
+  f.network.data(JSON.stringify(welcome));
+  f.network.data(
+    JSON.stringify({
+      type: 'connection',
+      reason: 'restoring_conversation',
+      providerGen: 1,
+    }),
+  );
+  await settle();
+  expect(f.client.phase).toBe('starting');
+  expect(callLabel({ phase: f.client.phase, status: f.states.at(-1)! })).toBe(
+    'Restoring conversation',
+  );
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(f.client.phase).toBe('active');
+  expect(f.states.at(-1)).toBe('profile-ready');
   await f.client.finish();
 });
 

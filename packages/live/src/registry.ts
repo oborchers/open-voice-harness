@@ -12,8 +12,9 @@ import { FakeLive, fakeLiveCapabilities } from './fake-live';
 import { listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
-import { gptAuthorization, gptSocketOptions } from './gpt-transport';
+import { gptAuthorization, gptSocketOptions, gptStoredCloseGraceMs } from './gpt-transport';
 import { gptWebRtcProvider } from './gpt-webrtc-provider';
+import { forkUrl, recordingConfiguration } from './gpt-recording';
 import { GptWebRtc, webRtcCapabilities, webRtcIdleTimeout } from './webrtc';
 
 export function registerLiveAdapter<C>(
@@ -102,6 +103,14 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
       needsDispatcher: client,
       canonicalTools: client || input.connection.gptOptions?.functionStrict !== true,
       ...(client && input.settings?.['clientReadOnly'] === true ? { readOnlyTools: true } : {}),
+      ...(input.connection.gptOptions?.store === true
+        ? {
+            recording: {
+              maxAgeMs: 30 * 24 * 60 * 60 * 1000,
+              configuration: (settings) => recordingConfiguration(input.transport, settings),
+            },
+          }
+        : {}),
       summary: true,
     };
   },
@@ -120,6 +129,13 @@ function gptCapabilities(config: GptConfig): LiveCapabilities {
 
 function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
   const authorization = gptAuthorization(ports.secret('api_key'));
+  const socketOptions = {
+    ...gptSocketOptions,
+    authorization,
+    ...(config.connection.gptOptions?.store === true
+      ? { closeGraceMs: gptStoredCloseGraceMs }
+      : {}),
+  };
   if (config.transport === 'webrtc')
     return new GptWebRtc(
       ports.webRtc ?? gptWebRtcProvider(ports, authorization),
@@ -134,10 +150,11 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
       },
     );
   return new GptLive(
-    ports.socket({ ...gptSocketOptions, authorization }),
+    ports.socket(socketOptions),
     ports.scheduler,
     gptCapabilities(config),
     ports.dispatcher,
+    (id) => ports.socket({ ...socketOptions, url: forkUrl(socketOptions.url, id) }),
   );
 }
 

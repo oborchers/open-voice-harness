@@ -1340,6 +1340,7 @@
         "resume": {
           "enum": ["supported", "unsupported", "unverified"]
         },
+        "fork": { "const": "supported" },
         "usage": {
           "type": "object",
           "additionalProperties": false,
@@ -1628,6 +1629,131 @@
           }
         }
       }
+    },
+    "GptForkDelegation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "responses" },
+        "acknowledgement_delay_ms": { "type": "integer", "minimum": 0, "maximum": 800 },
+        "responses": { "type": "object", "additionalProperties": { "$ref": "#/$defs/JsonValue" } }
+      },
+      "required": ["type", "responses"]
+    },
+    "GptForkWebSocketStart": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "minLength": 1 },
+        "session": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "store": { "type": "boolean" },
+            "delegation": { "$ref": "#/$defs/GptForkDelegation" },
+            "audio": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "format": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": { "const": "audio/pcm" },
+                        "rate": { "enum": [16000, 24000] }
+                      },
+                      "required": ["type", "rate"]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": { "type": { "enum": ["audio/pcmu", "audio/pcma"] } },
+                      "required": ["type"]
+                    }
+                  ]
+                }
+              },
+              "required": ["format"]
+            }
+          }
+        }
+      },
+      "required": ["type", "session"]
+    },
+    "GptForkWebRtcRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "store": { "type": "boolean" },
+            "delegation": { "$ref": "#/$defs/GptForkDelegation" },
+            "client": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "data_channel": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "allowed_client_events": { "type": "array", "maxItems": 0 },
+                    "allowed_server_events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "type": { "type": "string", "minLength": 1 }
+                        },
+                        "required": ["type"]
+                      }
+                    }
+                  },
+                  "required": ["allowed_client_events", "allowed_server_events"]
+                }
+              },
+              "required": ["data_channel"]
+            }
+          }
+        },
+        "transport": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "webrtc" },
+            "sdp": { "type": "string", "minLength": 1 }
+          },
+          "required": ["type", "sdp"]
+        }
+      },
+      "required": ["transport"]
+    },
+    "GptWebRtcSessionResponse": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "expires_at": { "type": "number", "minimum": 0 },
+            "store": { "type": "boolean" }
+          },
+          "required": ["id"]
+        },
+        "transport": {
+          "type": "object",
+          "properties": {
+            "type": { "const": "webrtc" },
+            "sdp": { "type": "string", "minLength": 1 }
+          },
+          "required": ["type", "sdp"]
+        }
+      },
+      "required": ["session", "transport"]
     },
     "LiveConnect": {
       "type": "object",

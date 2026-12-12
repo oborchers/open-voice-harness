@@ -28,6 +28,7 @@ const schema = `
   CREATE TABLE IF NOT EXISTS selected_conversations (folder TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id));
   CREATE TABLE IF NOT EXISTS transcript (sequence INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id), value TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS transcript_session_sequence ON transcript(session_id,sequence);
+  CREATE TABLE IF NOT EXISTS live_recordings (session_id TEXT PRIMARY KEY REFERENCES sessions(id), value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS approval_modes (folder TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('ask','auto')));
   CREATE TABLE IF NOT EXISTS typed_inputs (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), value TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS typed_inputs_session ON typed_inputs(session_id);

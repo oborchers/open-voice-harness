@@ -23,11 +23,12 @@ export const wireAudio = {
   pcma: { type: 'audio/pcma', rate: 8000 },
 } as const;
 
-function delegation(input: LiveConnect) {
+export function gptDelegation(input: LiveConnect) {
   const { acknowledgement_delay_ms, decisions, functionStrict, responses } = input.gptOptions ?? {};
   const settings = acknowledgement_delay_ms === undefined ? {} : { acknowledgement_delay_ms };
-  if (input.delegation === 'client') return { ...settings, type: 'client' };
-  if (input.delegation === 'decisions') return { ...settings, type: 'decisions', decisions };
+  if (input.delegation === 'client') return { ...settings, type: 'client' as const };
+  if (input.delegation === 'decisions')
+    return { ...settings, type: 'decisions' as const, decisions };
   const { hostedTools, ...options } = responses ?? {};
   const instructions = input.backendInstructions ?? input.instructions;
   const tools = [
@@ -43,7 +44,7 @@ function delegation(input: LiveConnect) {
   ];
   return {
     ...settings,
-    type: 'responses',
+    type: 'responses' as const,
     responses: {
       model: input.backendModel,
       ...(instructions ? { instructions } : {}),
@@ -111,7 +112,7 @@ export function startup(input: LiveConnect) {
             ]
           : []),
       ],
-      delegation: delegation(input),
+      delegation: gptDelegation(input),
     },
   };
 }

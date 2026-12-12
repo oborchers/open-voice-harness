@@ -9,6 +9,8 @@ import type {
   LiveCapabilities,
   LiveConnect,
   LiveEvent,
+  LiveRecording,
+  LiveRecordingHistory,
   LiveSocket,
   LiveSocketFactory,
   PlaybackProgress,
@@ -21,6 +23,7 @@ import { appendContent, countAppendTokens, fitsAppend, splitForAppend } from './
 import { startupContext } from './gpt-context';
 import { ClientDispatcher } from './client-dispatcher';
 import { GptAudio } from './gpt-audio';
+import { GptRecording, socketForkStart } from './gpt-recording';
 
 export const gptPriceVersion = '2026-12-11';
 export const gptActiveUsdPerMinute = 0.05;
@@ -87,11 +90,17 @@ export class GptLive implements LiveAdapter {
   private readonly injections = new Map<string, PendingInjection>();
   private responses: Responses | undefined;
   private client: ClientDispatcher | undefined;
+  protected recording: GptRecording | undefined;
+  protected forked = false;
+  private forkContextId: string | undefined;
+  private admitted: LiveRecordingHistory | undefined;
+  private omittedOnFallback = 0;
   constructor(
     private readonly factory: LiveSocketFactory,
     private readonly scheduler?: Scheduler,
     capabilities = gptLiveCapabilities,
     private readonly clientPorts?: ClientDispatcherPorts,
+    private readonly forkSocket?: (id: string) => LiveSocketFactory,
   ) {
     this.capabilities = clientPorts ? { ...capabilities, toolMode: 'client' } : capabilities;
   }
@@ -111,7 +120,7 @@ export class GptLive implements LiveAdapter {
     if (input.delegation === 'client' && (!this.clientPorts || !this.scheduler))
       throw new LiveConnectionRejected('Client delegation requires a dispatcher and scheduler');
   }
-  connect(input: LiveConnect): void {
+  connect(input: LiveConnect, recording?: LiveRecording): void {
     this.validate(input);
     const context = startupContext(input, this.capabilities.contextLimit!);
     this.close();
@@ -125,6 +134,8 @@ export class GptLive implements LiveAdapter {
     this.expiresAt = undefined;
     this.active = true;
     this.ready = false;
+    this.forkContextId = undefined;
+    this.admitted = context.admitted;
     this.injections.clear();
     const token = ++this.token;
     const continuationSeconds = input.idle?.continuationTimeoutSeconds ?? 0;
@@ -153,20 +164,41 @@ export class GptLive implements LiveAdapter {
             send: (event) => this.send(event),
           })
         : undefined;
-    if (context.omitted) this.omitted('startup', context.omitted);
-    this.socket = this.factory.open({
+    this.startTransport(input, context, recording, token);
+  }
+  private startTransport(
+    input: LiveConnect,
+    context: ReturnType<typeof startupContext>,
+    recording: LiveRecording | undefined,
+    token: number,
+  ): void {
+    this.recording = recording ? new GptRecording(recording, context.used) : undefined;
+    const source = this.forkSocket ? recording?.source : undefined;
+    this.forked = source !== undefined;
+    this.omittedOnFallback = recording?.source ? context.omitted : 0;
+    if (context.omitted && !recording?.source) this.omitted('startup', context.omitted);
+    if (source) this.openSocket(this.forkSocket!(source.id), socketForkStart(input), token);
+    else this.openSocket(this.factory, context.event, token);
+  }
+  private openSocket(factory: LiveSocketFactory, startup: object, token: number): void {
+    const recording = this.recording;
+    this.socket = factory.open({
       open: () => {
-        if (token === this.token && this.active) this.send(context.event, true);
+        if (token === this.token && this.active) this.send(startup, true);
       },
       message: (data) => {
         if (token === this.token) this.receive(data);
+        else recording?.receive(data);
       },
       error: (failure) => {
         if (token === this.token)
           this.error(failure === 'rejected' ? 'provider_rejected' : 'transport_error');
       },
       closed: () => {
-        if (token === this.token) this.ended('transport_closed');
+        recording?.finish();
+        if (token !== this.token) return;
+        if (this.active && this.forked) this.error('transport_error');
+        else this.ended('transport_closed');
       },
     });
   }
@@ -180,7 +212,11 @@ export class GptLive implements LiveAdapter {
     return false;
   }
   private error(code: string): void {
+    if (this.forked) code = 'fork_start_failed';
     this.emit({ type: 'error', providerGen: this.generation, code, message: code });
+  }
+  protected forkFailed(): void {
+    this.error('fork_start_failed');
   }
   private ended(reason: string): void {
     if (!this.active && !this.ready) return;
@@ -205,22 +241,17 @@ export class GptLive implements LiveAdapter {
   private event(event: { [key: string]: unknown }): void {
     const type = text(event['type']);
     if (type === gptProviderEvents.sessionClosed) {
+      this.recording?.event(event);
+      if (this.active && this.forked) {
+        this.error('provider_closed');
+        return;
+      }
       this.closedEvent(event);
       return;
     }
     if (!this.active) return;
     if (type === gptProviderEvents.sessionStarted) {
-      const session = object(event['session']);
-      this.connectionId = text(session['id']) || this.connectionId;
-      this.expiresAt = number(session['expires_at']);
-      this.ready = true;
-      this.responses?.ready(this.connectionId);
-      this.client?.event({ ...event, session: { ...session, id: this.connectionId } });
-      this.emit({
-        type: 'ready',
-        providerGen: this.generation,
-        ...(this.expiresAt !== undefined ? { expiresAt: this.expiresAt } : {}),
-      });
+      this.started(event);
       return;
     }
     this.client?.event(event);
@@ -234,6 +265,41 @@ export class GptLive implements LiveAdapter {
     )
       this.ack(text(event['client_event_id']), number(event['end_ms']));
     else this.delegationEvent(type, event);
+  }
+  private started(event: Record<string, unknown>): void {
+    const session = object(event['session']);
+    if (this.forked && !text(session['id'])) {
+      this.error('invalid_provider_event');
+      return;
+    }
+    this.connectionId = text(session['id']) || this.connectionId;
+    this.expiresAt = number(session['expires_at']);
+    this.ready = true;
+    this.responses?.ready(this.connectionId);
+    this.client?.event({ ...event, session: { ...session, id: this.connectionId } });
+    this.recordingStarted(session);
+    const source = this.forked ? this.recording?.port.source : undefined;
+    if (source) {
+      this.forkContextId = source.context.id;
+      this.setContextUsed(source.contextTokens);
+      const token = this.token;
+      if (!this.inject(source.context, 'silent')) {
+        if (this.active && token === this.token) this.forkFailed();
+        return;
+      }
+    }
+    // Audio may be needed to advance the provider timeline and acknowledge an append.
+    this.forked = false;
+    this.emit({
+      type: 'ready',
+      providerGen: this.generation,
+      ...(this.expiresAt !== undefined ? { expiresAt: this.expiresAt } : {}),
+    });
+  }
+  protected recordingStarted(session: Record<string, unknown>): void {
+    if (!this.forked && this.omittedOnFallback) this.omitted('startup', this.omittedOnFallback);
+    this.omittedOnFallback = 0;
+    this.recording?.started(session, this.forked, this.admitted);
   }
   private delegationEvent(type: string, event: Record<string, unknown>): void {
     if (type === gptProviderEvents.responseEvent)
@@ -250,12 +316,17 @@ export class GptLive implements LiveAdapter {
   }
   private providerError(event: { [key: string]: unknown }): void {
     const error = object(event['error']);
+    const append = this.injections.get(text(error['client_event_id']));
+    if (this.forkContextId !== undefined && append?.id === this.forkContextId) {
+      this.forkFailed();
+      return;
+    }
     const requestRejected = [
       'invalid_request_error',
       'authentication_error',
       'permission_error',
     ].includes(text(error['type']));
-    if (!this.ready && requestRejected) this.error('provider_rejected');
+    if (this.forked || (!this.ready && requestRejected)) this.error('provider_rejected');
     else if (!requestRejected) this.error('provider_error');
     else
       this.emit({
@@ -297,9 +368,9 @@ export class GptLive implements LiveAdapter {
       (used !== undefined && this.capabilities.contextLimit
         ? used / this.capabilities.contextLimit
         : undefined);
-    if (used !== undefined) this.contextUsed = Math.ceil(used);
+    if (used !== undefined) this.setContextUsed(Math.ceil(used));
     else if (ratio !== undefined && ratio <= 1)
-      this.contextUsed = Math.ceil(ratio * this.capabilities.contextLimit!);
+      this.setContextUsed(Math.ceil(ratio * this.capabilities.contextLimit!));
     const seconds = number(object(event['usage'])['seconds']);
     this.emit({
       type: 'usage',
@@ -367,8 +438,12 @@ export class GptLive implements LiveAdapter {
       this.omitted(id, contents.length);
       return false;
     }
-    this.contextUsed += tokens;
+    this.setContextUsed(this.contextUsed + tokens);
     return true;
+  }
+  private setContextUsed(tokens: number): void {
+    this.contextUsed = tokens;
+    if (this.recording) this.recording.contextTokens = tokens;
   }
   inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode): boolean {
     if (!this.ready || !this.active) throw new Error('Provider is disconnected');
@@ -430,6 +505,8 @@ export class GptLive implements LiveAdapter {
     if (!injection) return;
     this.injections.delete(id);
     if (--injection.remaining !== 0) return;
+    this.recording?.port.acknowledged(injection.id);
+    if (injection.id === this.forkContextId) this.forkContextId = undefined;
     if (injection.typed && offset !== undefined) this.client?.typed(injection.typed.text, offset);
     this.emit({
       type: 'injectAck',

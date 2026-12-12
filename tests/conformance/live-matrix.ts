@@ -73,6 +73,7 @@ function descriptorRows(descriptor: LiveAdapterDescriptor) {
         ? 'No practical cap'
         : tokens(context.appendTokens, ' content'),
     'Keep the same provider session': label[descriptor.resume],
+    ...(descriptor.fork ? { 'Fork a stored provider session': label[descriptor.fork] } : {}),
     Usage:
       usage.unit === 'none'
         ? 'None'

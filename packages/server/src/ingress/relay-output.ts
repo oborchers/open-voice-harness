@@ -94,7 +94,8 @@ export function rememberTranscript(
   store.transcript(id, {
     role: event.role,
     text: event.text,
-    ...(event.responseId ? { responseId: event.responseId, providerGen: event.providerGen } : {}),
+    ...(event.responseId ? { responseId: event.responseId } : {}),
+    providerGen: event.providerGen,
     origin: 'voice',
     hearing: event.role === 'user' ? 'received' : 'uncertain',
   });

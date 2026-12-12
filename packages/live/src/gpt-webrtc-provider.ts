@@ -3,18 +3,19 @@ import { gptProviderEvents } from './provider-events';
 import type {
   LiveAdapterPorts,
   LiveAuthorization,
+  GptForkWebRtcRequest,
+  GptWebRtcSessionResponse,
   LiveSocket,
   LiveSocketEvents,
   LiveSocketFactory,
   Scheduler,
   WebRtcProvider,
+  WebRtcSession,
 } from '@ovh/core/contracts';
-import { gptSocketOptions } from './gpt-transport';
+import { gptSocketOptions, gptStoredCloseGraceMs } from './gpt-transport';
+import { forkUrl } from './gpt-recording';
+import { object } from './protocol';
 
-interface Created {
-  session?: { id?: unknown; expires_at?: number };
-  transport?: { type?: string; sdp?: unknown };
-}
 /** GPT-Live signaling and sideband finalization stay with its protocol. */
 export function gptWebRtcProvider(
   ports: Pick<LiveAdapterPorts, 'http' | 'socket' | 'scheduler'>,
@@ -22,41 +23,72 @@ export function gptWebRtcProvider(
   endpoint = gptSocketOptions.url.replace(/^ws/, 'http'),
 ): WebRtcProvider {
   return {
-    async create(session, offer, signal) {
-      validateOffer(offer);
-      const response = await ports.http({
-        url: endpoint,
-        authorization,
-        body: { session, transport: { type: 'webrtc', sdp: offer } },
-        ...(signal ? { signal } : {}),
-      });
-      if ([400, 401, 403, 404, 422].includes(response.status))
-        throw new LiveConnectionRejected('WebRTC session creation rejected');
-      if (response.status !== 201) throw new Error('WebRTC session creation failed');
-      const created = (await response.json()) as Created;
-      const id = created.session?.id;
-      const answer = created.transport?.sdp;
-      if (
-        typeof id !== 'string' ||
-        !id ||
-        created.transport?.type !== 'webrtc' ||
-        typeof answer !== 'string' ||
-        !answer ||
-        answer.length > 48000
-      )
-        throw new Error('Invalid WebRTC session response');
-      const url = `${endpoint.replace(/^http/, 'ws')}/${encodeURIComponent(id)}/attach`;
-      const factory = ports.socket({ ...gptSocketOptions, url, authorization });
-      return {
-        id,
-        answer,
-        attach: (events, signal) => attach(factory, events, signal),
-        close: () => closeUnattached(factory, ports.scheduler),
-        ...(created.session?.expires_at !== undefined
-          ? { expiresAt: created.session.expires_at }
-          : {}),
-      };
+    create(session, offer, signal) {
+      return request(
+        endpoint,
+        offer,
+        { session, transport: { type: 'webrtc', sdp: offer } },
+        signal,
+      );
     },
+    fork(source, session, offer, signal) {
+      const body: GptForkWebRtcRequest = { session, transport: { type: 'webrtc', sdp: offer } };
+      return request(forkUrl(endpoint, source), offer, body, signal);
+    },
+  };
+  async function request(
+    url: string,
+    offer: string,
+    body: object,
+    signal?: AbortSignal,
+  ): Promise<WebRtcSession> {
+    validateOffer(offer);
+    const response = await ports.http({
+      url,
+      authorization,
+      body,
+      ...(signal ? { signal } : {}),
+    });
+    if ([400, 401, 403, 404, 422].includes(response.status))
+      throw new LiveConnectionRejected('WebRTC session creation rejected');
+    if (response.status !== 201) throw new Error('WebRTC session creation failed');
+    const created = createdMedia((await response.json()) as GptWebRtcSessionResponse);
+    const { id } = created;
+    const attachUrl = `${endpoint.replace(/^http/, 'ws')}/${encodeURIComponent(id)}/attach`;
+    const store = created.recordingEnabled ?? object(object(body)['session'])['store'];
+    const factory = ports.socket({
+      ...gptSocketOptions,
+      url: attachUrl,
+      authorization,
+      ...(store === true ? { closeGraceMs: gptStoredCloseGraceMs } : {}),
+    });
+    return {
+      ...created,
+      attach: (events, signal) => attach(factory, events, signal),
+      close: (finalized) => closeUnattached(factory, ports.scheduler, finalized),
+    };
+  }
+}
+
+function createdMedia(created: GptWebRtcSessionResponse) {
+  const id = created.session?.id;
+  const answer = created.transport?.sdp;
+  if (
+    typeof id !== 'string' ||
+    !id ||
+    created.transport?.type !== 'webrtc' ||
+    typeof answer !== 'string' ||
+    !answer ||
+    answer.length > 48000
+  )
+    throw new Error('Invalid WebRTC session response');
+  const expiresAt = created.session?.expires_at;
+  const store = created.session?.store;
+  return {
+    id,
+    answer,
+    ...(expiresAt === undefined ? {} : { expiresAt }),
+    ...(typeof store === 'boolean' ? { recordingEnabled: store } : {}),
   };
 }
 
@@ -74,11 +106,15 @@ function validateOffer(sdp: string): void {
 }
 
 /** Close-only retries never create another billable session. Finalization may remain unconfirmed. */
-async function closeUnattached(factory: LiveSocketFactory, scheduler: Scheduler): Promise<void> {
+async function closeUnattached(
+  factory: LiveSocketFactory,
+  scheduler: Scheduler,
+  finalized?: (data: string) => void,
+): Promise<void> {
   for (const delay of [250, 500]) {
     await new Promise<void>((resolve) => scheduler.after(delay, resolve));
     try {
-      await closeOnce(factory, scheduler);
+      await closeOnce(factory, scheduler, finalized);
       return;
     } catch (error) {
       if (error instanceof LiveConnectionRejected) throw error;
@@ -88,7 +124,11 @@ async function closeUnattached(factory: LiveSocketFactory, scheduler: Scheduler)
   throw new Error('WebRTC finalization unconfirmed');
 }
 
-async function closeOnce(factory: LiveSocketFactory, scheduler: Scheduler): Promise<void> {
+async function closeOnce(
+  factory: LiveSocketFactory,
+  scheduler: Scheduler,
+  finalized?: (data: string) => void,
+): Promise<void> {
   let confirmed!: () => void;
   let failed!: (error: Error) => void;
   let closing = false;
@@ -99,28 +139,36 @@ async function closeOnce(factory: LiveSocketFactory, scheduler: Scheduler): Prom
   const disconnected = () => {
     if (closing) failed(new Error('WebRTC finalization unconfirmed'));
   };
-  const socket = await attach(factory, {
+  const events: LiveSocketEvents = {
     open() {},
     message(data) {
       try {
-        if ((JSON.parse(data) as { type?: string }).type === gptProviderEvents.sessionClosed)
+        if ((JSON.parse(data) as { type?: string }).type === gptProviderEvents.sessionClosed) {
+          finalized?.(data);
           confirmed();
+        }
       } catch {
         /* Invalid provider events do not prove finalization. */
       }
     },
     error: disconnected,
     closed: disconnected,
+  };
+  const abort = new AbortController();
+  const cancel = scheduler.after(finalized ? gptStoredCloseGraceMs : 2000, () => {
+    if (closing) failed(new Error('WebRTC finalization unconfirmed'));
+    else abort.abort();
   });
-  closing = true;
-  const cancel = scheduler.after(2000, () => failed(new Error('WebRTC finalization unconfirmed')));
+  let socket: LiveSocket | undefined;
   try {
+    socket = await attach(factory, events, abort.signal);
+    closing = true;
     if (!socket.send(JSON.stringify({ type: gptProviderEvents.closeSession })))
       throw new Error('WebRTC close rejected');
     await completion;
   } finally {
     cancel();
-    socket.close();
+    socket?.close();
   }
 }
 

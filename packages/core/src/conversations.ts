@@ -24,8 +24,23 @@ interface Row {
   sequence: number;
   value: string;
 }
+export interface LiveRecordingCheckpoint {
+  id: string;
+  signature: string;
+  overrides: string[];
+  contextTokens: number;
+  through: number;
+  missing: { sequence: number; prefix?: number }[];
+  finalizedAt: number;
+}
+
+interface PendingRecording {
+  result: Promise<LiveRecordingCheckpoint | undefined>;
+  settle(value?: LiveRecordingCheckpoint): void;
+}
 /** One durable session is one conversation, independent of call/provider generations. */
 export class Conversations {
+  private readonly recordings = new Map<SessionId, PendingRecording>();
   constructor(
     private readonly db: DatabasePort,
     private readonly clock: Clock,
@@ -103,6 +118,44 @@ export class Conversations {
   history(id: SessionId): TranscriptEntry[] {
     return this.rows(id, 0, Number.MAX_SAFE_INTEGER);
   }
+  recording(
+    id: SessionId,
+  ): LiveRecordingCheckpoint | Promise<LiveRecordingCheckpoint | undefined> | undefined {
+    const pending = this.recordings.get(id);
+    if (pending) return pending.result;
+    const row = this.db
+      .query('SELECT value FROM live_recordings WHERE session_id=?')
+      .get(id) as Row | null;
+    return row ? (JSON.parse(row.value) as LiveRecordingCheckpoint) : undefined;
+  }
+  beginRecording(id: SessionId): (value?: () => LiveRecordingCheckpoint) => void {
+    this.discardRecording(id);
+    let settle!: PendingRecording['settle'];
+    const result = new Promise<LiveRecordingCheckpoint | undefined>((resolve) => {
+      settle = resolve;
+    });
+    const pending = { result, settle };
+    this.recordings.set(id, pending);
+    return (value) => {
+      if (this.recordings.get(id) !== pending) return;
+      this.recordings.delete(id);
+      const checkpoint = value?.();
+      if (checkpoint)
+        this.db
+          .query('INSERT INTO live_recordings VALUES(?,?)')
+          .run(id, JSON.stringify(checkpoint));
+      settle(checkpoint);
+    };
+  }
+  discardRecording(id: SessionId): void {
+    this.recordings.get(id)?.settle();
+    this.recordings.delete(id);
+    this.db.query('DELETE FROM live_recordings WHERE session_id=?').run(id);
+  }
+  stopRecordings(): void {
+    for (const pending of this.recordings.values()) pending.settle();
+    this.recordings.clear();
+  }
   append(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined {
     parseTranscriptInput(input);
     if (!input.text && !input.attachments?.length) return;
@@ -158,6 +211,7 @@ export class Conversations {
     ).map((row) => row.session_id);
   }
   remove(id: SessionId): void {
+    this.discardRecording(id);
     this.db
       .query(
         'DELETE FROM idempotency WHERE EXISTS (SELECT 1 FROM records WHERE session_id=? AND instr(idempotency.result,records.id)>0)',
