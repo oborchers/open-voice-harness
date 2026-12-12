@@ -18,7 +18,8 @@ policy = "active"
 skill_paths = ["skills"]
 
 [profile.agents.assistant]
-backend = "codex-acp"
+backend = "acp"
+harness = "codex"
 command = "bun"
 args = ["peer.ts", "acp"]
 

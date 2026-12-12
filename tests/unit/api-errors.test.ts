@@ -34,7 +34,7 @@ test('invalid JSON, schema, IDs, pagination, missing keys and event cursors rema
     for (const [path, method, body, key] of [
       ['/v1/session/connections', 'POST', '{', 'key'],
       ['/v1/session/connections', 'POST', '{}', 'key'],
-      ['/v1/session', 'POST', undefined, ''],
+      ['/v1/conversations', 'POST', undefined, ''],
       ['/v1/conversations/bad', 'GET'],
       ['/v1/conversations?limit=0', 'GET'],
       ['/v1/events?after=bad', 'GET'],
@@ -46,6 +46,8 @@ test('invalid JSON, schema, IDs, pagination, missing keys and event cursors rema
       expect(response.headers.get('content-type')).toContain('application/json');
       expect((await response.json()) as object).toHaveProperty('error');
     }
+    expect((await f.request('/v1/session', 'POST')).status).toBe(404);
+    expect((await f.request('/v1/session')).status).toBe(200);
     const first = await f.request('/v1/session/connections', 'POST', '{"kind":"client"}');
     expect(first.status).toBe(200);
     expect((await f.request('/v1/session/connections', 'POST', '{"kind":"provider"}')).status).toBe(

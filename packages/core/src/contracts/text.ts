@@ -1,4 +1,4 @@
-/** UTF-16 offsets remain compatible with String.length without splitting a code point. */
+/** UTF-16 offsets match String.length without splitting a code point. */
 export function textPage(value: string, offset: number, length: number) {
   let start = Math.min(offset, value.length);
   if (low(value.charCodeAt(start)) && start > 0) start--;

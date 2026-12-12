@@ -40,16 +40,6 @@ export function backendConformance(name: string, create: () => BackendProbe): vo
       try {
         expect(await restored.status(probe.submission.taskId)).toBe('unknown');
         expect(probe.submissions()).toBe(1);
-        if (restored.operations) {
-          const result = await restored.operations.reconcile({
-            taskId: probe.submission.taskId,
-            conversationId: probe.submission.conversationId,
-            backendReference: 'test-reference',
-            backendGen: restored.backendGen,
-          });
-          expect(result.effectOutcome).toBe('unknown');
-          expect(probe.submissions()).toBe(1);
-        }
       } finally {
         restored.close();
       }

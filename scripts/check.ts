@@ -6,9 +6,15 @@ import { run } from './run';
 import { fixtures } from './fixtures';
 import { coverageFailures, coverageReport } from './coverage';
 import { withoutGitEnvironment } from './environment';
+import { assertCurrentSchema, oasdiffExceptions } from './contract-policy';
 
 scanTracked();
 if (Bun.version !== '1.4.5') throw new Error('Use Bun 1.4.5');
+assertCurrentSchema(await Bun.file('schemas/runtime.json').text());
+const ignore = oasdiffExceptions(
+  await Bun.file('scripts/oasdiff-errors.txt').text(),
+  new Date().toISOString().slice(0, 10),
+);
 run(['bun', 'install', '--frozen-lockfile', '--ignore-scripts']);
 run(['bun', 'scripts/generate.ts', '--check']);
 run([
@@ -26,6 +32,7 @@ run([
   'tsconfig.json',
   'eslint.config.mjs',
   'eslint-platform.mjs',
+  'eslint-obsolete-terms.mjs',
   '.dependency-cruiser.cjs',
   'knip.json',
   '.prettierrc.json',
@@ -122,19 +129,19 @@ const baseline = Bun.spawnSync(['git', 'show', 'origin/main:schemas/openapi.json
   stdout: 'pipe',
   stderr: 'pipe',
 });
-if (baseline.exitCode === 0) {
-  await Bun.write('coverage/openapi-base.json', baseline.stdout);
-  run([
-    'oasdiff',
-    'breaking',
-    'coverage/openapi-base.json',
-    'schemas/openapi.json',
-    '--fail-on',
-    'ERR',
-    '--allow-external-refs=false',
-    '--err-ignore',
-    'scripts/oasdiff-errors.txt',
-  ]);
-} else
-  console.log('Initial API contract: no base schema exists. Breaking-change fixture is checked.');
+if (baseline.exitCode !== 0) throw new Error('OpenAPI baseline unavailable on origin/main');
+await Bun.write('coverage/openapi-base.json', baseline.stdout);
+await Bun.write('coverage/oasdiff-errors.txt', ignore);
+run([
+  'oasdiff',
+  'breaking',
+  'coverage/openapi-base.json',
+  'schemas/openapi.json',
+  '--fail-on',
+  'ERR',
+  '--allow-external-refs=false',
+  '--err-ignore',
+  'coverage/oasdiff-errors.txt',
+]);
+console.log('OpenAPI checked against origin/main');
 console.log('All runtime checks passed.');

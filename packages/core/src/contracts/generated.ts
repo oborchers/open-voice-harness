@@ -216,7 +216,7 @@ export type AudioControl =
       playbackEpoch: number;
       rendered: number;
       discarded: number;
-      reason?: "speech" | "manual" | "device";
+      reason: "speech" | "manual" | "device";
     }
   | {
       type: "receipt";
@@ -1114,7 +1114,7 @@ export interface AgentProfile {
   harness?: string;
   harness_model?: string;
   /**
-   * Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default.
+   * Opt into Codex translation of OVH rules and skills. Native discovery is the default.
    */
   translate_sources?: boolean;
   /**
@@ -1136,27 +1136,27 @@ export interface AgentProfile {
  */
 export interface BuiltinLimits {
   /**
-   * Optional explicit legacy budget. No default limit.
+   * Optional explicit budget. No default limit.
    */
   maxSteps?: number;
   /**
-   * Optional explicit legacy budget. No default limit.
+   * Optional explicit budget. No default limit.
    */
   maxCalls?: number;
   /**
-   * Optional explicit legacy budget. No default limit.
+   * Optional explicit budget. No default limit.
    */
   maxTokens?: number;
   /**
-   * Optional explicit legacy budget. No default limit.
+   * Optional explicit budget. No default limit.
    */
   maxContextChars?: number;
   /**
-   * Optional explicit legacy budget. No default limit.
+   * Optional explicit budget. No default limit.
    */
   maxOutputTokens?: number;
   /**
-   * Optional explicit legacy budget. No default limit.
+   * Optional explicit budget. No default limit.
    */
   taskTimeoutMs?: number;
   stepTimeoutMs?: number;
@@ -1532,7 +1532,7 @@ export interface LiveCapabilities {
   idleCapabilities?: IdleCapabilities;
   imageInput?: boolean;
   /**
-   * Explicitly unsupported live context injection. Omission preserves legacy adapter behavior.
+   * Explicitly unsupported live context injection. Omission uses the adapter default.
    */
   contextInjection?: "unsupported";
   interruptionSources?: ("provider" | "local")[];
@@ -1853,7 +1853,7 @@ export interface AgentLaunch {
   launcher?: string;
   harness_model?: string;
   /**
-   * Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default.
+   * Opt into Codex translation of OVH rules and skills. Native discovery is the default.
    */
   translate_sources?: boolean;
   /**
@@ -2456,58 +2456,6 @@ export interface Conversation {
   title: string;
   createdAt: string;
   lastActivityAt: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentOperation".
- */
-export interface AgentOperation {
-  idempotencyKey: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentReconciliation".
- */
-export interface AgentReconciliation {
-  taskId: TaskId;
-  conversationId: ConversationId;
-  backendReference: string;
-  backendGen: number;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentReconciled".
- */
-export interface AgentReconciled {
-  taskId: TaskId;
-  state: AgentStatus;
-  output: string;
-  effectOutcome: "known" | "unknown";
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentSteerOperation".
- */
-export interface AgentSteerOperation {
-  taskId: TaskId;
-  prompt: TaskText;
-  idempotencyKey: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentCancelOperation".
- */
-export interface AgentCancelOperation {
-  taskId: TaskId;
-  idempotencyKey: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentAnswerOperation".
- */
-export interface AgentAnswerOperation {
-  answer: RequestAnswer;
-  idempotencyKey: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

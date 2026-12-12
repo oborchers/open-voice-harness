@@ -144,6 +144,7 @@ test('real audio relay frames microphone/output, local clear sends no provider c
       playbackEpoch: welcome.playbackEpoch + 1,
       rendered: 1,
       discarded: 1,
+      reason: 'device',
     }),
   );
   packet.header.playbackEpoch++;

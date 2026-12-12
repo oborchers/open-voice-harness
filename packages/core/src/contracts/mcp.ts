@@ -22,3 +22,10 @@ export interface McpRuntime {
     limits?: { timeoutMs: number; maxBytes: number },
   ): Promise<Response>;
 }
+
+/** The readable form has exactly one double-underscore separator. */
+export function plainMcpServer(name: string): string | undefined {
+  if (/[^a-zA-Z0-9_-]/.test(name)) return;
+  const [server, tool, ...extra] = name.split('__');
+  if (server && tool && !tool.startsWith('_') && extra.length === 0) return server;
+}

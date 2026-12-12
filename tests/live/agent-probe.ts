@@ -41,7 +41,7 @@ writeFileSync(
 const mcpScript = resolve('tests/fixtures/agent-probe-mcp.ts');
 writeFileSync(
   join(home, 'config.toml'),
-  `config_version=1\n[profile.agents.worker]\nbackend="codex-acp"\ncommand=${JSON.stringify(resolve(adapter))}\nargs=[]\ncwd=${JSON.stringify(root)}\nrules=["selected-rules.md"]\nskills=[${JSON.stringify(join(skill, 'SKILL.md'))}]\noperationTimeoutMs=120000\n[[profile.agents.worker.mcpServers]]\nname="acceptance"\ncommand=${JSON.stringify(process.execPath)}\nargs=[${JSON.stringify(mcpScript)}]\n[[profile.agents.worker.mcpServers.env]]\nname="PROBE_EVIDENCE"\nvalue=${JSON.stringify(evidence)}\n`,
+  `config_version=1\n[profile.agents.worker]\nbackend="acp"\nharness="codex"\ncommand=${JSON.stringify(resolve(adapter))}\nargs=[]\ncwd=${JSON.stringify(root)}\nrules=["selected-rules.md"]\nskills=[${JSON.stringify(join(skill, 'SKILL.md'))}]\noperationTimeoutMs=120000\n[[profile.agents.worker.mcpServers]]\nname="acceptance"\ncommand=${JSON.stringify(process.execPath)}\nargs=[${JSON.stringify(mcpScript)}]\n[[profile.agents.worker.mcpServers.env]]\nname="PROBE_EVIDENCE"\nvalue=${JSON.stringify(evidence)}\n`,
 );
 const handlers = new Map<string, (input: JsonValue) => Promise<JsonValue>>();
 const runtime = start(

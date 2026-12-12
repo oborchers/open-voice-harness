@@ -19,6 +19,6 @@ sessionRef = "existing-claude-session"
 sender = "claude-session"
 
 [profile.agents.claude.operations]
-submit = "mcp__sessions__submit"
-status = "mcp__sessions__status"
-result = "mcp__sessions__result"
+submit = "sessions__submit"
+status = "sessions__status"
+result = "sessions__result"

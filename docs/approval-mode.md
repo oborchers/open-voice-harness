@@ -66,7 +66,7 @@ These entries do not trigger attention or enter spoken conversation history.
 OVH keeps ACP peers in their normal permission flow. The current adapter has no
 `session/set_mode` integration. Activating a peer's bypass mode could suppress
 permission requests before OVH can apply hooks or audit them. OVH-side handling
-therefore applies equally to `acp`, `codex-acp` and external request events.
+therefore applies equally to `acp` and external request events.
 
 Offline verification uses real ACP subprocess peers, local HTTP and SSE, mode
 persistence, voice-tool confirmation, hook denials and a switch back while a hook

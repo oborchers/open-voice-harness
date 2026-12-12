@@ -57,7 +57,7 @@ ovh trust --home <home>
 
 Trust the actual working folder. Trusting its parent alone does not enable it.
 Do not replace an existing configuration or global rule file wholesale.
-ACP agents retain their native rules and skill discovery. Do not enable legacy
+ACP agents retain their native rules and skill discovery. Do not enable
 `translate_sources` to work around an agent's own permissions.
 
 Example agent in a profile (install the chosen ACP executable separately):
@@ -69,9 +69,9 @@ command = "your-acp-executable"
 args = []
 ```
 
-OVH also supports `codex-acp` and `external-mcp`. Use the repository's
-`docs/runtime-contract.md` (Agent control) and `examples/acp/` for their specific
-contracts. Do not guess backend selectors or add permission-bypass arguments.
+For Codex, use `backend = "acp"` and `harness = "codex"`. OVH also supports
+`external-mcp` and `builtin`. See `docs/runtime-contract.md` (Agent control)
+and `examples/acp/` for concrete profiles.
 
 ## MCP servers and HTTP tools used by OVH
 

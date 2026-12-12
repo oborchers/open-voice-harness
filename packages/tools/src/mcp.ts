@@ -12,6 +12,7 @@ import type {
   ResolvedSources,
   McpServerConfig,
 } from '@ovh/core/contracts';
+import { plainMcpServer } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
 import { canonicalSchema, providerSchema, type Tools } from './registry';
 import {
@@ -23,18 +24,14 @@ import {
 } from './mcp-limits';
 import { McpClient } from './mcp-client';
 
+function mcpNameHash(value: string, digest: Digest): string {
+  return digest.hash(value).slice(0, 20);
+}
+
 export function qualifiedMcpName(server: string, tool: string, digest: Digest): string {
   const name = `${server}__${tool}`;
-  if (
-    /^[a-zA-Z0-9_-]+$/.test(name) &&
-    name.length <= 64 &&
-    !server.includes('__') &&
-    !server.endsWith('_') &&
-    !tool.includes('__') &&
-    !tool.startsWith('_')
-  )
-    return name;
-  return `${name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 41)}___${digest.hash(JSON.stringify([server, tool])).slice(0, 20)}`;
+  if (name.length <= 64 && plainMcpServer(name) === server) return name;
+  return `${name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 21)}___${mcpNameHash(server, digest)}${mcpNameHash(tool, digest)}`;
 }
 function selectedTool(config: McpServerConfig, name: string): boolean {
   return (
@@ -51,7 +48,6 @@ interface Route {
 /** No connection on construction. Routing never parses or reverses a provider name. */
 export class McpTools implements McpCall {
   private readonly servers: Map<string, McpClient>;
-  private readonly aliases = new Map<string, string>();
   private readonly routes = new Map<string, Route>();
   private registry: Tools | undefined;
   private gate: ToolInvocation | undefined;
@@ -76,7 +72,6 @@ export class McpTools implements McpCall {
     for (const [name, route] of this.routes) {
       if (route.server !== server) continue;
       this.registry?.removeTool(name, this.source(name));
-      this.aliases.delete(`mcp__${route.server.source.name}__${route.tool}`);
       this.routes.delete(name);
     }
   }
@@ -111,7 +106,6 @@ export class McpTools implements McpCall {
       validate,
       live: providerSchema(tool.inputSchema),
     });
-    this.aliases.set(`mcp__${server.source.name}__${tool.name}`, qualified);
     return descriptor;
   }
   async discover(name: string, signal?: AbortSignal): Promise<JsonValue> {
@@ -174,12 +168,18 @@ export class McpTools implements McpCall {
       truncated: unavailable.length > 32,
     });
   }
+  serverFor(name: string): string | undefined {
+    const encoded = /^[a-zA-Z0-9_-]{1,21}___([a-f0-9]{20})[a-f0-9]{20}$/.exec(name);
+    if (!encoded) return plainMcpServer(name);
+    return [...this.servers.keys()].find(
+      (server) => mcpNameHash(server, this.runtime.digest) === encoded[1],
+    );
+  }
   source(name: string): string {
-    const route = this.routes.get(this.aliases.get(name) ?? name);
+    const route = this.routes.get(name);
     return route ? `mcp:${route.server.source.name}/${route.tool}` : 'mcp:catalog';
   }
   async invoke(name: string, input: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
-    const qualified = this.aliases.get(name) ?? name;
     const result = this.gate
       ? (
           JSON.parse(
@@ -187,7 +187,7 @@ export class McpTools implements McpCall {
               await this.gate.invoke(
                 'mcp_call',
                 {
-                  name: qualified,
+                  name,
                   arguments: JSON.stringify(input),
                 },
                 undefined,
@@ -197,7 +197,7 @@ export class McpTools implements McpCall {
             ).text,
           ) as { result: JsonValue }
         ).result
-      : await this.execute(qualified, input, false, signal);
+      : await this.execute(name, input, false, signal);
     return mcpValue(result);
   }
   async search(
@@ -221,7 +221,7 @@ export class McpTools implements McpCall {
     ) as { status: string; result: { status?: string } };
     if (discovery.status !== 'succeeded' || discovery.result.status !== 'ready')
       throw new Error('MCP search discovery unavailable');
-    return this.invoke(`mcp__${server}__${tool}`, input, signal);
+    return this.invoke(qualifiedMcpName(server, tool, this.runtime.digest), input, signal);
   }
   private async execute(
     name: string,

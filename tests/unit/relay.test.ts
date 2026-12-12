@@ -68,6 +68,7 @@ test('clear accepts one epoch, rejects stale receipts and sends no cancel to pro
     playbackEpoch: clear.playbackEpoch,
     rendered: 2,
     discarded: 3,
+    reason: 'manual',
   };
   f.relay.receive(c.link, JSON.stringify(control));
   f.relay.receive(c.link, JSON.stringify(control));
@@ -263,6 +264,7 @@ test('malformed messages, epoch jumps, unnegotiated frames and pending finish re
       playbackEpoch: 500,
       rendered: 0,
       discarded: 0,
+      reason: 'manual',
     }),
   ]) {
     const f = fixture();

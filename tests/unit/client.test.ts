@@ -706,6 +706,7 @@ test('RTC controller signals offers, waits for media answer and sideband readine
     playbackEpoch: 2,
     rendered: 0,
     discarded: 0,
+    reason: 'speech',
   });
   f.audio.speech({ speaking: false, probability: 0, time: 0, mode: 'barge-in' });
   expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({ playbackEpoch: 2 });

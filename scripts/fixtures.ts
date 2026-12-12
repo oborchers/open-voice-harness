@@ -3,7 +3,8 @@ import type { EffectEvidence } from '../tests/conformance/guarantees';
 import { artifact } from './artifacts';
 import { ESLint } from 'eslint';
 import ts from 'typescript';
-import { parseConfig } from '@ovh/core';
+import { assertCurrentSchema, oasdiffExceptions } from './contract-policy';
+import { parseAudioControl, parseConfig } from '@ovh/core';
 import { neutrality, unitIsolation, browserBoundary } from './policy';
 import { licenseAllowed, highAdvisory } from './supply';
 import { coverageFailures } from './coverage';
@@ -26,12 +27,13 @@ const shape: Record<string, string> = {
   'effect-permit-cast': 'ovh/speech',
   platform: 'platform/boundary',
   sdk: 'no-restricted-imports',
+  'obsolete-terms': 'ovh/obsolete-terms',
 };
 function rejected(condition: boolean, name: string) {
   if (!condition) throw new Error(`Guardrail did not reject ${name}`);
 }
 export async function fixtures(): Promise<number> {
-  let count = 0;
+  let count = await contractFixtures();
   for (const [fixture, rule] of Object.entries(shape)) {
     const [result] = await lint.lintText(await text(`shape/${fixture}.txt`), {
       filePath: 'packages/core/src/store.ts',
@@ -274,8 +276,6 @@ export async function fixtures(): Promise<number> {
       '--fail-on',
       'ERR',
       '--allow-external-refs=false',
-      '--err-ignore',
-      'scripts/oasdiff-errors.txt',
     ],
     'api-path-removed',
   );
@@ -289,8 +289,6 @@ export async function fixtures(): Promise<number> {
       '--fail-on',
       'ERR',
       '--allow-external-refs=false',
-      '--err-ignore',
-      'scripts/oasdiff-errors.txt',
     ],
     'response-property-became-not-enum',
   );
@@ -312,5 +310,46 @@ export async function fixtures(): Promise<number> {
   rejected(format.exitCode !== 0, 'formatting');
   count++;
   return count;
+}
+async function contractFixtures(): Promise<number> {
+  const [growth] = await lint.lintText(await text('shape/obsolete-terms-growth.txt'), {
+    filePath: 'packages/server/src/platform/model.ts',
+  });
+  rejected(
+    growth?.messages.some((message) => message.ruleId === 'ovh/obsolete-terms') ?? false,
+    'obsolete term allowance growth',
+  );
+  for (const [path, validate, error] of [
+    ['schema-deprecated.json', assertCurrentSchema, 'deprecated'],
+    [
+      'clear-without-reason.json',
+      (source: string) => parseAudioControl(JSON.parse(source)),
+      'Invalid audio control',
+    ],
+    ...[
+      ['oasdiff-no-ticket.txt', 'expected ticket ID'],
+      ['oasdiff-no-expiry.txt', 'expected ticket ID'],
+      ['oasdiff-invalid-expiry.txt', 'invalid expiry date'],
+      ['oasdiff-expired.txt', 'expired'],
+    ].map(
+      ([path, error]) =>
+        [path, (source: string) => oasdiffExceptions(source, '2026-12-12'), error] as const,
+    ),
+  ] as const) {
+    const input = await text(path!);
+    let failed = false;
+    try {
+      validate(input);
+    } catch (issue) {
+      failed = issue instanceof Error && issue.message.includes(error!);
+    }
+    rejected(failed, path!);
+  }
+  const message = 'GET /v1/test API path removed without deprecation';
+  rejected(
+    oasdiffExceptions(`DR-9999 2026-12-12 ${message}\n`, '2026-12-12') === message + '\n',
+    'active oasdiff exception must retain the exact message',
+  );
+  return 7;
 }
 if (import.meta.main) console.log(`${await fixtures()} invalid guardrail fixtures rejected`);

@@ -21,7 +21,7 @@ test('client policy is closed to writes, shell, dynamic MCP and opaque agents', 
   const profile = effectiveConfig([], false).values.profile;
   profile.agents = {
     worker: { backend: 'builtin' },
-    external: { backend: 'codex-acp' },
+    external: { backend: 'acp', harness: 'codex' },
     remote: { backend: 'external-mcp' },
   };
   for (const name of [

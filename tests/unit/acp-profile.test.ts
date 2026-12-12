@@ -150,9 +150,10 @@ test('harness model is ACP-only and preserves the existing model configuration o
     parse({ backend: 'custom', model: { adapter: 'test-provider', model: 'test-model' } }).values
       .profile.agents?.['worker']?.model,
   ).toEqual({ adapter: 'test-provider', model: 'test-model' });
-  for (const backend of ['acp', 'codex-acp'])
+  for (const harness of ['claude-code', 'codex'])
     expect(
-      parse({ backend, harness_model: 'test-model' }).values.profile.agents?.['worker']
-        ?.harness_model,
+      parse({ backend: 'acp', harness, harness_model: 'test-model' }).values.profile.agents?.[
+        'worker'
+      ]?.harness_model,
     ).toBe('test-model');
 });

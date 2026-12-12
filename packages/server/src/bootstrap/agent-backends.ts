@@ -80,10 +80,9 @@ export function agentBackends(ports: {
       },
     ],
   ]);
-  registry.set('codex-acp', registry.get('acp')!);
   for (const [name, factory] of ports.backends ?? []) registry.set(name, factory);
   for (const [name, factory] of registry) {
-    if (['acp', 'codex-acp'].includes(name)) continue;
+    if (name === 'acp') continue;
     registry.set(name, (context) => {
       const instance = factory(context);
       return {

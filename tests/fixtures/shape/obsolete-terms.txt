@@ -1,0 +1,2 @@
+export const legacyRoute = '/v1/example';
+export const enableCompat = true;

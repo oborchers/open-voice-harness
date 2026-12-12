@@ -7,7 +7,7 @@ import { taskText } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
 
-for (const harness of ['claude-code', 'codex-acp'])
+for (const harness of ['claude-code', 'codex'])
   for (const model of [undefined, 'test-model']) {
     test(`${harness} model ${model ?? 'unspecified'} reaches the child without an implicit override`, async () => {
       const root = mkdtempSync(join(tmpdir(), 'ovh-acp-model-'));
@@ -17,8 +17,8 @@ for (const harness of ['claude-code', 'codex-acp'])
         join(home, 'config.toml'),
         `config_version=1
 [profile.agents.worker]
-backend=${JSON.stringify(harness === 'codex-acp' ? 'codex-acp' : 'acp')}
-${harness === 'claude-code' ? 'harness="claude-code"' : ''}
+backend="acp"
+harness=${JSON.stringify(harness)}
 ${model ? 'harness_model="test-model"' : ''}
 command=${JSON.stringify(process.execPath)}
 args=${JSON.stringify(['-e', 'console.log(JSON.stringify({model:process.env.ANTHROPIC_MODEL,codex:process.env.CODEX_CONFIG?JSON.parse(process.env.CODEX_CONFIG):null,literal:process.env.CUSTOM_MODE}));setInterval(()=>{},1000)'])}

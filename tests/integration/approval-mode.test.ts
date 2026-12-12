@@ -125,10 +125,10 @@ test('profile auto is the initial mode and bearer authentication protects reads 
   }
 });
 
-for (const backend of ['acp', 'codex-acp']) {
+for (const harness of ['claude-code', 'codex']) {
   for (const denied of [false, true]) {
-    test(`${backend}: real ACP permissions are single-use, silent and auditable, hook denial wins (${denied})`, async () => {
-      const config = `[profile.approvals]\nmode="auto"\n[profile.agents.worker]\nbackend="${backend}"\ncommand=${JSON.stringify(process.execPath)}\nargs=[${JSON.stringify(resolve('tests/fixtures/approval-peer.ts'))}]\n`;
+    test(`${harness}: real ACP permissions are single-use, silent and auditable, hook denial wins (${denied})`, async () => {
+      const config = `[profile.approvals]\nmode="auto"\n[profile.agents.worker]\nbackend="acp"\nharness="${harness}"\ncommand=${JSON.stringify(process.execPath)}\nargs=[${JSON.stringify(resolve('tests/fixtures/approval-peer.ts'))}]\n`;
       const s = setup(
         config,
         denied

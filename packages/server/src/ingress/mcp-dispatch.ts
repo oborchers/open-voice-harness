@@ -92,12 +92,16 @@ export class McpDispatch {
       access?: JobAccess;
     },
   ): Promise<Record<string, unknown>> {
-    const legacyStatus =
+    const sessionTaskStatus =
       params['name'] === 'agent_status' &&
       !this.jobs?.external(
         String((params['arguments'] as { task_id?: string } | undefined)?.task_id),
       );
-    if (this.jobs && !legacyStatus && agentJobTools.some((tool) => tool.name === params['name'])) {
+    if (
+      this.jobs &&
+      !sessionTaskStatus &&
+      agentJobTools.some((tool) => tool.name === params['name'])
+    ) {
       return callJobTool(this.jobs, params, context);
     }
     if (this.http?.definitions().some((tool) => tool.name === params['name'])) {

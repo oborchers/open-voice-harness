@@ -2,7 +2,8 @@ config_version = 1
 
 # Verification: ACP session startup passed with codex-acp 2.14.0 on macOS.
 [profile.agents.codex]
-backend = "codex-acp"
+backend = "acp"
+harness = "codex"
 # harness_model = "gpt-6.2-sol" # Optional: OVH always uses this model.
 command = "npx"
 args = ["--yes", "@agentclientprotocol/codex-acp@2.14.0"]

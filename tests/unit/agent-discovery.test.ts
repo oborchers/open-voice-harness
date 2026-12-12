@@ -17,19 +17,14 @@ test('external MCP calls discover each server once before invocation and share c
       return Promise.resolve({ state: 'accepted' });
     },
   });
-  const first = call.invoke('mcp__server__submit', {}),
-    second = call.invoke('mcp__server__status', {});
+  const first = call.invoke('server__submit', {}),
+    second = call.invoke('server__status', {});
   await Promise.resolve();
   expect(order).toEqual(['discover:server']);
   release();
   await Promise.all([first, second]);
-  await call.invoke('mcp__server__result', {});
-  expect(order).toEqual([
-    'discover:server',
-    'mcp__server__submit',
-    'mcp__server__status',
-    'mcp__server__result',
-  ]);
+  await call.invoke('server__result', {});
+  expect(order).toEqual(['discover:server', 'server__submit', 'server__status', 'server__result']);
 });
 test('failed discovery never invokes a tool and a later explicit request can rediscover', async () => {
   let discoveries = 0,
@@ -45,65 +40,33 @@ test('failed discovery never invokes a tool and a later explicit request can red
     },
   });
   for (let attempt = 0; attempt < 2; attempt++) {
-    const result = await Promise.allSettled([call.invoke('mcp__server__submit', {})]);
+    const result = await Promise.allSettled([call.invoke('server__submit', {})]);
     expect(result[0]?.status).toBe('rejected');
   }
   expect(discoveries).toBe(2);
   expect(invocations).toBe(0);
-  for (const name of ['plain', 'mcp__server', 'mcp____tool', 'mcp__server__'])
+  for (const name of ['plain', 'server', 'server___tool', 'server__', 'mcp__server__submit'])
     expect(call.invoke(name, {})).rejects.toThrow('qualified');
 });
-test('configured server names disambiguate separators and clients without discovery retain invocation compatibility', async () => {
-  const discovered: string[] = [];
-  const call = discoveringMcp(
-    {
-      discover: (server) => {
-        discovered.push(server);
-        return Promise.resolve();
-      },
-      invoke: () => Promise.resolve(null),
-    },
-    ['long', 'long__server'],
-  );
-  await call.invoke('mcp__long__server__submit', {});
-  expect(discovered).toEqual(['long__server']);
-  const plain = discoveringMcp({ invoke: (name) => Promise.resolve(name) });
-  expect(await plain.invoke('legacy-operation', {})).toBe('legacy-operation');
-});
-
-test('configured servers also discover canonical OVH qualified names', async () => {
-  const discovered: string[] = [];
-  const client = discoveringMcp(
-    {
-      discover: (server) => {
-        discovered.push(server);
-        return Promise.resolve();
-      },
-      invoke: (name) => Promise.resolve(name),
-    },
-    ['server'],
-  );
-  expect(await client.invoke('server__submit', {})).toBe('server__submit');
-  expect(discovered).toEqual(['server']);
+test('clients without discovery receive their operation name directly', async () => {
+  const client = discoveringMcp({ invoke: (name) => Promise.resolve(name) });
+  expect(await client.invoke('operation', {})).toBe('operation');
 });
 
 test('a not-ready discovery is retried after explicit authorization instead of poisoning the server cache', async () => {
   let ready = false,
     invokes = 0,
     discoveries = 0;
-  const client = discoveringMcp(
-    {
-      discover: () => {
-        discoveries++;
-        return Promise.resolve({ status: ready ? 'ready' : 'needs auth' });
-      },
-      invoke: () => {
-        invokes++;
-        return Promise.resolve(null);
-      },
+  const client = discoveringMcp({
+    discover: () => {
+      discoveries++;
+      return Promise.resolve({ status: ready ? 'ready' : 'needs auth' });
     },
-    ['server'],
-  );
+    invoke: () => {
+      invokes++;
+      return Promise.resolve(null);
+    },
+  });
   const first = await Promise.allSettled([client.invoke('server__submit', {})]);
   expect(first[0]?.status).toBe('rejected');
   ready = true;

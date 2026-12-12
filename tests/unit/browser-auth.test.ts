@@ -145,7 +145,7 @@ test('cookie snapshot and SSE stay bound to the audio session and never expose a
   const token = 'synthetic'.repeat(8);
   tokens.register(token, 'test-agent');
   const created = await route(
-    new Request('https://example.org/v1/session', {
+    new Request('https://example.org/v1/conversations', {
       method: 'POST',
       headers: {
         Host: 'example.org',

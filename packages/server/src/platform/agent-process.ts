@@ -160,8 +160,8 @@ function launchConfig(launch: AgentLaunch, cwd: string): object {
 function agentEnvironment(launch: AgentLaunch, cwd: string): NodeJS.ProcessEnv {
   const env = commandEnvironment();
   // Direct port callers use Codex native discovery unless translation is explicit.
-  const launcher = launch.launcher ?? 'codex-acp';
-  const codex = ['codex', 'codex-acp'].includes(launcher);
+  const launcher = launch.launcher ?? 'codex';
+  const codex = launcher === 'codex';
   if (launch.harness_model && !codex && launcher !== 'claude-code')
     throw new Error('Model mapping requires a known harness; use args or env for other agents');
   const names = [

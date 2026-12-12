@@ -196,10 +196,7 @@ function registerBackends({
       : {}),
     ...(ports.adapters.mcp
       ? {
-          mcp: discoveringMcp(
-            ports.adapters.mcp,
-            ports.adapters.sources?.mcpServers.map((server) => server.name) ?? [],
-          ),
+          mcp: discoveringMcp(ports.adapters.mcp),
         }
       : {}),
     ...(ports.adapters.backends ? { backends: ports.adapters.backends } : {}),

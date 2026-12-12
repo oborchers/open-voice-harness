@@ -40,8 +40,7 @@ deliberately selects a cheaper model and disables filesystem settings, user
 hooks and inherited MCP servers. No login is copied or replaced.
 
 `harness` is an open launcher-policy selector. The Claude example selects
-`claude-code`. The `codex-acp` backend selects its compatible policy implicitly;
-`harness = "codex"` also selects it. Without `harness_model`, OVH supplies no model
+`claude-code`. The Codex example selects `codex`. Without `harness_model`, OVH supplies no model
 setting. To use one model whenever OVH starts the CLI, uncomment `harness_model` in the
 example. Claude receives it as `ANTHROPIC_MODEL`, which takes priority over
 ordinary `settings.model`. Codex receives `harness_model` in its process-local

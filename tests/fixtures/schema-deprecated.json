@@ -1,0 +1,8 @@
+{
+  "$defs": {
+    "Example": {
+      "type": "string",
+      "deprecated": true
+    }
+  }
+}

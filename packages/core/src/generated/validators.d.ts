@@ -106,13 +106,7 @@ export function ConversationId(data: unknown): data is import('../contracts/gene
 export function TaskText(data: unknown): data is import('../contracts/generated').TaskText;
 export function EffectGuarantee(data: unknown): data is import('../contracts/generated').EffectGuarantee;
 export function Conversation(data: unknown): data is import('../contracts/generated').Conversation;
-export function AgentOperation(data: unknown): data is import('../contracts/generated').AgentOperation;
-export function AgentReconciliation(data: unknown): data is import('../contracts/generated').AgentReconciliation;
-export function AgentReconciled(data: unknown): data is import('../contracts/generated').AgentReconciled;
 export function SecretReference(data: unknown): data is import('../contracts/generated').SecretReference;
-export function AgentSteerOperation(data: unknown): data is import('../contracts/generated').AgentSteerOperation;
-export function AgentCancelOperation(data: unknown): data is import('../contracts/generated').AgentCancelOperation;
-export function AgentAnswerOperation(data: unknown): data is import('../contracts/generated').AgentAnswerOperation;
 export function ModelToolCall(data: unknown): data is import('../contracts/generated').ModelToolCall;
 export function ModelStep(data: unknown): data is import('../contracts/generated').ModelStep;
 export function ModelExchange(data: unknown): data is import('../contracts/generated').ModelExchange;

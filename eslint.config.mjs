@@ -1,4 +1,5 @@
 import eslint from '@eslint/js';
+import { obsoleteTermsRule } from './eslint-obsolete-terms.mjs';
 import { platformRule } from './eslint-platform.mjs';
 import tseslint from 'typescript-eslint';
 
@@ -75,8 +76,8 @@ export default tseslint.config(
   },
   {
     files: ['packages/**/*.ts', 'apps/**/*.ts', 'apps/**/*.tsx'],
-    plugins: { ovh: { rules: { speech: speechRule } } },
-    rules: { ...shapeRules, 'ovh/speech': 'error' },
+    plugins: { ovh: { rules: { speech: speechRule, 'obsolete-terms': obsoleteTermsRule } } },
+    rules: { ...shapeRules, 'ovh/speech': 'error', 'ovh/obsolete-terms': 'error' },
   },
   {
     files: ['packages/{core,live,tools,agents}/**/*.ts', 'apps/web/**/*.ts', 'apps/web/**/*.tsx'],

@@ -34,7 +34,7 @@ function registry() {
   };
 }
 function config(mode: string) {
-  return `[profile.agents.worker]\nbackend="codex-acp"\ncommand=${JSON.stringify(process.execPath)}\nargs=[${JSON.stringify(resolve('tests/fixtures/acp-peer.ts'))},"${mode}"]\n`;
+  return `[profile.agents.worker]\nbackend="acp"\nharness="codex"\ncommand=${JSON.stringify(process.execPath)}\nargs=[${JSON.stringify(resolve('tests/fixtures/acp-peer.ts'))},"${mode}"]\n`;
 }
 test('bootstrap config connects registered agent tools to durable state and REST answers', async () => {
   const options = folder(config('permission'));
@@ -77,7 +77,7 @@ test('bootstrap config connects registered agent tools to durable state and REST
 });
 test('external session events require matching authenticated sender and deduplicate callbacks', async () => {
   const options = folder(
-    '[auth]\nmode="token"\n[profile.agents.worker]\nbackend="external-mcp"\nsessionRef="external"\nsender="session-sender"\n[profile.agents.worker.operations]\nsubmit="mcp__test__send"\nstatus="mcp__test__status"\nresult="mcp__test__result"\nanswer="mcp__test__answer"\n',
+    '[auth]\nmode="token"\n[profile.agents.worker]\nbackend="external-mcp"\nsessionRef="external"\nsender="session-sender"\n[profile.agents.worker.operations]\nsubmit="test__send"\nstatus="test__status"\nresult="test__result"\nanswer="test__answer"\n',
   );
   const token = createToken(options, 'session-sender');
   const wrong = createToken(options, 'other');
@@ -134,7 +134,7 @@ test('external session events require matching authenticated sender and deduplic
     expect((await send(token)).status).toBe(200);
     expect(runtime.inputs.list()).toHaveLength(1);
     await runtime.inputs.answer({ requestId: input.requestId, outcome: 'answered', text: 'unit' });
-    expect(calls).toContain('mcp__test__answer');
+    expect(calls).toContain('test__answer');
     const completed = { ...event, type: 'completed', output: 'Tests passed' };
     const response = await fetch(runtime.url + 'v1/agents/events', {
       method: 'POST',
@@ -178,6 +178,7 @@ test('unknown backends and incomplete configured agents fail before any process 
   for (const text of [
     '[profile.agents.worker]\nbackend="missing"',
     '[profile.agents.worker]\nbackend="codex-acp"',
+    '[profile.agents.worker]\nbackend="acp"\nharness="codex"',
     '[profile.agents.worker]\nbackend="external-mcp"',
   ]) {
     const options = folder(text);
@@ -254,7 +255,7 @@ test('agent registry accepts a new backend string and consumes selected sources 
         name: 'test',
         value: {
           config_version: 1,
-          profile: { agents: { worker: { backend: 'codex-acp', command: 'fake' } } },
+          profile: { agents: { worker: { backend: 'acp', harness: 'codex', command: 'fake' } } },
         },
       },
     ],
@@ -368,7 +369,7 @@ test('attention summaries are bounded while full pending requests remain availab
 
 test('the optional MCP client port discovers a configured server before its first agent operation', async () => {
   const options = folder(
-    '[profile.agents.worker]\nbackend="external-mcp"\nsessionRef="example"\n[profile.agents.worker.operations]\nsubmit="mcp__sessions__submit"\n',
+    '[profile.agents.worker]\nbackend="external-mcp"\nsessionRef="example"\n[profile.agents.worker.operations]\nsubmit="sessions__submit"\n',
   );
   const order: string[] = [];
   let invoked: () => void = () => {};
@@ -400,7 +401,7 @@ test('the optional MCP client port discovers a configured server before its firs
   try {
     const task = runtime.agents.submit('worker', taskText('Run tests'), 'one');
     await ready;
-    expect(order).toEqual(['discover:sessions', 'mcp__sessions__submit']);
+    expect(order).toEqual(['discover:sessions', 'sessions__submit']);
     expect(runtime.agents.result(task.taskId).state).toBe('accepted');
   } finally {
     runtime.close();
@@ -410,7 +411,7 @@ test('the optional MCP client port discovers a configured server before its firs
 
 test('the merged source loader hands selected rule text and skill files to the existing agent factory', async () => {
   const options = folder(
-    '[profile.agents.worker]\nbackend="codex-acp"\ntranslate_sources=true\ncommand="scripted-acp"\n[profile.sources]\nskill_paths=["skills"]\n',
+    '[profile.agents.worker]\nbackend="acp"\nharness="codex"\ntranslate_sources=true\ncommand="scripted-acp"\n[profile.sources]\nskill_paths=["skills"]\n',
   );
   writeFileSync(join(options.home, 'AGENTS.md'), 'LOADED_RULE_FOR_AGENT');
   const skill = join(options.home, 'skills', 'handoff');

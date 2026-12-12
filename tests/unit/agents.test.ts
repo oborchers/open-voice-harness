@@ -227,12 +227,12 @@ function external() {
     scheduler: timer.scheduler,
     timeoutMs: 30_000,
     operations: {
-      submit: 'mcp__test__send',
-      status: 'mcp__test__status',
-      cancel: 'mcp__test__cancel',
-      steer: 'mcp__test__steer',
-      answer: 'mcp__test__answer',
-      result: 'mcp__test__result',
+      submit: 'test__send',
+      status: 'test__status',
+      cancel: 'test__cancel',
+      steer: 'test__steer',
+      answer: 'test__answer',
+      result: 'test__result',
     },
     call: {
       invoke: (name, input) => {
@@ -277,7 +277,7 @@ test('external session maps configured MCP operations and preserves identity, an
   await s.backend.submit(submission);
   expect(s.calls.length).toBe(1);
   expect(s.calls[0]).toMatchObject({
-    name: 'mcp__test__send',
+    name: 'test__send',
     input: { session: 'session', taskId, prompt: 'Run tests' },
   });
   expect(s.backend.submit({ ...submission, prompt: taskText('new') })).rejects.toThrow('conflict');

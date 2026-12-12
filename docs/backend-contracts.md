@@ -80,30 +80,13 @@ The built-in backend declares `gated` through the task gate described below. No 
 `maxConcurrentTasks` is optional; absence means unknown. ACP declares its enforced
 single active task. This differs from the platform's process-count limit.
 
-## Optional operations and recovery
+## Operation idempotency
 
-Existing backend method shapes stay intact. The optional `AgentBackend.operations`
-object adds keyed `steer`, `cancel`, `answer` and `reconcile`, using generated
-payloads. Existing backends do not implement this extension. Callers must inspect
-its presence and never infer support from permission-request capability.
-
-Submit already carries `idempotencyKey`. The optional operations carry one too.
-Keys are scoped by backend identity and operation. An adapter must return the
-first outcome for the same key and payload, and reject changed payloads. An
-uncertain operation must not be sent again automatically. Cancellation returns
-`requested`; only observed backend termination can establish `cancelled`.
-
-`operationIdempotency` declares `none`, `connection` or `durable` separately for
-submit, steer, cancel and answer. All current adapters conservatively declare
-connection-local submit deduplication and no keyed guarantee for the other
-operations. Their maps do not establish crash durability. The core's durable
-acceptance key and provider call journal remain separate guarantees.
-
-`reconcile` receives conversation, task, backend reference and generation. It
-reads surviving backend evidence after loss. It must not resubmit work, answer
-a request or repeat an effect. It returns canonical task state plus
-`effectOutcome: known | unknown`. Missing evidence stays `unknown`. A transcript
-or a summary cannot resolve an unknown external effect.
+Submit carries an `idempotencyKey` scoped to the backend and operation.
+Current adapters provide connection-local submit deduplication. The core's
+durable acceptance key and provider call journal are separate guarantees.
+Cancellation returns `requested`. Only observed termination establishes
+`cancelled`.
 
 ## Shared effect gate
 

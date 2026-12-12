@@ -901,12 +901,18 @@ for (const scope of ['', 'api_scope="local"'])
     };
     expect(config.values.server.api_scope).toBe('local');
     expect(config.values.server.api_port).toBe(Number(new URL(base).port));
-    const created = await fetch(base + 'v1/session', {
+    const sessionCreation = {
       method: 'POST',
       headers: { ...authorization, 'Idempotency-Key': 'local-session' },
+    };
+    expect((await fetch(base + 'v1/session', sessionCreation)).status).toBe(404);
+    expect((await fetch(base + 'v1/conversations', sessionCreation)).status).toBe(404);
+    const created = await app.request('/v1/conversations', {
+      method: 'POST',
+      headers: { ...browserHeaders, 'Idempotency-Key': 'browser-conversation' },
     });
     expect(created.status).toBe(200);
-    expect(await created.json()).toHaveProperty('session.id');
+    expect(await created.json()).toHaveProperty('snapshot.session.id');
     for (const path of [
       '',
       'client.js',

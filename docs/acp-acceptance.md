@@ -1,8 +1,7 @@
 # General ACP launcher acceptance
 
-The generic `acp` backend and compatible `codex-acp` alias use ACP v1 without a
-vendor version lock. The historical `codexAcpVersion` export remains available
-as a previously tested version, not a handshake requirement. The protocol RPC
+The `acp` backend uses ACP v1 without a vendor version lock. The
+`codexAcpVersion` export records a previously tested version. The protocol RPC
 layer remains unchanged. ACP profiles use a lazy process pool. Each direct
 process carries one task, and each named profile defaults to two active tasks.
 
@@ -118,8 +117,7 @@ probe was needed or performed for this increment. Probe cost: USD 0.
 
 ACP profiles default to `maxConcurrentTasks = 2` and `queueLimit = 20`.
 The runtime profile defaults to `agent_process_limit = 4` across all named ACP
-profiles and the `codex-acp` alias. These are configurable limits, not fixed
-machine assumptions. Four direct processes are a moderate default for a 16 GB
+profiles. Both limits are configurable. Four direct processes are a moderate default for a 16 GB
 machine when each CLI uses several hundred MB. Actual memory depends on the
 CLI, context and its own children. This is sizing guidance, not a measured cap.
 

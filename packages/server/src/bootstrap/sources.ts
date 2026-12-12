@@ -40,7 +40,7 @@ export function loadSources(
   for (const [name, agent] of Object.entries(loaded.config.values.profile.agents ?? {})) {
     if (agent.translate_sources)
       sources.diagnostics.push(
-        `${name}: translate_sources enables legacy Codex source overrides; native harness settings may be replaced`,
+        `${name}: translate_sources enables Codex source overrides; native harness settings may be replaced`,
       );
   }
   const options = loaded.config.values.profile.sources;

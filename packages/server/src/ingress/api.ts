@@ -117,8 +117,6 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return json(options.config);
       case 'GET /v1/session':
         return json(options.store.snapshot(state.read(request)));
-      case 'POST /v1/session':
-        return json(state.create(sender, key));
       case 'POST /v1/session/connections': {
         const input = parseConnection(await readJson(request));
         return json(
@@ -182,21 +180,6 @@ function apiState(options: ApiOptions) {
       transport: () => voiceTransport(options),
       attachments: options.conversationInputs?.attachments.policy,
     }),
-    create(sender: string, key: string) {
-      let createdId: SessionId | undefined;
-      const result = options.store.mutate(
-        `${sender}:/v1/session:${folder}`,
-        key,
-        'new-session',
-        () => {
-          const created = options.store.create(folder);
-          createdId = created.id;
-          return options.store.snapshot(created.id);
-        },
-      );
-      if (createdId) control.select(createdId);
-      return result;
-    },
   };
 }
 

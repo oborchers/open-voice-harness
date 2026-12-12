@@ -322,6 +322,7 @@ test('clear and disconnect grace expiration requeue in-flight deliveries; stale 
     playbackEpoch: f.state().playbackEpoch + 1,
     rendered: 0,
     discarded: 100,
+    reason: 'manual',
   });
   expect(f.messages.get(message.message.id).attempts[0]!.state).toBe('interrupted');
   f.time.advance(1000);

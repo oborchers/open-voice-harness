@@ -60,7 +60,6 @@ Selecting another conversation sends the current audio client a `connection`
 event with reason `conversation_changed` before closing its socket and provider.
 The UI can use that event to finish its call display. A late close or message
 from an old socket remains bound to its old relay and cannot affect a new call.
-The legacy `POST /v1/session` now changes the actual voice selection too.
 
 ## Transcript and live updates
 

@@ -3,7 +3,12 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start, createToken, trust, configuration } from '@ovh/server';
-import type { Snapshot, Session, EffectiveConfig } from '@ovh/core/contracts';
+import type {
+  ConversationSelection,
+  Snapshot,
+  Session,
+  EffectiveConfig,
+} from '@ovh/core/contracts';
 import { parseEvent } from '@ovh/core';
 
 const cleanup: (() => void)[] = [];
@@ -101,45 +106,49 @@ test('real listener validates requests, cursors, origins, hosts and unknown rout
     (await fetch(runtime.url + 'v1/session/connections', { method: 'POST', body: 'invalid' }))
       .status,
   ).toBe(400);
-  expect((await fetch(runtime.url + 'v1/session', { method: 'POST' })).status).toBe(400);
+  expect((await fetch(runtime.url + 'v1/session', { method: 'POST' })).status).toBe(404);
+  expect((await fetch(runtime.url + 'v1/conversations', { method: 'POST' })).status).toBe(400);
   const attached = await read<Session>(
     await fetch(runtime.url + 'v1/session/connections', body('client', 'across-sessions')),
   );
 
-  const first = await read<Snapshot>(
-    await fetch(runtime.url + 'v1/session', {
+  const first = await read<ConversationSelection>(
+    await fetch(runtime.url + 'v1/conversations', {
       method: 'POST',
       headers: { 'Idempotency-Key': 'new' },
     }),
   );
-  const second = await read<Snapshot>(
-    await fetch(runtime.url + 'v1/session', {
+  const second = await read<ConversationSelection>(
+    await fetch(runtime.url + 'v1/conversations', {
       method: 'POST',
       headers: { 'Idempotency-Key': 'new' },
     }),
   );
   expect(first).toEqual(second);
-  const latest = await read<Snapshot>(
-    await fetch(runtime.url + 'v1/session', {
+  const latest = await read<ConversationSelection>(
+    await fetch(runtime.url + 'v1/conversations', {
       method: 'POST',
       headers: { 'Idempotency-Key': 'newer' },
     }),
   );
-  expect(latest.session.id).not.toBe(first.session.id);
-  await fetch(runtime.url + 'v1/session', {
+  expect(latest.snapshot.session.id).not.toBe(first.snapshot.session.id);
+  await fetch(runtime.url + 'v1/conversations', {
     method: 'POST',
     headers: { 'Idempotency-Key': 'new' },
   });
   const current = await read<Snapshot>(await fetch(runtime.url + 'v1/session'));
-  expect(current.session.id).toBe(latest.session.id);
+  expect(current.session.id).toBe(latest.snapshot.session.id);
   const retriedAttach = await read<Session>(
     await fetch(runtime.url + 'v1/session/connections', body('client', 'across-sessions')),
   );
   expect(retriedAttach).toEqual(attached);
   expect((await read<Snapshot>(await fetch(runtime.url + 'v1/session'))).session.clientGen).toBe(0);
 
-  const openapi = await read<{ paths: object }>(await fetch(runtime.url + 'v1/openapi.json'));
-  expect(Object.keys(openapi.paths)).toContain('/v1/session');
+  const openapi = await read<{ paths: Record<string, object> }>(
+    await fetch(runtime.url + 'v1/openapi.json'),
+  );
+  expect(Object.keys(openapi.paths['/v1/session']!)).toEqual(['get']);
+  expect(openapi.paths['/v1/conversations']).toHaveProperty('post');
 });
 
 test('rejects unauthenticated public binds and tunnels before opening a listener', () => {

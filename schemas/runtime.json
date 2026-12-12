@@ -1389,7 +1389,7 @@
         },
         "contextInjection": {
           "enum": ["unsupported"],
-          "description": "Explicitly unsupported live context injection. Omission preserves legacy adapter behavior."
+          "description": "Explicitly unsupported live context injection. Omission uses the adapter default."
         },
         "interruptionSources": {
           "type": "array",
@@ -2097,7 +2097,15 @@
               "enum": ["speech", "manual", "device"]
             }
           },
-          "required": ["type", "clientGen", "providerGen", "playbackEpoch", "rendered", "discarded"]
+          "required": [
+            "type",
+            "clientGen",
+            "providerGen",
+            "playbackEpoch",
+            "rendered",
+            "discarded",
+            "reason"
+          ]
         },
         {
           "type": "object",
@@ -3680,7 +3688,7 @@
         "translate_sources": {
           "type": "boolean",
           "default": false,
-          "description": "Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default."
+          "description": "Opt into Codex translation of OVH rules and skills. Native discovery is the default."
         },
         "idleTimeoutMs": {
           "type": "integer",
@@ -3975,7 +3983,7 @@
         "translate_sources": {
           "type": "boolean",
           "default": false,
-          "description": "Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default."
+          "description": "Opt into Codex translation of OVH rules and skills. Native discovery is the default."
         },
         "idleTimeoutMs": {
           "type": "integer",
@@ -4754,57 +4762,6 @@
       },
       "required": ["id", "sessionId", "title", "createdAt", "lastActivityAt"]
     },
-    "AgentOperation": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "idempotencyKey": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": ["idempotencyKey"]
-    },
-    "AgentReconciliation": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "taskId": {
-          "$ref": "#/$defs/TaskId"
-        },
-        "conversationId": {
-          "$ref": "#/$defs/ConversationId"
-        },
-        "backendReference": {
-          "type": "string",
-          "minLength": 1
-        },
-        "backendGen": {
-          "type": "integer",
-          "minimum": 0
-        }
-      },
-      "required": ["taskId", "conversationId", "backendReference", "backendGen"]
-    },
-    "AgentReconciled": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "taskId": {
-          "$ref": "#/$defs/TaskId"
-        },
-        "state": {
-          "$ref": "#/$defs/AgentStatus"
-        },
-        "output": {
-          "type": "string"
-        },
-        "effectOutcome": {
-          "enum": ["known", "unknown"]
-        }
-      },
-      "required": ["taskId", "state", "output", "effectOutcome"]
-    },
     "SecretReference": {
       "type": "object",
       "additionalProperties": false,
@@ -4822,51 +4779,6 @@
         }
       },
       "required": ["store", "name"]
-    },
-    "AgentSteerOperation": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "taskId": {
-          "$ref": "#/$defs/TaskId"
-        },
-        "prompt": {
-          "$ref": "#/$defs/TaskText"
-        },
-        "idempotencyKey": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": ["taskId", "prompt", "idempotencyKey"]
-    },
-    "AgentCancelOperation": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "taskId": {
-          "$ref": "#/$defs/TaskId"
-        },
-        "idempotencyKey": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": ["taskId", "idempotencyKey"]
-    },
-    "AgentAnswerOperation": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "answer": {
-          "$ref": "#/$defs/RequestAnswer"
-        },
-        "idempotencyKey": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": ["answer", "idempotencyKey"]
     },
     "ModelToolCall": {
       "type": "object",
@@ -5103,32 +5015,32 @@
         "maxSteps": {
           "type": "integer",
           "minimum": 1,
-          "description": "Optional explicit legacy budget. No default limit."
+          "description": "Optional explicit budget. No default limit."
         },
         "maxCalls": {
           "type": "integer",
           "minimum": 1,
-          "description": "Optional explicit legacy budget. No default limit."
+          "description": "Optional explicit budget. No default limit."
         },
         "maxTokens": {
           "type": "integer",
           "minimum": 1,
-          "description": "Optional explicit legacy budget. No default limit."
+          "description": "Optional explicit budget. No default limit."
         },
         "maxContextChars": {
           "type": "integer",
           "minimum": 100,
-          "description": "Optional explicit legacy budget. No default limit."
+          "description": "Optional explicit budget. No default limit."
         },
         "maxOutputTokens": {
           "type": "integer",
           "minimum": 1,
-          "description": "Optional explicit legacy budget. No default limit."
+          "description": "Optional explicit budget. No default limit."
         },
         "taskTimeoutMs": {
           "type": "integer",
           "minimum": 0,
-          "description": "Optional explicit legacy budget. No default limit."
+          "description": "Optional explicit budget. No default limit."
         },
         "stepTimeoutMs": {
           "type": "integer",
@@ -6584,10 +6496,6 @@
     "/v1/session": {
       "get": {
         "response": "Snapshot"
-      },
-      "post": {
-        "response": "Snapshot",
-        "idempotent": true
       }
     },
     "/v1/session/connections": {

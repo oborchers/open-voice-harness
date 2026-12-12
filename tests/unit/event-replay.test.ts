@@ -281,14 +281,17 @@ test('bearer and unauthenticated streams enforce the replay limit and recover th
     await reader.read();
     expect(new TextDecoder().decode((await reader.read()).value)).toContain(foreign.id);
     const created = await route(
-      new Request('http://localhost/v1/session', {
+      new Request('http://localhost/v1/conversations', {
         method: 'POST',
         headers: { ...headers, 'Idempotency-Key': 'new-session' },
       }),
     );
-    const next = (await created.json()) as { session: { id: string } };
-    expect(next.session.id).not.toBe(session.id);
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain(next.session.id);
+    expect(created.status).toBe(200);
+    const next = (await created.json()) as { conversation: { sessionId: string } };
+    expect(next.conversation.sessionId).not.toBe(session.id);
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(
+      next.conversation.sessionId,
+    );
     await reader.cancel();
     store.close();
   }

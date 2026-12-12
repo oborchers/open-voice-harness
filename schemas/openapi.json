@@ -197,112 +197,6 @@
             }
           }
         }
-      },
-      "post": {
-        "operationId": "post__v1_session",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Snapshot"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/v1/session/connections": {
@@ -4867,7 +4761,7 @@
             "enum": [
               "unsupported"
             ],
-            "description": "Explicitly unsupported live context injection. Omission preserves legacy adapter behavior."
+            "description": "Explicitly unsupported live context injection. Omission uses the adapter default."
           },
           "interruptionSources": {
             "type": "array",
@@ -5728,7 +5622,8 @@
               "providerGen",
               "playbackEpoch",
               "rendered",
-              "discarded"
+              "discarded",
+              "reason"
             ]
           },
           {
@@ -7536,7 +7431,7 @@
           "translate_sources": {
             "type": "boolean",
             "default": false,
-            "description": "Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default."
+            "description": "Opt into Codex translation of OVH rules and skills. Native discovery is the default."
           },
           "idleTimeoutMs": {
             "type": "integer",
@@ -7880,7 +7775,7 @@
           "translate_sources": {
             "type": "boolean",
             "default": false,
-            "description": "Opt into legacy Codex translation of OVH rules and skills. Native discovery is the default."
+            "description": "Opt into Codex translation of OVH rules and skills. Native discovery is the default."
           },
           "idleTimeoutMs": {
             "type": "integer",
@@ -8806,72 +8701,6 @@
           "lastActivityAt"
         ]
       },
-      "AgentOperation": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "idempotencyKey": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "idempotencyKey"
-        ]
-      },
-      "AgentReconciliation": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "taskId": {
-            "$ref": "#/components/schemas/TaskId"
-          },
-          "conversationId": {
-            "$ref": "#/components/schemas/ConversationId"
-          },
-          "backendReference": {
-            "type": "string",
-            "minLength": 1
-          },
-          "backendGen": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "taskId",
-          "conversationId",
-          "backendReference",
-          "backendGen"
-        ]
-      },
-      "AgentReconciled": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "taskId": {
-            "$ref": "#/components/schemas/TaskId"
-          },
-          "state": {
-            "$ref": "#/components/schemas/AgentStatus"
-          },
-          "output": {
-            "type": "string"
-          },
-          "effectOutcome": {
-            "enum": [
-              "known",
-              "unknown"
-            ]
-          }
-        },
-        "required": [
-          "taskId",
-          "state",
-          "output",
-          "effectOutcome"
-        ]
-      },
       "SecretReference": {
         "type": "object",
         "additionalProperties": false,
@@ -8891,61 +8720,6 @@
         "required": [
           "store",
           "name"
-        ]
-      },
-      "AgentSteerOperation": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "taskId": {
-            "$ref": "#/components/schemas/TaskId"
-          },
-          "prompt": {
-            "$ref": "#/components/schemas/TaskText"
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "taskId",
-          "prompt",
-          "idempotencyKey"
-        ]
-      },
-      "AgentCancelOperation": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "taskId": {
-            "$ref": "#/components/schemas/TaskId"
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "taskId",
-          "idempotencyKey"
-        ]
-      },
-      "AgentAnswerOperation": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "answer": {
-            "$ref": "#/components/schemas/RequestAnswer"
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "answer",
-          "idempotencyKey"
         ]
       },
       "ModelToolCall": {
@@ -9218,32 +8992,32 @@
           "maxSteps": {
             "type": "integer",
             "minimum": 1,
-            "description": "Optional explicit legacy budget. No default limit."
+            "description": "Optional explicit budget. No default limit."
           },
           "maxCalls": {
             "type": "integer",
             "minimum": 1,
-            "description": "Optional explicit legacy budget. No default limit."
+            "description": "Optional explicit budget. No default limit."
           },
           "maxTokens": {
             "type": "integer",
             "minimum": 1,
-            "description": "Optional explicit legacy budget. No default limit."
+            "description": "Optional explicit budget. No default limit."
           },
           "maxContextChars": {
             "type": "integer",
             "minimum": 100,
-            "description": "Optional explicit legacy budget. No default limit."
+            "description": "Optional explicit budget. No default limit."
           },
           "maxOutputTokens": {
             "type": "integer",
             "minimum": 1,
-            "description": "Optional explicit legacy budget. No default limit."
+            "description": "Optional explicit budget. No default limit."
           },
           "taskTimeoutMs": {
             "type": "integer",
             "minimum": 0,
-            "description": "Optional explicit legacy budget. No default limit."
+            "description": "Optional explicit budget. No default limit."
           },
           "stepTimeoutMs": {
             "type": "integer",

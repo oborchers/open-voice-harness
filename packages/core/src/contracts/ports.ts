@@ -9,11 +9,6 @@ import type {
   LiveConnect,
   InjectionMode,
   AgentCapabilities,
-  AgentSteerOperation,
-  AgentCancelOperation,
-  AgentAnswerOperation,
-  AgentReconciliation,
-  AgentReconciled,
   TaskText,
   AgentSubmission,
   AgentAcceptance,
@@ -133,15 +128,7 @@ export interface AudioRelay {
 export interface Scheduler {
   after(milliseconds: number, work: () => void): () => void;
 }
-/** Optional extension; legacy adapters retain their existing call shapes. */
-export interface AgentOperations {
-  steer(input: AgentSteerOperation): Promise<void>;
-  cancel(input: AgentCancelOperation): Promise<'requested'>;
-  answer(input: AgentAnswerOperation): Promise<void>;
-  reconcile(input: AgentReconciliation): Promise<AgentReconciled>;
-}
 export interface AgentBackend {
-  readonly operations?: AgentOperations;
   readonly backendGen: number;
   readonly capabilities: AgentCapabilities;
   listAgents(): AgentId[];

@@ -529,7 +529,6 @@ these generated types. `GET /v1/openapi.json` serves the generated document.
 | Endpoint                       | Behavior                                                                                 |
 | ------------------------------ | ---------------------------------------------------------------------------------------- |
 | `GET /v1/session`              | One transactional snapshot with session, pending tasks, requests, messages and watermark |
-| `POST /v1/session`             | Create a session, requiring `Idempotency-Key`                                            |
 | `POST /v1/session/connections` | Increment `client`, `provider`, `backend` or `playback`, requiring `Idempotency-Key`     |
 | `GET /v1/events?after=<seq>`   | Server-sent events after an exclusive cursor                                             |
 | `GET /v1/config/effective`     | Effective configuration and provenance                                                   |
@@ -789,9 +788,12 @@ neutrality, negative guardrail fixtures, isolated unit/property tests, real HTTP
 and CLI smoke tests, per-file line/function/statement/branch coverage, builds,
 browser graph inspection, production advisory/license checks and secret scans.
 
-The schema is initially additive. Once a base OpenAPI document exists on
-`origin/main`, `oasdiff` rejects breaking changes. A negative fixture already proves
-that removing an endpoint fails. No remote CI result is implied by a local check.
+oasdiff compares the generated OpenAPI document with `origin/main`. Each exception in
+`scripts/oasdiff-errors.txt` needs a ticket ID, the last valid UTC date in
+`YYYY-MM-DD` form, and the exact oasdiff ignore message. The check rejects
+missing metadata and expired exceptions. It also checks the runtime schema
+for deprecation annotations and caps approved uses of obsolete terms in
+production code. Negative fixtures exercise these checks.
 
 Coverage floors follow the architecture: core state is 95% lines/functions/
 statements and 90% branches, config/tools 90% and 85%, adapters/API 85% and 80%.
@@ -801,13 +803,14 @@ Istanbul records branch coverage while running entirely on Bun.
 ## Agent control
 
 `profile.agents` names backend configurations. Selectors are open strings. This
-runtime installs `acp`, its compatible `codex-acp` alias and `external-mcp`. Unknown selectors fail before
+runtime installs `acp`, `builtin` and `external-mcp`. Unknown selectors fail before
 starting a process. The bootstrap accepts additional backend factories through a
 runtime registry. Agents start lazily, independently of the voice connection.
 
 ```toml
 [profile.agents.codex]
-backend = "codex-acp"
+backend = "acp"
+harness = "codex"
 command = "/path/to/codex-acp"
 args = []
 rules = ["selected-rules.md"]
@@ -840,9 +843,8 @@ runtime paths remain available. `effect_guarantee` accepts only `opaque`, also
 the default. A profile cannot upgrade ACP to observed or gated execution.
 `minimum_effect_guarantee` still expresses a requirement and can reject ACP.
 Optional `harness` selects the native launch policy independently of `command`.
-Use `claude-code` for Claude or the implicit `codex-acp` policy for the Codex
-alias. Optional `harness_model` supplies a native default through `ANTHROPIC_MODEL` for
-Claude and process-local `CODEX_CONFIG.model` for Codex. Missing means no model
+Use `claude-code` for Claude or `codex` for Codex. Optional `harness_model`
+supplies a native default through `ANTHROPIC_MODEL` for Claude and process-local `CODEX_CONFIG.model` for Codex. Missing means no model
 override. Unmapped model policies fail before spawning. Other harnesses can
 select models through explicit args or environment defaults.
 
@@ -960,9 +962,8 @@ external tasks have no runtime lifetime deadline. If the client also supplies
 `discover(server)`, OVH discovers each server before its first invocation and
 shares concurrent discovery. Failed discovery never invokes the tool. A later
 explicit task can retry discovery after login. The MCP client owns catalog and
-authentication behavior. Qualified names use `mcp__server__tool`; configured
-server names disambiguate names containing separators. An operation maps to one
-tool:
+authentication behavior. An operation maps to one canonical name from tool
+discovery:
 
 ```toml
 [profile.agents.session]
@@ -971,11 +972,11 @@ sessionRef = "configured-session"
 sender = "session-sender"
 
 [profile.agents.session.operations]
-submit = "mcp__sessions__submit"
-status = "mcp__sessions__status"
-result = "mcp__sessions__result"
-cancel = "mcp__sessions__cancel"
-answer = "mcp__sessions__answer"
+submit = "sessions__submit"
+status = "sessions__status"
+result = "sessions__result"
+cancel = "sessions__cancel"
+answer = "sessions__answer"
 ```
 
 Fixed arguments are `session` plus `taskId`, `prompt`, `idempotencyKey` for
@@ -1434,9 +1435,10 @@ server/tool pair, never a split of the exposed name. Result sources are
 `qualifiedNames`. The composition root exposes the shared `McpCall` port as
 `runtime.mcp`. External session adapters receive this port automatically and
 discover their selected server before the first invocation. Backend operation
-mappings accept canonical names and legacy `mcp__<server>__<tool>` aliases.
-Aliases resolve through the stored mapping. Agent invocations enter through
-`mcp_call`, so a curated profile need not expose the direct qualified function.
+mappings use the advertised canonical names. Encoded names carry a stable
+server hash so the agent can discover the correct server before invoking the
+tool. Agent invocations enter through `mcp_call`, so a curated profile need
+not expose the direct qualified function.
 They retain the same qualified hook target and external envelope. Their
 cancellation scope is the harness session, so provider-generation changes do
 not discard a pending background result. Voice calls retain generation fencing. Include

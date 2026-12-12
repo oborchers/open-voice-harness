@@ -4,7 +4,8 @@ export { encodeAudio, decodeAudio } from './audio';
 export { parseId } from './ids';
 export type { IdTypes } from './ids';
 export type * from './tools';
-export type * from './mcp';
+export type { McpRuntime } from './mcp';
+export { plainMcpServer } from './mcp';
 export type * from './model';
 export type * from './http';
 

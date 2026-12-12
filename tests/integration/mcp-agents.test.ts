@@ -2,6 +2,8 @@ import { afterEach, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { taskText } from '@ovh/core';
+import { qualifiedMcpName } from '@ovh/tools';
+import { createHash } from 'node:crypto';
 import { cleanup, workspace, put, launch, httpPeer, outcome } from './mcp-helpers';
 
 afterEach(() => {
@@ -9,15 +11,19 @@ afterEach(() => {
   cleanup.length = 0;
 });
 
-for (const prefix of ['sessions__', 'mcp__sessions__']) {
-  test(`external agents discover and call the real MCP client through ${prefix} mappings`, async () => {
+for (const server of ['sessions', 'sessions__extended_' + 's'.repeat(60)]) {
+  test(`external agents discover and call the real MCP client for ${server}`, async () => {
+    const name = (tool: string) =>
+      qualifiedMcpName(server, tool, {
+        hash: (text) => createHash('sha256').update(text).digest('hex'),
+      });
     const peer = httpPeer({ mode: 'agent' });
     const opts = workspace(
-      `[profile.agents.existing]\nbackend="external-mcp"\nsessionRef="fixture-session"\n[profile.agents.existing.operations]\nsubmit="${prefix}submit"\nstatus="${prefix}status"\nresult="${prefix}result"`,
+      `[profile.agents.existing]\nbackend="external-mcp"\nsessionRef="fixture-session"\n[profile.agents.existing.operations]\nsubmit="${name('submit')}"\nstatus="${name('status')}"\nresult="${name('result')}"`,
     );
     put(
       join(opts.home, 'mcp.toml'),
-      `config_version=1\n[servers.sessions]\ntransport="http"\nurl="${peer.url}"`,
+      `config_version=1\n[servers.${server}]\ntransport="http"\nurl="${peer.url}"`,
     );
     const app = launch(opts);
     expect(peer.counts.initialize).toBe(0);
@@ -43,14 +49,14 @@ for (const prefix of ['sessions__', 'mcp__sessions__']) {
     expect(peer.counts.list).toBe(1);
     expect(peer.counts.call).toBe(3);
     const envelopes = app.store.events(0).filter((event) => event.type === 'external.input');
-    expect(JSON.stringify(envelopes)).toContain('mcp:sessions/submit');
+    expect(JSON.stringify(envelopes)).toContain(`mcp:${server}/submit`);
   });
 }
 
 test('owned ACP agent receives selected MCP declarations and uses the same server as voice tools', async () => {
   const peer = httpPeer();
   const opts = workspace(
-    `[profile]\nmcp_servers=["selected"]\n[profile.agents.owned]\nbackend="codex-acp"\ncommand=${JSON.stringify(process.execPath)}\nargs=${JSON.stringify([resolve('tests/fixtures/mcp/acp.mjs'), 'REPLACE_MARKER'])}`,
+    `[profile]\nmcp_servers=["selected"]\n[profile.agents.owned]\nbackend="acp"\nharness="codex"\ncommand=${JSON.stringify(process.execPath)}\nargs=${JSON.stringify([resolve('tests/fixtures/mcp/acp.mjs'), 'REPLACE_MARKER'])}`,
   );
   const marker = join(opts.root, 'sources.json');
   const configPath = join(opts.home, 'config.toml');

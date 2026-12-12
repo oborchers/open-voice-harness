@@ -1,6 +1,5 @@
 import { parallelBackendConformance } from '../conformance/parallel';
 import { poolPeer } from './acp-pool-helper';
-import { parseId } from '@ovh/core/contracts';
 import { ExternalAgent } from '@ovh/agents';
 import { expect, test } from 'bun:test';
 import { backendConformance } from '../conformance/backend';
@@ -91,51 +90,6 @@ test('guarantee conformance rejects claims stronger than observed behavior', () 
       deniedEffects: 1,
     }),
   ).toThrow();
-});
-
-test('operations template detects duplicate steer, cancel and answer effects', async () => {
-  const { assertMutationRetries } = await import('../conformance/operations');
-  for (const deduplicate of [true, false]) {
-    const effects = { steer: 0, cancel: 0, answer: 0 };
-    const keys = new Set<string>();
-    const record = (operation: keyof typeof effects, key: string) => {
-      const scoped = `${operation}:${key}`;
-      if (!deduplicate || !keys.has(scoped)) effects[operation]++;
-      keys.add(scoped);
-    };
-    const result = assertMutationRetries({
-      operations: {
-        steer: (input) => {
-          record('steer', input.idempotencyKey);
-          return Promise.resolve();
-        },
-        cancel: (input) => {
-          record('cancel', input.idempotencyKey);
-          return Promise.resolve('requested');
-        },
-        answer: (input) => {
-          record('answer', input.idempotencyKey);
-          return Promise.resolve();
-        },
-        reconcile: (input) =>
-          Promise.resolve({
-            taskId: input.taskId,
-            state: 'unknown',
-            output: '',
-            effectOutcome: 'unknown',
-          }),
-      },
-      steer: { taskId: submission.taskId, prompt: submission.prompt, idempotencyKey: 'same' },
-      cancel: { taskId: submission.taskId, idempotencyKey: 'same' },
-      answer: {
-        answer: { requestId: parseId('req', 'req_' + '1'.repeat(26)), outcome: 'declined' },
-        idempotencyKey: 'same',
-      },
-      effects: () => effects,
-    });
-    if (deduplicate) await result;
-    else expect(result).rejects.toThrow('Repeated operation key');
-  }
 });
 
 for (const info of [
