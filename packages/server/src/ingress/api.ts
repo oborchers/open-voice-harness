@@ -11,9 +11,16 @@ import {
   parseConnection,
   parseAgentEvent,
   parseUserRequestAnswer,
+  parseApprovalSettings,
 } from '@ovh/core';
 import type { Store, Tokens, Messages } from '@ovh/core';
-import type { EffectiveConfig, SessionId, AgentEvent, RequestAnswer } from '@ovh/core/contracts';
+import type {
+  EffectiveConfig,
+  SessionId,
+  AgentEvent,
+  RequestAnswer,
+  ApprovalSettings,
+} from '@ovh/core/contracts';
 import { checkWebBoundary } from './security';
 import { eventStream } from './events';
 
@@ -29,6 +36,7 @@ export interface ApiOptions {
   mcp?: (request: Request, sender: string) => Promise<Response>;
   agentEvents?: (event: AgentEvent, sender: string) => void;
   requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
+  approvals?: { get(): ApprovalSettings; set(value: ApprovalSettings): ApprovalSettings };
   browserAuth?: BrowserAuth;
   settings?: (request: Request, peer?: string) => Promise<Response | undefined>;
   assets?: (request: Request) => Promise<Response | undefined>;
@@ -54,6 +62,8 @@ export function rejection(request: Request, options: ApiOptions): Response | und
 function browserAccess(request: Request): boolean {
   const path = new URL(request.url).pathname;
   return (
+    path === '/v1/settings/approvals' ||
+    path === '/v1/requests/answer' ||
     path === '/v1/audio' ||
     browserRead(request) ||
     isConversationPath(path) ||
@@ -122,10 +132,8 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
           ),
         );
       }
-      case 'POST /v1/requests/answer': {
-        if (!options.requestAnswer) throw new ServiceUnavailable('Request answers unavailable');
-        return json(await options.requestAnswer(parseUserRequestAnswer(await readJson(request))));
-      }
+      case 'POST /v1/requests/answer':
+        return answerRequest(request, options);
       case 'GET /v1/events':
         return readEvents(request, url, options, state.current);
       default:
@@ -227,6 +235,7 @@ function apiHandler(
           ? options.browserAuth?.actor(request)
           : undefined);
       return (
+        (await approvalSettingsRoute(request, options)) ??
         (await messagesRoute(request, options, sender ?? 'local')) ??
         (await route(request, sender ?? 'local'))
       );
@@ -274,4 +283,40 @@ async function browserRoute(request: Request, options: ApiOptions): Promise<Resp
   if (options.browserAuth && checkWebBoundary(request, options.origins))
     return options.browserAuth.route(request);
   return undefined;
+}
+
+async function approvalSettingsRoute(
+  request: Request,
+  options: ApiOptions,
+): Promise<Response | undefined> {
+  if (
+    new URL(request.url).pathname !== '/v1/settings/approvals' ||
+    !['GET', 'PUT'].includes(request.method)
+  )
+    return;
+  if (!options.approvals) throw new ServiceUnavailable('Approval settings unavailable');
+  if (request.method === 'GET') return json(options.approvals.get());
+  const value = parseApprovalSettings(await readJson(request));
+  if (value.mode === 'auto' && !operatorRequest(request, options))
+    return json({ error: 'Browser confirmation required for automatic approval' }, 403);
+  return json(options.approvals.set(value));
+}
+
+function operatorRequest(request: Request, options: ApiOptions): boolean {
+  const origin = request.headers.get('origin');
+  if (request.headers.has('authorization') || !origin || !options.origins.has(origin)) return false;
+  return options.config.values.auth.mode === 'none' || Boolean(options.browserAuth?.actor(request));
+}
+async function answerRequest(request: Request, options: ApiOptions): Promise<Response> {
+  if (!options.requestAnswer) throw new ServiceUnavailable('Request answers unavailable');
+  const answer = parseUserRequestAnswer(await readJson(request));
+  const record = options.store.record(answer.requestId);
+  const data = record?.data as { input?: { correlationId?: string } } | undefined;
+  if (
+    data?.input?.correlationId === 'approval-mode:auto' &&
+    answer.optionId === 'confirm-auto' &&
+    !operatorRequest(request, options)
+  )
+    return json({ error: 'Browser confirmation required for automatic approval' }, 403);
+  return json(await options.requestAnswer(answer));
 }

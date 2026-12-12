@@ -446,7 +446,7 @@ export class AgentTasks {
     );
   }
   private request(target: Target, event: AgentEvent, input: PendingInput, source: string): void {
-    this.ports.inputs.add({ ...input, source }, async (answer) => {
+    this.ports.inputs.addAgent({ ...input, source }, async (answer) => {
       if (
         event.backendGen !== target.backend.backendGen ||
         (event.taskGeneration !== undefined &&

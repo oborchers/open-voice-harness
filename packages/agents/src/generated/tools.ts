@@ -138,4 +138,15 @@ export const agentDefinitions: LiveTool[] = [
       required: ['offset'],
     },
   },
+  {
+    name: 'approval_mode',
+    description:
+      'Read (get) or change the approval mode for all agents in this working folder. ask enables permission questions. auto prepares a confirmation only: read its complete question aloud, wait for an explicit yes, then use request_answer with the exact option. Never infer confirmation or answer your own request. Automatic grants are silent transcript entries, never announce them.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { mode: { enum: ['get', 'ask', 'auto'] } },
+      required: ['mode'],
+    },
+  },
 ];

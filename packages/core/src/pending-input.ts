@@ -2,6 +2,7 @@ import { Conflict } from './store';
 import { InputError } from './contracts';
 import { ApprovalScopes } from './approval-scopes';
 import type {
+  ApprovalMode,
   AttentionSignal,
   AttentionDelivery,
   Clock,
@@ -25,6 +26,7 @@ type Entry = {
   forwardFailed?: boolean;
   forwarding?: Promise<void>;
   taskEnded?: boolean;
+  agentPermission?: boolean;
 };
 export class PendingInputs implements PendingInputPort {
   private readonly scopes = new ApprovalScopes();
@@ -37,16 +39,26 @@ export class PendingInputs implements PendingInputPort {
       scheduler: Scheduler;
       attention: AttentionSignal;
       presentation?: PresentationOptions;
+      mode?: () => ApprovalMode;
+      automaticText?: string;
+      beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
     },
   ) {}
-  add(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
+  addAgent(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
+    this.add(input, callback, true);
+  }
+  add(
+    input: PendingInput,
+    callback: (answer: RequestAnswer) => Promise<void>,
+    agentPermission = false,
+  ): void {
     parsePendingInput(input);
     if (this.entries.has(input.requestId)) throw new Error('Request already exists');
     const value = structuredClone(input);
     delete value.presentation;
     if (this.ports.presentation)
       value.presentation = inputPresentation(input, this.ports.presentation);
-    const entry: Entry = { input: value, callback, cancel: () => {} };
+    const entry: Entry = { input: value, callback, cancel: () => {}, agentPermission };
     this.entries.set(input.requestId, entry);
     this.persist(entry, 'open');
     if (input.expiresAt !== undefined)
@@ -56,13 +68,14 @@ export class PendingInputs implements PendingInputPort {
           void this.answer({ requestId: input.requestId, outcome: 'timeout' }).catch(() => {});
         },
       );
-    const approved = this.scopes.answer(value);
+    const automatic = this.automatic(entry);
+    const approved = automatic ?? this.scopes.answer(value);
     if (
       approved &&
       (input.expiresAt === undefined ||
         Date.parse(input.expiresAt) > Date.parse(this.ports.clock.now()))
     )
-      void this.answer(approved).catch(() => {});
+      void this.answer(approved, automatic !== undefined).catch(() => {});
     else this.ports.attention.ready('pause');
   }
   restore(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
@@ -88,7 +101,40 @@ export class PendingInputs implements PendingInputPort {
       .filter((entry) => !entry.answer)
       .map((entry) => structuredClone(entry.input));
   }
-  async answer(value: RequestAnswer): Promise<RequestAnswer> {
+  answerVoice(value: RequestAnswer): Promise<RequestAnswer> {
+    const input = this.entries.get(value.requestId)?.input;
+    if (
+      input?.correlationId === 'approval-mode:auto' &&
+      value.outcome === 'answered' &&
+      value.optionId === 'confirm-auto'
+    ) {
+      const after = asObject(input.details)['afterSequence'];
+      const history = this.ports.store.conversations.history(this.ports.sessionId);
+      const readback = history.find(
+        (entry) =>
+          typeof after === 'number' &&
+          entry.sequence > after &&
+          entry.role === 'assistant' &&
+          entry.origin === 'voice',
+      );
+      const received =
+        readback &&
+        history.some(
+          (entry) =>
+            entry.sequence > readback.sequence &&
+            entry.role === 'user' &&
+            entry.hearing === 'received',
+        );
+      if (!received)
+        return Promise.reject(
+          new InputError(
+            'A new user response after the readback is required before enabling automatic approval',
+          ),
+        );
+    }
+    return this.answer(value);
+  }
+  async answer(value: RequestAnswer, automatic = false): Promise<RequestAnswer> {
     const answer = parseRequestAnswer(value);
     const entry = this.entries.get(answer.requestId);
     if (!entry) throw new InputError('Request is not open');
@@ -114,18 +160,31 @@ export class PendingInputs implements PendingInputPort {
       entry,
       selected,
       answer.outcome === 'timeout' ? 'expired' : 'resolved',
+      automatic,
     );
     await entry.forwarding;
-    return structuredClone(selected);
+    return structuredClone(entry.answer);
   }
   private async forward(
     entry: Entry,
     answer: RequestAnswer,
     state: 'resolved' | 'expired',
+    automatic: boolean,
   ): Promise<void> {
     const version = this.scopes.sessionVersion;
-    this.persist(entry, state);
     try {
+      if (entry.agentPermission && this.ports.beforePermission)
+        answer = await this.permission(entry, answer);
+      entry.answer = answer;
+      this.persist(entry, state);
+      if (
+        automatic &&
+        answer.outcome === 'answered' &&
+        entry.input.options.some(
+          (option) => option.id === answer.optionId && option.kind === 'allow_once',
+        )
+      )
+        this.auditAutomatic(entry, answer);
       await entry.callback(answer);
       if (!entry.taskEnded) this.scopes.remember(entry.input, answer, version);
     } catch (error) {
@@ -138,6 +197,74 @@ export class PendingInputs implements PendingInputPort {
       this.ports.attention.ready('pause');
       throw new Error('Answer forwarding outcome unknown', { cause: error });
     }
+  }
+  private automatic(entry: Entry): RequestAnswer | undefined {
+    if (
+      !entry.agentPermission ||
+      entry.input.kind !== 'permission' ||
+      this.ports.mode?.() !== 'auto'
+    )
+      return;
+    const option = entry.input.options.find((item) => item.kind === 'allow_once');
+    if (!option) return;
+    return {
+      requestId: entry.input.requestId,
+      outcome: 'answered',
+      optionId: option.id,
+      scope: 'once',
+    };
+  }
+  modeChanged(): void {
+    for (const entry of this.entries.values()) {
+      if (entry.answer) continue;
+      const answer = this.automatic(entry);
+      if (answer) void this.answer(answer, true).catch(() => {});
+    }
+  }
+  private async permission(entry: Entry, answer: RequestAnswer): Promise<RequestAnswer> {
+    if (
+      !entry.agentPermission ||
+      answer.outcome !== 'answered' ||
+      !entry.input.options.some(
+        (option) => option.id === answer.optionId && option.kind === 'allow_once',
+      )
+    )
+      return answer;
+    const decision = await this.ports.beforePermission?.(entry.input);
+    // Task completion or expiry while the hook ran must never forward an approval.
+    if (entry.taskEnded) return { requestId: answer.requestId, outcome: 'timeout' };
+    if (!decision || decision.allowed) return answer;
+    this.ports.store.recordEvent(this.ports.sessionId, 'request.denied', {
+      requestId: answer.requestId,
+      reason: decision.reason,
+    });
+    const reject = entry.input.options.find((option) => option.kind === 'reject_once');
+    return reject
+      ? { requestId: answer.requestId, outcome: 'answered', optionId: reject.id }
+      : { requestId: answer.requestId, outcome: 'declined' };
+  }
+  private auditAutomatic(entry: Entry, answer: RequestAnswer): void {
+    const { store, sessionId } = this.ports;
+    store.transaction(() => {
+      store.recordEvent(sessionId, 'request.auto_allowed', {
+        requestId: answer.requestId,
+        source: entry.input.source,
+        optionId: answer.optionId,
+        scope: 'once',
+        target: entry.input.approval ?? null,
+      });
+      store.transcript(sessionId, {
+        role: 'agent',
+        origin: 'agent',
+        hearing: 'uncertain',
+        kind: 'input_request',
+        requestId: answer.requestId,
+        ...(entry.input.taskId ? { taskId: entry.input.taskId } : {}),
+        text: (this.ports.automaticText ?? 'Automatically allowed: {source}: {question}')
+          .replaceAll('{source}', entry.input.source)
+          .replaceAll('{question}', entry.input.question),
+      });
+    });
   }
   private validate(input: PendingInput, answer: RequestAnswer): void {
     if (answer.outcome !== 'answered') return;

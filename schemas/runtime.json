@@ -765,6 +765,9 @@
               "minimum": 1,
               "maximum": 9007199254740990,
               "description": "Maximum events replayed after a browser reconnect. Defaults to 10000."
+            },
+            "approvals": {
+              "$ref": "#/$defs/ApprovalSettings"
             }
           },
           "required": []
@@ -1195,6 +1198,9 @@
               "minimum": 1,
               "maximum": 9007199254740990,
               "description": "Maximum events replayed after a browser reconnect. Defaults to 10000."
+            },
+            "approvals": {
+              "$ref": "#/$defs/ApprovalSettings"
             }
           },
           "required": ["adapter", "budget", "strings"]
@@ -5793,6 +5799,45 @@
         }
       },
       "required": ["question", "idempotency_key"]
+    },
+    "ApprovalMode": {
+      "enum": ["ask", "auto"]
+    },
+    "ApprovalSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/ApprovalMode"
+        }
+      },
+      "required": ["mode"]
+    },
+    "ApprovalModeChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/ApprovalMode"
+        },
+        "previous": {
+          "$ref": "#/$defs/ApprovalMode"
+        },
+        "folder": {
+          "type": "string"
+        }
+      },
+      "required": ["mode", "previous", "folder"]
+    },
+    "ApprovalModeToolInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": ["get", "ask", "auto"]
+        }
+      },
+      "required": ["mode"]
     }
   },
   "x-routes": {
@@ -5953,6 +5998,15 @@
           }
         ]
       }
+    },
+    "/v1/settings/approvals": {
+      "get": {
+        "response": "ApprovalSettings"
+      },
+      "put": {
+        "request": "ApprovalSettings",
+        "response": "ApprovalSettings"
+      }
     }
   },
   "x-audio-framing": {
@@ -6039,6 +6093,10 @@
     "agent_tasks": {
       "input": "AgentTasksInput",
       "description": "Read up to 10 session tasks with observed status, agent and title. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list."
+    },
+    "approval_mode": {
+      "input": "ApprovalModeToolInput",
+      "description": "Read (get) or change the approval mode for all agents in this working folder. ask enables permission questions. auto prepares a confirmation only: read its complete question aloud, wait for an explicit yes, then use request_answer with the exact option. Never infer confirmation or answer your own request. Automatic grants are silent transcript entries, never announce them."
     }
   },
   "x-mcp": {

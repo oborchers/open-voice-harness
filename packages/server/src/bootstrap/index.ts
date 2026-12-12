@@ -165,6 +165,20 @@ function runtimeApi(
     sessionId: session.id,
     origins,
     openapi,
+    approvals: {
+      get: () => ({
+        mode: store.approvals.get(loaded.cwd, loaded.config.values.profile.approvals?.mode),
+      }),
+      set: (value: import('@ovh/core/contracts').ApprovalSettings) => {
+        store.approvals.set(
+          store,
+          runtimes.id(),
+          value.mode,
+          loaded.config.values.profile.approvals?.mode,
+        );
+        return { mode: value.mode };
+      },
+    },
     ...browserPages(loaded, ports.secrets, browser),
     agentEvents: (event: import('@ovh/core/contracts').AgentEvent, sender: string) =>
       recordOwner(event.taskId).agentControl.event(event, sender),

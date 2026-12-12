@@ -9,6 +9,7 @@ import {
   MessageDelivery,
   taskText,
   compactState,
+  voiceApprovalMode,
 } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { registerAgentTools, discoveringMcp } from '@ovh/agents';
@@ -20,6 +21,7 @@ import type {
   AgentProcess,
   JsonValue,
   RuntimeConfig,
+  PendingInput,
   SessionId,
 } from '@ovh/core/contracts';
 import { AgentProcesses } from '../platform/agent-process';
@@ -45,6 +47,7 @@ export function agentRuntime(ports: {
   config: RuntimeConfig;
   cwd: string;
   adapters: AgentPorts;
+  beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
   messageRouting?: Pick<import('@ovh/core').Messages['ports'], 'owner' | 'route'>;
 }) {
   const { store, sessionId } = ports;
@@ -54,7 +57,8 @@ export function agentRuntime(ports: {
     truncated: ports.config.profile.strings['agent_truncated'] ?? '',
   };
   const attention = stateAttention(store, sessionId, presentation);
-  const inputs = new PendingInputs({ store, sessionId, clock, scheduler, attention, presentation });
+  const inputs = runtimeInputs(ports, attention, presentation);
+  const unsubscribeMode = store.approvals.subscribe(() => inputs.modeChanged());
   const messages = new Messages({
     ...ports.messageRouting,
     store,
@@ -79,15 +83,9 @@ export function agentRuntime(ports: {
   const externals = new Map<string, AgentBackendInstance>();
   try {
     registerBackends({ ports, agents, processes, externals });
-    if (ports.adapters.registry)
-      registerAgentTools({
-        registry: ports.adapters.registry,
-        agents,
-        answer: (value) => inputs.answer(value),
-        prompt: taskText,
-        askAnswer: (id, text) => messages.answer(id, text),
-      });
+    installAgentTools(ports, { agents, inputs, messages });
   } catch (error) {
+    unsubscribeMode();
     agents.close();
     inputs.close();
     if (processes instanceof AgentProcesses) processes.close();
@@ -110,6 +108,7 @@ export function agentRuntime(ports: {
     },
     close: (deleted = false) => {
       closed = true;
+      unsubscribeMode();
       delivery.close();
       messages.close(deleted);
       agents.close();
@@ -117,6 +116,54 @@ export function agentRuntime(ports: {
       if (processes instanceof AgentProcesses) processes.close();
     },
   };
+}
+function runtimeInputs(
+  ports: Parameters<typeof agentRuntime>[0],
+  attention: StateAttention,
+  presentation: { maxChars: number; truncated: string },
+): PendingInputs {
+  const { store, sessionId } = ports;
+  const fallback = ports.config.profile.approvals?.mode ?? 'ask';
+  return new PendingInputs({
+    store,
+    sessionId,
+    clock,
+    scheduler,
+    attention,
+    presentation,
+    mode: () => store.approvals.get(ports.cwd, fallback),
+    automaticText: ports.config.profile.strings['approval_auto_transcript'] ?? '',
+    ...(ports.beforePermission ? { beforePermission: ports.beforePermission } : {}),
+  });
+}
+function installAgentTools(
+  ports: Parameters<typeof agentRuntime>[0],
+  services: { agents: AgentTasks; inputs: PendingInputs; messages: Messages },
+): void {
+  const { store, sessionId } = ports;
+  const { agents, inputs, messages } = services;
+  const fallback = ports.config.profile.approvals?.mode ?? 'ask';
+  if (ports.adapters.registry)
+    registerAgentTools({
+      registry: ports.adapters.registry,
+      agents,
+      answer: (value) => inputs.answerVoice(value),
+      prompt: taskText,
+      approvalMode: (mode) =>
+        voiceApprovalMode(
+          {
+            store,
+            sessionId,
+            inputs,
+            ids: identity,
+            clock,
+            fallback,
+            strings: ports.config.profile.strings,
+          },
+          mode,
+        ),
+      askAnswer: (id, text) => messages.answer(id, text),
+    });
 }
 function data(value: JsonValue): { [key: string]: JsonValue } {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};

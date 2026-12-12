@@ -69,6 +69,7 @@ export function prepareVoice(
     config: loaded.config.values,
     cwd: loaded.cwd,
     adapters,
+    beforePermission: services.beforePermission,
     ...(messageRouting ? { messageRouting } : {}),
   });
   const live =

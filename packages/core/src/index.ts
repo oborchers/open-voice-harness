@@ -52,3 +52,6 @@ export { compactHistory } from './history-context';
 export { ConversationMissing } from './conversations';
 
 export { messageScope } from './messages';
+
+export { voiceApprovalMode } from './approval-mode';
+export { parseApprovalSettings } from './validation';

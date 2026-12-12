@@ -159,3 +159,7 @@ export function ConversationDeleted(data: unknown): data is import('../contracts
 export function ConversationBusy(data: unknown): data is import('../contracts/generated').ConversationBusy;
 export function McpNotifyInput(data: unknown): data is import('../contracts/generated').McpNotifyInput;
 export function McpAskInput(data: unknown): data is import('../contracts/generated').McpAskInput;
+export function ApprovalMode(data: unknown): data is import('../contracts/generated').ApprovalMode;
+export function ApprovalSettings(data: unknown): data is import('../contracts/generated').ApprovalSettings;
+export function ApprovalModeChanged(data: unknown): data is import('../contracts/generated').ApprovalModeChanged;
+export function ApprovalModeToolInput(data: unknown): data is import('../contracts/generated').ApprovalModeToolInput;

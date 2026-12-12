@@ -7,6 +7,7 @@ import type {
   PreToolInput,
   ToolBoundary,
   ResolvedSources,
+  PendingInput,
 } from '@ovh/core/contracts';
 import { Tools, builtins, skillTools, McpTools } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
@@ -150,6 +151,7 @@ export function toolServices(
         text,
       }),
     tools,
+    beforePermission: permissionBoundary(boundary),
     httpBridge: http.bridge,
     createGate: () => new EffectGate({ store, sessionId, identity, executor: tools, boundary }),
     bind(effectGate: EffectGate) {
@@ -193,4 +195,25 @@ function searchCatalog(
     : !profile.tools?.enabled || profile.tools.enabled.includes('web_search')
       ? install(tools)
       : [];
+}
+
+function permissionBoundary(boundary: ToolBoundary) {
+  return (input: PendingInput) => {
+    const details =
+      input.details && typeof input.details === 'object' && !Array.isArray(input.details)
+        ? input.details
+        : {};
+    const name =
+      typeof details['name'] === 'string'
+        ? details['name']
+        : typeof details['kind'] === 'string'
+          ? details['kind']
+          : 'agent_permission';
+    return boundary.before(
+      input.requestId,
+      name,
+      details['rawInput'] ?? input.details,
+      `agent:${input.source}`,
+    );
+  };
 }

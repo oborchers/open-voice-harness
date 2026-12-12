@@ -39,6 +39,7 @@ const defaults: ConfigLayer = {
   server: { host: '127.0.0.1', port: 7878 },
   auth: { mode: 'none' },
   profile: {
+    approvals: { mode: 'ask' },
     adapter: 'fake',
     delegation: 'responses',
     minimum_effect_guarantee: 'opaque',
@@ -59,6 +60,11 @@ const defaults: ConfigLayer = {
         'There are {count} updates. Summarize the pending updates from the attention context.',
       agent_task_instructions:
         'For task progress questions, always read agent_tasks or agent_status before answering. Check agent_list for the explicitly requested agent. If it is unavailable, name it and ask before switching agents. Do not duplicate delegated research with your own web search. If both occurred, identify your own search and the agent result separately and read the actual agent status. To cancel, call agent_cancel, read the returned question with agent and task title aloud, wait for the user answer, then use request_answer with the exact option ID. Use agent_steer for follow-ups to the existing task. For permissions, read the concrete approval action, target and context aloud. Ask whether to allow only this time, for this task or for this session, then wait. Read back the chosen scope with the target, for example: Allow bun test for this task? Pass scope to request_answer only after confirmation. Without an approval target, use once. Never choose allow_always or infer a scope from earlier conversation. Session approval ends with this session and never survives restart.',
+      approval_auto_question:
+        'Switch all agents in this working folder to automatic approval? Agent permissions will be allowed once without asking. Tool hooks can still deny actions. Do you explicitly agree?',
+      approval_auto_confirm: 'Yes, enable automatic approval',
+      approval_auto_decline: 'No, keep asking',
+      approval_auto_transcript: 'Automatically allowed: {source}: {question}',
       client_clarify: 'Please state the complete read-only request and the agent you want to use.',
       client_progress: 'I am checking the read-only request.',
       agent_cancel_question: 'Should I cancel the task {title} on agent {agent}?',

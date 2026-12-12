@@ -87,6 +87,11 @@ export type AgentSessionValue = AgentLiteral | number | boolean | null | AgentSe
 export type DelegationMode = "responses" | "client" | "cascade";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ApprovalMode".
+ */
+export type ApprovalMode = "ask" | "auto";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProfileText".
  */
 export type ProfileText = string & {readonly __profileBrand: unique symbol};
@@ -703,6 +708,7 @@ export interface ConfigLayer {
      * Maximum events replayed after a browser reconnect. Defaults to 10000.
      */
     event_replay_limit?: number;
+    approvals?: ApprovalSettings;
   };
 }
 /**
@@ -1104,6 +1110,13 @@ export interface SecretReference {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ApprovalSettings".
+ */
+export interface ApprovalSettings {
+  mode: ApprovalMode;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "EffectiveConfig".
  */
 export interface EffectiveConfig {
@@ -1242,6 +1255,7 @@ export interface RuntimeConfig {
      * Maximum events replayed after a browser reconnect. Defaults to 10000.
      */
     event_replay_limit?: number;
+    approvals?: ApprovalSettings;
   };
 }
 /**
@@ -2977,4 +2991,20 @@ export interface McpAskInput {
   expires_in?: number;
   task_id?: TaskId;
   conversation_id?: ConversationId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ApprovalModeChanged".
+ */
+export interface ApprovalModeChanged {
+  mode: ApprovalMode;
+  previous: ApprovalMode;
+  folder: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ApprovalModeToolInput".
+ */
+export interface ApprovalModeToolInput {
+  mode: "get" | "ask" | "auto";
 }

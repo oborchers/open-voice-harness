@@ -1,0 +1,78 @@
+# Approval mode
+
+The default is `profile.approvals.mode = "ask"`. Set it to `"auto"` in a trusted
+profile to start with automatic agent permissions. A server setting overrides
+the profile after the first explicit change. The setting is stored in SQLite
+per canonical working folder. All conversations and agent backends in that
+folder share it, including background tasks. Restart preserves the setting.
+
+## Browser and REST contract
+
+`GET /v1/settings/approvals` returns `{"mode":"ask"}` or `{"mode":"auto"}`.
+`PUT /v1/settings/approvals` accepts exactly the same shape. It saves the value
+and immediately applies it to new requests and already open agent permissions.
+The existing Host, Origin and authentication rules apply. OIDC browser sessions
+can read and write this route without a bearer token. Enabling `auto` requires
+a same-origin browser request without an Authorization header: either a
+loopback browser in unauthenticated mode or an authenticated OIDC browser.
+Agent sender tokens may read the mode and set `ask`, but cannot enable `auto`.
+The same browser rule applies to HTTP answers that confirm a prepared mode switch. A browser should show the
+current mode continuously, with a clear marker when automatic approval is on.
+
+Listen on `/v1/events` for `approvals.mode_changed`. Its normal event envelope
+contains `data: {mode, previous, folder}` (`ApprovalModeChanged` in the generated
+contracts). Each existing conversation in the folder receives an event, so a
+browser stream scoped to the selected conversation also sees changes made by
+another conversation. Read the setting on initial connection and after a replay
+reset. The effective configuration reports the profile default, while the
+settings endpoint reports the current runtime value.
+
+Switching back to `ask` does not retract permission answers already in flight.
+It applies from the next request. Existing task/session scope grants retain
+their established lifetime in `ask`.
+
+## Voice and audit
+
+The `approval_mode` tool takes `{"mode":"get"}`, `{"mode":"ask"}` or
+`{"mode":"auto"}`. `auto` prepares a confirmation request and returns its full
+question and exact answer options. Read the question aloud, wait for an explicit
+yes, then answer through `request_answer`. The server rejects a voice-tool
+confirmation until an assistant voice transcript follows the request and a newer
+user transcript with `hearing: received` follows that readback.
+A confirmation expires after 60 seconds. Only `confirm-auto` activates the mode.
+This question is internal and never automatically allowed. `ask` switches back
+directly. Questions and labels come from profile strings
+`approval_auto_question`, `approval_auto_confirm` and `approval_auto_decline`.
+English defaults and a German example are included.
+
+Automatic mode answers only agent permission requests and only with the agent's
+`allow_once` option. It never uses `allow_always`. Questions, forms, cancellation
+confirmations and mode confirmations still need an answer. A peer without an
+`allow_once` option remains pending.
+
+Before forwarding an allowed agent permission, OVH runs the existing `pre_tool`
+hooks. The hook receives the request ID, session ID, `agent:<source>`, working
+folder, tool name (or ACP kind) and raw tool arguments. A denial selects
+`reject_once` or cancels when that option is absent. OVH tools continue through
+the existing effect gate in either mode. External agent effect guarantees are
+unchanged.
+
+Every automatic grant produces `request.auto_allowed` in the event journal and
+a silent transcript entry with `kind: "input_request"`, its request ID and task
+ID when present. Its text uses `approval_auto_transcript`, including source and
+question. A denied request produces `request.denied` and no automatic-grant entry.
+These entries do not trigger attention or enter spoken conversation history.
+
+OVH keeps ACP peers in their normal permission flow. The current adapter has no
+`session/set_mode` integration. Activating a peer's bypass mode could suppress
+permission requests before OVH can apply hooks or audit them. OVH-side handling
+therefore applies equally to `acp`, `codex-acp` and external request events.
+
+Offline verification uses real ACP subprocess peers, local HTTP and SSE, mode
+persistence, voice-tool confirmation, hook denials and a switch back while a hook
+is in flight. No paid model or audio service is required. The coordinator owns
+the listening check with the user after merge.
+
+In `auth.mode = "none"`, a local process can forge the Origin header. This is the
+same residual risk as every loopback browser route. Use OIDC when this boundary
+needs an authenticated browser identity.

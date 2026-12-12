@@ -226,6 +226,29 @@ secret_store="fixture"
       .getSetCookie()
       .find((item) => item.startsWith('__Host-ovh-session='))!;
     expect((await call('settings/secrets', { Cookie: cookie })).status).toBe(200);
+    expect((await call('v1/settings/approvals')).status).toBe(401);
+    expect(await (await call('v1/settings/approvals', { Cookie: cookie })).json()).toEqual({
+      mode: 'ask',
+    });
+    const mode = await call(
+      'v1/settings/approvals',
+      { Cookie: cookie, Origin: publicOrigin },
+      'PUT',
+      JSON.stringify({ mode: 'auto' }),
+    );
+    expect(mode.status).toBe(200);
+    expect(await mode.json()).toEqual({ mode: 'auto' });
+    expect(
+      (
+        await call(
+          'v1/settings/approvals',
+          { Cookie: cookie, Origin: 'https://foreign.example' },
+          'PUT',
+          JSON.stringify({ mode: 'ask' }),
+        )
+      ).status,
+    ).toBe(403);
+
     const response = await call(
       'settings/secrets',
       { Cookie: cookie, Origin: publicOrigin },

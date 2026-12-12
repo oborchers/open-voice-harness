@@ -32,6 +32,7 @@ export const migrations = [
      SELECT CASE WHEN instr(i.scope,s.id||':notify:')=1 THEN json_array(s.folder,'message','notify',substr(i.scope,length(s.id)+9)) ELSE json_array(s.folder,'message','ask',substr(i.scope,length(s.id)+6)) END,i.key,i.fingerprint,i.result
      FROM idempotency i JOIN sessions s ON instr(i.scope,s.id||':notify:')=1 OR instr(i.scope,s.id||':ask:')=1 ORDER BY s.rowid;
    UPDATE conversations SET title=coalesce((SELECT substr(json_extract(value,'$.text'),1,120) FROM transcript WHERE session_id=conversations.session_id AND json_extract(value,'$.role')='user' ORDER BY sequence LIMIT 1),''),title_open=CASE WHEN EXISTS (SELECT 1 FROM transcript WHERE session_id=conversations.session_id AND json_extract(value,'$.role')='user') THEN 0 ELSE 1 END;`,
+  `CREATE TABLE approval_modes (folder TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('ask','auto')));`,
 ] as const;
 export function migrate(db: DatabasePort): void {
   const row = db.query('PRAGMA user_version').get() as { user_version: number };

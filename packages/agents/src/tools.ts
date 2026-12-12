@@ -31,9 +31,12 @@ export function registerAgentTools(ports: {
   agents: AgentToolService;
   answer: (value: RequestAnswer) => Promise<RequestAnswer>;
   prompt: (text: string) => TaskText;
+  approvalMode?: (mode: 'get' | 'ask' | 'auto') => JsonValue;
   askAnswer?: (id: string, text: string) => Promise<RequestAnswer>;
 }): void {
   const handlers: { [name: string]: (args: { [key: string]: JsonValue }) => Promise<JsonValue> } = {
+    approval_mode: (args) =>
+      Promise.resolve(ports.approvalMode!(args['mode'] as 'get' | 'ask' | 'auto')),
     agent_list: () => Promise.resolve(ports.agents.list()),
     agent_tasks: async (args) => {
       const page = await ports.agents.tasks(
@@ -67,6 +70,7 @@ export function registerAgentTools(ports: {
     request_answer: async (args) => ({ ...(await ports.answer(requestAnswer(args))) }),
   };
   for (const definition of agentDefinitions) {
+    if (definition.name === 'approval_mode' && !ports.approvalMode) continue;
     if (definition.name === 'ask_answer' && !ports.askAnswer) continue;
     ports.registry.register(definition, (input) => handlers[definition.name]!(object(input)));
   }

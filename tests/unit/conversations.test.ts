@@ -173,8 +173,9 @@ test('selection, idempotency, task results and deletion leave no restorable conv
 
 test('additive migration retains prior history, summary and available transcript with honest hearing states', () => {
   const db = database();
-  migrations.slice(0, -1).forEach((sql) => db.exec(sql));
-  db.exec(`PRAGMA user_version=${migrations.length - 1}`);
+  // This fixture predates the conversation migration (version 6), regardless of later additions.
+  migrations.slice(0, 5).forEach((sql) => db.exec(sql));
+  db.exec('PRAGMA user_version=5');
   const one = parseId('ses', 'ses_' + '1'.repeat(26));
   const two = parseId('ses', 'ses_' + '2'.repeat(26));
   for (const id of [one, two]) {
@@ -227,6 +228,7 @@ test('additive migration retains prior history, summary and available transcript
     },
   });
   expect(store.resume('/project').id).toBe(two);
+  expect(store.approvals.get('/project')).toBe('ask');
   expect(
     store.idempotentResult(messageScope('/project', 'notify', 'legacy:principal'), 'retry'),
   ).toBe(cached);

@@ -105,3 +105,6 @@ export const parseAgentActivity = (value: unknown): AgentActivity =>
 
 export const parseTranscriptInput = (value: unknown) =>
   assertValid(validators.TranscriptInput, value, 'transcript input');
+
+export const parseApprovalSettings = (value: unknown) =>
+  assertValid(validators.ApprovalSettings, value, 'approval settings');

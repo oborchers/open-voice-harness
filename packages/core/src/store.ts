@@ -15,6 +15,7 @@ import type {
   Digest,
   SecretAudit,
 } from './contracts';
+import { ApprovalModes } from './approval-mode';
 import { Conversations } from './conversations';
 import { ConversationMemory } from './conversation-memory';
 import { VoiceState } from './voice-state';
@@ -25,6 +26,7 @@ export class Conflict extends Error {}
 export class CursorExpired extends Error {}
 type Row = { value: string };
 export class Store {
+  readonly approvals: ApprovalModes;
   readonly voice: VoiceState;
   readonly conversation: ConversationMemory;
   readonly conversations: Conversations;
@@ -37,6 +39,7 @@ export class Store {
     private readonly ids: Identity,
   ) {
     migrate(db);
+    this.approvals = new ApprovalModes(db);
     this.conversations = new Conversations(db, clock);
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
