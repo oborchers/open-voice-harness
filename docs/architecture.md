@@ -415,7 +415,7 @@ Feature-detect audio-session controls. Observe ended tracks, suspended/interrupt
 - **Profiles.** Adapter, model, voice (example default `nuri`, owner-tested), prompt, detector choice and thresholds, idle policy, tool set, budgets, persona, language rules and every spoken template are profile files. The core contains no spoken text (Requirements, R5).
 - **Instruction files.** Global rules come only from `~/.ovh/AGENTS.md`. Trusted project folders contribute `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`. Voice and built-in tasks share the resolved rules and complete skill catalog. Native skill and agent definition directories supplement OVH locations. See the runtime source-loading contract for precedence and trust boundaries.
 - **MCP.** stdio and Streamable HTTP, with OAuth for HTTP. A schema the provider cannot express makes a tool "unavailable" (Requirements, R9). Codex import comes first: `~/.codex/config.toml` is read, never written (codex-architecture, 2 "MCP, SDK, configuration, and authentication").
-- **Handover to own agents.** External harnesses discover their sources natively. OVH adds no translated rules or skills by default. An explicit `translate_sources` compatibility option restores historical Codex mapping with a diagnostic. MCP declarations retain their ACP path. Built-in tasks receive the shared sources even with a separate agent prompt. Agent definitions are discoverable and readable, without foreign or nested execution.
+- **Handover to own agents.** External harnesses discover their sources natively. OVH adds no translated rules or skills by default. Setting `translate_sources = true` explicitly passes OVH rules and skills to Codex and records a diagnostic. MCP declarations retain their ACP path. Built-in tasks receive the shared sources even with a separate agent prompt. Agent definitions are discoverable and readable, without foreign or nested execution.
 - **Secrets.** Config names environment variables. Own OAuth grants go into one file store with mode 600. No hard macOS dependency.
 
 ## 6. Security
@@ -537,10 +537,9 @@ The executable source of truth is `schemas/runtime.json` and the existing
 optional operation keys, recovery and the conformance template.
 
 A conversation (`conv_`) owns work independently of voice and backend sessions.
-Legacy `ses_` identities map lazily to `conv_` with the same suffix. Existing
-rows need no rewrite. Tasks are written during the conversation. A summary
-never replaces a task, request or permission record. Task prompts use `TaskText`,
-which cannot become trusted `ProfileText` instructions.
+Tasks are written during the conversation. A summary never replaces a task,
+request or permission record. Task prompts use `TaskText`, which cannot become
+trusted `ProfileText` instructions.
 
 The shared core effect gate is the required boundary for future typed input,
 client delegation and a built-in loop. Its relocation and dependency enforcement

@@ -2,9 +2,10 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { Database } from 'bun:sqlite';
+import { Store } from '@ovh/core';
 import { report, formatReport } from '@ovh/server';
 import { main } from '../../apps/cli';
+import { openDatabase } from '../../packages/server/src/platform/database';
 import { spyOn } from 'bun:test';
 import faulty from '../fixtures/report/faulty.json';
 import healthy from '../fixtures/report/healthy.json';
@@ -19,18 +20,22 @@ test('report command selects latest folder session or explicit ID, works offline
     mkdirSync(cwd);
     mkdirSync(join(home, 'state'));
     const path = join(home, 'state/runtime.sqlite');
-    const db = new Database(path);
-    // Deliberately minimal old schema: Store construction or migration would change it.
-    db.exec(
-      'CREATE TABLE sessions(id TEXT, folder TEXT); CREATE TABLE events(seq INTEGER, session_id TEXT, value TEXT);',
+    const db = openDatabase(path);
+    let nextId = 0;
+    const store = new Store(
+      db,
+      { now: () => faulty[0]!.time },
+      { next: () => `ses_${String(++nextId).padStart(26, '0')}` },
     );
+    const first = store.create(cwd).id;
+    const latest = store.create(cwd).id;
+    const insertEvent = db.query('INSERT INTO events(session_id,time,value) VALUES(?,?,?)');
     for (const [id, events] of [
-      ['old', faulty],
-      ['latest', healthy],
+      [first, faulty],
+      [latest, healthy],
     ] as const) {
-      db.query('INSERT INTO sessions VALUES(?,?)').run(id, cwd);
-      for (const e of events)
-        db.query('INSERT INTO events VALUES(?,?,?)').run(e.seq, id, JSON.stringify(e));
+      for (const event of events)
+        insertEvent.run(id, event.time, JSON.stringify({ ...event, sessionId: id }));
     }
     const linked = {
       ...healthy[healthy.length - 1]!,
@@ -46,13 +51,13 @@ test('report command selects latest folder session or explicit ID, works offline
         providerAcceptance: 'unknown',
       },
     };
-    db.query('INSERT INTO events VALUES(?,?,?)').run(linked.seq, 'latest', JSON.stringify(linked));
-    db.close();
+    insertEvent.run(latest, linked.time, JSON.stringify({ ...linked, sessionId: latest }));
+    store.close();
     const before = readFileSync(path);
     const output = spyOn(console, 'log').mockImplementation(() => {});
     try {
-      void main(['report', 'latest', '--home', home, '--json']);
-      void main(['report', 'old', '--home', home]);
+      void main(['report', latest, '--home', home, '--json']);
+      void main(['report', first, '--home', home]);
       expect(process.exitCode).toBe(1);
     } finally {
       output.mockRestore();
@@ -60,12 +65,12 @@ test('report command selects latest folder session or explicit ID, works offline
     }
     expect(() => main(['report', '--home', home])).toThrow('Session not found');
     expect(report({ home, cwd }).status).toBe('PASS');
-    expect(report({ home, cwd }, 'old').status).toBe('FAIL');
+    expect(report({ home, cwd }, first).status).toBe('FAIL');
     expect(() => report({ home, cwd }, 'missing')).toThrow('Session not found');
     expect(() => report({ home, cwd: home })).toThrow('Session not found');
     for (const [id, code, status] of [
-      ['old', 1, 'FAIL'],
-      ['latest', 0, 'PASS'],
+      [first, 1, 'FAIL'],
+      [latest, 0, 'PASS'],
     ] as const) {
       const run = Bun.spawnSync([process.execPath, cli, 'report', id, '--home', home, '--json'], {
         cwd,
@@ -79,7 +84,7 @@ test('report command selects latest folder session or explicit ID, works offline
     for (const field of ['stop_1_1_3', 'steer_1', 'rejected', 'providerAcceptance'])
       expect(plain.stdout.toString()).toContain(field);
     const linkedJson = Bun.spawnSync(
-      [process.execPath, cli, 'report', 'latest', '--home', home, '--json'],
+      [process.execPath, cli, 'report', latest, '--home', home, '--json'],
       { cwd },
     );
     expect(linkedJson.exitCode).toBe(0);
@@ -93,7 +98,7 @@ test('report command selects latest folder session or explicit ID, works offline
       transportResult: 'rejected',
       providerAcceptance: 'unknown',
     });
-    expect(formatReport(report({ home, cwd }, 'old'))).toContain('FAIL unsolicited_output');
+    expect(formatReport(report({ home, cwd }, first))).toContain('FAIL unsolicited_output');
     expect(readFileSync(path).equals(before)).toBe(true);
     writeFileSync(
       join(home, 'config.toml'),
@@ -103,9 +108,9 @@ test('report command selects latest folder session or explicit ID, works offline
     expect(priced.costs.liveEstimatedUsd).toBeCloseTo(0.0475);
     expect(priced.costs.rateAssumptions).toHaveLength(3);
     const asOf = '2026-12-12T00:00:00.000Z';
-    expect(report({ home, cwd }, 'latest', asOf).tail.asOf).toBe(asOf);
+    expect(report({ home, cwd }, latest, asOf).tail.asOf).toBe(asOf);
     const dated = Bun.spawnSync(
-      [process.execPath, cli, 'report', 'latest', '--home', home, '--as-of', asOf, '--json'],
+      [process.execPath, cli, 'report', latest, '--home', home, '--as-of', asOf, '--json'],
       { cwd },
     );
     expect(dated.exitCode).toBe(0);
@@ -114,12 +119,12 @@ test('report command selects latest folder session or explicit ID, works offline
     );
     const outputDated = spyOn(console, 'log').mockImplementation(() => {});
     try {
-      void main(['report', 'latest', '--home', home, '--as-of', asOf]);
+      void main(['report', latest, '--home', home, '--as-of', asOf]);
     } finally {
       outputDated.mockRestore();
     }
     expect(() => main(['report', '--as-of'])).toThrow('Missing value for --as-of');
-    expect(() => report({ home, cwd }, 'latest', 'invalid')).toThrow('Invalid report time');
+    expect(() => report({ home, cwd }, latest, 'invalid')).toThrow('Invalid report time');
     const missing = Bun.spawnSync(
       [process.execPath, cli, 'report', '--home', join(root, 'absent')],
       { cwd },

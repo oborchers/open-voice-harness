@@ -71,8 +71,7 @@ typed user input and its assistant answer to their durable processing status.
 Runtime announcements carry optional `kind: input_request` or `kind: task_notice`.
 Their `text` is the readable question or task status, never the serialized runtime
 record. `requestId` links an input request and `taskId` links its task when known.
-Both retain `messageId` for delivery tracking. Ordinary entries and older stored
-entries can omit `kind`. The voice delivery payload is unchanged.
+Both retain `messageId` for delivery tracking. Ordinary entries can omit `kind`.
 
 `hearing: received` means the runtime received user input. `uncertain` means
 there is no complete playback evidence. Voice assistant text and agent results are

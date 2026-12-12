@@ -868,8 +868,8 @@ General ACP startup passes no live-provider credential. Command resolution
 (PATH, PATHEXT and `.cmd` shims) uses cross-spawn in the platform layer.
 Process-tree termination is platform-specific there too.
 
-For an existing installation that requires OVH source translation, explicitly set
-`profile.agents.<name>.translate_sources = true`. This legacy Codex option emits
+To pass OVH rules and skills to Codex, set
+`profile.agents.<name>.translate_sources = true`. This option emits
 a source diagnostic because it overrides native developer instructions and skill
 settings. Its `rules` and `skills` selections override the resolved OVH defaults.
 These selections have no effect when translation is disabled. Other harnesses
@@ -1156,7 +1156,7 @@ arguments. `McpCall.invoke(name, input)` is the shared asynchronous MCP port.
 `ResolvedSources` carries instruction files, skill metadata, optional agent
 definitions, qualified MCP declarations, hooks and origins. `resolveSources`
 merges trusted layers and applies profile selections. Bootstrap logs malformed
-sources, truncated rules and ignored legacy settings as `sources.diagnostic`.
+sources and truncated rules as `sources.diagnostic`.
 
 ### Version 1 installation target and source loading
 
@@ -1747,11 +1747,11 @@ local speech end produce `stop_without_user_transcript`. Ongoing speech keeps th
 window open. Unconfirmed stops also fail at explicit session/provider end or the
 next stop. Ducks without transcripts are counted under `information` as
 `duck_without_user_transcript` and print as `INFO`, without changing PASS to FAIL.
-These identify missing confirmation, not acoustic proof of false alarms. Historical logs
-without `rtcMutedOutputMs` cannot establish muted output. New clear controls distinguish speech,
-manual and device stops. Only speech/legacy stops enter the false-stop check. Tool calls in requested/running states
-suppress idle checks. Generations fence provider evidence, and playback epochs
-reset backlog intervals. Usage seconds are cumulative per provider generation:
+These identify missing confirmation, not acoustic proof of false alarms.
+Muted output requires a recorded `rtcMutedOutputMs` observation. The false-stop
+check evaluates speech stops against the speech evidence available at the time
+of the clear. Tool calls in requested/running states suppress idle checks.
+Generations fence provider evidence, and playback epochs reset backlog intervals. Usage seconds are cumulative per provider generation:
 repeated updates and late final usage are counted once at the maximum observed
 value. Costs include a Live estimate and recorded summary charges separately.
 The report uses a recorded provider rate, an explicit profile rate, or existing
@@ -1856,18 +1856,17 @@ The report exposes `tail.runtimeLiveness` as unknown: durable event state cannot
 prove that a process is still running, and this offline command has no heartbeat
 or process observation. Recent activity or recorded busy work does not become an
 idle error solely because the report runs. PASS cannot certify missing observations,
-acoustic silence, a heard answer or provider billing. Old logs have no microphone
-or close-cause observations. Where rendered activity is absent, silence checks
-use transcript and voice activity timing. A legacy false stop can be a deliberate
-manual stop, because those logs do not distinguish stop causes.
+acoustic silence, a heard answer or provider billing. Where rendered activity
+is absent, silence checks use transcript and voice activity timing.
 
 The neutral excerpts in `tests/fixtures/report/` preserve the first listening
 log's restart and backlog timing and the second log's quiet close/wake sequence.
 They contain 31 and 220 metadata events respectively. Transcript contents and
 session identifiers are replaced. Unit tests require the first to report
 unsolicited output, sustained backlog and missing idle closure, and the second
-to pass. Integration tests exercise both CLI formats and exit codes against an
-old minimal database and compare its bytes before and after reporting.
+to pass. Integration tests exercise both CLI formats and exit codes against a
+database initialized with the current schema and compare its bytes before and
+after reporting.
 
 ## Additive backend contracts
 
@@ -2194,8 +2193,8 @@ creates the branded `historyBrief` through its envelope boundary before passing
 it to either transport.
 
 Set `profile.live.contextLimit` to the live model context window in tokens. Both
-transports expose it through their capabilities. The compatibility default is
-128,000. Provider usage ratios take precedence. When a provider reports
+transports expose it through their capabilities. The default is 128,000 tokens.
+Provider usage ratios take precedence. When a provider reports
 `context_window.used_tokens` without a ratio, the adapter divides it by the
 configured capacity.
 

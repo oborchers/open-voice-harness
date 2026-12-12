@@ -141,12 +141,11 @@ test('idle and open-provider checks ignore busy work, close requests and old pro
   ).toEqual([]);
 });
 test('false stops correlate user speech and remain scoped to starts', () => {
-  expect(checks([...start(), event('playback.clear', 2)])).toEqual(['false_stop']);
   expect(
     checks([
       ...start(),
       event('playback.activity', 1, { speaking: true }),
-      event('playback.clear', 2),
+      event('playback.clear', 2, { reason: 'speech' }),
     ]),
   ).toEqual([]);
 });
@@ -189,7 +188,7 @@ test('ongoing speech prevents a false stop, and durable work before voice start 
     checks([
       ...start(),
       event('playback.activity', 1, { speaking: true }),
-      event('playback.clear', 5),
+      event('playback.clear', 5, { reason: 'speech' }),
     ]),
   ).toEqual([]);
   expect(
@@ -296,22 +295,10 @@ test('model metadata rates require the same recorded model or a visible per-gene
   ).toBeNull();
 });
 
-test('legacy clear-before-activity correlates only nearby speech in the same generations', () => {
+test('a speech stop requires speech evidence observed before the clear', () => {
   const clear = event('playback.clear', 2, { reason: 'speech' });
   const speech = event('playback.activity', 2.001, { speaking: true });
-  expect(checks([...start(), clear, speech])).toEqual([]);
-  for (const late of [
-    { ...speech, time: event('x', 2.051).time },
-    { ...speech, time: event('x', 1.999).time },
-    { ...speech, clientGen: 2 },
-    { ...speech, providerGen: 2 },
-    { ...speech, data: { speaking: false } },
-  ])
-    expect(checks([...start(), clear, late])).toContain('false_stop');
-  expect(checks([...start(), { ...clear, data: {} }, speech])).toContain('false_stop');
-  expect(checks([...start(), clear, event('connection.client', 2.0005), speech])).toContain(
-    'false_stop',
-  );
+  expect(checks([...start(), clear, speech])).toEqual(['false_stop']);
 });
 
 test('owner interruption excerpts report every resumed output while speaking, including the late second tail', () => {

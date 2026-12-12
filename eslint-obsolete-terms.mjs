@@ -4,9 +4,6 @@ const allowances = {
   'packages/agents/src/model-messages.ts': { compat: 5 },
   'packages/agents/src/model-provider.ts': { compat: 16 },
   'packages/server/src/platform/model.ts': { compat: 1 },
-  // DR-1243 (Alte Browserereignisse und überholte Live-Adaptervarianten aus Bericht und Live-Paket des Open Voice Harness entfernen).
-  'packages/server/src/ingress/report-data.ts': { legacy: 1 },
-  'packages/server/src/ingress/report.ts': { legacy: 1 },
 };
 
 export const obsoleteTermsRule = {

@@ -7,7 +7,7 @@ import type { Event, RuntimeConfig } from '@ovh/core/contracts';
 import { reportBuiltin } from './report-builtin';
 import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
-import { reportTimeline, speechCorrelatedStops, interruptedOutput } from './report-data';
+import { reportTimeline, interruptedOutput } from './report-data';
 import { ReportChecks } from './report-checks';
 
 export function sessionReport(
@@ -25,8 +25,7 @@ export function sessionReport(
     closeAfterSeconds: profile.idle?.closeAfterSeconds ?? idleDefaults.closeAfterSeconds,
     idleEnabled: idleEnabled(profile),
   });
-  const correlatedStops = speechCorrelatedStops(events);
-  for (const event of events) checks.event(event, correlatedStops.has(event.seq));
+  for (const event of events) checks.event(event);
   checks.findings.push(...interruptedOutput(events));
   const interruptions = interruptionReport(events, thresholds.rtcMutedOutputSeconds);
   checks.findings.push(...interruptions.findings);
@@ -49,7 +48,7 @@ export function sessionReport(
       mediaOutput: events.some((e) => e.type === 'playback.media_output'),
       closeReason: events.some((e) => e.type === 'provider.close_requested'),
       webrtcStats: events.some((e) => e.type === 'playback.webrtc_stats'),
-      note: 'Missing observations are unknown. Legacy silence uses transcript/VAD timing, not acoustic proof. PASS means no detected violations in the retained log and applicable tail checks.',
+      note: 'Missing observations are unknown. PASS means no detected violations in the retained log and applicable tail checks.',
     },
     agentActivity: reportAgentActivity(events),
     timeline: reportTimeline(events),

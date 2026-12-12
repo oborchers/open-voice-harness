@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import type { Event } from '@ovh/core/contracts';
 
-/** No Store: constructors migrate, recover and prune. Reporting must do none of those. */
+/** Read recorded events without initializing or writing runtime state. */
 export function readReportLog(path: string, folder: string, sessionId?: string): Event[] {
   const db = new Database(path, { readonly: true, strict: true });
   try {

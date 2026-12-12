@@ -17,7 +17,7 @@ const input: LiveConnect = {
 const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
-function fixture() {
+function fixture(options?: ConstructorParameters<typeof GptWebRtc>[4]) {
   const time = virtualTime();
   const peers: { events: LiveSocketEvents; sent: object[]; closes: number }[] = [];
   const requests: { input: LiveConnect; offer: string }[] = [];
@@ -56,9 +56,13 @@ function fixture() {
       };
     },
   };
-  const live = new GptWebRtc(provider, time.scheduler, {
-    hash: (text) => createHash('sha256').update(text).digest('hex'),
-  });
+  const live = new GptWebRtc(
+    provider,
+    time.scheduler,
+    { hash: (text) => createHash('sha256').update(text).digest('hex') },
+    undefined,
+    options,
+  );
   const events: LiveEvent[] = [];
   live.subscribe((e) => events.push(e));
   const receive = (event: object, peer = peers.at(-1)!) =>
@@ -129,6 +133,11 @@ function call(s: ReturnType<typeof fixture>) {
     event: { type: 'response.completed', response: { id: 'r' } },
   });
 }
+
+test('WebRTC exposes the configured context limit or the adapter default', () => {
+  expect(fixture().live.capabilities.contextLimit).toBe(128000);
+  expect(fixture({ contextLimit: 16000 }).live.capabilities.contextLimit).toBe(16000);
+});
 
 test('WebRTC requests an offer per generation and becomes ready only after server attach', async () => {
   const s = fixture();

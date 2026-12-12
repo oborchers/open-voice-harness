@@ -65,18 +65,12 @@ export class GptWebRtc extends GptLive {
     private readonly timers: Scheduler,
     private readonly digest: Digest,
     private readonly reattachDelayMs = 5000,
-    options:
-      | number
-      | {
-          contextLimit?: number;
-          client?: ClientDispatcherPorts;
-        } = webRtcCapabilities.contextLimit!,
+    options: {
+      contextLimit?: number;
+      client?: ClientDispatcherPorts;
+    } = {},
   ) {
     const bridge: GptWebRtc['bridge'] = {};
-    const contextLimit =
-      typeof options === 'number'
-        ? options
-        : (options.contextLimit ?? webRtcCapabilities.contextLimit);
     super(
       {
         open(events) {
@@ -93,8 +87,11 @@ export class GptWebRtc extends GptLive {
         },
       },
       timers,
-      { ...webRtcCapabilities, ...(contextLimit === undefined ? {} : { contextLimit }) },
-      typeof options === 'number' ? undefined : options.client,
+      {
+        ...webRtcCapabilities,
+        ...(options.contextLimit === undefined ? {} : { contextLimit: options.contextLimit }),
+      },
+      options.client,
     );
     this.bridge = bridge;
   }

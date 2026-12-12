@@ -33,7 +33,7 @@ export class ReportChecks {
     this.reported.add(check);
     this.findings.push({ check, seq: event.seq, detail });
   }
-  event(e: Event, correlatedSpeech = false): void {
+  event(e: Event): void {
     const now = Date.parse(e.time);
     this.boundary(e, now);
     this.work(e);
@@ -43,7 +43,7 @@ export class ReportChecks {
     this.output(e);
     this.measure(e);
     if (e.type === 'playback.diagnostic') this.backlog(e);
-    this.inactivity(e, correlatedSpeech);
+    this.inactivity(e);
     if (e.type === 'live.closed' || e.type === 'provider.close_requested') this.open = false;
   }
   private input(e: Event): void {
@@ -85,22 +85,15 @@ export class ReportChecks {
       this.playing = playing;
     }
   }
-  private inactivity(e: Event, correlatedSpeech: boolean): void {
+  private inactivity(e: Event): void {
     const now = Date.parse(e.time);
-    const reason = eventData(e)['reason'];
     if (
       e.type === 'playback.clear' &&
-      !correlatedSpeech &&
+      eventData(e)['reason'] === 'speech' &&
       !this.speaking &&
-      reason !== 'manual' &&
-      reason !== 'device' &&
       now - this.speechAt > this.t.falseStopWindowMs
     )
-      this.flag(
-        'false_stop',
-        e,
-        'Playback cleared without recent detected user speech (manual stops may be intentional).',
-      );
+      this.flag('false_stop', e, 'Speech stop without recent detected user speech.');
     this.idleChecks(e, now);
   }
   finish(last: Event | undefined, asOf: string) {
