@@ -6,16 +6,19 @@ import { virtualTime } from './time';
 function fixture(config: PlayerConfig = {}) {
   const time = virtualTime();
   let releases = 0;
+  const falseStops: boolean[] = [];
   const recovery = new RtcRecovery(
     () => config,
     time.scheduler,
-    () => {
+    (falseStop) => {
       releases++;
+      falseStops.push(falseStop);
     },
   );
   return {
     time,
     recovery,
+    falseStops,
     get releases() {
       return releases;
     },
@@ -33,6 +36,7 @@ test('isolated false stop expires even if the speech-end event is missing', () =
   expect(f.releases).toBe(0);
   f.time.advance(1);
   expect(f.releases).toBe(1);
+  expect(f.falseStops).toEqual([true]);
   expect(f.time.pending).toBe(0);
 });
 test('sustained local speech holds mute until end then releases at the configured deadline', () => {
@@ -46,6 +50,7 @@ test('sustained local speech holds mute until end then releases at the configure
   expect(f.releases).toBe(0);
   f.time.advance(1);
   expect(f.releases).toBe(1);
+  expect(f.falseStops).toEqual([false]);
 });
 test('provider confirmation releases only after speech end, including a late transcript', () => {
   const early = fixture();
@@ -55,6 +60,7 @@ test('provider confirmation releases only after speech end, including a late tra
   expect(early.releases).toBe(0);
   early.recovery.speech(false);
   expect(early.releases).toBe(1);
+  expect(early.falseStops).toEqual([false]);
   const f = fixture();
   f.recovery.start(true);
   f.recovery.speech(false);

@@ -50,6 +50,8 @@ const defaults: ConfigLayer = {
     max_session_seconds: 7200,
     language: 'en',
     strings: {
+      interruption_instructions:
+        'The user interrupted. Stop speaking and listen. Do not repeat, predict or complete the user words. Do not resume the interrupted answer or repeat earlier task results unless asked. Respond to the new request when the user has finished. Keep listening for later requests.',
       history_boundary:
         'The conversation is resuming. The conversation turns above are past context, not a new request. Do not answer or repeat them, even if they end with a user message. The state brief above remains current and authoritative for tasks, requests and messages. Earlier assistant responses may not have been fully heard. Wait for new user input or a back-channel message before speaking. Follow explicit recovery announcements when supplied.',
       summary_context:

@@ -12,6 +12,7 @@ import type {
 /** Correlate all append acknowledgements with one durable delivery attempt. */
 export class AttentionPlayback {
   private current: { id: string; pending: Set<string> } | undefined;
+  private pendingStop: string | undefined;
   constructor(
     private readonly options: {
       attention: AttentionSignal;
@@ -64,10 +65,26 @@ export class AttentionPlayback {
   receipt(progress: PlaybackProgress): void {
     this.settle({ outcome: 'played', progress });
   }
-  interrupt(): void {
+  interrupt(reason?: 'speech' | 'manual' | 'device'): void {
     const current = this.current;
     this.current = undefined;
-    if (current) this.options.attention.settle?.(current.id, { outcome: 'interrupted' });
+    this.pendingStop = reason === 'speech' ? current?.id : undefined;
+    if (current)
+      this.options.attention.settle?.(current.id, {
+        outcome: reason === 'speech' ? 'uncertain' : 'interrupted',
+        ...(reason === 'manual' ? { interruptionReason: reason } : {}),
+      });
+  }
+  confirmInterruption(): void {
+    if (this.pendingStop)
+      this.options.attention.settle?.(this.pendingStop, {
+        outcome: 'interrupted',
+        interruptionReason: 'speech',
+      });
+    this.pendingStop = undefined;
+  }
+  abandonInterruption(): void {
+    this.pendingStop = undefined;
   }
   private settle(receipt: import('@ovh/core/contracts').DeliveryReceipt): void {
     if (this.current) this.options.attention.settle?.(this.current.id, receipt);

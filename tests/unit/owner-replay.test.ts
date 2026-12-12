@@ -13,12 +13,19 @@ import { parseReplay } from '../replay/format';
 import type { Replay } from '../replay/format';
 import { fixture } from './relay-fixture';
 import { virtualTime } from './time';
+import { parrotInterruption, repeatedResult } from '../replay/interruption-delivery';
 
 const files = process.env['OVH_REPLAY_FIXTURE']
   ? [process.env['OVH_REPLAY_FIXTURE']]
-  : ['restart', 'playback-idle', 'false-stop', 'real-interruption', 'hosted-search'].map((name) =>
-      join(import.meta.dir, '../fixtures/replay', `${name}.json`),
-    );
+  : [
+      'restart',
+      'playback-idle',
+      'false-stop',
+      'real-interruption',
+      'hosted-search',
+      'parrot-interruption',
+      'repeated-result',
+    ].map((name) => join(import.meta.dir, '../fixtures/replay', `${name}.json`));
 function restart(r: Replay) {
   const f = fixture({}, undefined, gptLiveCapabilities);
   try {
@@ -276,7 +283,14 @@ function hosted(r: Replay) {
     f.done();
   }
 }
-const drivers = { restart, 'playback-idle': playback, interruption, 'hosted-search': hosted };
+const drivers = {
+  restart,
+  'playback-idle': playback,
+  interruption,
+  'hosted-search': hosted,
+  'parrot-interruption': parrotInterruption,
+  'repeated-result': repeatedResult,
+};
 for (const path of files) {
   const r = parseReplay(JSON.parse(readFileSync(path, 'utf8')));
   test(`owner replay ${path.split('/').at(-1)}`, () => drivers[r.scenario](r));

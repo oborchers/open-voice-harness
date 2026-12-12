@@ -86,6 +86,21 @@ function envelope() {
   store.close();
   return value;
 }
+test('trusted steering uses the Live instruction event without claiming cancellation', () => {
+  const s = scripted();
+  expect(s.live.steer(profileText('Stop and listen.'))).toBe(false);
+  s.start();
+  expect(s.live.steer(profileText('Stop and listen.'))).toBe(true);
+  expect(s.connections[0]!.sent.at(-1)).toEqual({
+    type: 'session.instructions.append',
+    event_id: 'steer_1',
+    delegation_id: null,
+    content: 'Stop and listen.',
+  });
+  expect(s.live.steer(profileText('ü'.repeat(251)))).toBe(false);
+  expect(gptLiveCapabilities.cancel).toBe('unsupported');
+  s.live.close();
+});
 for (const ending of ['assistant', 'user'] as const) {
   test(`End then Start restores ${ending}-ended history without requesting speech`, () => {
     const time = virtualTime();

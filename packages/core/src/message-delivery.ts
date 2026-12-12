@@ -6,6 +6,7 @@ import type {
   MessageView,
   AttemptData,
   Attempt,
+  JsonValue,
 } from './contracts';
 import type { Messages } from './messages';
 import { askMessageForRequest, jsonObject, jsonValue } from './messages';
@@ -67,6 +68,8 @@ export class MessageDelivery implements AttentionDelivery {
     }
     return (
       ['queued', 'uncertain'].includes(view.message.state) &&
+      !deliveryStopped(view.attempts) &&
+      view.attempts.length < 3 &&
       view.attempts.filter((a) => a.state === 'uncertain').length < 2 &&
       (view.details.priority === priority ||
         (priority === 'pause' && ['now', 'silent'].includes(view.details.priority)))
@@ -75,11 +78,25 @@ export class MessageDelivery implements AttentionDelivery {
   settle(id: string, receipt: DeliveryReceipt): void {
     const { store, sessionId } = this.messages.ports;
     const attempt = store.record(parseId('att', id)) as Attempt | undefined;
-    if (!attempt || attempt.sessionId !== sessionId || attempt.state !== 'pending') return;
-    const data = parseAttemptData(attempt.data);
+    if (
+      !attempt ||
+      attempt.sessionId !== sessionId ||
+      (attempt.state !== 'pending' &&
+        !(receipt.interruptionReason && ['uncertain', 'interrupted'].includes(attempt.state)))
+    )
+      return;
+    const data = {
+      ...parseAttemptData(attempt.data),
+      ...(receipt.interruptionReason ? { interruptionReason: receipt.interruptionReason } : {}),
+    };
     const view = this.messages.get(data.messageId);
     if (!store.accepts(sessionId, generations(data))) {
-      this.finish(attempt, data, view, 'interrupted');
+      this.finish(
+        attempt,
+        data,
+        view,
+        receipt.outcome === 'uncertain' ? 'uncertain' : 'interrupted',
+      );
       return;
     }
     if (receipt.progress && !store.accepts(sessionId, generations(receipt.progress))) return;
@@ -152,7 +169,14 @@ export class MessageDelivery implements AttentionDelivery {
     store.transaction(() => {
       store.putRecord({ ...attempt, state, data: jsonValue(data) });
       if (!this.messages.terminal(view.message))
-        this.messages.save(view, state === 'interrupted' ? 'queued' : state);
+        this.messages.save(
+          view,
+          state === 'interrupted'
+            ? data.interruptionReason || view.attempts.length >= 3
+              ? 'uncertain'
+              : 'queued'
+            : state,
+        );
       if (state === 'heard' && view.details.originId?.startsWith('task_')) {
         const origin = store.record(view.details.originId)!;
         if (JSON.stringify(origin) === view.details.text)
@@ -197,6 +221,11 @@ export class MessageDelivery implements AttentionDelivery {
     this.cancel.forEach((cancel) => cancel());
     this.cancel.clear();
   }
+}
+
+/** A user stop suppresses automatic speech, without claiming the content was heard. */
+export function deliveryStopped(attempts: { data: JsonValue }[]): boolean {
+  return attempts.some((a) => parseAttemptData(a.data).interruptionReason !== undefined);
 }
 
 function generations(value: { clientGen: number; providerGen: number; playbackEpoch: number }) {

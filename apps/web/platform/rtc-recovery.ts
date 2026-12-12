@@ -11,7 +11,7 @@ export class RtcRecovery {
   constructor(
     private readonly config: () => PlayerConfig,
     private readonly scheduler: Scheduler,
-    private readonly release: () => void,
+    private readonly release: (falseStop: boolean) => void,
   ) {}
   start(speaking: boolean): void {
     this.reset();
@@ -48,8 +48,9 @@ export class RtcRecovery {
     }
   }
   private finish(): void {
+    const falseStop = !this.provider && !this.sustainedSpeech;
     this.reset();
-    this.release();
+    this.release(falseStop);
   }
   reset(): void {
     this.cancel?.();

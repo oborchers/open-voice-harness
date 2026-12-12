@@ -52,6 +52,7 @@ maxMs = 240
 backlogMs = 500
 
 [profile.strings]
+interruption_instructions = "Der Nutzer hat unterbrochen. Höre auf zu sprechen und höre zu. Wiederhole, errate oder vervollständige seine Worte nicht. Setze die unterbrochene Antwort nicht fort und wiederhole frühere Aufgabenergebnisse nur auf Nachfrage. Beantworte die neue Anfrage, wenn der Nutzer fertig ist. Höre weiter auf spätere Anfragen."
 approval_auto_question = "Alle Agenten in diesem Arbeitsordner auf automatische Freigabe umstellen? Agentenfreigaben werden dann ohne Rückfrage einmalig erlaubt. Werkzeug-Hooks können Aktionen weiter ablehnen. Stimmst du ausdrücklich zu?"
 approval_auto_confirm = "Ja, automatische Freigabe einschalten"
 approval_auto_decline = "Nein, weiter nachfragen"

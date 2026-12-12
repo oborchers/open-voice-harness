@@ -223,6 +223,12 @@ export type AudioControl =
       progress: PlaybackProgress;
     }
   | {
+      type: "interruption_released";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+    }
+  | {
       type: "activity";
       clientGen: number;
       providerGen: number;
@@ -2245,6 +2251,7 @@ export interface AttemptData {
   createdAt: string;
   evidence?: DeliveryEvidence;
   accepted?: boolean;
+  interruptionReason?: "speech" | "manual";
   progress?: PlaybackProgress;
 }
 /**
@@ -2268,6 +2275,7 @@ export interface AskAnswerInput {
  */
 export interface DeliveryReceipt {
   outcome: "accepted" | "attributed" | "played" | "interrupted" | "uncertain";
+  interruptionReason?: "speech" | "manual";
   progress?: PlaybackProgress;
   evidence?: DeliveryEvidence;
 }

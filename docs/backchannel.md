@@ -154,13 +154,14 @@ without that capability. `silent` injects context without speaking or waking a
 closed provider. Startup and reconnect restore pending state through the same
 attention path.
 
-| Observation                                                                                                                                                | Durable outcome                                    |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Accepted silent injection                                                                                                                                  | `context_accepted`                                 |
-| Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                            |
-| Playback clear, epoch or generation change, or disconnect beyond the buffer grace                                                                          | Attempt `interrupted`, message requeued            |
-| Incomplete evidence, underrun, unknown device state or 15 seconds without completion                                                                       | `uncertain`, at most one more attempt at a pause   |
-| Second uncertain attempt                                                                                                                                   | Remains visible as `uncertain`, with no retry loop |
+| Observation                                                                                                                                                | Durable outcome                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Accepted silent injection                                                                                                                                  | `context_accepted`                                                  |
+| Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                                             |
+| Manual clear or speech clear confirmed by a subsequent user transcript                                                                                     | Attempt `interrupted`, message `uncertain`, no automatic redelivery |
+| Other epoch or generation change, or disconnect beyond the buffer grace                                                                                    | Attempt `interrupted`, requeued within the three-attempt cap        |
+| Incomplete evidence, underrun, unknown device state or 15 seconds without completion                                                                       | `uncertain`, at most one more attempt at a pause                    |
+| Second uncertain attempt                                                                                                                                   | Remains visible as `uncertain`, with no retry loop                  |
 
 GPT-Live does not supply reliable content-to-audio attribution or a content-end
 signal. Its production delivery therefore remains `uncertain`. Transcript text,
@@ -172,6 +173,15 @@ that takes longer cannot reach `heard` on that attempt, even with an otherwise
 fully observable provider. It remains `uncertain` and may receive the single
 retry at a later pause. Long messages should be summarized by the speech profile.
 This deadline is a known limit, not a measurement of whether the user heard it.
+
+A confirmed speech or manual stop also suppresses automatic delivery after that deadline.
+An unconfirmed speech clear stays `uncertain` and permits the single retry.
+All delivery causes together permit at most three attempts per message.
+The interruption reason persists on the attempt. Later state refreshes and
+provider restoration omit that message from the voice attention context.
+The transcript and message lookup retain it with honest hearing uncertainty.
+Task results remain available through `agent_result`. New messages still deliver.
+See [the interruption replay](interruption-replay.md) for the recorded regression.
 
 Questions use `PendingInputs`, just like backend questions. They carry source,
 idempotency correlation, options and expiry. The existing `request_answer` tool
@@ -212,7 +222,10 @@ Die automatischen Tests benötigen keinen bezahlten Dienst.
 6. Sende zwei wartende Meldungen mit demselben `key`. Nur die neuere soll
    angekündigt werden. Sende vier sofortige Meldungen als derselbe Absender.
    Die vierte soll `requestedPriority: "now"`, aber `priority: "pause"` zeigen.
-7. Trenne den Sprach-Client länger als die Pufferfrist während einer Meldung.
+7. Unterbrich eine Meldung per Sprache oder Stoppknopf. Es darf keine automatische
+   Neuansage folgen, auch nach Ablauf der 15 Sekunden und nach Wiederverbindung.
+   Frage nach dem Ergebnis, es muss weiterhin über `agent_result` verfügbar sein.
+   Trenne anschließend den Sprach-Client länger als die Pufferfrist während einer neuen Meldung.
    Verbinde ihn wieder. Der Versuch soll unterbrochen und die Meldung erneut
    wartend sein. Starte den Harness mit demselben Zustandsordner neu.
    Offene Fragen und Meldungen sollen weiterhin abrufbar sein.

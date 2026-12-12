@@ -3,6 +3,7 @@ import { MessageDelivery, Messages, PendingInputs, StateAttention } from '@ovh/c
 import type { DeliveryEvidence, ExternalEnvelope, PlaybackProgress } from '@ovh/core/contracts';
 import { fixture } from './relay.test';
 import { gptLiveCapabilities } from '@ovh/live';
+import { voiceSnapshot } from '../../packages/server/src/ingress/voice-context';
 
 function setup() {
   const attention: StateAttention = new StateAttention((): { count: number; summary: string } => ({
@@ -91,6 +92,130 @@ function setup() {
   };
 }
 const notice = { text: 'All tests passed', sender: 'worker', priority: 'pause' } as const;
+for (const reason of ['speech', 'manual'] as const) {
+  test(`${reason} clear stops result redelivery and excludes it from later voice refresh`, () => {
+    const f = setup();
+    try {
+      const message = f.messages.notify(notice);
+      f.time.advance(500);
+      f.ack();
+      f.time.advance(15000);
+      f.output();
+      f.control({
+        type: 'clear',
+        playbackEpoch: f.state().playbackEpoch + 1,
+        rendered: 0,
+        discarded: 0,
+        reason,
+      });
+      f.emit({
+        type: 'transcript',
+        providerGen: f.state().providerGen,
+        role: 'user',
+        text: 'Stop.',
+      });
+      f.time.advance(60000);
+      expect(f.messages.get(message.message.id).attempts).toHaveLength(2);
+      // The timeout can already start the sole retry. The stop suppresses every later attempt.
+      expect(voiceSnapshot(f.store, f.state().id).messages).toEqual([]);
+      expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
+      expect(
+        f.store.conversations.history(f.state().id).some((e) => e.messageId === message.message.id),
+      ).toBe(true);
+    } finally {
+      f.finish();
+    }
+  });
+}
+test('an unconfirmed speech clear remains uncertain and permits only one retry', () => {
+  const f = setup();
+  try {
+    const message = f.messages.notify(notice);
+    f.time.advance(500);
+    f.output();
+    f.control({
+      type: 'clear',
+      playbackEpoch: f.state().playbackEpoch + 1,
+      rendered: 0,
+      discarded: 0,
+      reason: 'speech',
+    });
+    expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
+    f.control({ type: 'interruption_released' });
+    f.time.advance(2500);
+    f.emit({
+      type: 'transcript',
+      providerGen: f.state().providerGen,
+      role: 'user',
+      text: 'A later question.',
+    });
+    f.time.advance(60000);
+    expect(f.messages.get(message.message.id).attempts).toHaveLength(2);
+    expect(voiceSnapshot(f.store, f.state().id).messages).toHaveLength(1);
+  } finally {
+    f.finish();
+  }
+});
+test('a late transcript confirms result interruption despite residual audio and a long user sentence', () => {
+  const f = setup();
+  try {
+    const message = f.messages.notify(notice);
+    f.time.advance(500);
+    f.output();
+    f.control({ type: 'activity', speaking: true, probability: 1, time: 0 });
+    f.control({
+      type: 'clear',
+      playbackEpoch: f.state().playbackEpoch + 1,
+      rendered: 0,
+      discarded: 0,
+      reason: 'speech',
+    });
+    f.output();
+    f.time.advance(3000);
+    f.control({ type: 'activity', speaking: false, probability: 0, time: 3000 });
+    f.time.advance(500);
+    f.emit({
+      type: 'transcript',
+      providerGen: f.state().providerGen,
+      role: 'user',
+      text: 'A new request.',
+    });
+    f.time.advance(30000);
+    expect(voiceSnapshot(f.store, f.state().id).messages).toEqual([]);
+    expect(f.messages.get(message.message.id).attempts[0]?.data).toMatchObject({
+      interruptionReason: 'speech',
+    });
+  } finally {
+    f.finish();
+  }
+});
+test('an expired pending stop cannot suppress a later ordinary user turn', () => {
+  const f = setup();
+  try {
+    const message = f.messages.notify(notice);
+    f.time.advance(500);
+    f.output();
+    f.control({
+      type: 'clear',
+      playbackEpoch: f.state().playbackEpoch + 1,
+      rendered: 0,
+      discarded: 0,
+      reason: 'speech',
+    });
+    f.time.advance(8000);
+    f.emit({
+      type: 'transcript',
+      providerGen: f.state().providerGen,
+      role: 'user',
+      text: 'An ordinary turn.',
+    });
+    expect(voiceSnapshot(f.store, f.state().id).messages).toHaveLength(1);
+    for (const attempt of f.messages.get(message.message.id).attempts)
+      expect(attempt.data).not.toHaveProperty('interruptionReason');
+  } finally {
+    f.finish();
+  }
+});
 const proof: DeliveryEvidence = {
   accepted: true,
   attribution: 'observed',

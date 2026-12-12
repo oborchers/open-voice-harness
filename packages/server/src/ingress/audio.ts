@@ -234,7 +234,7 @@ export class VoiceRelay implements AudioRelay {
       if (control.playbackEpoch !== this.session.playbackEpoch + 1)
         throw new Error('Invalid epoch');
       this.session = this.options.store.connect(this.session.id, 'playback');
-      this.interrupt();
+      this.interrupt(control.reason);
       this.recordControl(control);
     } else if (g.playbackEpoch === this.session.playbackEpoch) {
       this.recordControl(control);
@@ -296,7 +296,7 @@ export class VoiceRelay implements AudioRelay {
     claim: ReturnType<Store['claimVoice']>,
     token: string,
   ): void {
-    this.startSummary();
+    this.options.summary?.start();
     this.claimed = true;
     this.gap = claim.gap;
     const previous = this.options.lease.current;
@@ -340,9 +340,6 @@ export class VoiceRelay implements AudioRelay {
       }
       return;
     }
-  }
-  private startSummary(): void {
-    this.options.summary?.start();
   }
   private remember(event: Extract<LiveEvent, { type: 'transcript' }>): void {
     this.options.store.transcript(this.session.id, {
@@ -479,8 +476,8 @@ export class VoiceRelay implements AudioRelay {
     this.signal(reason);
     this.finish('time_limit');
   }
-  private interrupt(): void {
-    this.idle.interrupted();
+  private interrupt(reason?: 'speech' | 'manual' | 'device'): void {
+    this.idle.interrupted(reason);
     this.buffer.clear();
     this.options.store.recordEvent(this.session.id, 'playback.interrupted', {
       status: 'interrupted',

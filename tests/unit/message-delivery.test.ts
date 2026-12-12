@@ -33,6 +33,46 @@ const progress = (): PlaybackProgress => ({
   samplePosition: 100,
   evidence: { attribution: 'observed', endConfirmed: true, deviceKnown: true, uninterrupted: true },
 });
+for (const interruptionReason of ['speech', 'manual'] as const) {
+  for (const timedOut of [false, true]) {
+    test(`${interruptionReason} stops automatic redelivery durably, timeout=${timedOut}`, () => {
+      const f = messagesFixture();
+      const view = f.messages.notify(notice);
+      const item = f.delivery.take('pause')!;
+      if (timedOut) f.time.advance(15000);
+      f.store.connect(f.sessionId, 'playback');
+      f.delivery.settle(item.attemptId, { outcome: 'interrupted', interruptionReason });
+      expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
+      expect(f.messages.get(view.message.id).attempts[0]!.state).toBe('interrupted');
+      f.delivery.close();
+      const restarted = new MessageDelivery(f.messages);
+      expect(restarted.take('pause')).toBeUndefined();
+      f.time.advance(60000);
+      expect(restarted.take('pause')).toBeUndefined();
+      f.messages.notify({ ...notice, text: 'A new result' });
+      expect(restarted.take('pause')).toBeDefined();
+      restarted.close();
+      f.close();
+    });
+  }
+}
+test('connection and device interruptions cannot create more than three attempts', () => {
+  const f = messagesFixture();
+  try {
+    const view = f.messages.notify(notice);
+    for (let i = 0; i < 3; i++) {
+      const item = f.delivery.take('pause')!;
+      expect(item).toBeDefined();
+      f.store.connect(f.sessionId, 'playback');
+      f.delivery.settle(item.attemptId, { outcome: 'interrupted' });
+    }
+    expect(f.delivery.take('pause')).toBeUndefined();
+    expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
+    expect(f.messages.get(view.message.id).attempts).toHaveLength(3);
+  } finally {
+    f.close();
+  }
+});
 
 test('heard requires accepted injection, observed complete content and all samples rendered by current client', () => {
   const f = messagesFixture();

@@ -486,6 +486,22 @@ test('false stop and missing provider confirmation have bounded recovery without
   expect(f.audios[0]!.volume).toBe(1);
   await f.tick(true);
   expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(true);
+  expect(f.controls.filter((c) => c.type === 'interruption_released')).toEqual([
+    { type: 'interruption_released', clientGen: 1, providerGen: 1, playbackEpoch: 2 },
+  ]);
+  f.rtc.closePeer();
+});
+
+test('sustained speech without a provider transcript never reports a false-stop release', async () => {
+  const f = rtcFixture();
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  for (let i = 0; i < 5; i++) f.rtc.probability(0.9);
+  f.rtc.speech(false);
+  f.time.advance(400);
+  expect(f.audios[0]!.muted).toBe(false);
+  expect(f.controls.filter((c) => c.type === 'interruption_released')).toEqual([]);
   f.rtc.closePeer();
 });
 

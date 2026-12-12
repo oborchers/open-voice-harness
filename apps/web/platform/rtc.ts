@@ -59,7 +59,10 @@ export class RtcMedia {
     this.recovery = new RtcRecovery(
       () => this.welcome.player,
       environment.scheduler,
-      () => this.release(),
+      (falseStop) => {
+        if (falseStop) this.send({ type: 'interruption_released', ...this.generations() });
+        this.release();
+      },
     );
     this.configure(welcome);
   }

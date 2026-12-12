@@ -180,6 +180,15 @@ test('token mode authenticates the real public listener and binds idempotency to
   expect(runtime.store.events(0)).toHaveLength(3);
 });
 
+test('profile loading rejects interruption instructions beyond the encoded append bound', async () => {
+  const options = setup();
+  writeFileSync(
+    join(options.home, 'config.toml'),
+    await Bun.file(join(import.meta.dir, '../fixtures/oversize-interruption.toml')).text(),
+  );
+  expect(() => configuration(options)).toThrow('500 UTF-8 bytes');
+});
+
 test('effective configuration merges trusted project, selected profile, global and CLI', async () => {
   const options = setup();
   mkdirSync(join(options.home, 'profiles/test'), { recursive: true });

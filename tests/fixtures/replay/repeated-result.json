@@ -1,0 +1,1503 @@
+{
+  "version": 1,
+  "scenario": "repeated-result",
+  "source": {
+    "date": "2026-12-12",
+    "fromSeq": 4126,
+    "toSeq": 4836
+  },
+  "events": [
+    {
+      "seq": 4126,
+      "at": 0,
+      "type": "record.changed",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 0,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 4139,
+      "at": 891,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4142,
+      "at": 917,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4150,
+      "at": 1309,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4155,
+      "at": 1719,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4161,
+      "at": 2105,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4166,
+      "at": 2306,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4171,
+      "at": 2702,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4174,
+      "at": 2932,
+      "type": "record.changed",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 0,
+        "accepted": true,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 4178,
+      "at": 3096,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4184,
+      "at": 3719,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4187,
+      "at": 3901,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4193,
+      "at": 4342,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4196,
+      "at": 4510,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4202,
+      "at": 5109,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4205,
+      "at": 5304,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4210,
+      "at": 5703,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4215,
+      "at": 6101,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4220,
+      "at": 6522,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4224,
+      "at": 6901,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4229,
+      "at": 7313,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4233,
+      "at": 7523,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4237,
+      "at": 7923,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4241,
+      "at": 8112,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4246,
+      "at": 8515,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4251,
+      "at": 9104,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4258,
+      "at": 9705,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4264,
+      "at": 10318,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4270,
+      "at": 10757,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4273,
+      "at": 10992,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4299,
+      "at": 11177,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4304,
+      "at": 11513,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4308,
+      "at": 11916,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4311,
+      "at": 12102,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4319,
+      "at": 12701,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4322,
+      "at": 12931,
+      "type": "playback.activity",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "playbackEpoch": 8,
+        "probability": 0.8690577149391174,
+        "speaking": true
+      }
+    },
+    {
+      "seq": 4324,
+      "at": 12933,
+      "type": "record.changed",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 0,
+        "accepted": true,
+        "state": "interrupted"
+      }
+    },
+    {
+      "seq": 4327,
+      "at": 12933,
+      "type": "playback.clear",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "playbackEpoch": 9,
+        "reason": "speech"
+      }
+    },
+    {
+      "seq": 4336,
+      "at": 13616,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4346,
+      "at": 14339,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4349,
+      "at": 14501,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4352,
+      "at": 14718,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4356,
+      "at": 14905,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4358,
+      "at": 14905,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4362,
+      "at": 15121,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4367,
+      "at": 15359,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4369,
+      "at": 15396,
+      "type": "playback.activity",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "playbackEpoch": 9,
+        "probability": 0.000729292631149292,
+        "speaking": false
+      }
+    },
+    {
+      "seq": 4373,
+      "at": 15551,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4375,
+      "at": 15557,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4378,
+      "at": 15721,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4383,
+      "at": 16089,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4391,
+      "at": 16916,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4394,
+      "at": 17100,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4401,
+      "at": 17527,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4404,
+      "at": 17708,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4440,
+      "at": 20644,
+      "type": "record.changed",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 1,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 4451,
+      "at": 21126,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4455,
+      "at": 21300,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4462,
+      "at": 21700,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4467,
+      "at": 22137,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4470,
+      "at": 22299,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4476,
+      "at": 22727,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4479,
+      "at": 22907,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4487,
+      "at": 23515,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4491,
+      "at": 23931,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4494,
+      "at": 24119,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4498,
+      "at": 24314,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4501,
+      "at": 24380,
+      "type": "playback.activity",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "playbackEpoch": 9,
+        "probability": 0.6802375912666321,
+        "speaking": true
+      }
+    },
+    {
+      "seq": 4503,
+      "at": 24384,
+      "type": "record.changed",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 1,
+        "state": "interrupted"
+      }
+    },
+    {
+      "seq": 4506,
+      "at": 24386,
+      "type": "playback.clear",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "playbackEpoch": 10,
+        "reason": "speech"
+      }
+    },
+    {
+      "seq": 4512,
+      "at": 24506,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4518,
+      "at": 24898,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4521,
+      "at": 25244,
+      "type": "playback.activity",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "playbackEpoch": 10,
+        "probability": 0.001025855541229248,
+        "speaking": false
+      }
+    },
+    {
+      "seq": 4523,
+      "at": 25325,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4527,
+      "at": 25498,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4536,
+      "at": 26172,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4541,
+      "at": 26501,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4545,
+      "at": 26692,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4551,
+      "at": 27149,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4554,
+      "at": 27302,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4563,
+      "at": 28106,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4567,
+      "at": 28517,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4576,
+      "at": 29316,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4581,
+      "at": 29733,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4585,
+      "at": 29913,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4588,
+      "at": 30133,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4597,
+      "at": 30907,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4600,
+      "at": 31349,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4604,
+      "at": 31491,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4612,
+      "at": 31949,
+      "type": "playback.activity",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "playbackEpoch": 10,
+        "probability": 0.992713212966919,
+        "speaking": true
+      }
+    },
+    {
+      "seq": 4615,
+      "at": 31949,
+      "type": "playback.clear",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "playbackEpoch": 11,
+        "reason": "speech"
+      }
+    },
+    {
+      "seq": 4621,
+      "at": 32138,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4624,
+      "at": 32371,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4627,
+      "at": 32520,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4629,
+      "at": 32564,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4634,
+      "at": 32729,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4638,
+      "at": 32909,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4642,
+      "at": 33121,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4644,
+      "at": 33341,
+      "type": "playback.activity",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "playbackEpoch": 11,
+        "probability": 0.046556681394577026,
+        "speaking": false
+      }
+    },
+    {
+      "seq": 4649,
+      "at": 33514,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4654,
+      "at": 33907,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4656,
+      "at": 33907,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4663,
+      "at": 34523,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4666,
+      "at": 34706,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4674,
+      "at": 35529,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4676,
+      "at": 35529,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4679,
+      "at": 35614,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4682,
+      "at": 35717,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4687,
+      "at": 35902,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4695,
+      "at": 36463,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "user",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4701,
+      "at": 36917,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4707,
+      "at": 37088,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4725,
+      "at": 38766,
+      "type": "record.changed",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 2,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 4740,
+      "at": 39729,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4746,
+      "at": 39905,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4751,
+      "at": 40436,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4755,
+      "at": 40540,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4760,
+      "at": 40763,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4767,
+      "at": 41050,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4771,
+      "at": 41541,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4775,
+      "at": 41649,
+      "type": "record.changed",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 2,
+        "accepted": true,
+        "state": "pending"
+      }
+    },
+    {
+      "seq": 4781,
+      "at": 42083,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4784,
+      "at": 42258,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4788,
+      "at": 42659,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4792,
+      "at": 42850,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4799,
+      "at": 43631,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4805,
+      "at": 44064,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4809,
+      "at": 44458,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4812,
+      "at": 44643,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4819,
+      "at": 45267,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4822,
+      "at": 45450,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4826,
+      "at": 45850,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4831,
+      "at": 46117,
+      "type": "live.transcript",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "role": "assistant",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "seq": 4836,
+      "at": 46317,
+      "type": "record.changed",
+      "clientGen": 1,
+      "providerGen": 1,
+      "data": {
+        "messageIndex": 0,
+        "attemptIndex": 2,
+        "accepted": true,
+        "state": "interrupted"
+      }
+    }
+  ]
+}

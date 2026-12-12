@@ -1,4 +1,5 @@
 import { AttentionPlayback } from './attention-playback';
+import { VoiceInterruption } from './voice-interruption';
 import { stateUpdates } from './voice-context';
 import { externalEnvelope, IdlePolicy, profileText, idleDefaults } from '@ovh/core';
 import type { Store } from '@ovh/core';
@@ -17,6 +18,7 @@ import type {
 
 export class VoiceIdle {
   private readonly delivery: AttentionPlayback | undefined;
+  private readonly interruption: VoiceInterruption;
   private readonly policy: IdlePolicy;
   private readonly settings: typeof idleDefaults;
   private cancel: (() => void) | undefined;
@@ -63,6 +65,11 @@ export class VoiceIdle {
           live: options.live,
         })
       : undefined;
+    this.interruption = new VoiceInterruption({
+      ...options,
+      confirmed: () => this.delivery?.confirmInterruption(),
+      abandoned: () => this.delivery?.abandonInterruption(),
+    });
     this.settings = { ...idleDefaults, ...options.profile.idle };
     this.policy = new IdlePolicy(options.live.capabilities.idleCapabilities, options.profile.idle);
     this.lastActivity = this.now();
@@ -78,6 +85,7 @@ export class VoiceIdle {
   activity(speaking?: boolean): void {
     this.lastActivity = this.now();
     if (speaking !== undefined) this.speaking = speaking;
+    this.interruption.activity(speaking);
   }
   start(): void {
     this.close();
@@ -278,6 +286,7 @@ export class VoiceIdle {
     });
   }
   playback(control: AudioControl): void {
+    if (control.type === 'interruption_released') this.interruption.reset();
     if (control.type === 'media_output') {
       this.outputObserved = true;
       if (control.playing && this.options.live.negotiate) this.output();
@@ -362,14 +371,18 @@ export class VoiceIdle {
   }
   deliveryEvent(event: LiveEvent): void {
     this.delivery?.event(event);
+    this.interruption.event(event);
   }
   receipt(progress: PlaybackProgress): void {
     this.delivery?.receipt(progress);
   }
-  interrupted(): void {
-    this.delivery?.interrupt();
+  interrupted(reason?: 'speech' | 'manual' | 'device'): void {
+    this.interruption.stop(reason, this.outputPlaying);
+    this.delivery?.interrupt(reason);
   }
   close(): void {
+    this.interruption.reset();
+    this.interruption.activity(false);
     this.running = false;
     this.origin = undefined;
     this.standbyRequested = false;

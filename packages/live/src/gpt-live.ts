@@ -288,6 +288,17 @@ export class GptLive implements LiveAdapter {
   cancelResponse(): void {
     // Unsupported. Local stop sends no provider command and leaves input flowing.
   }
+  steer(instruction: ProfileText): boolean {
+    if (!this.ready || !this.active) return false;
+    if (new TextEncoder().encode(instruction).length > 500) return false;
+    this.send({
+      type: 'session.instructions.append',
+      event_id: `steer_${++this.injection}`,
+      delegation_id: null,
+      content: instruction,
+    });
+    return this.ready && this.active;
+  }
   protected suspendClient(): void {
     this.client?.suspend();
   }

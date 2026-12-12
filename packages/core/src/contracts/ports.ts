@@ -65,6 +65,8 @@ export interface LiveAdapter {
   reportPlayed(progress: PlaybackProgress): void;
   submitToolResult(callId: string, envelope: ExternalEnvelope, providerGen?: number): void;
   cancelResponse(): void;
+  /** Best-effort behavioral correction, never cancellation or playback proof. */
+  steer?(instruction: ProfileText): boolean;
   power?(state: string): boolean;
   negotiate?(offer: string): Promise<string>;
   close(reason?: ProviderCloseReason): void;

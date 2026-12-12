@@ -1,6 +1,13 @@
 import type { Event } from '@ovh/core/contracts';
 
-export const scenarios = ['restart', 'playback-idle', 'interruption', 'hosted-search'] as const;
+export const scenarios = [
+  'restart',
+  'playback-idle',
+  'interruption',
+  'hosted-search',
+  'parrot-interruption',
+  'repeated-result',
+] as const;
 export type Scenario = (typeof scenarios)[number];
 type Scalar = number | boolean | string;
 interface ReplayEvent {
@@ -30,6 +37,8 @@ const types: Record<Scenario, readonly string[]> = {
     'live.closed',
   ],
   'hosted-search': ['live.hostedToolResult', 'live.paused', 'idle.standby', 'idle.closed'],
+  'parrot-interruption': ['playback.clear', 'playback.activity', 'live.transcript', 'live.closed'],
+  'repeated-result': ['record.changed', 'playback.clear', 'playback.activity', 'live.transcript'],
 };
 const numbers = [
   'playbackEpoch',
@@ -43,13 +52,16 @@ const numbers = [
   'underruns',
   'probability',
   'rtcMutedOutputMs',
+  'messageIndex',
+  'attemptIndex',
 ];
-const booleans = ['speaking', 'playing', 'ducking'];
+const booleans = ['speaking', 'playing', 'ducking', 'accepted'];
 const enums: Record<string, readonly string[]> = {
   role: ['user', 'assistant'],
   reason: ['speech', 'manual', 'device', 'user_ended', 'idle_policy', 'close_requested'],
   observation: ['observed'],
   name: ['web_search'],
+  state: ['pending', 'interrupted', 'uncertain', 'heard', 'context_accepted'],
 };
 /** Closed field and value allowlists. No arbitrary strings, paths, IDs or nested payloads survive. */
 function neutralData(value: unknown): Record<string, Scalar> {
@@ -76,6 +88,12 @@ export function capture(
   const selected = events.filter((e) => e.seq >= fromSeq && e.seq <= toSeq);
   if (!selected.length) throw new Error('Empty event range');
   const origin = Date.parse(selected[0]!.time);
+  const messages = new Map<string, number>();
+  const attempts = new Map<string, number>();
+  const index = (map: Map<string, number>, key: string) => {
+    if (!map.has(key)) map.set(key, map.size);
+    return map.get(key)!;
+  };
   return parseReplay({
     version: 1,
     scenario,
@@ -84,6 +102,12 @@ export function capture(
       .filter(
         (e) =>
           types[scenario].includes(e.type) &&
+          (e.type !== 'record.changed' ||
+            (typeof e.data === 'object' &&
+              e.data !== null &&
+              !Array.isArray(e.data) &&
+              typeof e.data['id'] === 'string' &&
+              e.data['id'].startsWith('att_'))) &&
           (e.type !== 'playback.diagnostic' ||
             Object.keys(neutralData(e.data)).some(
               (key) => key === 'queueSamples' || key === 'rtcMutedOutputMs',
@@ -95,8 +119,29 @@ export function capture(
         type: e.type,
         clientGen: e.clientGen,
         providerGen: e.providerGen,
-        data: neutralData(e.data),
+        data:
+          e.type === 'record.changed'
+            ? attemptData(e.data, messages, attempts, index)
+            : neutralData(e.data),
       })),
+  });
+}
+function attemptData(
+  value: Event['data'],
+  messages: Map<string, number>,
+  attempts: Map<string, number>,
+  index: (map: Map<string, number>, key: string) => number,
+): Record<string, Scalar> {
+  const record = value as {
+    id: string;
+    state: string;
+    data: { messageId: string; accepted?: boolean };
+  };
+  return neutralData({
+    state: record.state,
+    accepted: record.data.accepted,
+    messageIndex: index(messages, record.data.messageId),
+    attemptIndex: index(attempts, record.id),
   });
 }
 function integer(value: unknown): value is number {
