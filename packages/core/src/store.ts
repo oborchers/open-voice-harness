@@ -1,3 +1,4 @@
+import { InputError } from './contracts';
 import { parseId } from './contracts';
 import type {
   Call,
@@ -154,7 +155,7 @@ export class Store {
     return row ? (JSON.parse(row.result) as T) : undefined;
   }
   mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T {
-    if (!key.trim()) throw new Error('Idempotency-Key is required');
+    if (!key.trim()) throw new InputError('Idempotency-Key is required');
     return this.atomic(() => {
       const prior = this.db
         .query('SELECT fingerprint,result FROM idempotency WHERE scope=? AND key=?')
@@ -342,7 +343,7 @@ export class Store {
   events(after: number, limit = Number.MAX_SAFE_INTEGER, sessionId?: SessionId): Event[] {
     const { floor } = this.db.query('SELECT floor FROM retention').get() as { floor: number };
     if (!Number.isSafeInteger(after) || after < 0 || after > this.watermark())
-      throw new Error('Invalid event cursor');
+      throw new InputError('Invalid event cursor');
     if (after < floor) throw new CursorExpired('Event cursor expired; take a new snapshot');
     return (
       (sessionId

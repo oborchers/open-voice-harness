@@ -1,3 +1,5 @@
+import { InputError } from '@ovh/core/contracts';
+import { readJson } from './request-json';
 import { parseAsk, parseMessageLookup } from '@ovh/core';
 import type { Messages } from '@ovh/core';
 
@@ -8,7 +10,7 @@ export async function messageApi(
   sender: string,
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
-  const body: unknown = await request.json();
+  const body: unknown = await readJson(request);
   if (path === '/v1/messages/get')
     return Response.json(messages.get(parseMessageLookup(body).message_id, sender));
   const value = withKey(body, request.headers.get('idempotency-key') ?? '');
@@ -22,6 +24,6 @@ export async function messageApi(
 function withKey(value: unknown, key: string): unknown {
   if (!key || !value || typeof value !== 'object' || Array.isArray(value)) return value;
   if ('idempotency_key' in value && value.idempotency_key !== key)
-    throw new Error('Idempotency keys differ');
+    throw new InputError('Idempotency keys differ');
   return { ...value, idempotency_key: key };
 }

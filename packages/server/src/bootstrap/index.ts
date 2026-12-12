@@ -1,3 +1,4 @@
+import { InputError } from '@ovh/core/contracts';
 import { messageRouting } from './message-routing';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import { prepareVoice } from './conversation-runtime';
@@ -138,7 +139,7 @@ function runtimeApi(
     const record = store.record(id);
     if (!record) return current();
     if (store.snapshot(record.sessionId).session.folder !== loaded.cwd)
-      throw new Error('Record not found');
+      throw new InputError('Record not found');
     return runtimes.load(record.sessionId);
   };
   const origins = new Set<string>();

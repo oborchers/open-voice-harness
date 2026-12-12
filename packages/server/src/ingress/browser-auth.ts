@@ -40,7 +40,12 @@ function redirect(location: string, setCookie: string): Response {
     },
   });
 }
-function denied(status = 401): Response {
+function denied(request: Request, status = 401): Response {
+  if (new URL(request.url).pathname.startsWith('/v1/'))
+    return Response.json(
+      { error: status === 401 ? 'Sign-in required' : 'Forbidden' },
+      { status, headers: { 'Cache-Control': 'no-store' } },
+    );
   return new Response(
     '<!doctype html><html lang="en"><title>Sign in</title><h1>Sign-in required</h1><a href="/auth/login">Sign in</a></html>',
     {
@@ -100,8 +105,8 @@ export class BrowserAuth {
       ((path === '/v1/audio' || !['GET', 'HEAD'].includes(request.method)) &&
         origin !== this.origin)
     )
-      return denied(403);
-    return this.session(request) ? undefined : denied();
+      return denied(request, 403);
+    return this.session(request) ? undefined : denied(request);
   }
   actor(request: Request): string | undefined {
     const session = this.session(request);
@@ -114,7 +119,7 @@ export class BrowserAuth {
   async route(request: Request): Promise<Response | undefined> {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/auth/')) return;
-    if (!this.isPublicRequest(request)) return denied(403);
+    if (!this.isPublicRequest(request)) return denied(request, 403);
     try {
       return await this.authRoute(request, url);
     } catch {
@@ -195,7 +200,7 @@ export class BrowserAuth {
     return response;
   }
   private logout(request: Request): Response {
-    if (request.headers.get('origin') !== this.origin) return denied(403);
+    if (request.headers.get('origin') !== this.origin) return denied(request, 403);
     this.invalidate(cookie(request, sessionCookie));
     return new Response(
       '<!doctype html><html lang="en"><title>Signed out</title><h1>Signed out</h1><a href="/auth/login">Sign in</a></html>',
@@ -213,7 +218,7 @@ export class BrowserAuth {
   }
   private account(request: Request): Response {
     const session = this.session(request);
-    if (!session) return denied();
+    if (!session) return denied(request);
     return new Response(
       `<!doctype html><html lang="en"><title>Sign-in</title><h1>Signed in</h1><p>Sign-in remains active while you use the page or audio. Sign in again by ${new Date(session.deadline).toISOString()}.</p><form method="post" action="/auth/logout"><button>Sign out</button></form><a href="/">Conversation</a></html>`,
       {

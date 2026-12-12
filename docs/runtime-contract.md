@@ -486,16 +486,26 @@ these generated types. `GET /v1/openapi.json` serves the generated document.
 | `GET /v1/config/effective`     | Effective configuration and provenance                                                   |
 | `GET /v1/openapi.json`         | Generated API specification                                                              |
 
+All `/v1` rejections use JSON with an `error` string, including browser
+sign-in failures. Known invalid inputs return 400. Unexpected failures are logged
+internally and return 500 with `Internal server error`, without exception details.
+Unavailable optional server services return 503. A stale backend generation during
+answer forwarding returns 409. An unknown answer-forwarding outcome remains 500,
+since the server cannot prove whether the backend received the answer.
+Normal browser page requests still receive the HTML sign-in page.
+
 Server-sent events carry `id: <seq>` and a JSON event in `data`. `Last-Event-ID`
-takes precedence over the query cursor. The server replays committed events and
+takes precedence over the query cursor. Without either cursor, a new connection
+starts live at the current watermark without replaying the backlog. The server replays committed events and
 then streams live events. A reconnect uses the last processed sequence. Consumers
 must discard already processed sequences. A snapshot's watermark is the initial
 cursor. Malformed or future cursors return 400. A pruned cursor returns 410 and
 requires a fresh snapshot. `profile.event_replay_limit` defaults to 10000 and
-limits cookie-authenticated replay, after filtering to the audio session.
-Exceeding the cookie replay limit also returns 410 with a full-reload instruction.
-Exactly the limit is allowed. Bearer and unauthenticated API streams retain their
-unbounded global replay. The browser starts from a snapshot watermark and reconnects with
+limits replay for every client. Cookie replay counts only events for the audio
+session. Bearer and unauthenticated API streams retain global event scope.
+Exceeding the replay limit returns 410. Exactly the limit is allowed.
+After 410, agents fetch `GET /v1/session` and reconnect to `/v1/events` with the
+snapshot's `watermark` as `Last-Event-ID` (or `after`). The browser reloads. The browser starts from a snapshot watermark and reconnects with
 `Last-Event-ID`, dropping already applied sequences. Its independent event view
 shows transcript lines and updates without replaying audio or audio controls.
 Cookie readers use the audio session binding, the configured Host and Origin,

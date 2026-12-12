@@ -215,10 +215,15 @@ const paths = Object.fromEntries(
               },
             },
             ...Object.fromEntries(
-              [400, 401, 403, 404, 409, 410].map((code) => [
+              [400, 401, 403, 404, 409, 410, 500, 503].map((code) => [
                 code,
                 {
-                  description: 'Request rejected',
+                  description:
+                    code === 500
+                      ? 'Internal server error'
+                      : code === 503
+                        ? 'Service unavailable'
+                        : 'Request rejected',
                   content: {
                     'application/json': {
                       schema: {

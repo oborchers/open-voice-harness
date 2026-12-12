@@ -188,7 +188,7 @@ test('unknown backends and incomplete configured agents fail before any process 
     }
   }
 });
-test('optional ingress returns clear errors and malformed wire payloads never enter state', async () => {
+test('unconfigured ingress returns 503 and malformed wire payloads never enter state', async () => {
   const h = harness();
   const session = h.store.resume('/test');
   const handler = api({
@@ -199,18 +199,19 @@ test('optional ingress returns clear errors and malformed wire payloads never en
     origins: new Set(['http://localhost']),
     openapi: {},
   });
-  for (const path of ['agents/events', 'requests/answer'])
-    expect(
-      (
-        await handler(
-          new Request('http://localhost/v1/' + path, {
-            method: 'POST',
-            body: '{}',
-            headers: { host: 'localhost' },
-          }),
-        )
-      ).status,
-    ).toBe(400);
+  for (const path of ['agents/events', 'requests/answer']) {
+    const response = await handler(
+      new Request('http://localhost/v1/' + path, {
+        method: 'POST',
+        body: '{}',
+        headers: { host: 'localhost' },
+      }),
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: path === 'agents/events' ? 'Agent ingress unavailable' : 'Request answers unavailable',
+    });
+  }
   const runtime = agentRuntime({
     store: h.store,
     sessionId: session.id,

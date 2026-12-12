@@ -539,6 +539,23 @@ test('an ambiguous sender must name its task or conversation instead of speaking
       (await send({ ...notice, idempotency_key: 'missing', task_id: 'task_' + '0'.repeat(26) }))
         .status,
     ).toBe(400);
+    for (const principalToken of [
+      worker,
+      createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'observer'),
+    ]) {
+      const missing = await fetch(new URL('/v1/messages/ask', f.runtime.url), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${principalToken}` },
+        body: JSON.stringify({
+          question: 'Unknown task?',
+          sender: 'worker',
+          idempotency_key: 'missing-ask',
+          task_id: 'task_' + '0'.repeat(26),
+        }),
+      });
+      expect(missing.status).toBe(400);
+      expect(await missing.json()).toEqual({ error: 'Record not found' });
+    }
     const unauthorized = createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'observer');
     expect(
       (
@@ -582,7 +599,8 @@ test('failed deletion keeps runtime and questions alive, committed deletion expi
       'DELETE',
       'delete',
     );
-    expect(failed.status).toBe(400);
+    expect(failed.status).toBe(500);
+    expect(await failed.json()).toEqual({ error: 'Internal server error' });
     await active.closed;
     expect(f.agents[0]!.closed).toBe(false);
     expect(f.runtime.store.record(message.details.requestId!)!.state).toBe('open');

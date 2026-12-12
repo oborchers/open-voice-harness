@@ -1,3 +1,4 @@
+import { InputError } from '@ovh/core/contracts';
 import {
   AgentTasks,
   requireEffectGuarantee,
@@ -104,7 +105,7 @@ export function agentRuntime(ports: {
           backend.backend.listAgents().includes(value.agentId) &&
           (config[name]?.sender ?? name) === sender,
       );
-      if (!entry) throw new Error('Unknown agent sender');
+      if (!entry) throw new InputError('Unknown agent sender');
       entry[1].receive!(value);
     },
     close: (deleted = false) => {

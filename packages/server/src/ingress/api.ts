@@ -1,3 +1,5 @@
+import { InputError } from '@ovh/core/contracts';
+import { readJson } from './request-json';
 import { conversationApi, isConversationPath, ConversationBusy } from './conversation-api';
 import type { ConversationControl } from './conversation-api';
 import type { BrowserAuth } from './browser-auth';
@@ -31,6 +33,7 @@ export interface ApiOptions {
   settings?: (request: Request, peer?: string) => Promise<Response | undefined>;
   assets?: (request: Request) => Promise<Response | undefined>;
 }
+class ServiceUnavailable extends Error {}
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 export function rejection(request: Request, options: ApiOptions): Response | undefined {
   if (!checkWebBoundary(request, options.origins))
@@ -69,9 +72,10 @@ function authenticate(request: Request, options: ApiOptions): string | undefined
   if (!header?.startsWith('Bearer ')) return undefined;
   return options.tokens.sender(header.slice(7));
 }
-function cursor(request: Request, url: URL): number {
-  const raw = request.headers.get('last-event-id') ?? url.searchParams.get('after') ?? '0';
-  if (!/^\d+$/.test(raw)) throw new Error('Invalid event cursor');
+function cursor(request: Request, url: URL, watermark: number): number {
+  const raw =
+    request.headers.get('last-event-id') ?? url.searchParams.get('after') ?? String(watermark);
+  if (!/^\d+$/.test(raw)) throw new InputError('Invalid event cursor');
   return Number(raw);
 }
 export function api(options: ApiOptions): (request: Request, peer?: string) => Promise<Response> {
@@ -93,7 +97,7 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
       case 'POST /v1/session':
         return json(state.create(sender, key));
       case 'POST /v1/session/connections': {
-        const input = parseConnection(await request.json());
+        const input = parseConnection(await readJson(request));
         return json(
           options.store.mutate(
             `${sender}:${url.pathname}:${folder}`,
@@ -104,8 +108,8 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         );
       }
       case 'POST /v1/agents/events': {
-        if (!options.agentEvents) throw new Error('Agent ingress unavailable');
-        const event = parseAgentEvent(await request.json());
+        if (!options.agentEvents) throw new ServiceUnavailable('Agent ingress unavailable');
+        const event = parseAgentEvent(await readJson(request));
         return json(
           options.store.mutate(
             `${sender}:agent-event:${session}`,
@@ -119,8 +123,8 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         );
       }
       case 'POST /v1/requests/answer': {
-        if (!options.requestAnswer) throw new Error('Request answers unavailable');
-        return json(await options.requestAnswer(parseUserRequestAnswer(await request.json())));
+        if (!options.requestAnswer) throw new ServiceUnavailable('Request answers unavailable');
+        return json(await options.requestAnswer(parseUserRequestAnswer(await readJson(request))));
       }
       case 'GET /v1/events':
         return readEvents(request, url, options, state.current);
@@ -191,32 +195,37 @@ function readEvents(
 ): Response {
   const auth =
     options.browserAuth && !authenticate(request, options) ? options.browserAuth : undefined;
-  return eventStream(options.store, cursor(request, url), request.signal, {
-    ...(auth
-      ? {
-          limit: options.config.values.profile.event_replay_limit ?? 10000,
-          currentSession: options.conversations ? current : () => options.sessionId,
-          watch: (expired: () => void) => auth.watch(request, expired),
-        }
-      : {}),
-  });
+  return eventStream(
+    options.store,
+    cursor(request, url, options.store.watermark()),
+    request.signal,
+    {
+      limit: options.config.values.profile.event_replay_limit ?? 10000,
+      ...(auth
+        ? {
+            currentSession: options.conversations ? current : () => options.sessionId,
+            watch: (expired: () => void) => auth.watch(request, expired),
+          }
+        : {}),
+    },
+  );
 }
 function apiHandler(
   options: ApiOptions,
   route: (request: Request, sender: string) => Promise<Response>,
 ) {
   return async (request: Request, peer?: string) => {
-    const rejected =
-      (await options.settings?.(request, peer)) ??
-      (await browserRoute(request, options)) ??
-      rejection(request, options);
-    if (rejected) return rejected;
-    const sender =
-      authenticate(request, options) ??
-      (isConversationPath(new URL(request.url).pathname)
-        ? options.browserAuth?.actor(request)
-        : undefined);
     try {
+      const rejected =
+        (await options.settings?.(request, peer)) ??
+        (await browserRoute(request, options)) ??
+        rejection(request, options);
+      if (rejected) return rejected;
+      const sender =
+        authenticate(request, options) ??
+        (isConversationPath(new URL(request.url).pathname)
+          ? options.browserAuth?.actor(request)
+          : undefined);
       return (
         (await messagesRoute(request, options, sender ?? 'local')) ??
         (await route(request, sender ?? 'local'))
@@ -237,8 +246,16 @@ function apiError(error: unknown): Response {
         ? 410
         : error instanceof ConversationMissing
           ? 404
-          : 400;
-  return json({ error: error instanceof Error ? error.message : 'Invalid request' }, status);
+          : error instanceof ServiceUnavailable
+            ? 503
+            : error instanceof InputError
+              ? 400
+              : 500;
+  if (status === 500) {
+    console.error('Internal API error', error);
+    return json({ error: 'Internal server error' }, status);
+  }
+  return json({ error: (error as Error).message }, status);
 }
 
 async function messagesRoute(
@@ -249,7 +266,7 @@ async function messagesRoute(
   if (new URL(request.url).pathname === '/mcp' && options.mcp) return options.mcp(request, sender);
   const paths = ['/v1/messages/notify', '/v1/messages/ask', '/v1/messages/get'];
   if (request.method !== 'POST' || !paths.includes(new URL(request.url).pathname)) return;
-  if (!options.messages) throw new Error('Back-channel unavailable');
+  if (!options.messages) throw new ServiceUnavailable('Back-channel unavailable');
   return messageApi(request, options.messages, sender);
 }
 

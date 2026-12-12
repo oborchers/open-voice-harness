@@ -1,3 +1,4 @@
+import { InputError } from '@ovh/core/contracts';
 import { Conflict, conversationId } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
@@ -26,7 +27,7 @@ function integer(url: URL, name: string, fallback: number, max: number): number 
     Number(value) > max ||
     (name === 'limit' && Number(value) < 1)
   )
-    throw new Error(`Invalid ${name}`);
+    throw new InputError(`Invalid ${name}`);
   return Number(value);
 }
 export function conversationApi(options: {

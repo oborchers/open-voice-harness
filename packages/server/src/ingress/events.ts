@@ -14,13 +14,12 @@ export function eventStream(
     watch?: (expired: () => void) => () => void;
   } = {},
 ): Response {
-  const backlog = store.events(
-    after,
-    options.limit === undefined ? Number.MAX_SAFE_INTEGER : options.limit + 1,
-    options.currentSession?.() ?? options.sessionId,
-  );
-  if (options.limit !== undefined && backlog.length > options.limit)
-    throw new CursorExpired('Event replay limit exceeded; fully reload this page');
+  const limit = options.limit ?? 10000;
+  const backlog = store.events(after, limit + 1, options.currentSession?.() ?? options.sessionId);
+  if (backlog.length > limit)
+    throw new CursorExpired(
+      'Event replay limit exceeded; GET /v1/session for a new snapshot, then reconnect with its watermark',
+    );
   let unsubscribe: (() => void) | undefined;
   let unwatch: (() => void) | undefined;
   let removeAbort: (() => void) | undefined;

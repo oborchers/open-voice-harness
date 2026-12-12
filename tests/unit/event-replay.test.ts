@@ -232,7 +232,7 @@ test('default browser retry is cancelled when the page closes after a network fa
   close();
 });
 
-test('bearer and unauthenticated streams preserve global replay across session creation without the cookie limit', async () => {
+test('bearer and unauthenticated streams enforce the replay limit and recover through a snapshot', async () => {
   for (const bearer of [false, true]) {
     const { store, db } = harness();
     const session = store.resume('/project');
@@ -262,13 +262,24 @@ test('bearer and unauthenticated streams preserve global replay across session c
     store.recordEvent(session.id, 'first', {});
     store.recordEvent(session.id, 'second', {});
     const headers = { Host: 'localhost', ...(bearer ? { Authorization: `Bearer ${token}` } : {}) };
-    const response = await route(new Request('http://localhost/v1/events', { headers }));
-    expect(response.status).toBe(200);
-    const reader = response.body!.getReader();
+    const response = await route(new Request('http://localhost/v1/events?after=0', { headers }));
+    expect(response.status).toBe(410);
+    expect(await response.json()).toEqual({
+      error:
+        'Event replay limit exceeded; GET /v1/session for a new snapshot, then reconnect with its watermark',
+    });
+    const snapshot = await route(new Request('http://localhost/v1/session', { headers }));
+    const { watermark } = (await snapshot.json()) as { watermark: number };
+    const foreign = store.create('/foreign');
+    const replay = await route(
+      new Request('http://localhost/v1/events', {
+        headers: { ...headers, 'Last-Event-ID': String(watermark) },
+      }),
+    );
+    expect(replay.status).toBe(200);
+    const reader = replay.body!.getReader();
     await reader.read();
-    for (const event of store.events(0)) {
-      expect(new TextDecoder().decode((await reader.read()).value)).toContain(`id: ${event.seq}\n`);
-    }
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(foreign.id);
     const created = await route(
       new Request('http://localhost/v1/session', {
         method: 'POST',
@@ -365,4 +376,44 @@ test('authentication rejection on reconnect stops the event stream and shows sig
   expect(calls).toBe(2);
   expect(signIns).toBe(1);
   store.close();
+});
+
+test('new global connections start live without a cursor even when backlog exceeds the limit', async () => {
+  for (const bearer of [false, true]) {
+    const { store, db } = harness();
+    const session = store.resume('/project');
+    const tokens = new Tokens(db, { hash: (value) => value });
+    const token = 'synthetic'.repeat(8);
+    tokens.register(token, 'test-agent');
+    const config = effectiveConfig([], false);
+    config.values.auth.mode = bearer ? 'token' : 'none';
+    config.values.profile.event_replay_limit = 1;
+    store.recordEvent(session.id, 'old', {});
+    store.recordEvent(session.id, 'old', {});
+    const route = api({
+      store,
+      tokens,
+      sessionId: session.id,
+      config,
+      origins: new Set(['http://localhost']),
+      openapi: {},
+    });
+    const headers = { Host: 'localhost', ...(bearer ? { Authorization: `Bearer ${token}` } : {}) };
+    const response = await route(new Request('http://localhost/v1/events', { headers }));
+    expect(response.status).toBe(200);
+    const reader = response.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe(': connected\n\n');
+    const other = store.create('/foreign');
+    const frame = new TextDecoder().decode((await reader.read()).value);
+    expect(frame).toContain(other.id);
+    expect(frame).not.toContain('event: old\n');
+    await reader.cancel();
+    const expired = await route(
+      new Request('http://localhost/v1/events', {
+        headers: { ...headers, 'Last-Event-ID': '0' },
+      }),
+    );
+    expect(expired.status).toBe(410);
+    store.close();
+  }
 });

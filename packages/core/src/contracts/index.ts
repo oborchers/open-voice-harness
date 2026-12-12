@@ -9,3 +9,5 @@ export type * from './model';
 export type * from './http';
 
 export { textPage } from './text';
+
+export { InputError } from './input-error';

@@ -259,3 +259,39 @@ test('concurrent duplicate answers share forwarding failure and never report a p
   s.inputs.close();
   s.store.close();
 });
+
+test('known forwarding conflicts remain 409 through REST instead of becoming unknown outcomes', async () => {
+  const { Conflict, Tokens, effectiveConfig } = await import('@ovh/core');
+  const { api } = await import('../../packages/server/src/ingress/api');
+  const s = setup();
+  const requestId = parseId('req', s.ids.next('req'));
+  s.inputs.add({ ...s.input, requestId }, () =>
+    Promise.reject(new Conflict('Stale backend generation')),
+  );
+  const route = api({
+    store: s.store,
+    tokens: new Tokens(s.db, { hash: (value) => value }),
+    sessionId: s.session.id,
+    config: effectiveConfig([], false),
+    origins: new Set(['http://localhost']),
+    openapi: {},
+    requestAnswer: (answer) => s.inputs.answer(answer),
+  });
+  try {
+    for (let i = 0; i < 2; i++) {
+      const response = await route(
+        new Request('http://localhost/v1/requests/answer', {
+          method: 'POST',
+          headers: { Host: 'localhost' },
+          body: JSON.stringify({ requestId, outcome: 'answered', optionId: 'yes' }),
+        }),
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: 'Stale backend generation' });
+    }
+    expect(s.store.events(0).some((event) => event.type === 'request.forward_unknown')).toBe(false);
+  } finally {
+    s.inputs.close();
+    s.store.close();
+  }
+});

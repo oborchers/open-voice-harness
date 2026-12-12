@@ -23,7 +23,7 @@ import type {
   Request,
   Scheduler,
 } from './contracts';
-import type { Store } from './store';
+import { Conflict, type Store } from './store';
 import type { PendingInputs } from './pending-input';
 import { parseAgentEvent, parseAgentActivity } from './validation';
 
@@ -452,7 +452,7 @@ export class AgentTasks {
         (event.taskGeneration !== undefined &&
           data(this.task(event.taskId).data)['taskGeneration'] !== event.taskGeneration)
       )
-        throw new Error('Stale backend generation');
+        throw new Conflict('Stale backend generation');
       await target.backend.answerRequest(answer);
       const current = this.task(event.taskId);
       if (

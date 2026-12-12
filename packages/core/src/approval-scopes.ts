@@ -1,3 +1,4 @@
+import { InputError } from './contracts';
 import type { PendingInput, RequestAnswer } from './contracts';
 
 /** Deliberately never backed by Store: even a resumed session starts without grants. */
@@ -14,14 +15,15 @@ export class ApprovalScopes {
     const selected = input.options.find((option) => option.id === answer.optionId);
     if (input.kind === 'permission' && selected?.kind === 'allow_always') {
       const once = input.options.find((option) => option.kind === 'allow_once');
-      if (!once) throw new Error('Persistent permission is unavailable');
+      if (!once) throw new InputError('Persistent permission is unavailable');
       answer = { ...answer, optionId: once.id };
     }
     if (answer.scope && answer.scope !== 'once') {
       const allowed = input.options.find((option) => option.id === answer.optionId);
       if (allowed?.kind !== 'allow_once' || !this.key(input))
-        throw new Error('This request supports only a single-use answer');
-      if (answer.scope === 'task' && !input.taskId) throw new Error('Task scope requires a task');
+        throw new InputError('This request supports only a single-use answer');
+      if (answer.scope === 'task' && !input.taskId)
+        throw new InputError('Task scope requires a task');
     }
     return answer;
   }

@@ -1,3 +1,5 @@
+import { Conflict } from './store';
+import { InputError } from './contracts';
 import { ApprovalScopes } from './approval-scopes';
 import type {
   AttentionSignal,
@@ -89,11 +91,11 @@ export class PendingInputs implements PendingInputPort {
   async answer(value: RequestAnswer): Promise<RequestAnswer> {
     const answer = parseRequestAnswer(value);
     const entry = this.entries.get(answer.requestId);
-    if (!entry) throw new Error('Request is not open');
+    if (!entry) throw new InputError('Request is not open');
     if (entry.forwardFailed) throw new Error('Answer forwarding outcome unknown');
     if (entry.answer) {
       if (entry.answer.outcome === 'timeout' && answer.outcome !== 'timeout')
-        throw new Error('Request expired');
+        throw new InputError('Request expired');
       await entry.forwarding;
       return structuredClone(entry.answer);
     }
@@ -102,7 +104,7 @@ export class PendingInputs implements PendingInputPort {
       entry.input.expiresAt !== undefined &&
       Date.parse(entry.input.expiresAt) <= Date.parse(this.ports.clock.now())
     )
-      throw new Error('Request expired');
+      throw new InputError('Request expired');
     this.validate(entry.input, answer);
     const selected = this.decline(entry.input, this.scopes.normalize(entry.input, answer));
     // Commit once before forwarding. A lost forwarding response never repeats an effect.
@@ -126,14 +128,15 @@ export class PendingInputs implements PendingInputPort {
     try {
       await entry.callback(answer);
       if (!entry.taskEnded) this.scopes.remember(entry.input, answer, version);
-    } catch {
+    } catch (error) {
+      if (error instanceof Conflict) throw error;
       entry.forwardFailed = true;
       this.persist(entry, state);
       this.ports.store.recordEvent(this.ports.sessionId, 'request.forward_unknown', {
         requestId: answer.requestId,
       });
       this.ports.attention.ready('pause');
-      throw new Error('Answer forwarding outcome unknown');
+      throw new Error('Answer forwarding outcome unknown', { cause: error });
     }
   }
   private validate(input: PendingInput, answer: RequestAnswer): void {
@@ -143,9 +146,9 @@ export class PendingInputs implements PendingInputPort {
       !input.options.some((option) => option.id === answer.optionId) &&
       !(input.kind === 'input' && answer.optionId === undefined && typeof answer.text === 'string')
     )
-      throw new Error('Unknown option ID');
+      throw new InputError('Unknown option ID');
     if (!input.options.length && answer.text === undefined && answer.content === undefined)
-      throw new Error('Answer required');
+      throw new InputError('Answer required');
     const schema =
       typeof input.details === 'object' && input.details && !Array.isArray(input.details)
         ? input.details['requestedSchema']
@@ -156,7 +159,7 @@ export class PendingInputs implements PendingInputPort {
     if (input.kind !== 'permission' || answer.outcome !== 'declined')
       return structuredClone(answer);
     const reject = input.options.find((option) => option.kind === 'reject_once');
-    if (!reject) throw new Error('No single-use rejection option; select an exact option');
+    if (!reject) throw new InputError('No single-use rejection option; select an exact option');
     return { ...answer, outcome: 'answered', optionId: reject.id };
   }
   private persist(entry: Entry, state: 'open' | 'resolved' | 'expired'): void {
@@ -203,18 +206,18 @@ function validateForm(schema: unknown, content: unknown): void {
     value = asObject(content),
     props = asObject(spec['properties']);
   if (!content || typeof content !== 'object' || Array.isArray(content))
-    throw new Error('Form object required');
+    throw new InputError('Form object required');
   const required = Array.isArray(spec['required']) ? spec['required'] : [];
   if (required.some((key) => typeof key === 'string' && value[key] === undefined))
-    throw new Error('Required form field missing');
+    throw new InputError('Required form field missing');
   for (const [key, field] of Object.entries(value)) {
     const rule = asObject(props[key]);
-    if (!props[key]) throw new Error('Unknown form field');
+    if (!props[key]) throw new InputError('Unknown form field');
     if (rule['type'] === 'array') {
       const items = asObject(rule['items']);
       if (!Array.isArray(field) || field.some((item) => !matches(items, item)))
-        throw new Error('Invalid form array');
-    } else if (!matches(rule, field)) throw new Error('Invalid form field');
+        throw new InputError('Invalid form array');
+    } else if (!matches(rule, field)) throw new InputError('Invalid form field');
   }
 }
 function asObject(value: unknown): { [key: string]: unknown } {

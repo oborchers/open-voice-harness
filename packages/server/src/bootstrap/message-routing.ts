@@ -1,3 +1,4 @@
+import { InputError } from '@ovh/core/contracts';
 import { Conflict, messageScope } from '@ovh/core';
 import type { Messages, Store } from '@ovh/core';
 import type { AskInput, NotifyInput, SessionId, TaskId, AgentResult } from '@ovh/core/contracts';
@@ -18,7 +19,7 @@ export function messageRouting(options: {
   const owned = (id: string) => {
     const record = options.store.record(id);
     if (!record || options.store.snapshot(record.sessionId).session.folder !== options.folder)
-      throw new Error('Record not found');
+      throw new InputError('Record not found');
     return record;
   };
   const target = (
@@ -40,7 +41,7 @@ export function messageRouting(options: {
         Array.isArray(data) ||
         data['principal'] !== principal
       )
-        throw new Error('Task not found');
+        throw new InputError('Task not found');
       if (
         input.conversation_id &&
         options.store.conversations.get(options.folder, input.conversation_id).sessionId !==

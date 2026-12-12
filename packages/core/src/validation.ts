@@ -1,3 +1,4 @@
+import { InputError } from './contracts';
 import * as validators from './generated/validators.js';
 import type {
   ConfigLayer,
@@ -22,7 +23,7 @@ function assertValid<T>(
   value: unknown,
   name: string,
 ): T {
-  if (!validator(value)) throw new Error(`Invalid ${name}`);
+  if (!validator(value)) throw new InputError(`Invalid ${name}`);
   return value;
 }
 function validateHarnessModels<T extends ConfigLayer | RuntimeConfig>(config: T): T {

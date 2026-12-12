@@ -1,3 +1,4 @@
+import { InputError } from './contracts';
 import { parseId } from './contracts';
 import type {
   AskInput,
@@ -50,11 +51,12 @@ export class Messages {
   }
   get(id: string, principal?: string): MessageView {
     const record = this.ports.store.record(parseId('msg', id));
-    if (!record || !record.id.startsWith('msg_')) throw new Error('Message not found');
+    if (!record || !record.id.startsWith('msg_')) throw new InputError('Message not found');
     if (record.sessionId !== this.ports.sessionId)
       return this.owner(record.sessionId).get(id, principal);
     const result = this.view(record as Message);
-    if (principal && result.details.principal !== principal) throw new Error('Message not found');
+    if (principal && result.details.principal !== principal)
+      throw new InputError('Message not found');
     return result;
   }
   private owner(id: SessionId): Messages {
@@ -62,9 +64,9 @@ export class Messages {
       this.ports.store.snapshot(id).session.folder !==
       this.ports.store.snapshot(this.ports.sessionId).session.folder
     )
-      throw new Error('Message not found');
+      throw new InputError('Message not found');
     const owner = this.ports.owner?.(id);
-    if (!owner) throw new Error('Message not found');
+    if (!owner) throw new InputError('Message not found');
     return owner;
   }
   private scope(kind: 'notify' | 'ask', principal: string): string {
@@ -239,7 +241,7 @@ export class Messages {
     const view = this.get(id);
     if (view.message.sessionId !== this.ports.sessionId)
       return this.owner(view.message.sessionId).answer(id, text);
-    if (!view.details.requestId) throw new Error('Message is not a question');
+    if (!view.details.requestId) throw new InputError('Message is not a question');
     return this.ports.inputs.answer({
       requestId: view.details.requestId,
       outcome: 'answered',
@@ -278,7 +280,7 @@ export class Messages {
         (view) => view.details.principal === principal && !this.terminal(view.message),
       ).length >= 100
     )
-      throw new Error('Sender queue is full');
+      throw new InputError('Sender queue is full');
   }
   terminal(message: Message): boolean {
     return (

@@ -229,7 +229,7 @@ test('conversation reads and mutations require browser authentication and same O
   );
   expect((await request('/v1/conversations', 'POST', 'https://foreign.example')).status).toBe(403);
   expect((await request('/v1/conversations')).status).toBe(200);
-  const response = await request('/v1/events');
+  const response = await request('/v1/events?after=0');
   const reader = response.body!.getReader();
   await reader.read();
   for (const event of f.store.events(0).filter((event) => event.sessionId === initial.id)) {
@@ -273,4 +273,32 @@ test('conversation reads and mutations require browser authentication and same O
   await reader.cancel();
   f.auth.close();
   f.store.close();
+});
+
+test('API sign-in failures are JSON while normal page requests remain HTML', async () => {
+  const f = fixture();
+  try {
+    for (const path of ['/v1/session', '/v1/events', '/v1/conversations', '/v1/audio']) {
+      for (const trusted of [true, false]) {
+        const response = f.auth.authorize(
+          new Request('https://example.org' + path, {
+            headers: { Host: 'example.org', ...(trusted ? { Origin: 'https://example.org' } : {}) },
+          }),
+        )!;
+        expect(response.status).toBe(trusted ? 401 : 403);
+        expect(response.headers.get('content-type')).toContain('application/json');
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(await response.json()).toEqual({
+          error: trusted ? 'Sign-in required' : 'Forbidden',
+        });
+      }
+    }
+    const page = f.auth.authorize(f.request('/'))!;
+    expect(page.status).toBe(401);
+    expect(page.headers.get('content-type')).toContain('text/html');
+    expect(await page.text()).toContain('/auth/login');
+  } finally {
+    f.auth.close();
+    f.store.close();
+  }
 });
