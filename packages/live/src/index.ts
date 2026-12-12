@@ -72,3 +72,4 @@ export class FakeLive implements LiveAdapter {
 export { GptWebRtc, webRtcCapabilities, webRtcSession, webRtcIdleTimeout } from './webrtc';
 export { ResponsesSummarizer, summaryInstructions, summaryDefaults } from './summary';
 export { FakeSummarizer } from './summary';
+export { liveSettingsCatalog } from './settings';

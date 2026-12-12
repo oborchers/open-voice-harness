@@ -476,6 +476,11 @@ export type ProviderCloseReason =
   | "shutdown"
   | "client_replaced"
   | "silence_timeout";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "EarconChoice".
+ */
+export type EarconChoice = "stock" | "profile" | "off";
 
 export interface RuntimeContracts {
   [k: string]: unknown;
@@ -3386,4 +3391,79 @@ export interface TypedMessage {
   state: "queued" | "running" | "completed" | "interrupted" | "failed";
   error?: string;
   response?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveSettingsInput".
+ */
+export interface LiveSettingsInput {
+  adapter?: "fake" | "gpt-live";
+  model?: string;
+  voice?: string;
+  transport?: "websocket" | "webrtc";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveSettingsCatalog".
+ */
+export interface LiveSettingsCatalog {
+  adapter: "fake" | "gpt-live";
+  label: string;
+  models: string[];
+  voices: string[];
+  transports: ("websocket" | "webrtc")[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveSettings".
+ */
+export interface LiveSettings {
+  values: LiveSettingsInput;
+  defaults: LiveSettingsInput;
+  overrides: LiveSettingsInput;
+  origins: {
+    [k: string]: string;
+  };
+  catalog: LiveSettingsCatalog[];
+  applies: "next-call";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "EarconSettingsInput".
+ */
+export interface EarconSettingsInput {
+  enabled?: boolean;
+  assets?: {
+    [k: string]: EarconChoice;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "EarconSettings".
+ */
+export interface EarconSettings {
+  values: EarconSettingsInput;
+  defaults: EarconSettingsInput;
+  overrides: EarconSettingsInput;
+  previews: {
+    [k: string]: string;
+  };
+  profilePreviews: {
+    [k: string]: string;
+  };
+  origins: {
+    [k: string]: string;
+  };
+  applies: "next-call";
+  stockPreviews: {
+    [k: string]: string;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "BrowserSettingsInput".
+ */
+export interface BrowserSettingsInput {
+  live?: LiveSettingsInput;
+  earcons?: EarconSettingsInput;
 }

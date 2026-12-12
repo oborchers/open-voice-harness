@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { CircleAlert, ListTree, LoaderCircle, Moon, PanelLeft, Sun, Zap } from 'lucide-react';
 import type { Board } from '../state/tasks';
 import { Button, IconButton } from './button';
@@ -5,6 +6,7 @@ import { cn } from './cn';
 import { Logo } from './logo';
 
 export interface HeaderProps {
+  conversationsButton?: Ref<HTMLButtonElement>;
   title: string;
   board: Board;
   dark: boolean;
@@ -82,7 +84,11 @@ export function Header(props: HeaderProps) {
       <div className="flex min-h-14 flex-wrap items-center gap-x-2 px-2 py-1.5 md:flex-nowrap md:px-4">
         {props.showConversations && (
           <>
-            <IconButton label="Show conversations" onClick={props.showConversations}>
+            <IconButton
+              ref={props.conversationsButton}
+              label="Show conversations"
+              onClick={props.showConversations}
+            >
               <PanelLeft className="size-4" />
             </IconButton>
             <Brand />

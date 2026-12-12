@@ -31,9 +31,10 @@ async function render(value: Fakes) {
   });
   await settle();
 }
-const all = () => [
-  ...document.querySelectorAll<HTMLElement>('button, a, [role=menuitem], summary'),
-];
+const all = () =>
+  [...document.querySelectorAll<HTMLElement>('button, a, [role=menuitem], summary')].filter(
+    (node) => !node.closest('[role=tabpanel][data-state=inactive]'),
+  );
 const named = (name: string) =>
   all().find((node) => (node.getAttribute('aria-label') ?? node.textContent.trim()) === name);
 function get(name: string): HTMLElement {
@@ -43,7 +44,10 @@ function get(name: string): HTMLElement {
 }
 async function click(name: string) {
   await act(async () => {
-    get(name).click();
+    const node = get(name);
+    if (node.getAttribute('role') === 'tab')
+      node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    else node.click();
     await Promise.resolve();
   });
   await settle();
@@ -430,4 +434,273 @@ test('the bundle entry mounts the app and stops its stream when the page goes', 
   await settle();
   expect(named('Start conversation')).toBeDefined();
   await push(() => window.dispatchEvent(new Event('pagehide')));
+});
+
+function voiceSettings(value: Fakes) {
+  const initial: import('@ovh/core/contracts').LiveSettings = {
+    values: { adapter: 'gpt-live', model: 'gpt-live-1.1', voice: 'nuri', transport: 'webrtc' },
+    defaults: { adapter: 'gpt-live', model: 'gpt-live-1.1', voice: 'nuri', transport: 'webrtc' },
+    overrides: {},
+    origins: { voice: 'global' },
+    applies: 'next-call',
+    catalog: [
+      {
+        adapter: 'gpt-live',
+        label: 'OpenAI GPT-Live',
+        models: ['gpt-live-1.1'],
+        voices: ['nuri', 'juni'],
+        transports: ['webrtc', 'websocket'],
+      },
+      {
+        adapter: 'fake',
+        label: 'Offline test adapter',
+        models: [],
+        voices: [],
+        transports: ['websocket'],
+      },
+    ],
+  };
+  let settings = initial;
+  const saves: import('@ovh/core/contracts').LiveSettingsInput[] = [];
+  value.ports.api.liveSettings = () => Promise.resolve(settings);
+  value.ports.api.saveLiveSettings = (overrides) => {
+    saves.push(overrides);
+    settings = {
+      ...initial,
+      overrides,
+      values: { ...initial.defaults, ...overrides },
+      origins: { voice: overrides.voice ? 'browser-settings' : 'global' },
+    };
+    return Promise.resolve(settings);
+  };
+  return { initial, saves };
+}
+const activePanel = () =>
+  document.querySelector<HTMLElement>('[role=tabpanel][data-state=active]')!;
+function combo(label: string): HTMLElement {
+  const node = [...activePanel().querySelectorAll<HTMLElement>('[role=combobox]')].find(
+    (item) => item.getAttribute('aria-label') === label,
+  );
+  if (!node) throw new Error(`No select ${label}`);
+  return node;
+}
+async function choose(label: string, value: string) {
+  await openMenu(combo(label));
+  await act(() => Bun.sleep(20));
+  const item = [...document.querySelectorAll<HTMLElement>('[role=option]')].find(
+    (node) => node.dataset['value'] === value,
+  );
+  if (!item) throw new Error(`No option ${value}: ${document.body.textContent}`);
+  await act(async () => {
+    item.focus();
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await Promise.resolve();
+  });
+  await settle();
+}
+async function settings(value: Fakes) {
+  await render(value);
+  await openMenu(get('Settings'));
+  await click('Voice and preferences');
+}
+
+test('Settings saves only changed values immediately, shows friendly labels and restores profile defaults', async () => {
+  const value = fakes();
+  const { saves } = voiceSettings(value);
+  await settings(value);
+  expect(document.activeElement).toBe(get('Voice'));
+  expect(combo('Live model').textContent).toContain('GPT Live 1.1');
+  expect(combo('Voice').textContent).toContain('Nuri');
+  expect(saves).toEqual([]);
+  await choose('Voice', 'nuri');
+  expect(saves).toEqual([]);
+  await choose('Voice', 'juni');
+  expect(saves.at(-1)).toEqual({ voice: 'juni' });
+  expect(activePanel().querySelector('footer')!.textContent).toContain('Saved');
+  await push(() => value.env.tick());
+  expect(activePanel().querySelector('footer')!.textContent).toContain(
+    'Changes save automatically',
+  );
+  await click('Advanced');
+  expect(activePanel().textContent).toContain('Saved in Settings');
+  expect(combo('Transport').textContent).toContain('WebRTC (recommended)');
+  await choose('Transport', 'websocket');
+  expect(saves.at(-1)).toEqual({ voice: 'juni', transport: 'websocket' });
+  await choose('Provider', 'fake');
+  expect(saves.at(-1)).toEqual({ adapter: 'fake', transport: 'websocket' });
+  await choose('Provider', 'gpt-live');
+  expect(saves.at(-1)).toEqual({});
+  await choose('Voice', 'juni');
+  await click('Reset to defaults');
+  expect(saves.at(-1)).toEqual({});
+  expect(combo('Voice').dataset['value']).toBe('nuri');
+});
+
+test('Settings explains load failures, retains the old choice on failed writes and disables controls while saving', async () => {
+  const value = fakes();
+  const { initial } = voiceSettings(value);
+  const load = value.ports.api.liveSettings.bind(value.ports.api);
+  value.ports.api.liveSettings = () => Promise.reject(new Error('offline'));
+  await settings(value);
+  expect(page()).toContain('Settings could not be loaded');
+  value.ports.api.liveSettings = load;
+  await click('Try again');
+  value.ports.api.saveLiveSettings = () => Promise.reject(new Error('offline'));
+  await choose('Voice', 'juni');
+  expect(combo('Voice').dataset['value']).toBe('nuri');
+  expect(activePanel().textContent).toContain('Voice settings could not be saved');
+  let resolve: (value: import('@ovh/core/contracts').LiveSettings) => void = () => {};
+  value.ports.api.saveLiveSettings = () =>
+    new Promise((done) => {
+      resolve = done;
+    });
+  await choose('Voice', 'juni');
+  expect(activePanel().querySelector('footer')!.textContent).toContain('Saving');
+  expect((combo('Voice') as HTMLButtonElement).disabled).toBe(true);
+  expect(combo('Voice').dataset['value']).toBe('nuri');
+  await push(() =>
+    resolve({
+      ...initial,
+      values: { ...initial.values, voice: 'juni' },
+      overrides: { voice: 'juni' },
+    }),
+  );
+  expect(combo('Voice').dataset['value']).toBe('juni');
+});
+
+test('automatic approval stays unselected until the focused Cancel confirmation is accepted', async () => {
+  const value = fakes();
+  const modes: string[] = [];
+  value.ports.api.setApprovalMode = (mode) => {
+    modes.push(mode);
+    return Promise.resolve();
+  };
+  await settings(value);
+  await click('Approvals');
+  expect(get('Ask first (recommended)').getAttribute('aria-checked')).toBe('true');
+  await click('Approve automatically');
+  expect(document.activeElement).toBe(get('Cancel'));
+  expect(get('Approve automatically').getAttribute('aria-checked')).toBe('false');
+  expect(modes).toEqual([]);
+  await click('Cancel');
+  expect(get('Ask first (recommended)').getAttribute('aria-checked')).toBe('true');
+  await click('Approve automatically');
+  await click('Turn on automatic approval');
+  expect(modes).toEqual(['auto']);
+  expect(get('Approve automatically').getAttribute('aria-checked')).toBe('true');
+  expect(activePanel().textContent).toContain('Automatic approval is on');
+  await click('Ask first (recommended)');
+  expect(modes).toEqual(['auto', 'ask']);
+  value.ports.api.setApprovalMode = () => Promise.reject(new Error('offline'));
+  await click('Approve automatically');
+  await click('Turn on automatic approval');
+  expect(page()).toContain('Approval mode could not be saved');
+  expect(get('Ask first (recommended)').getAttribute('aria-checked')).toBe('true');
+  await click('Cancel');
+});
+
+test('Sounds saves choices and switch changes immediately, previews one clip at a time and restores profile defaults', async () => {
+  const value = fakes();
+  const initial = await value.ports.api.earconSettings();
+  const profile = { ...initial.defaults.assets, ready: 'profile' as const };
+  const profilePreviews = { ...initial.profilePreviews, ready: '/earcons/custom/fixture.wav' };
+  value.ports.api.earconSettings = () =>
+    Promise.resolve({
+      ...initial,
+      values: { enabled: true, assets: profile },
+      defaults: { enabled: true, assets: profile },
+      profilePreviews,
+    });
+  const saves: import('@ovh/core/contracts').EarconSettingsInput[] = [];
+  value.ports.api.saveEarconSettings = (overrides) => {
+    saves.push(overrides);
+    return Promise.resolve({
+      ...initial,
+      defaults: { enabled: true, assets: profile },
+      values: { enabled: overrides.enabled ?? true, assets: { ...profile, ...overrides.assets } },
+      overrides,
+      profilePreviews,
+    });
+  };
+  await settings(value);
+  await click('Sounds');
+  await click('Preview call started');
+  expect(value.env.sounds.at(-1)?.path).toBe('/earcons/custom/fixture.wav');
+  await click('Stop preview of call started');
+  expect(value.env.sounds.at(-1)?.stopped).toBe(true);
+  await click('Preview call started');
+  const previous = value.env.sounds.at(-1)!;
+  await click('Preview connection lost');
+  expect(previous.stopped).toBe(true);
+  await push(() => previous.ended());
+  expect(named('Stop preview of connection lost')).toBeDefined();
+  await push(() => value.env.sounds.at(-1)!.ended());
+  expect(named('Stop preview of connection lost')).toBeUndefined();
+  value.env.failSound = true;
+  await click('Preview call started');
+  expect(activePanel().textContent).toContain('Preview could not be played');
+  value.env.failSound = false;
+  await choose('Call started', 'stock');
+  expect(saves.at(-1)).toEqual({ assets: { ready: 'stock' } });
+  await click('Preview call started');
+  expect(value.env.sounds.at(-1)?.path).toBe('/earcons/ready.wav');
+  await choose('Call started', 'off');
+  expect((get('Preview call started') as HTMLButtonElement).disabled).toBe(true);
+  await choose('Call started', 'profile');
+  expect(saves.at(-1)).toEqual({});
+  await click('Play sounds during calls');
+  expect(saves.at(-1)).toEqual({ enabled: false });
+  expect((combo('Call started') as HTMLButtonElement).disabled).toBe(true);
+  await click('Reset to defaults');
+  expect(saves.at(-1)).toEqual({});
+  expect(get('Play sounds during calls').getAttribute('aria-checked')).toBe('true');
+  value.ports.api.saveEarconSettings = () => Promise.reject(new Error('offline'));
+  await choose('Call started', 'stock');
+  expect(combo('Call started').dataset['value']).toBe('profile');
+  expect(activePanel().textContent).toContain('Sounds could not be saved');
+  await click('Preview call started');
+  await click('Voice');
+  expect(value.env.sounds.at(-1)?.stopped).toBe(true);
+  await click('Sounds');
+  await click('Preview call started');
+  await click('Close settings');
+  expect(value.env.sounds.at(-1)?.stopped).toBe(true);
+});
+
+for (const narrow of [false, true]) {
+  test(`Settings returns focus to ${narrow ? 'the navigation button' : 'its trigger'} after closing`, async () => {
+    await render(fakes(narrow ? [narrowQuery] : []));
+    if (narrow) await click('Show conversations');
+    await openMenu(get('Settings'));
+    await click('Voice and preferences');
+    await click('Close settings');
+    expect(document.activeElement).toBe(get(narrow ? 'Show conversations' : 'Settings'));
+  });
+}
+
+test('new adapter-reported models and voices render with their raw fallback labels', async () => {
+  const value = fakes();
+  const { initial } = voiceSettings(value);
+  const values = { ...initial.values, model: 'future-model', voice: 'future-voice' };
+  const catalog = [
+    { ...initial.catalog[0]!, models: ['future-model', 'future-next'], voices: ['future-voice'] },
+  ];
+  const saves: import('@ovh/core/contracts').LiveSettingsInput[] = [];
+  value.ports.api.liveSettings = () =>
+    Promise.resolve({ ...initial, values, defaults: values, catalog });
+  value.ports.api.saveLiveSettings = (overrides) => {
+    saves.push(overrides);
+    return Promise.resolve({
+      ...initial,
+      values: { ...values, ...overrides },
+      defaults: values,
+      catalog,
+      overrides,
+    });
+  };
+  await settings(value);
+  expect(combo('Live model').textContent).toContain('future-model');
+  expect(combo('Voice').textContent).toContain('future-voice');
+  await choose('Live model', 'future-next');
+  expect(saves.at(-1)).toEqual({ model: 'future-next' });
 });

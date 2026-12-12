@@ -2265,3 +2265,78 @@ cannot recreate a session grant after conversation end.
 Scopes apply only to actual interactive requests. Own tools currently use
 `EffectGate` and the `pre_tool` allow/deny hook without an interactive approval
 mode. Every tool call still runs that hook. A scope grant cannot override it.
+
+### Browser voice settings
+
+The Settings menu opens Voice and preferences. Changes save automatically.
+The dialog shows Saved for two seconds. On a failed write, it keeps the previous
+displayed value and shows an error. `GET /v1/settings/live` returns
+adapter-owned model, voice and transport choices, the effective selection, profile
+defaults, saved overrides and the source of each value. The catalog describes this
+adapter revision, not every model available from the provider. No paid voice
+preview is started by opening settings.
+
+`PUT /v1/settings/live` replaces the saved Live overrides. An empty object
+restores the profile defaults. Unsupported choices and unknown fields are rejected. Writes
+require a same-origin browser operator, using the same identity check as automatic
+agent approval. A bearer token alone cannot change voice settings. Both methods
+are browser operations on split listeners.
+
+Overrides live in the server's state directory, scoped to the canonical working
+folder and selected profile. They survive restart without changing profile files
+or storing configuration in the browser. `/v1/config/effective` reports
+`browser-settings` as the origin of overridden values. The next call uses the
+saved selection, including when resuming the same conversation. An active call
+and its reconnects retain their original selection.
+
+Agent approvals use the existing `/v1/settings/approvals` endpoint and take effect
+immediately for the working folder. The dialog requires explicit confirmation
+before enabling automatic approval.
+
+The Sounds tab uses `GET` and `PUT /v1/settings/earcons`, with the same browser
+operator check as Live setting writes. It previews local WAV assets without a
+provider call. Each tone can use its profile file, the bundled standard sound or
+Off. The global switch disables call sounds and dims the sound choices. Each
+tone has a compact play/stop preview. Only one preview plays at a time. It stops
+when the user leaves the tab or closes settings. Reset to defaults removes the
+sound overrides, including the global switch override.
+
+An empty sound-settings object restores profile defaults. Saving sound settings
+preserves Live overrides, and saving Live settings preserves sound overrides.
+Both groups use the same atomic server-side settings file. Sound changes apply
+at the next call boundary and survive restart. The effective configuration marks
+overridden `profile.earcons` and `profile.earcon_assets` fields as
+`browser-settings`.
+
+The dialog does not add a file-upload endpoint. Configure custom WAV files in
+`profile.earcon_assets` using the existing supported server file locations.
+Settings accepts only the choices `stock`, `profile` and `off`, never file paths.
+The server resolves profile files and returns validated preview URLs rather than
+filesystem paths. Custom previews use the existing browser authentication.
+
+The provider catalog omits GPT-Live when the profile lacks its required voice
+prompt or dispatcher configuration. Such a provider cannot be saved through the
+API either. This prevents a settings change from making the next call or server
+startup fail on missing profile fields.
+
+The browser sends only values that differ from the profile. Selecting the current
+voice setting therefore creates no overrides, and later profile changes still
+apply. An empty Live override group always restores the profile, even when its
+model or voice is outside the adapter catalog. Partial Live writes validate only
+the provided fields and the fields affected by a provider switch.
+
+At startup, unreadable or malformed saved settings produce a warning and fall
+back to the profile. Each group is parsed and validated independently against
+the current profile and catalog. An invalid Live group does not discard valid
+sound preferences, and an invalid sound group does not discard valid Live
+preferences. The server does not rewrite the saved file until settings are saved.
+A PUT replaces its complete override group while preserving the other group.
+
+The settings panel uses an internal scroll area and a persistent footer. Its
+height is bounded by 90dvh and a 640-pixel maximum. On narrow screens it opens
+as a bottom sheet. Transport and value sources live under Advanced. Model and
+voice options use adapter data with readable labels and raw-value fallbacks.
+
+Automatic approval is shown as a radio choice. It remains unselected until the
+operator confirms the warning and the server accepts the write. The warning
+focuses Cancel first. Failed writes leave the previous mode selected.

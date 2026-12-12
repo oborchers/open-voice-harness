@@ -34,12 +34,13 @@ export function conversationApi(options: {
   store: Store;
   folder: string;
   control: ConversationControl;
-  transport: 'websocket' | 'webrtc';
+  transport: 'websocket' | 'webrtc' | (() => 'websocket' | 'webrtc');
   /** Upload limits, told to the browser with the list so it can refuse early. */
   attachments?: AttachmentPolicy | undefined;
 }) {
   const { store, folder, control, attachments } = options;
-  const selection = (id: SessionId) => voiceSelection(store, folder, id, options.transport);
+  const selection = (id: SessionId) =>
+    voiceSelection(store, folder, id, selectedTransport(options.transport));
   return (request: Request, sender: string): Response | undefined => {
     const url = new URL(request.url);
     if (!isConversationPath(url.pathname)) return;
@@ -129,4 +130,8 @@ function voiceSelection(
       },
     },
   };
+}
+
+function selectedTransport(value: 'websocket' | 'webrtc' | (() => 'websocket' | 'webrtc')) {
+  return typeof value === 'function' ? value() : value;
 }

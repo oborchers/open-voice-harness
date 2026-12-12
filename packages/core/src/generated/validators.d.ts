@@ -174,3 +174,10 @@ export function ConversationAttachment(data: unknown): data is import('../contra
 export function AttachmentContent(data: unknown): data is import('../contracts/generated').AttachmentContent;
 export function TypedMessageInput(data: unknown): data is import('../contracts/generated').TypedMessageInput;
 export function TypedMessage(data: unknown): data is import('../contracts/generated').TypedMessage;
+export function LiveSettingsInput(data: unknown): data is import('../contracts/generated').LiveSettingsInput;
+export function LiveSettingsCatalog(data: unknown): data is import('../contracts/generated').LiveSettingsCatalog;
+export function LiveSettings(data: unknown): data is import('../contracts/generated').LiveSettings;
+export function EarconSettingsInput(data: unknown): data is import('../contracts/generated').EarconSettingsInput;
+export function EarconSettings(data: unknown): data is import('../contracts/generated').EarconSettings;
+export function BrowserSettingsInput(data: unknown): data is import('../contracts/generated').BrowserSettingsInput;
+export function EarconChoice(data: unknown): data is import('../contracts/generated').EarconChoice;

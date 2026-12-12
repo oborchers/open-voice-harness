@@ -135,6 +135,9 @@ export class VoiceRelay implements AudioRelay {
       throw new Error('Recovery thresholds must be ordered');
     this.unsubscribe = options.live.subscribe((event) => this.event(event));
   }
+  get callActive(): boolean {
+    return this.active || (this.claimed && !this.stopped);
+  }
   attach(link: ClientLink): void {
     this.pending.set(link, this.options.store.snapshot(this.session.id).session.clientGen);
   }

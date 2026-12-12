@@ -1,0 +1,133 @@
+import { Dialog, Tabs } from 'radix-ui';
+import { X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { LiveSettings, EarconSettings } from '@ovh/core/contracts';
+import type { Api } from '../platform/api';
+import type { BrowserEnv } from '../platform/browser';
+import { LiveOptions } from './live-settings';
+import { EarconOptions } from './earcon-settings';
+import { ApprovalOptions } from './approval-settings';
+import { Button } from './button';
+
+const tabStyle =
+  'min-h-11 cursor-pointer rounded-lg px-3 text-sm text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=active]:bg-soft data-[state=active]:font-medium data-[state=active]:text-ink';
+const panelStyle = 'flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden';
+function SettingsContent({ api, env }: { api: Api; env: BrowserEnv }) {
+  const [data, setData] = useState<{
+    live: LiveSettings;
+    earcons: EarconSettings;
+    mode: 'ask' | 'auto';
+  }>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [tab, setTab] = useState('voice');
+  const firstTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    let mounted = true;
+    setFailed(false);
+    void Promise.all([api.liveSettings(), api.approvalMode(), api.earconSettings()]).then(
+      ([live, mode, earcons]) => {
+        if (mounted) setData({ live, mode, earcons });
+      },
+      () => {
+        if (mounted) setFailed(true);
+      },
+    );
+    return () => {
+      mounted = false;
+    };
+  }, [api, attempt]);
+  useEffect(() => {
+    if (data) firstTab.current?.focus();
+  }, [data]);
+  if (failed)
+    return (
+      <div className="space-y-3 p-6">
+        <p role="alert" className="text-sm text-bad">
+          Settings could not be loaded.
+        </p>
+        <Button onClick={() => setAttempt(attempt + 1)}>Try again</Button>
+      </div>
+    );
+  if (!data)
+    return (
+      <p role="status" className="p-6 text-sm text-muted">
+        Loading settings…
+      </p>
+    );
+  return (
+    <Tabs.Root value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
+      <Tabs.List
+        aria-label="Settings category"
+        className="mx-6 grid shrink-0 grid-cols-3 gap-1 border-b border-line pb-3"
+      >
+        <Tabs.Trigger ref={firstTab} value="voice" className={tabStyle}>
+          Voice
+        </Tabs.Trigger>
+        <Tabs.Trigger value="approvals" className={tabStyle}>
+          Approvals
+        </Tabs.Trigger>
+        <Tabs.Trigger value="sounds" className={tabStyle}>
+          Sounds
+        </Tabs.Trigger>
+      </Tabs.List>
+      <Tabs.Content forceMount className={panelStyle} value="voice">
+        <LiveOptions initial={data.live} api={api} env={env} />
+      </Tabs.Content>
+      <Tabs.Content forceMount className={panelStyle} value="approvals">
+        <ApprovalOptions initial={data.mode} api={api} env={env} />
+      </Tabs.Content>
+      <Tabs.Content forceMount className={panelStyle} value="sounds">
+        <EarconOptions initial={data.earcons} api={api} env={env} active={tab === 'sounds'} />
+      </Tabs.Content>
+    </Tabs.Root>
+  );
+}
+export function SettingsDialog({
+  open,
+  close,
+  api,
+  env,
+  restoreFocus,
+}: {
+  open: boolean;
+  close: () => void;
+  api: Api;
+  env: BrowserEnv;
+  restoreFocus: () => void;
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={(next) => !next && close()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreFocus();
+          }}
+          className="fixed inset-x-0 bottom-0 z-50 flex h-[90dvh] max-h-[640px] w-full flex-col overflow-hidden rounded-t-2xl bg-raise text-ink shadow-xl outline-none sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(36rem,94vw)] sm:-translate-1/2 sm:rounded-2xl"
+        >
+          <div className="flex shrink-0 items-center justify-between gap-4 px-6 py-4">
+            <Dialog.Title className="text-lg font-semibold">Settings</Dialog.Title>
+            <Dialog.Close asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+                aria-label="Close settings"
+              >
+                <X className="size-5" />
+              </Button>
+            </Dialog.Close>
+          </div>
+          <SettingsContent api={api} env={env} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

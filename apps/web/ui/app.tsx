@@ -1,6 +1,8 @@
+import { SettingsDialog } from './settings-dialog';
 import { ShieldQuestion } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { Ref } from 'react';
 import { narrowQuery, touchQuery } from '../platform/browser';
 import type { Answer } from './approval-card';
 import { CallElsewhere } from './call-elsewhere';
@@ -137,7 +139,7 @@ function emptyText(ws: Workspace, here: boolean): string {
   return here ? 'Speak after the tone.' : 'Nothing here yet.';
 }
 
-function Navigation({ ws, panels, signedIn }: NavigationProps) {
+function Navigation({ ws, panels, signedIn, settings, settingsButton }: NavigationProps) {
   const page = ws.conversations.page;
   const then = (action: () => void) => () => {
     action();
@@ -150,6 +152,8 @@ function Navigation({ ws, panels, signedIn }: NavigationProps) {
       more={page?.nextCursor !== undefined}
       failed={ws.conversations.failed}
       signedIn={signedIn}
+      settings={settings}
+      settingsButton={settingsButton}
       open={(id) => then(() => ws.open(id))()}
       home={then(ws.home)}
       loadMore={ws.conversations.loadMore}
@@ -169,6 +173,8 @@ interface NavigationProps {
   ws: Workspace;
   panels: Panels;
   signedIn: boolean;
+  settings: () => void;
+  settingsButton: Ref<HTMLButtonElement>;
 }
 
 function Activity({ ws, panels, answer }: ActivityProps) {
@@ -191,6 +197,9 @@ interface ActivityProps {
 }
 
 export function App({ ports }: { ports: Ports }) {
+  const [settings, setSettings] = useState(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const conversationsButton = useRef<HTMLButtonElement>(null);
   const ws = useWorkspace(ports);
   const panels = usePanels(ports);
   const theme = useTheme(ports);
@@ -202,9 +211,19 @@ export function App({ ports }: { ports: Ports }) {
   return (
     <Tooltip.Provider delayDuration={300}>
       <div className="flex h-dvh overflow-hidden bg-bg text-ink">
-        <Navigation ws={ws} panels={panels} signedIn={auth === 'signed-in'} />
+        <Navigation
+          ws={ws}
+          panels={panels}
+          signedIn={auth === 'signed-in'}
+          settingsButton={settingsButton}
+          settings={() => {
+            panels.close();
+            setSettings(true);
+          }}
+        />
         <main className="flex min-w-0 flex-1 flex-col">
           <Header
+            conversationsButton={conversationsButton}
             title={ws.title}
             board={ws.board}
             dark={theme.dark}
@@ -217,6 +236,13 @@ export function App({ ports }: { ports: Ports }) {
           <Content ws={ws} panels={panels} ports={ports} answer={answer} />
         </main>
         <Activity ws={ws} panels={panels} answer={answer} />
+        <SettingsDialog
+          open={settings}
+          close={() => setSettings(false)}
+          api={ports.api}
+          env={ports.env}
+          restoreFocus={() => (settingsButton.current ?? conversationsButton.current)?.focus()}
+        />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
     </Tooltip.Provider>

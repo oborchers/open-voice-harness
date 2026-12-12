@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { DropdownMenu } from 'radix-ui';
 import {
   Ellipsis,
@@ -21,6 +22,8 @@ export interface ConversationListProps {
   more: boolean;
   failed: boolean;
   signedIn: boolean;
+  settings?: () => void;
+  settingsButton?: Ref<HTMLButtonElement>;
   open: (id: string) => void;
   home: () => void;
   loadMore: () => void;
@@ -82,11 +85,19 @@ const entry =
   'flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm outline-none data-highlighted:bg-soft';
 
 /** One place for settings; further entries join this menu. */
-function Footer({ signedIn }: { signedIn: boolean }) {
+function Footer({
+  signedIn,
+  settings,
+  buttonRef,
+}: {
+  signedIn: boolean;
+  settings: (() => void) | undefined;
+  buttonRef: Ref<HTMLButtonElement> | undefined;
+}) {
   return (
     <div className="border-t border-line p-2">
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger className={row}>
+        <DropdownMenu.Trigger ref={buttonRef} className={row}>
           <Settings className="size-4 text-muted" /> Settings
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -95,6 +106,9 @@ function Footer({ signedIn }: { signedIn: boolean }) {
             align="start"
             className="z-50 min-w-56 rounded-xl border border-line bg-raise p-1 shadow-lg"
           >
+            <DropdownMenu.Item className={entry} onSelect={settings}>
+              <Settings className="size-4 text-muted" /> Voice and preferences
+            </DropdownMenu.Item>
             <DropdownMenu.Item asChild>
               <a className={entry} href="/settings/secrets">
                 <KeyRound className="size-4 text-muted" /> Manage keys
@@ -157,7 +171,11 @@ export function ConversationList(props: ConversationListProps) {
           </button>
         )}
       </div>
-      <Footer signedIn={props.signedIn} />
+      <Footer
+        signedIn={props.signedIn}
+        settings={props.settings}
+        buttonRef={props.settingsButton}
+      />
     </nav>
   );
 }

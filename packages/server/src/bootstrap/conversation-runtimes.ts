@@ -5,6 +5,7 @@ import type { VoiceRelay } from '../ingress/audio';
 interface OwnedRuntime {
   audio: VoiceRelay;
   activate(): void;
+  prepareCall?(): void;
   close(deleted?: boolean): void;
 }
 /** Background work owns its runtime until the last task and question have finished. */
@@ -91,7 +92,9 @@ function routedRelay(current: () => OwnedRuntime, close: () => void): AudioRelay
   const links = new Map<ClientLink, AudioRelay>();
   return {
     attach(link) {
-      const owner = current().audio;
+      const runtime = current();
+      runtime.prepareCall?.();
+      const owner = runtime.audio;
       links.set(link, owner);
       owner.attach(link);
     },

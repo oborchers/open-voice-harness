@@ -114,6 +114,8 @@ interface FakeEnv extends BrowserEnv {
   tick: () => void;
   dark: boolean;
   released: number;
+  sounds: { path: string; ended: () => void; stopped: boolean }[];
+  failSound: boolean;
   change: () => void;
 }
 function fakeEnv(queries: string[] = []): FakeEnv {
@@ -122,6 +124,19 @@ function fakeEnv(queries: string[] = []): FakeEnv {
   const intervals = new Set<() => void>();
   let ids = 0;
   const env: FakeEnv = {
+    sounds: [],
+    failSound: false,
+    sound(path, ended) {
+      const sound = { path, ended, stopped: false };
+      env.sounds.push(sound);
+      return {
+        play: () =>
+          env.failSound ? Promise.reject(new Error('Audio unavailable')) : Promise.resolve(),
+        stop: () => {
+          sound.stopped = true;
+        },
+      };
+    },
     values: new Map(),
     queries: new Set(queries),
     dark: false,
@@ -220,7 +235,71 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       snapshot: snapshot(n),
     } as ConversationSelection;
   };
+  const stock = Object.fromEntries(
+    ['ready', 'ended', 'lost', 'restored', 'standby', 'wake'].map((name) => [
+      name,
+      `/earcons/${name}.wav`,
+    ]),
+  );
+  let sounds: import('@ovh/core/contracts').EarconSettings = {
+    values: {
+      enabled: true,
+      assets: Object.fromEntries(Object.keys(stock).map((name) => [name, 'stock'] as const)),
+    },
+    defaults: {
+      enabled: true,
+      assets: Object.fromEntries(Object.keys(stock).map((name) => [name, 'stock'] as const)),
+    },
+    overrides: {},
+    stockPreviews: stock,
+    previews: stock,
+    profilePreviews: stock,
+    origins: { enabled: 'defaults' },
+    applies: 'next-call',
+  };
   const api: Api = {
+    earconSettings: () => Promise.resolve(sounds),
+    saveEarconSettings: (overrides) => {
+      const values = {
+        ...sounds.defaults,
+        ...overrides,
+        assets: { ...sounds.defaults.assets, ...overrides.assets },
+      };
+      sounds = {
+        ...sounds,
+        values,
+        overrides,
+        previews: Object.fromEntries(
+          Object.entries(values.assets).map(([name, choice]) => [
+            name,
+            choice === 'off' ? '' : stock[name]!,
+          ]),
+        ),
+      };
+      return Promise.resolve(sounds);
+    },
+    liveSettings: () =>
+      Promise.resolve({
+        values: { adapter: 'fake', transport: 'websocket' },
+        defaults: { adapter: 'fake', transport: 'websocket' },
+        overrides: {},
+        origins: {},
+        catalog: [
+          {
+            adapter: 'fake',
+            label: 'Offline test adapter',
+            models: [],
+            voices: [],
+            transports: ['websocket'],
+          },
+        ],
+        applies: 'next-call',
+      }),
+    saveLiveSettings: async () => api.liveSettings(),
+    setApprovalMode: async (mode) => {
+      value.mode = mode;
+      await Promise.resolve();
+    },
     conversations: async (cursor) => {
       if (cursor !== undefined) await value.gate;
       return run('list', () =>

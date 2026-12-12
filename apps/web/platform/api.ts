@@ -12,6 +12,15 @@ import type {
 } from '@ovh/core/contracts';
 
 export interface Api {
+  earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
+  saveEarconSettings(
+    value: import('@ovh/core/contracts').EarconSettingsInput,
+  ): Promise<import('@ovh/core/contracts').EarconSettings>;
+  liveSettings(): Promise<import('@ovh/core/contracts').LiveSettings>;
+  saveLiveSettings(
+    value: import('@ovh/core/contracts').LiveSettingsInput,
+  ): Promise<import('@ovh/core/contracts').LiveSettings>;
+  setApprovalMode(mode: 'ask' | 'auto'): Promise<void>;
   conversations(cursor?: number): Promise<ConversationPage>;
   /** All transcript pages of one conversation, oldest first. Reading selects nothing. */
   view(id: string): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }>;
@@ -81,6 +90,13 @@ export function httpApi(
     return (await response.json()) as T;
   }
   return {
+    earconSettings: () => json('/v1/settings/earcons'),
+    saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),
+    liveSettings: () => json('/v1/settings/live'),
+    saveLiveSettings: (value) => json('/v1/settings/live', 'PUT', value),
+    async setApprovalMode(mode) {
+      await json('/v1/settings/approvals', 'PUT', { mode });
+    },
     conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
     async view(id) {
       const entries: TranscriptEntry[] = [];

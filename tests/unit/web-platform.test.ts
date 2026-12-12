@@ -203,3 +203,58 @@ test('only a selection change passes from another session', async () => {
   stop();
   expect(seen).toEqual(['conversation.selected']);
 });
+
+test('settings API uses server routes and same-origin mutations', async () => {
+  const { sent, api } = server(() => Response.json({ values: {}, mode: 'ask' }));
+  await api.liveSettings();
+  await api.saveLiveSettings({ voice: 'juni' });
+  await api.setApprovalMode('ask');
+  expect(sent.map((item) => [item.path, item.method])).toEqual([
+    ['/v1/settings/live', 'GET'],
+    ['/v1/settings/live', 'PUT'],
+    ['/v1/settings/approvals', 'PUT'],
+  ]);
+  expect(sent[1]?.body).toBe(JSON.stringify({ voice: 'juni' }));
+});
+
+test('sound settings stay on the server settings route', async () => {
+  const { sent, api } = server(() => Response.json({ values: {} }));
+  await api.earconSettings();
+  await api.saveEarconSettings({ enabled: false });
+  expect(sent.map((item) => [item.path, item.method])).toEqual([
+    ['/v1/settings/earcons', 'GET'],
+    ['/v1/settings/earcons', 'PUT'],
+  ]);
+  expect(sent[1]?.body).toBe(JSON.stringify({ enabled: false }));
+});
+
+test('a hidden sound preview preserves volume and releases playback on stop', async () => {
+  let played = 0,
+    paused = 0,
+    ended = 0;
+  const audio = {
+    src: '',
+    onended: null as (() => void) | null,
+    currentTime: 7,
+    volume: 0.23,
+    play: () => {
+      played++;
+      return Promise.resolve();
+    },
+    pause: () => {
+      paused++;
+    },
+  };
+  const env = browserEnv({ document: { createElement: () => audio } } as unknown as Window);
+  const preview = env.sound('/earcons/ready.wav', () => ended++);
+  await preview.play();
+  expect(audio.src).toBe('/earcons/ready.wav');
+  expect(played).toBe(1);
+  audio.onended?.();
+  expect(ended).toBe(1);
+  preview.stop();
+  expect(paused).toBe(1);
+  expect(audio.currentTime).toBe(0);
+  expect(audio.onended).toBeNull();
+  expect(audio.volume).toBe(0.23);
+});

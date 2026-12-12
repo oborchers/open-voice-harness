@@ -1,5 +1,11 @@
+export interface SoundPreview {
+  play(): Promise<void>;
+  stop(): void;
+}
+
 /** Small browser facts the interface needs, kept behind one injectable surface. */
 export interface BrowserEnv {
+  sound(path: string, ended: () => void): SoundPreview;
   stored(key: string): string | undefined;
   store(key: string, value: string): void;
   matches(query: string): boolean;
@@ -17,6 +23,19 @@ export const darkQuery = '(prefers-color-scheme: dark)';
 
 export function browserEnv(view: Window = window): BrowserEnv {
   return {
+    sound(path, ended) {
+      const audio = view.document.createElement('audio');
+      audio.src = path;
+      audio.onended = ended;
+      return {
+        play: () => audio.play(),
+        stop() {
+          audio.onended = null;
+          audio.pause();
+          audio.currentTime = 0;
+        },
+      };
+    },
     stored(key) {
       try {
         return view.localStorage.getItem(key) ?? undefined;

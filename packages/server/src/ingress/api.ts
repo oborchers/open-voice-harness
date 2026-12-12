@@ -16,6 +16,8 @@ import {
   parseAgentEvent,
   parseUserRequestAnswer,
   parseApprovalSettings,
+  parseLiveSettingsInput,
+  parseEarconSettingsInput,
 } from '@ovh/core';
 import type { Store, Tokens, Messages } from '@ovh/core';
 import type {
@@ -45,6 +47,18 @@ export interface ApiOptions {
   mcp?: (request: Request, sender: string) => Promise<Response>;
   agentEvents?: (event: AgentEvent, sender: string) => void;
   requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
+  earconSettings?: {
+    get(): import('@ovh/core/contracts').EarconSettings;
+    set(
+      value: import('@ovh/core/contracts').EarconSettingsInput,
+    ): import('@ovh/core/contracts').EarconSettings;
+  };
+  liveSettings?: {
+    get(): import('@ovh/core/contracts').LiveSettings;
+    set(
+      value: import('@ovh/core/contracts').LiveSettingsInput,
+    ): import('@ovh/core/contracts').LiveSettings;
+  };
   approvals?: { get(): ApprovalSettings; set(value: ApprovalSettings): ApprovalSettings };
   browserAuth?: BrowserAuth;
   settings?: (request: Request, peer?: string) => Promise<Response | undefined>;
@@ -164,7 +178,7 @@ function apiState(options: ApiOptions) {
       store: options.store,
       folder,
       control,
-      transport: voiceTransport(options),
+      transport: () => voiceTransport(options),
       attachments: options.conversationInputs?.attachments.policy,
     }),
     create(sender: string, key: string) {
@@ -231,6 +245,8 @@ function apiHandler(
           ? options.browserAuth?.actor(request)
           : undefined);
       return (
+        (await earconSettingsRoute(request, options)) ??
+        (await liveSettingsRoute(request, options)) ??
         (await approvalSettingsRoute(request, options)) ??
         (await jobsRoute(request, options, sender ?? 'local')) ??
         (await messagesRoute(request, options, sender ?? 'local')) ??
@@ -343,4 +359,36 @@ async function accessRejection(
     (await browserRoute(request, options)) ??
     rejection(request, options)
   );
+}
+
+async function liveSettingsRoute(
+  request: Request,
+  options: ApiOptions,
+): Promise<Response | undefined> {
+  if (
+    new URL(request.url).pathname !== '/v1/settings/live' ||
+    !['GET', 'PUT'].includes(request.method)
+  )
+    return;
+  if (!options.liveSettings) throw new ServiceUnavailable('Live settings unavailable');
+  if (request.method === 'GET') return json(options.liveSettings.get());
+  if (!operatorRequest(request, options))
+    return json({ error: 'Browser confirmation required for Live settings' }, 403);
+  return json(options.liveSettings.set(parseLiveSettingsInput(await readJson(request))));
+}
+
+async function earconSettingsRoute(
+  request: Request,
+  options: ApiOptions,
+): Promise<Response | undefined> {
+  if (
+    new URL(request.url).pathname !== '/v1/settings/earcons' ||
+    !['GET', 'PUT'].includes(request.method)
+  )
+    return;
+  if (!options.earconSettings) throw new ServiceUnavailable('Sound settings unavailable');
+  if (request.method === 'GET') return json(options.earconSettings.get());
+  if (!operatorRequest(request, options))
+    return json({ error: 'Browser confirmation required for sound settings' }, 403);
+  return json(options.earconSettings.set(parseEarconSettingsInput(await readJson(request))));
 }

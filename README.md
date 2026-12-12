@@ -108,6 +108,10 @@ individually through `profile.earcon_assets`. See
 [call and connection sounds](docs/runtime-contract.md#call-and-connection-sounds)
 for the profile example, supported format and file locations.
 
+Open Settings, then Voice and preferences, to select the configured Live model,
+voice and transport, manage agent approvals, and preview or disable call sounds.
+Voice and sound changes apply to the next call and are saved on the server.
+
 Install Bun 1.4.5, then clone and build the project:
 
 ```sh

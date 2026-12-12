@@ -6276,6 +6276,179 @@
         }
       },
       "required": ["id", "conversationId", "input", "state"]
+    },
+    "LiveSettingsInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "enum": ["fake", "gpt-live"]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "voice": {
+          "type": "string",
+          "minLength": 1
+        },
+        "transport": {
+          "enum": ["websocket", "webrtc"]
+        }
+      },
+      "required": []
+    },
+    "LiveSettingsCatalog": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "enum": ["fake", "gpt-live"]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "voices": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "transports": {
+          "type": "array",
+          "items": {
+            "enum": ["websocket", "webrtc"]
+          }
+        }
+      },
+      "required": ["adapter", "label", "models", "voices", "transports"]
+    },
+    "LiveSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/LiveSettingsInput"
+        },
+        "defaults": {
+          "$ref": "#/$defs/LiveSettingsInput"
+        },
+        "overrides": {
+          "$ref": "#/$defs/LiveSettingsInput"
+        },
+        "origins": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "catalog": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LiveSettingsCatalog"
+          }
+        },
+        "applies": {
+          "const": "next-call"
+        }
+      },
+      "required": ["values", "defaults", "overrides", "origins", "catalog", "applies"]
+    },
+    "EarconSettingsInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "assets": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/EarconChoice"
+          },
+          "propertyNames": {
+            "enum": ["ready", "ended", "lost", "restored", "standby", "wake"]
+          }
+        }
+      },
+      "required": []
+    },
+    "EarconSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/EarconSettingsInput"
+        },
+        "defaults": {
+          "$ref": "#/$defs/EarconSettingsInput"
+        },
+        "overrides": {
+          "$ref": "#/$defs/EarconSettingsInput"
+        },
+        "previews": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "profilePreviews": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "origins": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "applies": {
+          "const": "next-call"
+        },
+        "stockPreviews": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "values",
+        "defaults",
+        "overrides",
+        "previews",
+        "profilePreviews",
+        "stockPreviews",
+        "origins",
+        "applies"
+      ]
+    },
+    "BrowserSettingsInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "live": {
+          "$ref": "#/$defs/LiveSettingsInput"
+        },
+        "earcons": {
+          "$ref": "#/$defs/EarconSettingsInput"
+        }
+      },
+      "required": []
+    },
+    "EarconChoice": {
+      "enum": ["stock", "profile", "off"]
     }
   },
   "x-routes": {
@@ -6549,6 +6722,24 @@
           }
         ],
         "binary": true
+      }
+    },
+    "/v1/settings/live": {
+      "get": {
+        "response": "LiveSettings"
+      },
+      "put": {
+        "request": "LiveSettingsInput",
+        "response": "LiveSettings"
+      }
+    },
+    "/v1/settings/earcons": {
+      "get": {
+        "response": "EarconSettings"
+      },
+      "put": {
+        "request": "EarconSettingsInput",
+        "response": "EarconSettings"
       }
     }
   },

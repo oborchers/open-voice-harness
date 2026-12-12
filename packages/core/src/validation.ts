@@ -119,3 +119,11 @@ export const parseTypedMessageInput = (value: unknown) =>
   assertValid(validators.TypedMessageInput, value, 'typed message');
 export const parseAttachmentUpload = (value: unknown) =>
   assertValid(validators.AttachmentUpload, value, 'attachment upload');
+
+export const parseLiveSettingsInput = (value: unknown): import('./contracts').LiveSettingsInput =>
+  assertValid(validators.LiveSettingsInput, value, 'Live settings');
+
+export const parseEarconSettingsInput = (
+  value: unknown,
+): import('./contracts').EarconSettingsInput =>
+  assertValid(validators.EarconSettingsInput, value, 'sound settings');

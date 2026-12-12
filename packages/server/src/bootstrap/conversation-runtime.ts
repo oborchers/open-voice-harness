@@ -1,3 +1,4 @@
+import { replaceableLive } from './replaceable-live';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import { agentRuntime } from './agents';
@@ -25,7 +26,7 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { typedModel } from './typed-model';
 export interface RuntimePorts {
-  earconAssets?: AudioWelcome['earconAssets'];
+  earconAssets?: AudioWelcome['earconAssets'] | (() => NonNullable<AudioWelcome['earconAssets']>);
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
   live?: (id: SessionId) => LiveAdapter;
@@ -83,22 +84,8 @@ export function prepareVoice(
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     ...(messageRouting ? { messageRouting } : {}),
   });
-  const live =
-    ports.live?.(sessionId) ??
-    liveAdapter(
-      loaded.config.values,
-      ports.liveSockets,
-      ports.webRtc,
-      profileSecrets(loaded.config.values.profile, { home: loaded.home, ...ports.secrets }).key,
-      clientDispatcherPorts({
-        profile: loaded.config.values.profile,
-        store,
-        sessionId: sessionId,
-        secrets: { home: loaded.home, ...ports.secrets },
-        validate: (name, input) => services.tools.validateArguments(name, input),
-        ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
-      }),
-    );
+  const provider = runtimeLive(loaded, ports, store, sessionId, services);
+  const live = provider.adapter;
   const dispatcher = new ToolDispatcher({
     store,
     sessionId: sessionId,
@@ -114,19 +101,37 @@ export function prepareVoice(
       : {}),
   });
   const makeAudio = () =>
-    voiceRelay(store, sessionId, loaded.config.values, live, {
+    voiceRelay(store, sessionId, structuredClone(loaded.config.values), live, {
       ...services.voiceTools,
       key: profileSecrets(loaded.config.values.profile, { home: loaded.home, ...ports.secrets })
         .key,
       attention: agentControl.attention,
       endSession: () => agentControl.inputs.endSession(),
-      earconAssets: ports.earconAssets,
+      earconAssets:
+        typeof ports.earconAssets === 'function' ? ports.earconAssets() : ports.earconAssets,
       ...(ports.voiceActivity
         ? { callState: (active: boolean) => ports.voiceActivity!(sessionId, active) }
         : {}),
     });
-  const owned = ownedVoice({ live, services, tools, agentControl, dispatcher, gate }, makeAudio);
-  return attachTyped(owned, { loaded, ports, store, sessionId, files });
+  let revision = JSON.stringify(loaded.config.values.profile);
+  const refresh = () => {
+    const next = JSON.stringify(loaded.config.values.profile);
+    if (revision !== next) {
+      provider.refresh();
+      revision = next;
+    }
+  };
+  const owned = ownedVoice({ live, services, tools, agentControl, dispatcher, gate }, makeAudio, {
+    refresh,
+    changed: () => revision !== JSON.stringify(loaded.config.values.profile),
+  });
+  return {
+    ...attachTyped(owned, { loaded, ports, store, sessionId, files }),
+    get audio() {
+      return owned.audio;
+    },
+    liveProvider: provider.current,
+  };
 }
 function attachTyped(
   owned: ReturnType<typeof ownedVoice>,
@@ -197,6 +202,7 @@ function ownedVoice(
     gate: EffectGate;
   },
   makeAudio: () => ReturnType<typeof voiceRelay>,
+  provider: { refresh(): void; changed(): boolean },
 ) {
   let audio = makeAudio();
   return {
@@ -204,7 +210,12 @@ function ownedVoice(
     get audio() {
       return audio;
     },
+    prepareCall() {
+      if (provider.changed() && !audio.callActive) this.activate();
+    },
     activate() {
+      audio.close();
+      provider.refresh();
       audio = makeAudio();
     },
     close(deleted = false) {
@@ -238,4 +249,31 @@ function agentAttachmentContent(
       }),
     };
   });
+}
+
+function runtimeLive(
+  loaded: ReturnType<typeof configuration>,
+  ports: RuntimePorts,
+  store: Store,
+  sessionId: SessionId,
+  services: ReturnType<typeof toolServices>,
+) {
+  return replaceableLive(
+    () =>
+      ports.live?.(sessionId) ??
+      liveAdapter(
+        loaded.config.values,
+        ports.liveSockets,
+        ports.webRtc,
+        profileSecrets(loaded.config.values.profile, { home: loaded.home, ...ports.secrets }).key,
+        clientDispatcherPorts({
+          profile: loaded.config.values.profile,
+          store,
+          sessionId: sessionId,
+          secrets: { home: loaded.home, ...ports.secrets },
+          validate: (name, input) => services.tools.validateArguments(name, input),
+          ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
+        }),
+      ),
+  );
 }

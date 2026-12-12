@@ -1,3 +1,4 @@
+import { liveSettings, settingsPath } from './live-settings';
 import { agentAdmission } from './agent-admission';
 import { agentJobs } from './agent-jobs';
 import type { AgentJobs } from '../ingress/mcp-jobs';
@@ -30,6 +31,7 @@ interface BrowserResources {
   browserAuth: BrowserAuth | undefined;
   attachments: AttachmentFiles;
   earcons: ReturnType<typeof configuredEarcons>;
+  settings: ReturnType<typeof liveSettings>;
 }
 
 export { trust, configuration } from './configuration';
@@ -53,6 +55,11 @@ function startLocked(
   const loaded = secureConfiguration(options);
   const earcons = configuredEarcons(loaded);
   const { store, tokens, browserSessions, session } = runtimeState(loaded, options.fresh);
+  const settings = liveSettings(
+    loaded.config,
+    settingsPath(loaded.home, loaded.cwd, loaded.config.values.default_profile),
+    earcons.paths,
+  );
   const admission = agentAdmission(store, loaded.config.values.profile);
   ports = { ...ports, voiceActivity: admission.voice, agents: { ...ports.agents, ...admission } };
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
@@ -62,21 +69,27 @@ function startLocked(
     folder: loaded.cwd,
     initial: session.id,
     create: (id) =>
-      createOwnedRuntime(loaded, { ...ports, earconAssets: earcons.paths }, store, id, {
-        attachments,
-        routing: {
-          owner: (ownerId) => routing.owner(ownerId),
-          route: (input, principal, kind) => routing.route(input, principal, kind),
-          status: (taskId, principal) => routing.status(taskId, principal),
+      createOwnedRuntime(
+        loaded,
+        { ...ports, earconAssets: () => settings.earcons.get().previews },
+        store,
+        id,
+        {
+          attachments,
+          routing: {
+            owner: (ownerId) => routing.owner(ownerId),
+            route: (input, principal, kind) => routing.route(input, principal, kind),
+            status: (taskId, principal) => routing.status(taskId, principal),
+          },
+          jobs: {
+            external: (taskId) => jobs.external(taskId),
+            submit: (...args) => jobs.submit(...args),
+            read: (...args) => jobs.read(...args),
+            snapshot: (...args) => jobs.snapshot(...args),
+            cancel: (...args) => jobs.cancel(...args),
+          },
         },
-        jobs: {
-          external: (taskId) => jobs.external(taskId),
-          submit: (...args) => jobs.submit(...args),
-          read: (...args) => jobs.read(...args),
-          snapshot: (...args) => jobs.snapshot(...args),
-          cancel: (...args) => jobs.cancel(...args),
-        },
-      }),
+      ),
   });
   const routing: ReturnType<typeof messageRouting> = messageRouting({
     store,
@@ -91,7 +104,7 @@ function startLocked(
     current: runtimes.id,
     load: runtimes.load,
   });
-  const access = { browserAuth, attachments, earcons };
+  const access = { browserAuth, attachments, earcons, settings };
   const apiOptions = runtimeApi(loaded, ports, runtimes, { store, tokens, session, jobs }, access);
   const resources = [{ close: admission.close }, browserAuth, runtimes, store];
   const listener = startListeners(
@@ -201,20 +214,9 @@ function runtimeApi(
     sessionId: session.id,
     origins,
     openapi,
-    approvals: {
-      get: () => ({
-        mode: store.approvals.get(loaded.cwd, loaded.config.values.profile.approvals?.mode),
-      }),
-      set: (value: import('@ovh/core/contracts').ApprovalSettings) => {
-        store.approvals.set(
-          store,
-          runtimes.id(),
-          value.mode,
-          loaded.config.values.profile.approvals?.mode,
-        );
-        return { mode: value.mode };
-      },
-    },
+    liveSettings: access.settings,
+    earconSettings: access.settings.earcons,
+    approvals: approvalSettings(store, loaded, runtimes.id),
     ...browserPages(loaded, ports.secrets, { ...browser, customAssets: access.earcons.asset }),
     agentEvents: (event: import('@ovh/core/contracts').AgentEvent, sender: string) =>
       recordOwner(event.taskId).agentControl.event(event, sender),
@@ -318,7 +320,7 @@ function runtimeView(options: {
     apiUrl: listener.apiUrl,
     store,
     get live() {
-      return current().live;
+      return current().liveProvider();
     },
     get tools() {
       return current().tools;
@@ -375,4 +377,25 @@ function startListeners(
     for (const resource of resources) resource?.close();
     throw error;
   }
+}
+
+function approvalSettings(
+  store: Store,
+  loaded: ReturnType<typeof configuration>,
+  current: () => import('@ovh/core/contracts').SessionId,
+) {
+  return {
+    get: () => ({
+      mode: store.approvals.get(loaded.cwd, loaded.config.values.profile.approvals?.mode),
+    }),
+    set: (value: import('@ovh/core/contracts').ApprovalSettings) => {
+      store.approvals.set(
+        store,
+        current(),
+        value.mode,
+        loaded.config.values.profile.approvals?.mode,
+      );
+      return { mode: value.mode };
+    },
+  };
 }

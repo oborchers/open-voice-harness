@@ -58,3 +58,7 @@ export { parseApprovalSettings } from './validation';
 
 export { parseExternalAgentSubmit, parseAgentTaskInput, parseAgentResultInput } from './validation';
 export { parseTypedMessageInput, parseAttachmentUpload } from './validation';
+
+export { parseLiveSettingsInput } from './validation';
+
+export { parseEarconSettingsInput } from './validation';
