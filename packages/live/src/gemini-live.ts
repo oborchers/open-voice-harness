@@ -32,7 +32,7 @@ export const geminiLiveCapabilities: LiveCapabilities = {
   autoRollover: 'unsupported',
 };
 
-/** Deliberately speech-only. No tools, restoration, fabricated acknowledgements or resume. */
+/** Live audio and user text. No tools, restoration, context injection or resume. */
 export class GeminiLive implements LiveAdapter {
   readonly capabilities = geminiLiveCapabilities;
   private readonly listeners = new Set<(event: LiveEvent) => void>();
@@ -232,6 +232,9 @@ export class GeminiLive implements LiveAdapter {
   }
   private sendInputAudio(data: string): boolean {
     return this.send({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=16000' } } });
+  }
+  sendText(input: ExternalEnvelope): boolean {
+    return this.active && this.ready && this.send({ realtimeInput: { text: input.text } });
   }
   activity(speaking: boolean): void {
     if (!this.ready || !this.active || !this.localActivity || this.speaking === speaking) return;

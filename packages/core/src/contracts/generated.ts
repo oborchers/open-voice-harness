@@ -1638,6 +1638,10 @@ export interface PlaybackProgress {
   received: number;
   rendered: number;
   discarded: number;
+  /**
+   * Subset of discarded source samples removed by quiet backlog trimming.
+   */
+  quietTrimmed?: number;
   missing: number;
   concealed: number;
   state: "running" | "suspended" | "interrupted" | "closed";
@@ -3398,7 +3402,10 @@ export interface TypedMessage {
   id: TypedMessageId;
   conversationId: ConversationId;
   input: TypedMessageInput;
-  state: "queued" | "running" | "completed" | "interrupted" | "failed";
+  /**
+   * Delivered means the live transport accepted the text. Completed means the text model returned an answer.
+   */
+  state: "queued" | "running" | "delivered" | "completed" | "interrupted" | "failed";
   error?: string;
   response?: string;
 }

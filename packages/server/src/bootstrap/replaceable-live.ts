@@ -30,15 +30,17 @@ export function replaceableLive(create: () => LiveAdapter) {
     },
     close: (reason) => current.close(reason),
   };
-  const negotiation = () => {
+  const bindOptionalPorts = () => {
     if (current.negotiate) adapter.negotiate = current.negotiate.bind(current);
     else delete adapter.negotiate;
+    if (current.sendText) adapter.sendText = current.sendText.bind(current);
+    else delete adapter.sendText;
     if (current.power) adapter.power = current.power.bind(current);
     else delete adapter.power;
     if (current.steer) adapter.steer = current.steer.bind(current);
     else delete adapter.steer;
   };
-  negotiation();
+  bindOptionalPorts();
   return {
     adapter,
     current: () => current,
@@ -47,7 +49,7 @@ export function replaceableLive(create: () => LiveAdapter) {
       unsubscribe();
       current.close();
       current = next;
-      negotiation();
+      bindOptionalPorts();
       unsubscribe = current.subscribe(forward);
     },
   };

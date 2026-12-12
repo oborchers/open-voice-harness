@@ -23,6 +23,7 @@ import type {
 import type { SecretOptions } from '../platform/secrets';
 import { clock } from '../platform/runtime';
 import { identity } from '../platform/runtime';
+import { scheduler } from '../platform/provider';
 import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { typedModel } from './typed-model';
@@ -152,6 +153,7 @@ function attachTyped(
     files,
     next: () => identity.next('txt'),
     now: () => clock.now(),
+    scheduler,
     model: () =>
       ports.textModel ??
       ports.dispatcherModel ??

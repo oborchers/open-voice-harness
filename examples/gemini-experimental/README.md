@@ -75,6 +75,12 @@ command argument, log or a second credential file.
 - After a connection failure, a fresh Gemini conversation starts. Old history is
   not restored or replayed. Input/output transcripts can arrive independently.
   No transcript proves which audio was heard.
+- Plain text typed during a call goes into Gemini's live text stream. The
+  conversation records it as typed input and marks it `delivered` when the
+  WebSocket accepts the send. Gemini speaks its response in the same call.
+  Gemini processes audio and text concurrently, so wait for a pause in speech
+  when the order matters. Messages with attachments use the text model and
+  show the answer in the thread.
 
 Pricing and protocol were checked on 2026-12-12:
 [Google pricing](https://aistudio.google.com/docs/pricing#gemini-4-live),
@@ -117,12 +123,22 @@ bun run check
 
 ## Detection and response length
 
-The example uses the exact prompt from `examples/german/profile.toml` for a fair
-comparison. Both prompts ask for concise answers. There is no `maxOutputTokens`
-cap or explicit thinking budget in the Gemini setup. Ask for detail when comparing
-explanations. The model's default thinking mode stays unchanged. `generationComplete`
-does not finish a turn in the adapter; only `turnComplete` does. Interruption is
-recorded separately as `live.outputInterrupted`.
+The Gemini example prompt asks for detailed explanations and stories in several
+paragraphs, and short follow-up questions. The adapter uses Gemini 4 Live's
+default thinking mode. The shared generation settings describe
+`maxOutputTokens` as a ceiling and `temperature` as a sampling control.
+Gemini 4 Live documents `thinkingLevel` for reasoning depth and excludes
+`thinkingBudget`. Proactive audio is enabled at all times. Affective dialogue
+is unavailable. Google lists other live
+models, including Gemini 3.8 Live and an Extended Thinking variant. Its older
+half-cascade Live endpoints are retired.
+[Generation settings](https://ai.google.dev/api/generate-content#GenerationConfig),
+[Live model comparison](https://ai.google.dev/gemini-api/docs/live-api/capabilities#model-comparison),
+[Live deprecations](https://ai.google.dev/gemini-api/docs/deprecations#live-api-deprecated-models).
+
+Gemini reports `generationComplete` and `turnComplete` separately. The adapter
+uses `turnComplete` to finish a turn and `live.outputInterrupted` to record an
+interruption.
 
 Profile detection controls live in `[profile.live]`:
 
@@ -144,9 +160,10 @@ Without an explicit sensitivity, existing detector thresholds remain effective.
 Each completed Gemini turn carries a response ID and a source audio range.
 Transcripts arrive independently of audio, so the complete range is joined only
 at turn completion. Correlated transcript fragments lose the hearing warning
-only after a matching client, provider and playback epoch reports full rendering,
-without dropped or missing samples. Interrupted, partial or unobserved playback
-stays uncertain. This is device playback evidence, never proof of human hearing.
+only after a matching client, provider and playback epoch reports playback
+through the end of the range. Deliberate quiet trimming during catch-up counts
+separately from lost samples. Interrupted, partial or unobserved playback stays
+uncertain. This is evidence of device playback.
 
 For Gemini profiles, Responses summaries default to `OPENAI_API_KEY`.
 Set `profile.summary.api_key = "env:NAME"` to select a different OpenAI credential. The

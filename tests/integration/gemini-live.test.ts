@@ -4,8 +4,17 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
+import { conversationId } from '@ovh/core';
 import { encodeAudio } from '@ovh/core/contracts';
-import type { AudioWelcome, LiveSettings } from '@ovh/core/contracts';
+import type {
+  AudioWelcome,
+  ConversationAttachment,
+  LiveSocketEvents,
+  LiveSettings,
+  ModelTurn,
+  TypedMessage,
+  TypedMessageId,
+} from '@ovh/core/contracts';
 import { geminiSockets } from '../../packages/server/src/platform/provider';
 import { client } from './live-tool-helper';
 
@@ -27,6 +36,40 @@ function nextMessage(ws: WebSocket, match: (value: unknown) => boolean): Promise
 }
 function isType(value: unknown, type: string): boolean {
   return typeof value === 'object' && value !== null && 'type' in value && value.type === type;
+}
+async function post(url: string, key: string, body: object): Promise<Response> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': key },
+    body: JSON.stringify(body),
+  });
+  expect(response.status).toBe(200);
+  return response;
+}
+function terminalMessage(store: ReturnType<typeof start>['store'], id: TypedMessageId) {
+  return new Promise<TypedMessage>((resolve) => {
+    const unsubscribe = store.subscribe((event) => {
+      if (event.type !== 'conversation.message') return;
+      const message = event.data as unknown as TypedMessage;
+      if (message.id !== id || ['queued', 'running'].includes(message.state)) return;
+      unsubscribe();
+      resolve(message);
+    });
+  });
+}
+
+function typedReply(ws: ServerWebSocket<undefined>): void {
+  ws.send(
+    JSON.stringify({
+      serverContent: {
+        modelTurn: {
+          parts: [
+            { inlineData: { mimeType: 'audio/pcm;rate=24000', data: btoa('\x01\0'.repeat(240)) } },
+          ],
+        },
+      },
+    }),
+  );
 }
 
 test('experimental profile connects through local Gemini socket, clears playback and terminates on usage cutoff', async () => {
@@ -61,14 +104,23 @@ test('experimental profile connects through local Gemini socket, clears playback
         requests.push(value);
         if (value['setup'])
           ws.send(new TextEncoder().encode(JSON.stringify({ setupComplete: {} })));
-        if (value['realtimeInput']) audioReceived();
+        const realtime = value['realtimeInput'] as { text?: string; audio?: unknown } | undefined;
+        if (realtime?.text) typedReply(ws);
+        if (realtime?.audio) audioReceived();
       },
     },
   });
   const cleanup: (() => void)[] = [];
+  const textTurns: ModelTurn[] = [];
   const runtime = start(
     { cwd: root, home, port: 0 },
     {
+      textModel: {
+        turn(input) {
+          textTurns.push(input);
+          return Promise.resolve({ text: 'Datei gelesen.', toolCalls: [], finish: 'stop' });
+        },
+      },
       liveSockets: geminiSockets(() => {
         reads++;
         return Promise.resolve('fixture-gemini-key');
@@ -89,25 +141,30 @@ test('experimental profile connects through local Gemini socket, clears playback
     expect(path).toBe('/gemini');
     expect(JSON.stringify(requests)).not.toContain('tools');
     expect(JSON.stringify(requests)).not.toContain('agent_task');
+    const id = runtime.store.events(0)[0]!.sessionId;
+    const conversation = new URL(`/v1/conversations/${conversationId(id)}/`, runtime.url);
+    const messages = new URL('messages', conversation).href;
     const audio = nextMessage(
       connection.ws,
       (value) => value instanceof Blob || value instanceof ArrayBuffer,
     );
-    remote!.send(
-      JSON.stringify({
-        serverContent: {
-          modelTurn: {
-            parts: [
-              {
-                inlineData: { mimeType: 'audio/pcm;rate=24000', data: btoa('\x01\0'.repeat(240)) },
-              },
-            ],
-          },
-        },
-      }),
-    );
+    const input = { text: 'Hallo per Tastatur' };
+    const typed = (await (await post(messages, 'keyboard', input)).json()) as TypedMessage;
     // Observe the server ledger as well as a real socket output.
     await audio;
+    expect(await (await fetch(`${messages}/${typed.id}`)).json()).toMatchObject({
+      id: typed.id,
+      state: 'delivered',
+    });
+    expect(requests.at(-1)).toEqual({ realtimeInput: input });
+    expect(textTurns).toHaveLength(0);
+    expect((await (await post(messages, 'keyboard', input)).json()) as TypedMessage).toMatchObject({
+      id: typed.id,
+      state: 'delivered',
+    });
+    expect(runtime.store.conversations.history(id)).toMatchObject([
+      { role: 'user', text: input.text, origin: 'typed', typedMessageId: typed.id },
+    ]);
     const ended = nextMessage(connection.ws, (value) => isType(value, 'outputTurn'));
     remote!.send(
       JSON.stringify({
@@ -115,7 +172,6 @@ test('experimental profile connects through local Gemini socket, clears playback
       }),
     );
     await ended;
-    const id = runtime.store.events(0)[0]!.sessionId;
     const playing = runtime.store.snapshot(id).session;
     expect(runtime.store.conversations.history(id).at(-1)?.hearing).toBe('uncertain');
     const receipt = new Promise<void>((resolve) => {
@@ -196,6 +252,23 @@ test('experimental profile connects through local Gemini socket, clears playback
       JSON.stringify({ serverContent: { inputTranscription: { text: 'Hallo Hörtest' } } }),
     );
     expect(await transcript).toMatchObject({ role: 'user', text: 'Hallo Hörtest' });
+    const upload = { name: 'memo.txt', mediaType: 'text/plain', data: btoa('hello') };
+    const attachment = (await (
+      await post(new URL('attachments', conversation).href, 'upload', upload)
+    ).json()) as ConversationAttachment;
+    const withFile = (await (
+      await post(messages, 'file', { text: 'Lies die Datei', attachments: [attachment.id] })
+    ).json()) as TypedMessage;
+    expect(await (await fetch(`${messages}/${withFile.id}`)).json()).toMatchObject({
+      state: 'completed',
+      response: 'Datei gelesen.',
+    });
+    expect(textTurns.map((turn) => turn.attachments)).toMatchObject([
+      [{ attachment: { id: attachment.id }, data: upload.data }],
+    ]);
+    expect(requests.filter((r) => (r['realtimeInput'] as { text?: string })?.text)).toEqual([
+      { realtimeInput: input },
+    ]);
     remote!.send(JSON.stringify({ usageMetadata: { responseTokenCount: 100000 } }));
     await connection.closed;
     expect(runtime.store.events(0).some((e) => e.type === 'live.sessionLimit')).toBe(true);
@@ -208,6 +281,71 @@ test('experimental profile connects through local Gemini socket, clears playback
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('typed Gemini input waits for setup and times out when a reconnect stays unready', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-typed-ready-'));
+  const profile = readFileSync('examples/gemini-experimental/profile.toml', 'utf8');
+  writeFileSync(
+    join(root, 'config.toml'),
+    `${profile}\n[profile.recovery]\nrenewalMinSeconds = 1\n`,
+  );
+  const requests: { [key: string]: unknown }[] = [];
+  let onSetup: (events: LiveSocketEvents) => void = () => {};
+  const observeSetup = () => new Promise<LiveSocketEvents>((resolve) => (onSetup = resolve));
+  const runtime = start(
+    { cwd: root, home: root, port: 0 },
+    {
+      liveSockets: {
+        open(events) {
+          queueMicrotask(() => events.open());
+          return {
+            send(raw) {
+              const value = JSON.parse(raw) as { [key: string]: unknown };
+              requests.push(value);
+              if (value['setup']) onSetup(events);
+              return true;
+            },
+            close() {},
+          };
+        },
+      },
+    },
+  );
+  const cleanup: (() => void)[] = [];
+  try {
+    const session = runtime.store.events(0)[0]!.sessionId;
+    const messages = new URL(`/v1/conversations/${conversationId(session)}/messages`, runtime.url);
+    const first = observeSetup();
+    const call = client(runtime.url, cleanup);
+    const socket = await first;
+    const input = { text: 'Sende nach Verbindungsaufbau' };
+    const waiting = (await (await post(messages.href, 'wait', input)).json()) as TypedMessage;
+    expect(runtime.store.typed.get(waiting.id)?.state).toBe('running');
+    expect(requests.filter((value) => value['realtimeInput'])).toEqual([]);
+    const delivered = terminalMessage(runtime.store, waiting.id);
+    socket.message('{"setupComplete":{}}');
+    await call;
+    expect((await delivered).state).toBe('delivered');
+    expect(requests.at(-1)).toEqual({ realtimeInput: input });
+
+    const replacement = observeSetup();
+    socket.closed();
+    await replacement;
+    const expired = (await (
+      await post(messages.href, 'timeout', { text: 'Neu verbinden' })
+    ).json()) as TypedMessage;
+    expect(runtime.store.typed.get(expired.id)?.state).toBe('running');
+    expect(await terminalMessage(runtime.store, expired.id)).toMatchObject({
+      state: 'failed',
+      error: 'The voice connection is still starting. Try again when it is ready.',
+    });
+    expect(requests.filter((value) => value['realtimeInput'])).toEqual([{ realtimeInput: input }]);
+  } finally {
+    cleanup.forEach((close) => close());
+    runtime.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 10000);
 
 for (const limit of ['time_limit', 'cost_limit'] as const) {
   test(`server-wide Gemini allowance survives profile replacement and conversation changes: ${limit}`, async () => {

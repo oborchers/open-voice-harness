@@ -7,6 +7,7 @@ import type {
   LiveTool,
   ModelExchange,
   ModelProvider,
+  Scheduler,
   SessionId,
   TypedMessage,
   TypedMessageInput,
@@ -23,6 +24,7 @@ export interface TypedConversationOptions {
   files: ConversationAttachments;
   next(): string;
   now(): string;
+  scheduler: Scheduler;
   model(): ModelProvider;
   tools(): LiveTool[];
   instructions: string;
@@ -121,7 +123,7 @@ export class TypedConversation {
     );
   }
   private voiceContext(message: TypedMessage): void {
-    if (!this.options.audio().callState.ready) return;
+    if (!this.options.audio().callState.ready || !this.canInject) return;
     const identity = `${message.id}:${this.options.store.snapshot(this.options.session).session.providerGen}`;
     if (this.injected === identity) return;
     const context = this.envelope(
@@ -132,12 +134,52 @@ export class TypedConversation {
       this.options.live.inject(part, 'silent');
     this.injected = identity;
   }
+  private get canInject(): boolean {
+    return this.options.live.capabilities.contextInjection !== 'unsupported';
+  }
+  private async deliverLiveText(message: TypedMessage): Promise<boolean> {
+    const { live } = this.options;
+    if (
+      message.input.attachments?.length ||
+      !this.options.audio().callState.active ||
+      !live.sendText
+    )
+      return false;
+    if (!this.options.audio().callState.ready) await this.waitForVoiceReady();
+    this.abort.signal.throwIfAborted();
+    if (!this.options.audio().callState.ready)
+      throw new InputError('The voice connection is still starting. Try again when it is ready.');
+    const input = this.envelope(message.id, message.input.text);
+    if (!live.sendText?.(input))
+      throw new InputError('The voice connection could not accept this message. Try again.');
+    this.save({ ...message, state: 'delivered' });
+    return true;
+  }
+  private waitForVoiceReady(): Promise<void> {
+    const { live, scheduler, store, session } = this.options;
+    const { signal } = this.abort;
+    return new Promise((resolve) => {
+      const finish = () => {
+        cancel();
+        unsubscribe();
+        signal.removeEventListener('abort', finish);
+        resolve();
+      };
+      const cancel = scheduler.after(5000, finish);
+      const unsubscribe = live.subscribe((event) => {
+        if (event.type === 'ready' && store.accepts(session, { providerGen: event.providerGen }))
+          finish();
+      });
+      signal.addEventListener('abort', finish, { once: true });
+    });
+  }
   private async run(id: TypedMessageId): Promise<void> {
     const { store, session } = this.options;
     const message = store.typed.get(id)!;
     try {
       this.abort.signal.throwIfAborted();
       this.save({ ...message, state: 'running' });
+      if (await this.deliverLiveText(message)) return;
       this.active = message;
       this.voiceContext(message);
       const attachments = (message.input.attachments ?? []).map((id) => {
@@ -151,7 +193,8 @@ export class TypedConversation {
       const answer = await this.answer(message, attachments);
       this.abort.signal.throwIfAborted();
       store.transaction(() => {
-        if (this.options.audio().callState.active) this.options.messages.reply(id, answer, id);
+        if (this.options.audio().callState.active && this.canInject)
+          this.options.messages.reply(id, answer, id);
         else
           store.transcript(session, {
             role: 'assistant',

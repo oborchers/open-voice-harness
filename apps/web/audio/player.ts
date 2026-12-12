@@ -33,7 +33,7 @@ export class Player {
   private readonly startupMs: number;
   private readonly output: OutputActivity;
   private catchingUp = false;
-  private deviceDiscarded = 0;
+  private deviceQuietTrimmed = 0;
   get playing(): boolean {
     return this.output.playing;
   }
@@ -100,7 +100,7 @@ export class Player {
     this.audibleAt = -Infinity;
     this.lastRenderMs = -Infinity;
     this.deviceRendered = 0;
-    this.deviceDiscarded = 0;
+    this.deviceQuietTrimmed = 0;
     this.catchingUp = false;
     this.output.reset();
     this.ducking.reset();
@@ -232,10 +232,13 @@ export class Player {
     const excess = Math.max(0, this.ring.size - Math.ceil((this.rate * this.targetMs) / 1000));
     const skipped = this.ring.trimQuiet(excess, this.output.threshold, Math.round(this.rate / 100));
     this.ledger.consume(skipped, false);
-    const before = Math.floor((this.deviceDiscarded * 24000) / this.rate);
-    this.deviceDiscarded += skipped;
-    this.metrics.discarded += Math.floor((this.deviceDiscarded * 24000) / this.rate) - before;
+    const before = this.quietTrimmed();
+    this.deviceQuietTrimmed += skipped;
+    this.metrics.discarded += this.quietTrimmed() - before;
     if (skipped === excess) this.catchingUp = false;
+  }
+  private quietTrimmed(): number {
+    return Math.floor((this.deviceQuietTrimmed * 24000) / this.rate);
   }
   private conceal(): number {
     const length = Math.ceil(this.rate * 0.005);
@@ -275,6 +278,7 @@ export class Player {
       received: this.metrics.received,
       rendered: this.metrics.rendered,
       discarded: this.metrics.discarded,
+      quietTrimmed: this.quietTrimmed(),
       missing: this.metrics.missing,
       concealed: this.metrics.concealed,
       state,

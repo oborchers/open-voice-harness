@@ -6,7 +6,7 @@ interface Evidence {
   clientGen: number;
   providerGen: number;
   playbackEpoch: number;
-  discarded: number;
+  lost: number;
   missing: number;
 }
 /** Attribute a complete turn to device rendering. This never proves human perception. */
@@ -31,7 +31,7 @@ export class TurnPlayback {
       clientGen: session.clientGen,
       providerGen: session.providerGen,
       playbackEpoch: session.playbackEpoch,
-      discarded: matching?.discarded ?? 0,
+      lost: matching ? lostSamples(matching) : 0,
       missing: matching?.missing ?? 0,
     };
   }
@@ -67,17 +67,29 @@ export class TurnPlayback {
         progress.clientGen === evidence.clientGen &&
         progress.providerGen === evidence.providerGen &&
         progress.playbackEpoch === evidence.playbackEpoch &&
-        progress.rendered >= turn.endPosition - turn.startPosition &&
         progress.state === 'running' &&
         progress.status !== 'interrupted' &&
         progress.evidence?.deviceKnown === true &&
-        progress.discarded === evidence.discarded &&
+        lostSamples(progress) === evidence.lost &&
         progress.missing === evidence.missing &&
-        (progress.samplePosition ?? -1) >= turn.endPosition
+        coversRange(progress, turn)
       ) {
         this.store.confirmTranscriptPlayback(this.id, turn.providerGen, turn.responseId);
         this.pending.splice(i, 1);
       }
     }
   }
+}
+
+function lostSamples(progress: PlaybackProgress): number {
+  return progress.discarded - (progress.quietTrimmed ?? 0);
+}
+
+function coversRange(progress: PlaybackProgress, turn: Turn): boolean {
+  const quiet = progress.quietTrimmed ?? 0;
+  return (
+    quiet <= progress.discarded &&
+    progress.rendered + quiet >= turn.endPosition - turn.startPosition &&
+    (progress.samplePosition ?? -1) >= turn.endPosition
+  );
 }

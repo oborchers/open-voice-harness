@@ -49,3 +49,9 @@ GET /v1/settings/live added the new `gemini-live` enum value to the `catalog/ite
 GET /v1/settings/live added the new `gemini-live` enum value to the `defaults/adapter` response property for the response status `200` (shared schema: `LiveSettingsInput`, also at `overrides/adapter`, `values/adapter`)
 PUT /v1/settings/live added the new `gemini-live` enum value to the `catalog/items/adapter` response property for the response status `200`
 PUT /v1/settings/live added the new `gemini-live` enum value to the `defaults/adapter` response property for the response status `200` (shared schema: `LiveSettingsInput`, also at `overrides/adapter`, `values/adapter`)
+# DR-1244 (Befunde aus dem zweiten Gemini-Hörtest im Open Voice Harness beheben: Gehört-Anzeige, getippte Nachricht im Anruf und knappe Antworten).
+# Gemini's live text path adds the requested delivered state to submission.
+POST /v1/conversations/{id}/messages added the new `delivered` enum value to the `state` response property for the response status `200`
+# DR-1244 (Befunde aus dem zweiten Gemini-Hörtest im Open Voice Harness beheben: Gehört-Anzeige, getippte Nachricht im Anruf und knappe Antworten).
+# Reading a typed message returns the same delivered state.
+GET /v1/conversations/{id}/messages/{message} added the new `delivered` enum value to the `state` response property for the response status `200`

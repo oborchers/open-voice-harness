@@ -159,3 +159,34 @@ test('audio baselines ignore receipts from different client or provider generati
     f.db.close();
   }
 });
+
+test('six Gemini hearing-test ranges can finish with quiet trimming and no lost speech', () => {
+  // Source ranges and discard totals from the second hearing test. Model the
+  // discard delta as quiet trimming; the old receipts did not distinguish it.
+  const turns = [
+    { start: 0, end: 88081, prior: 0, discarded: 15360, rendered: 72721 },
+    { start: 88081, end: 350162, prior: 15360, discarded: 37440, rendered: 312722 },
+    { start: 350162, end: 552483, prior: 37440, discarded: 52560, rendered: 499923 },
+    { start: 648483, end: 802564, prior: 0, discarded: 8160, rendered: 145921 },
+    { start: 1450565, end: 1637286, prior: 0, discarded: 8400, rendered: 178321 },
+    { start: 1637286, end: 1849446, prior: 8400, discarded: 21360, rendered: 377521 },
+  ];
+  for (const { start, end, prior, discarded, rendered } of turns) {
+    const f = fixture();
+    f.append();
+    f.playback.receipt({
+      ...f.receipt,
+      samplePosition: start,
+      discarded: prior,
+      quietTrimmed: prior,
+    });
+    f.playback.audio(f.session);
+    f.playback.turn({ ...f.turn, startPosition: start, endPosition: end });
+    const progress = { ...f.receipt, samplePosition: end, discarded, rendered };
+    f.playback.receipt({ ...progress, quietTrimmed: discarded - 240 });
+    expect(f.hearing()).toEqual(['uncertain']);
+    f.playback.receipt({ ...progress, quietTrimmed: discarded });
+    expect(f.hearing()).toEqual(['heard']);
+    f.db.close();
+  }
+});

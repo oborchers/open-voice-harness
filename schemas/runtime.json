@@ -1926,6 +1926,12 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
+        "quietTrimmed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Subset of discarded source samples removed by quiet backlog trimming."
+        },
         "missing": {
           "type": "integer",
           "minimum": 0,
@@ -6375,7 +6381,8 @@
           "$ref": "#/$defs/TypedMessageInput"
         },
         "state": {
-          "enum": ["queued", "running", "completed", "interrupted", "failed"]
+          "enum": ["queued", "running", "delivered", "completed", "interrupted", "failed"],
+          "description": "Delivered means the live transport accepted the text. Completed means the text model returned an answer."
         },
         "error": {
           "type": "string"

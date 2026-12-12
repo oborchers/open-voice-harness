@@ -292,6 +292,7 @@ test('quiet catch-up never renders discarded samples or skips audible backlog at
     p.render(out, rate / 5);
     expect(p.queuedSamples).toBeLessThanOrEqual(rate * 0.12);
     expect(p.metrics.discarded).toBeGreaterThan(18000);
+    expect(p.progress().quietTrimmed).toBe(p.metrics.discarded);
     expect(p.progress().evidence?.uninterrupted).toBe(false);
     expect(p.progress().evidence?.endConfirmed).toBe(false);
     expect(p.metrics.rendered + p.metrics.discarded).toBeLessThanOrEqual(p.metrics.received);

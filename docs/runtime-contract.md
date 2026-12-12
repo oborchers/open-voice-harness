@@ -2351,6 +2351,8 @@ Gemini `outputTurn` events correlate `responseId` with a completed source audio
 range `[startPosition, endPosition)` at 24 kHz. Transcript entries may carry the
 same response ID and provider generation. A subsequent `conversation.transcript`
 event with the same sequence updates playback evidence, without appending text.
-`hearing: heard` denotes full correlated device rendering, never human perception.
-Interrupted turns and incomplete or absent playback receipts remain uncertain.
+`hearing: heard` denotes correlated device playback through the end of the range.
+Playback receipts report deliberately trimmed quiet samples as `quietTrimmed`,
+a subset of `discarded`. Interrupted turns, lost samples and incomplete or absent
+playback receipts remain uncertain.
 `profile.summary.api_key = "env:OPENAI_API_KEY"` selects an independent OpenAI summary credential.

@@ -156,8 +156,10 @@ input and state. A retry returns the same ID with its current state. Changed
 content under the same principal, conversation and key returns 409.
 
 Read `GET /v1/conversations/{id}/messages/{message}` for the current state.
-States are `queued`, `running`, `completed`, `failed` and `interrupted`.
+States are `queued`, `running`, `delivered`, `completed`, `failed` and `interrupted`.
 Completed messages include `response`; failures include `error`.
+`delivered` means the live transport accepted the text. A spoken answer arrives
+as an ordinary voice transcript.
 `conversation.message` events publish these changes through `/v1/events`.
 The existing `conversation.transcript` events publish the user input and answer.
 Transcript sequence fixes their order relative to speech. Processing is serial
@@ -173,12 +175,17 @@ existing OpenAI credential. Tool calls use the core effect gate and existing
 hooks, tool policies and agent permission requests. Experimental client
 mode retains its read-only tool policy.
 
-During a call, OVH appends the typed input as external context to the current
+During a GPT-Live call, OVH appends the typed input as external context to the current
 voice session. The text backend produces the answer. OVH stores it as
 `role: assistant`, `origin: typed`, then submits it to the existing durable
 backchannel with priority `now`. This works for Responses and client delegation.
 Voice connection changes do not cancel typed tool work. The next call restores
 the shared transcript and summary, including the typed portion.
+
+During a Gemini Live call, OVH sends plain typed messages directly as live
+text. It waits up to five seconds for the provider during setup or reconnection.
+Gemini handles its response as part of the call. Messages with attachments use
+the text backend and show its answer in the thread.
 
 GPT-Live reports `imageInput: false`. Images always go to the text backend,
 including during calls. OVH does not send an undocumented image event to the
