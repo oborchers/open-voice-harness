@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
-import { MessageDelivery } from '@ovh/core';
+import { conversationId, MessageDelivery } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { Attempt, DeliveryEvidence, PlaybackProgress } from '@ovh/core/contracts';
 import { messagesFixture } from './messages.test';
+import malformedInput from '../fixtures/malformed-announcement-input.json';
 
 const notice = { text: 'All tests passed', sender: 'worker', priority: 'pause' } as const;
 const proof: DeliveryEvidence = {
@@ -265,4 +266,114 @@ test('a backend question answered before announcement is never spoken again', as
   expect(f.delivery.take('pause')).toBeUndefined();
   expect(f.messages.list()[0]!.message.state).toBe('withdrawn');
   f.close();
+});
+
+test('approval and lost task announcements persist typed readable entries while preserving voice payloads', () => {
+  const f = messagesFixture();
+  const requestId = parseId('req', f.ids.next('req'));
+  const taskId = parseId('task', f.ids.next('task'));
+  const input = {
+    requestId,
+    taskId,
+    source: 'backend',
+    correlationId: 'approval',
+    kind: 'permission' as const,
+    question: 'Allow running the tests?',
+    options: [{ id: 'allow', label: 'Allow' }],
+    details: { command: 'bun test' },
+  };
+  f.inputs.add(input, () => Promise.resolve());
+  const task = {
+    id: taskId,
+    sessionId: f.sessionId,
+    state: 'unknown' as const,
+    data: { noticePending: true, title: 'Verify tests' },
+  };
+  f.store.putRecord(task);
+  const first = f.delivery.take('pause')!;
+  expect((JSON.parse(first.envelope.text) as { quote: string }).quote).toBe(JSON.stringify(input));
+  const page = () => f.store.conversations.page('/test', conversationId(f.sessionId), 100);
+  expect(page().entries).toMatchObject([
+    {
+      kind: 'input_request',
+      role: 'agent',
+      origin: 'agent',
+      hearing: 'uncertain',
+      requestId,
+      taskId,
+      text: input.question,
+    },
+    {
+      kind: 'task_notice',
+      role: 'agent',
+      origin: 'agent',
+      hearing: 'uncertain',
+      taskId,
+      text: 'Agent task (Verify tests): unknown.',
+    },
+  ]);
+  for (const entry of page().entries) {
+    expect(entry.messageId).toBeDefined();
+    expect(() => {
+      JSON.parse(entry.text);
+    }).toThrow();
+    expect(entry.text).not.toContain('noticePending');
+  }
+  f.delivery.settle(first.attemptId, { outcome: 'accepted' });
+  f.delivery.settle(first.attemptId, { outcome: 'attributed', evidence: proof });
+  f.delivery.settle(first.attemptId, { outcome: 'played', progress: progress() });
+  const second = f.delivery.take('pause')!;
+  expect((JSON.parse(second.envelope.text) as { quote: string }).quote).toBe(JSON.stringify(task));
+  f.delivery.settle(second.attemptId, { outcome: 'interrupted' });
+  f.delivery.take('pause');
+  expect(page().entries).toHaveLength(2);
+  const completed = { ...task, state: 'completed' as const, data: { output: 'Tests passed' } };
+  f.store.putRecord(completed);
+  f.store.putRecord(completed);
+  expect(page().entries).toHaveLength(3);
+  expect(page().entries[2]).toMatchObject({ taskId, text: 'Tests passed' });
+  expect(page().entries[2]!.kind).toBeUndefined();
+  f.close();
+});
+
+test('malformed requests are logged and skipped while blank questions and later tasks still enter the transcript', () => {
+  for (const question of ['', '   ']) {
+    const f = messagesFixture();
+    const invalidId = parseId('req', f.ids.next('req'));
+    f.store.putRecord({
+      id: invalidId,
+      sessionId: f.sessionId,
+      kind: 'input',
+      state: 'open',
+      data: { input: malformedInput },
+    });
+    const requestId = parseId('req', f.ids.next('req'));
+    const input = {
+      requestId,
+      source: 'backend',
+      correlationId: 'blank',
+      kind: 'input' as const,
+      question,
+      options: [],
+      details: {},
+    };
+    f.inputs.add(input, () => Promise.resolve());
+    const taskId = parseId('task', f.ids.next('task'));
+    f.store.putRecord({
+      id: taskId,
+      sessionId: f.sessionId,
+      state: 'unknown',
+      data: { noticePending: true },
+    });
+    const item = f.delivery.take('pause')!;
+    expect((JSON.parse(item.envelope.text) as { quote: string }).quote).toBe(JSON.stringify(input));
+    expect(f.store.conversations.history(f.sessionId)).toMatchObject([
+      { kind: 'input_request', requestId, text: 'Input requested.' },
+      { kind: 'task_notice', taskId, text: 'Agent task: unknown.' },
+    ]);
+    expect(
+      f.store.events(0).filter((event) => event.type === 'request.announcement_invalid'),
+    ).toMatchObject([{ data: { requestId: invalidId } }]);
+    f.close();
+  }
 });

@@ -8178,6 +8178,15 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "kind": {
+            "enum": [
+              "input_request",
+              "task_notice"
+            ]
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
           "role": {
             "enum": [
               "user",
@@ -8237,6 +8246,15 @@
           "time": {
             "type": "string",
             "format": "date-time"
+          },
+          "kind": {
+            "enum": [
+              "input_request",
+              "task_notice"
+            ]
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
           },
           "role": {
             "enum": [

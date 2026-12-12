@@ -2592,6 +2592,8 @@ export interface TranscriptAttachment {
  * via the `definition` "TranscriptInput".
  */
 export interface TranscriptInput {
+  kind?: "input_request" | "task_notice";
+  requestId?: RequestId;
   role: "user" | "assistant" | "agent";
   text: string;
   origin: "voice" | "typed" | "agent";
@@ -2608,6 +2610,8 @@ export interface TranscriptEntry {
   sequence: number;
   conversationId: ConversationId;
   time: string;
+  kind?: "input_request" | "task_notice";
+  requestId?: RequestId;
   role: "user" | "assistant" | "agent";
   text: string;
   origin: "voice" | "typed" | "agent";

@@ -10,7 +10,7 @@ import type {
 import type { Messages } from './messages';
 import { askMessageForRequest, jsonObject, jsonValue } from './messages';
 import { externalEnvelope } from './envelope';
-import { parseAttemptData } from './validation';
+import { parseAttemptData, parsePendingInput } from './validation';
 
 /** One durable attempt at a time; missing attribution can never become heard. */
 export class MessageDelivery implements AttentionDelivery {
@@ -171,15 +171,26 @@ export class MessageDelivery implements AttentionDelivery {
     for (const record of store.records(sessionId)) {
       const data = jsonObject(record.data);
       if (record.id.startsWith('req_') && record.state === 'open') {
-        const input = jsonObject(data['input'] ?? null);
         if (askMessageForRequest(store, record)) continue;
-        this.messages.announcement(
-          record.id,
-          typeof input['source'] === 'string' ? input['source'] : 'agent',
-          JSON.stringify(input),
-        );
+        let input;
+        try {
+          input = parsePendingInput(data['input']);
+        } catch {
+          store.recordEvent(sessionId, 'request.announcement_invalid', { requestId: record.id });
+          continue;
+        }
+        this.messages.announcement(record.id, input.source, JSON.stringify(input), {
+          kind: 'input_request',
+          text: input.question.trim() || 'Input requested.',
+          requestId: input.requestId,
+          ...(input.taskId ? { taskId: input.taskId } : {}),
+        });
       } else if (record.id.startsWith('task_') && data['noticePending'] === true)
-        this.messages.announcement(record.id, 'agent', JSON.stringify(record));
+        this.messages.announcement(record.id, 'agent', JSON.stringify(record), {
+          kind: 'task_notice',
+          text: `Agent task${typeof data['title'] === 'string' ? ` (${data['title']})` : ''}: ${record.state.replaceAll('_', ' ')}.`,
+          taskId: parseId('task', record.id),
+        });
     }
   }
   close(): void {

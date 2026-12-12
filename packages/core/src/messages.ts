@@ -16,6 +16,7 @@ import type {
   Record as StateRecord,
   Scheduler,
   SessionId,
+  TranscriptInput,
 } from './contracts';
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
@@ -168,22 +169,35 @@ export class Messages {
     this.ports.attention.ready('pause');
     return this.get(id);
   }
-  announcement(originId: string, sender: string, text: string): void {
+  announcement(
+    originId: string,
+    sender: string,
+    text: string,
+    transcript: Pick<TranscriptInput, 'kind' | 'text' | 'requestId' | 'taskId'>,
+  ): void {
     if (
       this.list().some((view) => view.details.originId === originId && view.details.text === text)
     )
       return;
-    this.create({
-      type: 'notify',
-      sender,
-      principal: 'runtime',
-      priority: 'pause',
-      text,
-      originId,
-      createdAt: this.ports.clock.now(),
-    });
+    this.create(
+      {
+        type: 'notify',
+        sender,
+        principal: 'runtime',
+        priority: 'pause',
+        text,
+        originId,
+        createdAt: this.ports.clock.now(),
+      },
+      undefined,
+      transcript,
+    );
   }
-  private create(details: MessageData, ask?: AskInput): MessageId {
+  private create(
+    details: MessageData,
+    ask?: AskInput,
+    transcript?: Pick<TranscriptInput, 'kind' | 'text' | 'requestId' | 'taskId'>,
+  ): MessageId {
     const id = parseId('msg', this.ports.ids.next('msg'));
     this.ports.store.putRecord({
       id,
@@ -196,6 +210,7 @@ export class Messages {
       origin: 'agent',
       text: details.text,
       hearing: 'uncertain',
+      ...transcript,
       messageId: id,
     });
     if (ask && details.requestId) {

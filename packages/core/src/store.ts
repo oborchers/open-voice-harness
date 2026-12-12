@@ -245,7 +245,9 @@ export class Store {
         if (
           typeof output === 'string' &&
           output &&
-          !this.conversations.history(value.sessionId).some((entry) => entry.taskId === value.id)
+          !this.conversations
+            .history(value.sessionId)
+            .some((entry) => entry.taskId === value.id && entry.kind === undefined)
         )
           this.transcript(value.sessionId, {
             role: 'agent',

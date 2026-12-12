@@ -5507,6 +5507,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "kind": {
+          "enum": ["input_request", "task_notice"]
+        },
+        "requestId": {
+          "$ref": "#/$defs/RequestId"
+        },
         "role": {
           "enum": ["user", "assistant", "agent"]
         },
@@ -5549,6 +5555,12 @@
         "time": {
           "type": "string",
           "format": "date-time"
+        },
+        "kind": {
+          "enum": ["input_request", "task_notice"]
+        },
+        "requestId": {
+          "$ref": "#/$defs/RequestId"
         },
         "role": {
           "enum": ["user", "assistant", "agent"]

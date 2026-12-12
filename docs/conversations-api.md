@@ -69,6 +69,12 @@ Entries include stable `sequence`, `conversationId`, UTC `time`, `role`, `text`,
 `attachments` contain image/file reference metadata. This API reserves that
 shape; it does not implement uploads or typed-message execution.
 
+Runtime announcements carry optional `kind: input_request` or `kind: task_notice`.
+Their `text` is the readable question or task status, never the serialized runtime
+record. `requestId` links an input request and `taskId` links its task when known.
+Both retain `messageId` for delivery tracking. Ordinary entries and older stored
+entries can omit `kind`. The voice delivery payload is unchanged.
+
 `hearing: received` means the runtime received user input. `uncertain` means
 there is no complete playback evidence. Assistant text and agent results are
 stored as uncertain. The current provider transcript does not reliably map
