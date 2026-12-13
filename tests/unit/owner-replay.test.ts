@@ -5,14 +5,13 @@ import { effectiveConfig, parseEvent, profileText } from '@ovh/core';
 import { gptLiveCapabilities } from '@ovh/live';
 import { decodeAudio } from '@ovh/core/contracts';
 import { Player } from '../../apps/web/audio/player';
-import { RtcRecovery } from '../../apps/web/platform/rtc-recovery';
 import { startup } from '../../packages/live/src/protocol';
 import { Responses } from '../../packages/live/src/responses';
 import { interruptionReport } from '../../packages/server/src/ingress/report-interruptions';
 import { parseReplay } from '../replay/format';
 import type { Replay } from '../replay/format';
 import { fixture } from './relay-fixture';
-import { virtualTime } from './time';
+import { rtcFixture } from './rtc-browser.test';
 import { startQuiet } from '../replay/start-quiet';
 import { parrotInterruption, repeatedResult } from '../replay/interruption-delivery';
 
@@ -172,43 +171,52 @@ function playback(r: Replay) {
     f.done();
   }
 }
-function interruption(r: Replay) {
-  const time = virtualTime();
-  const released: number[] = [];
-  const origin = Date.parse(time.clock.now());
-  let speaking = false;
-  const recovery = new RtcRecovery(
-    () => ({}),
-    time.scheduler,
-    () => released.push(Date.parse(time.clock.now()) - origin),
-  );
-  const hasTranscript = r.events.some(
-    (e) => e.type === 'live.transcript' && e.data['role'] === 'user',
-  );
+async function interruption(r: Replay) {
+  const rtc = rtcFixture();
+  const provider = fixture();
+  const socket = provider.client();
+  provider.hello(socket);
+  await rtc.open();
+  await rtc.tick(true);
   let previous = 0;
+  let transcriptAt: number | undefined;
+  const clears = () => rtc.controls.filter((c) => c.type === 'clear');
   try {
     for (const e of r.events) {
-      time.advance(e.at - previous);
+      rtc.time.advance(e.at - previous);
       previous = e.at;
       if (e.type === 'playback.activity') {
-        speaking = e.data['speaking'] === true;
-        recovery.speech(speaking);
+        const speaking = e.data['speaking'] === true;
+        rtc.rtc.suspect(speaking);
+        rtc.rtc.speech(speaking);
       }
-      if (e.type === 'playback.clear') {
-        recovery.start(speaking);
-        // Per-frame VAD is absent from the log. Reconstruct sustained activity until speech end.
-        for (let frame = 1; frame <= 5; frame++)
-          time.scheduler.after(frame * 20, () => recovery.probability(0.9, 0.65));
+      if (e.type === 'live.transcript') {
+        const role = e.data['role'] as 'user' | 'assistant';
+        const text = String(e.data['text']);
+        provider.emit({
+          type: 'transcript',
+          providerGen: provider.state().providerGen,
+          role,
+          text,
+        });
+        expect(socket.controls().at(-1)).toMatchObject({ type: 'transcript', role, text });
+        if (role === 'user' && text.trim()) {
+          transcriptAt ??= e.at;
+          rtc.rtc.confirmUser();
+          expect(clears()).toHaveLength(1);
+        }
       }
-      if (e.type === 'live.transcript' && e.data['role'] === 'user') recovery.confirm();
-      if (speaking) expect(released).toEqual([]);
+      if (transcriptAt === undefined) expect(clears()).toHaveLength(0);
     }
-    expect(released).toHaveLength(1);
-    const ended = r.events.find(
-      (e) => e.type === 'playback.activity' && e.data['speaking'] === false,
-    )!;
-    expect(released[0]).toBeGreaterThanOrEqual(ended.at);
-    expect(released[0]!).toBeLessThanOrEqual(ended.at + (hasTranscript ? 0 : 400));
+    const hasTranscript = transcriptAt !== undefined;
+    expect(clears()).toHaveLength(hasTranscript ? 1 : 0);
+    expect(rtc.rtc.position().playbackEpoch).toBe(hasTranscript ? 2 : 1);
+    if (!hasTranscript) {
+      expect(rtc.rtc.position().discarded).toBe(0);
+      expect(rtc.controls.filter((c) => c.type === 'media_output').map((c) => c.playing)).toEqual([
+        true,
+      ]);
+    }
     const events = r.events.map((e) =>
       parseEvent({
         schemaVersion: 1,
@@ -225,12 +233,12 @@ function interruption(r: Replay) {
     );
     const findings = interruptionReport(events, 5).findings.map((e) => e.check);
     expect(findings.includes('stop_without_user_transcript')).toBe(!hasTranscript);
-    // The historical real interruption also left output muted after speech ended.
     if (hasTranscript) expect(findings).toContain('sustained_muted_output');
   } finally {
-    recovery.reset();
+    rtc.rtc.closePeer();
+    provider.done();
   }
-  expect(time.pending).toBe(0);
+  expect(rtc.time.pending).toBe(0);
 }
 function hosted(r: Replay) {
   const f = fixture(

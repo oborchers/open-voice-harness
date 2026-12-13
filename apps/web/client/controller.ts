@@ -447,30 +447,35 @@ export class VoiceClient {
         ...(event.prefixSamples !== undefined ? { wakePrefixSamples: event.prefixSamples } : {}),
         ...(event.toRenderMs !== undefined ? { wakeToRenderMs: event.toRenderMs } : {}),
       });
-    } else if (event.type === 'stop') {
-      this.ports.output?.(false);
-      this.welcome.playbackEpoch = event.stop.epoch;
-      const progress = event.stop.progress;
-      this.lastProgress = progress;
-      this.send({
-        type: 'clear',
-        ...this.generations(),
-        rendered: progress.rendered,
-        discarded: progress.discarded,
-        reason: this.stopReason ?? 'speech',
-        ...(this.stopReason ? {} : { confirmedSpeech: true }),
-      });
-      this.stopReason = undefined;
-      this.send({ type: 'receipt', progress });
-      this.send({
-        type: 'diagnostic',
-        ...this.generations(),
-        time: (event.stop.flushFrame / event.stop.sampleRate) * 1000,
-        sampleRate: event.stop.sampleRate,
-        requestedFrame: event.stop.requestedFrame,
-        flushFrame: event.stop.flushFrame,
-      });
-    } else if (event.type === 'progress') this.playbackProgress(event, this.welcome);
+    } else if (event.type === 'stop') this.playbackStopped(event.stop, this.welcome);
+    else if (event.type === 'progress') this.playbackProgress(event, this.welcome);
+  }
+  private playbackStopped(
+    stop: Extract<WorkletEvent, { type: 'stop' }>['stop'],
+    welcome: AudioWelcome,
+  ): void {
+    this.ports.output?.(false);
+    welcome.playbackEpoch = stop.epoch;
+    const progress = stop.progress;
+    this.lastProgress = progress;
+    this.send({
+      type: 'clear',
+      ...this.generations(),
+      rendered: progress.rendered,
+      discarded: progress.discarded,
+      reason: this.stopReason ?? 'speech',
+      ...(this.stopReason ? {} : { confirmedSpeech: true }),
+    });
+    this.stopReason = undefined;
+    this.send({ type: 'receipt', progress });
+    this.send({
+      type: 'diagnostic',
+      ...this.generations(),
+      time: (stop.flushFrame / stop.sampleRate) * 1000,
+      sampleRate: stop.sampleRate,
+      requestedFrame: stop.requestedFrame,
+      flushFrame: stop.flushFrame,
+    });
   }
   private playbackProgress(
     event: Extract<WorkletEvent, { type: 'progress' }>,

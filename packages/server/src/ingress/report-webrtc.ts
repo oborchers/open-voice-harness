@@ -1,4 +1,4 @@
-import type { AudioControl, Event } from '@ovh/core/contracts';
+import type { Event, PlaybackProgress } from '@ovh/core/contracts';
 import { reportDefaults } from '@ovh/core';
 import { eventData } from './report-data';
 import { firstResponses } from './report-timings';
@@ -110,10 +110,10 @@ export function reportWebrtc(events: Event[], thresholds: Thresholds) {
 }
 
 function reportOutput(events: Event[]) {
-  const peers = new Map<string, Extract<AudioControl, { type: 'receipt' }>['progress']>();
+  const peers = new Map<string, PlaybackProgress>();
   for (const event of events) {
     if (event.type !== 'playback.receipt') continue;
-    const progress = (event.data as Extract<AudioControl, { type: 'receipt' }>).progress;
+    const progress = eventData(event)['progress'] as PlaybackProgress | undefined;
     if (!progress?.evidence?.rtcSamples) continue;
     peers.set(`${event.clientGen}:${event.providerGen}:${progress.segment}`, progress);
   }

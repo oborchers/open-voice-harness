@@ -228,8 +228,7 @@ export class RtcMedia {
   private sample(row: RTCInboundRtpStreamStats, stats: RTCStatsReport): void {
     const time = this.environment.now();
     if (!this.meter) return;
-    const discarded = this.counts?.discarded;
-    this.counts?.sample(row, time, this.audio?.paused !== false);
+    this.sampleOutput(row, time);
     const sound = this.meter.rms() > this.silenceRms;
     if (sound) {
       this.lastSound = time;
@@ -242,8 +241,15 @@ export class RtcMedia {
       rtcMutedOutputMs: this.mutedDuration(sound, time),
     };
     this.output(active && !this.stopped && this.audio?.paused === false, time);
-    const reported = this.diagnostic(false, time);
-    if (this.counts?.discarded !== discarded && (reported || discarded === 0)) this.receipt();
+    this.diagnostic(false, time);
+  }
+  private sampleOutput(row: RTCInboundRtpStreamStats, time: number): void {
+    const counts = this.counts;
+    if (!counts) return;
+    const discarded = counts.discarded;
+    counts.sample(row, time, this.audio?.paused !== false);
+    if (counts.discarded !== discarded && (discarded === 0 || time - this.diagnosticAt >= 1000))
+      this.receipt();
   }
 
   private mutedDuration(sound: boolean, time: number): number {
@@ -277,11 +283,10 @@ export class RtcMedia {
     if (this.confirmation.take(this.environment.now()) && this.playing) this.stop('speech');
   }
 
-  private diagnostic(force: boolean, time: number): boolean {
-    if (!this.diagnosticState || (!force && time - this.diagnosticAt < 1000)) return false;
+  private diagnostic(force: boolean, time: number): void {
+    if (!this.diagnosticState || (!force && time - this.diagnosticAt < 1000)) return;
     this.diagnosticAt = time;
     this.events.state({ ...this.diagnosticState, time });
-    return true;
   }
   private receipt(): void {
     this.send({ type: 'receipt', progress: this.position() });

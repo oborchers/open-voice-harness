@@ -18,7 +18,7 @@ export class VoiceInterruption {
   private cancelLimit: (() => void) | undefined;
   private speaking = false;
   private recentTranscript:
-    { time: number; providerGen: number; providerEventId?: string } | undefined;
+    { time: number; providerGen: number; providerEventId: string | undefined } | undefined;
   constructor(
     private readonly options: {
       store: Store;
