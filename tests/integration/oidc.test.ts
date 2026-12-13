@@ -514,7 +514,7 @@ for (const fault of [...invalidTokens, 'denied', 'unverified'] as const)
         ? '<h1>No access</h1>'
         : '<h1>Sign-in failed</h1>',
     );
-    expect(html).not.toContain(email[0]!.value);
+    expect(html).not.toContain(email[0].value);
   });
 
 test('binds state and PKCE to a one-use browser transaction and ignores free return paths', async () => {
@@ -773,7 +773,7 @@ test('a subject allowlist follows the account after its legacy email is reassign
   expect(
     (await migrated.request('/auth/session', { headers: { Cookie: account.cookie } })).status,
   ).toBe(200);
-  s.idp.identity('another-subject', email[0]!.value);
+  s.idp.identity('another-subject', email[0].value);
   const attempt = await begin(migrated);
   expect(
     (
