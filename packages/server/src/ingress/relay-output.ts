@@ -1,10 +1,12 @@
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { idleDefaults } from '@ovh/core';
+import { captureRelayOutput, type CaptureOptions } from './hearing-capture';
 import { connectionNotice } from './voice-context';
 import type { Store } from '@ovh/core';
 import type { SessionId, LiveAdapter } from '@ovh/core/contracts';
 import type {
   AudioPacket,
+  ClientLease,
   AudioControl,
   AudioSignal,
   AudioWelcome,
@@ -19,7 +21,9 @@ export function outputPacket(
   event: Extract<LiveEvent, { type: 'audio' }>,
   session: Session,
   relayReceivedAtMs: number,
+  capture?: CaptureOptions,
 ): AudioPacket {
+  if (capture) captureRelayOutput(capture, session, event, relayReceivedAtMs);
   const raw = atob(event.audio);
   const samples = Int16Array.from({ length: raw.length / 2 }, (_, i) => {
     const n = raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8);
@@ -45,6 +49,8 @@ export function welcomeFrame(
   options: {
     profile: RuntimeConfig['profile'];
     resolved: Pick<ResolvedLive, 'interruptionSource' | 'localDetector' | 'transport'>;
+    lease?: ClientLease;
+    hearingCapture?: CaptureOptions['hearingCapture'];
     earconAssets?: RuntimeConfig['profile']['earcon_assets'];
   },
   token: string,
@@ -66,6 +72,9 @@ export function welcomeFrame(
     resumeToken: token,
     resumed,
     transport: resolved.transport,
+    ...(options.lease?.current?.localBrowser && options.hearingCapture?.enabled(session.id)
+      ? { hearingCapture: true }
+      : {}),
   };
 }
 

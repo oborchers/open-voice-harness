@@ -60,3 +60,51 @@ test('RTC analyser uses existing context upstream of a permanently silent branch
   meter.close();
   expect(closed).toEqual(['source', 'analyser', 'gain']);
 });
+
+test('the optional RTC tap receives track PCM and can fail without changing the meter', () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'AudioWorkletNode');
+  const trace: string[] = [];
+  const port = {
+    onmessage: null as ((event: MessageEvent) => void) | null,
+    close: () => trace.push('port closed'),
+  };
+  const chain = { connect: () => chain, disconnect: () => {} };
+  const source = { connect: (node: object) => node, disconnect: () => {} };
+  const context = {
+    destination: {},
+    createMediaStreamSource: () => source,
+    createAnalyser: () => chain,
+    createGain: () => ({ ...chain, gain: { value: 1 } }),
+  } as unknown as AudioContext;
+  let supported = true;
+  Object.defineProperty(globalThis, 'AudioWorkletNode', {
+    configurable: true,
+    value: class {
+      constructor(_context: AudioContext, name: string) {
+        expect(name).toBe('ovh-hearing-rtc');
+        if (!supported) throw new Error('Unsupported worklet');
+      }
+      readonly port = port;
+      connect() {
+        trace.push('tap connected');
+      }
+      disconnect() {
+        trace.push('tap disconnected');
+      }
+    },
+  });
+  const capture = () => trace.push('got PCM');
+  try {
+    const meter = rtcMeter(context, {} as MediaStream, capture);
+    port.onmessage?.(new MessageEvent('message'));
+    meter.close();
+    expect(trace).toEqual(['tap connected', 'got PCM', 'tap disconnected', 'port closed']);
+    expect(port.onmessage).toBeNull();
+    supported = false;
+    rtcMeter(context, {} as MediaStream, capture).close();
+    expect(trace).toHaveLength(4);
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'AudioWorkletNode', saved);
+    else Reflect.deleteProperty(globalThis, 'AudioWorkletNode');
+  }
+});

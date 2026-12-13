@@ -13,6 +13,7 @@ export interface LaunchOptions {
   host?: string;
   port?: number;
   fresh?: boolean;
+  hearingCaptureSeconds?: number;
 }
 function selectedProfile(
   options: LaunchOptions,

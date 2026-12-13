@@ -208,7 +208,9 @@ export class Player {
       progress: this.progress('interrupted'),
     };
   }
+  private hearingConsumed = false;
   render(channels: Float32Array[], frame: number): LocalStop | undefined {
+    this.hearingConsumed = false;
     this.lastRenderMs = (frame / this.rate) * 1000;
     const stop = this.flush(frame);
     const output = channels[0];
@@ -243,6 +245,7 @@ export class Player {
         if (Math.abs(sample) > 0.005) this.audibleAt = (frame / this.rate) * 1000;
       }
     }
+    this.hearingConsumed = consumed > 0;
     this.measureRenderDelay(frame, consumed);
     this.record(consumed, output.length, now);
     // Activity measures source output, before local attenuation.
@@ -251,6 +254,12 @@ export class Player {
       output[i] = output[i]! * this.ducking.gain(((frame + i) / this.rate) * 1000);
     channels.slice(1).forEach((channel) => channel.set(output));
     return stop;
+  }
+  hearingProgress(): PlaybackProgress {
+    const progress = this.progress();
+    // The cursor persists through quiet gaps. The current quantum owns no source in that case.
+    if (!this.hearingConsumed) delete progress.samplePosition;
+    return progress;
   }
   private measureRenderDelay(frame: number, consumed: number): void {
     const due = this.nextRenderFrame;

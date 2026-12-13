@@ -130,6 +130,7 @@ export interface WebRtcSession {
   expiresAt?: number;
 }
 export interface ClientLink {
+  readonly localBrowser?: boolean;
   send(data: string | Uint8Array): boolean;
   close(): void;
 }

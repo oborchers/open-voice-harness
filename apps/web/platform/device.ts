@@ -9,6 +9,8 @@ import { Earcons } from './earcons';
 import type { AudioAsset } from './earcons';
 import { loadSilero } from './model';
 import { RtcMedia, rtcEnvironment } from './rtc';
+import { browserHearingPcm } from './hearing-capture';
+import type { HearingOutput } from '../audio/hearing-capture';
 import { rtcMeter } from './rtc-meter';
 import type { RtcEnvironment } from './rtc';
 
@@ -78,6 +80,7 @@ export class BrowserDevice implements VoiceDevice {
   private muted = false;
   private contextState: AudioContextState;
   private language = 'en';
+  private hearingWelcome: AudioWelcome | undefined;
   private positionReply: ((progress: PlaybackProgress | undefined) => void) | undefined;
   constructor(
     private readonly events: DeviceEvents,
@@ -232,6 +235,7 @@ export class BrowserDevice implements VoiceDevice {
     this.player?.port.postMessage(control);
   }
   async configure(welcome: AudioWelcome): Promise<void> {
+    this.hearingWelcome = welcome.hearingCapture ? welcome : undefined;
     this.language = welcome.language ?? 'en';
     if (welcome.transport === 'webrtc') {
       this.rtc ??= new RtcMedia(
@@ -239,7 +243,12 @@ export class BrowserDevice implements VoiceDevice {
         this.events,
         this.environment.rtc ?? {
           ...rtcEnvironment,
-          meter: (stream) => rtcMeter(this.context, stream),
+          meter: (stream) =>
+            rtcMeter(
+              this.context,
+              stream,
+              this.hearingWelcome ? (event) => this.hearingOutput(event) : undefined,
+            ),
         },
         this.tapForCapture,
       );
@@ -317,8 +326,15 @@ export class BrowserDevice implements VoiceDevice {
     if (event.type === 'position') {
       this.positionReply?.(event.progress);
       this.positionReply = undefined;
-    } else if (event.type === 'vad') this.detector?.process(event.frame);
+    } else if (event.type === 'hearing-output') this.hearingOutput(event);
+    else if (event.type === 'vad') this.detector?.process(event.frame);
     else if (!this.rtc) this.events.audio(event);
+  }
+  private hearingOutput(event: HearingOutput): void {
+    if (!this.closed && this.hearingWelcome)
+      this.events.control?.(
+        browserHearingPcm(event, this.hearingWelcome, this.context.currentTime),
+      );
   }
   async offer(): Promise<string | undefined> {
     await this.recovering;

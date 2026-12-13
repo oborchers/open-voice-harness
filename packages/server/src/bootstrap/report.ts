@@ -2,6 +2,7 @@ import { liveRegistry } from './live-registry';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
 import { clock } from '../platform/runtime';
+import { exportHearingCapture } from '../platform/hearing-capture';
 import { readReportLog } from '../platform/report-log';
 import { sessionReport } from '../ingress/report';
 import type { SessionReport } from '../ingress/report';
@@ -26,6 +27,15 @@ export function report(options: LaunchOptions, sessionId?: string, asOf?: string
       ? { metadataRate: { model, usdPerMinute: knownRate } }
       : {}),
   });
+}
+export function exportReportAudio(
+  options: LaunchOptions,
+  result: SessionReport,
+  directory: string,
+): void {
+  if (!result.sessionId) throw new Error('No session in report');
+  const { home } = configuration(options);
+  exportHearingCapture(home, result.sessionId, directory, result);
 }
 export function formatReport(result: SessionReport): string {
   return [

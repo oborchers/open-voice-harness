@@ -4,6 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import { main } from '../../apps/cli';
+import { report } from '@ovh/server';
 import { conversationId } from '@ovh/core';
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
@@ -119,7 +121,7 @@ test('Gemini example profile connects through local Gemini socket, clears playba
   const cleanup: (() => void)[] = [];
   const textTurns: ModelTurn[] = [];
   const runtime = start(
-    { cwd: root, home, port: 0 },
+    { cwd: root, home, port: 0, hearingCaptureSeconds: 120 },
     {
       textModel: {
         turn(input) {
@@ -217,6 +219,20 @@ test('Gemini example profile connects through local Gemini socket, clears playba
         }
       });
     });
+    connection.ws.send(
+      JSON.stringify({
+        type: 'hearing_pcm',
+        clientGen: playing.clientGen,
+        providerGen: playing.providerGen,
+        playbackEpoch: playing.playbackEpoch,
+        frame: 2880,
+        rate: 24000,
+        timeMs: Date.now(),
+        sourceSegment: last.header.segment,
+        sourcePosition: player.progress().samplePosition,
+        pcm: btoa('\0\x20'.repeat(240)),
+      }),
+    );
     connection.ws.send(
       JSON.stringify({
         type: 'receipt',
@@ -321,6 +337,48 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     await connection.closed;
     expect(runtime.store.events(0).some((e) => e.type === 'live.sessionLimit')).toBe(true);
     expect(runtime.store.events(0).some((e) => e.type === 'live.outputInterrupted')).toBe(true);
+    const directory = join(root, 'export');
+    const capturedPcm = btoa('\0\x20'.repeat(240));
+    for (const artifact of [
+      runtime.store.events(0),
+      runtime.store.snapshot(id),
+      report({ cwd: root, home }, id),
+    ]) {
+      const serialized = JSON.stringify(artifact);
+      expect(serialized).not.toContain(capturedPcm);
+      expect(serialized).not.toContain('hearing_pcm');
+    }
+    const exported = Bun.spawnSync([
+      process.execPath,
+      'apps/cli/index.ts',
+      'report',
+      id,
+      '--home',
+      home,
+      '--export-audio',
+      directory,
+      '--json',
+    ]);
+    // This test also exercises the CLI's in-process path for coverage.
+    const direct = join(root, 'second-export');
+    expect(readFileSync(join(directory, 'report.json'), 'utf8')).toContain(id);
+    expect(exported.stderr.toString()).toBe('');
+    expect(() => main(['report', id, '--home', home, '--export-audio', direct])).toThrow(
+      'No hearing-test audio',
+    );
+    expect(readFileSync(join(directory, 'relay-24000.s16le')).subarray(0, 480)).toEqual(
+      Buffer.from('\x01\0'.repeat(240), 'latin1'),
+    );
+    expect(readFileSync(join(directory, 'worklet-24000.s16le'))).toEqual(
+      Buffer.from('\0\x20'.repeat(240), 'latin1'),
+    );
+    expect(
+      readFileSync(join(directory, 'audio.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((row) => JSON.parse(row) as { source: string })
+        .find((row) => row.source === 'worklet'),
+    ).toMatchObject({ turnId: 0, responseId: 'gemini_1_0', sourcePosition: 480 });
     expect(requests.filter((r) => r['setup'])).toHaveLength(1);
   } finally {
     cleanup.forEach((close) => close());

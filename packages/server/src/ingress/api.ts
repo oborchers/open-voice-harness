@@ -97,15 +97,15 @@ export interface ApiOptions {
 }
 class ServiceUnavailable extends Error {}
 const json = (value: unknown, status = 200) => Response.json(value, { status });
-export async function rejection(
+export async function authorizeAudio(
   request: Request,
   options: ApiOptions,
-): Promise<Response | undefined> {
+): Promise<RequestIdentity | Response> {
   const boundary = boundaryRejection(request, options);
   if (boundary) return boundary;
   const result = authenticatedOperation(request, options, 'operator');
   if (result instanceof Response) return result;
-  return await liveRejection(options);
+  return (await liveRejection(options)) ?? result;
 }
 
 async function liveRejection(options: ApiOptions): Promise<Response | undefined> {

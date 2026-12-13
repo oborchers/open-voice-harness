@@ -181,6 +181,41 @@ omit the transport now select WebRTC.
 
 For autostart and public HTTPS access, see the [local service and Cloudflare Tunnel guide](docs/local-service.md).
 
+### Record output for a local hearing test
+
+Start the server with `ovh --hearing-capture`, then reproduce the sound problem.
+The option is off by default and requires a loopback listener without a public URL.
+It retains the latest 120 seconds of audio received by the recorder in each
+conversation. Use `--hearing-window 30` for 30 seconds or
+`--hearing-window 0` for unlimited recording.
+
+End the conversation and export while the server is still running:
+
+```sh
+ovh report --export-audio ./hearing-test
+```
+
+The export creates a new directory with `report.json`, an `audio.jsonl` index,
+and raw mono signed 16-bit little-endian PCM files named by source and sample
+rate. The index records byte offsets, sample counts, timestamps and connection
+generations. It marks any gaps in browser delivery through the render frame
+counter. A Gemini browser entry's turn and response describe the last provider
+sample consumed in that render block. Entries with no known match have null IDs.
+For example, play the recorded relay stream with
+`ffplay -f s16le -ar 24000 -ac 1 ./hearing-test/relay-24000.s16le`.
+
+Gemini's WebSocket capture includes the provider PCM at the relay and the
+browser worklet's output after local attenuation. GPT-Live's WebRTC media goes
+directly to the browser. The browser taps its decoded track before the audio
+element applies volume, muting or device routing. The WebRTC stream has no
+sample-level turn or response IDs. Microphone and speaker-device output are
+outside both recordings.
+
+Export removes the temporary recording and ends capture for that conversation
+until the server restarts. A normal shutdown discards any remaining recordings.
+After a crash, the next server start removes leftover recordings even when
+capture is disabled. Capture files and the export stay on this computer.
+
 ### Meeting apps and the microphone
 
 Meeting apps such as Circleback, Granola, and Plaud can detect an Open Voice

@@ -158,6 +158,18 @@ export type AgentStatus =
  */
 export type AudioControl =
   | {
+      type: "hearing_pcm";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      frame: number;
+      rate: number;
+      timeMs: number;
+      sourceSegment?: number;
+      sourcePosition?: number;
+      pcm: string;
+    }
+  | {
       type: "hello";
       version: 1;
       resumeToken?: string;
@@ -412,6 +424,8 @@ export type LiveEvent =
       segment: number;
       position: number;
       audio: string;
+      responseId?: string;
+      turnId?: number;
       attribution: "unknown";
     }
   | {
@@ -2269,6 +2283,7 @@ export interface AudioWelcome {
   resumeToken?: string;
   resumed?: boolean;
   language?: string;
+  hearingCapture?: boolean;
   transport?: string;
   interruptionSource?: "provider" | "local";
 }

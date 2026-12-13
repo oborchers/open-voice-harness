@@ -6103,6 +6103,63 @@
             "additionalProperties": false,
             "properties": {
               "type": {
+                "const": "hearing_pcm"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "frame": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rate": {
+                "type": "integer",
+                "minimum": 8000,
+                "maximum": 192000
+              },
+              "timeMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "sourceSegment": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sourcePosition": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pcm": {
+                "type": "string",
+                "minLength": 4,
+                "maxLength": 11000
+              }
+            },
+            "required": [
+              "type",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch",
+              "frame",
+              "rate",
+              "timeMs",
+              "pcm"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
                 "const": "hello"
               },
               "version": {
@@ -6881,6 +6938,13 @@
               "audio": {
                 "type": "string"
               },
+              "responseId": {
+                "type": "string"
+              },
+              "turnId": {
+                "type": "integer",
+                "minimum": 0
+              },
               "attribution": {
                 "const": "unknown"
               }
@@ -7466,6 +7530,9 @@
           "language": {
             "type": "string",
             "minLength": 1
+          },
+          "hearingCapture": {
+            "type": "boolean"
           },
           "transport": {
             "type": "string"

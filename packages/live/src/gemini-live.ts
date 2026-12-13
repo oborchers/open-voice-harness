@@ -262,6 +262,8 @@ export class GeminiLive implements LiveAdapter {
         segment: this.segment++,
         position: this.position,
         audio: btoa(chunk),
+        responseId: this.responseId(),
+        turnId: this.turn,
         attribution: 'unknown',
       });
       this.position += chunk.length / 2;

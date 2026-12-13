@@ -18,8 +18,8 @@ import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import { browserPages } from './secret-settings';
 import { openDatabase } from '../platform/database';
 import { clock, digest, environment, identity, newToken } from '../platform/runtime';
-import { runtimeListeners } from './listeners';
-import { rejection, type ApiOptions } from '../ingress/api';
+import { audioAccess, runtimeListeners } from './listeners';
+import type { ApiOptions } from '../ingress/api';
 import { MessageMcp } from '../ingress/mcp';
 import { mcpTransport } from '../platform/mcp-transport';
 import {
@@ -29,10 +29,11 @@ import {
   type RequestIdentity,
 } from '../ingress/credentials';
 import { remoteOAuth } from './oauth';
-import { bindPolicy } from '../ingress/security';
+import { discardHearingCapture, startHearingCapture } from '../platform/hearing-capture';
+import { bindPolicy, isLoopback } from '../ingress/security';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
-import { browserWatch, browserLogin } from './browser';
+import { browserLogin } from './browser';
 import { configuredEarcons } from '../platform/earcon-assets';
 import { scheduler } from '../platform/provider';
 import { eventRetention } from './retention';
@@ -53,6 +54,7 @@ export function start(options: LaunchOptions, ports: RuntimePorts = {}) {
   assertWebBuild();
   const lock = serverLock(options.home ?? globalFolder());
   try {
+    discardHearingCapture(lock.home);
     return startLocked({ ...options, home: lock.home }, ports, lock);
   } catch (error) {
     lock.release();
@@ -65,12 +67,17 @@ function startLocked(
   lock: ReturnType<typeof serverLock>,
 ) {
   const loaded = secureConfiguration(options);
+  const seconds = options.hearingCaptureSeconds;
+  if (seconds !== undefined) requireLocalHearingCapture(loaded.config.values.server, seconds);
   const registry = liveRegistry(ports.liveDefinitions);
   const state = runtimeState(loaded, options.fresh);
   const { store, browserSessions, retention } = state;
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
   const origins = new Set<string>();
   const resources = [retention, browserAuth, registry, store];
+  const hearingCapture =
+    seconds === undefined ? undefined : startHearingCapture(loaded.home, seconds);
+  const voicePorts = { ...ports, hearingCapture };
   let active: ReturnType<typeof activateRuntime> | undefined;
   let closed = false;
   const setup = setupControl({
@@ -88,7 +95,7 @@ function startLocked(
     { registry, origins, browserAuth, setup },
     ports.secrets,
   );
-  const lifecycle = installRemoteOAuth(initialApi, state.db, resources);
+  const lifecycle = installRemoteOAuth(initialApi, state.db, [...resources, hearingCapture]);
   lifecycle.unshift({
     close: () => {
       closed = true;
@@ -108,8 +115,7 @@ function startLocked(
     lock,
     {
       relay: runtimeRelay(() => active?.runtimes),
-      authorize: (request) => rejection(request, apiOptions()),
-      ...browserWatch(browserAuth),
+      ...audioAccess(apiOptions, hearingCapture !== undefined, browserAuth),
     },
     lifecycle,
   );
@@ -127,7 +133,7 @@ function startLocked(
     );
     return () => {
       if (configured)
-        active = activateRuntime(target, ports, state, initialApi, {
+        active = activateRuntime(target, voicePorts, state, initialApi, {
           registry,
           earcons,
           settings,
@@ -135,6 +141,16 @@ function startLocked(
         });
     };
   }
+}
+
+function requireLocalHearingCapture(
+  server: ApiOptions['config']['values']['server'],
+  seconds: number,
+): void {
+  if (!isLoopback(server.host) || server.public_url)
+    throw new Error('Hearing capture requires a loopback listener without a public URL');
+  if (!Number.isSafeInteger(seconds) || seconds < 0)
+    throw new Error('Hearing capture duration must be a nonnegative integer');
 }
 
 function runtimeRelay(

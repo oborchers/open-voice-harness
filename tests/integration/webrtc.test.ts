@@ -1,3 +1,4 @@
+import { exportHearingCapture } from '../../packages/server/src/platform/hearing-capture';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -173,13 +174,15 @@ const events: LiveSocketEvents = { open() {}, message() {}, error() {}, closed()
 
 test('real signaling creates one server-authorized session, attaches before answer, and never logs SDP', async () => {
   const p = peer();
-  const app = start(options(), { webRtc: p.provider });
+  const config = options();
+  const app = start({ ...config, hearingCaptureSeconds: 120 }, { webRtc: p.provider });
   cleanup.push(() => app.close());
   const b = browser(app.url);
   await b.opened;
   b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const welcome = (await b.until('welcome')) as unknown as AudioWelcome;
   expect(welcome.transport).toBe('webrtc');
+  expect(welcome.hearingCapture).toBe(true);
   await b.until('rtc.offer_requested');
   expect(p.requests).toHaveLength(0);
   const generations = {
@@ -235,6 +238,14 @@ test('real signaling creates one server-authorized session, attaches before answ
   ])
     expect(log).not.toContain(secret);
   expect(app.store.events(0).some((e) => e.type === 'playback.received')).toBe(true);
+  b.send({
+    type: 'hearing_pcm',
+    ...generations,
+    timeMs: Date.now(),
+    rate: 48000,
+    frame: 128,
+    pcm: 'ACA=',
+  });
   b.send({ type: 'finish' });
   await b.closed;
   await p.finalized;
@@ -244,6 +255,10 @@ test('real signaling creates one server-authorized session, attaches before answ
     { data: { playing: false } },
   ]);
   const session = events.find((event) => event.type === 'session.created')!.sessionId;
+  const directory = join(config.cwd, 'export');
+  exportHearingCapture(config.home, session, directory, { sessionId: session });
+  expect(readFileSync(join(directory, 'webrtc-track-48000.s16le'))).toEqual(Buffer.from([0, 32]));
+  expect(readFileSync(join(directory, 'audio.jsonl'), 'utf8')).not.toContain('relay-');
   expect(app.store.conversations.history(session).at(-1)).toMatchObject({
     role: 'assistant',
     text: 'reply',
@@ -270,6 +285,7 @@ test('voice-only quickstart sends no tools in the WebRTC provider payload', asyn
   b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const welcome = await b.until('welcome');
   expect(welcome['transport']).toBe('webrtc');
+  expect(welcome['hearingCapture']).toBeUndefined();
   await b.until('rtc.offer_requested');
   b.send({
     type: 'webrtc_offer',

@@ -1,10 +1,11 @@
 import type { EffectiveConfig } from '@ovh/core/contracts';
-import { api } from '../ingress/api';
+import { api, authorizeAudio } from '../ingress/api';
 import type { ApiOptions } from '../ingress/api';
-import { allowedOrigins } from '../ingress/security';
+import { allowedOrigins, localOperatorRequest } from '../ingress/security';
 import { listen } from '../platform/listener';
 import type { serverLock } from '../platform/server-lock';
-import { browserOrigins } from './browser';
+import type { BrowserAuth } from '../ingress/browser-auth';
+import { browserOrigins, browserWatch } from './browser';
 
 export function runtimeListeners(
   config: EffectiveConfig,
@@ -54,5 +55,26 @@ function runtimeHandler(current: () => ApiOptions, agentOrigins?: Set<string>) {
       handler = api(agentOrigins ? { ...next, access: 'api', origins: agentOrigins } : next);
     }
     return handler(request, peer);
+  };
+}
+
+export function audioAccess(
+  current: () => ApiOptions,
+  hearing: boolean,
+  browserAuth: BrowserAuth | undefined,
+): Omit<NonNullable<Parameters<typeof runtimeListeners>[3]>, 'relay'> {
+  return {
+    async authorize(request, peer) {
+      const options = current();
+      const identity = await authorizeAudio(request, options);
+      return identity instanceof Response
+        ? identity
+        : {
+            localBrowser:
+              hearing &&
+              localOperatorRequest(request, options.config.values.server, peer, identity.kind),
+          };
+    },
+    ...browserWatch(browserAuth),
   };
 }

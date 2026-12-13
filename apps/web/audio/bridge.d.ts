@@ -14,6 +14,13 @@ export type WorkletControl =
   | { type: 'prefix' }
   | { type: 'position' };
 export type WorkletEvent =
+  | {
+      type: 'hearing-output';
+      pcm: Uint8Array;
+      frame: number;
+      rate: number;
+      progress: PlaybackProgress | undefined;
+    }
   | { type: 'wake'; frame: number; rate: number; prefixSamples?: number; toRenderMs?: number }
   | { type: 'mic'; samples: Int16Array; segment: number; position: number }
   | { type: 'vad'; frame: Float32Array }

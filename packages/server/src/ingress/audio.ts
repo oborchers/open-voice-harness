@@ -4,6 +4,7 @@ import type { Store } from '@ovh/core';
 import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
   AudioControl,
+  HearingCapture,
   ProviderCloseReason,
   AttentionSignal,
   AudioPacket,
@@ -48,10 +49,12 @@ import { resumeLine } from './voice-context';
 import { VoiceIdle } from './voice-idle';
 import { VoiceLimits } from './voice-limits';
 import type { LiveSpend } from './voice-limits';
+import { captureBrowserOutput } from './hearing-capture';
 import { connectVoiceProvider } from './voice-recording';
 
 export interface RelayOptions {
   store: Store;
+  hearingCapture?: HearingCapture | undefined;
   sessionId: SessionId;
   live: LiveAdapter;
   lease: ClientLease;
@@ -222,10 +225,7 @@ export class VoiceRelay implements AudioRelay {
     else link.close();
   }
   private control(control: AudioControl, link: ClientLink): void {
-    if (control.type === 'hello') {
-      this.hello(control, link);
-      return;
-    }
+    if (control.type === 'hello') return this.hello(control, link);
     if (control.type === 'finish') {
       if (link === this.options.lease.current) this.finish('user_ended');
       else this.reject(link, 'invalid_audio_control');
@@ -241,6 +241,8 @@ export class VoiceRelay implements AudioRelay {
       })
     )
       return;
+    if (control.type === 'hearing_pcm')
+      return captureBrowserOutput(this.options, this.session, control, link, this.now());
     if (this.idle.powerControl(control, this.session.playbackEpoch)) return;
     if (this.rtc.control(control, link)) return;
     if (control.type === 'clear') {
@@ -535,7 +537,7 @@ export class VoiceRelay implements AudioRelay {
     });
   }
   private output(event: Extract<LiveEvent, { type: 'audio' }>): void {
-    const packet = outputPacket(event, this.session, this.now());
+    const packet = outputPacket(event, this.session, this.now(), this.options);
     if (
       !this.options.live.negotiate &&
       audiblePacket(packet, this.options.profile.player?.outputSilenceRms ?? 0.001)

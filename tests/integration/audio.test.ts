@@ -2,10 +2,11 @@ import { connect } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { taskText, effectiveConfig } from '@ovh/core';
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import { report } from '@ovh/server';
 import { FakeAgent } from '@ovh/agents';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts';
@@ -168,8 +169,51 @@ test('real audio relay frames microphone/output, local clear sends no provider c
   expect(JSON.stringify(runtime.store.events(0))).not.toContain('nonfunctional-test-value');
   expect(JSON.stringify(runtime.store.events(0))).not.toContain('session.output_audio.delta');
 }, 5000);
+test('a hearing PCM frame with capture off creates no capture file, store rows or report data', async () => {
+  const config = options();
+  const runtime = start(config);
+  cleanup.push(() => runtime.close());
+  const client = browser(runtime.url);
+  await client.opened;
+  client.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+  const welcome = (await client.next()) as AudioWelcome;
+  expect(welcome.hearingCapture).toBeUndefined();
+  const { clientGen, providerGen, playbackEpoch } = welcome;
+  const pcm = btoa('capture-off-diagnostic-1');
+  client.socket.send(
+    JSON.stringify({
+      type: 'hearing_pcm',
+      clientGen,
+      providerGen,
+      playbackEpoch,
+      timeMs: Date.now(),
+      rate: 24000,
+      frame: 128,
+      pcm,
+    }),
+  );
+  client.socket.send(
+    JSON.stringify({ type: 'diagnostic', clientGen, providerGen, playbackEpoch, time: 0 }),
+  );
+  client.socket.send(JSON.stringify({ type: 'finish' }));
+  await client.closed;
+  const events = runtime.store.events(0);
+  const id = events[0]!.sessionId;
+  expect(events.some((event) => event.type === 'playback.diagnostic')).toBe(true);
+  for (const artifact of [events, runtime.store.snapshot(id), report(config, id)]) {
+    const serialized = JSON.stringify(artifact);
+    expect(serialized).not.toContain(pcm);
+    expect(serialized).not.toContain('hearing_pcm');
+  }
+  expect(existsSync(join(config.home, 'hearing-capture'))).toBe(false);
+  runtime.close();
+  const persisted = readFileSync(join(config.home, 'state', 'runtime.sqlite'), 'utf8');
+  expect(persisted).not.toContain(pcm);
+  expect(persisted).not.toContain('hearing_pcm');
+});
+
 test('real socket enforces origin, authentication and subprotocol before attaching', async () => {
-  const runtime = start(options());
+  const runtime = start({ ...options(), hearingCaptureSeconds: 120 });
   cleanup.push(() => runtime.close());
   const url = runtime.url + 'v1/audio';
   expect((await fetch(url)).status).toBe(400);
@@ -177,6 +221,13 @@ test('real socket enforces origin, authentication and subprotocol before attachi
     400,
   );
   expect((await fetch(url, { headers: { Origin: 'https://attacker.example' } })).status).toBe(403);
+  expect(
+    (
+      await fetch(url, {
+        headers: { Forwarded: 'for=192.0.2.12', 'Sec-WebSocket-Protocol': 'ovh.audio.v1' },
+      })
+    ).status,
+  ).toBe(403);
   const a = browser(runtime.url);
   await a.opened;
   a.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
@@ -187,6 +238,7 @@ test('real socket enforces origin, authentication and subprotocol before attachi
   b.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
   await a.closed;
   const welcome = (await b.next()) as AudioWelcome;
+  expect(welcome.hearingCapture).toBe(true);
   expect(welcome.clientGen).toBe(2);
   expect(welcome.providerGen).toBe(1);
   b.socket.send(JSON.stringify({ type: 'finish' }));
@@ -282,7 +334,7 @@ test('provider WebSocket classifies real HTTP upgrade rejection separately from 
 test('a large socket burst drains in order without losing or resending frames', async () => {
   const count = 256;
   const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
-    authorize: () => undefined,
+    authorize: () => ({ localBrowser: false }),
     relay: {
       attach(link) {
         for (let index = 0; index < count; index++) {
@@ -320,7 +372,7 @@ test('a stalled TCP receiver reaches the send queue limit', async () => {
     complete = resolve;
   });
   const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
-    authorize: () => undefined,
+    authorize: () => ({ localBrowser: false }),
     relay: {
       attach(link) {
         const frame = new Uint8Array(48000);
@@ -359,7 +411,7 @@ test('real socket resumes with a rotated token and same provider, while old-gene
     detached = resolve;
   });
   const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
-    authorize: () => undefined,
+    authorize: () => ({ localBrowser: false }),
     relay: {
       attach: (link) => f.relay.attach(link),
       receive: (link, data) => f.relay.receive(link, data),

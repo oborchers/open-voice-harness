@@ -15,6 +15,7 @@ import type { configuration } from './configuration';
 import { externalEnvelope } from '@ovh/core';
 import type { Store, EffectGate, Messages } from '@ovh/core';
 import type {
+  HearingCapture,
   LiveSocketFactory,
   LiveModelCatalogPorts,
   SearchBackend,
@@ -34,6 +35,7 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { typedModel } from './typed-model';
 export interface RuntimePorts {
+  hearingCapture?: HearingCapture | undefined;
   liveDefinitions?: readonly RegisteredLiveAdapter[];
   liveScheduler?: Scheduler;
   liveModelGet?: LiveModelCatalogPorts['get'];
@@ -238,6 +240,7 @@ function callAudio(
       resolved.maxCostUsd && resolved.billing
         ? ports.liveRegistry.spend(resolved.billing.adapter)
         : undefined,
+    hearingCapture: ports.hearingCapture,
     summarySecrets: summarySecrets(profile, { home: loaded.home, ...ports.secrets }).resolve,
     attention: agentControl.attention,
     endSession: () => agentControl.inputs.endSession(),

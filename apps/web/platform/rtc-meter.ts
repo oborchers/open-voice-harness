@@ -1,10 +1,17 @@
+import { rtcHearingTap } from './hearing-capture';
+import type { HearingOutput } from '../audio/hearing-capture';
+
 /** Read remote PCM upstream of local muting, using the existing device context. */
 export interface RtcMeter {
   rms(): number;
   close(): void;
 }
 
-export function rtcMeter(context: AudioContext, stream: MediaStream): RtcMeter {
+export function rtcMeter(
+  context: AudioContext,
+  stream: MediaStream,
+  capture?: (event: HearingOutput) => void,
+): RtcMeter {
   const source = context.createMediaStreamSource(stream);
   const analyser = context.createAnalyser();
   analyser.fftSize = 2048;
@@ -14,12 +21,19 @@ export function rtcMeter(context: AudioContext, stream: MediaStream): RtcMeter {
   // The tap keeps receiving samples when HTMLAudioElement.muted stops energy counters.
   // Only the audio element plays sound. This branch is always inaudible.
   source.connect(analyser).connect(silent).connect(context.destination);
+  let closeTap: (() => void) | undefined;
+  try {
+    if (capture) closeTap = rtcHearingTap(context, source, capture);
+  } catch {
+    // Capture support varies by browser. Keep the existing playback path.
+  }
   return {
     rms() {
       analyser.getFloatTimeDomainData(samples);
       return Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
     },
     close() {
+      closeTap?.();
       source.disconnect();
       analyser.disconnect();
       silent.disconnect();

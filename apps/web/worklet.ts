@@ -1,4 +1,5 @@
 import type {} from './worklet/globals';
+import { hearingOutput } from './audio/hearing-capture';
 import { Player } from './audio/player';
 import { CapturePrefix, Resampler } from './audio/resampler';
 import { SampleRing } from './audio/buffer';
@@ -16,6 +17,7 @@ class VoiceAudio extends AudioWorkletProcessor {
   private lastProgress = 0;
   private wasPlaying = false;
   private configured = false;
+  private hearingCapture = false;
   private streaming = true;
   private interruptionSource: 'provider' | 'local' = 'local';
   private wakeFrame: number | undefined;
@@ -34,6 +36,7 @@ class VoiceAudio extends AudioWorkletProcessor {
         this.player.configure(w.clientGen, w.providerGen, w.playbackEpoch);
         this.interruptionSource = w.interruptionSource ?? 'local';
         this.configured = true;
+        this.hearingCapture = w.hearingCapture === true && w.transport !== 'webrtc';
         break;
       }
       case 'packet':
@@ -85,6 +88,10 @@ class VoiceAudio extends AudioWorkletProcessor {
     const channels = outputs[0] ?? [];
     if (input) this.microphone(input);
     const stop = this.player.render(channels, currentFrame);
+    if (this.hearingCapture && channels[0])
+      this.post(
+        hearingOutput(channels[0], currentFrame, sampleRate, this.player.hearingProgress()),
+      );
     this.wakeRendered(channels);
     if (stop) this.post({ type: 'stop', stop });
     // Report a start of speech at once, everything else once a second.
@@ -141,3 +148,12 @@ class VoiceAudio extends AudioWorkletProcessor {
   }
 }
 registerProcessor('ovh-audio', VoiceAudio);
+
+class RtcHearingAudio extends AudioWorkletProcessor {
+  override process(inputs: Float32Array[][]): boolean {
+    const input = inputs[0]?.[0];
+    if (input) this.port.postMessage(hearingOutput(input, currentFrame, sampleRate));
+    return true;
+  }
+}
+registerProcessor('ovh-hearing-rtc', RtcHearingAudio);

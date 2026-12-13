@@ -58,6 +58,7 @@ export function voiceRelay(
     attention?: AttentionSignal;
     endSession?: () => void;
     callState?: (active: boolean) => void;
+    hearingCapture?: import('@ovh/core/contracts').HearingCapture | undefined;
     summarySecrets: SlotResolver;
     timers?: Scheduler | undefined;
     spend?: LiveSpend | undefined;
@@ -81,6 +82,7 @@ export function voiceRelay(
     earconAssets: tools.earconAssets,
     scheduler: tools.timers ?? scheduler,
     spend: tools.spend,
+    hearingCapture: tools.hearingCapture,
     digest,
     recordingProfile: recordingProfile(config.profile, prompt),
     token: newToken,

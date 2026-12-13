@@ -8,7 +8,7 @@ import { createCall } from '../../apps/web/platform/call';
 import type { DeviceEvents, DeviceState } from '../../apps/web/client/ports';
 import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detector';
 import type { WorkletControl, WorkletEvent } from '../../apps/web/audio/bridge';
-import type { AudioWelcome } from '@ovh/core/contracts';
+import type { AudioWelcome, AudioControl } from '@ovh/core/contracts';
 
 const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -179,6 +179,53 @@ function fixture() {
     },
   };
 }
+test('worklet output is sent only after the local hearing-test opt-in', async () => {
+  const f = fixture();
+  const controls: AudioControl[] = [];
+  const device = new BrowserDevice(
+    { ...f.events, control: (event) => controls.push(event) },
+    f.environment,
+  );
+  await device.prepare();
+  try {
+    const event = {
+      type: 'hearing-output' as const,
+      pcm: Uint8Array.of(0, 32),
+      frame: 24000,
+      rate: 24000,
+      progress: undefined,
+    };
+    f.emit(event);
+    expect(controls).toHaveLength(0);
+    await device.configure({ ...welcome, hearingCapture: true });
+    f.emit(event);
+    f.emit({
+      ...event,
+      progress: {
+        clientGen: 1,
+        providerGen: 1,
+        playbackEpoch: 1,
+        segment: 7,
+        samplePosition: 51,
+        received: 51,
+        rendered: 51,
+        discarded: 0,
+        missing: 0,
+        concealed: 0,
+        state: 'running',
+        status: 'uncertain',
+      },
+    });
+    expect(controls[0]?.type === 'hearing_pcm' && controls[0].timeMs).toBeGreaterThan(0);
+    expect(controls).toMatchObject([
+      { type: 'hearing_pcm', pcm: 'ACA=', rate: 24000, frame: 24000 },
+      { type: 'hearing_pcm', sourceSegment: 7, sourcePosition: 51 },
+    ]);
+  } finally {
+    await device.close();
+  }
+});
+
 test('one context and one stream feed the worklet, Silero, earcons and actual device diagnostics', async () => {
   const f = fixture();
   const device = new BrowserDevice(f.events, f.environment);

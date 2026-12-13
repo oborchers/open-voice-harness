@@ -9,6 +9,7 @@ import {
   setSecret,
   report,
   formatReport,
+  exportReportAudio,
   interactiveTerminal,
   setupTerminal,
   doctor,
@@ -40,6 +41,9 @@ Options:
   --open              Open the browser after startup (server only, automatic for interactive setup)
   --no-open           Keep the browser closed and print the setup address
   --json              Print JSON (report only)
+  --hearing-capture   Capture hearing-test output locally (server only, default off)
+  --hearing-window <seconds>  Keep the latest recording (default 120, 0 for no limit)
+  --export-audio <directory>  Write the report and capture to a new directory (report only)
   --as-of <time>      Report at an ISO timestamp (report only)
   --stdin             Read the secret from stdin (secrets set only)
   -h, --help          Show this help without starting the server
@@ -79,21 +83,27 @@ export function argumentsFor(args: string[], cwd: string): LaunchOptions {
 function printReport(args: string[], cwd: string): void {
   const rest = [...args];
   const sessionId = rest[0] && !rest[0].startsWith('--') ? rest.shift() : undefined;
-  const at = rest.indexOf('--as-of');
-  const asOf = at < 0 ? undefined : rest.splice(at, 2)[1];
-  if (at >= 0 && !asOf) throw new Error('Missing value for --as-of');
+  const asOf = takeValue(rest, '--as-of');
+  const directory = takeValue(rest, '--export-audio');
   const json = rest.includes('--json');
-  const result = report(
-    argumentsFor(
-      rest.filter((arg) => arg !== '--json'),
-      cwd,
-    ),
-    sessionId,
-    asOf,
+  const options = argumentsFor(
+    rest.filter((arg) => arg !== '--json'),
+    cwd,
   );
+  const result = report(options, sessionId, asOf);
+  if (directory) exportReportAudio(options, result, directory);
   console.log(json ? JSON.stringify(result) : formatReport(result));
   if (result.status === 'FAIL') process.exitCode = 1;
 }
+function takeValue(args: string[], flag: string): string | undefined {
+  const index = args.indexOf(flag);
+  if (index < 0) return;
+  const value = args[index + 1];
+  if (!value || value.startsWith('--')) throw new Error(`Missing value for ${flag}`);
+  args.splice(index, 2);
+  return value;
+}
+
 function tokenCommand(args: string[]): void {
   const [action, target, ...rest] = args;
   const options = (values: string[]) => argumentsFor(values, process.cwd());
@@ -152,13 +162,21 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
   }
 }
 
+function serverOptions(args: string[], cwd: string): LaunchOptions {
+  const hearing = args.includes('--hearing-capture');
+  const rest = args.filter((arg) => !['--open', '--no-open', '--hearing-capture'].includes(arg));
+  const window = takeValue(rest, '--hearing-window');
+  if (window !== undefined && !hearing)
+    throw new Error('--hearing-window requires --hearing-capture');
+  const options = argumentsFor(rest, cwd);
+  if (hearing) options.hearingCaptureSeconds = window === undefined ? 120 : Number(window);
+  return options;
+}
+
 async function serve(args: string[]): Promise<void> {
   const allowOpen = !args.includes('--no-open');
   const explicitOpen = allowOpen && args.includes('--open');
-  const options = argumentsFor(
-    args.filter((arg) => arg !== '--open' && arg !== '--no-open'),
-    process.cwd(),
-  );
+  const options = serverOptions(args, process.cwd());
   const { runtime, open, setupUrl } = await launch(options, explicitOpen);
   const stop = () => {
     runtime.close();
