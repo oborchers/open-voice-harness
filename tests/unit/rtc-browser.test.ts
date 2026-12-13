@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { AudioControl } from '@ovh/core/contracts';
+import { candidateKinds, selectedPair } from '../../apps/web/platform/rtc-startup';
 import { rtcEnvironment } from '../../apps/web/platform/rtc';
 import { rtcFixture, rtcWelcome as welcome, settleRtc as settle } from './rtc-fixture';
 
@@ -553,4 +554,75 @@ test('RTC uses upstream Web Audio gain when the browser ignores element volume',
   expect(f.graphGain.value).toBe(1);
   expect(f.audios[0]!.muted).toBe(true);
   f.rtc.closePeer();
+});
+
+test('startup summarizes candidate kinds and the selected transport without logging addresses', () => {
+  const sdp = [
+    'a=candidate:1 1 UDP 1 host.test 111 typ host',
+    'a=candidate:2 1 UDP 1 relay.test 222 typ relay',
+    'a=candidate:3 1 UDP 1 stun.test 333 typ srflx',
+    'a=candidate:4 1 UDP 1 other.test 444 typ prflx',
+    'a=candidate:5 1 UDP 1 other.test 444 typ other',
+    'a=candidate:6 1 UDP 1 other.test 444 typ host',
+  ].join('\r\n');
+  expect(candidateKinds(sdp)).toEqual(['host', 'relay', 'srflx', 'prflx']);
+  const rows = new Map<string, object>([
+    ['transport', { type: 'transport', selectedCandidatePairId: 'chosen' }],
+    ['chosen', { localCandidateId: 'local', remoteCandidateId: 'remote' }],
+    ['local', { candidateType: 'relay', protocol: 'udp', relayProtocol: 'tls', address: 'hidden' }],
+    ['remote', { candidateType: 'host', protocol: 'tcp', relayProtocol: 'unknown' }],
+  ]);
+  const stats: RTCStatsReport = rows;
+  expect(selectedPair(stats)).toEqual({
+    local: { kind: 'relay', protocol: 'udp', relayProtocol: 'tls' },
+    remote: { kind: 'host', protocol: 'tcp' },
+  });
+  rows.set('remote', { candidateType: 'srflx' });
+  expect(selectedPair(stats)?.remote).toEqual({ kind: 'srflx' });
+  rows.delete('remote');
+  expect(selectedPair(stats)).toBeUndefined();
+  rows.delete('chosen');
+  expect(selectedPair(stats)).toBeUndefined();
+});
+
+test('ICE alone is observed separately from media readiness', async () => {
+  const f = rtcFixture();
+  await f.open();
+  const peer = f.peers[0]!;
+  peer.onicecandidate?.call(
+    peer as unknown as RTCPeerConnection,
+    { candidate: { candidate: 'candidate' } } as RTCPeerConnectionIceEvent,
+  );
+  peer.iceConnectionState = 'connected';
+  peer.oniceconnectionstatechange?.();
+  expect(f.rtc.connected()).toBe(false);
+  expect(f.startup).toContain('ice_first_candidate');
+  expect(f.startup).toContain('ice_connected');
+  expect(f.startup).not.toContain('media_ready');
+  peer.connectionState = 'connected';
+  peer.onconnectionstatechange?.();
+  expect(f.rtc.connected()).toBe(true);
+  expect(f.startup.slice(-2)).toEqual(['peer_connected', 'media_ready']);
+  f.time.advance(10_000);
+  expect(f.controls.some((control) => control.type === 'webrtc_failed')).toBe(false);
+  f.rtc.closePeer();
+});
+
+test('an unanswered media connection closes after ten seconds and signals recovery once', async () => {
+  const f = rtcFixture();
+  await f.open();
+  const peer = f.peers[0]!;
+  peer.iceConnectionState = 'checking';
+  peer.connectionState = 'connecting';
+  f.time.advance(9999);
+  expect(peer.closes).toBe(0);
+  f.time.advance(1);
+  expect(peer.closes).toBe(1);
+  expect(f.time.pending).toBe(0);
+  expect(f.startup).toContain('peer_connect_timeout');
+  expect(f.controls.filter((control) => control.type === 'webrtc_failed')).toEqual([
+    { type: 'webrtc_failed', clientGen: 1, providerGen: 1, playbackEpoch: 1 },
+  ]);
+  f.time.advance(1000);
+  expect(f.controls.filter((control) => control.type === 'webrtc_failed')).toHaveLength(1);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stockEarcons } from '../../scripts/web-build';
@@ -62,6 +62,32 @@ test('versioned stock tone generator delivers distinct standby and wake WAVs thr
       tones.push(bytes);
     }
     expect(tones[0]).not.toEqual(tones[1]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('detector assets negotiate compression without changing media type or bytes', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-compressed-'));
+  const name = 'ort/ort-wasm-simd-threaded.wasm';
+  const request = (encoding: string) =>
+    new Request(`http://localhost/${name}`, { headers: { 'Accept-Encoding': encoding } });
+  try {
+    mkdirSync(join(root, 'ort'));
+    const bytes = new Uint8Array([0, 97, 115, 109]);
+    writeFileSync(join(root, name), bytes);
+    expect((await webAsset(request('gzip'), root))?.headers.has('content-encoding')).toBe(false);
+    writeFileSync(join(root, name + '.gz'), Bun.gzipSync(bytes));
+    const compressed = (await webAsset(request('br, gzip'), root))!;
+    expect(compressed.headers.get('content-type')).toBe('application/wasm');
+    expect(compressed.headers.get('vary')).toBe('Accept-Encoding');
+    expect(compressed.headers.get('content-encoding')).toBe('gzip');
+    expect(Bun.gunzipSync(await compressed.arrayBuffer())).toEqual(bytes);
+    for (const encoding of ['br', 'gzip; q=0']) {
+      const identity = (await webAsset(request(encoding), root))!;
+      expect(identity.headers.has('content-encoding')).toBe(false);
+      expect(new Uint8Array(await identity.arrayBuffer())).toEqual(bytes);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

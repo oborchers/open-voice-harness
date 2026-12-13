@@ -47,6 +47,9 @@ export function PlayerConfig(data: unknown): data is import('../contracts/genera
 export function AudioHeader(data: unknown): data is import('../contracts/generated').AudioHeader;
 export function SpeechStopEvidence(data: unknown): data is import('../contracts/generated').SpeechStopEvidence;
 export function PlaybackProgress(data: unknown): data is import('../contracts/generated').PlaybackProgress;
+export function IceCandidateKind(data: unknown): data is import('../contracts/generated').IceCandidateKind;
+export function IceCandidateSummary(data: unknown): data is import('../contracts/generated').IceCandidateSummary;
+export function CallStartMark(data: unknown): data is import('../contracts/generated').CallStartMark;
 export function AudioControl(data: unknown): data is import('../contracts/generated').AudioControl;
 export function LiveEvent(data: unknown): data is import('../contracts/generated').LiveEvent;
 export function AudioWelcome(data: unknown): data is import('../contracts/generated').AudioWelcome;

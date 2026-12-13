@@ -1,5 +1,26 @@
 import { pathToFileURL } from 'node:url';
-import { webRoot } from './web-build';
+import { compressedVoiceAssets, webRoot } from './web-build';
+
+function acceptsGzip(request: Request): boolean {
+  return (
+    request.headers
+      .get('accept-encoding')
+      ?.split(',')
+      .some((entry) => {
+        const [encoding, weight] = entry.trim().toLowerCase().split(';');
+        return (
+          encoding?.trim() === 'gzip' && (weight === undefined || Number(weight.split('=')[1]) > 0)
+        );
+      }) ?? false
+  );
+}
+
+async function compressedAsset(request: Request, name: string, directory: URL) {
+  if (!compressedVoiceAssets.has(name) || !acceptsGzip(request)) return;
+  const file = Bun.file(new URL(`${name}.gz`, directory));
+  if (await file.exists()) return file;
+}
+
 /** A fixed asset surface. No arbitrary file paths are exposed through HTTP. */
 export async function webAsset(request: Request, root?: string): Promise<Response | undefined> {
   if (request.method !== 'GET') return undefined;
@@ -15,18 +36,22 @@ export async function webAsset(request: Request, root?: string): Promise<Respons
   const roots = [pathToFileURL(`${root ?? webRoot().directory}/`)];
   for (const directory of roots) {
     const file = Bun.file(new URL(name, directory));
-    if (await file.exists())
-      return new Response(file, {
+    if (await file.exists()) {
+      const compressed = await compressedAsset(request, name, directory);
+      return new Response(compressed ?? file, {
         headers: {
           'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'no-store',
           'Content-Type': name === 'manifest.webmanifest' ? 'application/manifest+json' : file.type,
+          ...(compressedVoiceAssets.has(name) ? { Vary: 'Accept-Encoding' } : {}),
+          ...(compressed ? { 'Content-Encoding': 'gzip' } : {}),
           // Keys are typed into the app, so no other page may frame it.
           ...(name === 'index.html'
             ? { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" }
             : {}),
         },
       });
+    }
   }
   return new Response('Build voice assets with bun run build', { status: 503 });
 }

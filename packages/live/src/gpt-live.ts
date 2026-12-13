@@ -30,6 +30,7 @@ import {
   GptInjectionReceipts,
   instructionAppends,
   splitForAppend,
+  startupInstructionEvent,
 } from './gpt-injection';
 import { startupContext } from './gpt-context';
 import { gptLiveCapabilities, gptPriceVersion } from './gpt-capabilities';
@@ -38,8 +39,6 @@ import { GptAudio } from './gpt-audio';
 import { GptRecording, socketForkStart } from './gpt-recording';
 
 export { gptPriceVersion, gptActiveUsdPerMinute, gptLiveCapabilities } from './gpt-capabilities';
-
-const startupInstructionEvent = 'startup_instruction_';
 
 const transcriptEvents: readonly string[] = [
   gptProviderEvents.inputTranscriptDelta,
@@ -76,7 +75,7 @@ export class GptLive implements LiveAdapter {
   private forkContextId: string | undefined;
   private admitted: LiveRecordingHistory | undefined;
   private omittedOnFallback = 0;
-  private startupInstructions: string[] = [];
+  protected startupInstructions: string[] = [];
   private readonly delegationUpdate: GptDelegationUpdate;
   constructor(
     private readonly factory: LiveSocketFactory,
@@ -312,7 +311,7 @@ export class GptLive implements LiveAdapter {
       ...(this.expiresAt !== undefined ? { expiresAt: this.expiresAt } : {}),
     });
   }
-  private sendStartupInstructions(): boolean {
+  protected sendStartupInstructions(): boolean {
     // A control-channel reattach does not start a new conversation.
     const parts = this.startupInstructions.splice(0);
     if (!parts.length) return true;

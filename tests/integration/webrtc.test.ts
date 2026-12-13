@@ -228,9 +228,30 @@ test('WebRTC posts bounded startup instructions when a rule is oversized', async
       .map((value) => value['content'])
       .join(''),
   ).toBe(expected);
+  p.sockets[0]!.send(
+    JSON.stringify({
+      type: 'session.instructions.appended',
+      event_id: 'accepted-first-instruction',
+      client_event_id: packets()[0]!['event_id'],
+    }),
+  );
+  p.sockets[0]!.send(
+    JSON.stringify({
+      type: 'session.input_transcript.delta',
+      event_id: 'after-instructions',
+      delta: 'test',
+    }),
+  );
+  await b.until('transcript');
+  const phases = app.store.events(0).filter((event) => event.type === 'live.rtc.startup');
+  expect(phases.slice(-3)).toMatchObject([
+    { data: { phase: 'instructions_appending', parts: count } },
+    { data: { phase: 'instructions_sent', parts: count } },
+    { data: { phase: 'instructions_acknowledged' } },
+  ]);
 });
 
-test('real signaling creates one server-authorized session, attaches before answer, and never logs SDP', async () => {
+test('real signaling sends the answer before sideband readiness and keeps SDP out of logs', async () => {
   const p = peer();
   const config = options();
   const app = start({ ...config, hearingCaptureSeconds: 120 }, { webRtc: p.provider });
@@ -249,8 +270,8 @@ test('real signaling creates one server-authorized session, attaches before answ
     playbackEpoch: welcome.playbackEpoch,
   };
   b.send({ type: 'webrtc_offer', ...generations, sdp: offer });
-  await b.until('ready');
   expect((await b.until('connection', 'webrtc_answer'))['sdp']).toBe('server-answer');
+  await b.until('ready');
   const { session: providerSession } = p.requests[0]!.body as { session: { instructions: string } };
   expect(providerSession.instructions).toContain('Server instructions');
   expect(providerSession.instructions).not.toContain('Wait until the caller has finished speaking');
@@ -388,8 +409,8 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
     playbackEpoch: w['playbackEpoch'],
     sdp: offer,
   });
-  await b.until('ready');
   await b.until('connection', 'webrtc_answer');
+  await b.until('ready');
   const { session } = p.requests[0]!.body as { session: { instructions: string } };
   expect(session).not.toHaveProperty('idle_timeout_s');
   expect(session.instructions).toContain('Sprich natürliches Deutsch');
@@ -631,6 +652,7 @@ test('WebRTC uses the existing tool dispatcher during standby and acknowledgment
     sdp: offer,
   });
   await b.until('connection', 'webrtc_answer');
+  await b.until('ready');
   const send = (value: object) => p.sockets[0]!.send(JSON.stringify(value));
   send({ type: 'session.paused', event_id: 'paused' });
   await b.until('paused');

@@ -25,17 +25,18 @@ export function gptWebRtcProvider(
   endpoint = gptSocketOptions.url.replace(/^ws/, 'http'),
 ): WebRtcProvider {
   return {
-    create(session, offer, signal) {
+    create(session, offer, signal, authorized) {
       return request(
         endpoint,
         offer,
         { session, transport: { type: 'webrtc', sdp: offer } },
         signal,
+        authorized,
       );
     },
-    fork(source, session, offer, signal) {
+    fork(source, session, offer, signal, authorized) {
       const body: GptForkWebRtcRequest = { session, transport: { type: 'webrtc', sdp: offer } };
-      return request(forkUrl(endpoint, source), offer, body, signal);
+      return request(forkUrl(endpoint, source), offer, body, signal, authorized);
     },
   };
   async function request(
@@ -43,6 +44,7 @@ export function gptWebRtcProvider(
     offer: string,
     body: object,
     signal?: AbortSignal,
+    authorized?: () => void,
   ): Promise<WebRtcSession> {
     validateOffer(offer);
     const response = await ports.http({
@@ -50,6 +52,7 @@ export function gptWebRtcProvider(
       authorization,
       body,
       ...(signal ? { signal } : {}),
+      ...(authorized ? { authorized } : {}),
     });
     if (response.status !== 201) throw await mediaFailure(response);
     const created = createdMedia((await response.json()) as GptWebRtcSessionResponse);

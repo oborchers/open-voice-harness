@@ -313,6 +313,8 @@ export function setupControl(options: SetupOptions): SetupControl {
   return {
     issue: () => liveIssue(options.profile(), registry, secrets, ports),
     providers: () => setupProviders(options),
+    preloadVoiceDetector: () =>
+      registry.resolveLive(options.profile()).resolved.localDetector.implementation === 'silero',
     async write(input) {
       if (writing) throw new SetupFailure('setup_in_progress', 409, 'Setup is already in progress');
       writing = true;

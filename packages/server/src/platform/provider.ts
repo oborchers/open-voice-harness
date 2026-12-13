@@ -39,6 +39,7 @@ export async function liveHttp(request: LiveHttpRequest): Promise<Response> {
   request.signal?.throwIfAborted();
   if (!key) throw new LiveConnectionRejected('Configured API key reference is missing');
   rememberDiagnosticSecret(key);
+  request.authorized?.();
   return fetch(request.url, {
     method: 'POST',
     headers: {
