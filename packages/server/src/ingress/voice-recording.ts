@@ -73,7 +73,7 @@ function recordingConnection(
       settings,
     }),
   );
-  const entries = store.conversations.history(sessionId);
+  const entries = store.conversations.voiceHistory(sessionId);
   const through = entries.at(-1)?.sequence ?? 0;
   if (
     source?.signature !== signature ||
@@ -99,7 +99,7 @@ function recordingConnection(
         finish(
           result
             ? () => {
-                const history = store.conversations.history(sessionId);
+                const history = store.conversations.voiceHistory(sessionId);
                 const appended = continuation !== undefined && confirmed.has(continuation.id);
                 return {
                   id,

@@ -39,6 +39,8 @@ test('call end keeps uncertain deliveries visible and closes pending attempts wi
   f.store.voice.attached(f.sessionId);
   expect(f.store.snapshot(f.sessionId).messages).toEqual([]);
   expect(f.store.attentionRecords(f.sessionId)).toEqual([]);
+  expect(f.store.conversations.voiceHistory(f.sessionId)).toEqual([]);
+  expect(f.store.conversations.history(f.sessionId)).toHaveLength(2);
   expect(f.delivery.take('pause')).toBeUndefined();
   f.close();
 });
@@ -85,6 +87,11 @@ test('reconstruction expires undelivered call-bound messages and their stored in
   });
   expect(pending.list().map((input) => input.requestId)).toEqual([durable.details.requestId!]);
   expect(messages.get(delivered.message.id).message.state).toBe('context_accepted');
+  expect(f.store.conversations.voiceHistory(f.sessionId).map((entry) => entry.messageId)).toEqual([
+    answered.message.id,
+    durable.message.id,
+    delivered.message.id,
+  ]);
   messages.close();
   pending.close();
   f.close();

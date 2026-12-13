@@ -109,17 +109,29 @@ export class Conversations {
       ...(rows.length > limit ? { nextCursor: rows[limit - 1]!.sequence } : {}),
     };
   }
-  private rows(id: SessionId, cursor: number, limit: number): TranscriptEntry[] {
+  private rows(id: SessionId, cursor: number, limit: number, forVoice = false): TranscriptEntry[] {
+    const visible = forVoice
+      ? `AND NOT EXISTS (
+          SELECT 1 FROM records AS message
+          WHERE message.id=json_extract(transcript.value,'$.messageId')
+            AND json_extract(message.value,'$.data.only_if_active')=1
+            AND message.state NOT IN ('heard','context_accepted','answered')
+        )`
+      : '';
     return (
       this.db
         .query(
-          'SELECT sequence,value FROM transcript WHERE session_id=? AND sequence>? ORDER BY sequence LIMIT ?',
+          `SELECT sequence,value FROM transcript WHERE session_id=? AND sequence>? ${visible}
+            ORDER BY sequence LIMIT ?`,
         )
         .all(id, cursor, limit) as Row[]
     ).map((row) => ({ ...(JSON.parse(row.value) as TranscriptEntry), sequence: row.sequence }));
   }
   history(id: SessionId): TranscriptEntry[] {
     return this.rows(id, 0, Number.MAX_SAFE_INTEGER);
+  }
+  voiceHistory(id: SessionId): TranscriptEntry[] {
+    return this.rows(id, 0, Number.MAX_SAFE_INTEGER, true);
   }
   hasTaskOutput(id: SessionId, taskId: string): boolean {
     return !!this.db
