@@ -1,4 +1,3 @@
-# Inactive. Tag pushes build artifacts; manual dispatch on a version tag prepares a draft.
 name: Platform builds and release draft
 on:
   push:

@@ -142,20 +142,17 @@ Run the README installer command again to switch to the latest published
 archive. For a Homebrew installation, run `brew upgrade --formula oborchers/tap/ovh`.
 Restart any running OVH service after upgrading. See the [service guide](local-service.md#update-and-restart).
 
-## GitHub Actions templates, inactive
+## GitHub Actions
 
-The YAML files live in `.github/workflows-disabled/`. GitHub does not load
-workflows from that directory. There are no active files under
-`.github/workflows/`. The local `bun run check` and committed pre-push hook remain
-the delivery gate.
+[Runtime checks](../.github/workflows/check.yml) runs `bun run check` on
+`ubuntu-latest` and `macos-latest` for pull requests and pushes to main. It runs
+the native standalone smoke on each runner. The same gate runs locally in the
+pre-push hook.
 
-`check.yml` prepares one `ubuntu-latest` job for pull requests and pushes to main.
-It caches Bun, lockfile-keyed workspace dependencies and the two gate tools. It
-uses concurrency cancellation for older runs on the same ref. It runs the same
-`bun run check`, including the compiled native smoke. There are no macOS PR
-runners. The target is under five minutes with warm caches. This is a target,
-not a measured GitHub runtime because the workflow is inactive. Cold Go tool
-installation and downloads can take longer. A ten-minute timeout bounds the job.
+The workflow caches Bun, lockfile-keyed workspace dependencies and the two gate
+tools separately for each operating system and architecture. It cancels older
+runs on the same ref. Each job has a ten-minute timeout. A run with empty caches
+also downloads and builds the gate tools.
 
 `platform-builds.yml` runs on `v*` tag pushes and manual dispatch. The
 read-only build jobs compile all four targets, smoke on Apple Silicon and native
