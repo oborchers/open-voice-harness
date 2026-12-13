@@ -117,11 +117,8 @@ export function createCall(
   const report = (next: string, detail?: string) => {
     if (client.phase === 'idle' || client.phase === 'ending')
       muted = interrupted = speaker.playing = false;
-    // Where a tap resumes capture, the recovery control replaces the raw device state.
-    const covered = !interrupted && mobile?.tapForCapture;
-    const status = covered && ['suspended', 'interrupted'].includes(next) ? client.phase : next;
-    notice = detail ? { status, message: detail } : { status };
-    record?.('call', `${client.phase} / ${status}`);
+    notice = callNotice(client.phase, next, detail, !interrupted && !!mobile?.tapForCapture);
+    record?.('call', `${client.phase} / ${notice.status}`);
     publish();
   };
   const health = () => {
@@ -178,6 +175,12 @@ export function createCall(
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
   return call;
+}
+
+function callNotice(phase: Phase, next: string, message: string | undefined, covered: boolean) {
+  // Where a tap resumes capture, the recovery control replaces the raw device state.
+  const status = covered && ['suspended', 'interrupted'].includes(next) ? phase : next;
+  return message ? { status, message } : { status };
 }
 
 function callState(

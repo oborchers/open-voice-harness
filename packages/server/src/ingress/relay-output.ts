@@ -275,9 +275,9 @@ export function atProviderExpiry(
   return () => cancel();
 }
 
-export function providerFailure(
-  event: LiveEvent,
-): 'command' | 'rejected' | 'ended' | 'retry' | undefined {
+export type ProviderFailure = 'command' | 'rejected' | 'ended' | 'retry';
+
+export function providerFailure(event: LiveEvent): ProviderFailure | undefined {
   if (event.type === 'error') {
     if (['provider_command_rejected', 'provider_observation'].includes(event.code))
       return 'command';

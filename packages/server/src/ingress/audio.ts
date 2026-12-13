@@ -43,6 +43,7 @@ import {
   VoiceReadyWaiters,
   atProviderExpiry,
   providerFailure,
+  type ProviderFailure,
   providerStartFailure,
   recordLiveEvent,
 } from './relay-output';
@@ -499,10 +500,7 @@ export class VoiceRelay implements AudioRelay {
     if (event.type === 'resumed') this.idle.observed('active');
     if (event.type === 'ready') this.providerReady(event);
   }
-  private handleFailure(
-    failure: NonNullable<ReturnType<typeof providerFailure>>,
-    details?: string,
-  ): void {
+  private handleFailure(failure: ProviderFailure, details?: string): void {
     if (failure === 'retry') this.retry();
     else if (failure === 'rejected' || failure === 'ended') {
       const reason = failure === 'rejected' ? 'provider_unavailable' : 'provider_ended';
@@ -591,8 +589,7 @@ export class VoiceRelay implements AudioRelay {
   }
   waitForReady(signal: AbortSignal): Promise<boolean> {
     if (signal.aborted || !this.callActive) return Promise.resolve(false);
-    if (this.ready) return Promise.resolve(true);
-    if (this.options.lease.current) this.idle.wake('attention');
+    if (!this.ready && this.options.lease.current) this.idle.wake('attention');
     if (this.ready) return Promise.resolve(true);
     if (!this.callActive) return Promise.resolve(false);
     return this.readyWaiters.wait(signal);
