@@ -1016,6 +1016,28 @@ test('registration limits and unused lifetime are configurable', async () => {
   }
 });
 
+test('startup removes expired registrations and respects disabled registration expiry', async () => {
+  const f = fixture(true, 'pending_client_seconds=0\nclient_secret_seconds=0');
+  const app = launch(f);
+  const old = await client(app);
+  const current = await client(app, loopbackCallback, 'client_secret_post');
+  expect(current.client_secret_expires_at).toBe(0);
+  app.runtime.close();
+  const database = new Database(f.state);
+  try {
+    database.query('UPDATE oauth_clients SET expires=? WHERE id=?').run(1, old.client_id);
+    const restarted = launch(f);
+    expect(database.query('SELECT id FROM oauth_clients WHERE id=?').get(old.client_id)).toBeNull();
+    const row = database
+      .query('SELECT expires FROM oauth_clients WHERE id=?')
+      .get(current.client_id);
+    expect(row).toEqual({ expires: Number.MAX_SAFE_INTEGER });
+    await tokens(await restarted.request('/token', form(await authorize(restarted, current))));
+  } finally {
+    database.close();
+  }
+});
+
 test('confidential registrations advertise a configurable secret expiry and public clients need no secret', async () => {
   const app = launch(fixture(true, 'client_secret_seconds=1'));
   const confidential = await client(app, loopbackCallback, 'client_secret_post');
