@@ -20,6 +20,11 @@ export const actionableCalls =
 export const pendingAttempts = "kind='att' AND state='pending'";
 export const taskNotices = "kind='task' AND json_extract(value,'$.data.noticePending')=1";
 export const pendingTyped = "state IN ('queued','running','sent')";
+export const transcriptUserVoice =
+  "json_extract(value,'$.role')='user' AND json_extract(value,'$.origin')='voice'";
+export const transcriptInputId =
+  "coalesce(json_extract(value,'$.inputId'),json_extract(value,'$.responseId'))";
+export const transcriptProviderGen = "json_extract(value,'$.providerGen')";
 
 const schema = `
   CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, folder TEXT NOT NULL, value TEXT NOT NULL);
@@ -87,6 +92,8 @@ const schema = `
   CREATE INDEX IF NOT EXISTS model_attachments_transcript ON model_attachments(first_sequence);
   CREATE INDEX IF NOT EXISTS transcript_playback ON transcript(session_id,json_extract(value,'$.providerGen'),json_extract(value,'$.responseId'))
     WHERE json_extract(value,'$.role')='assistant' AND json_extract(value,'$.hearing')='uncertain';
+  CREATE INDEX IF NOT EXISTS transcript_voice_input ON transcript(session_id,${transcriptProviderGen},${transcriptInputId},sequence)
+    WHERE ${transcriptUserVoice} AND ${transcriptInputId} IS NOT NULL;
   CREATE TABLE IF NOT EXISTS live_recordings (session_id TEXT PRIMARY KEY REFERENCES sessions(id), value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS approval_modes (folder TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('ask','auto')));
   CREATE TABLE IF NOT EXISTS typed_inputs (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id), value TEXT NOT NULL,

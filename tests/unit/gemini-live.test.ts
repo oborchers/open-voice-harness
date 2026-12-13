@@ -374,7 +374,7 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
     [24000, 2],
   ]);
   expect(s.events.filter((e) => e.type === 'transcript')).toEqual([
-    { type: 'transcript', providerGen: 1, role: 'user', text: 'Hallo' },
+    { type: 'transcript', providerGen: 1, role: 'user', text: 'Hallo', inputId: 'gemini_1_0_in' },
     {
       type: 'transcript',
       providerGen: 1,
@@ -383,6 +383,8 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
       responseId: 'gemini_1_0',
     },
   ]);
+  s.receive({ serverContent: { inputTranscription: { text: ' zusammen' } } });
+  expect(s.events.at(-1)).toMatchObject({ role: 'user', inputId: 'gemini_1_0_in' });
   s.receive({
     serverContent: {
       interrupted: true,
@@ -397,6 +399,8 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
   ]);
   s.receive({ serverContent: { outputTranscription: { text: 'Neu' } } });
   expect(s.events.at(-1)).toMatchObject({ responseId: 'gemini_1_1' });
+  s.receive({ serverContent: { inputTranscription: { text: 'Neue Frage' } } });
+  expect(s.events.at(-1)).toMatchObject({ role: 'user', inputId: 'gemini_1_1_in' });
   s.live.reportPlayed({} as never);
   s.live.cancelResponse();
   s.live.submitToolResult('unknown', {} as never);

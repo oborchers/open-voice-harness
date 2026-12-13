@@ -128,6 +128,32 @@ test('saved transcripts without IDs can join a clipped word across a brief overl
   );
   expect(items.map(({ text }) => text)).toEqual(['Hi, grüß dich.', 'Hello.', 'A separate turn.']);
 });
+
+test('GPT-Live transcript timing keeps delayed fragments together and separates a later turn', () => {
+  const first = entry(1, 1, 'user', 'What is');
+  const fragments = [
+    { ...first, providerTiming: { startMs: 1000, endMs: 1200 } },
+    { ...entry(1, 2, 'assistant', 'Hello.'), providerTiming: { startMs: 1300, endMs: 1400 } },
+    {
+      ...first,
+      sequence: 3,
+      text: ' the time?',
+      time: '2026-12-12T13:00:05.000Z',
+      providerTiming: { startMs: 1200, endMs: 1700 },
+    },
+    {
+      ...first,
+      sequence: 4,
+      text: 'Another question.',
+      providerTiming: { startMs: 4000, endMs: 4150 },
+    },
+  ];
+  expect(threadItems(fragments, {}, conversationId(1)).map(({ text }) => text)).toEqual([
+    'What is the time?',
+    'Hello.',
+    'Another question.',
+  ]);
+});
 test('mode and cancellation questions keep their own wording', () => {
   const base = permission() as unknown as Request;
   const input = permission().data.input;

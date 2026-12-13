@@ -19,14 +19,22 @@ export function gptTranscript(
   providerGen: number,
 ): Extract<LiveEvent, { type: 'transcript' }> {
   const user = type === gptProviderEvents.inputTranscriptDelta;
-  const { delta, event_id, input_id, response_id } = event;
+  const { delta, event_id, response_id } = event;
+  const startMs = number(event['start_ms']);
+  const endMs = number(event['end_ms']);
   return {
     type: 'transcript',
     providerGen,
     role: user ? 'user' : 'assistant',
     text: text(delta),
     ...(typeof event_id === 'string' ? { providerEventId: event_id } : {}),
-    ...(user && typeof input_id === 'string' ? { inputId: input_id } : {}),
+    ...(startMs !== undefined &&
+    endMs !== undefined &&
+    Number.isInteger(startMs) &&
+    Number.isInteger(endMs) &&
+    endMs >= startMs
+      ? { providerTiming: { startMs, endMs } }
+      : {}),
     ...(typeof response_id === 'string' ? { responseId: response_id } : {}),
   };
 }

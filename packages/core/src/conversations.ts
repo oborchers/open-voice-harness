@@ -20,6 +20,7 @@ import type {
   TypedMessageId,
 } from './contracts';
 import { parseTranscriptInput } from './validation';
+import { transcriptInputId, transcriptProviderGen, transcriptUserVoice } from './sqlite-schema';
 
 export class ConversationMissing extends Error {}
 interface Metadata {
@@ -104,27 +105,48 @@ export class Conversations {
     if (!row) return '';
     const first = { ...(JSON.parse(row.value) as TranscriptEntry), sequence: row.sequence };
     if (first.origin !== 'voice') return transcriptTitle(first.text);
-    return transcriptTitle(first.text + this.openingVoiceDeltas(id, first));
+    const contributionId = voiceContributionId(first);
+    if (contributionId !== undefined) return this.identifiedTitle(id, first, contributionId);
+    return this.legacyVoiceTitle(id, first);
   }
-  private openingVoiceDeltas(id: SessionId, first: TranscriptEntry): string {
-    let tail = '';
+
+  private identifiedTitle(id: SessionId, first: TranscriptEntry, contributionId: string): string {
+    const fragments = this.db.query(`SELECT sequence,json_extract(value,'$.text') AS text
+      FROM transcript WHERE session_id=? AND ${transcriptUserVoice}
+      AND ${transcriptProviderGen} IS ? AND ${transcriptInputId}=?
+      AND sequence>? ORDER BY sequence LIMIT 32`);
+    let text = first.text;
+    let sequence = first.sequence;
+    while (Array.from(transcriptTitle(text)).length < 120) {
+      const rows = fragments.all(id, first.providerGen ?? null, contributionId, sequence) as {
+        sequence: number;
+        text: string;
+      }[];
+      if (!rows.length) break;
+      for (const row of rows) text += row.text;
+      sequence = rows.at(-1)!.sequence;
+    }
+    return transcriptTitle(text);
+  }
+
+  private legacyVoiceTitle(id: SessionId, first: TranscriptEntry): string {
+    let text = first.text;
     let previous = first;
     let last = first;
-    const identified = voiceContributionId(first) !== undefined;
-    while (Array.from(transcriptTitle(first.text + tail)).length < 120) {
+    while (Array.from(transcriptTitle(text)).length < 120) {
       const entries = this.rows(id, last.sequence, 32);
       if (!entries.length) break;
       for (const entry of entries) {
         if (joinsVoiceContribution(previous, entry, previous === last)) {
-          tail += entry.text;
+          text += entry.text;
           previous = entry;
-        } else if (!identified && (entry.role === 'user' || !voiceOverlapOpen(previous, entry))) {
-          return tail;
+        } else if (entry.role === 'user' || !voiceOverlapOpen(previous, entry)) {
+          return transcriptTitle(text);
         }
         last = entry;
       }
     }
-    return tail;
+    return transcriptTitle(text);
   }
   list(folder: string, limit: number, cursor = Number.MAX_SAFE_INTEGER): ConversationPage {
     const rows = this.db

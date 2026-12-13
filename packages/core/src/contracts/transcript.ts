@@ -3,6 +3,12 @@ import type { TranscriptEntry } from './generated';
 const adjacentGapMs = 20_000;
 const overlapGapMs = 1_000;
 
+function gap(previous: TranscriptEntry, next: TranscriptEntry): number {
+  if (previous.providerTiming && next.providerTiming)
+    return next.providerTiming.startMs - previous.providerTiming.endMs;
+  return Date.parse(next.time) - Date.parse(previous.time);
+}
+
 export function voiceContributionId(entry: TranscriptEntry): string | undefined {
   if (entry.origin !== 'voice' || entry.role === 'agent') return;
   return entry.role === 'user' ? (entry.inputId ?? entry.responseId) : entry.responseId;
@@ -12,7 +18,7 @@ export function voiceOverlapOpen(previous: TranscriptEntry, next: TranscriptEntr
   return (
     next.origin === 'voice' &&
     next.providerGen === previous.providerGen &&
-    Date.parse(next.time) - Date.parse(previous.time) <= overlapGapMs
+    gap(previous, next) <= overlapGapMs
   );
 }
 
@@ -31,7 +37,10 @@ export function joinsVoiceContribution(
   const id = voiceContributionId(previous);
   const nextId = voiceContributionId(next);
   if (id !== undefined || nextId !== undefined) return id === nextId;
-  if (adjacent) return Date.parse(next.time) - Date.parse(previous.time) <= adjacentGapMs;
+  if (adjacent) {
+    const limit = previous.providerTiming && next.providerTiming ? overlapGapMs : adjacentGapMs;
+    return gap(previous, next) <= limit;
+  }
   // With no ID, only bridge a brief overlap when the next fragment looks like a continuation.
   return (
     voiceOverlapOpen(previous, next) &&

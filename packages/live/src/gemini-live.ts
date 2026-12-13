@@ -262,7 +262,9 @@ export class GeminiLive implements LiveAdapter {
           providerGen: this.generation,
           role,
           text: delta,
-          ...(role === 'assistant' ? { responseId: this.responseId() } : {}),
+          ...(role === 'assistant'
+            ? { responseId: this.responseId() }
+            : { inputId: `${this.responseId()}_in` }),
         });
       }
     }

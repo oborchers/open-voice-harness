@@ -7862,6 +7862,9 @@
               "providerEventId": {
                 "type": "string"
               },
+              "providerTiming": {
+                "$ref": "#/components/schemas/TranscriptTiming"
+              },
               "inputId": {
                 "type": "string"
               },
@@ -11853,6 +11856,24 @@
           "reference"
         ]
       },
+      "TranscriptTiming": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "startMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "endMs": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "startMs",
+          "endMs"
+        ]
+      },
       "TranscriptInput": {
         "type": "object",
         "additionalProperties": false,
@@ -11906,6 +11927,9 @@
           },
           "typedMessageId": {
             "$ref": "#/components/schemas/TypedMessageId"
+          },
+          "providerTiming": {
+            "$ref": "#/components/schemas/TranscriptTiming"
           },
           "inputId": {
             "type": "string"
@@ -11990,6 +12014,9 @@
           },
           "typedMessageId": {
             "$ref": "#/components/schemas/TypedMessageId"
+          },
+          "providerTiming": {
+            "$ref": "#/components/schemas/TranscriptTiming"
           },
           "inputId": {
             "type": "string"

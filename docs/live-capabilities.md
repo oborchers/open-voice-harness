@@ -62,7 +62,9 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 The [GPT-Live conversation guide][openai-context] and [sideband reference][openai-sideband]
 describe `session.output_transcript.delta` as a fragment with approximate session
 times. The fragment has no documented response ID, and the stream has no final
-transcript event per answer. Reflected sideband audio has session timestamps,
+transcript event per answer. The input delta likewise has no input ID. The
+conversation view uses the provider's fragment timestamps when available.
+Reflected sideband audio has session timestamps,
 but no completed answer range or link to rendered browser samples.
 `session.paused` reports inference standby. Nested `response.event` messages
 describe delegated backend work. The server buffer events
