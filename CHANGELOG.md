@@ -13,6 +13,7 @@
 
 - `GET /v1/settings/secrets` lists key references and whether they are set, without values.
 - `GET /v1/settings/effective` reports the profile name.
+- Use `ovh mcp list`, `ovh mcp login` and `ovh mcp logout` to manage MCP sign-in locally. A running service picks up grant changes on its next MCP request.
 
 ## v0.2.0
 

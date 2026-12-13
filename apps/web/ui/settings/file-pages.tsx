@@ -12,9 +12,8 @@ function Files({ entries, children }: { entries: Entry[]; children?: ReactNode }
     <div className="space-y-4">
       {children}
       <p className="text-sm text-muted">
-        There is nothing to change here yet. Edit these files, then restart OVH. Paths that start
-        with ~/.ovh are in your OVH home, which --home moves. Project files count only in a folder
-        you trusted with ovh trust.
+        There is nothing to change here yet. Edit these files, then restart OVH. ~/.ovh is your OVH
+        home, which --home moves. Project files count only in a folder you trusted with ovh trust.
       </p>
       <ul className="divide-y divide-line rounded-xl border border-line">
         {entries.map(({ title, paths, detail }) => (
@@ -73,6 +72,11 @@ export function McpServers({ profile }: { profile: string }) {
           title: 'Selection',
           detail: 'mcp_servers in your profile names the servers to use.',
           paths: [profileFile(profile)],
+        },
+        {
+          title: 'Status and sign-in',
+          detail: 'Run these in a terminal on the computer that runs OVH.',
+          paths: ['ovh mcp list', 'ovh mcp login <server>'],
         },
       ]}
     />

@@ -18,7 +18,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import type { JsonValue, McpContextInput, McpRuntime, McpSource } from '@ovh/core/contracts';
 import { mcpMessageBytes } from './mcp-limits';
-import { McpOAuth } from './mcp-oauth';
+import { McpOAuth, type McpLogin } from './mcp-oauth';
 
 const transportErrors = new Set<number>([ErrorCode.ConnectionClosed, ErrorCode.RequestTimeout]);
 
@@ -30,8 +30,8 @@ export class McpClient {
   private epoch = 0;
   private retryAt = 0;
   private failures = 0;
-  private blockedTokens = '';
   private oauth: McpOAuth | undefined;
+  private loginFlow: McpOAuth | undefined;
   private secrets: string[] = [];
   private stderr: (() => void) | undefined;
   private readonly requestFetch: McpRuntime['fetch'];
@@ -41,7 +41,7 @@ export class McpClient {
   constructor(
     readonly source: McpSource,
     private readonly runtime: McpRuntime,
-    private readonly onToolsChanged: () => void,
+    private readonly onToolsChanged?: () => void,
   ) {
     this.timeout = source.config.timeout_ms ?? 1800000;
     this.requestFetch = (input, init) =>
@@ -59,8 +59,27 @@ export class McpClient {
     };
   }
   private authorization(): McpOAuth {
-    this.oauth ??= new McpOAuth(this.source, { ...this.runtime, fetch: this.requestFetch });
-    return this.oauth;
+    return new McpOAuth(this.source, { ...this.runtime, fetch: this.requestFetch });
+  }
+  private syncGrant(): void {
+    if (!this.source.config.oauth) return;
+    if (!this.oauth) {
+      this.oauth = this.authorization();
+    } else if (!this.oauth.isCurrent()) {
+      this.disconnect();
+      this.oauth = this.authorization();
+      this.status = 'idle';
+      this.retryAt = 0;
+      this.failures = 0;
+    }
+  }
+  async probe(signal: AbortSignal): Promise<string> {
+    try {
+      await this.connect(signal);
+      return 'ok';
+    } catch {
+      return this.status === 'needs auth' ? this.status : 'error';
+    }
   }
   private createTransport(): Transport {
     const config = this.source.config;
@@ -88,11 +107,10 @@ export class McpClient {
       this.secrets = [key];
       headers['Authorization'] = `Bearer ${key}`;
     }
-    const oauth = config.oauth ? this.authorization() : undefined;
+    const oauth = this.oauth;
     return new StreamableHTTPClientTransport(new URL(config.url), {
-      ...(oauth?.tokens() ? { authProvider: oauth } : {}),
       requestInit: { headers },
-      fetch: this.requestFetch,
+      fetch: oauth ? oauth.fetch : this.requestFetch,
     });
   }
   private captureStderr(transport: StdioClientTransport): void {
@@ -116,7 +134,7 @@ export class McpClient {
     if (capabilities?.tools?.listChanged)
       client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
         this.changes.tools++;
-        this.onToolsChanged();
+        this.onToolsChanged?.();
       });
     if (capabilities?.prompts?.listChanged)
       client.setNotificationHandler(PromptListChangedNotificationSchema, () => {
@@ -139,7 +157,7 @@ export class McpClient {
       if (this.client === client && sessionExpired(error, transport)) {
         this.expired.add(client);
         this.changes.tools++;
-        this.onToolsChanged();
+        this.onToolsChanged?.();
         this.failure(error);
         this.retryAt = 0;
       }
@@ -147,13 +165,10 @@ export class McpClient {
   }
   private async connect(signal?: AbortSignal): Promise<Client> {
     signal?.throwIfAborted();
+    if (!this.connecting) this.syncGrant();
     if (this.client) return this.client;
     if (!this.connecting) {
-      if (
-        this.status === 'needs auth' &&
-        JSON.stringify(this.oauth?.tokens()) === this.blockedTokens
-      )
-        throw new UnauthorizedError();
+      if (this.status === 'needs auth') throw new UnauthorizedError();
       if (this.runtime.now() < this.retryAt) throw new Error('MCP backoff');
       this.connecting = this.open().finally(() => {
         this.connecting = undefined;
@@ -196,7 +211,6 @@ export class McpClient {
   private failure(error: unknown): void {
     const unauthorized = authError(error);
     this.status = unauthorized ? 'needs auth' : 'unavailable';
-    if (unauthorized) this.blockedTokens = JSON.stringify(this.oauth?.tokens());
     this.retryAt = this.runtime.now() + Math.min(60000, 1000 * 2 ** this.failures++);
     this.disconnect();
   }
@@ -270,15 +284,12 @@ export class McpClient {
       };
     }
   }
-  async login(signal?: AbortSignal): Promise<JsonValue> {
-    signal?.throwIfAborted();
+  login(signal?: AbortSignal): Promise<McpLogin> {
     if (this.source.config.transport !== 'http' || !this.source.config.oauth)
-      return { status: 'unavailable' };
-    this.retryAt = 0;
-    this.disconnect();
-    const result = await this.authorization().login(signal ?? new AbortController().signal);
-    this.status = 'needs auth';
-    return result;
+      return Promise.resolve({ status: 'unavailable' });
+    this.loginFlow?.close();
+    this.loginFlow = this.authorization();
+    return this.loginFlow.login(signal);
   }
   private disconnect(): void {
     this.epoch++;
@@ -291,7 +302,7 @@ export class McpClient {
   }
   close(): void {
     this.disconnect();
-    this.oauth?.close();
+    this.loginFlow?.close();
   }
 }
 

@@ -331,8 +331,11 @@ export class McpTools implements McpCall {
       return packed;
     return { ...(packed as Record<string, JsonValue>), nextCursor: result['nextCursor']! };
   }
-  login(server: string, signal?: AbortSignal): Promise<JsonValue> {
-    return this.servers.get(server)?.login(signal) ?? Promise.resolve({ status: 'unavailable' });
+  async login(server: string, signal?: AbortSignal): Promise<JsonValue> {
+    const login = await this.servers.get(server)?.login(signal);
+    if (login?.status === 'needs auth')
+      return { status: login.status, authorizationUrl: login.authorizationUrl };
+    return { status: login?.status ?? 'unavailable' };
   }
   install(tools: Tools, gate: ToolInvocation, attachmentGate?: ToolInvocation): void {
     this.registry = tools;
