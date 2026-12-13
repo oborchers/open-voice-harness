@@ -356,7 +356,7 @@ async function contractFixtures(): Promise<number> {
     oasdiffExceptions(`DR-9999 2026-12-12 ${message}\n`, '2026-12-12') === message + '\n',
     'active oasdiff exception must retain the exact message',
   );
-  return 6;
+  return 5;
 }
 if (import.meta.main) console.log(`${await fixtures()} invalid guardrail fixtures rejected`);
 

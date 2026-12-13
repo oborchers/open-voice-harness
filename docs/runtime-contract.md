@@ -1075,7 +1075,8 @@ The OpenAPI comparison and the commit secret scan use the same Git revision.
 - A GitHub push to `main` uses the branch tip from before the push, including
   when the push contains several commits.
 - A local check uses the merge base with `upstream/main` when an `upstream`
-  remote is configured, or with `origin/main` otherwise. In a fork, add the
+  remote is configured. The check reports when it falls back to `origin/main`.
+  In a fork, add the
   main project repository as `upstream` and run `git fetch upstream main`
   before checking. In a direct clone, run `git fetch origin main`.
 
@@ -1090,12 +1091,13 @@ Istanbul records branch coverage while running entirely on Bun.
 ### API deprecations
 
 Set `"deprecated": true` and give the earliest removal date as
-`"x-sunset": "YYYY-MM-DD"` on the operation, parameter or field in
-`schemas/runtime.json`. Run `bun run generate` to publish the markers in
-OpenAPI. Describe the replacement and date in the release notes and keep the
-deprecated API working until the announced date has passed. Release the
-deprecation before removing the API. Changes that oasdiff still reports as
-breaking require an explicit exception.
+`"x-sunset": "YYYY-MM-DD"` on the operation in `schemas/runtime.json`.
+Run `bun run generate` to validate the date and publish both markers in
+OpenAPI. Describe the replacement and date in the release notes. Release
+the deprecation before removing the operation. The check blocks removal
+before the date recorded in the comparison contract, even if an oasdiff
+exception exists. For parameter and field changes, use the standard
+compatibility checks and exception process.
 
 Record approved exceptions in `scripts/oasdiff-errors.txt`. Add a `#` comment
 with the public issue or pull request link and explain why the change is

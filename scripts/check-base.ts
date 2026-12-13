@@ -33,6 +33,7 @@ export async function checkBase(
   }
 
   const remote = git('remote').split('\n').includes('upstream') ? 'upstream' : 'origin';
+  if (remote === 'origin') console.log('Baseline: origin/main (no upstream remote)');
   return git('merge-base', 'HEAD', `refs/remotes/${remote}/main`);
 }
 

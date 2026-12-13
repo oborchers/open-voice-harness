@@ -6,7 +6,7 @@ import { run } from './run';
 import { fixtures } from './fixtures';
 import { coverageFailures, coverageReport } from './coverage';
 import { withoutGitEnvironment } from './environment';
-import { oasdiffExceptions } from './contract-policy';
+import { assertOperationRemovals, oasdiffExceptions } from './contract-policy';
 import { checkBase } from './check-base';
 
 scanTracked();
@@ -20,12 +20,15 @@ const baseline = Bun.spawnSync(['git', 'show', `${base}:schemas/openapi.json`], 
 });
 if (baseline.exitCode !== 0)
   throw new Error(`OpenAPI baseline unavailable at ${base}: ${baseline.stderr.toString().trim()}`);
-const ignore = oasdiffExceptions(
-  await Bun.file('scripts/oasdiff-errors.txt').text(),
-  new Date().toISOString().slice(0, 10),
-);
+const today = new Date().toISOString().slice(0, 10);
+const ignore = oasdiffExceptions(await Bun.file('scripts/oasdiff-errors.txt').text(), today);
 run(['bun', 'install', '--frozen-lockfile', '--ignore-scripts']);
 run(['bun', 'scripts/generate.ts', '--check']);
+assertOperationRemovals(
+  baseline.stdout.toString(),
+  await Bun.file('schemas/openapi.json').text(),
+  today,
+);
 run([
   'bun',
   '--bun',

@@ -1,6 +1,7 @@
 import { providerContracts } from './provider-contracts';
 import { openApiValue } from './openapi';
 import { artifact } from './artifacts';
+import { operationDeprecation } from './contract-policy';
 import { format, resolveConfig } from 'prettier';
 import type { JSONSchema4 } from 'json-schema';
 import { compile } from 'json-schema-to-typescript';
@@ -184,8 +185,7 @@ const paths = Object.fromEntries(
         method,
         {
           operationId: `${method}_${path.replaceAll('/', '_')}`,
-          ...(route.deprecated === undefined ? {} : { deprecated: route.deprecated }),
-          ...(route['x-sunset'] ? { 'x-sunset': route['x-sunset'] } : {}),
+          ...operationDeprecation(route, `${method.toUpperCase()} ${path}`),
           ...(route.parameters ? { parameters: route.parameters } : {}),
           ...(route.idempotent
             ? {

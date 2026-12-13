@@ -37,9 +37,9 @@ combinations are unavailable.
 
 ## API deprecations
 
-Mark deprecated operations, parameters and fields in `schemas/runtime.json`.
+Mark deprecated operations in `schemas/runtime.json`.
 Announce the replacement and earliest removal date in the release notes.
-Keep the deprecated API working through that date and publish the deprecation
+Keep the deprecated API working until that date and publish the deprecation
 before removing it. Follow the [runtime contract](docs/runtime-contract.md#api-deprecations)
 for sunset annotations and exceptions.
 
