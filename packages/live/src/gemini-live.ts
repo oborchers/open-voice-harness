@@ -19,6 +19,7 @@ import {
   gemini4LiveContext,
   geminiInstructionLimit,
   assertLiveInstructionLimit,
+  startupInstructionBudget,
 } from './instruction-budget';
 import { GeminiInput } from './gemini-media';
 import { geminiUsage } from './gemini-usage';
@@ -105,7 +106,12 @@ export class GeminiLive implements LiveAdapter {
       assertLiveInstructionLimit(
         'gemini-live',
         input.instructions + (input.historyBoundary ?? ''),
-        limit,
+        startupInstructionBudget(
+          'gemini-live',
+          limit,
+          input.tools ?? [],
+          input.contextRenewalRatio,
+        ),
       );
     this.close();
     this.generation = input.providerGen;

@@ -1,11 +1,16 @@
 import { contextBridgeRatio } from '@ovh/core/contracts';
 import type {
   EffectiveConfig,
+  LiveTool,
   ResolvedLive,
   ResolvedSources,
   RuntimeConfig,
 } from '@ovh/core/contracts';
-import { liveCanReadInstructions, liveInstructionMeasurement } from '@ovh/live';
+import {
+  liveCanReadInstructions,
+  liveInstructionMeasurement,
+  startupInstructionBudget,
+} from '@ovh/live';
 import { definition, sourceMetadata } from '@ovh/tools';
 import type { Tools } from '@ovh/tools';
 import { LiveInstructionsTooLong } from '../ingress/relay-output';
@@ -14,7 +19,7 @@ type Workspace = { config: EffectiveConfig; home: string; cwd: string };
 type Part = { source: string; text: string };
 export const instructionReader = 'read_live_instructions';
 
-export function instructionReaderEnabled(profile: RuntimeConfig['profile']): boolean {
+function instructionReaderEnabled(profile: RuntimeConfig['profile']): boolean {
   const allow = profile.tools?.enabled;
   return !allow || allow.includes(instructionReader);
 }
@@ -75,11 +80,17 @@ export function planLiveInstructions(
   input: ReturnType<typeof instructionCore>,
   sources: Part[],
   resolved: ResolvedLive,
-  readerInCatalog: boolean,
+  tools: readonly LiveTool[],
 ) {
   const { adapter, core, timestamp, boundary, backend } = input;
-  const { instructionLimit } = resolved.capabilities;
-  const canRead = readerInCatalog && liveCanReadInstructions(adapter, resolved, instructionReader);
+  const { instructionLimit: limit } = resolved.capabilities;
+  const instructionLimit =
+    limit === undefined
+      ? undefined
+      : startupInstructionBudget(adapter, limit, tools, input.renewalRatio);
+  const canRead =
+    tools.some(({ name }) => name === instructionReader) &&
+    liveCanReadInstructions(adapter, resolved, instructionReader);
   const deferred = new Set<number>();
   const { size, canAppend } = liveInstructionMeasurement(adapter);
   const appendBudget =

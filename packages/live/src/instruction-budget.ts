@@ -1,7 +1,8 @@
-import { LiveConnectionRejected } from '@ovh/core/contracts';
-import type { ResolvedLive } from '@ovh/core/contracts';
+import { LiveConnectionRejected, contextBridgeRatio } from '@ovh/core/contracts';
+import type { LiveTool, ResolvedLive } from '@ovh/core/contracts';
 import { gptConnectionOptions } from './adapter-settings';
 import { countAppendTokens, preloadTokenizer } from './gpt-injection';
+import { geminiDeclarations } from './gemini-tools';
 
 export const gptInstructionLimit = 16384;
 export const gptStartupInstructionBudget = Math.floor(gptInstructionLimit * 0.95);
@@ -41,6 +42,20 @@ export function liveInstructionMeasurement(adapter: string) {
     canAppend: adapter === 'gpt-live',
     includesHistoryBoundary: adapter === 'gemini-live',
   };
+}
+
+export function startupInstructionBudget(
+  adapter: string,
+  limit: number,
+  tools: readonly LiveTool[],
+  ratio?: number,
+): number {
+  if (adapter !== 'gemini-live') return limit;
+  const declarations = geminiDeclarations(tools);
+  const toolTokens = declarations.length
+    ? liveInstructionSize(adapter, JSON.stringify([{ functionDeclarations: declarations }]))
+    : 0;
+  return Math.max(0, Math.floor(limit * contextBridgeRatio(ratio)) - toolTokens);
 }
 
 export function assertLiveInstructionLimit(adapter: string, value: string, limit: number): void {

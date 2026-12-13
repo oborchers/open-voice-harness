@@ -1,12 +1,9 @@
 import { LiveInstructionsTooLong } from '../ingress/relay-output';
-import {
-  instructionCore,
-  instructionReaderEnabled,
-  instructionSources,
-  planLiveInstructions,
-  sourceSizes,
-} from './live-instructions';
-import { loadSources } from './sources';
+import { instructionCore, planLiveInstructions, sourceSizes } from './live-instructions';
+import { toolServices } from './tools';
+import { openState } from './tokens';
+import { voiceToolCatalog } from './voice';
+import { agentToolCatalog } from '@ovh/agents';
 import type { RegisteredLiveAdapter, RuntimeConfig } from '@ovh/core/contracts';
 import { bindPolicy } from '../ingress/security';
 import { SetupFailure } from '../ingress/setup';
@@ -66,7 +63,6 @@ function instructionChecks(
   }
   const { resolved } = selection;
   if (!resolved.capabilities.instructionLimit) return [];
-  const { sources } = loadSources(loaded, []);
   const input = instructionCore(
     loaded,
     resolved.summary
@@ -74,11 +70,12 @@ function instructionChecks(
       : undefined,
   );
   try {
+    const { instructions, tools } = startupCatalog(loaded, resolved);
     const { deferredSources, delivery } = planLiveInstructions(
       input,
-      instructionSources(sources),
+      instructions,
       resolved,
-      instructionReaderEnabled(profile),
+      tools,
     );
     return deferredSources.length
       ? [
@@ -91,6 +88,34 @@ function instructionChecks(
   } catch (error) {
     if (!(error instanceof LiveInstructionsTooLong)) throw error;
     return [{ status: 'FAIL', message: error.message }];
+  }
+}
+
+/** Resolve the same local startup declarations without invoking tools or connecting to MCP. */
+function startupCatalog(
+  loaded: ReturnType<typeof configuration>,
+  resolved: import('@ovh/core/contracts').ResolvedLive,
+) {
+  const { store } = openState(':memory:');
+  try {
+    const services = toolServices(store, store.resume(loaded.cwd).id, structuredClone(loaded));
+    const bound = services.bind(services.createGate());
+    try {
+      for (const definition of agentToolCatalog({ approvalMode: true, askAnswer: true }))
+        bound.register(definition, () => Promise.reject(new Error('Doctor does not invoke tools')));
+      const catalog = voiceToolCatalog(loaded.config.values.profile, {
+        ...services.voiceTools,
+        ...(resolved.canonicalTools
+          ? { definitions: () => services.tools.modelDefinitions() }
+          : {}),
+        resolved,
+      });
+      return { instructions: services.voiceTools.instructions, tools: catalog.tools };
+    } finally {
+      bound.close();
+    }
+  } finally {
+    store.close();
   }
 }
 

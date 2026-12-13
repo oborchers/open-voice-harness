@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Fixed call startup refusals caused by oversized Live instructions. GPT-Live can append trusted rules after startup. If they cannot fit the provider context, Open Voice Harness keeps them accessible in pages and reports the affected sources in `ovh doctor`.
+- Fixed GPT-Live rejecting call start with HTTP 400 `Instructions must not exceed 16384 tokens` when linked rule files were large. Overflow uses trusted appends or paged references. `ovh doctor` identifies affected sources.
 
 ## v0.2.0
 

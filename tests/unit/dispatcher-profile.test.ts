@@ -33,7 +33,7 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
   const { values: runtime } = config;
   const { store } = harness();
   const sessionId = store.resume('/test').id;
-  const requests: { type: string; session?: { delegation: unknown } }[] = [];
+  const requests: { type: string; session?: { instructions: string; delegation: unknown } }[] = [];
   const live = configuredLive(runtime, {
     open(events) {
       queueMicrotask(() => events.open());
@@ -61,11 +61,16 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
     relay.receive(client, JSON.stringify({ type: 'hello', version: 1 }));
     await Promise.resolve();
     expect(requests[0]?.type).toBe('session.start');
+    expect(requests[0]?.session?.instructions).toContain('Voice instructions');
     const delegation = requests[0]?.session?.delegation;
     expect(delegation).toMatchObject({
       type: 'responses',
       responses: { model: 'test-dispatcher' },
     });
+    expect(delegation).toHaveProperty(
+      'responses.instructions',
+      expect.stringContaining('Dispatcher instructions'),
+    );
     expect(delegation).not.toHaveProperty('responses.parallel_tool_calls');
     runtime.profile.live.adapters!['gpt-live']!.transport = 'webrtc';
     expect(() => configuredLive(runtime)).not.toThrow();

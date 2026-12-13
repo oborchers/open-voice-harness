@@ -104,7 +104,7 @@ export function voiceRelay(
         instructionCore(loaded, timestamp),
         tools.instructions,
         resolved,
-        available.tools.some(({ name }) => name === instructionReader),
+        available.tools,
       );
       return {
         instructions: profileText(plan.instructions),
@@ -137,7 +137,7 @@ function recordingProfile(profile: RuntimeConfig['profile'], prompt: string) {
   });
 }
 
-function voiceToolCatalog(
+export function voiceToolCatalog(
   profile: RuntimeConfig['profile'],
   tools: { resolved: ResolvedLive; definitions(): LiveTool[]; hostedTools: HostedTool[] },
 ) {

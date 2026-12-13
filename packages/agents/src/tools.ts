@@ -35,6 +35,13 @@ export interface AgentToolService {
 function taskId(value: string) {
   return parseId('task', value);
 }
+export function agentToolCatalog(options: { approvalMode: boolean; askAnswer: boolean }) {
+  return agentDefinitions.filter(
+    ({ name }) =>
+      (name !== 'approval_mode' || options.approvalMode) &&
+      (name !== 'ask_answer' || options.askAnswer),
+  );
+}
 export function registerAgentTools(ports: {
   registry: ToolRegistration;
   agents: AgentToolService;
@@ -99,11 +106,11 @@ export function registerAgentTools(ports: {
     },
     request_answer: async (args) => ({ ...(await ports.answer(requestAnswer(args))) }),
   };
-  for (const definition of agentDefinitions) {
-    if (definition.name === 'approval_mode' && !ports.approvalMode) continue;
-    if (definition.name === 'ask_answer' && !ports.askAnswer) continue;
+  for (const definition of agentToolCatalog({
+    approvalMode: Boolean(ports.approvalMode),
+    askAnswer: Boolean(ports.askAnswer),
+  }))
     ports.registry.register(definition, (input) => handlers[definition.name]!(object(input)));
-  }
 }
 function attachmentIds(value: JsonValue | undefined) {
   const ids = (value ?? []) as string[];
