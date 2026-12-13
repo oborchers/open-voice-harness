@@ -66,11 +66,12 @@ export class ToolProcesses {
       child.stdin.on('error', () => {
         /* Child may close stdin early. */
       });
-      let escalation: ReturnType<typeof setTimeout> | undefined;
+      let escalation: Promise<void> | undefined;
       const stop = () => {
-        if (!child.pid || escalation) return;
-        signalGroup(child.pid, 'SIGTERM');
-        escalation = setTimeout(() => signalGroup(child.pid!, 'SIGKILL'), 100);
+        const pid = child.pid;
+        if (!pid || escalation) return;
+        signalGroup(pid, 'SIGTERM');
+        escalation = Bun.sleep(100).then(() => signalGroup(pid, 'SIGKILL'));
       };
       this.running.set(stop, signal);
       signal?.addEventListener('abort', stop, { once: true });
@@ -104,7 +105,14 @@ export class ToolProcesses {
           settled = true;
           clearTimeout(drainLimit);
           finish();
-          resolve({ exitCode: code ?? -1, timedOut, ...output.result() });
+          // A leader can exit and close its pipes while a descendant still ignores TERM.
+          resolve(
+            Promise.resolve(escalation).then(() => ({
+              exitCode: code ?? -1,
+              timedOut,
+              ...output.result(),
+            })),
+          );
         };
         // Drain final stdout, but never wait indefinitely for an app's inherited pipes.
         const drainLimit = setTimeout(complete, escalation ? 150 : 50);

@@ -286,10 +286,11 @@ test('real op subprocess receives stdin template, never argv values or unrelated
     { mode: 0o700 },
   );
   const oldPath = process.env['PATH'];
-  process.env['PATH'] = `${bin}:${oldPath ?? ''}`;
+  process.env['PATH'] = bin;
   process.env['OVH_TEST_PROVIDER_KEY'] = 'unrelated-sentinel';
   clean.push(() => {
-    process.env['PATH'] = oldPath;
+    if (oldPath === undefined) delete process.env['PATH'];
+    else process.env['PATH'] = oldPath;
     delete process.env['OVH_TEST_PROVIDER_KEY'];
   });
   const store = secretStore('op', options);
@@ -300,7 +301,7 @@ test('real op subprocess receives stdin template, never argv values or unrelated
     `#!${process.execPath}\nconsole.error('op-sentinel');process.exit(1);`,
     { mode: 0o700 },
   );
-  expect(store.get('vault/item/password')).rejects.toThrow('op: unavailable');
+  await expect(store.get('vault/item/password')).rejects.toThrow('op: unavailable');
 });
 
 import { main } from '../../apps/cli';

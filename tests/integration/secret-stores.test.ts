@@ -179,6 +179,9 @@ test('Bun API binding uses only an isolated service; tests cannot use the defaul
   const get = spyOn(Bun.secrets, 'get').mockResolvedValue('native-sentinel');
   const set = spyOn(Bun.secrets, 'set').mockResolvedValue(undefined);
   const remove = spyOn(Bun.secrets, 'delete').mockResolvedValue(true);
+  const bus = process.env['DBUS_SESSION_BUS_ADDRESS'];
+  // The spies replace the keychain, so the Linux availability check needs only an address.
+  process.env['DBUS_SESSION_BUS_ADDRESS'] = 'fixture-ignored-by-keychain-mock';
   try {
     expect(() => secretStore('bun', { home: '/unused' })).toThrow('bun: invalid');
     const store = secretStore('bun', options);
@@ -193,6 +196,8 @@ test('Bun API binding uses only an isolated service; tests cannot use the defaul
       value: 'native-sentinel',
     });
   } finally {
+    if (bus === undefined) delete process.env['DBUS_SESSION_BUS_ADDRESS'];
+    else process.env['DBUS_SESSION_BUS_ADDRESS'] = bus;
     get.mockRestore();
     set.mockRestore();
     remove.mockRestore();
