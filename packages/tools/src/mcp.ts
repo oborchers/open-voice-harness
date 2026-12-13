@@ -107,7 +107,7 @@ export class McpTools implements McpCall {
   warmCatalog(): void {
     for (const server of this.servers.values()) {
       // Executables start only through discovery, with its hooks and disclosure.
-      if (server.source.config.transport !== 'http') continue;
+      if (server.source.config.transport !== 'http' || this.directBytes.has(server)) continue;
       server.warmCatalog();
     }
   }
