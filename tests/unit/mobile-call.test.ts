@@ -26,7 +26,7 @@ function phone() {
     setActionHandler(action: string, handler: () => void) {
       handlers.set(action, handler);
     },
-    setMicrophoneActive(active: boolean) {
+    setMicrophoneActive(active: boolean): Promise<void> | void {
       microphone.push(active);
       return Promise.resolve();
     },
@@ -145,6 +145,34 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
   f.put(true);
   expect(controls).toHaveLength(5);
 });
+
+test.each(['returns undefined', 'throws synchronously'])(
+  'call cleanup completes when setMicrophoneActive %s',
+  async (behavior) => {
+    const f = phone();
+    const mobile = new MobileCall(f.window, () => {}, undefined);
+    f.media.setMicrophoneActive = (active) => {
+      f.microphone.push(active);
+      if (behavior === 'throws synchronously') throw new Error('Unsupported microphone state');
+      return undefined;
+    };
+
+    mobile.begin({ finish() {}, toggleMute() {} });
+    mobile.update(ready);
+    await Bun.sleep(0);
+    expect(f.media.playbackState).toBe('playing');
+    expect(f.locks).toHaveLength(1);
+    mobile.update({ phase: 'ending', status: 'ended' });
+
+    expect(f.microphone).toEqual([true, false]);
+    expect(f.session.type).toBe('auto');
+    expect(f.handlers.get('hangup')).toBeNull();
+    expect(f.handlers.get('togglemicrophone')).toBeNull();
+    expect(f.media.metadata).toBeNull();
+    expect(f.media.playbackState).toBe('none');
+    expect(f.locks[0]!.released).toBe(true);
+  },
+);
 
 test('screen lock can remain off, reject or resolve after a call ends', async () => {
   const f = phone();

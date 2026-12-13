@@ -4,7 +4,7 @@ type AudioSession = EventTarget & { type: string; state: string };
 type Action = MediaSessionAction | 'hangup' | 'togglemicrophone';
 type CallMediaSession = Omit<MediaSession, 'setActionHandler'> & {
   setActionHandler(action: Action, handler: MediaSessionActionHandler | null): void;
-  setMicrophoneActive?(active: boolean): Promise<void>;
+  setMicrophoneActive?(active: boolean): Promise<void> | void;
 };
 type MobileWindow = Window & typeof globalThis;
 export const keepAwakeKey = 'ovh.keepAwake';
@@ -75,7 +75,7 @@ export class MobileCall {
   begin(controls: { finish: () => void; toggleMute: () => void }): void {
     if (this.audio && this.tapForCapture) {
       this.previousAudioType = this.audio.type;
-      this.audio.type = 'play-and-record';
+      this.setAudioType('play-and-record');
     }
     this.action('hangup', controls.finish);
     this.action('togglemicrophone', controls.toggleMute);
@@ -116,7 +116,23 @@ export class MobileCall {
     const microphone = this.phase !== 'reconnecting' && !this.interrupted && !this.muted;
     if (microphone === this.microphone) return;
     this.microphone = microphone;
-    void media.setMicrophoneActive?.(microphone).catch(() => {});
+    void this.setMicrophoneActive(microphone);
+  }
+
+  private async setMicrophoneActive(active: boolean): Promise<void> {
+    try {
+      await this.media?.setMicrophoneActive?.(active);
+    } catch {
+      // Some browsers expose this method but reject microphone state changes.
+    }
+  }
+
+  private setAudioType(type: string): void {
+    try {
+      if (this.audio) this.audio.type = type;
+    } catch {
+      // Audio routing is optional and must not interrupt call setup or cleanup.
+    }
   }
 
   private setMetadata(media: CallMediaSession, label: string): void {
@@ -185,7 +201,7 @@ export class MobileCall {
   private end(): void {
     this.releaseLock();
     if (this.previousAudioType !== undefined) {
-      this.audio!.type = this.previousAudioType;
+      this.setAudioType(this.previousAudioType);
       this.previousAudioType = undefined;
     }
     actions.forEach((action) => this.action(action, null));
@@ -194,7 +210,7 @@ export class MobileCall {
     if (this.media) {
       this.media.metadata = null;
       this.media.playbackState = 'none';
-      void this.media.setMicrophoneActive?.(false).catch(() => {});
+      void this.setMicrophoneActive(false);
     }
   }
 }
