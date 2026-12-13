@@ -1,3 +1,5 @@
+import { responsesSelection } from './responses-selection';
+import { validateResponsesEffort } from './responses-models';
 import { geminiInstructionLimit } from './instruction-budget';
 import {
   detectionSettings,
@@ -120,6 +122,8 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
     if (!model) throw new Error('GPT-Live requires a model');
     if (delegation !== 'client' && !backendModel)
       throw new Error('Responses delegation requires responsesModel');
+    const selection = responsesSelection(optionsResolved);
+    if (selection) validateResponsesEffort(selection.model, selection.reasoningEffort);
     if (transport === 'webrtc') webRtcIdleTimeout(input.idle);
     const contextLimit = input.settings['contextLimit'];
     return {
@@ -133,9 +137,11 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
   },
   resolve(input) {
     const client = input.optionsResolved.delegation === 'client';
+    const delegationSelection = responsesSelection(input.optionsResolved);
     return {
       ...resolveDetection(input, input.detection, 'local'),
       connection: input.connection,
+      ...(delegationSelection ? { delegationSelection } : {}),
       transport: input.transport,
       capabilities: gptCapabilities(input),
       offerTools: true,

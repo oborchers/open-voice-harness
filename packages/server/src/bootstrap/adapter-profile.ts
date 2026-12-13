@@ -62,8 +62,7 @@ export function validField(field: Field, value: AdapterSettingValue): boolean {
 function choiceAllowed(field: Field, value: AdapterSettingValue): boolean {
   if (typeof value !== 'string' || value.trim().length === 0) return false;
   return (
-    ['model', 'voice'].includes(field.key) ||
-    Boolean(field.options?.some((option) => option.value === value))
+    field.customChoice === true || Boolean(field.options?.some((option) => option.value === value))
   );
 }
 

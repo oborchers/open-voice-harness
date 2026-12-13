@@ -3,7 +3,11 @@
     "transport": "websocket",
     "model": "gpt-live-1.1",
     "capabilities": [
-      "audio", "model:gpt-live-1.1", "interruption:local", "tools:responses",
+      "audio",
+      "responses-backend:gpt-6-luna",
+      "responses-backend:gpt-6.1-terra",
+      "responses-backend:gpt-6.2-sol",
+      "responses-backend:gpt-6.3-astra", "model:gpt-live-1.1", "interruption:local", "tools:responses",
       "tools:client", "hosted:web_search", "context:acknowledged", "usage:cumulative"
     ]
   },
@@ -11,7 +15,12 @@
     "transport": "webrtc",
     "model": "gpt-live-1.1",
     "capabilities": [
-      "audio", "model:gpt-live-1.1", "interruption:local", "tools:responses", "tools:client"
+      "audio",
+      "responses-backend:gpt-6-luna",
+      "responses-backend:gpt-6.1-terra",
+      "responses-backend:gpt-6.2-sol",
+      "responses-backend:gpt-6.3-astra",
+      "model:gpt-live-1.1", "interruption:local", "tools:responses", "tools:client"
     ]
   }
 ]

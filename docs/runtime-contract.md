@@ -2665,7 +2665,10 @@ descriptor. Changes save automatically. The response from
 public values, defaults, overrides, origins and availability.
 
 The server discovers models using each adapter’s own credential. It caches
-results for five minutes and logs provider lookup failures. The static catalog
+results for five minutes and logs provider lookup failures. Send
+`?catalog=false` on GET or PUT to use the static catalog in the response
+without a provider catalog lookup. The composer uses this option.
+The static catalog
 remains available in the dialog when a lookup fails. A model or voice in the
 profile can be outside the catalog if the provider accepts it.
 
@@ -2689,8 +2692,26 @@ references, endpoints and profile-only fields have no browser write path.
 Writes require a same-origin browser operator. A bearer token alone cannot
 change voice settings. Both methods stay on the browser listener when the API
 listener is separate. The server saves overrides per working folder and profile.
-The adapter and tool settings apply to the next call. An active call and its
-reconnections keep their original selection.
+Adapter and tool choices apply to the next call. With GPT-Live Responses
+delegation, the `responsesModel` and `responsesEffort` fields declare
+`applies: "next-response"` and can update the backend of an active call.
+`optionsBy` lists the available effort levels and documented defaults by
+model. An omitted override inherits the profile, including
+`options.responses.reasoning.effort`. An explicit `provider-default` leaves
+effort out of the next startup payload and preserves the reasoning summary.
+A model or effort outside the effective model's supported pairing returns
+HTTP 400. Custom model IDs are accepted.
+
+An update is saved before the server asks the provider to apply it. The
+optional `call` member identifies the latest change with `changeId`. A PUT
+waits up to three seconds for acknowledgment and can return `pending`.
+GET reports later acknowledgments and rejections during the call, including
+after a browser reconnect. `next-call` means the saved choice will take
+effect on the next call. For example, an unknown provider default cannot
+replace an explicit effort on an open connection. A provider rejection
+does not undo a saved override. A late validation error can leave the
+provider's current settings unusable until the next call. An answer already
+running may finish with the previous model.
 
 Agent approvals use the existing `/v1/settings/approvals` endpoint and take effect
 immediately for the working folder. The dialog requires explicit confirmation
@@ -2754,6 +2775,7 @@ In GPT-Live settings, **Local speech sensitivity** (`startSensitivity`) adjusts
 the browser's speech detector for local playback interruption. It applies to
 WebRTC and WebSocket independently of the provider's WebRTC speech wake
 threshold. GPT-Live handles active turn detection internally on both transports.
+The runtime adds no provider-specific instruction to suppress spoken listening cues.
 
 Gemini `outputTurn` events identify a source audio range
 `[startPosition, endPosition)` at 24 kHz. Transcript entries may carry the

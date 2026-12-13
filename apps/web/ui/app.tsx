@@ -17,6 +17,7 @@ import { Header } from './header';
 import { Home, type HomeAuth } from './home';
 import { useAuth, useMedia, usePreference } from './hooks';
 import type { Ports } from './hooks';
+import { useLivePreferences, type LivePreferences } from './live-preferences';
 import { SetupGate, type Theme } from './setup';
 import { sectionOf } from './settings/pages';
 import { SettingsPage } from './settings/settings-page';
@@ -103,7 +104,7 @@ function HomeContent({
   );
 }
 
-function Content({ ws, panels, ports, answer, auth }: ContentProps) {
+function Content({ ws, panels, ports, answer, auth, livePreferences }: ContentProps) {
   const { state, call, viewed, live, calling } = ws;
   const { draft, attach, asked } = useInput(ports, ws, answer);
   const [stopError, setStopError] = useState<string>();
@@ -119,6 +120,7 @@ function Content({ ws, panels, ports, answer, auth }: ContentProps) {
     draft,
     ...(asked ? { asked } : {}),
     touch: useMedia(ports, touchQuery),
+    livePreferences,
   };
   const finish = () => call.finish();
   const elsewhere = calling && live && <CallElsewhere back={() => ws.open(live)} finish={finish} />;
@@ -166,6 +168,7 @@ interface ContentProps {
   panels: Panels;
   ports: Ports;
   answer: Answer | undefined;
+  livePreferences: LivePreferences;
 }
 function emptyText(ws: Workspace, here: boolean): string {
   if (ws.historyFailed) return 'This conversation could not be loaded.';
@@ -274,25 +277,38 @@ function SettingsStatus({ ws, leave }: { ws: Workspace; leave: () => void }) {
   );
 }
 
-function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
-  const [answerNotice, setAnswerNotice] = useState<string>();
-  const panels = usePanels(ports);
-  const auth = useAuth(ports);
-  const settings = useSettingsEntry(ports, panels.close);
-  const inSettings = settings.section !== undefined;
-  const sendAnswer: Answer = async (value) => {
-    setAnswerNotice(undefined);
+function useAnswerFeedback(ports: Ports, closePanels: () => void) {
+  const [notice, setNotice] = useState<string>();
+  const send: Answer = async (value) => {
+    setNotice(undefined);
     try {
       await ports.api.answer(value);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409 && error.reason) {
-        panels.close();
-        setAnswerNotice(error.reason);
+        closePanels();
+        setNotice(error.reason);
       }
       throw error;
     }
   };
-  const answer: Answer | undefined = auth && auth !== 'signed-out' ? sendAnswer : undefined;
+  return { notice, send, dismiss: () => setNotice(undefined) };
+}
+
+function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
+  const panels = usePanels(ports);
+  const auth = useAuth(ports);
+  const settings = useSettingsEntry(ports, panels.close);
+  const inSettings = settings.section !== undefined;
+  const connected = ws.state.phase === 'active' && ws.state.status !== 'reconnecting';
+  const livePreferences = useLivePreferences(ports.api, ports.env, {
+    calling: ws.calling,
+    includeCatalog:
+      settings.section === '' || settings.section === 'models' || settings.section === 'voice',
+    refreshKey: `${ws.live ?? ws.viewed ?? ''}:${connected}`,
+  });
+  const answerFeedback = useAnswerFeedback(ports, panels.close);
+  const answer: Answer | undefined =
+    auth && auth !== 'signed-out' ? answerFeedback.send : undefined;
   // The live transcript carries its own "Waiting for approval" line.
   const viewedLive = ws.viewed && ws.viewed === ws.live;
   return (
@@ -318,18 +334,25 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
             toggleTasks={panels.toggleTasks}
             toggleTheme={theme.toggle}
           />
-          {answerNotice && (
+          {answerFeedback.notice && (
             <div className="flex items-center justify-between gap-2 px-4 py-1 text-sm text-warn">
               <p role="alert" className="max-h-24 min-w-0 overflow-auto break-words">
-                {answerNotice}
+                {answerFeedback.notice}
               </p>
-              <Button size="sm" variant="ghost" onClick={() => setAnswerNotice(undefined)}>
+              <Button size="sm" variant="ghost" onClick={answerFeedback.dismiss}>
                 Dismiss
               </Button>
             </div>
           )}
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
-          <Content ws={ws} panels={panels} ports={ports} answer={answer} auth={auth} />
+          <Content
+            ws={ws}
+            panels={panels}
+            ports={ports}
+            answer={answer}
+            auth={auth}
+            livePreferences={livePreferences}
+          />
         </main>
         <Activity ws={ws} panels={panels} answer={answer} />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
@@ -341,6 +364,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
           auth={auth}
           calling={ws.calling}
           folder={ws.folder}
+          livePreferences={livePreferences}
           status={<SettingsStatus ws={ws} leave={ports.env.route.home} />}
         />
       )}

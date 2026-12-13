@@ -2082,6 +2082,16 @@ export interface LiveSettingField {
   customChoice?: boolean;
   writable: "browser" | "profile";
   default?: string | number | boolean;
+  applies?: "next-call" | "next-response";
+  optionsBy?: {
+    key: string;
+    options: {
+      [k: string]: string[];
+    };
+    defaults?: {
+      [k: string]: string;
+    };
+  };
   visibleWhen?: {
     key: string;
     value: string | number | boolean;
@@ -4077,12 +4087,25 @@ export interface SetupResult {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveSelectionStatus".
+ */
+export interface LiveSelectionStatus {
+  changeId: string;
+  status: "applied" | "pending" | "rejected" | "next-call";
+  model: string;
+  reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+  message?: string;
+  previousModel?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "LiveSettings".
  */
 export interface LiveSettings {
   selected: AdapterName;
   selectedOrigin: string;
   adapters: LiveAdapterSettings[];
+  call?: LiveSelectionStatus;
   applies: "next-call";
 }
 /**

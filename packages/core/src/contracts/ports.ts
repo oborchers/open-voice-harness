@@ -21,6 +21,7 @@ import type {
   PendingInput,
   AudioHeader,
   LiveEvent,
+  LiveSelectionStatus,
   PlaybackProgress,
   ProfileText,
   ProviderCloseReason,
@@ -52,6 +53,8 @@ export interface Digest {
   hash(text: string): string;
 }
 
+export type LiveDelegationSelection = Pick<LiveSelectionStatus, 'model' | 'reasoningEffort'>;
+
 export interface LiveAdapter {
   readonly capabilities: LiveCapabilities;
   readonly immediateWork?: boolean;
@@ -72,6 +75,11 @@ export interface LiveAdapter {
     context?: { interruptionId: string; responseId: string | null },
   ): boolean;
   power?(state: string): boolean;
+  updateDelegation?(
+    selection: LiveDelegationSelection,
+    changeId: string,
+    report: (status: LiveSelectionStatus) => void,
+  ): Promise<LiveSelectionStatus['status']>;
   negotiate?(offer: string): Promise<string>;
   close(reason?: ProviderCloseReason): void;
 }

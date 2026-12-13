@@ -46,6 +46,9 @@ export function replaceableLive(
     close: (reason) => current.adapter.close(reason),
   };
   const bindOptionalPorts = () => {
+    if (current.adapter.updateDelegation)
+      adapter.updateDelegation = current.adapter.updateDelegation.bind(current.adapter);
+    else delete adapter.updateDelegation;
     if (current.adapter.negotiate)
       adapter.negotiate = current.adapter.negotiate.bind(current.adapter);
     else delete adapter.negotiate;

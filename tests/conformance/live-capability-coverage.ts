@@ -7,8 +7,10 @@ export function requireLiveCapabilities(
   const { id, settings, interruption, tools, context, resume, fork, usage } = descriptor;
   const modelOptions = settings.find(({ key }) => key === 'model')?.options;
   const models = modelOptions?.map(({ value }) => value) ?? [undefined];
+  const responsesModels = settings.find(({ key }) => key === 'responsesModel')?.options ?? [];
   const required = [
     'audio',
+    ...responsesModels.map(({ value }) => 'responses-backend:' + value),
     ...interruption.sources.map((source) => 'interruption:' + source),
     ...tools.modes.map((mode) => 'tools:' + mode),
     ...tools.hostedTools.map((tool) => 'hosted:' + tool),

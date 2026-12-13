@@ -124,9 +124,12 @@ test('real audio relay frames microphone/output, local clear sends no provider c
   expect(await client.next()).toMatchObject({ type: 'ready' });
   expect(received[0]).toHaveProperty(
     'session.instructions',
+    expect.stringContaining('Test profile'),
+  );
+  expect(received[0]).not.toHaveProperty(
+    'session.instructions',
     expect.stringContaining('Wait until the caller has finished speaking'),
   );
-  expect(received[0]).toHaveProperty('session.instructions', expect.stringContaining('mhm'));
   expect(received[0]).not.toHaveProperty('session.wake_policy');
   expect(received[0]).not.toHaveProperty('session.turn_detection');
   const packet: AudioPacket = {

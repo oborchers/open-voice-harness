@@ -37,7 +37,14 @@ export function matrixRows(markdown: string, id: string): Map<string, string> {
   const section = markdown.split(/^## /m).find((part) => part.startsWith(id + '\n'));
   if (!section) throw new Error('Missing Live capability matrix for ' + id);
   const rows = new Map<string, string>();
-  for (const line of section.split('\n').filter((line) => line.startsWith('|'))) {
+  let responsesModels = false;
+  for (const line of section.split('\n')) {
+    if (!line.startsWith('|')) {
+      responsesModels = false;
+      continue;
+    }
+    if (line === '| Model | Effort choices | Default | Source | Checked |') responsesModels = true;
+    if (responsesModels) continue;
     const [capability, provider, ovh, reason] = line
       .split('|')
       .slice(1, -1)
