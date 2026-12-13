@@ -80,7 +80,7 @@ export interface LiveAdapter {
     changeId: string,
     report: (status: LiveSelectionStatus) => void,
   ): Promise<LiveSelectionStatus['status']>;
-  negotiate?(offer: string): Promise<string>;
+  negotiate?(offer: string, answerReady?: (sdp: string) => void): Promise<string>;
   close(reason?: ProviderCloseReason): void;
 }
 /** Server-owned checkpoint. Provider session identifiers stay off the browser channel. */

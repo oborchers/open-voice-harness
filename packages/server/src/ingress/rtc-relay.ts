@@ -41,22 +41,30 @@ export class RtcRelay {
     this.offerGeneration = undefined;
     const generation = state.session.providerGen;
     o.startup('offer_received');
+    let sent = false;
+    const answer = (sdp: string) => {
+      const current = o.state();
+      if (
+        sent ||
+        !current.active ||
+        generation !== current.session.providerGen ||
+        link !== current.link
+      )
+        return;
+      sent = true;
+      o.startup('answer_sent');
+      o.send(
+        JSON.stringify({
+          type: 'connection',
+          reason: 'webrtc_answer',
+          providerGen: generation,
+          sdp,
+        }),
+      );
+    };
     void o.live
-      .negotiate(control.sdp)
-      .then((sdp) => {
-        const current = o.state();
-        if (current.active && generation === current.session.providerGen && link === current.link) {
-          o.startup('answer_sent');
-          o.send(
-            JSON.stringify({
-              type: 'connection',
-              reason: 'webrtc_answer',
-              providerGen: generation,
-              sdp,
-            }),
-          );
-        }
-      })
+      .negotiate(control.sdp, answer)
+      .then(answer)
       .catch(() => {
         const current = o.state();
         if (current.active && generation === current.session.providerGen) o.retry();

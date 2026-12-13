@@ -43,6 +43,7 @@ function fixture(
   withPosition = false,
   withCapture = false,
   diagnosticEvents?: ClientPorts['diagnosticEvents'],
+  startup?: { connected: boolean; playTone: boolean },
 ) {
   const records: string[] = [];
   const output: boolean[] = [];
@@ -74,6 +75,7 @@ function fixture(
   let endTone = Promise.resolve();
   const client = new VoiceClient({
     scheduler: time.scheduler,
+    ...(startup ? { startupClock: () => Date.parse(time.clock.now()) } : {}),
     ...(diagnosticEvents ? { diagnosticEvents } : {}),
     health: () => {
       health++;
@@ -105,6 +107,7 @@ function fixture(
           answers.push(sdp);
           return Promise.resolve();
         },
+        ...(startup ? { rtcConnected: () => startup.connected } : {}),
         confirmUser() {
           confirmations++;
         },
@@ -130,9 +133,10 @@ function fixture(
         stop() {
           stops++;
         },
-        play(name) {
+        play(name, started) {
           plays.push(name);
           if (name === 'ended') return endTone;
+          if (startup?.playTone) started?.();
           return fails === 'play' ? Promise.reject(new Error('tone failed')) : Promise.resolve();
         },
         close() {
@@ -219,6 +223,63 @@ function fixture(
     },
   };
 }
+test('the initial ready tone requires active ICE and records its actual scheduling', async () => {
+  const startup = { connected: false, playTone: true };
+  const f = fixture(false, false, undefined, startup);
+  await f.client.start();
+  f.time.advance(50);
+  f.network.open();
+  f.network.data(JSON.stringify({ ...welcome, transport: 'webrtc', startupTracing: true }));
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'webrtc_answer', providerGen: 1, sdp: 'answer' }),
+  );
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(f.client.phase).toBe('starting');
+  expect(f.plays).toEqual([]);
+  startup.connected = true;
+  f.time.advance(150);
+  f.audio.startup?.('ice_connected');
+  f.audio.mediaReady?.();
+  expect(f.client.phase).toBe('active');
+  const marks = f.sent
+    .map((raw) => parseAudioControl(JSON.parse(String(raw))))
+    .flatMap((control) => (control.type === 'call_start' ? [control.mark] : []));
+  expect(marks.map((mark) => mark.phase)).toEqual([
+    'click',
+    'conversation_selected',
+    'socket_open',
+    'welcome',
+    'answer_received',
+    'provider_ready',
+    'device_configured',
+    'ice_connected',
+    'ready_tone_started',
+  ]);
+  expect(marks.at(-1)).toMatchObject({ sinceClickMs: 200 });
+  f.audio.mediaReady?.();
+  expect(f.plays).toEqual(['ready']);
+  await f.client.finish();
+});
+
+test('a missing tone produces a skip observation, while older servers get no startup controls', async () => {
+  for (const startupTracing of [true, false]) {
+    const f = fixture(false, false, undefined, { connected: true, playTone: false });
+    await f.client.start();
+    f.network.open();
+    f.network.data(JSON.stringify({ ...welcome, startupTracing }));
+    f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+    await settle();
+    const controls = f.sent.map((raw) => parseAudioControl(JSON.parse(String(raw))));
+    expect(controls.some((control) => control.type === 'call_start')).toBe(startupTracing);
+    expect(
+      controls.some(
+        (control) => control.type === 'call_start' && control.mark.phase === 'ready_tone_skipped',
+      ),
+    ).toBe(startupTracing);
+    await f.client.finish();
+  }
+});
 test('browser diagnostics use the current control connection and remove the listeners on finish', async () => {
   let report: Parameters<NonNullable<ClientPorts['diagnosticEvents']>>[0] | undefined;
   const f = fixture(false, false, (record) => {

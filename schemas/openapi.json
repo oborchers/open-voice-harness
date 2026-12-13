@@ -6995,6 +6995,8 @@
               "socket_open",
               "welcome",
               "device_configured",
+              "detector_ready",
+              "earcons_ready",
               "sdp_local",
               "ice_gathered",
               "offer_sent",
@@ -7865,8 +7867,7 @@
                   "session_started",
                   "instructions_appending",
                   "instructions_sent",
-                  "instructions_acknowledged",
-                  "fork_context_sent"
+                  "instructions_acknowledged"
                 ]
               },
               "parts": {
@@ -13399,6 +13400,9 @@
               "setup_required",
               "ready"
             ]
+          },
+          "preloadVoiceDetector": {
+            "type": "boolean"
           },
           "providers": {
             "type": "array",

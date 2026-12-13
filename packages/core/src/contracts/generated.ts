@@ -432,8 +432,7 @@ export type LiveEvent =
         | "session_started"
         | "instructions_appending"
         | "instructions_sent"
-        | "instructions_acknowledged"
-        | "fork_context_sent";
+        | "instructions_acknowledged";
       parts?: number;
     }
   | {
@@ -2391,6 +2390,8 @@ export interface CallStartMark {
     | "socket_open"
     | "welcome"
     | "device_configured"
+    | "detector_ready"
+    | "earcons_ready"
     | "sdp_local"
     | "ice_gathered"
     | "offer_sent"
@@ -4149,6 +4150,7 @@ export interface SetupError {
  */
 export interface SetupStatus {
   status: "setup_required" | "ready";
+  preloadVoiceDetector?: boolean;
   providers?: {
     id: AdapterName;
     label: string;

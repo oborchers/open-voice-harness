@@ -49,14 +49,55 @@ export async function sileroModel(
   };
 }
 const fetchModel = () => fetch('/vad/silero_vad_v6.3.onnx');
+let loadingRuntime: Promise<ModelRuntime> | undefined;
+let loadingModel: Promise<ArrayBuffer> | undefined;
+
+/** Download the engine while the model weights are in flight. ORT reuses the loaded engine. */
+function loadRuntime(): Promise<ModelRuntime> {
+  return (loadingRuntime ??= Promise.all([
+    import('onnxruntime-web/wasm'),
+    fetch('/ort/ort-wasm-simd-threaded.wasm'),
+  ])
+    .then(async ([ort, response]) => {
+      if (!response.ok) throw new Error('Silero runtime unavailable');
+      ort.env.wasm.wasmBinary = await response.arrayBuffer();
+      return ort;
+    })
+    .catch((error: unknown) => {
+      loadingRuntime = undefined;
+      throw error;
+    }));
+}
+
+async function modelBytes(asset: () => Promise<Response>): Promise<ArrayBuffer> {
+  const response = await asset();
+  if (!response.ok) throw new Error('Silero model unavailable');
+  return response.arrayBuffer();
+}
+
+function defaultModelBytes(): Promise<ArrayBuffer> {
+  return (loadingModel ??= modelBytes(fetchModel).catch((error: unknown) => {
+    loadingModel = undefined;
+    throw error;
+  }));
+}
+
+/** Prime the downloads without opening the microphone or a paid provider session. */
+export function warmSilero(): void {
+  void Promise.all([defaultModelBytes(), loadRuntime()]).catch(() => {
+    // A call can retry and surface an error if a required asset is still unavailable.
+  });
+}
+
 export async function loadSilero(input?: {
   asset: () => Promise<Response>;
   runtime: ModelRuntime;
 }): Promise<ProbabilityModel> {
-  const response = await (input?.asset ?? fetchModel)();
-  if (!response.ok) throw new Error('Silero model unavailable');
-  return sileroModel(
-    await response.arrayBuffer(),
-    input?.runtime ?? (await import('onnxruntime-web/wasm')),
-  );
+  const [bytes, ort] = await Promise.all([
+    input ? modelBytes(input.asset) : defaultModelBytes(),
+    input?.runtime ?? loadRuntime(),
+  ]);
+  const model = await sileroModel(bytes, ort);
+  if (!input) delete ort.env.wasm.wasmBinary;
+  return model;
 }

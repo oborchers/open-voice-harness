@@ -60,5 +60,16 @@ test('RTC relay retries only failed current negotiation and fences late answers'
     for (let i = 0; i < 5; i++) await Promise.resolve();
   }
   expect(sent).toHaveLength(1);
+  stateLink = link;
+  adapter.negotiate = (_sdp: string, answerReady?: (sdp: string) => void) => {
+    answerReady?.('early answer');
+    return Promise.resolve('early answer');
+  };
+  rtc.event({ type: 'rtc.offer_requested', providerGen: 0 });
+  rtc.control(offer, link);
+  expect(sent).toHaveLength(2);
+  expect(JSON.parse(sent[1]!)).toMatchObject({ reason: 'webrtc_answer', sdp: 'early answer' });
+  await Promise.resolve();
+  expect(sent).toHaveLength(2);
   store.close();
 });

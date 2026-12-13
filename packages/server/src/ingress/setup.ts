@@ -10,6 +10,7 @@ import type {
 export interface SetupControl {
   issue(): Promise<SetupIssue | undefined>;
   providers(): NonNullable<SetupStatus['providers']>;
+  preloadVoiceDetector?(): boolean;
   write(input: SetupInput): Promise<SetupResult>;
 }
 
@@ -65,7 +66,11 @@ export async function setupRoute(
   local: boolean,
 ): Promise<Response> {
   if (request.method === 'GET') {
-    if (!(await control.issue())) return setupJson({ status: 'ready' });
+    if (!(await control.issue()))
+      return setupJson({
+        status: 'ready',
+        ...(control.preloadVoiceDetector?.() ? { preloadVoiceDetector: true } : {}),
+      });
     const providers = local ? control.providers() : [];
     return setupJson({
       status: 'setup_required',

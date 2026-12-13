@@ -28,8 +28,9 @@ function fixture(options?: ConstructorParameters<typeof GptWebRtc>[4]) {
   let createWait: Promise<void> = Promise.resolve();
   let attachWait: Promise<void> = Promise.resolve();
   const provider: WebRtcProvider = {
-    async create(input, offer) {
+    async create(input, offer, _signal, authorized) {
       requests.push({ input, offer });
+      authorized?.();
       await createWait;
       if (rejectCreate) throw new Error('test create failure');
       return {
@@ -156,8 +157,15 @@ test('WebRTC requests an offer per generation and becomes ready only after serve
       attached = resolve;
     }),
   );
-  const pending = s.live.negotiate('offer');
+  const answers: string[] = [];
+  const pending = s.live.negotiate('offer', (answer) => answers.push(answer));
   await settle();
+  expect(answers).toEqual(['answer']);
+  expect(s.events).toContainEqual({
+    type: 'rtc.startup',
+    phase: 'provider_authorized',
+    providerGen: 1,
+  });
   expect(s.events.some((e) => e.type === 'ready')).toBe(false);
   expect(s.live.negotiate('duplicate')).rejects.toThrow('unavailable');
   attached();
@@ -168,6 +176,11 @@ test('WebRTC requests an offer per generation and becomes ready only after serve
   expect(s.live.power('wake')).toBe(false);
   s.receive({ type: 'session.started', event_id: 'started', session: {} });
   expect(s.events.filter((e) => e.type === 'ready')).toHaveLength(1);
+  expect(s.events.at(-1)).toEqual({
+    type: 'rtc.startup',
+    phase: 'session_started',
+    providerGen: 1,
+  });
   s.live.connect({ ...input, providerGen: 2 });
   expect(s.events.at(-1)).toEqual({ type: 'rtc.offer_requested', providerGen: 2 });
   s.live.close();

@@ -131,9 +131,10 @@ export class RtcMedia {
       }
     };
     peer.oniceconnectionstatechange = () => {
-      if (this.peer === peer && ['connected', 'completed'].includes(peer.iceConnectionState)) {
+      if (this.peer === peer && this.connected()) {
         this.metrics?.connected(this.environment.now());
         this.events.startup?.('ice_connected');
+        this.events.mediaReady?.();
       }
     };
     peer.onconnectionstatechange = () => {
@@ -194,6 +195,9 @@ export class RtcMedia {
       this.metrics?.answer(sdp);
       this.schedule(peer);
     }
+  }
+  connected(): boolean {
+    return ['connected', 'completed'].includes(this.peer?.iceConnectionState ?? '');
   }
   private schedule(peer: RTCPeerConnection): void {
     this.cancel?.();

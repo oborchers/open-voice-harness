@@ -17,7 +17,8 @@ import type {
   IdleConfig,
 } from '@ovh/core/contracts';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
-import { object, voiceOutput } from './protocol';
+import { object, text, voiceOutput } from './protocol';
+import { startupInstructionEvent } from './gpt-injection';
 import { startupContext } from './gpt-context';
 import { mediaForkConfig, webRtcClient } from './gpt-recording';
 
@@ -115,7 +116,7 @@ export class GptWebRtc extends GptLive {
     this.abort = new AbortController();
     this.emit({ type: 'rtc.offer_requested', providerGen: input.providerGen });
   }
-  async negotiate(offer: string): Promise<string> {
+  async negotiate(offer: string, answerReady?: (sdp: string) => void): Promise<string> {
     if (!this.input || !this.callbacks || this.negotiating || this.session)
       throw new Error('WebRTC negotiation unavailable');
     this.negotiating = true;
@@ -129,6 +130,8 @@ export class GptWebRtc extends GptLive {
       this.forked = forked;
       this.session = session;
       this.recordingStarted({ id: session.id, store: session.recordingEnabled });
+      // ICE in the browser can run during the server control-channel handshake.
+      answerReady?.(session.answer);
       try {
         await this.attach(false);
       } catch (error) {
@@ -185,7 +188,14 @@ export class GptWebRtc extends GptLive {
     if (!signal?.aborted) this.startupPhase('provider_session_created');
     return { session, forked: false };
   }
-  protected override startupPhase(
+  protected override sendStartupInstructions(): boolean {
+    const parts = this.startupInstructions.length;
+    if (parts) this.startupPhase('instructions_appending', parts);
+    const sent = super.sendStartupInstructions();
+    if (sent) this.startupPhase('instructions_sent', parts);
+    return sent;
+  }
+  private startupPhase(
     phase: Extract<LiveEvent, { type: 'rtc.startup' }>['phase'],
     parts?: number,
   ): void {
@@ -281,7 +291,14 @@ export class GptWebRtc extends GptLive {
       if (this.seen.size > 4096) this.seen.delete(this.seen.values().next().value!);
     } else if (this.replayed(event)) return;
     if (event['type'] === gptProviderEvents.sessionStarted) this.startupPhase('session_started');
-    else this.callbacks?.message(data);
+    else {
+      if (
+        event['type'] === gptProviderEvents.instructionsAppended &&
+        text(event['client_event_id']).startsWith(startupInstructionEvent)
+      )
+        this.startupPhase('instructions_acknowledged');
+      this.callbacks?.message(data);
+    }
   }
   private replayed(event: { [key: string]: unknown }): boolean {
     const type = String(event['type']);

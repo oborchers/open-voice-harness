@@ -5,12 +5,12 @@ import type { JsonValue } from '@ovh/core/contracts';
 import { sessionReport } from '../../packages/server/src/ingress/report';
 import { formatReport } from '../../packages/server/src/bootstrap/report';
 const profile = effectiveConfig([], false).values.profile;
-const sample = (seq: number, data: JsonValue) =>
+const sample = (seq: number, data: JsonValue, type = 'playback.webrtc_stats') =>
   parseEvent({
     schemaVersion: 1,
     seq,
     time: `2026-12-11T12:00:0${seq}.000Z`,
-    type: 'playback.webrtc_stats',
+    type,
     sessionId: 'ses_00000000000000000000000000',
     clientGen: 1,
     providerGen: 1,
@@ -18,6 +18,59 @@ const sample = (seq: number, data: JsonValue) =>
     refs: [],
     data,
   });
+
+test('startup reports browser time, server time and only observed connection phases', () => {
+  const mark = {
+    phase: 'ice_pair_selected',
+    atMs: Date.parse('2026-12-11T12:00:03.250Z'),
+    sinceClickMs: 1800,
+    selectedPair: { local: { kind: 'relay', relayProtocol: 'tls' }, remote: { kind: 'host' } },
+  };
+  const control = {
+    type: 'call_start',
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 0,
+    mark,
+  };
+  expect(parseAudioControl(control)).toEqual(control);
+  expect(() =>
+    parseAudioControl({
+      ...control,
+      mark: {
+        ...mark,
+        selectedPair: { ...mark.selectedPair, local: { kind: 'relay', address: 'test' } },
+      },
+    }),
+  ).toThrow();
+  const result = sessionReport(
+    [
+      sample(1, {}, 'live.rtc.offer_requested'),
+      sample(2, { phase: 'offer_received' }, 'call.startup'),
+      sample(3, { phase: 'provider_request', parts: 2 }, 'live.rtc.startup'),
+      sample(4, { mark }, 'playback.call_start'),
+      sample(5, {}, 'live.ready'),
+    ],
+    profile,
+  );
+  expect(result.callStartup.phases.map(({ phase }) => phase)).toEqual([
+    'offer_requested',
+    'offer_received',
+    'provider_request',
+    'ice_pair_selected',
+    'provider_ready',
+  ]);
+  expect(result.callStartup.phases[2]).toMatchObject({ source: 'server', parts: 2 });
+  expect(result.callStartup.phases[3]).toMatchObject({
+    source: 'browser',
+    time: '2026-12-11T12:00:03.250Z',
+    receivedAt: '2026-12-11T12:00:04.000Z',
+    sinceClickMs: 1800,
+    selectedPair: mark.selectedPair,
+  });
+  expect(formatReport(result)).toContain('"phase":"ice_pair_selected"');
+  expect(formatReport(result)).not.toContain('ready_tone_started');
+});
 test('synthetic concealment spike retains its wall time and reference light in both report forms', () => {
   const r = sessionReport(
     [

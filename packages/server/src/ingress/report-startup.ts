@@ -24,7 +24,7 @@ export function reportStartup(events: Event[]) {
       providerGen: event.providerGen,
     };
     if (event.type === 'playback.call_start') {
-      const { atMs, ...mark } = data['mark'] as unknown as CallStartMark;
+      const { atMs, ...mark } = data['mark'] as CallStartMark;
       return [
         {
           ...generation,

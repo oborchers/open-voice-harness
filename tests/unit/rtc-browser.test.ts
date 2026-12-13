@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import type { AudioControl, AudioWelcome } from '@ovh/core/contracts';
 import type { DeviceState } from '../../apps/web/client/ports';
 import { RtcMedia, rtcEnvironment } from '../../apps/web/platform/rtc';
+import { candidateKinds, selectedPair } from '../../apps/web/platform/rtc-startup';
 import type { RtcEnvironment } from '../../apps/web/platform/rtc';
 import { virtualTime } from './time';
 
@@ -19,6 +20,34 @@ const welcome: AudioWelcome = {
   earcons: false,
   strings: {},
 };
+test('startup summarizes candidate kinds and the selected transport without logging addresses', () => {
+  const sdp = [
+    'a=candidate:1 1 UDP 1 host.test 111 typ host',
+    'a=candidate:2 1 UDP 1 relay.test 222 typ relay',
+    'a=candidate:3 1 UDP 1 stun.test 333 typ srflx',
+    'a=candidate:4 1 UDP 1 other.test 444 typ prflx',
+    'a=candidate:5 1 UDP 1 other.test 444 typ other',
+    'a=candidate:6 1 UDP 1 other.test 444 typ host',
+  ].join('\r\n');
+  expect(candidateKinds(sdp)).toEqual(['host', 'relay', 'srflx', 'prflx']);
+  const rows = new Map<string, object>([
+    ['transport', { type: 'transport', selectedCandidatePairId: 'chosen' }],
+    ['chosen', { localCandidateId: 'local', remoteCandidateId: 'remote' }],
+    ['local', { candidateType: 'relay', protocol: 'udp', relayProtocol: 'tls', address: 'hidden' }],
+    ['remote', { candidateType: 'host', protocol: 'tcp', relayProtocol: 'unknown' }],
+  ]);
+  const stats: RTCStatsReport = rows;
+  expect(selectedPair(stats)).toEqual({
+    local: { kind: 'relay', protocol: 'udp', relayProtocol: 'tls' },
+    remote: { kind: 'host', protocol: 'tcp' },
+  });
+  rows.set('remote', { candidateType: 'srflx' });
+  expect(selectedPair(stats)?.remote).toEqual({ kind: 'srflx' });
+  rows.delete('remote');
+  expect(selectedPair(stats)).toBeUndefined();
+  rows.delete('chosen');
+  expect(selectedPair(stats)).toBeUndefined();
+});
 export function rtcFixture(source?: MediaStream) {
   const time = virtualTime();
   const order: string[] = [];

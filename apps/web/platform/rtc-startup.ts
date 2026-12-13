@@ -34,7 +34,7 @@ export function selectedPair(stats: RTCStatsReport): CallStartMark['selectedPair
   });
   if (!pairId) return;
   const pair = stats.get(pairId) as StatsRow | undefined;
-  const local = candidate(stats.get(String(pair?.['localCandidateId'])));
-  const remote = candidate(stats.get(String(pair?.['remoteCandidateId'])));
+  const local = candidate(stats.get(String(pair?.['localCandidateId'])) as StatsRow | undefined);
+  const remote = candidate(stats.get(String(pair?.['remoteCandidateId'])) as StatsRow | undefined);
   if (local && remote) return { local, remote };
 }

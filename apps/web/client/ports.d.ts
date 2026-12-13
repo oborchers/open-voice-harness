@@ -21,6 +21,7 @@ export interface DeviceEvents {
   state(event: DeviceState): void;
   error(): void;
   health?(): void;
+  mediaReady?(): void;
   startup?(phase: CallStartMark['phase'], detail?: StartupDetail): void;
 }
 export interface VoiceDevice {
@@ -31,6 +32,7 @@ export interface VoiceDevice {
   receive(packet: AudioPacket): void;
   offer?(): Promise<string | undefined>;
   answer?(sdp: string): Promise<void>;
+  rtcConnected?(): boolean;
   mute?(muted: boolean): void;
   confirmUser?(): void;
   disconnect?(): void;
@@ -55,7 +57,7 @@ export interface ClientPorts {
     record: (kind: 'error' | 'unhandledrejection', message: string, id: string) => void,
   ): () => void;
   scheduler: Scheduler;
-  startupClock?(): number;
+  startupClock?(this: void): number;
   health?(): void;
   output?(playing: boolean): void;
   record?(event: string, detail: string): void;

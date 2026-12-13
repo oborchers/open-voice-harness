@@ -392,7 +392,6 @@ export class VoiceRelay implements AudioRelay {
       this.options.live,
       this.options.resolved,
     );
-    this.ready = false;
     this.limits.open(remaining);
     if (update) {
       this.signal('reconnecting');
@@ -466,8 +465,7 @@ export class VoiceRelay implements AudioRelay {
       return;
     }
     this.idle.deliveryEvent(event);
-    recordLiveEvent(this.options.store, this.session.id, event);
-    if (event.type === 'rtc.startup') return;
+    if (!recordLiveEvent(this.options.store, this.session.id, event)) return;
     if (event.type === 'transportRenewed') {
       this.renewingTransport = event.phase === 'started';
       this.ready = event.phase === 'completed';

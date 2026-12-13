@@ -69,3 +69,4 @@ export function instructionAppends(parts: string[], eventId: string): string[] {
     }),
   );
 }
+export const startupInstructionEvent = 'startup_instruction_';

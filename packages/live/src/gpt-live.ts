@@ -30,6 +30,7 @@ import {
   fitsAppend,
   instructionAppends,
   splitForAppend,
+  startupInstructionEvent,
 } from './gpt-injection';
 import { startupContext } from './gpt-context';
 import { gptLiveCapabilities, gptPriceVersion } from './gpt-capabilities';
@@ -38,8 +39,6 @@ import { GptAudio } from './gpt-audio';
 import { GptRecording, socketForkStart } from './gpt-recording';
 
 export { gptPriceVersion, gptActiveUsdPerMinute, gptLiveCapabilities } from './gpt-capabilities';
-
-const startupInstructionEvent = 'startup_instruction_';
 
 const transcriptEvents: readonly string[] = [
   gptProviderEvents.inputTranscriptDelta,
@@ -85,7 +84,7 @@ export class GptLive implements LiveAdapter {
   private forkContextId: string | undefined;
   private admitted: LiveRecordingHistory | undefined;
   private omittedOnFallback = 0;
-  private startupInstructions: string[] = [];
+  protected startupInstructions: string[] = [];
   private readonly delegationUpdate: GptDelegationUpdate;
   constructor(
     private readonly factory: LiveSocketFactory,
@@ -269,11 +268,6 @@ export class GptLive implements LiveAdapter {
       this.started(event);
       return;
     }
-    if (
-      type === gptProviderEvents.instructionsAppended &&
-      text(event['client_event_id']).startsWith(startupInstructionEvent)
-    )
-      this.startupPhase('instructions_acknowledged');
     if (this.delegationUpdate.event(type, event)) return;
     this.client?.event(event);
     if (type === gptProviderEvents.usageUpdated) this.usage(event);
@@ -310,7 +304,6 @@ export class GptLive implements LiveAdapter {
         if (this.active && token === this.token) this.forkFailed();
         return;
       }
-      this.startupPhase('fork_context_sent');
     }
     // Audio may be needed to advance the provider timeline and acknowledge an append.
     this.forked = false;
@@ -320,25 +313,15 @@ export class GptLive implements LiveAdapter {
       ...(this.expiresAt !== undefined ? { expiresAt: this.expiresAt } : {}),
     });
   }
-  private sendStartupInstructions(): boolean {
+  protected sendStartupInstructions(): boolean {
     // A control-channel reattach does not start a new conversation.
     const parts = this.startupInstructions.splice(0);
-    if (!parts.length) {
-      this.startupPhase('instructions_sent', 0);
-      return true;
-    }
-    this.startupPhase('instructions_appending', parts.length);
+    if (!parts.length) return true;
     this.setContextUsed(this.contextUsed + appendTokenCount(parts));
-    const sent = instructionAppends(parts, startupInstructionEvent).every((command) =>
+    return instructionAppends(parts, startupInstructionEvent).every((command) =>
       this.send(command),
     );
-    if (sent) this.startupPhase('instructions_sent', parts.length);
-    return sent;
   }
-  protected startupPhase(
-    _phase: Extract<LiveEvent, { type: 'rtc.startup' }>['phase'],
-    _parts?: number,
-  ): void {}
   protected recordingStarted(session: Record<string, unknown>): void {
     if (!this.forked && this.omittedOnFallback) this.omitted('startup', this.omittedOnFallback);
     this.omittedOnFallback = 0;
