@@ -85,6 +85,7 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
       },
       async exercise(f, probe) {
         await verifyWire(f, transport, probe, variant === 'configured');
+        await probe('typed-input', () => verifyTypedInput(f));
         await probe('interruption:local', () => {
           expect(f.selection.resolved.interruptionSource).toBe('local');
           expect(f.selection.resolved.localDetector.startThreshold).toBe(0.65);
@@ -138,6 +139,69 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
     })),
   ),
 );
+
+function verifyTypedInput(f: LiveFixture): void {
+  const { peer, live, events } = f;
+  const idleReply = profileText('Answer aloud.');
+  peer.receive({
+    type: 'session.output_transcript.delta',
+    delta: 'A story begins.',
+    start_ms: 10,
+    end_ms: 20,
+  });
+  const offset = peer.sent.length;
+  const input = f.envelope('What does a watchmaker do? '.repeat(400));
+  expect(live.sendText?.(input, idleReply)).toBe(true);
+  const frames = peer.sent.slice(offset).map(
+    (frame) =>
+      JSON.parse(frame) as {
+        content: string;
+        event_id: string;
+      },
+  );
+  const instruction = frames.pop()!;
+  expect(instruction).toMatchObject({
+    type: 'session.instructions.append',
+    delegation_id: null,
+  });
+  expect(instruction.content).toContain('Stop your previous reply');
+  expect(instruction.content).toEndWith(idleReply);
+  expect(instruction.content).not.toContain('watchmaker');
+  expect(frames.length).toBeGreaterThan(1);
+  expect([...frames, instruction].every(({ content }) => fitsAppend(content))).toBe(true);
+  expect(
+    frames
+      .map((frame) => {
+        expect(frame).toMatchObject({ type: 'session.thinking.append', delegation_id: null });
+        return (JSON.parse(frame.content) as { external: typeof input }).external.text;
+      })
+      .join(''),
+  ).toBe(input.text);
+  const eventOffset = events.length;
+  for (const frame of frames)
+    peer.receive({ type: 'session.thinking.appended', client_event_id: frame.event_id });
+  expect(events).toHaveLength(eventOffset);
+  peer.receive({ type: 'session.instructions.appended', client_event_id: instruction.event_id });
+  expect(events.slice(eventOffset)).toEqual([
+    { type: 'injectAck', providerGen: 7, id: input.id, mode: 'silent' },
+  ]);
+  peer.advance(1000);
+  expect(live.sendText?.(f.envelope('What time is it?'), idleReply)).toBe(true);
+  expect(JSON.parse(peer.sent.at(-1)!) as object).toMatchObject({
+    type: 'session.instructions.append',
+    content: idleReply,
+  });
+  for (const raw of peer.sent.slice(-2)) {
+    const frame = JSON.parse(raw) as { type: string; event_id: string };
+    peer.receive({
+      type:
+        frame.type === 'session.thinking.append'
+          ? 'session.thinking.appended'
+          : 'session.instructions.appended',
+      client_event_id: frame.event_id,
+    });
+  }
+}
 
 async function verifyFork(
   f: LiveFixture,

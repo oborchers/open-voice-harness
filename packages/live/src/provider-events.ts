@@ -18,6 +18,7 @@ export const gptProviderEvents = {
   appendInputAudio: 'session.input_audio.append',
   inputTranscriptDelta: 'session.input_transcript.delta',
   appendInstructions: 'session.instructions.append',
+  instructionsAppended: 'session.instructions.appended',
   outputAudioDelta: 'session.output_audio.delta',
   outputTranscriptDelta: 'session.output_transcript.delta',
   sessionPaused: 'session.paused',
@@ -30,6 +31,12 @@ export const gptProviderEvents = {
   thinkingAppended: 'session.thinking.appended',
   usageUpdated: 'session.usage.updated',
 } as const;
+
+export const gptAppendAcknowledgments: readonly string[] = [
+  gptProviderEvents.commentaryAppended,
+  gptProviderEvents.thinkingAppended,
+  gptProviderEvents.instructionsAppended,
+];
 
 export const geminiProviderKeys = {
   realtimeInput: 'realtimeInput',

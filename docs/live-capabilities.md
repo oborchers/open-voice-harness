@@ -42,7 +42,7 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Active turn detection | [Built into full-duplex GPT-Live][openai-live] | GPT-Live 1 and 1.1 handle active turns on WebRTC and WebSocket. | The [create-session][openai-create] and [primary WebSocket][openai-wire] schemas expose no active speech threshold, end-of-speech silence, eagerness or automatic interruption setting. |
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
-| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | The provider acknowledges the context append. It does not correlate a spoken output turn to that append. |
+| Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | Both transports send attributed caller text and a separate instruction to yield and answer. Receipt confirms both appends. The provider does not correlate a spoken output turn to those appends. |
 | Interruption | [Full-duplex speech][openai-live] | Local | A user transcript or 2500 ms of continuous local detector activity triggers the local stop. Profiles can disable the confirmation wait. Browser suspicion ducks on WebRTC and WebSocket. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
@@ -252,8 +252,22 @@ were checked on 2026-12-13 for the backend model and its reasoning settings.
 
 Set `typedInput = "text-model"` under `profile.live.adapters.gpt-live` to
 choose the separate text model during a call. With `typedInput = "live"`,
-text without attachments goes to GPT-Live. GPT-Live reports whether it
-accepted the text as context. The transcript carries its spoken reply.
+text without attachments goes to GPT-Live. The [Live reference][openai-wire]
+exposes user-role items at session startup. During an active call,
+`session.thinking.append` carries the caller's text, and a separate
+`session.instructions.append` asks the model to answer. Recent assistant audio
+or captions add a request to stop the previous reply. The provider may finish
+a short fragment of speech first. The transcript carries the reply. The next
+typed message waits for both acknowledgments. A missing receipt becomes
+unconfirmed after 30 seconds or when the provider closes.
+
+The [Live reference][openai-wire] applies the 16,384-token instruction limit
+to the startup field. Each runtime append has its own 500-token limit. OVH
+counts both the typed context and the reply instruction against the running
+conversation context window.
+
+Gemini uses the [documented realtime text input][gemini-live] for a typed
+user turn. Its separate history update path continues to carry silent context.
 
 Set `clientReadOnly = true` in the same section to restrict Client delegation
 to tools classified as reads. Use `profile.tools.enabled` to grant named

@@ -2,7 +2,7 @@ import { GptDelegationUpdate } from './gpt-delegation-update';
 import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
 import { gptConnectionOptions } from './adapter-settings';
 import { audioSpec, LiveConnectionRejected } from '@ovh/core/contracts';
-import { gptProviderEvents } from './provider-events';
+import { gptAppendAcknowledgments, gptProviderEvents } from './provider-events';
 import type {
   ClientDispatcherPorts,
   AudioPacket,
@@ -27,7 +27,7 @@ import { Responses } from './responses';
 import {
   appendContent,
   appendTokenCount,
-  fitsAppend,
+  GptInjectionReceipts,
   instructionAppends,
   splitForAppend,
 } from './gpt-injection';
@@ -47,20 +47,10 @@ const transcriptEvents: readonly string[] = [
 ];
 let connectionSequence = 0;
 
-interface PendingInjection {
-  mode: InjectionMode;
-  id: string;
-  remaining: number;
-  typed?: ExternalEnvelope;
-}
-
 export class GptLive implements LiveAdapter {
   readonly capabilities: LiveCapabilities;
   get immediateWork(): boolean {
-    return (
-      Boolean(this.client?.pending || this.responses?.pending) ||
-      [...this.injections.values()].some((injection) => injection.typed)
-    );
+    return Boolean(this.client?.pending || this.responses?.pending) || this.injections.typedPending;
   }
   private readonly listeners = new Set<(event: LiveEvent) => void>();
   private socket: LiveSocket | undefined;
@@ -75,9 +65,10 @@ export class GptLive implements LiveAdapter {
   private expiresAt: number | undefined;
   private injection = 0;
   private contextUsed = 0;
+  private speechIdle: (() => void) | undefined;
   protected startupInput: LiveConnect | undefined;
   protected startupFrame: ReturnType<typeof startupContext>['event'] | undefined;
-  private readonly injections = new Map<string, PendingInjection>();
+  private readonly injections: GptInjectionReceipts;
   private responses: Responses | undefined;
   private client: ClientDispatcher | undefined;
   protected recording: GptRecording | undefined;
@@ -95,6 +86,15 @@ export class GptLive implements LiveAdapter {
     private readonly forkSocket?: (id: string) => LiveSocketFactory,
   ) {
     this.capabilities = clientPorts ? { ...capabilities, toolMode: 'client' } : capabilities;
+    this.injections = new GptInjectionReceipts(scheduler, (injectionId) =>
+      this.emit({
+        type: 'error',
+        providerGen: this.generation,
+        code: 'provider_observation',
+        message: 'Live text delivery is unconfirmed',
+        injectionId,
+      }),
+    );
     this.delegationUpdate = new GptDelegationUpdate(
       (event) => this.ready && (this.socket?.send(JSON.stringify(event)) ?? false),
       scheduler,
@@ -148,7 +148,6 @@ export class GptLive implements LiveAdapter {
     this.ready = false;
     this.forkContextId = undefined;
     this.admitted = context.admitted;
-    this.injections.clear();
     const token = ++this.token;
     const continuationSeconds = input.idle?.continuationTimeoutSeconds ?? 0;
     this.responses =
@@ -238,6 +237,8 @@ export class GptLive implements LiveAdapter {
     this.active = false;
     this.ready = false;
     this.injections.clear();
+    this.speechIdle?.();
+    this.speechIdle = undefined;
     this.client?.close();
     this.emit({
       type: 'closed',
@@ -275,10 +276,7 @@ export class GptLive implements LiveAdapter {
     else if (this.powerEvent(type)) return;
     else if (type === gptProviderEvents.outputAudioDelta) this.audio(text(event['delta']));
     else if (transcriptEvents.includes(type)) this.transcript(type, event);
-    else if (
-      type === gptProviderEvents.commentaryAppended ||
-      type === gptProviderEvents.thinkingAppended
-    )
+    else if (gptAppendAcknowledgments.includes(type))
       this.ack(text(event['client_event_id']), number(event['end_ms']));
     else this.delegationEvent(type, event);
   }
@@ -353,22 +351,31 @@ export class GptLive implements LiveAdapter {
     const diagnostic = providerDiagnostic(error);
     if (this.forked || (!this.ready && requestRejected))
       this.error('provider_rejected', diagnostic);
-    else if (!requestRejected) this.error('provider_error', diagnostic);
-    else
-      this.emit({
-        type: 'error',
-        providerGen: this.generation,
-        code: 'provider_command_rejected',
-        message: 'Provider command rejected',
-        ...diagnostic,
-      });
+    else if (requestRejected || append?.typed) this.commandRejected(diagnostic, clientId);
+    else this.error('provider_error', diagnostic);
   }
-  private transcript(type: string, event: { [key: string]: unknown }): void {
-    if (type === gptProviderEvents.outputTranscriptDelta) this.clearTypedInjections();
+  private commandRejected(diagnostic: ProviderDiagnostic, clientId: string): void {
+    const append = this.injections.get(clientId);
+    if (append?.typed) this.injections.forget(append);
+    this.emit({
+      type: 'error',
+      providerGen: this.generation,
+      code: 'provider_command_rejected',
+      message: append?.typed ? 'Provider rejected typed input' : 'Provider command rejected',
+      ...(append?.typed ? { injectionId: append.id } : {}),
+      ...diagnostic,
+    });
+  }
+  private transcript(type: string, event: Record<string, unknown>): void {
+    if (type === gptProviderEvents.outputTranscriptDelta) this.observeSpeech();
     this.emit(gptTranscript(type, event, this.generation));
   }
-  private clearTypedInjections(): void {
-    for (const [id, injection] of this.injections) if (injection.typed) this.injections.delete(id);
+  private observeSpeech(): void {
+    // Live sends no end-of-speech event. WebRTC also exposes output captions on the sideband.
+    this.speechIdle?.();
+    this.speechIdle = this.scheduler?.after(1000, () => {
+      this.speechIdle = undefined;
+    });
   }
   private powerEvent(type: string): boolean {
     if (type !== gptProviderEvents.sessionPaused && type !== gptProviderEvents.sessionResumed)
@@ -420,7 +427,7 @@ export class GptLive implements LiveAdapter {
   }
   private audio(audio: string): void {
     const samples = this.codec.decode(audio);
-    if (samples.length) this.clearTypedInjections();
+    if (samples.length) this.observeSpeech();
     const size = audioSpec.framing.maxFrameSamples;
     for (let offset = 0; offset < samples.length; offset += size) {
       const packet = samples.subarray(offset, offset + size);
@@ -474,60 +481,61 @@ export class GptLive implements LiveAdapter {
   }
   sendText(input: ExternalEnvelope, reply?: ProfileText): boolean {
     if (!this.ready || !this.active || !reply) return false;
+    // Live supports user-role messages only at startup. Keep the caller's text
+    // in the attributed context and use a separate instruction to redirect speech.
     const contents = splitForAppend(input.text, (text) => appendContent(input, text));
-    const last = contents.at(-1)!;
-    const combined = `${last}\n${reply}`;
-    if (fitsAppend(combined)) contents[contents.length - 1] = combined;
-    else contents.push(...splitForAppend(reply, (part) => part));
-    return this.append(contents, 'silent', input.id, input);
+    const instruction = this.speechIdle
+      ? `Treat the latest caller-typed message as a new user turn. Stop your previous reply and answer the new turn directly without reading the message back.\n${reply}`
+      : reply;
+    const instructions = splitForAppend(instruction, (part) => part);
+    return this.append(contents, 'silent', input.id, { input, instructions });
   }
   private append(
     contents: string[],
     mode: InjectionMode,
     contextId?: string,
-    typed?: ExternalEnvelope,
+    typed?: { input: ExternalEnvelope; instructions: string[] },
   ): boolean {
     const id = `inject_${++this.injection}`;
     const partId = (part: number) => (part === 0 ? id : `${id}_${part}`);
     contextId ??= id;
-    if (!this.fitAppends(contextId, contents)) return false;
-    const payloads = contents.map((content, part) =>
+    const parts = typed ? contents.concat(typed.instructions) : contents;
+    if (!this.fitAppends(contextId, parts)) return false;
+    const type =
+      mode === 'spoken' ? gptProviderEvents.appendCommentary : gptProviderEvents.appendThinking;
+    const payloads = parts.map((content, part) =>
       JSON.stringify({
-        type:
-          mode === 'spoken' ? gptProviderEvents.appendCommentary : gptProviderEvents.appendThinking,
+        type: part < contents.length ? type : gptProviderEvents.appendInstructions,
         event_id: partId(part),
         delegation_id: null,
         content,
       }),
     );
-    const pending = {
-      mode,
-      id: contextId,
-      remaining: payloads.length,
-      ...(typed ? { typed } : {}),
-    };
-    payloads.forEach((_, part) => this.injections.set(partId(part), pending));
-    return this.sendInjection(payloads, partId);
-  }
-  private sendInjection(payloads: string[], partId: (part: number) => string): boolean {
+    const forget = this.injections.track(
+      {
+        mode,
+        id: contextId,
+        ...(typed ? { typed: typed.input } : {}),
+      },
+      parts.map((_, part) => partId(part)),
+    );
     try {
       for (const payload of payloads)
         if (!this.socket?.send(payload)) throw new Error('Provider rejected append');
       return true;
     } catch {
-      payloads.forEach((_, part) => this.injections.delete(partId(part)));
+      forget();
       this.error('provider_backpressure');
       return false;
     }
   }
   private ack(id: string, offset?: number): void {
-    const injection = this.injections.get(id);
+    const injection = this.injections.acknowledge(id, offset);
     if (!injection) return;
-    this.injections.delete(id);
-    if (--injection.remaining !== 0) return;
     this.recording?.port.acknowledged(injection.id);
     if (injection.id === this.forkContextId) this.forkContextId = undefined;
-    if (injection.typed && offset !== undefined) this.client?.typed(injection.typed.text, offset);
+    if (injection.typed && injection.offset !== undefined)
+      this.client?.typed(injection.typed.text, injection.offset);
     this.emit({
       type: 'injectAck',
       providerGen: this.generation,
