@@ -67,6 +67,14 @@ async function call(child: RecoveryProcess, name: string, input: unknown) {
   expect(output.status).toBe('succeeded');
   return output.result as Record<string, unknown>;
 }
+async function setApprovalMode(child: RecoveryProcess, mode: 'ask' | 'auto') {
+  const response = await fetch(child.url + 'v1/settings/approvals', {
+    method: 'PUT',
+    headers: { Origin: new URL(child.url).origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode }),
+  });
+  expect(response.status).toBe(200);
+}
 function activity(
   browser: ReturnType<typeof recoveryBrowser>,
   welcome: Snapshot['session'],
@@ -301,6 +309,7 @@ test('example profile proves every core seam in a real process with empty HOME a
       text: 'Hello from the fake adapter',
     },
   ]);
+  await setApprovalMode(child, 'auto');
   await call(child, 'write', { path: 'allowed.txt', text: 'portable effect' });
   expect(await call(child, 'read', { path: 'allowed.txt', offset: 0, limit: 100 })).toMatchObject({
     text: 'portable effect',
@@ -313,6 +322,7 @@ test('example profile proves every core seam in a real process with empty HOME a
     stdout: 'portable-shell',
     exitCode: 0,
   });
+  await setApprovalMode(child, 'ask');
   expect(JSON.stringify(await call(child, 'skills_list', { offset: 0 }))).toContain('greeting');
   expect(
     JSON.stringify(await call(child, 'skill_load', { name: 'greeting', resource: null })),
