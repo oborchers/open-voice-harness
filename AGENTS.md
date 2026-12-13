@@ -1,11 +1,10 @@
 # Engineering
 
 Use Bun 1.4.5. Run `bun install --frozen-lockfile` and `bun run check`.
-The check is the delivery gate and is also `.githooks/pre-push`.
-`bun install` activates the hook through the root `prepare` lifecycle script.
-A normal `git push` then runs the full check. Preserve any existing repository
-hook policy before installing. Never skip an existing hook. GitHub Actions also
-runs the full check on Linux and macOS for pull requests and pushes to main.
+GitHub Actions runs the required check on Linux and macOS for pull requests
+and pushes to main. Installation leaves Git hooks alone. The local pre-push
+hook is optional. See the [contribution guide](CONTRIBUTING.md#optional-pre-push-hook)
+to enable it. Preserve any existing hook policy and never bypass an active hook.
 
 Keep the provider's full capability. Maintain a checked capability matrix by
 endpoint, model and transport. Justify each restriction with an official limit,

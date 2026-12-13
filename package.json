@@ -21,7 +21,6 @@
     "lint": "eslint packages apps scripts tests examples/offline",
     "format": "prettier --write packages apps schemas scripts tests examples/offline *.json *.mjs .githooks docs/runtime-contract.md",
     "build": "bun build apps/cli/index.ts --target=bun --outdir=dist && bun scripts/web-build.ts",
-    "prepare": "git config core.hooksPath .githooks",
     "test:browser-burst": "bun test tests/browser/audio-burst.test.ts",
     "test:browser-server": "bun tests/browser/voice-server.ts",
     "test:live": "bun tests/live/voice-probe.ts",

@@ -8,20 +8,21 @@ agents still require their own configuration, credentials and executables.
 
 ## Build and verify locally
 
-Use Bun 1.4.5, Python 3.9 or later, `gitleaks` and `oasdiff` for the local gate.
+Use Bun 1.4.5. See the [contribution guide](../CONTRIBUTING.md#full-verification)
+for the local gate's prerequisites.
 
 ```sh
 bun install --frozen-lockfile
-bun run build:distribution
-bun run check
+bun run build:distribution --target=native
+bun run test:distribution
 ```
 
 `build:distribution` builds all four targets by default. Select one with
 `--target=darwin-arm64`, `--target=darwin-x64`, `--target=linux-x64`,
 `--target=linux-arm64` or `--target=native`. Cross compilation may download the
 pinned Bun runtime for another platform. The x64 builds use Bun's baseline CPU
-target. Linux packages target glibc, not Alpine/musl. The Linux smoke uses Debian
-Bookworm. No macOS signing or notarization is configured.
+target. The Linux smoke uses Debian Bookworm. No macOS signing or notarization
+is configured.
 
 Artifacts under `dist/distribution/`:
 
@@ -29,8 +30,8 @@ Artifacts under `dist/distribution/`:
 | ------------------- | ------------------------- | -------------------------------- |
 | macOS Apple Silicon | `ovh-darwin-arm64.tar.gz` | `ovh-darwin-arm64.tar.gz.sha256` |
 | macOS Intel         | `ovh-darwin-x64.tar.gz`   | `ovh-darwin-x64.tar.gz.sha256`   |
-| Linux x64           | `ovh-linux-x64.tar.gz`    | `ovh-linux-x64.tar.gz.sha256`    |
-| Linux arm64         | `ovh-linux-arm64.tar.gz`  | `ovh-linux-arm64.tar.gz.sha256`  |
+| Linux x64 (glibc)   | `ovh-linux-x64.tar.gz`    | `ovh-linux-x64.tar.gz.sha256`    |
+| Linux arm64 (glibc) | `ovh-linux-arm64.tar.gz`  | `ovh-linux-arm64.tar.gz.sha256`  |
 
 Each archive has `ovh` and `web/` at its root. Keep them together when moving an
 installation. Asset lookup follows the real executable, including through the
@@ -94,7 +95,8 @@ checkout to remain available. Continue with the [voice and agent quickstart](../
 
 ## Installer and Homebrew formula
 
-After the first release, use the [README install command](../README.md#install-and-start).
+To install the latest published release, use the
+[README install command](../README.md#install-and-start).
 To pin a specific version, use the installer from that release and pass its tag:
 
 ```sh
@@ -109,7 +111,9 @@ file in the same directory:
 sh install/ovh-installer.sh --archive dist/distribution/ovh-darwin-arm64.tar.gz
 ```
 
-The installer detects macOS or Linux and arm64 or x64. Downloads start at
+The installer detects macOS or Linux and arm64 or x64. The Linux archives
+require glibc. Alpine Linux uses musl and is outside the supported targets.
+Downloads start at
 `oborchers/open-voice-harness` GitHub Releases. Redirects use HTTPS and stay
 within that release path or GitHub's release asset hosts. The installer verifies
 SHA-256 before extraction and prepares the executable and web assets together.
@@ -136,7 +140,7 @@ formula in a local test checkout. Homebrew installs the binary and the web
 directory together in `libexec`. Once the maintainer has published the formula to
 `oborchers/tap`, users can install it with `brew install oborchers/tap/ovh`.
 
-### Proposed updates
+### Updates
 
 Run the README installer command again to switch to the latest published
 archive. For a Homebrew installation, run `brew upgrade --formula oborchers/tap/ovh`.
@@ -146,8 +150,8 @@ Restart any running OVH service after upgrading. See the [service guide](local-s
 
 [Runtime checks](../.github/workflows/check.yml) runs `bun run check` on
 `ubuntu-latest` and `macos-latest` for pull requests and pushes to main. It runs
-the native standalone smoke on each runner. The same gate runs locally in the
-pre-push hook.
+the native standalone smoke on each runner. The same gate runs locally if you
+enable the [optional pre-push hook](../CONTRIBUTING.md#optional-pre-push-hook).
 
 The workflow caches Bun, lockfile-keyed workspace dependencies and the two gate
 tools separately for each operating system and architecture. It cancels older

@@ -48,11 +48,12 @@ officially representing the project in public spaces.
 
 ## Reporting and enforcement
 
-Report abusive, harassing, or otherwise unacceptable behavior privately to the
-repository owner. If no private contact channel is available, open an Issue
-that contains no incident details, names, or identifying information and ask
-for a private reporting channel. All reports will be reviewed promptly and
-fairly. Maintainers will respect the privacy and security of reporters.
+Report abusive, harassing, or otherwise unacceptable behavior privately using
+the [maintainer's contact form](https://www.drborchers.com/en/#contact). Mention
+Open Voice Harness so the maintainer can identify the project. Keep incident
+details and identifying information out of public issues and discussions.
+All reports will be reviewed promptly and fairly. Maintainers will respect the
+privacy and security of reporters.
 
 Consequences may include a private correction, a warning with interaction
 limits, a temporary ban, or a permanent ban. The response will be proportionate

@@ -3,18 +3,19 @@
 Every pull request runs `bun run check` through GitHub Actions on Linux and macOS.
 The target is below five minutes with warm caches. The gate includes unit tests
 with network access blocked, integration tests with local fakes, backend
-conformance, the native standalone smoke and eight owner-test replays. No paid
+conformance, the native standalone smoke and eight listening-test replays. No paid
 provider, evaluation suite, audio test matrix or network-fault campaign belongs
 in this gate.
-`bun run check` is also the local pre-push hook. Do not run a second copy beside it.
+The [optional pre-push hook](../CONTRIBUTING.md#optional-pre-push-hook) runs the
+same gate. Do not run a second copy beside it.
 
-Before every release, the owner must complete the
+Before every release, the maintainer must complete the
 [listening checklist](release-listening-checklist.md) on the candidate build.
 Also run the [platform distribution smoke](distribution.md#build-and-verify-locally),
 including the Linux container with runtime networking disabled. Release checks
 cover all shipped targets. The pull request gate smokes the native build on
 each runner.
-A green replay cannot replace the owner's listening result.
+A green replay cannot replace the maintainer's listening result.
 
 ## Record a case
 
@@ -55,7 +56,7 @@ into a fake provider during the silent-restart test.
 
 ## Initial cases and evidence limits
 
-All recordings come from the owner's listening tests on 2026-12-11. Their text
+All recordings come from the maintainer's listening tests on 2026-12-11. Their text
 has been replaced. The source database copies remain outside the repository.
 
 | Recording                | Observed evidence                                                                                        | Offline assertion and reconstruction                                                                                                                                                                                             |
