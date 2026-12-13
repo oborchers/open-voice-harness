@@ -212,7 +212,10 @@ test('provider interruption leaves a builtin subprocess alive and task cancellat
   const peer = modelPeer('openai-compatible', 'sequence', { name: 'bash', input: { command } });
   close.push(() => peer.close());
   const source = configured(peer.url);
-  put(join(options.home, 'config.toml'), readFileSync(join(source.home, 'config.toml'), 'utf8'));
+  put(
+    join(options.home, 'config.toml'),
+    readFileSync(join(source.home, 'config.toml'), 'utf8') + '\n[profile.approvals]\nmode="auto"\n',
+  );
   const child = await launch(options);
   await connect(child);
   await child.wait('provider:opening');
