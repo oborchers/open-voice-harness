@@ -158,23 +158,36 @@ tools separately for each operating system and architecture. It cancels older
 runs on the same ref. Each job has a ten-minute timeout. A run with empty caches
 also downloads and builds the gate tools.
 
-`platform-builds.yml` runs on `v*` tag pushes and manual dispatch. The
-read-only build jobs compile all four targets, smoke on Apple Silicon and native
-Linux, then upload the archives and their SHA-256 files as workflow artifacts.
-The Intel macOS artifact is cross-compiled. On tag builds, the executable embeds
-the version from the tag for the local health check. Tag builds skip the two
-workflow caches.
+[Platform builds and release](../.github/workflows/platform-builds.yml) starts
+when the maintainer pushes a stable `vMAJOR.MINOR.PATCH` tag on a commit in
+`main`. The tag is the approval to publish. Before pushing it:
 
-The maintainer can prepare a release draft by manually dispatching this workflow
-on an existing stable version tag, such as `v0.1.0`. The release job verifies the
-four archives against their checksum files, attests their build provenance and
-uploads the rendered Homebrew formula as a separate workflow artifact.
-It creates a draft GitHub release for
-that tag, with the four archives, four checksum files and `ovh-installer.sh`.
-Tag pushes only run the build jobs. Repository write access is scoped to the
-release job and uses the workflow's `GITHUB_TOKEN`. The same job can obtain
-an OpenID Connect identity and write attestations. Every action is pinned to
-a full commit hash. See the [GitHub CLI release command](https://cli.github.com/manual/gh_release_create).
+1. Record the [candidate listening checks](release-listening-checklist.md).
+2. Update the version in the root package, CLI package and Claude plugin metadata.
+3. Add a nonempty `## vMAJOR.MINOR.PATCH` section to [CHANGELOG.md](../CHANGELOG.md).
+   Use level-three headings for subsections. GitHub uses the matching section as
+   the release notes. Before building, the workflow confirms that the commit is
+   on `main`, the tag matches the root package and Claude plugin versions, and
+   the changelog section exists.
+
+The build jobs compile and start all four archives on native runners, including
+Intel macOS on `macos-15-intel`. Both Linux jobs also exercise the installer and
+compiled archive in a container with `--network=none`. For tagged archives,
+`ovh --version`, the MCP server identity and `/healthz` report the version
+embedded from the tag. Source checkouts and untagged builds use the version in
+the root package.
+
+A macOS job verifies the four archive checksums, runs Homebrew style and audit,
+then installs and tests the generated formula on Apple Silicon. It loads the
+candidate archive into a temporary Homebrew download cache so the formula keeps
+its final GitHub URL. The job saves the tested formula as the
+`homebrew-formula` workflow artifact.
+
+After those checks, the release job attests the four archives. It uploads four
+archives, four checksum files and `ovh-installer.sh` to a draft. It verifies
+all nine files before making the release public. If an upload fails, rerunning
+the failed job replaces the draft's assets and verifies them again. Only the
+release job has write permissions. Actions are pinned to full commit hashes.
 
 To verify a downloaded archive from version `v0.1.0`, use the GitHub CLI:
 
@@ -189,11 +202,10 @@ Use your platform's archive and the tag it came from. GitHub supports
 attestations for public repositories and eligible private repositories.
 See the [GitHub attestation requirements](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
 
-Check the draft's nine assets and record the
-[candidate listening checks](release-listening-checklist.md) before publishing.
-Use the reviewed formula artifact for `Formula/ovh.rb` in `oborchers/tap`.
-Changing repository visibility, creating tags, publishing a release and updating
-the tap each require separate approval.
+After publication, verify the nine assets. With maintainer approval, use the
+`homebrew-formula` artifact to open an update for `Formula/ovh.rb` in
+`oborchers/homebrew-tap`. An automated tap pull request would need a separate
+credential with access to that repository.
 
 For persistent operation, see the [local service and Cloudflare Tunnel guide](local-service.md).
 

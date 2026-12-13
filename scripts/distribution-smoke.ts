@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { run } from './run';
+import { version as sourceVersion } from '../package.json';
 
 export const shippedAssets = [
   'index.html',
@@ -33,6 +34,15 @@ export async function smokeExecutable(executable: string): Promise<void> {
   await Bun.write(join(home, 'config.toml'), 'config_version=1\n[profile.live]\nadapter="fake"\n');
   let session: string | undefined;
   try {
+    const version = Bun.env.OVH_RELEASE_TAG?.slice(1) || sourceVersion;
+    const cli = Bun.spawnSync([resolve(executable), '--version'], {
+      cwd,
+      env: { PATH: '/nonexistent', HOME: root },
+    });
+    assert(
+      cli.exitCode === 0 && cli.stdout.toString() === `${version}\n`,
+      'Compiled CLI version failed',
+    );
     for (let attempt = 0; attempt < 3; attempt++) {
       const child = Bun.spawn([resolve(executable), '--home', home, '--port', '0'], {
         cwd,
@@ -55,7 +65,6 @@ export async function smokeExecutable(executable: string): Promise<void> {
         const url = output.trim();
         assert(/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url), `Unexpected listener: ${url}`);
         const health = await fetch(url + 'healthz', { signal: AbortSignal.timeout(5000) });
-        const version = Bun.env.OVH_RELEASE_TAG?.slice(1) || '0.0.0';
         assert(
           health.status === 200 && (await health.text()) === `ok ${version}\n`,
           'Compiled health version failed',

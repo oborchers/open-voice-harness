@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { doctor, start } from '@ovh/server';
 import { main } from '../../apps/cli';
+import { version } from '../../package.json';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
 import { closeOnTermination } from '../../packages/server/src/platform/listener';
 import { runningServer } from '../../packages/server/src/platform/server-lock';
@@ -317,6 +318,12 @@ test('terminal setup reports errors from the shared API and refuses to open a se
   expect(await (await fetch(active.url + 'v1/setup')).json()).toMatchObject({
     status: 'setup_required',
   });
+});
+
+test('the CLI prints the checkout version without starting the server', async () => {
+  const output = logs();
+  await main(['--version']);
+  expect(output()).toBe(version);
 });
 
 test('doctor checks an empty home, the microphone hint, and the bind ports without a key', async () => {

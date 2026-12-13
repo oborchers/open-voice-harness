@@ -35,7 +35,10 @@ def main():
         f"https://github.com/oborchers/open-voice-harness/releases/download/{args.tag}"
     )
     template = Path(__file__).with_name("ovh.rb").read_text(encoding="utf-8")
-    formula = template.replace("@VERSION@", args.tag[1:]).replace("@ASSET_ROOT@", asset_root)
+    formula = template.replace("@ASSET_ROOT@", asset_root)
+    if args.local_archives:
+        # File URLs lack the release tag pattern that Homebrew uses to infer the version.
+        formula = formula.replace('  license "MIT"', f'  version "{args.tag[1:]}"\n  license "MIT"')
     try:
         for target in ("darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"):
             checksum = verified_checksum(root / f"ovh-{target}.tar.gz")

@@ -1,3 +1,4 @@
+import { version } from '../../package.json';
 import { afterEach, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
@@ -89,7 +90,7 @@ test('health reports only status and version on the direct browser loopback port
   const health = await fetch(new URL('/healthz', base));
   expect(health.status).toBe(200);
   expect(health.headers.get('cache-control')).toBe('no-store');
-  expect(await health.text()).toBe('ok 0.0.0\n');
+  expect(await health.text()).toBe(`ok ${version}\n`);
   expect((await request('/healthz')).status).toBe(404);
   expect(
     (await fetch(new URL('/healthz', base), { headers: { Host: new URL(origin).host } })).status,
