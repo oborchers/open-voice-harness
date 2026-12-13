@@ -70,7 +70,8 @@ function openSecretStore(selector: string, options: SecretOptions): SecretStore 
     };
   if (selector === 'file') return fileStore(options.home);
   if (selector === 'op') {
-    if (!Bun.which('op')) throw new SecretStoreError('op', 'unavailable');
+    if (!Bun.which('op', { PATH: environment('PATH') ?? '' }))
+      throw new SecretStoreError('op', 'unavailable');
     return guardedStore('op', opStore());
   }
   if (selector !== 'bun') throw new SecretStoreError(selector, 'unknown');
