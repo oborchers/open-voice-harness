@@ -29,11 +29,12 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
       },
     ],
     false,
-  ).values;
+  );
+  const { values: runtime } = config;
   const { store } = harness();
   const sessionId = store.resume('/test').id;
   const requests: { type: string; session?: { delegation: unknown } }[] = [];
-  const live = configuredLive(config, {
+  const live = configuredLive(runtime, {
     open(events) {
       queueMicrotask(() => events.open());
       return {
@@ -45,8 +46,9 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
       };
     },
   });
-  const relay = voiceRelay(store, sessionId, config, live, {
-    resolved: resolvedLive(config.profile),
+  const relay = voiceRelay(store, sessionId, { config, cwd: '/test', home: '/test/.ovh' }, live, {
+    instructions: [],
+    resolved: resolvedLive(runtime.profile),
     definitions: () => [],
     hostedTools: [],
     summarySecrets: () => () => {
@@ -65,8 +67,8 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
       responses: { model: 'test-dispatcher' },
     });
     expect(delegation).not.toHaveProperty('responses.parallel_tool_calls');
-    config.profile.live.adapters!['gpt-live']!.transport = 'webrtc';
-    expect(() => configuredLive(config)).not.toThrow();
+    runtime.profile.live.adapters!['gpt-live']!.transport = 'webrtc';
+    expect(() => configuredLive(runtime)).not.toThrow();
   } finally {
     relay.close();
     store.close();

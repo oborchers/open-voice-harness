@@ -52,6 +52,7 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Context updates | [Acknowledged][openai-context] | Acknowledged | |
 | Context window | [128000 tokens by default][openai-context] | 128000 tokens | Profile can set an explicit context limit. |
 | Context message size | [500 content tokens][openai-context] | 500 content tokens | Larger updates are split without shortening the content. |
+| Startup instructions | [16384 tokens in session.instructions][openai-context] | 16384 tokens | GPT-Live 1 and 1.1 share this API limit on WebSocket and WebRTC. OVH estimates size with the OpenAI tokenizer and provides paged references for overflow sources. |
 | Keep the same provider session | [Attach controls to an active session][openai-sideband] | Unsupported | WebRTC reattaches to the active media session after losing its control connection. Only the control channel reconnects. |
 | Fork a stored provider session | [Fork a finalized recording][openai-fork] | Supported | GPT-Live 1 and 1.1 use the [WebSocket][openai-fork-ws] or [WebRTC][openai-fork-rtc] fork endpoint when storage is enabled and settings can be inherited or overridden. |
 | Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. |
@@ -136,9 +137,28 @@ end of that answer.
 | Context updates | [Client content updates][gemini-wire] | Unacknowledged | Silent updates wait for an idle turn. Sending the update gives OVH no confirmation that Gemini used it. |
 | Context window | [Gemini Live context and session limits][gemini-resume] | 131072 tokens | OVH uses this value to estimate when context is full. Connection lifetime is a separate limit. |
 | Context message size | [Client content messages][gemini-wire] | 131072 content tokens | OVH declares the model window as the context budget. |
+| Startup instructions | [Text parts in systemInstruction][gemini-wire] | Gemini 4 Live context budget | Google publishes a [128K context window][gemini-4-context] with no separate instruction field limit. On WebSocket, OVH uses UTF-8 bytes as a conservative local token estimate and provides paged references for overflow. Custom model IDs with unknown limits have no startup estimate. |
 | Keep the same provider session | [Provider resumption handle][gemini-resume] | Supported | Resumption can lose data during generation or tool calls. OVH resumes at an idle turn boundary with a current handle and otherwise restores context in a fresh session. Google documentation checked 2026-12-12. |
 | Context compression | [Native sliding window][gemini-resume] | Native sliding window | Google sets the trigger and target. Google documentation checked 2026-12-12. |
 | Usage | [Per-message token metadata][gemini-wire] | Delta tokens | OVH derives its cost estimate from the reported token counts. |
+
+### Long instruction sources
+
+OVH checks the composed startup prompt before opening a provider connection.
+The profile prompt, back-channel and agent-task handling stay inline.
+When needed, the largest rule files or catalog are replaced by references to
+`read_live_instructions`. The reader uses the resolved source snapshot and returns
+bounded pages through the normal tool gate. References work through OpenAI
+delegation and Gemini function calls. If the reader is unavailable or the core
+prompt exceeds the budget, the call gives a local error with source paths and
+sizes. Run `ovh doctor` to see which sources require paging.
+
+GPT-Live also supports [startup developer messages and runtime appends][openai-context].
+Startup history shares a bounded list. Runtime instruction appends have a
+500-token cap per event and reach the conversation over time. Paged references
+keep that history available for recovery and avoid streaming a large policy
+after the call starts. Gemini's setup instructs the model at the start of the
+connection. Later client content is conversation input.
 
 ## Text inference
 
@@ -266,3 +286,5 @@ delegation.
 [gemini-cancel]: https://aistudio.google.com/api-reference/live#BidiGenerateContentToolCallCancellation
 
 [openai-webrtc]: https://developers.openai.com/api/docs/guides/voice-webrtc?api=live
+
+[gemini-4-context]: https://ai.google.dev/gemini-api/docs/models/gemini-4-live

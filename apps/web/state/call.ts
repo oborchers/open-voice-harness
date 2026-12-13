@@ -3,6 +3,7 @@ export type Phase =
 export interface CallState {
   phase: Phase;
   status: string;
+  message?: string;
   muted?: boolean;
   /** Provider audio is coming out of this device. */
   playing?: boolean;
@@ -20,6 +21,7 @@ const phaseLabels: Record<Phase, string> = {
 const notices: Record<string, string> = {
   silence_timeout: 'Conversation ended after a long silence. Start again to continue.',
   client_outdated: 'Browser client outdated. Reload this page before starting again.',
+  instructions_too_long: 'Live instructions exceed the startup budget. Run ovh doctor for details.',
   provider_ended: 'The voice provider ended the conversation.',
   provider_unavailable:
     'The voice provider refused the connection. Check your API key under Settings > Manage keys, then try again.',
@@ -57,6 +59,6 @@ export function callLabel({ phase, status }: CallState): string {
     : (activeNotices[status] ?? phaseLabels[phase]);
 }
 /** Why the last call ended, if that needs saying. */
-export function endNotice({ phase, status }: CallState): string | undefined {
-  return phase === 'idle' ? notices[status] : undefined;
+export function endNotice({ phase, status, message }: CallState): string | undefined {
+  return phase === 'idle' ? (message ?? notices[status]) : undefined;
 }

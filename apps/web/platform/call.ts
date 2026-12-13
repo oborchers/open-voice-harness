@@ -34,7 +34,7 @@ interface CallEffects {
 }
 /** `claim` binds a device to the selection of the start that created it. */
 export type ClientFactory = (
-  status: (key: string) => void,
+  status: (key: string, message?: string) => void,
   claim: () => () => Promise<void>,
   effects: CallEffects,
 ) => CallClient;
@@ -106,20 +106,21 @@ export function createCall(
   let pending: () => Promise<void> = () => Promise.resolve();
   let attempt = 0;
   let recovering = false;
-  let status = '';
+  let notice: Pick<CallState, 'status' | 'message'> = { status: '' };
   let muted = false;
   let interrupted = false;
   const publish = () => {
-    const state = callState(client.phase, status, muted, interrupted, speaker.playing);
+    const state = callState(client.phase, notice, muted, interrupted, speaker.playing);
     mobile?.update(state);
     changed(state);
   };
-  const report = (next: string) => {
+  const report = (next: string, detail?: string) => {
     if (client.phase === 'idle' || client.phase === 'ending')
       muted = interrupted = speaker.playing = false;
     // Where a tap resumes capture, the recovery control replaces the raw device state.
     const covered = !interrupted && mobile?.tapForCapture;
-    status = covered && ['suspended', 'interrupted'].includes(next) ? client.phase : next;
+    const status = covered && ['suspended', 'interrupted'].includes(next) ? client.phase : next;
+    notice = detail ? { status, message: detail } : { status };
     record?.('call', `${client.phase} / ${status}`);
     publish();
   };
@@ -129,8 +130,8 @@ export function createCall(
     if (next === interrupted) return;
     interrupted = next;
     record?.('audio recovery', next ? 'needed' : 'ready');
-    if (!next && ['interrupted', 'suspended', 'audio_resume_failed'].includes(status))
-      status = client.phase;
+    if (!next && ['interrupted', 'suspended', 'audio_resume_failed'].includes(notice.status))
+      notice = { status: client.phase };
     publish();
   };
   const speaker = playbackSignal(mobile, publish);
@@ -181,14 +182,14 @@ export function createCall(
 
 function callState(
   phase: Phase,
-  status: string,
+  notice: Pick<CallState, 'status' | 'message'>,
   muted: boolean,
   audioInterrupted: boolean,
   playing: boolean,
 ): CallState {
   return {
     phase,
-    status,
+    ...notice,
     ...(muted ? { muted } : {}),
     ...(audioInterrupted ? { audioInterrupted } : {}),
     ...(playing && phase !== 'idle' ? { playing } : {}),

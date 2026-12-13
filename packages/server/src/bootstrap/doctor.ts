@@ -1,3 +1,12 @@
+import { LiveInstructionsTooLong } from '../ingress/relay-output';
+import {
+  instructionCore,
+  instructionReader,
+  instructionSources,
+  planLiveInstructions,
+  sourceSizes,
+} from './live-instructions';
+import { loadSources } from './sources';
 import type { RegisteredLiveAdapter, RuntimeConfig } from '@ovh/core/contracts';
 import { bindPolicy } from '../ingress/security';
 import { SetupFailure } from '../ingress/setup';
@@ -10,7 +19,7 @@ import { configuredLiveSettings } from './live-settings';
 import { providerReachable, validateLiveModel } from './model-check';
 import { liveSecrets } from './secrets';
 
-type Check = { status: 'OK' | 'FAIL' | 'INFO'; message: string };
+type Check = { status: 'OK' | 'FAIL' | 'WARN' | 'INFO'; message: string };
 
 export async function doctor(options: LaunchOptions): Promise<Check[]> {
   const checks: Check[] = [
@@ -30,7 +39,7 @@ export async function doctor(options: LaunchOptions): Promise<Check[]> {
       liveChecks(profile, registry, loaded.home),
       portChecks(loaded.home, server),
     ]);
-    return [...diagnostics.flat(), ...checks];
+    return [...diagnostics.flat(), ...instructionChecks(loaded, registry), ...checks];
   } catch {
     return [
       {
@@ -40,6 +49,49 @@ export async function doctor(options: LaunchOptions): Promise<Check[]> {
       },
       ...checks,
     ];
+  }
+}
+
+function instructionChecks(
+  loaded: ReturnType<typeof configuration>,
+  registry: ReturnType<typeof liveRegistry>,
+): Check[] {
+  const { profile } = loaded.config.values;
+  if (!profile.live.adapter) return [];
+  let selection;
+  try {
+    selection = registry.resolveLive(profile);
+  } catch {
+    return []; // The provider configuration check reports invalid selections.
+  }
+  const { resolved } = selection;
+  if (!resolved.capabilities.instructionLimit) return [];
+  const { sources } = loadSources(loaded, []);
+  const input = instructionCore(
+    loaded,
+    resolved.summary
+      ? `${new Date().toISOString()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
+      : undefined,
+  );
+  const allow = profile.tools?.enabled;
+  try {
+    const { referenced } = planLiveInstructions(
+      input,
+      instructionSources(sources),
+      resolved,
+      !allow || allow.includes(instructionReader),
+    );
+    return referenced.length
+      ? [
+          {
+            status: 'WARN',
+            message: `Some Live instructions exceed the inline budget and will be read on demand. ${sourceSizes(referenced, input.adapter)}`,
+          },
+        ]
+      : [];
+  } catch (error) {
+    if (!(error instanceof LiveInstructionsTooLong)) throw error;
+    return [{ status: 'FAIL', message: error.message }];
   }
 }
 

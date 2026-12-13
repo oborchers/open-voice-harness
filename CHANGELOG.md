@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Long Live instruction sources stay available through a paged read tool when they exceed the startup budget. `ovh doctor` identifies sources moved out of startup or too large to use.
+
 ## v0.2.0
 
 Agents can now tell whether you are on a call and speak to you only then.

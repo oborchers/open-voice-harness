@@ -23,6 +23,7 @@ import { base64, number, object, text } from './protocol';
 import { Responses } from './responses';
 import { appendContent, countAppendTokens, fitsAppend, splitForAppend } from './gpt-injection';
 import { startupContext } from './gpt-context';
+import { gptInstructionLimit } from './instruction-budget';
 import { ClientDispatcher } from './client-dispatcher';
 import { GptAudio } from './gpt-audio';
 import { GptRecording, socketForkStart } from './gpt-recording';
@@ -42,6 +43,7 @@ export const gptLiveCapabilities: LiveCapabilities = {
   resume: 'unsupported',
   typedInput: 'acknowledged',
   contextLimit: 128000,
+  instructionLimit: gptInstructionLimit,
   autoRollover: 'supported',
   idleCapabilities: {
     activeBilling: { currency: 'USD', perMinute: gptActiveUsdPerMinute, roundingSeconds: 1 },

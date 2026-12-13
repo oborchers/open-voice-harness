@@ -1,3 +1,4 @@
+import { geminiInstructionLimit } from './instruction-budget';
 import {
   detectionSettings,
   gptConnection,
@@ -222,16 +223,23 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
       throw new Error('Gemini requires websocket and a prompt');
     return input;
   },
-  resolve: (input) => ({
-    ...resolveDetection(input, detectionSettings(input), 'provider', 'low'),
-    connection: modelAndVoice(input),
-    transport: 'websocket',
-    capabilities: geminiLiveCapabilities,
-    offerTools: true,
-    hostedTools: [],
-    needsDispatcher: false,
-    summary: true,
-  }),
+  resolve(input) {
+    const connection = modelAndVoice(input);
+    const instructionLimit = geminiInstructionLimit(connection.model);
+    return {
+      ...resolveDetection(input, detectionSettings(input), 'provider', 'low'),
+      connection,
+      transport: 'websocket',
+      capabilities: {
+        ...geminiLiveCapabilities,
+        ...(instructionLimit === undefined ? {} : { instructionLimit }),
+      },
+      offerTools: true,
+      hostedTools: [],
+      needsDispatcher: false,
+      summary: true,
+    };
+  },
   create: (_config, ports) =>
     new GeminiLive(
       ports.socket({

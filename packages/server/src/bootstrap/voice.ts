@@ -6,6 +6,7 @@ import type {
   AttentionSignal,
   LiveSocketFactory,
   RuntimeConfig,
+  EffectiveConfig,
   SessionId,
   LiveTool,
   HostedTool,
@@ -22,6 +23,8 @@ import { LastClient } from '../ingress/lease';
 import { liveHttp, liveSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
 import { clientToolAllowed } from './client-policy';
+import { instructionCore, instructionReader, planLiveInstructions } from './live-instructions';
+import type { instructionSources } from './live-instructions';
 
 export function liveAdapter(
   selection: SelectedLive,
@@ -47,14 +50,14 @@ export function liveAdapter(
 export function voiceRelay(
   store: Store,
   sessionId: SessionId,
-  config: RuntimeConfig,
+  loaded: { config: EffectiveConfig; cwd: string; home: string },
   live: LiveAdapter,
   tools: {
     resolved: ResolvedLive;
     language?: string | undefined;
     definitions(): LiveTool[];
     hostedTools: HostedTool[];
-    prompt?: string;
+    instructions: ReturnType<typeof instructionSources>;
     attention?: AttentionSignal;
     endSession?: () => void;
     expireVoiceMessages?: () => void;
@@ -67,12 +70,10 @@ export function voiceRelay(
   },
 ) {
   const { resolved } = tools;
-  const promptParts = [
-    config.profile.strings['backchannel_instructions'],
-    config.profile.strings['agent_task_instructions'],
-    tools.prompt,
-  ];
-  const prompt = [config.profile.prompt, ...promptParts].join('\n');
+  const config = loaded.config.values;
+  const core = instructionCore(loaded);
+  const catalog = () => voiceToolCatalog(config.profile, tools);
+  const prompt = [...core.core, ...tools.instructions].map(({ text }) => text).join('\n');
   return new VoiceRelay({
     store,
     sessionId,
@@ -94,25 +95,32 @@ export function voiceRelay(
     ...(tools.endSession ? { endSession: tools.endSession } : {}),
     ...(tools.expireVoiceMessages ? { expireVoiceMessages: tools.expireVoiceMessages } : {}),
     ...(tools.callState ? { callState: tools.callState } : {}),
-    input: () => ({
-      instructions: profileText(
-        !resolved.summary
-          ? prompt
-          : `${prompt}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
-      ),
-      providerGen: 0,
-      history: [],
-      ...(tools.language ? { language: tools.language } : {}),
-      ...resolved.connection,
-      ...voiceToolCatalog(config.profile, tools),
-      ...(config.profile.backend_prompt
-        ? {
-            backendInstructions: profileText(
-              [config.profile.backend_prompt, ...promptParts].join('\n'),
-            ),
-          }
-        : {}),
-    }),
+    input: () => {
+      const available = catalog();
+      const timestamp = resolved.summary
+        ? `${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
+        : undefined;
+      const plan = planLiveInstructions(
+        instructionCore(loaded, timestamp),
+        tools.instructions,
+        resolved,
+        available.tools.some(({ name }) => name === instructionReader),
+      );
+      return {
+        instructions: profileText(plan.instructions),
+        providerGen: 0,
+        history: [],
+        ...(tools.language ? { language: tools.language } : {}),
+        ...resolved.connection,
+        ...available,
+        tools: available.tools.filter(
+          ({ name }) => name !== instructionReader || plan.referenced.length,
+        ),
+        ...(plan.backendInstructions
+          ? { backendInstructions: profileText(plan.backendInstructions) }
+          : {}),
+      };
+    },
   });
 }
 

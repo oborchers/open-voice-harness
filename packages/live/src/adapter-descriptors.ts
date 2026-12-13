@@ -269,6 +269,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
     injection: 'acknowledged',
     windowTokens: gptLiveCapabilities.contextLimit!,
     appendTokens: gptAppendTokens,
+    instructionTokens: gptLiveCapabilities.instructionLimit!,
   },
   resume: 'unsupported',
   fork: 'supported',

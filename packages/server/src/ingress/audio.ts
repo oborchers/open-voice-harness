@@ -196,8 +196,8 @@ export class VoiceRelay implements AudioRelay {
   private now(): number {
     return this.options.store.voice.now();
   }
-  private signal(reason: string): void {
-    this.send(JSON.stringify(connectionSignal(this.session, reason)));
+  private signal(reason: string, message?: string): void {
+    this.send(JSON.stringify(connectionSignal(this.session, reason, message)));
   }
   private send(data: string | Uint8Array): void {
     const link = this.options.lease.current;
@@ -403,7 +403,7 @@ export class VoiceRelay implements AudioRelay {
       current: () => this.active && this.session.providerGen === providerGen,
       waiting: () => this.signal('restoring_conversation'),
       failed: (error) =>
-        this.handleFailure(providerStartFailure(this.options, this.session, error)),
+        this.handleFailure(...providerStartFailure(this.options, this.session, error)),
     });
   }
   private retry(): void {
@@ -499,10 +499,14 @@ export class VoiceRelay implements AudioRelay {
     if (event.type === 'resumed') this.idle.observed('active');
     if (event.type === 'ready') this.providerReady(event);
   }
-  private handleFailure(failure: NonNullable<ReturnType<typeof providerFailure>>): void {
+  private handleFailure(
+    failure: NonNullable<ReturnType<typeof providerFailure>>,
+    details?: string,
+  ): void {
     if (failure === 'retry') this.retry();
     else if (failure === 'rejected' || failure === 'ended') {
-      this.signal(failure === 'rejected' ? 'provider_unavailable' : 'provider_ended');
+      const reason = failure === 'rejected' ? 'provider_unavailable' : 'provider_ended';
+      this.signal(details ? 'instructions_too_long' : reason, details);
       this.finish();
     }
   }

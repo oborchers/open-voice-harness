@@ -10,6 +10,7 @@ import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type { AudioWelcome, LiveConnect, LiveSocketEvents } from '@ovh/core/contracts';
 import { gptSignaling } from '../live/transport';
 import { configuredLive } from '../live/configured-adapter';
+import { liveInstructionSize } from '../../packages/live/src/instruction-budget';
 
 const offer =
   'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=ice-pwd:synthetic-offer-password\r\n';
@@ -171,6 +172,37 @@ function peer() {
   };
 }
 const events: LiveSocketEvents = { open() {}, message() {}, error() {}, closed() {} };
+
+test('WebRTC posts bounded startup instructions when a rule is oversized', async () => {
+  const p = peer();
+  const config = options();
+  const rules = 'Read the project rule before touching the requested workspace.\n'.repeat(2000);
+  expect(liveInstructionSize('gpt-live', rules)).toBeGreaterThan(16384);
+  writeFileSync(join(config.home, 'AGENTS.md'), rules);
+  const app = start(config, { webRtc: p.provider });
+  cleanup.push(() => app.close());
+  const b = browser(app.url);
+  await b.opened;
+  b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
+  const welcome = (await b.until('welcome')) as unknown as AudioWelcome;
+  await b.until('rtc.offer_requested');
+  b.send({
+    type: 'webrtc_offer',
+    sdp: offer,
+    clientGen: welcome.clientGen,
+    providerGen: welcome.providerGen,
+    playbackEpoch: welcome.playbackEpoch,
+  });
+  await b.until('ready');
+  const { instructions, delegation } = (
+    p.requests[0]!.body as {
+      session: { instructions: string; delegation: { responses: { tools: { name: string }[] } } };
+    }
+  ).session;
+  expect(liveInstructionSize('gpt-live', instructions)).toBeLessThanOrEqual(16384);
+  expect(instructions).toContain('Read source 1 with read_live_instructions');
+  expect(delegation.responses.tools.map(({ name }) => name)).toContain('read_live_instructions');
+});
 
 test('real signaling creates one server-authorized session, attaches before answer, and never logs SDP', async () => {
   const p = peer();

@@ -1,3 +1,4 @@
+import { instructionSources, registerInstructionReader } from './live-instructions';
 import { searchBackends } from '@ovh/live';
 import { externalEnvelope, taskToolResults, parseHooks, EffectGate } from '@ovh/core';
 import type { Store } from '@ovh/core';
@@ -137,6 +138,8 @@ export function toolServices(
   );
   const http = installHttp(tools, loaded, { home: loaded.home, ...ports.secrets });
   installSourceTools(tools, store, sessionId, sources);
+  const instructions = instructionSources(sources);
+  registerInstructionReader(tools, instructions);
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
     envelope: (text: string) =>
@@ -177,7 +180,7 @@ export function toolServices(
     voiceTools: {
       definitions: () => tools.definitions(),
       hostedTools,
-      prompt,
+      instructions,
     },
   };
 }
