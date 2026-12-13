@@ -10,6 +10,8 @@ import { createToken, trust } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { parseId } from '@ovh/core/contracts';
 import { fakeIdp, invalidTokens } from '../fixtures/oidc-provider';
+import { parseConfig } from '@ovh/core';
+import { readLayer, writeLayer } from '../../packages/server/src/platform/runtime';
 import { oidcProtocol } from '../../packages/server/src/platform/oidc';
 import type {
   AudioWelcome,
@@ -29,9 +31,9 @@ afterEach(() => {
   delete process.env['OVH_OIDC_TEST_SECRET'];
 });
 const origin = 'https://harness.example';
-const subject = [{ claim: 'sub', value: 'allowed' }];
-const email = [{ claim: 'email', value: 'person@example.test' }];
-function setup(extra = '', allowed = subject, server = '') {
+const subject: OidcConfig['allowed_users'] = [{ claim: 'sub', value: 'allowed' }];
+const email: OidcConfig['allowed_users'] = [{ claim: 'email', value: 'person@example.test' }];
+function setup(extra = '', allowed: OidcConfig['allowed_users'] = subject, server = '') {
   const idp = fakeIdp();
   cleanup.push(() => {
     void idp.stop();
@@ -512,7 +514,7 @@ for (const fault of [...invalidTokens, 'denied', 'unverified'] as const)
         ? '<h1>No access</h1>'
         : '<h1>Sign-in failed</h1>',
     );
-    expect(html).not.toContain(email[0]!.value);
+    expect(html).not.toContain(email[0].value);
   });
 
 test('binds state and PKCE to a one-use browser transaction and ignores free return paths', async () => {
@@ -748,6 +750,35 @@ test('confidential clients consume the secret only from the environment, and eff
     (
       await app.request(flow.callback.pathname + flow.callback.search, {
         headers: { Cookie: flow.transaction },
+      })
+    ).status,
+  ).toBe(403);
+});
+
+test('a subject allowlist follows the account after its legacy email is reassigned', async () => {
+  const s = setup('', email);
+  const app = launch(s);
+  const legacy = await login(app);
+  app.runtime.close();
+  const config = join(s.options.home, 'config.toml');
+  const layer = parseConfig(readLayer(config));
+  layer.auth!.oidc!.allowed_users = subject;
+  writeLayer(config, layer);
+  const migrated = launch(s);
+  expect(
+    (await migrated.request('/auth/session', { headers: { Cookie: legacy.cookie } })).status,
+  ).toBe(401);
+  s.idp.identity('allowed', 'new-address@example.test');
+  const account = await login(migrated);
+  expect(
+    (await migrated.request('/auth/session', { headers: { Cookie: account.cookie } })).status,
+  ).toBe(200);
+  s.idp.identity('another-subject', email[0].value);
+  const attempt = await begin(migrated);
+  expect(
+    (
+      await migrated.request(attempt.callback.pathname + attempt.callback.search, {
+        headers: { Cookie: attempt.transaction },
       })
     ).status,
   ).toBe(403);

@@ -8,6 +8,12 @@
 - Voice calls fetch the first catalog page from configured HTTP MCP servers in the background. An explicit discovery still activates the tools.
 - Sessions can answer questions from a voice call later. The response goes to the original conversation and can be heard during the call or when it next resumes. Ask which sessions still owe an answer to see the open questions.
 
+### Security
+
+- MCP rejects requests without an access context. Local requests retain their explicit permissions.
+- OpenID Connect prefers configured account subjects and keeps existing verified email allowlists working with the configured issuer.
+- Remote OAuth limits requests to authorization, registration, token and revocation endpoints, removes expired registrations periodically and supports optional expiration for newly issued confidential client secrets. Confidential client secrets keep their existing no-expiration default. Unused registrations still expire.
+
 ### Fixed
 
 - GPT-Live sends the full skill and agent catalog to its Responses backend at startup, removing catalog paging before delegated tasks.

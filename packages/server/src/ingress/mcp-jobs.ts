@@ -24,8 +24,14 @@ export interface JobAccess {
   watch?(expired: () => void): () => void;
 }
 
-export function requireCurrent(access: Pick<JobAccess, 'valid'> | undefined): void {
-  if (access?.valid?.() === false) throw new JobAccessError(401);
+export interface McpAccess extends JobAccess {
+  loopback?: true;
+}
+
+export function requireCurrent(
+  access: Pick<JobAccess, 'valid'> | undefined,
+): asserts access is Pick<JobAccess, 'valid'> {
+  if (!access || access.valid?.() === false) throw new JobAccessError(401);
 }
 
 export interface AgentJobs {
@@ -81,7 +87,7 @@ export async function callJobTool(
     access?: JobAccess;
   },
 ): Promise<Record<string, unknown>> {
-  const access = context.access ?? { owner: '', submit: false };
+  const { access } = context;
   requireCurrent(access);
   const name = params['name'];
   if (name === 'agent_submit') {
