@@ -82,6 +82,7 @@ export class BrowserDevice implements VoiceDevice {
   constructor(
     private readonly events: DeviceEvents,
     private readonly environment = deviceEnvironment,
+    private readonly tapForCapture = false,
   ) {
     this.context = environment.context();
     this.contextState = this.context.state;
@@ -95,21 +96,27 @@ export class BrowserDevice implements VoiceDevice {
     };
   }
   async prepare(): Promise<void> {
-    await this.resumed;
-    if (this.closed) return;
-    this.stream = await this.environment.microphone();
-    if (this.closed) {
-      this.stopCapture();
-      return;
+    if (this.tapForCapture) {
+      // Both requests must start in the original tap, even if resume is pending.
+      await Promise.all([this.resumed, this.openMicrophone()]);
+    } else {
+      await this.resumed;
+      if (!this.closed) await this.openMicrophone();
     }
+    if (this.closed) return;
     await this.context.audioWorklet.addModule('/worklet.js');
     if (this.closed) return;
     this.player = this.environment.node(this.context);
     this.player.port.onmessage = ({ data }: MessageEvent<WorkletEvent>) => this.message(data);
     this.player.connect(this.context.destination);
     this.capturing = true;
-    this.attach(this.stream);
+    this.attach(this.stream!);
     this.unwatch = this.environment.watchDevices?.(() => this.changeDevice('devicechange'));
+  }
+  private async openMicrophone(): Promise<void> {
+    const stream = await this.environment.microphone();
+    if (this.closed) stream.getTracks().forEach((track) => track.stop());
+    else this.stream = stream;
   }
   private attach(stream: MediaStream): void {
     this.source?.disconnect();
@@ -129,7 +136,7 @@ export class BrowserDevice implements VoiceDevice {
     });
   }
   private changeDevice(reason: NonNullable<DeviceState['deviceChangeReason']>): void {
-    if (!this.capturing || this.closed) return;
+    if (!this.capturing || this.closed || this.tapForCapture) return;
     const generation = ++this.captureGeneration;
     this.recovering = this.recovering
       .then(async () => {
@@ -146,8 +153,9 @@ export class BrowserDevice implements VoiceDevice {
   private async replaceCapture(
     generation: number,
     reason: NonNullable<DeviceState['deviceChangeReason']>,
+    request = this.environment.microphone(),
   ): Promise<void> {
-    const next = await this.environment.microphone();
+    const next = await request;
     this.pendingStream = next;
     try {
       if (generation !== this.captureGeneration) return;
@@ -180,6 +188,32 @@ export class BrowserDevice implements VoiceDevice {
       }
     }
   }
+  private lostCapture(): boolean {
+    return (
+      this.capturing &&
+      !this.stream
+        ?.getAudioTracks()
+        .some((track) => track.readyState === 'live' && (!track.muted || this.muted))
+    );
+  }
+  audioInterrupted(): boolean {
+    return (
+      this.context.state !== 'running' || this.lostCapture() || this.rtc?.playbackPaused() === true
+    );
+  }
+  async resumeAudio(): Promise<void> {
+    const work = [this.context.resume()];
+    const playback = this.rtc?.resumePlayback();
+    if (playback) work.push(playback);
+    if (this.tapForCapture && this.lostCapture()) {
+      const generation = ++this.captureGeneration;
+      this.recovering = this.replaceCapture(generation, 'context_resumed');
+      work.push(this.recovering);
+      // A refused request can be retried and must not poison later WebRTC offers.
+      this.recovering = this.recovering.catch(() => {});
+    }
+    await Promise.all(work);
+  }
   private async defaultOutput(): Promise<void> {
     // Both output paths follow the OS default. Preserve confirmed-speech mute.
     const context = this.context as AudioContext & { setSinkId?(id: string): Promise<void> };
@@ -207,6 +241,7 @@ export class BrowserDevice implements VoiceDevice {
           ...rtcEnvironment,
           meter: (stream) => rtcMeter(this.context, stream),
         },
+        this.tapForCapture,
       );
       this.rtc.configure(welcome);
     }

@@ -3,6 +3,8 @@ export type Phase =
 export interface CallState {
   phase: Phase;
   status: string;
+  muted?: boolean;
+  audioInterrupted?: boolean;
 }
 const phaseLabels: Record<Phase, string> = {
   idle: '',

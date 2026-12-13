@@ -190,7 +190,7 @@ function placeholder({ asked, muted, inCall }: ComposerProps): string {
 
 /** What stands above the row: the call state, a refusal and the question being answered. */
 function Status({ state, inCall, muted, draft, asked }: ComposerProps) {
-  const label = inCall ? callLabel(state) : '';
+  const label = inCall && !state.audioInterrupted ? callLabel(state) : '';
   const shown =
     muted && inCall && state.phase !== 'reconnecting' && state.status !== 'reconnecting'
       ? 'Microphone muted'
@@ -242,7 +242,7 @@ export function Composer(props: ComposerProps) {
         <div className="flex flex-wrap items-end gap-1">
           <Mark
             active={active || props.typedPending === true}
-            listening={active && !muted}
+            listening={active && !muted && !state.audioInterrupted}
             interrupt={props.interrupt}
           />
           <AttachMenu

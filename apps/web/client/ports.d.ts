@@ -18,9 +18,12 @@ export interface DeviceEvents {
   speech(event: SpeechEvent): void;
   state(event: DeviceState): void;
   error(): void;
+  health?(): void;
 }
 export interface VoiceDevice {
   prepare(): Promise<void>;
+  audioInterrupted?(): boolean;
+  resumeAudio?(): Promise<void>;
   configure(welcome: AudioWelcome): Promise<void>;
   receive(packet: AudioPacket): void;
   offer?(): Promise<string | undefined>;
@@ -45,4 +48,7 @@ export interface ClientPorts {
   }): ClientLink;
   status(key: string): void;
   scheduler: Scheduler;
+  health?(): void;
+  output?(playing: boolean): void;
+  record?(event: string, detail: string): void;
 }

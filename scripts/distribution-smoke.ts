@@ -6,6 +6,10 @@ import { run } from './run';
 
 export const shippedAssets = [
   'index.html',
+  'manifest.webmanifest',
+  'icons/ovh-180.png',
+  'icons/ovh-192.png',
+  'icons/ovh-512.png',
   'client.js',
   'client.css',
   'worklet.js',

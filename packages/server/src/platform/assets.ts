@@ -6,7 +6,7 @@ export async function webAsset(request: Request, root?: string): Promise<Respons
   const path = new URL(request.url).pathname;
   const name = path === '/' ? 'index.html' : path.slice(1);
   if (
-    !/^(index\.html|client\.js|client\.css|worklet\.js|ASSET-LICENSES\.txt|vad\/silero_vad_v6\.3\.onnx|ort\/ort-wasm-simd-threaded\.(mjs|wasm)|earcons\/(ready|ended|lost|restored|standby|wake)\.wav)$/.test(
+    !/^(index\.html|manifest\.webmanifest|icons\/ovh-(180|192|512)\.png|client\.js|client\.css|worklet\.js|ASSET-LICENSES\.txt|vad\/silero_vad_v6\.3\.onnx|ort\/ort-wasm-simd-threaded\.(mjs|wasm)|earcons\/(ready|ended|lost|restored|standby|wake)\.wav)$/.test(
       name,
     )
   )
@@ -16,7 +16,11 @@ export async function webAsset(request: Request, root?: string): Promise<Respons
     const file = Bun.file(new URL(name, directory));
     if (await file.exists())
       return new Response(file, {
-        headers: { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' },
+        headers: {
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store',
+          'Content-Type': name === 'manifest.webmanifest' ? 'application/manifest+json' : file.type,
+        },
       });
   }
   return new Response('Build voice assets with bun run build', { status: 503 });

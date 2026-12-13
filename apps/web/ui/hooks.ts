@@ -3,6 +3,8 @@ import { darkQuery } from '../platform/browser';
 import type { Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import type { Call } from '../platform/call';
+import type { CallDiagnostics } from '../platform/call-diagnostics';
+import type { MobileCall } from '../platform/mobile-call';
 import type { connectEvents, EventConsumer } from '../platform/events';
 
 import type { CallState } from '../state/call';
@@ -12,6 +14,7 @@ import type { Conversation, ConversationPage, TranscriptEntry } from '@ovh/core/
 /** Everything with a browser effect, injected so the interface runs on fakes. */
 export interface Ports {
   api: Api;
+  device?: { mobile: MobileCall; diagnostics: CallDiagnostics };
   env: BrowserEnv;
   createCall: (changed: (state: CallState) => void) => Call;
   subscribe: (consumer: EventConsumer) => ReturnType<typeof connectEvents>;
@@ -20,7 +23,14 @@ export interface Ports {
 export function useCall(ports: Ports) {
   const [state, setState] = useState<CallState>({ phase: 'idle', status: '' });
   const [call] = useState(() => ports.createCall(setState));
-  useEffect(() => ports.env.onPageHide(() => call.finish()), [call, ports]);
+  useEffect(() => {
+    const unwatch = call.watch?.();
+    const unlisten = ports.env.onPageHide(() => call.finish());
+    return () => {
+      unwatch?.();
+      unlisten();
+    };
+  }, [call, ports]);
   return { state, call };
 }
 

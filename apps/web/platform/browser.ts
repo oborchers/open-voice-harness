@@ -69,8 +69,11 @@ export function browserEnv(view: Window = window): BrowserEnv {
       return () => view.clearInterval(timer);
     },
     onPageHide(work) {
-      view.addEventListener('pagehide', work);
-      return () => view.removeEventListener('pagehide', work);
+      const leaving = (event: PageTransitionEvent) => {
+        if (!event.persisted) work();
+      };
+      view.addEventListener('pagehide', leaving);
+      return () => view.removeEventListener('pagehide', leaving);
     },
   };
 }

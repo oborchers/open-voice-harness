@@ -1116,3 +1116,46 @@ test('failed device enumeration falls back to unknown and retains suspicion duck
   expect(f.states.some((s) => s.duckingDeviceReason === 'unknown' && s.duckingAllowed)).toBe(true);
   await device.close();
 });
+
+test('iPhone capture starts in the tap and only a new tap replaces an ended track', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  let resume!: () => void;
+  f.context.resume = () =>
+    new Promise((resolve) => {
+      resume = resolve;
+    });
+  let captures = 0;
+  let next = f.stream;
+  f.environment.microphone = () => {
+    captures++;
+    return Promise.resolve(next);
+  };
+  const device = new BrowserDevice(f.events, f.environment, true);
+  const started = device.prepare();
+  expect(captures).toBe(1);
+  resume();
+  await started;
+  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.offer();
+  device.mute(true);
+  f.track.readyState = 'ended';
+  f.track.onended?.();
+  f.change();
+  await settle();
+  expect(device.audioInterrupted()).toBe(true);
+  expect(captures).toBe(1);
+
+  const replacementTrack = replacement();
+  next = replacementTrack.stream;
+  const recovered = device.resumeAudio();
+  expect(captures).toBe(2);
+  resume();
+  await recovered;
+  expect(device.audioInterrupted()).toBe(false);
+  expect(replacementTrack.track.enabled).toBe(false);
+  expect(rtc.peers[0]!.sender.track).toBe(replacementTrack.track as unknown as MediaStreamTrack);
+  expect(rtc.peers).toHaveLength(1);
+  await device.close();
+});

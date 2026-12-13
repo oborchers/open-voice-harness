@@ -7,6 +7,7 @@ import { narrowQuery, touchQuery } from '../platform/browser';
 import { ApiError } from '../platform/api';
 import type { Answer } from './approval-card';
 import { Button } from './button';
+import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
 import { Composer } from './composer';
 import { ConversationList } from './conversation-list';
@@ -267,6 +268,7 @@ export function App({ ports }: { ports: Ports }) {
               </Button>
             </div>
           )}
+          <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
           <Content ws={ws} panels={panels} ports={ports} answer={answer} />
         </main>
         <Activity ws={ws} panels={panels} answer={answer} />
@@ -275,6 +277,7 @@ export function App({ ports }: { ports: Ports }) {
           close={() => setSettings(false)}
           api={ports.api}
           env={ports.env}
+          device={ports.device}
           restoreFocus={() => (settingsButton.current ?? conversationsButton.current)?.focus()}
         />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />

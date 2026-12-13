@@ -10,7 +10,7 @@ import type {
 import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
 import { Reconnect } from './reconnect';
-import type { ClientPorts, VoiceDevice } from './ports';
+import type { ClientPorts, DeviceEvents, VoiceDevice } from './ports';
 
 /** Conversation lifecycle. Browser sockets, audio and model loading are injected. */
 export class VoiceClient {
@@ -32,6 +32,7 @@ export class VoiceClient {
   private replayGap = false;
   private stopReason: 'manual' | 'device' | undefined;
   private lastSpeech: SpeechEvent | undefined;
+  private lastDeviceState = '';
   private lastProgress: PlaybackProgress | undefined;
   phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending' = 'idle';
   constructor(private readonly ports: ClientPorts) {}
@@ -40,6 +41,7 @@ export class VoiceClient {
     const token = ++this.token;
     this.phase = 'starting';
     this.prepared = false;
+    this.lastDeviceState = '';
     this.everReady = false;
     this.latencyFault = false;
     this.replayGap = false;
@@ -75,6 +77,7 @@ export class VoiceClient {
         lost: () => {
           if (token !== this.token) return;
           this.socketReady = false;
+          this.ports.output?.(false);
           this.device?.disconnect?.();
           this.providerReady = false;
           this.phase = 'reconnecting';
@@ -92,6 +95,7 @@ export class VoiceClient {
     const device = this.ports.device({
       control: (control) => {
         if (token !== this.token || !this.welcome) return;
+        if (control.type === 'media_output') this.ports.output?.(control.playing);
         if (control.type === 'clear') this.welcome.playbackEpoch = control.playbackEpoch;
         this.send(control);
       },
@@ -114,7 +118,9 @@ export class VoiceClient {
         });
       },
       state: (state) => {
-        if (token === this.token && this.welcome) {
+        if (token !== this.token) return;
+        this.observeDevice(state);
+        if (this.welcome) {
           this.send({ type: 'diagnostic', ...this.generations(), ...state });
           if (state.audioState && state.audioState !== 'running') {
             this.stopReason = 'device';
@@ -138,11 +144,31 @@ export class VoiceClient {
           }
         }
       },
+      health: () => {
+        if (token === this.token) this.ports.health?.();
+      },
       error: () => {
         if (token === this.token) void this.finish('error');
       },
     });
     return device;
+  }
+  private observeDevice(state: Parameters<DeviceEvents['state']>[0]): void {
+    if (!state.audioState && !state.microphoneState) return;
+    const value = [state.audioState, state.microphoneState, state.microphoneReason]
+      .filter(Boolean)
+      .join(' / ');
+    if (this.lastDeviceState !== value) {
+      this.lastDeviceState = value;
+      this.ports.record?.('audio context / microphone', value);
+    }
+    this.ports.health?.();
+  }
+  audioInterrupted(): boolean {
+    return this.device?.audioInterrupted?.() ?? false;
+  }
+  resumeAudio(): Promise<void> | undefined {
+    return this.device?.resumeAudio?.();
   }
   private opened(token: number): void {
     if (token !== this.token) return;
@@ -177,6 +203,7 @@ export class VoiceClient {
     const event = JSON.parse(value) as AudioWelcome | LiveEvent | AudioSignal;
     if (event.type === 'welcome') {
       this.welcome = event;
+      this.ports.record?.('transport', event.transport ?? 'websocket');
       this.resumeToken = event.resumeToken;
       this.rtcReady = false;
       await this.configure(event, token);
@@ -190,7 +217,7 @@ export class VoiceClient {
   }
   private async liveEvent(event: LiveEvent, token: number): Promise<void> {
     if (event.providerGen !== this.welcome?.providerGen) return;
-    if (confirmsUser(event)) this.device?.confirmUser?.();
+    this.observeLiveActivity(event);
     if (event.type === 'rtc.offer_requested') await this.offer(token);
     else if (event.type === 'rtc.close_requested') {
       this.rtcReady = false;
@@ -198,6 +225,11 @@ export class VoiceClient {
     } else if (event.type === 'paused') this.power('standby');
     else if (event.type === 'resumed') this.power('active');
     else if (event.type === 'error') await this.finish('lost');
+  }
+  private observeLiveActivity(event: LiveEvent): void {
+    if (event.type === 'transcript' && event.role === 'user')
+      this.ports.record?.('received words', event.text);
+    if (confirmsUser(event)) this.device?.confirmUser?.();
   }
   private async offer(token: number): Promise<void> {
     const generation = this.welcome?.providerGen;
@@ -309,6 +341,7 @@ export class VoiceClient {
     this.ports.status(state);
   }
   private idlePower(state: string): void {
+    this.ports.output?.(false);
     if (state === 'closed') {
       this.rtcReady = false;
       this.device?.disconnect?.();
@@ -406,30 +439,35 @@ export class VoiceClient {
         requestedFrame: event.stop.requestedFrame,
         flushFrame: event.stop.flushFrame,
       });
-    } else if (event.type === 'progress') {
-      this.lastProgress = event.progress;
-      this.send({ type: 'receipt', progress: event.progress });
-      this.send({
-        type: 'diagnostic',
-        ...this.generations(),
-        time: (event.frame / event.rate) * 1000,
-        sampleRate: event.rate,
-        renderFrame: event.frame,
-        quantumFrames: event.quantum,
-        queueSamples: event.queue,
-        targetMs: event.targetMs,
-        underruns: event.metrics.underruns,
-        rebufferings: event.metrics.rebufferings,
-        backlogFaults: event.metrics.backlogFaults,
-      });
-      this.send({
-        type: 'media_output',
-        ...this.generations(),
-        time: (event.frame / event.rate) * 1000,
-        playing: event.playing,
-      });
-      this.latency(event, this.welcome.player.backlogMs ?? 500);
-    }
+    } else if (event.type === 'progress') this.playbackProgress(event, this.welcome);
+  }
+  private playbackProgress(
+    event: Extract<WorkletEvent, { type: 'progress' }>,
+    welcome: AudioWelcome,
+  ): void {
+    this.ports.output?.(event.playing);
+    this.lastProgress = event.progress;
+    this.send({ type: 'receipt', progress: event.progress });
+    this.send({
+      type: 'diagnostic',
+      ...this.generations(),
+      time: (event.frame / event.rate) * 1000,
+      sampleRate: event.rate,
+      renderFrame: event.frame,
+      quantumFrames: event.quantum,
+      queueSamples: event.queue,
+      targetMs: event.targetMs,
+      underruns: event.metrics.underruns,
+      rebufferings: event.metrics.rebufferings,
+      backlogFaults: event.metrics.backlogFaults,
+    });
+    this.send({
+      type: 'media_output',
+      ...this.generations(),
+      time: (event.frame / event.rate) * 1000,
+      playing: event.playing,
+    });
+    this.latency(event, welcome.player.backlogMs ?? 500);
   }
   private latency(event: Extract<WorkletEvent, { type: 'progress' }>, backlogMs: number): void {
     const fault = event.queue > (event.rate * backlogMs) / 1000;

@@ -40,6 +40,10 @@ const progress: PlaybackProgress = {
   status: 'uncertain',
 };
 function fixture(withPosition = false, withCapture = false) {
+  const records: string[] = [];
+  const output: boolean[] = [];
+  let health = 0;
+  let audioResumes = 0;
   let cursor = Promise.resolve<PlaybackProgress | undefined>(undefined);
   const spoken: string[] = [];
   const time = virtualTime();
@@ -66,6 +70,11 @@ function fixture(withPosition = false, withCapture = false) {
   let endTone = Promise.resolve();
   const client = new VoiceClient({
     scheduler: time.scheduler,
+    health: () => {
+      health++;
+    },
+    output: (playing) => output.push(playing),
+    record: (event, detail) => records.push(event + ': ' + detail),
     status: (state) => states.push(state),
     device(events) {
       if (fails === 'create') throw new Error('device failed');
@@ -73,6 +82,11 @@ function fixture(withPosition = false, withCapture = false) {
       creates++;
       return {
         ...(withPosition ? { position: () => cursor } : {}),
+        audioInterrupted: () => audioResumes === 0,
+        resumeAudio: () => {
+          audioResumes++;
+          return Promise.resolve();
+        },
         ...(withCapture
           ? {
               stopCapture() {
@@ -139,6 +153,11 @@ function fixture(withPosition = false, withCapture = false) {
   });
   return {
     client,
+    records,
+    output,
+    get health() {
+      return health;
+    },
     get confirmations() {
       return confirmations;
     },
@@ -1021,4 +1040,45 @@ test('reconnect delay is jittered and grows to a bounded interval', () => {
   expect(retryDelay(1, jitter)).toBe(375);
   expect(retryDelay(100, jitter)).toBe(22500);
   expect(retryDelay(100, scheduler)).toBe(30000);
+});
+
+test('call diagnostics observe transport, capture, output and received test words', async () => {
+  const f = fixture();
+  expect(f.client.audioInterrupted()).toBe(false);
+  expect(f.client.resumeAudio()).toBeUndefined();
+  await f.start();
+  expect(f.client.audioInterrupted()).toBe(true);
+  await f.client.resumeAudio();
+  expect(f.client.audioInterrupted()).toBe(false);
+  f.audio.health?.();
+  const state = {
+    time: 23,
+    audioState: 'running',
+    microphoneState: 'on',
+    microphoneReason: 'track_state',
+  } as const;
+  f.audio.state(state);
+  f.audio.state(state);
+  f.audio.control?.({
+    type: 'media_output',
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 1,
+    time: 23,
+    playing: true,
+  });
+  f.network.data(
+    JSON.stringify({ type: 'transcript', providerGen: 1, role: 'user', text: 'blue lighthouse' }),
+  );
+  await settle();
+  expect(f.health).toBe(3);
+  expect(f.output).toEqual([true]);
+  expect(f.records).toEqual([
+    'transport: websocket',
+    'audio context / microphone: running / on / track_state',
+    'received words: blue lighthouse',
+  ]);
+  await f.client.finish();
+  f.audio.health?.();
+  expect(f.health).toBe(3);
 });

@@ -53,7 +53,7 @@ export function useWorkspace(ports: Ports) {
     setViewed,
     refresh,
   });
-  const microphone = useMute(call, calling);
+  const muted = state.muted === true;
   const typed = useTypedStatus(ports, history, session.typed);
   const items = useMemo(
     () => (viewed ? threadItems(history?.entries ?? [], session.entries, viewed, typed) : []),
@@ -86,7 +86,8 @@ export function useWorkspace(ports: Ports) {
     deliver,
     working: currentTyped !== undefined,
     currentTyped,
-    ...microphone,
+    muted,
+    toggleMute: () => call.mute(!muted),
     ...actions,
   };
 }
@@ -101,19 +102,6 @@ async function freshConversation(api: Ports['api'], page: Page) {
   );
   const selection = unused ? await api.resume(unused.id) : await api.create();
   return selection.conversation.id;
-}
-
-function useMute(call: ReturnType<typeof useCall>['call'], calling: boolean) {
-  const [muted, setMuted] = useState(false);
-  // Every call starts with an open microphone.
-  if (muted && !calling) setMuted(false);
-  return {
-    muted: muted && calling,
-    toggleMute: () => {
-      call.mute(!muted);
-      setMuted(!muted);
-    },
-  };
 }
 
 /** Uploads the files, then posts the message into the conversation that is shown. */

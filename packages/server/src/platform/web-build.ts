@@ -33,9 +33,16 @@ export function webRoot(): { directory: string; source?: string } {
   }
   return { directory: join(dirname(realpathSync(process.execPath)), 'web') };
 }
+export const installAssets = [
+  'manifest.webmanifest',
+  'icons/ovh-180.png',
+  'icons/ovh-192.png',
+  'icons/ovh-512.png',
+] as const;
+
 export function webFileVersion(directory: string): string {
   const hash = createHash('sha256');
-  for (const name of ['client.js', 'client.css', 'worklet.js', 'index.html'])
+  for (const name of ['client.js', 'client.css', 'worklet.js', 'index.html', ...installAssets])
     hash
       .update(name)
       .update('\0')

@@ -136,6 +136,16 @@ redirect_uris=["${callback}"]
     expect(result.searchParams.get('state')).toBe('browser-consent');
     expect(result.searchParams.get('iss')).toBe(origin + '/');
     expect(result.searchParams.get('code')).toBeTruthy();
+
+    await page.goto(origin + '/');
+    expect(await page.title()).toBe('Open Voice Harness');
+    const protocol = await page.context().newCDPSession(page);
+    const manifest = await protocol.send('Page.getAppManifest');
+    expect(manifest.errors).toEqual([]);
+    expect(JSON.parse(manifest.data ?? '{}')).toMatchObject({
+      short_name: 'OVH',
+      display: 'standalone',
+    });
   } finally {
     delete process.env[keyName];
     for (const close of cleanup) await close();

@@ -65,6 +65,8 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/messages\/[^/]+\/cancel$/, 'operator'],
   [/^GET \/(?:index\.html|client\.(?:js|css)|worklet\.js|ASSET-LICENSES\.txt)?$/, 'assets'],
+  [/^GET \/manifest\.webmanifest$/, 'assets'],
+  [/^GET \/icons\/ovh-(180|192|512)\.png$/, 'assets'],
   [/^GET \/vad\/silero_vad_v6\.3\.onnx$/, 'assets'],
   [/^GET \/ort\/ort-wasm-simd-threaded\.(mjs|wasm)$/, 'assets'],
   [

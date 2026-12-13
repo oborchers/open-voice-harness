@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto';
 import tailwind from 'bun-plugin-tailwind';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { webSourceVersion, webFileVersion } from '../packages/server/src/platform/web-build';
+import {
+  installAssets,
+  webSourceVersion,
+  webFileVersion,
+} from '../packages/server/src/platform/web-build';
 import manifest from '../apps/web/assets.lock.json';
 import { licenseAllowed } from './supply';
 
@@ -24,6 +28,9 @@ export async function voiceAssets(): Promise<void> {
   }
   await Bun.write('dist/web/ASSET-LICENSES.txt', Bun.file('apps/web/ASSET-LICENSES.txt'));
   await Bun.write('dist/web/index.html', Bun.file('apps/web/index.html'));
+  mkdirSync('dist/web/icons', { recursive: true });
+  for (const asset of installAssets)
+    await Bun.write(`dist/web/${asset}`, Bun.file(`apps/web/${asset}`));
 }
 function tone(frequencies: number[]): Uint8Array {
   const rate = 24000;

@@ -1,0 +1,300 @@
+import { expect, test } from 'bun:test';
+import { MobileCall } from '../../apps/web/platform/mobile-call';
+import { CallDiagnostics } from '../../apps/web/platform/call-diagnostics';
+import { createCall } from '../../apps/web/platform/call';
+import type { CallState, Phase } from '../../apps/web/state/call';
+import type { ClientFactory } from '../../apps/web/platform/call';
+
+class ScreenLock {
+  released = false;
+  release() {
+    this.released = true;
+    return Promise.resolve();
+  }
+}
+
+function phone() {
+  const page = Object.assign(new EventTarget(), { hidden: false, visibilityState: 'visible' });
+  const session = Object.assign(new EventTarget(), { type: 'auto', state: 'inactive' });
+  const handlers = new Map<string, (() => void) | null>();
+  const microphone: boolean[] = [];
+  const locks: ScreenLock[] = [];
+  let pending = () => Promise.resolve(new ScreenLock());
+  const media = {
+    metadata: null as MediaMetadataInit | null,
+    playbackState: 'none',
+    setActionHandler(action: string, handler: () => void) {
+      handlers.set(action, handler);
+    },
+    setMicrophoneActive(active: boolean) {
+      microphone.push(active);
+      return Promise.resolve();
+    },
+  };
+  const navigator = {
+    platform: 'iPhone',
+    userAgent: 'iPhone',
+    maxTouchPoints: 5,
+    audioSession: session,
+    mediaSession: media,
+    wakeLock: {
+      async request(kind: string) {
+        expect(kind).toBe('screen');
+        const lock = await pending();
+        locks.push(lock);
+        return lock;
+      },
+    },
+  };
+  const view = Object.assign(new EventTarget(), {
+    navigator,
+    document: page,
+    MediaMetadata: class {
+      constructor(init: MediaMetadataInit) {
+        Object.assign(this, init);
+      }
+    },
+  });
+  const put = (visible: boolean) => {
+    page.hidden = !visible;
+    page.visibilityState = visible ? 'visible' : 'hidden';
+    page.dispatchEvent(new Event('visibilitychange'));
+  };
+  return {
+    session,
+    media,
+    handlers,
+    microphone,
+    locks,
+    navigator,
+    put,
+    view,
+    window: view as unknown as Window & typeof globalThis,
+    request(next: typeof pending) {
+      pending = next;
+    },
+  };
+}
+
+const ready = { phase: 'active', status: 'ready' } as const;
+
+test('iPhone call metadata, native actions and screen lock follow the active call', async () => {
+  const f = phone();
+  const events: string[] = [];
+  const controls: string[] = [];
+  const mobile = new MobileCall(
+    f.window,
+    (event, detail) => events.push(event + ' ' + detail),
+    undefined,
+  );
+  const unwatch = mobile.watch(() => controls.push('returned'));
+  mobile.begin({ finish: () => controls.push('finish'), toggleMute: () => controls.push('mute') });
+  expect(f.session.type).toBe('play-and-record');
+  mobile.update({ phase: 'starting', status: 'starting' });
+  expect(f.locks).toHaveLength(0);
+  mobile.update(ready);
+  await Bun.sleep(0);
+  expect(f.locks).toHaveLength(1);
+  expect(f.media.metadata).toMatchObject({ title: 'OVH', artist: 'Listening' });
+  expect(f.media.playbackState).toBe('playing');
+  expect(f.microphone).toEqual([true]);
+
+  mobile.output(true);
+  mobile.mute(true);
+  expect(f.media.metadata?.artist).toBe('Speaking');
+  expect(f.media.playbackState).toBe('playing');
+  expect(f.microphone).toEqual([true, false]);
+  mobile.output(false);
+  expect(f.media.metadata?.artist).toBe('Microphone muted');
+  mobile.mute(false);
+  mobile.update({ phase: 'standby', status: 'closed' });
+  expect(f.media.metadata?.artist).toBe('Standing by');
+  expect(f.media.playbackState).toBe('playing');
+  mobile.update({ phase: 'reconnecting', status: 'lost' });
+  expect(f.media.metadata?.artist).toBe('Reconnecting');
+
+  f.put(false);
+  await f.locks[0]!.release();
+  f.view.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+  expect(f.locks).toHaveLength(1);
+  f.put(true);
+  f.view.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+  await Bun.sleep(0);
+  expect(f.locks).toHaveLength(2);
+  f.session.state = 'interrupted';
+  f.session.dispatchEvent(new Event('statechange'));
+  expect(mobile.audioInterrupted()).toBe(true);
+  mobile.update({ ...ready, audioInterrupted: true });
+  expect(f.media.metadata?.artist).toBe('Audio interrupted');
+  expect(events).toContain('visibilitychange hidden');
+  expect(events).toContain('pagehide cached page');
+  expect(events).toContain('pageshow cached page');
+  expect(events).toContain('audio session interrupted');
+
+  f.handlers.get('togglemicrophone')?.();
+  f.handlers.get('hangup')?.();
+  expect(controls).toEqual(['returned', 'returned', 'returned', 'mute', 'finish']);
+  mobile.update({ phase: 'ending', status: 'ended' });
+  expect(f.session.type).toBe('auto');
+  expect(f.handlers.get('hangup')).toBeNull();
+  expect(f.media.metadata).toBeNull();
+  expect(f.media.playbackState).toBe('none');
+  expect(f.locks[1]!.released).toBe(true);
+  unwatch();
+  f.put(false);
+  f.put(true);
+  expect(controls).toHaveLength(5);
+});
+
+test('screen lock can remain off, reject or resolve after a call ends', async () => {
+  const f = phone();
+  const events: string[] = [];
+  const mobile = new MobileCall(f.window, (event) => events.push(event), false);
+  f.media.setActionHandler = () => {
+    throw new Error('Unsupported action');
+  };
+  mobile.begin({ finish() {}, toggleMute() {} });
+  mobile.update(ready);
+  expect(f.locks).toHaveLength(0);
+  f.request(() => Promise.reject(new Error('Screen lock is not available')));
+  expect(mobile.keepAwake(true)).toBe(true);
+  await Bun.sleep(0);
+  expect(events).toEqual(['wake lock']);
+  let grant!: (lock: ScreenLock) => void;
+  f.request(
+    () =>
+      new Promise<ScreenLock>((resolve) => {
+        grant = resolve;
+      }),
+  );
+  mobile.keepAwake(true);
+  mobile.keepAwake(false);
+  mobile.update({ phase: 'idle', status: 'ended' });
+  const stale = new ScreenLock();
+  grant(stale);
+  await Bun.sleep(0);
+  expect(stale.released).toBe(true);
+  expect(mobile.keepAwake()).toBe(false);
+});
+
+test('desktop keeps its ordinary audio routing when mobile APIs are absent', () => {
+  const f = phone();
+  Object.assign(f.navigator, {
+    platform: 'MacIntel',
+    userAgent: 'Mac',
+    maxTouchPoints: 0,
+    audioSession: undefined,
+    mediaSession: undefined,
+    wakeLock: undefined,
+  });
+  const mobile = new MobileCall(f.window, () => {}, undefined);
+  expect(mobile.canWake).toBe(false);
+  expect(mobile.tapForCapture).toBe(false);
+  mobile.begin({ finish() {}, toggleMute() {} });
+  mobile.update(ready);
+  mobile.keepAwake(true);
+  mobile.output(true);
+  mobile.update({ phase: 'idle', status: 'ended' });
+  expect(f.locks).toHaveLength(0);
+  Object.assign(f.navigator, { maxTouchPoints: 5 });
+  expect(new MobileCall(f.window, () => {}, undefined).tapForCapture).toBe(true);
+});
+
+test('returning reports an interruption but only a tap tries to resume audio', async () => {
+  const f = phone();
+  const trace = new CallDiagnostics(() => 'iPhone test');
+  const mobile = new MobileCall(f.window, trace.record, false);
+  let interrupted = false;
+  let phase: Phase = 'idle';
+  let reject = true;
+  let attempts = 0;
+  let last: CallState = { phase, status: '' };
+  const factory: ClientFactory = (status) => ({
+    get phase() {
+      return phase;
+    },
+    start() {
+      phase = 'active';
+      status('active');
+      return Promise.resolve();
+    },
+    mute() {},
+    finish() {
+      phase = 'idle';
+      status('ended');
+      return Promise.resolve();
+    },
+    stopPlayback() {},
+    audioInterrupted: () => interrupted,
+    async resumeAudio() {
+      attempts++;
+      if (reject) throw new Error('Denied');
+      interrupted = false;
+      await Promise.resolve();
+    },
+  });
+  trace.start();
+  const call = createCall(
+    (state) => {
+      last = state;
+    },
+    factory,
+    { mobile, record: trace.record },
+  );
+  const stop = call.watch!();
+  call.start(() => Promise.resolve());
+  f.put(false);
+  interrupted = true;
+  f.put(true);
+  expect(last.audioInterrupted).toBe(true);
+  expect(attempts).toBe(0);
+  f.handlers.get('togglemicrophone')?.();
+  expect(last.muted).toBe(true);
+  call.resumeAudio!();
+  call.resumeAudio!();
+  await Bun.sleep(0);
+  expect(attempts).toBe(1);
+  expect(last.status).toBe('audio_resume_failed');
+  reject = false;
+  call.resumeAudio!();
+  await Bun.sleep(0);
+  expect(last).toEqual({ phase: 'active', status: 'active', muted: true });
+  expect(trace.snapshot()).toContain('audio recovery: resume tapped');
+  call.finish();
+  expect(last.muted).toBeUndefined();
+  stop();
+});
+
+test('test diagnostics ignore events before and after the local opt-in', () => {
+  const trace = new CallDiagnostics(() => 'Home Screen app / test browser');
+  let updates = 0;
+  const unsubscribe = trace.subscribe(() => updates++);
+  trace.record('received words', 'before');
+  expect(trace.snapshot()).toBe('');
+  trace.start();
+  expect(trace.enabled()).toBe(true);
+  trace.record('received words', 'blue lighthouse');
+  trace.stop();
+  trace.record('received words', 'after');
+  expect(trace.enabled()).toBe(false);
+  expect(trace.snapshot()).toMatch(/\d{4}-\d{2}-\d{2}T.*browser: Home Screen app \/ test browser/);
+  expect(trace.snapshot()).toContain('received words: blue lighthouse');
+  expect(trace.snapshot()).not.toContain('before');
+  expect(trace.snapshot()).not.toContain('after');
+  expect(updates).toBe(3);
+  unsubscribe();
+  trace.clear();
+  expect(trace.snapshot()).toBe('');
+  expect(updates).toBe(3);
+});
+
+test('the local test log keeps the last 500 single-line events', () => {
+  const trace = new CallDiagnostics(() => 'iPhone test');
+  trace.start();
+  for (let event = 1; event <= 501; event++)
+    trace.record('received words', `start\r\nphrase ${event}`);
+  const lines = trace.snapshot().split('\n');
+  expect(lines).toHaveLength(500);
+  expect(lines[0]).toEndWith('start phrase 2');
+  expect(lines.at(-1)).toEndWith('start phrase 501');
+});

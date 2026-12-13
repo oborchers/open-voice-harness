@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { run } from './run';
-import { assertWebBuild } from '../packages/server/src/platform/web-build';
+import { assertWebBuild, installAssets } from '../packages/server/src/platform/web-build';
 
 export const targets = ['darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64'] as const;
 export type DistributionTarget = (typeof targets)[number];
@@ -47,6 +47,7 @@ export async function distribution(target: DistributionTarget): Promise<string> 
   const files = [
     'ovh',
     'web/index.html',
+    ...installAssets.map((asset) => `web/${asset}`),
     'web/meta.json',
     'web/client.js',
     'web/client.css',

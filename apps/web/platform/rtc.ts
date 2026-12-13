@@ -55,6 +55,7 @@ export class RtcMedia {
     private welcome: AudioWelcome,
     private readonly events: DeviceEvents,
     private readonly environment: RtcEnvironment,
+    private readonly resumeOnTap = false,
   ) {
     this.recovery = new RtcRecovery(
       () => this.welcome.player,
@@ -94,6 +95,9 @@ export class RtcMedia {
     if (!this.duckingAllowed) this.volume.allowDucking(false);
     audio.autoplay = true;
     audio.setAttribute('playsinline', '');
+    if (this.resumeOnTap) {
+      audio.onpause = audio.onplaying = () => this.events.health?.();
+    }
     // Browser echo cancellation uses the same processed microphone as local Silero.
     stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
     preferRed(peer, this.environment.audioCodecs?.() ?? []);
@@ -110,8 +114,11 @@ export class RtcMedia {
         this.meter?.close();
         this.meter = this.environment.meter(remote);
         audio.srcObject = remote;
-        void audio.play().catch(() => {
-          if (this.peer === peer) this.events.error();
+        void audio.play().catch((error: unknown) => {
+          if (this.peer !== peer) return;
+          if (this.resumeOnTap && error instanceof DOMException && error.name === 'NotAllowedError')
+            this.events.health?.();
+          else this.events.error();
         });
       } catch {
         this.events.error();
@@ -141,6 +148,12 @@ export class RtcMedia {
     if (!track || !sender) throw new Error('Missing RTC microphone sender');
     await sender.replaceTrack(track);
     if (this.peer === peer) this.speech(false);
+  }
+  playbackPaused(): boolean {
+    return !!this.audio?.srcObject && this.audio.paused;
+  }
+  resumePlayback(): Promise<void> | undefined {
+    if (this.playbackPaused()) return this.audio!.play();
   }
   async defaultOutput(): Promise<void> {
     const audio = this.audio as
@@ -324,6 +337,7 @@ export class RtcMedia {
     this.volume?.close();
     this.volume = undefined;
     if (this.audio) {
+      this.audio.onpause = this.audio.onplaying = null;
       this.audio.pause();
       this.audio.srcObject = null;
     }

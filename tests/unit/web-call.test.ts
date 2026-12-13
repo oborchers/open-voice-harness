@@ -35,7 +35,10 @@ test('a call selects its conversation once, only from idle, after the client pre
   call.mute(true);
   call.finish();
   expect(log).toEqual(['start', 'select', 'stop', 'mute true', 'finish']);
-  expect(states).toEqual([{ phase: 'starting', status: 'ready' }]);
+  expect(states).toEqual([
+    { phase: 'starting', status: 'ready' },
+    { phase: 'starting', status: 'ready', muted: true },
+  ]);
 
   // A start that is ended while the microphone is still being asked for selects nothing,
   // and its late permission must not run the selection of the next start.

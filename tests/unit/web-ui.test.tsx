@@ -918,3 +918,87 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   expect(panel.indexOf('Model and voice')).toBeLessThan(panel.indexOf('Limits'));
   expect(panel.indexOf('Limits')).toBeLessThan(panel.indexOf('Turn detection'));
 });
+
+test('Device settings keep test recording local and let the user disable the screen lock', async () => {
+  const value = fakes();
+  window.history.replaceState(null, '', '/?calltest');
+  try {
+    value.ports.device = browserPorts().device!;
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+  const mobile = value.ports.device.mobile;
+  Object.defineProperty(mobile, 'canWake', { value: true });
+  await settings(value);
+  await click('Device');
+  const wake = document.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+  expect(wake.closest('label')?.textContent).toContain('Keep screen awake during calls');
+  await push(() => wake.click());
+  expect(value.env.stored('ovh.keepAwake')).toBe('true');
+  await click('Start recording');
+  await click('Mark before leaving');
+  await click('Stop recording');
+  const log = document.querySelector<HTMLTextAreaElement>('[aria-label="Call test events"]')!;
+  expect(log.value).toContain('about to lock or switch');
+  await click('Clear');
+  expect(document.querySelector('[aria-label="Call test events"]')).toBeNull();
+});
+
+test('call audio recovery remains a separate tap from starting or ending the call', async () => {
+  const value = fakes();
+  let resumed = 0;
+  const make = value.ports.createCall;
+  let update!: Parameters<typeof make>[0];
+  value.ports.createCall = (changed) => {
+    update = changed;
+    return {
+      ...make(changed),
+      resumeAudio: () => {
+        resumed++;
+      },
+    };
+  };
+  await render(value);
+  await click('Start conversation');
+  await push(() =>
+    update({ phase: 'active', status: 'interrupted', audioInterrupted: true, muted: true }),
+  );
+  expect(page()).toContain('Audio paused. Tap to resume your call.');
+  expect(named('Unmute microphone')).toBeDefined();
+  await click('Resume audio');
+  expect(resumed).toBe(1);
+  await push(() =>
+    update({ phase: 'active', status: 'audio_resume_failed', audioInterrupted: true }),
+  );
+  expect(page()).toContain('Audio could not resume.');
+  await push(() => update({ phase: 'active', status: 'active' }));
+  expect(named('Resume audio')).toBeUndefined();
+});
+
+test('browser ports show test controls on iPhone or by request and report the launch mode', () => {
+  const desktop = browserPorts();
+  expect(desktop.device).toBeUndefined();
+  window.history.replaceState(null, '', '/?calltest');
+  const userAgent = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+  try {
+    const tab = browserPorts();
+    tab.device!.diagnostics.start();
+    expect(tab.device!.diagnostics.snapshot()).toContain('browser tab');
+    const stop = tab.createCall(() => {}).watch!();
+    stop();
+    tab.env.store('ovh.keepAwake', 'true');
+    window.history.replaceState(null, '', '/');
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'iPhone test' });
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    const installed = browserPorts();
+    installed.device!.diagnostics.start();
+    expect(installed.device!.diagnostics.snapshot()).toContain('Home Screen app');
+    expect(installed.device!.mobile.keepAwake()).toBe(true);
+  } finally {
+    if (userAgent) Object.defineProperty(navigator, 'userAgent', userAgent);
+    else Reflect.deleteProperty(navigator, 'userAgent');
+    Reflect.deleteProperty(navigator, 'standalone');
+    window.localStorage.removeItem('ovh.keepAwake');
+    window.history.replaceState(null, '', '/');
+  }
+});

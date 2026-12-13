@@ -8,11 +8,24 @@ import { LiveOptions } from './live-settings';
 import { EarconOptions } from './earcon-settings';
 import { ApprovalOptions } from './approval-settings';
 import { Button } from './button';
+import { cn } from './cn';
+import { DeviceOptions } from './device-options';
+import type { Ports } from './hooks';
 
 const tabStyle =
   'min-h-11 cursor-pointer rounded-lg px-3 text-sm text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset data-[state=active]:bg-soft data-[state=active]:font-medium data-[state=active]:text-ink';
 const panelStyle = 'flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden';
-function SettingsContent({ api, env }: { api: Api; env: BrowserEnv }) {
+type SettingsPorts = { api: Api; env: BrowserEnv; device?: Ports['device'] };
+
+function Category({ value, children }: { value: string; children: string }) {
+  return (
+    <Tabs.Trigger value={value} className={tabStyle}>
+      {children}
+    </Tabs.Trigger>
+  );
+}
+
+function SettingsContent({ api, env, device }: SettingsPorts) {
   const [data, setData] = useState<{
     live: LiveSettings;
     earcons: EarconSettings;
@@ -59,17 +72,17 @@ function SettingsContent({ api, env }: { api: Api; env: BrowserEnv }) {
     <Tabs.Root value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
       <Tabs.List
         aria-label="Settings category"
-        className="mx-6 grid shrink-0 grid-cols-3 gap-1 border-b border-line pb-3"
+        className={cn(
+          'mx-6 shrink-0 gap-1 border-b border-line pb-3',
+          device ? 'flex flex-wrap' : 'grid grid-cols-3',
+        )}
       >
         <Tabs.Trigger ref={firstTab} value="voice" className={tabStyle}>
           Voice
         </Tabs.Trigger>
-        <Tabs.Trigger value="approvals" className={tabStyle}>
-          Approvals
-        </Tabs.Trigger>
-        <Tabs.Trigger value="sounds" className={tabStyle}>
-          Sounds
-        </Tabs.Trigger>
+        <Category value="approvals">Approvals</Category>
+        <Category value="sounds">Sounds</Category>
+        {device && <Category value="device">Device</Category>}
       </Tabs.List>
       <Tabs.Content forceMount className={panelStyle} value="voice">
         <LiveOptions initial={data.live} api={api} env={env} />
@@ -80,6 +93,11 @@ function SettingsContent({ api, env }: { api: Api; env: BrowserEnv }) {
       <Tabs.Content forceMount className={panelStyle} value="sounds">
         <EarconOptions initial={data.earcons} api={api} env={env} active={tab === 'sounds'} />
       </Tabs.Content>
+      {device && (
+        <Tabs.Content className={panelStyle} value="device">
+          <DeviceOptions {...device} env={env} />
+        </Tabs.Content>
+      )}
     </Tabs.Root>
   );
 }
@@ -88,12 +106,11 @@ export function SettingsDialog({
   close,
   api,
   env,
+  device,
   restoreFocus,
-}: {
+}: SettingsPorts & {
   open: boolean;
   close: () => void;
-  api: Api;
-  env: BrowserEnv;
   restoreFocus: () => void;
 }) {
   return (
@@ -125,7 +142,7 @@ export function SettingsDialog({
               </Button>
             </Dialog.Close>
           </div>
-          <SettingsContent api={api} env={env} />
+          <SettingsContent api={api} env={env} device={device} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

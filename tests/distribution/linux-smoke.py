@@ -10,6 +10,7 @@ import tempfile
 import urllib.request
 
 ASSETS = [
+    "manifest.webmanifest", "icons/ovh-180.png", "icons/ovh-192.png", "icons/ovh-512.png",
     "index.html", "client.js", "client.css", "worklet.js", "ASSET-LICENSES.txt",
     "vad/silero_vad_v6.3.onnx", "ort/ort-wasm-simd-threaded.mjs",
     "ort/ort-wasm-simd-threaded.wasm",

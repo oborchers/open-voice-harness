@@ -2,13 +2,37 @@ import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { httpApi } from '../platform/api';
 import { browserEnv } from '../platform/browser';
+import { MobileCall } from '../platform/mobile-call';
+import { CallDiagnostics } from '../platform/call-diagnostics';
+import { keepAwakeKey } from '../platform/mobile-call';
 import { createCall } from '../platform/call';
 import { connectEvents } from '../platform/events';
 import { App } from './app';
 import type { Ports } from './hooks';
 
 export function browserPorts(): Ports {
-  return { api: httpApi(), env: browserEnv(), createCall, subscribe: connectEvents };
+  const env = browserEnv();
+  const preference = env.stored(keepAwakeKey);
+  const diagnostics = new CallDiagnostics(() => {
+    const mode =
+      env.matches('(display-mode: standalone)') ||
+      (navigator as Navigator & { standalone?: boolean }).standalone;
+    return `${mode ? 'Home Screen app' : 'browser tab'} / ${navigator.userAgent}`;
+  });
+  const mobile = new MobileCall(
+    window,
+    diagnostics.record,
+    preference === undefined ? undefined : preference === 'true',
+  );
+  const showDevice =
+    mobile.tapForCapture || new URL(window.location.href).searchParams.has('calltest');
+  return {
+    api: httpApi(),
+    env,
+    createCall: (changed) => createCall(changed, undefined, { mobile, record: diagnostics.record }),
+    ...(showDevice ? { device: { mobile, diagnostics } } : {}),
+    subscribe: connectEvents,
+  };
 }
 export function mountApp(page: Document, ports: Ports = browserPorts()): Root {
   const root = createRoot(page.querySelector('#root')!);
