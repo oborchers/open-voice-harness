@@ -13,13 +13,14 @@ export async function taskSubscription(
   request: McpRequest,
   sender: string,
   send: (notification: Notification) => Promise<void>,
-  options: { jobs?: AgentJobs; access?: JobAccess } = {},
+  options: { jobs?: AgentJobs; access: JobAccess },
 ): Promise<() => void> {
   requireTasks(request.params);
   const ids = object(request.params['notifications'])['taskIds'] ?? [];
   if (!Array.isArray(ids) || ids.some((id: unknown) => typeof id !== 'string'))
     throw new McpError(-32602, 'taskIds must be strings');
-  const { jobs, access = { owner: '', submit: false } } = options;
+  const { jobs, access } = options;
+  requireCurrent(access);
   for (const id of ids as string[]) if (id.startsWith('task_') && jobs) await jobs.read(id, access);
   requireCurrent(access);
   const stateFor = (id: string) =>

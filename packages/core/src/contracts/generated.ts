@@ -1298,6 +1298,42 @@ export interface RemoteOAuthConfig {
    */
   encryption_key_env?: string;
   /**
+   * Maximum authorization requests per minute across the service. Defaults to 60. Zero disables this limit.
+   */
+  authorize_per_minute?: number;
+  /**
+   * Maximum registration requests per minute across the service. Defaults to 12. Zero disables this limit.
+   */
+  register_per_minute?: number;
+  /**
+   * Maximum token requests per minute across the service. Defaults to 60. Zero disables this limit.
+   */
+  token_per_minute?: number;
+  /**
+   * Maximum revocation requests per minute across the service. Defaults to 60. Zero disables this limit.
+   */
+  revoke_per_minute?: number;
+  /**
+   * Maximum pending registrations. Defaults to 64. Zero disables this limit.
+   */
+  pending_client_limit?: number;
+  /**
+   * Maximum confirmed registrations. Defaults to 512. Zero disables this limit.
+   */
+  confirmed_client_limit?: number;
+  /**
+   * Lifetime of an unused registration. Defaults to 300. Zero disables pending expiration.
+   */
+  pending_client_seconds?: number;
+  /**
+   * Idle lifetime of confirmed registrations. Defaults to 2592000. Zero disables idle expiration.
+   */
+  client_idle_seconds?: number;
+  /**
+   * Absolute lifetime of newly issued confidential client secrets. Defaults to 2592000. Zero issues secrets without an expiration.
+   */
+  client_secret_seconds?: number;
+  /**
    * Registered client IDs explicitly allowed to submit agent jobs.
    */
   agent_submit_clients?: string[];

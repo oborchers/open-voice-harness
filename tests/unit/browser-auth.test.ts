@@ -1,11 +1,14 @@
-import type { Snapshot } from '@ovh/core/contracts';
+import type { OidcConfig, Snapshot } from '@ovh/core/contracts';
 import { expect, test } from 'bun:test';
 import { BrowserSessions, Tokens, effectiveConfig } from '@ovh/core';
 import { BrowserAuth } from '../../packages/server/src/ingress/browser-auth';
 import { api } from '../../packages/server/src/ingress/api';
 import { harness } from './helpers';
 
-function fixture() {
+function fixture(
+  allowed: OidcConfig['allowed_users'] = [{ claim: 'sub', value: 'allowed' }],
+  claims: Record<string, unknown> = { iss: 'https://example.org', sub: 'allowed' },
+) {
   const { db, store, ids } = harness();
   let now = 0;
   let sequence = 0;
@@ -14,7 +17,7 @@ function fixture() {
     {
       issuer: origin,
       client_id: 'test-client',
-      allowed_users: [{ claim: 'sub', value: 'allowed' }],
+      allowed_users: allowed,
     },
     origin,
     {
@@ -30,7 +33,7 @@ function fixture() {
             verifier: 'fixture-verifier',
           },
         }),
-      complete: () => Promise.resolve({ sub: 'allowed' }),
+      complete: () => Promise.resolve(claims),
     },
     new BrowserSessions(db, { hash: (value) => `digest:${value}` }),
   );
@@ -335,6 +338,53 @@ test('API sign-in failures are JSON while normal page requests remain HTML', asy
     expect(await stale.text()).toContain('<h1>Sign-in expired</h1>');
     const callback = await f.auth.route(f.request('/auth/callback?state=unknown'));
     expect(await callback!.text()).toContain('This sign-in attempt is no longer valid.');
+  } finally {
+    f.auth.close();
+    f.store.close();
+  }
+});
+
+test('legacy email login requires a verified address from the configured issuer', async () => {
+  const address = 'operator@example.test';
+  for (const [claims, status] of [
+    [{ iss: 'https://example.org', email_verified: true }, 303],
+    [{ iss: 'https://example.org', email_verified: false }, 403],
+    [{ iss: 'https://foreign.example', email_verified: true }, 403],
+    [{ email_verified: true }, 403],
+  ] as const) {
+    const f = fixture([{ claim: 'email', value: address }], {
+      ...claims,
+      email: address.toUpperCase(),
+      sub: 'operator',
+    });
+    try {
+      const login = await f.auth.route(f.request('/auth/login'));
+      const response = await f.auth.route(
+        f.request('/auth/callback?state=fixture-state', login!.headers.get('set-cookie')!),
+      );
+      expect(response!.status).toBe(status);
+    } finally {
+      f.auth.close();
+      f.store.close();
+    }
+  }
+});
+
+test('a configured subject takes precedence over a matching legacy email', async () => {
+  const address = 'operator@example.test';
+  const f = fixture(
+    [
+      { claim: 'email', value: address },
+      { claim: 'sub', value: 'operator' },
+    ],
+    { iss: 'https://example.org', email: address, email_verified: true, sub: 'operator' },
+  );
+  try {
+    const login = await f.auth.route(f.request('/auth/login'));
+    const response = await f.auth.route(
+      f.request('/auth/callback?state=fixture-state', login!.headers.get('set-cookie')!),
+    );
+    expect(f.auth.actor(f.request('/', response!.headers.get('set-cookie')!))).toBe('sub:operator');
   } finally {
     f.auth.close();
     f.store.close();

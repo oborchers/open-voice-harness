@@ -25,7 +25,7 @@ afterEach(() => {
   delete process.env[keyName];
 });
 
-function fixture(enabled = true) {
+function fixture(enabled = true, oauthSettings = '') {
   const idp = fakeIdp();
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-remote-oauth-'));
   const home = join(cwd, 'home');
@@ -49,6 +49,7 @@ allowed_users=[{claim="sub",value="allowed"}]
 enabled=${enabled}
 encryption_key_env="${keyName}"
 redirect_uris=["${cloudCallback}", "http://127.0.0.1/client/callback"]
+${oauthSettings}
 [profile.agent_jobs]
 agents=["worker"]
 require_idle_voice=false
@@ -102,7 +103,7 @@ test('health reports only status and version on the direct browser loopback port
   expect((await fetch(new URL('/healthz', runtime.apiUrl))).status).toBe(404);
 });
 
-type Client = { client_id: string; client_secret?: string };
+type Client = { client_id: string; client_secret?: string; client_secret_expires_at?: number };
 type Tokens = { access_token: string; refresh_token: string; expires_in: number; scope: string };
 const json = (body: object): RequestInit => ({
   method: 'POST',
@@ -718,7 +719,7 @@ test('encrypted grants survive restart, can be approved for agent submission, an
 });
 
 test('unused registrations expire, pending registration capacity recovers, and expired tokens fail', async () => {
-  const f = fixture();
+  const f = fixture(true, 'register_per_minute=0');
   const app = launch(f);
   const old = await client(app);
   const grant = await tokens(await app.request('/token', form(await authorize(app, old))));
@@ -952,3 +953,78 @@ function spyOnSetup() {
     },
   };
 }
+
+test('OAuth applies independent limits to authorize, register, token and revoke', async () => {
+  const app = launch(
+    fixture(
+      true,
+      `
+authorize_per_minute=1
+register_per_minute=1
+token_per_minute=1
+revoke_per_minute=1
+`,
+    ),
+  );
+  const pending = await client(app);
+  const authorization = authorizationRequest(
+    pending.client_id,
+    loopbackCallback,
+    randomBytes(32).toString('base64url'),
+  );
+  const first = [
+    register(app, loopbackCallback),
+    app.request(authorization),
+    app.request('/token', form({})),
+    app.request('/revoke', form({})),
+  ];
+  expect((await Promise.all(first)).map((response) => response.status)).toEqual([
+    429, 303, 400, 400,
+  ]);
+  for (const response of await Promise.all([
+    app.request(authorization, { headers: { 'X-Forwarded-For': '192.0.2.1' } }),
+    app.request('/token', form({})),
+    app.request('/revoke', form({})),
+  ])) {
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(await response.json()).toHaveProperty('error', 'too_many_requests');
+  }
+  expect((await app.request(issuerMetadata)).status).toBe(200);
+});
+
+test('registration limits and unused lifetime are configurable', async () => {
+  const f = fixture(true, 'pending_client_limit=1\npending_client_seconds=60');
+  const app = launch(f);
+  const pending = await client(app);
+  const full = await register(app, loopbackCallback);
+  expect(await full.json()).toHaveProperty('error', 'temporarily_unavailable');
+  const database = new Database(f.state);
+  try {
+    const { remaining } = database
+      .query('SELECT expires-unixepoch() AS remaining FROM oauth_clients WHERE id=?')
+      .get(pending.client_id) as { remaining: number };
+    expect(remaining).toBeGreaterThan(0);
+    expect(remaining).toBeLessThanOrEqual(60);
+    database.query('UPDATE oauth_clients SET expires=? WHERE id=?').run(1, pending.client_id);
+    await client(app);
+    expect(
+      database.query('SELECT id FROM oauth_clients WHERE id=?').get(pending.client_id),
+    ).toBeNull();
+  } finally {
+    database.close();
+  }
+});
+
+test('confidential registrations advertise a configurable secret expiry and public clients need no secret', async () => {
+  const app = launch(fixture(true, 'client_secret_seconds=1'));
+  const confidential = await client(app, loopbackCallback, 'client_secret_post');
+  const publicClient = await client(app);
+  expect(publicClient.client_secret_expires_at).toBeUndefined();
+  expect(confidential.client_secret_expires_at).toBeGreaterThan(0);
+  const grant = await authorize(app, confidential);
+  await Bun.sleep(Math.max(0, (confidential.client_secret_expires_at! + 1) * 1000 - Date.now()));
+  const rejected = await app.request('/token', form(grant));
+  expect(rejected.status).toBe(400);
+  expect(await rejected.json()).toHaveProperty('error', 'invalid_client');
+});

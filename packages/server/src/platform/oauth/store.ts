@@ -1,4 +1,4 @@
-import type { DatabasePort, OidcConfig } from '@ovh/core/contracts';
+import type { DatabasePort, OidcConfig, RemoteOAuthConfig } from '@ovh/core/contracts';
 import type {
   OAuthClientInformationFull,
   OAuthTokens,
@@ -13,13 +13,9 @@ import { oauthEncryption } from './encryption';
 
 const oauthAccessSeconds = 300;
 const codeSeconds = 120;
-const pendingSeconds = 300;
 const day = 86400;
-const clientSeconds = 30 * day;
 const familySeconds = 30 * day;
 const refreshSeconds = 7 * day;
-const maxPendingClients = 64;
-const maxClients = 512;
 
 type Identity = OidcConfig['allowed_users'][number] & { context: string };
 export interface Grant {
@@ -50,6 +46,7 @@ export class OAuthStore {
     private readonly db: DatabasePort,
     keyReference: string,
     private readonly now: () => number,
+    private readonly settings: RemoteOAuthConfig,
   ) {
     this.encryption = oauthEncryption(keyReference);
     db.transaction(() => {
@@ -68,6 +65,13 @@ export class OAuthStore {
     });
   }
 
+  startCleanup(): () => void {
+    this.prune();
+    const timer = setInterval(() => this.prune(), 60_000);
+    timer.unref();
+    return () => clearInterval(timer);
+  }
+
   client(id: string): OAuthClientInformationFull | undefined {
     const row = this.db
       .query('SELECT sealed FROM oauth_clients WHERE id=? AND expires>?')
@@ -79,11 +83,15 @@ export class OAuthStore {
   register(client: OAuthClientInformationFull): OAuthClientInformationFull {
     return this.db.transaction(() => {
       this.prune();
-      this.checkCapacity(0, maxPendingClients);
+      this.checkCapacity(0, this.settings.pending_client_limit ?? 64);
       const id = client.client_id;
       this.db
         .query('INSERT INTO oauth_clients VALUES(?,?,0,?)')
-        .run(id, this.now() + pendingSeconds, this.encryption.seal(`clients:${id}`, client));
+        .run(
+          id,
+          this.clientExpiry(this.settings.pending_client_seconds ?? 300),
+          this.encryption.seal(`clients:${id}`, client),
+        );
       return client;
     });
   }
@@ -182,7 +190,11 @@ export class OAuthStore {
       return family.id;
     });
   }
+  private clientExpiry(seconds: number): number {
+    return seconds === 0 ? Number.MAX_SAFE_INTEGER : this.now() + seconds;
+  }
   private checkCapacity(confirmed: 0 | 1, limit: number): void {
+    if (limit === 0) return;
     const { count } = this.db
       .query('SELECT count(*) AS count FROM oauth_clients WHERE confirmed=?')
       .get(confirmed) as { count: number };
@@ -193,10 +205,10 @@ export class OAuthStore {
       confirmed: number;
     } | null;
     if (!row) throw new InvalidClientError('Unknown or expired client');
-    if (!row.confirmed) this.checkCapacity(1, maxClients);
+    if (!row.confirmed) this.checkCapacity(1, this.settings.confirmed_client_limit ?? 512);
     this.db
       .query('UPDATE oauth_clients SET confirmed=1,expires=? WHERE id=?')
-      .run(this.now() + clientSeconds, id);
+      .run(this.clientExpiry(this.settings.client_idle_seconds ?? 30 * day), id);
   }
   private token(id: string): Token | undefined {
     return this.db.query('SELECT family,expires,kind,used FROM oauth_tokens WHERE id=?').get(id) as

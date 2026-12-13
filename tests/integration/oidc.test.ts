@@ -753,6 +753,39 @@ test('confidential clients consume the secret only from the environment, and eff
   ).toBe(403);
 });
 
+test('a subject allowlist follows the account after its legacy email is reassigned', async () => {
+  const s = setup('', email);
+  const app = launch(s);
+  const legacy = await login(app);
+  app.runtime.close();
+  const config = join(s.options.home, 'config.toml');
+  writeFileSync(
+    config,
+    readFileSync(config, 'utf8').replace(
+      'claim="email",value="person@example.test"',
+      'claim="sub",value="allowed"',
+    ),
+  );
+  const migrated = launch(s);
+  expect(
+    (await migrated.request('/auth/session', { headers: { Cookie: legacy.cookie } })).status,
+  ).toBe(401);
+  s.idp.identity('allowed', 'new-address@example.test');
+  const account = await login(migrated);
+  expect(
+    (await migrated.request('/auth/session', { headers: { Cookie: account.cookie } })).status,
+  ).toBe(200);
+  s.idp.identity('another-subject', email[0]!.value);
+  const attempt = await begin(migrated);
+  expect(
+    (
+      await migrated.request(attempt.callback.pathname + attempt.callback.search, {
+        headers: { Cookie: attempt.transaction },
+      })
+    ).status,
+  ).toBe(403);
+});
+
 test('an expired email session requires a fresh provider identity check', async () => {
   const s = setup('session_seconds=1', email);
   const app = launch(s);

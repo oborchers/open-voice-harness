@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Security
+
+- MCP rejects requests without an access context. Local requests retain their explicit permissions.
+- OpenID Connect prefers configured account subjects and keeps existing verified email allowlists working with the configured issuer.
+- Remote OAuth limits requests to authorization, registration, token and revocation endpoints, removes expired registrations periodically and expires newly issued confidential client secrets. The limits and lifetimes are configurable.
+
 ### Fixed
 
 - GPT-Live sends the full skill and agent catalog to its Responses backend at startup, removing catalog paging before delegated tasks.

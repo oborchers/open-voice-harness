@@ -777,10 +777,19 @@ The effective configuration contains only the environment variable name.
 The delivery gate builds fresh voice assets before running integration tests.
 
 `allowed_users` must contain at least one exact string claim/value match.
-Prefer `sub`, which identifies the account at this issuer. An `email` entry
-requires `email_verified = true` and compares case-insensitively. Providers can
-reassign email addresses. Only `openid` is requested unless the allowlist uses
-email, which adds the `email` scope. No userinfo or refresh token is used.
+Use `sub` as shown above to bind access to an account at the configured issuer.
+A matching subject takes precedence over other entries. Existing `email` entries
+continue to work with a signed ID token from that issuer, `email_verified = true`,
+and a case-insensitive address match. The legacy email entry grants access to
+the provider's current owner of that address, including after reassignment.
+
+To migrate, obtain the account's `sub` from your identity provider for this OIDC
+client. Add the subject entry alongside the existing email entry, restart OVH,
+and verify a fresh sign-in before removing the email entry. Remove the email
+entry and restart to finish binding access to the account. Sessions and remote
+OAuth grants issued under the removed entry require sign-in or consent again.
+OVH requests `openid` and adds the `email` scope only if an email entry remains.
+No userinfo or refresh token is used for OIDC sign-in.
 Claim names are open strings. Auth mode is a closed security selector: `none`,
 `token` or `oidc`. Unknown auth modes fail at startup.
 A complete Google configuration example lives in `examples/oidc-google.toml`.
@@ -962,9 +971,39 @@ jobs for that client. The profile's agent and approval rules still apply. The
 public API has no access to effective configuration, incoming agent events,
 configured HTTP tools, browser settings or secrets.
 
-Unconfirmed registrations expire after five minutes. OVH accepts up to 64 pending
-and 512 confirmed registrations. Confirmed registrations expire after 30 days
-without a successful authorization-code or refresh exchange. Authorization
+The service limits requests per endpoint across all clients. By default,
+`/register` accepts 12 requests per minute. This leaves room for connector
+retries while slowing new database writes. `/authorize`, `/token` and `/revoke`
+each accept 60 requests per minute to leave room for active connectors. The
+limits reset each minute, and excess requests return HTTP 429 with
+`Retry-After`. Discovery remains available. The limits use no forwarded address
+headers. A public deployment can also enforce per-IP limits at its trusted proxy.
+
+Set `register_per_minute`, `authorize_per_minute`, `token_per_minute` or
+`revoke_per_minute` under `[auth.remote_oauth]` to change the limits. Zero
+disables the corresponding limit. `pending_client_limit` and
+`confirmed_client_limit` default to 64 and 512. The separate caps reserve room
+for approved clients while bounding registrations waiting for consent.
+Zero disables the corresponding cap.
+
+Unused registrations expire after five minutes by default, which matches the
+consent window. Set `pending_client_seconds` to change that lifetime or set it
+to zero to keep pending registrations indefinitely. Confirmed registrations
+expire after 30 days of inactivity, refreshed by successful authorization-code
+or refresh exchanges. Set `client_idle_seconds` to change that lifetime or
+set it to zero to disable idle expiration. OVH purges expired registrations on
+startup, every minute and during registration and authorization activity.
+Existing registrations keep their stored expiry until renewed.
+
+New confidential clients receive `client_secret_expires_at` and need to register
+again after that time. The absolute lifetime defaults to 30 days, matching the
+maximum grant lifetime. Set `client_secret_seconds` to change it, or set it to
+zero to issue secrets without an expiration. Public clients use proof key for
+code exchange (PKCE) and receive no secret. Existing confidential registrations
+retain the expiry in their registration response. If a replacement client needs
+job submission, update `agent_submit_clients` with its new ID.
+
+Authorization
 codes last up to two minutes and work once. A repeated exchange with valid proof
 revokes the grant created by the original exchange. Access tokens last up to five minutes.
 A successful refresh replaces the previous access and refresh tokens. It also
@@ -985,13 +1024,10 @@ request `refresh_token` in the registration's grant types to receive refresh tok
    the client ID in the config and the client secret in the OVH process
    environment. See Google's [consent setup](https://developers.google.com/workspace/guides/configure-oauth-consent)
    and [OpenID Connect setup](https://developers.google.com/identity/openid-connect/openid-connect).
-3. Replace the sample allowlist entry with the exact Workspace email you want
-   to allow. The email entry requests only `openid email`. OVH requires
-   `email_verified = true` and an exact case-insensitive address match.
-   The Internal audience limits Google consent to the organization. The OVH
-   allowlist narrows access to the configured addresses. Review the allowlist if
-   Workspace reassigns an address. Use `sub` as shown above if access must stay
-   bound to a specific Google account across email changes.
+3. Use a `sub` entry for the Google account you want to allow. Existing Workspace
+   email entries continue to work with the fixed Google issuer and verified
+   email. Follow the allowlist migration above to bind existing access to the
+   account. The Internal audience limits Google consent to the organization.
 4. Create a remotely managed Cloudflare Tunnel and publish the hostname with
    service URL `http://127.0.0.1:7878`. Preserve the public Host and browser
    Origin. Run the connector separately from OVH with its tunnel token supplied

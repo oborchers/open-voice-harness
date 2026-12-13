@@ -19,9 +19,11 @@ issuer = "https://accounts.google.com"
 client_id = "replace-with-your-client-id"
 # Supply this secret through the OVH process environment.
 client_secret_env = "OVH_OIDC_CLIENT_SECRET"
-# Replace this placeholder with the exact Workspace email address to allow.
-# This requests openid and email and requires email_verified = true.
-allowed_users = [{ claim = "email", value = "your-account@example.org" }]
+# Use the stable subject for the account and this client.
+allowed_users = [{ claim = "sub", value = "replace-with-your-google-subject" }]
+# Existing email allowlists still work with this issuer and email_verified = true.
+# allowed_users = [{ claim = "email", value = "your-account@example.org" }]
+# See the runtime contract for migration without interrupting access.
 session_seconds = 604800
 max_session_seconds = 2592000
 
@@ -32,3 +34,5 @@ max_session_seconds = 2592000
 enabled = false
 # encryption_key_env = "OVH_OAUTH_ENCRYPTION_KEY"
 # redirect_uris = ["https://connector.example/callback", "http://127.0.0.1/client/callback"]
+# Optional per-minute limits, idle lifetimes and capacity settings are documented
+# in the runtime contract. Zero disables each corresponding limit or lifetime.

@@ -7,7 +7,7 @@ import {
   JobAccessError,
   requireCurrent,
   type AgentJobs,
-  type JobAccess,
+  type McpAccess,
 } from './mcp-jobs';
 import { parseId } from '@ovh/core/contracts';
 import { agentStatusTool } from './generated/agent-status';
@@ -23,7 +23,7 @@ interface ToolContext {
   key: string;
   signal: AbortSignal;
   correlation?: string;
-  access?: JobAccess;
+  access: McpAccess;
 }
 
 export class McpDispatch {
@@ -66,17 +66,17 @@ export class McpDispatch {
         throw new McpError(-32601, 'Method not found');
     }
   }
-  private tools(access?: JobAccess) {
+  private tools(access: McpAccess) {
     return [
       ...messageTools,
-      ...(this.jobs ? agentJobTools : this.agentStatus && !access?.remote ? [agentStatusTool] : []),
-      ...(access
-        ? []
-        : (this.http?.definitions().map((tool) => ({
+      ...(this.jobs ? agentJobTools : this.agentStatus && !access.remote ? [agentStatusTool] : []),
+      ...(access.local
+        ? (this.http?.definitions().map((tool) => ({
             name: tool.name,
             description: tool.description,
             inputSchema: tool.parameters,
-          })) ?? [])),
+          })) ?? [])
+        : []),
     ].filter((tool) => allowedMcpTool(tool.name, access));
   }
   private async taskCall(
@@ -88,7 +88,7 @@ export class McpDispatch {
     const id = params['taskId'];
     if (typeof id !== 'string') throw new McpError(-32602, 'taskId required');
     if (id.startsWith('task_') && this.jobs) {
-      const access = context.access ?? { owner: '', submit: false };
+      const { access } = context;
       if (method === 'tasks/cancel') await this.jobs.cancel(id, access);
       const result = await this.jobs.read(id, access);
       return method === 'tasks/get' ? complete(jobState(result)) : complete();
@@ -112,7 +112,7 @@ export class McpDispatch {
     }
     const name = params['name'];
     if (name === 'agent_status' && this.backendStatus(params, context)) {
-      const backend = context.access ? context.backend : context.sender;
+      const backend = context.backend;
       if (!backend || !this.agentStatus) throw new JobAccessError(404);
       return this.statusResult(params['arguments'], backend);
     }
@@ -122,12 +122,12 @@ export class McpDispatch {
         sender: context.display ?? context.sender,
       });
     const http = this.http;
-    if (!context.access && http?.definitions().some((tool) => tool.name === name))
+    if (context.access.local && http?.definitions().some((tool) => tool.name === name))
       return this.callHttp(http, params, context);
     return callMessageTool(this.messages, params, context);
   }
   private backendStatus(params: Record<string, unknown>, context: ToolContext): boolean {
-    if (context.access?.remote) return false;
+    if (context.access.remote) return false;
     const id = (params['arguments'] as { task_id?: string } | undefined)?.task_id;
     return !this.jobs?.external(String(id));
   }
