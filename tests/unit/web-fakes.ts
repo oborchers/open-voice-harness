@@ -299,6 +299,18 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
   };
   const api: Api = {
     setupStatus: () => Promise.resolve({ status: 'ready' }),
+    effectiveConfig: () =>
+      run('effective', () => ({
+        voice: {
+          provider: { label: 'Provider', value: 'OpenAI GPT-Live', source: 'profile' },
+          model: { label: 'Model', value: 'gpt-live-1.1', source: 'defaults' },
+          transport: { label: 'Transport', value: 'WebRTC', source: 'browser-settings' },
+        },
+        sections: [
+          { title: 'Voice', settings: [{ label: 'Voice', value: 'nuri', source: 'unlock' }] },
+          { title: 'Sounds', settings: [{ label: 'Sound cues', value: true, source: 'defaults' }] },
+        ],
+      })),
     saveSetup: () => Promise.resolve({ status: 'ready', store: 'env' }),
     earconSettings: () => Promise.resolve(sounds),
     saveEarconSettings: (overrides) => {
@@ -436,6 +448,11 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
             await value.gate;
             if (phase !== 'starting') return;
             await select();
+            if (value.fail.has('provider')) {
+              phase = 'idle';
+              status('provider_unavailable');
+              return;
+            }
             phase = 'active';
             status('ready');
           },

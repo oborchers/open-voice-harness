@@ -4026,6 +4026,40 @@ export interface BrowserSettingsInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "EffectiveSetting".
+ */
+export interface EffectiveSetting {
+  label: string;
+  value: AdapterSettingValue;
+  source:
+    | "defaults"
+    | "profile"
+    | "project-profile"
+    | "unlock"
+    | "browser-settings"
+    | "environment"
+    | "global"
+    | "project"
+    | "command-line"
+    | "listener";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "BrowserEffectiveConfig".
+ */
+export interface BrowserEffectiveConfig {
+  voice: {
+    provider: EffectiveSetting;
+    model?: EffectiveSetting;
+    transport: EffectiveSetting;
+  };
+  sections: {
+    title: string;
+    settings: EffectiveSetting[];
+  }[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "PublicConfig".
  */
 export interface PublicConfig {

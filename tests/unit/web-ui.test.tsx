@@ -88,10 +88,7 @@ test('start, interrupt and end run one call and failures are explained', async (
   expect(page()).toContain('Listening');
   expect(page()).toContain('Speak after the tone.');
   expect(named('Resume conversation')).toBeUndefined();
-  // The mark stays grey; only the dot behind it shows listening.
-  expect(document.querySelectorAll('.stroke-accent')).toHaveLength(0);
-  expect(document.querySelector('[data-listening]')!.className).toContain('animate-pulse');
-  await click('Interrupt the answer');
+  await click('Interrupt');
   await click('End conversation');
   expect(app.log.filter((line) => line === 'stop' || line === 'finish')).toEqual([
     'stop',
@@ -241,6 +238,8 @@ test('a start can be cancelled before the microphone is allowed', async () => {
   app.gate = new Promise<void>((resolve) => (allow = resolve));
   await click('Start conversation');
   expect(page()).toContain('Connecting');
+  expect(named('Interrupt')).toBeUndefined();
+  expect(named('Mute microphone')).toBeUndefined();
   await click('Cancel');
   await push(allow);
   expect(app.log).not.toContain('create');
@@ -1029,7 +1028,7 @@ test('call audio recovery remains a separate tap from starting or ending the cal
     update({ phase: 'active', status: 'interrupted', audioInterrupted: true, muted: true }),
   );
   expect(page()).toContain('Audio paused. Tap to resume your call.');
-  expect(named('Unmute microphone')).toBeDefined();
+  expect(get('Unmute microphone').getAttribute('aria-pressed')).toBe('true');
   await click('Resume audio');
   expect(resumed).toBe(1);
   await push(() =>
@@ -1218,7 +1217,7 @@ test('setup allows retrying a pasted key and shows the file warning and micropho
   await click('Continue');
   app.fail.add('start');
   await click('Start conversation');
-  expect(page()).toContain('The call did not connect');
+  expect(page()).toContain('Audio could not start');
   await click('Skip for now');
   expect(page()).toContain('What can I do for you?');
   expect(app.env.readSetupProgress()).toBeUndefined();
@@ -1236,4 +1235,75 @@ test('a resumed microphone step can be skipped after a capture failure', async (
   await click('Skip for now');
   expect(page()).toContain('What can I do for you?');
   expect(app.env.readSetupProgress()).toBeUndefined();
+});
+
+test('home keeps the central voice action and configuration is only in Settings', async () => {
+  const app = fakes();
+  app.auth = 'signed-in';
+  app.ports.api.liveSettings = () => Promise.reject(new Error('Catalog offline'));
+  await render(app);
+  expect(page()).toContain('Ready to start');
+  for (const hidden of ['OpenAI GPT-Live', 'gpt-live-1.1', 'WebRTC', 'Effective configuration'])
+    expect(page()).not.toContain(hidden);
+  expect(get('Start conversation').closest('[role=group]')).toBeNull();
+  expect(named('Interrupt')).toBeUndefined();
+  expect(named('Mute microphone')).toBeUndefined();
+  expect(page()).toContain('Signed in');
+  expect(named('Signed in')).toBeUndefined();
+  await openMenu(get('Settings'));
+  await click('Voice and preferences');
+  await click('Effective configuration');
+  const panel = activePanel();
+  expect(panel.querySelector('input, select, textarea, button')).toBeNull();
+  expect(panel.textContent).toContain('OpenAI GPT-Live');
+  expect(panel.textContent).toContain('gpt-live-1.1');
+  expect(panel.textContent).toContain('WebRTC');
+  expect(panel.textContent).toContain('Source: Browser settings');
+  expect(panel.textContent).toContain('Source: unlock.toml');
+  await click('Close settings');
+  expect(document.activeElement).toBe(get('Settings'));
+});
+
+test('effective configuration supports retry and offers sign-in for an expired session', async () => {
+  const app = fakes();
+  app.fail.add('effective');
+  await settings(app);
+  await click('Effective configuration');
+  expect(page()).toContain('Configuration could not be loaded');
+  app.fail.delete('effective');
+  await click('Try again');
+  expect(activePanel().textContent).toContain('OpenAI GPT-Live');
+  await click('Close settings');
+  app.ports.api.effectiveConfig = () => Promise.reject(new ApiError(401));
+  await openMenu(get('Settings'));
+  await click('Voice and preferences');
+  await click('Effective configuration');
+  expect(get('Sign in to view the configuration').getAttribute('href')).toBe('/auth/login');
+});
+
+test('effective configuration keeps loading feedback in its own tab', async () => {
+  const app = fakes();
+  app.ports.api.effectiveConfig = () => new Promise(() => {});
+  await settings(app);
+  await click('Effective configuration');
+  expect(activePanel().textContent).toContain('Loading configuration');
+});
+
+test('a provider failure before the first audio keeps Home available for retry', async () => {
+  const app = fakes();
+  app.fail.add('provider');
+  await render(app);
+  await click('Start conversation');
+  expect(page()).toContain('The voice provider refused the connection');
+  expect(page()).toContain('Manage keys');
+  expect(page()).not.toContain('Ready to start');
+  expect(named('Interrupt')).toBeUndefined();
+  expect(named('Mute microphone')).toBeUndefined();
+  app.fail.delete('provider');
+  await click('Start conversation');
+  expect(named('Interrupt')).toBeDefined();
+  await click('End conversation');
+  await click('New conversation');
+  expect(get('Start conversation').closest('[role=group]')).toBeNull();
+  expect(page()).toContain('Ready to start');
 });

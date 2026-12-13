@@ -31,6 +31,7 @@ const operations = new Map<string, Operation>([
   ['GET /v1/settings/earcons', 'operator'],
   ['PUT /v1/settings/earcons', 'operator'],
   ['GET /v1/settings/live', 'operator'],
+  ['GET /v1/settings/effective', 'operator'],
   ['PUT /v1/settings/live', 'operator'],
   ['GET /v1/settings/approvals', 'operator'],
   ['PUT /v1/settings/approvals', 'operator'],

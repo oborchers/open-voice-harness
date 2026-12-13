@@ -377,6 +377,43 @@ test('hosted OIDC uses cookies for assets, audio and events and hides the local 
   for (const path of ['/v1/config/effective', '/mcp']) {
     expect((await app.request(path, { headers: { Cookie: cookie } })).status).toBe(404);
   }
+  const effective = '/v1/settings/effective';
+  const apiUrl = app.runtime.apiUrl;
+  if (!apiUrl) throw new Error('Expected a separate local API listener');
+  expect((await app.request(effective, { headers: { Origin: origin } })).status).toBe(401);
+  expect(
+    (
+      await app.request(effective, {
+        headers: { Origin: origin, Authorization: `Bearer ${bearer}` },
+      })
+    ).status,
+  ).toBe(401);
+  const effectiveResponse = await app.request(effective, {
+    headers: { Cookie: cookie, Origin: origin },
+  });
+  expect(effectiveResponse.status).toBe(200);
+  expect(effectiveResponse.headers.get('cache-control')).toBe('no-store');
+  const currentConfig =
+    (await effectiveResponse.json()) as import('@ovh/core/contracts').BrowserEffectiveConfig;
+  expect(currentConfig.sections.find(({ title }) => title === 'Server')?.settings).toContainEqual({
+    label: 'Local API port',
+    value: Number(new URL(apiUrl).port),
+    source: 'listener',
+  });
+  expect(
+    (
+      await fetch(new URL(effective, apiUrl), {
+        headers: { Authorization: `Bearer ${bearer}` },
+      })
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await app.request(effective, {
+        headers: { Cookie: cookie, Origin: 'https://foreign.example' },
+      })
+    ).status,
+  ).toBe(403);
   for (const path of ['/v1/session', '/v1/events']) {
     expect((await app.request(path, { headers: { Cookie: cookie } })).status).toBe(403);
     expect(

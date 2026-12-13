@@ -102,6 +102,103 @@
         }
       }
     },
+    "/v1/settings/effective": {
+      "get": {
+        "operationId": "get__v1_settings_effective",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserEffectiveConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/session": {
       "get": {
         "operationId": "get__v1_session",
@@ -12791,6 +12888,88 @@
             }
           }
         }
+      },
+      "EffectiveSetting": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/AdapterSettingValue"
+          },
+          "source": {
+            "enum": [
+              "defaults",
+              "profile",
+              "project-profile",
+              "unlock",
+              "browser-settings",
+              "environment",
+              "global",
+              "project",
+              "command-line",
+              "listener"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "source"
+        ]
+      },
+      "BrowserEffectiveConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "voice": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "provider": {
+                "$ref": "#/components/schemas/EffectiveSetting"
+              },
+              "model": {
+                "$ref": "#/components/schemas/EffectiveSetting"
+              },
+              "transport": {
+                "$ref": "#/components/schemas/EffectiveSetting"
+              }
+            },
+            "required": [
+              "provider",
+              "transport"
+            ]
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "settings": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EffectiveSetting"
+                  }
+                }
+              },
+              "required": [
+                "title",
+                "settings"
+              ]
+            }
+          }
+        },
+        "required": [
+          "voice",
+          "sections"
+        ]
       },
       "PublicConfig": {
         "type": "object",

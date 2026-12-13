@@ -391,7 +391,13 @@ test('one OAuth access token reaches MCP and REST through discovery, registratio
       )
     ).status,
   ).toBe(401);
-  for (const path of ['/v1/session', '/v1/events', '/v1/settings/approvals', '/settings/secrets'])
+  for (const path of [
+    '/v1/session',
+    '/v1/events',
+    '/v1/settings/approvals',
+    '/v1/settings/effective',
+    '/settings/secrets',
+  ])
     expect(
       (
         await app.request(path, {

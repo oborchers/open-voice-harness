@@ -1,3 +1,4 @@
+import { browserEffectiveConfig } from './browser-effective-config';
 import { publicConfig } from './public-config';
 import { liveRegistry } from './live-registry';
 import { configuredLiveSettings, type liveSettings } from './live-settings';
@@ -403,6 +404,8 @@ function runtimeApi(
     jobs: state.jobs,
     config: loaded.config,
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
+    browserEffectiveConfig: () =>
+      browserEffectiveConfig(loaded.config, ports.liveRegistry, access.settings.earcons.get()),
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
     liveSettings: access.settings,
     earconSettings: access.settings.earcons,

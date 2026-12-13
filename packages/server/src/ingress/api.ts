@@ -24,6 +24,7 @@ import {
 import type { Store, Tokens, Messages } from '@ovh/core';
 import type {
   EffectiveConfig,
+  BrowserEffectiveConfig,
   PublicConfig,
   SessionId,
   AgentEvent,
@@ -66,6 +67,7 @@ export interface ApiOptions {
   watchToken?: (valid: () => boolean, expired: () => void) => () => void;
   config: EffectiveConfig;
   publicConfig?: () => PublicConfig;
+  browserEffectiveConfig?: () => BrowserEffectiveConfig;
   resolveLive?(): Pick<ResolvedLive, 'transport'>;
   sessionId: SessionId;
   origins: Set<string>;
@@ -338,6 +340,15 @@ async function publicRoute(request: Request, operation: Operation, options: ApiO
   );
 }
 
+function effectiveConfigRoute(request: Request, options: ApiOptions): Response | undefined {
+  if (new URL(request.url).pathname !== '/v1/settings/effective') return;
+  if (!options.browserEffectiveConfig)
+    throw new ServiceUnavailable('Effective configuration unavailable');
+  return Response.json(options.browserEffectiveConfig(), {
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 async function protectedRoute(
   request: Request,
   options: ApiOptions,
@@ -353,6 +364,7 @@ async function protectedRoute(
     (await (operation === 'secrets'
       ? options.settings?.(request, handlers.peer, () => validIdentity(identity))
       : undefined)) ??
+    effectiveConfigRoute(request, options) ??
     (await earconSettingsRoute(request, options, identity)) ??
     (await liveSettingsRoute(request, options, identity)) ??
     (await approvalSettingsRoute(request, options, identity)) ??

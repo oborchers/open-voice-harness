@@ -87,6 +87,14 @@ The back-channel MCP server is available at `POST /mcp`. See `docs/backchannel.m
 for per-request Tasks negotiation and ordinary-tool fallback. Outbound MCP
 configuration and local hooks are described below.
 
+`GET /v1/settings/effective` serves the browser's read-only configuration.
+It reports the provider, model when present, and transport resolved for the next
+conversation. Each displayed setting has a source category. These include the
+default, profile, `unlock.toml`, browser settings, environment and runtime
+listener. The projection lists safe settings for the selected provider, sound
+selections and server settings. It omits path settings and credential references.
+The credential source is reported without reading the credential value.
+
 `profile.live.adapter` selects the voice adapter. An unconfigured server requires setup.
 `GET /v1/config/effective` includes
 `selectedAdapter` with the selected name and its configuration origin.
@@ -667,6 +675,7 @@ these generated types. `GET /v1/openapi.json` serves the generated document.
 | `POST /v1/session/connections` | Increment `client`, `provider`, `backend` or `playback`, requiring `Idempotency-Key`     |
 | `GET /v1/events?after=<seq>`   | Server-sent events after an exclusive cursor                                             |
 | `GET /v1/config/effective`     | Effective configuration and provenance                                                   |
+| `GET /v1/settings/effective`   | Read-only browser configuration with value sources                                       |
 | `GET /v1/openapi.json`         | Generated API specification                                                              |
 
 All `/v1` rejections use JSON with an `error` string, including browser
@@ -821,6 +830,7 @@ Browser operations on the agent port return 404. Local scope requires
 Browser exceptions are explicit method/path pairs:
 
 - `GET /v1/audio`, `GET /v1/session`, `GET /v1/events`.
+- `GET /v1/settings/effective` for the browser operator.
 - `GET` and `PUT` for `/v1/settings/approvals`, `/v1/settings/earcons` and `/v1/settings/live`.
 - `GET` and `PUT` for `/v1/settings/capabilities`, `POST /v1/settings/capabilities/apply`
   and `POST /v1/settings/coding-agents`. These also require the local operator:

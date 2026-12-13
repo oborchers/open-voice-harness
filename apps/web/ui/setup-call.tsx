@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { endNotice } from '../state/call';
 import type { Ports } from './hooks';
 import type { Theme } from './setup';
 import type { Workspace } from './workspace';
@@ -22,7 +23,8 @@ export function SetupCall({
   const error =
     problem ??
     (state.phase === 'idle' && state.status && state.status !== 'ended'
-      ? 'The call did not connect. Check microphone access and your provider key, then try again.'
+      ? (endNotice(state) ??
+        'The call did not connect. Check microphone access and your provider key, then try again.')
       : undefined);
   useEffect(() => {
     if (!connecting) return;

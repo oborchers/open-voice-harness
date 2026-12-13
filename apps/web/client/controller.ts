@@ -87,8 +87,8 @@ export class VoiceClient {
         },
       });
       this.link.start();
-    } catch {
-      if (token === this.token) await this.finish('error');
+    } catch (error) {
+      if (token === this.token) await this.finish(this.ports.startFailure?.(error) ?? 'error');
     }
   }
   private createDevice(token: number): VoiceDevice {

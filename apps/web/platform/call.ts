@@ -1,6 +1,7 @@
 import { VoiceClient } from '../client/controller';
 import type { CallState, Phase } from '../state/call';
 import { BrowserDevice } from './device';
+import { ApiError } from './api';
 import { connectBrowser, browserScheduler } from './network';
 import type { MobileCall } from './mobile-call';
 
@@ -36,9 +37,18 @@ export type ClientFactory = (
   effects: CallEffects,
 ) => CallClient;
 
+function startFailure(error: unknown): string {
+  if (error instanceof ApiError && error.code === 'setup_required') return 'setup_required';
+  if (!(error instanceof Error)) return 'audio_start_failed';
+  if (error.name === 'NotAllowedError') return 'microphone_blocked';
+  if (error.name === 'NotFoundError') return 'microphone_missing';
+  return 'audio_start_failed';
+}
+
 const voiceClient: ClientFactory = (status, claim, { mobile, record, health, output }) =>
   new VoiceClient({
     status,
+    startFailure,
     connect: connectBrowser,
     scheduler: browserScheduler,
     health,
@@ -116,7 +126,7 @@ export function createCall(
       const current = () => own === attempt;
       pending = () => (current() ? next(current) : Promise.resolve());
       mobile?.begin({ finish: call.finish, toggleMute: () => call.mute(!muted) });
-      void client.start().catch(() => report('audio_start_failed'));
+      void client.start().catch((error: unknown) => report(startFailure(error)));
     },
     stopPlayback: () => client.stopPlayback(),
     mute(next) {

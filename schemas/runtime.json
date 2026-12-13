@@ -7939,6 +7939,61 @@
         }
       }
     },
+    "EffectiveSetting": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "$ref": "#/$defs/AdapterSettingValue" },
+        "source": {
+          "enum": [
+            "defaults",
+            "profile",
+            "project-profile",
+            "unlock",
+            "browser-settings",
+            "environment",
+            "global",
+            "project",
+            "command-line",
+            "listener"
+          ]
+        }
+      },
+      "required": ["label", "value", "source"]
+    },
+    "BrowserEffectiveConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "voice": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": { "$ref": "#/$defs/EffectiveSetting" },
+            "model": { "$ref": "#/$defs/EffectiveSetting" },
+            "transport": { "$ref": "#/$defs/EffectiveSetting" }
+          },
+          "required": ["provider", "transport"]
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": { "type": "string" },
+              "settings": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/EffectiveSetting" }
+              }
+            },
+            "required": ["title", "settings"]
+          }
+        }
+      },
+      "required": ["voice", "sections"]
+    },
     "PublicConfig": {
       "type": "object",
       "additionalProperties": false,
@@ -8289,6 +8344,11 @@
     "/v1/config/effective": {
       "get": {
         "response": "PublicConfig"
+      }
+    },
+    "/v1/settings/effective": {
+      "get": {
+        "response": "BrowserEffectiveConfig"
       }
     },
     "/v1/session": {

@@ -1,13 +1,11 @@
-import { ArrowUp, Mic, MicOff, Phone, PhoneOff, X } from 'lucide-react';
-import { Tooltip } from 'radix-ui';
+import { ArrowUp, Mic, MicOff, Phone, PhoneOff, Square, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { callLabel } from '../state/call';
 import type { CallState } from '../state/call';
 import { AttachMenu } from './attach-menu';
-import { IconButton } from './button';
+import { Button, IconButton } from './button';
 import { cn } from './cn';
 import { DraftFiles } from './draft-files';
-import { Logo } from './logo';
 import type { Draft } from './use-draft';
 
 export interface ComposerProps {
@@ -17,72 +15,26 @@ export interface ComposerProps {
   inCall: boolean;
   draft: Draft;
   touch: boolean;
-  muted: boolean;
-  toggleMute: () => void;
-  interrupt: () => void;
-  typedPending?: boolean;
-  start: () => void;
-  finish: () => void;
-  startLabel?: string;
+  muted?: boolean;
+  toggleMute?: () => void;
+  interrupt?: () => void;
+  stopMessage?: () => void;
+  start?: () => void;
+  finish?: () => void;
   /** Placed inside a page instead of docked at its bottom. */
   bare?: boolean;
   /** A start is under way, or a call runs elsewhere. */
   busy?: boolean;
 }
 
-/** The mark at the left: a dot behind it shows listening, pressing it interrupts an answer. */
-function Mark({
-  active,
-  listening,
-  interrupt,
-}: {
-  /** An answer can be interrupted, whether or not the microphone is muted. */
-  active: boolean;
-  listening: boolean;
-  interrupt: () => void;
-}) {
-  return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild>
-        <button
-          type="button"
-          aria-label="Interrupt the answer"
-          disabled={!active}
-          onClick={interrupt}
-          className="relative flex h-11 shrink-0 cursor-pointer items-center rounded-full pr-1 pl-2.5 disabled:cursor-default"
-        >
-          <Logo tone="idle" />
-          {/* Placed beside the mark without taking room, so the mark never moves. */}
-          {listening && (
-            <span
-              data-listening
-              className="absolute -right-1 size-2 rounded-full bg-accent motion-safe:animate-pulse"
-            />
-          )}
-        </button>
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content
-          sideOffset={6}
-          className="z-50 rounded-lg bg-ink px-2 py-1 text-xs text-bg"
-        >
-          Interrupt
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
-  );
-}
-
 /** A second line moves the field onto its own row, above the buttons, until it is empty again. */
 function Field({
   draft,
   disabled,
-  inCall,
   placeholder,
 }: {
   draft: Draft;
   disabled: boolean;
-  inCall: boolean;
   placeholder: string;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
@@ -119,54 +71,49 @@ function Field({
       className={cn(
         'max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50',
         tall && 'order-first basis-full pb-0 pl-2.5',
-        // The call adds two buttons, which leave no room beside text on a phone.
-        inCall && draft.text && 'max-sm:order-first max-sm:basis-full max-sm:pb-0 max-sm:pl-2.5',
       )}
     />
   );
 }
 
-/** Outside a call one button: send or start. In a call, hanging up always stays reachable. */
-function Primary(props: ComposerProps) {
-  const { draft, state, inCall } = props;
-  const content = !!draft.text.trim() || !!draft.files.length;
+function CallControls({
+  state,
+  inCall,
+  muted,
+  toggleMute,
+  interrupt,
+  start,
+  finish,
+  busy,
+}: ComposerProps) {
+  if (!inCall)
+    return start ? (
+      <Button variant="primary" onClick={start} disabled={busy}>
+        <Phone className="size-4" aria-hidden="true" /> Resume conversation
+      </Button>
+    ) : null;
+  const active = state.phase === 'active' && state.status !== 'reconnecting';
+  const starting = state.phase === 'starting';
+  const reconnecting = state.phase === 'reconnecting' || state.status === 'reconnecting';
   return (
     <>
-      {inCall && (
-        <IconButton
-          label={
-            state.phase === 'reconnecting' || state.status === 'reconnecting'
-              ? 'Cancel reconnecting'
-              : 'End conversation'
-          }
-          variant="danger"
-          disabled={state.phase === 'ending'}
-          onClick={props.finish}
-        >
-          <PhoneOff className="size-5" />
-        </IconButton>
+      {active && (
+        <Button onClick={interrupt}>
+          <Square className="size-4" aria-hidden="true" /> Interrupt
+        </Button>
       )}
-      {content && (
-        <IconButton
-          label="Send"
-          variant="primary"
-          onClick={draft.send}
-          // Sending from the start page would select another conversation and end that call.
-          disabled={draft.sending || props.busy}
-        >
-          <ArrowUp className="size-5" />
-        </IconButton>
-      )}
-      {!content && !inCall && (
-        <IconButton
-          label={props.startLabel ?? 'Resume conversation'}
-          variant="primary"
-          onClick={props.start}
-          disabled={props.busy}
-        >
-          <Phone className="size-5" />
-        </IconButton>
-      )}
+      {active && <Mute muted={muted === true} toggle={toggleMute} />}
+      <Button
+        variant={starting ? 'outline' : 'danger'}
+        size={starting || reconnecting ? 'md' : 'icon'}
+        aria-label={starting ? 'Cancel' : reconnecting ? 'Cancel reconnecting' : 'End conversation'}
+        disabled={state.phase === 'ending'}
+        onClick={finish}
+      >
+        <PhoneOff className="size-4" aria-hidden="true" />
+        {starting && 'Cancel'}
+        {reconnecting && 'Cancel reconnecting'}
+      </Button>
     </>
   );
 }
@@ -183,9 +130,8 @@ function Question({ asked }: { asked: NonNullable<ComposerProps['asked']> }) {
   );
 }
 
-function placeholder({ asked, muted, inCall }: ComposerProps): string {
-  if (asked) return 'Answer the agent';
-  return muted && inCall ? 'Muted' : 'Message';
+function placeholder({ asked }: ComposerProps): string {
+  return asked ? 'Answer the agent' : 'Message';
 }
 
 /** What stands above the row: the call state, a refusal and the question being answered. */
@@ -195,13 +141,13 @@ function Status({ state, inCall, muted, draft, asked }: ComposerProps) {
     muted && inCall && state.phase !== 'reconnecting' && state.status !== 'reconnecting'
       ? 'Microphone muted'
       : label;
-  // The mark and the mute button show these two; other states are written out.
-  const unseen = shown === 'Listening' || shown === 'Microphone muted';
   return (
     <>
-      <p role="status" className={cn('pb-1 text-center text-sm text-muted', unseen && 'sr-only')}>
-        {shown}
-      </p>
+      {inCall && (
+        <p role="status" className="text-center text-sm text-muted">
+          {shown}
+        </p>
+      )}
       {draft.problem && (
         <p role="alert" className="mx-auto max-w-3xl px-2 pb-1 text-sm text-bad">
           {draft.problem}
@@ -212,49 +158,63 @@ function Status({ state, inCall, muted, draft, asked }: ComposerProps) {
   );
 }
 
-function Mute({ muted, toggle }: { muted: boolean; toggle: () => void }) {
+function Mute({ muted, toggle }: { muted: boolean; toggle: (() => void) | undefined }) {
+  const Icon = muted ? MicOff : Mic;
   return (
-    <IconButton
-      label={muted ? 'Unmute microphone' : 'Mute microphone'}
+    <Button
+      aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
       aria-pressed={muted}
-      className={cn(muted && 'bg-soft text-danger hover:text-danger')}
+      className={cn(muted && 'border-warn bg-soft text-warn')}
       onClick={toggle}
     >
-      {muted ? <MicOff className="size-5" /> : <Mic className="size-5" />}
-    </IconButton>
+      <Icon className="size-4" aria-hidden="true" />
+      {muted ? 'Unmute' : 'Mute'}
+    </Button>
   );
 }
 
 /** The one input row, shared by typing, attaching and the call. */
 export function Composer(props: ComposerProps) {
-  const { state, inCall, draft, muted, bare, busy = false } = props;
-  const active = inCall && state.phase === 'active';
+  const { draft, bare, busy = false } = props;
+  const content = !!draft.text.trim() || !!draft.files.length;
   return (
     <div
       className={cn(
-        'text-left',
+        'space-y-2 text-left',
         bare ? 'w-full' : 'shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
       )}
     >
       <Status {...props} />
+      {(props.inCall || props.start || props.stopMessage) && (
+        <div
+          className="flex flex-wrap justify-center gap-2"
+          role="group"
+          aria-label="Conversation controls"
+        >
+          <CallControls {...props} />
+          {props.stopMessage && <Button onClick={props.stopMessage}>Stop message</Button>}
+        </div>
+      )}
       <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
         <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
         <div className="flex flex-wrap items-end gap-1">
-          <Mark
-            active={active || props.typedPending === true}
-            listening={active && !muted && !state.audioInterrupted}
-            interrupt={props.interrupt}
-          />
           <AttachMenu
             touch={props.touch}
             accept={draft.accept}
             disabled={busy || draft.sending || !!props.asked}
             add={draft.add}
           />
-          <Field draft={draft} disabled={busy} inCall={inCall} placeholder={placeholder(props)} />
-          <span className="ml-auto" />
-          {inCall && <Mute muted={muted} toggle={props.toggleMute} />}
-          <Primary {...props} />
+          <Field draft={draft} disabled={busy} placeholder={placeholder(props)} />
+          {content && (
+            <IconButton
+              label="Send"
+              variant="primary"
+              onClick={draft.send}
+              disabled={draft.sending || busy}
+            >
+              <ArrowUp className="size-5" />
+            </IconButton>
+          )}
         </div>
       </div>
     </div>

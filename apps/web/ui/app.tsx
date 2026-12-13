@@ -2,7 +2,7 @@ import { SettingsDialog } from './settings-dialog';
 import { ShieldQuestion } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
-import type { Ref } from 'react';
+import type { ComponentProps, ReactNode, Ref } from 'react';
 import { narrowQuery, touchQuery } from '../platform/browser';
 import { ApiError } from '../platform/api';
 import type { Answer } from './approval-card';
@@ -15,7 +15,7 @@ import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
 import { DropZone } from './drop-zone';
 import { Header } from './header';
-import { Home } from './home';
+import { Home, type HomeAuth } from './home';
 import { useAuth, useMedia, usePreference } from './hooks';
 import type { Ports } from './hooks';
 import { SetupGate, type Theme } from './setup';
@@ -71,44 +71,59 @@ function Waiting({ ws, panels }: { ws: Workspace; panels: Panels }) {
   );
 }
 
-function Content({ ws, panels, ports, answer }: ContentProps) {
+function HomeContent({
+  ws,
+  auth,
+  input,
+  attach,
+  elsewhere,
+}: {
+  ws: Workspace;
+  auth: HomeAuth;
+  input: ComponentProps<typeof Home>['input'];
+  attach: ComponentProps<typeof DropZone>['add'];
+  elsewhere: ReactNode;
+}) {
+  const connecting =
+    ws.state.phase === 'starting' || (ws.state.phase === 'reconnecting' && ws.awaitingCall);
+  return (
+    <DropZone add={ws.calling ? undefined : attach}>
+      <Home
+        auth={auth}
+        input={input}
+        folder={ws.folder}
+        notice={ws.notice}
+        connecting={connecting}
+        busy={ws.calling}
+        start={ws.start}
+        cancel={ws.call.finish}
+      />
+      {!connecting && elsewhere}
+    </DropZone>
+  );
+}
+
+function Content({ ws, panels, ports, answer, auth }: ContentProps) {
   const { state, call, viewed, live, calling } = ws;
   const { draft, attach, asked } = useInput(ports, ws, answer);
   const [stopError, setStopError] = useState<string>();
-  const interrupt = () => {
+  const currentTyped = ws.currentTyped;
+  const stopMessage = () => {
+    if (!viewed || !currentTyped) return;
     setStopError(undefined);
-    if (viewed && ws.currentTyped) {
-      void ports.api.cancelMessage(viewed, ws.currentTyped.id).catch(() => {
-        setStopError('The message could not be stopped. Try again.');
-      });
-    } else call.stopPlayback();
+    void ports.api.cancelMessage(viewed, currentTyped.id).catch(() => {
+      setStopError('The message could not be stopped. Try again.');
+    });
   };
   const input = {
     draft,
     ...(asked ? { asked } : {}),
     touch: useMedia(ports, touchQuery),
-    muted: ws.muted,
-    toggleMute: ws.toggleMute,
   };
   const finish = () => call.finish();
   const elsewhere = calling && live && <CallElsewhere back={() => ws.open(live)} finish={finish} />;
-  if (!viewed) {
-    const connecting = state.phase === 'starting';
-    return (
-      <DropZone add={calling ? undefined : attach}>
-        <Home
-          input={input}
-          folder={ws.folder}
-          notice={ws.notice}
-          connecting={connecting}
-          busy={calling}
-          start={ws.start}
-          cancel={finish}
-        />
-        {!connecting && elsewhere}
-      </DropZone>
-    );
-  }
+  if (!viewed)
+    return <HomeContent ws={ws} auth={auth} input={input} attach={attach} elsewhere={elsewhere} />;
   const here = calling && (viewed === live || state.phase === 'starting');
   const writable = here || !calling;
   return (
@@ -132,8 +147,10 @@ function Content({ ws, panels, ports, answer }: ContentProps) {
           {...input}
           state={state}
           inCall={here}
-          interrupt={interrupt}
-          typedPending={ws.working}
+          interrupt={() => call.stopPlayback()}
+          muted={ws.muted}
+          toggleMute={ws.toggleMute}
+          {...(currentTyped ? { stopMessage } : {})}
           start={() => ws.resume(viewed)}
           finish={finish}
         />
@@ -144,6 +161,7 @@ function Content({ ws, panels, ports, answer }: ContentProps) {
   );
 }
 interface ContentProps {
+  auth: HomeAuth;
   ws: Workspace;
   panels: Panels;
   ports: Ports;
@@ -212,13 +230,30 @@ interface ActivityProps {
   answer: Answer | undefined;
 }
 
-function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
-  const [settings, setSettings] = useState(false);
-  const [answerNotice, setAnswerNotice] = useState<string>();
+function useSettingsEntry(closePanels: () => void) {
+  const [open, setOpen] = useState(false);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const conversationsButton = useRef<HTMLButtonElement>(null);
+  return {
+    conversationsButton,
+    settingsButton,
+    showVoice: () => {
+      closePanels();
+      setOpen(true);
+    },
+    dialog: {
+      open,
+      close: () => setOpen(false),
+      restoreFocus: () => (settingsButton.current ?? conversationsButton.current)?.focus(),
+    },
+  };
+}
+
+function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
+  const [answerNotice, setAnswerNotice] = useState<string>();
   const panels = usePanels(ports);
   const auth = useAuth(ports);
+  const settings = useSettingsEntry(panels.close);
   const sendAnswer: Answer = async (value) => {
     setAnswerNotice(undefined);
     try {
@@ -241,15 +276,12 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
           ws={ws}
           panels={panels}
           signedIn={auth === 'signed-in'}
-          settingsButton={settingsButton}
-          settings={() => {
-            panels.close();
-            setSettings(true);
-          }}
+          settingsButton={settings.settingsButton}
+          settings={settings.showVoice}
         />
         <main className="flex min-w-0 flex-1 flex-col">
           <Header
-            conversationsButton={conversationsButton}
+            conversationsButton={settings.conversationsButton}
             title={ws.title}
             board={ws.board}
             dark={theme.dark}
@@ -270,16 +302,14 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
             </div>
           )}
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
-          <Content ws={ws} panels={panels} ports={ports} answer={answer} />
+          <Content ws={ws} panels={panels} ports={ports} answer={answer} auth={auth} />
         </main>
         <Activity ws={ws} panels={panels} answer={answer} />
         <SettingsDialog
-          open={settings}
-          close={() => setSettings(false)}
+          {...settings.dialog}
           api={ports.api}
           env={ports.env}
           device={ports.device}
-          restoreFocus={() => (settingsButton.current ?? conversationsButton.current)?.focus()}
         />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>

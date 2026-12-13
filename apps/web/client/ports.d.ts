@@ -47,6 +47,7 @@ export interface ClientPorts {
     closed(): void;
   }): ClientLink;
   status(key: string): void;
+  startFailure?(error: unknown): string;
   scheduler: Scheduler;
   health?(): void;
   output?(playing: boolean): void;

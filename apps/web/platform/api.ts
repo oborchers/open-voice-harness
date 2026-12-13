@@ -8,6 +8,7 @@ import type {
 } from '@ovh/core/contracts';
 import type {
   AttachmentId,
+  BrowserEffectiveConfig,
   Conversation,
   ConversationAttachment,
   TypedMessage,
@@ -27,6 +28,7 @@ export interface Api {
   applyCapabilities(): Promise<CapabilitySettings>;
   codingAgentToken(change: CodingAgentTokenChange): Promise<CodingAgentTokenResult>;
   setupStatus(): Promise<SetupStatus>;
+  effectiveConfig(): Promise<BrowserEffectiveConfig>;
   saveSetup(input: SetupInput): Promise<SetupResult>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
   saveEarconSettings(
@@ -135,6 +137,7 @@ export function httpApi(
   return {
     ...capabilityApi(json),
     setupStatus: () => json('/v1/setup'),
+    effectiveConfig: () => json('/v1/settings/effective'),
     saveSetup: (input) => saveSetup(fetch, input),
     earconSettings: () => json('/v1/settings/earcons'),
     saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),

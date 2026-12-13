@@ -94,9 +94,13 @@ export function Header(props: HeaderProps) {
             <Brand />
           </>
         )}
-        <h1 className="hidden min-w-0 flex-1 truncate px-2 text-sm font-semibold md:block">
-          {props.title}
-        </h1>
+        {props.title ? (
+          <h1 className="hidden min-w-0 flex-1 truncate px-2 text-sm font-semibold md:block">
+            {props.title}
+          </h1>
+        ) : (
+          <span className="hidden flex-1 md:block" />
+        )}
         <span className="flex-1 md:hidden" />
         {board.summary && !props.quiet && <StatusLine board={board} toggle={props.toggleTasks} />}
         {props.autoApprove && <AutoApprove />}

@@ -1,6 +1,6 @@
 import { Dialog, Tabs } from 'radix-ui';
 import { KeyRound, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import type { LiveSettings, EarconSettings } from '@ovh/core/contracts';
 import type { Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
@@ -9,6 +9,7 @@ import { EarconOptions } from './earcon-settings';
 import { ApprovalOptions } from './approval-settings';
 import { Button } from './button';
 import { DeviceOptions } from './device-options';
+import { EffectiveConfiguration } from './effective-configuration';
 import { UnlockOptions } from './unlock';
 import type { Ports } from './hooks';
 
@@ -25,7 +26,7 @@ function Category({ value, children }: { value: string; children: string }) {
   );
 }
 
-function SettingsContent({ api, env, device }: SettingsPorts) {
+function useEditableSettings(api: Api, loadEditable: boolean) {
   const [data, setData] = useState<{
     live: LiveSettings;
     earcons: EarconSettings;
@@ -33,9 +34,8 @@ function SettingsContent({ api, env, device }: SettingsPorts) {
   }>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [tab, setTab] = useState('voice');
-  const firstTab = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    if (!loadEditable || data) return;
     let mounted = true;
     setFailed(false);
     void Promise.all([api.liveSettings(), api.approvalMode(), api.earconSettings()]).then(
@@ -49,59 +49,80 @@ function SettingsContent({ api, env, device }: SettingsPorts) {
     return () => {
       mounted = false;
     };
-  }, [api, attempt]);
-  useEffect(() => {
-    if (data) firstTab.current?.focus();
-  }, [data]);
-  if (failed)
-    return (
-      <div className="space-y-3 p-6">
-        <p role="alert" className="text-sm text-bad">
-          Settings could not be loaded.
-        </p>
-        <Button onClick={() => setAttempt(attempt + 1)}>Try again</Button>
-      </div>
-    );
-  if (!data)
-    return (
-      <p role="status" className="p-6 text-sm text-muted">
-        Loading settings…
-      </p>
-    );
+  }, [api, attempt, data, loadEditable]);
+  return { data, failed, retry: () => setAttempt((previous) => previous + 1) };
+}
+
+function SettingsContent({
+  api,
+  env,
+  device,
+  initialTrigger,
+}: SettingsPorts & { initialTrigger: Ref<HTMLButtonElement> }) {
+  const [tab, setTab] = useState('voice');
+  const loadEditable = tab !== 'effective';
+  const { data, failed, retry } = useEditableSettings(api, loadEditable);
   return (
     <Tabs.Root value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
       <Tabs.List
         aria-label="Settings category"
         className="mx-6 flex shrink-0 flex-wrap gap-1 border-b border-line pb-3"
       >
-        <Tabs.Trigger ref={firstTab} value="voice" className={tabStyle}>
+        <Tabs.Trigger ref={initialTrigger} value="voice" className={tabStyle}>
           Voice
         </Tabs.Trigger>
         <Category value="approvals">Approvals</Category>
         <Category value="sounds">Sounds</Category>
         {device && <Category value="device">Device</Category>}
         <Category value="unlock">Unlock more</Category>
+        <Tabs.Trigger value="effective" className={tabStyle}>
+          Effective configuration
+        </Tabs.Trigger>
       </Tabs.List>
-      <Tabs.Content forceMount className={panelStyle} value="voice">
-        <LiveOptions initial={data.live} api={api} env={env} />
+      <Tabs.Content className={panelStyle} value="effective">
+        <EffectiveConfiguration api={api} />
       </Tabs.Content>
-      <Tabs.Content forceMount className={panelStyle} value="approvals">
-        <ApprovalOptions initial={data.mode} api={api} env={env} />
-      </Tabs.Content>
-      <Tabs.Content forceMount className={panelStyle} value="sounds">
-        <EarconOptions initial={data.earcons} api={api} env={env} active={tab === 'sounds'} />
-      </Tabs.Content>
-      <Tabs.Content className={panelStyle} value="unlock">
-        <UnlockOptions api={api} env={env} />
-      </Tabs.Content>
-      {device && (
-        <Tabs.Content className={panelStyle} value="device">
-          <DeviceOptions {...device} env={env} />
-        </Tabs.Content>
+      {data ? (
+        <>
+          <Tabs.Content forceMount className={panelStyle} value="voice">
+            <LiveOptions initial={data.live} api={api} env={env} />
+          </Tabs.Content>
+          <Tabs.Content forceMount className={panelStyle} value="approvals">
+            <ApprovalOptions initial={data.mode} api={api} env={env} />
+          </Tabs.Content>
+          <Tabs.Content forceMount className={panelStyle} value="sounds">
+            <EarconOptions initial={data.earcons} api={api} env={env} active={tab === 'sounds'} />
+          </Tabs.Content>
+          <Tabs.Content className={panelStyle} value="unlock">
+            <UnlockOptions api={api} env={env} />
+          </Tabs.Content>
+          {device && (
+            <Tabs.Content className={panelStyle} value="device">
+              <DeviceOptions {...device} env={env} />
+            </Tabs.Content>
+          )}
+        </>
+      ) : (
+        loadEditable && <SettingsLoad failed={failed} retry={retry} />
       )}
     </Tabs.Root>
   );
 }
+function SettingsLoad({ failed, retry }: { failed: boolean; retry: () => void }) {
+  return failed ? (
+    <div className="space-y-3 p-6">
+      <p role="alert" className="text-sm text-bad">
+        Settings could not be loaded.
+      </p>
+      <Button onClick={retry}>Try again</Button>
+    </div>
+  ) : (
+    <p role="status" className="p-6 text-sm text-muted">
+      Loading settings…
+    </p>
+  );
+}
+
 export function SettingsDialog({
   open,
   close,
@@ -114,6 +135,7 @@ export function SettingsDialog({
   close: () => void;
   restoreFocus: () => void;
 }) {
+  const initialTrigger = useRef<HTMLButtonElement>(null);
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && close()}>
       <Dialog.Portal>
@@ -122,7 +144,7 @@ export function SettingsDialog({
           aria-describedby={undefined}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            (event.currentTarget as HTMLElement).focus();
+            initialTrigger.current?.focus();
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -143,7 +165,7 @@ export function SettingsDialog({
               </Button>
             </Dialog.Close>
           </div>
-          <SettingsContent api={api} env={env} device={device} />
+          <SettingsContent api={api} env={env} device={device} initialTrigger={initialTrigger} />
           <div className="shrink-0 border-t border-line px-6">
             <a
               href="/settings/secrets"

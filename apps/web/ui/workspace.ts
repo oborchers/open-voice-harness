@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { endNotice, inCall } from '../state/call';
+import type { Phase } from '../state/call';
 import { taskBoard } from '../state/tasks';
 import { threadItems } from '../state/thread';
 import type { Conversation, TypedMessageInput } from '@ovh/core/contracts';
@@ -40,6 +41,7 @@ export function useWorkspace(ports: Ports) {
     ports,
     call,
     page: conversations.page,
+    phase: state.phase,
     viewed,
     setViewed,
     refresh,
@@ -154,6 +156,7 @@ function conversationActions({
   ports,
   call,
   page,
+  phase,
   viewed,
   setViewed,
   refresh,
@@ -161,20 +164,28 @@ function conversationActions({
   ports: Ports;
   call: ReturnType<typeof useCall>['call'];
   page: Page;
+  phase: Phase;
   viewed: string | undefined;
   setViewed: (id: string | undefined) => void;
   refresh: () => void;
 }) {
   const [deletion, setDeletion] = useState<Deletion>();
+  const [pendingStart, setPendingStart] = useState<string>();
+  useEffect(() => {
+    if (!pendingStart) return;
+    if (phase === 'active' && !viewed) setViewed(pendingStart);
+    if (phase === 'idle' || phase === 'active') setPendingStart(undefined);
+  }, [pendingStart, phase, setViewed, viewed]);
   const { api } = ports;
   return {
     deletion,
+    awaitingCall: pendingStart !== undefined,
     open: (id: string) => setViewed(id),
     home: () => setViewed(undefined),
     start: () =>
       call.start(async (current) => {
         const id = await freshConversation(api, page);
-        if (current()) setViewed(id);
+        if (current()) setPendingStart(id);
         refresh();
       }),
     resume: (id: string) =>

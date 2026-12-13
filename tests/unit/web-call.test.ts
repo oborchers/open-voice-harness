@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { createCall } from '../../apps/web/platform/call';
 import type { ClientFactory } from '../../apps/web/platform/call';
+import { ApiError } from '../../apps/web/platform/api';
+import { endNotice } from '../../apps/web/state/call';
 import type { CallState, Phase } from '../../apps/web/state/call';
 
 test('a call selects its conversation once, only from idle, after the client prepares', async () => {
@@ -57,3 +59,33 @@ test('a call selects its conversation once, only from idle, after the client pre
   await Bun.sleep(0);
   expect(log.at(-1)).toBe('next');
 });
+
+test.each([
+  [new DOMException('Denied', 'NotAllowedError'), 'microphone_blocked', 'Allow it in your browser'],
+  [new DOMException('Missing', 'NotFoundError'), 'microphone_missing', 'Connect a microphone'],
+  [
+    new ApiError(503, undefined, 'setup_required'),
+    'setup_required',
+    'Reload this page to open setup',
+  ],
+  [new Error('Other failure'), 'audio_start_failed', 'Check microphone access'],
+] as const)(
+  'reports an actionable call start failure for %s',
+  async (error, expected, nextStep) => {
+    const states: CallState[] = [];
+    const call = createCall(
+      (state) => states.push(state),
+      () => ({
+        phase: 'idle',
+        start: () => Promise.reject(error),
+        mute() {},
+        finish: () => Promise.resolve(),
+        stopPlayback() {},
+      }),
+    );
+    call.start(() => Promise.resolve());
+    await Bun.sleep(0);
+    expect(states.at(-1)).toEqual({ phase: 'idle', status: expected });
+    expect(endNotice(states.at(-1)!)).toContain(nextStep);
+  },
+);
