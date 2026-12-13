@@ -22,7 +22,9 @@ afterEach(async () => {
     .forEach((work) => work());
 });
 const result = { title: 'Search result', url: 'https://example.org/', snippet: 'External summary' };
+const automatic = '[profile.approvals]\nmode="auto"\n';
 const profile = (extra = '') =>
+  automatic +
   `[profile.tools]\n${extra}\n[profile.tools.search]\nprovider="brave"\napi_key="secret:search"\nsecret_store="fake"`;
 function launch(extra = '', denied = false) {
   const options = workspace(profile(extra));
@@ -170,7 +172,7 @@ test('MCP search discovers and calls configured tool, with denial before any MCP
   });
   close.push(() => peer.stop());
   const options = workspace(
-    '[profile.tools.search]\nprovider="mcp"\nmcp_server="searcher"\nmcp_tool="search"',
+    automatic + '[profile.tools.search]\nprovider="mcp"\nmcp_server="searcher"\nmcp_tool="search"',
   );
   put(
     join(options.home, 'mcp.toml'),
@@ -203,6 +205,8 @@ for (const backend of ['openai-hosted', 'builtin']) {
   test(`GPT-Live advertises ${backend} and dispatches its explicit search through the gate`, async () => {
     const opts = workspace(`[profile]
 prompt="Search when asked"
+[profile.approvals]
+mode="auto"
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
@@ -267,7 +271,9 @@ test('SearXNG performs a real loopback request through the default HTTP transpor
     },
   });
   close.push(() => peer.stop(true));
-  const opts = workspace(`[profile.tools.search]\nprovider="searxng"\nbase_url="${peer.url}"`);
+  const opts = workspace(
+    automatic + `[profile.tools.search]\nprovider="searxng"\nbase_url="${peer.url}"`,
+  );
   const app = start(opts);
   close.push(() => app.close());
   expect(outcome(await app.tools.invoke('web_search', { query: 'loopback' })).status).toBe(
@@ -319,7 +325,7 @@ output_cost_per_token=0.000002
 
 test('MCP search cannot advance imported executable disclosure implicitly on a retry', async () => {
   const opts = workspace(
-    '[profile.tools.search]\nprovider="mcp"\nmcp_server="imported"\nmcp_tool="search"',
+    automatic + '[profile.tools.search]\nprovider="mcp"\nmcp_server="imported"\nmcp_tool="search"',
   );
   const marker = join(opts.root, 'unexpected-process');
   const fixture = join(opts.root, 'must-not-start.mjs');

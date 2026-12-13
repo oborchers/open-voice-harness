@@ -23,6 +23,7 @@ interface PendingCall {
   event: ToolRequest;
   abort: AbortController;
   deferred?: true;
+  approvalReceipt?: true;
   slot: { promise: Promise<void>; resolve(): void };
   clearTimers?: () => void;
 }
@@ -139,7 +140,8 @@ export class ToolDispatcher {
           if (abort.signal.aborted) return;
           try {
             const result = await this.dispatch(entry, input, schedule);
-            if (result && !entry.deferred && !abort.signal.aborted) this.submit(event, result);
+            if (result && !entry.approvalReceipt && !entry.deferred && !abort.signal.aborted)
+              this.submit(event, result);
           } finally {
             this.release(entry);
           }
@@ -174,9 +176,13 @@ export class ToolDispatcher {
       {
         signal,
         schedule: (run) => schedule(run, entry.slot.promise),
+        onApprovalOpened: (receipt) => {
+          entry.approvalReceipt = true;
+          this.submit(event, receipt);
+        },
         onStarted: () => this.watch(entry),
         onFinished: (result) => {
-          if (entry.deferred)
+          if (entry.deferred || entry.approvalReceipt)
             this.options.background?.result(voiceToolName(event.name, input), result);
         },
         voice: true,
@@ -226,6 +232,7 @@ export class ToolDispatcher {
     if (!this.options.gate.defer(correlation(event))) return;
     entry.deferred = true;
     entry.slot.resolve();
+    if (entry.approvalReceipt) return;
     const result = this.envelope(
       `pending:${event.callId}`,
       JSON.stringify({ status: 'pending', message: instruction }),

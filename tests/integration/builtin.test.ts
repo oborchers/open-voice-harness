@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentAcceptance } from '@ovh/core/contracts';
 import { workspace, put, cleanup } from './mcp-helpers';
@@ -60,6 +60,45 @@ async function connect(child: Awaited<ReturnType<typeof launch>>) {
   await browser.hello();
   return browser;
 }
+
+test('a built-in task started with agent_submit waits for approval before writing', async () => {
+  const { start } = await import('@ovh/server');
+  const { waitAgentTask } = await import('./agent-wait');
+  const peer = modelPeer('openai-compatible', 'sequence', {
+    name: 'write',
+    input: { path: 'task-marker.txt', text: 'fixture' },
+  });
+  close.push(() => peer.close());
+  const options = configured(peer.url);
+  const app = start(options);
+  close.push(() => app.close());
+  const opened = Promise.withResolvers<void>();
+  const stop = app.attention.subscribe(() => {
+    if (app.inputs.list().length) opened.resolve();
+  });
+  const result = await app.tools.invoke('agent_submit', {
+    agent: 'worker',
+    prompt: 'Create a local marker',
+    idempotency_key: 'approval-test',
+  });
+  const { taskId } = (JSON.parse(result.text) as { result: AgentAcceptance }).result;
+  const terminal = waitAgentTask(app.store, taskId, 'completed');
+  await Promise.race([opened.promise, terminal]);
+  stop();
+  expect({
+    fileExists: existsSync(join(options.cwd, 'task-marker.txt')),
+    requests: app.inputs.list(),
+  }).toMatchObject({ fileExists: false, requests: [{ taskId, kind: 'permission' }] });
+  const { requestId } = app.inputs.list()[0]!;
+  const answer = await fetch(app.url + 'v1/requests/answer', {
+    method: 'POST',
+    headers: { Origin: new URL(app.url).origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requestId, outcome: 'answered', optionId: 'deny' }),
+  });
+  expect(answer.status).toBe(200);
+  await terminal;
+  expect(existsSync(join(options.cwd, 'task-marker.txt'))).toBe(false);
+});
 
 for (const mode of ['pending', 'complete']) {
   test(`builtin voice submission and SIGKILL after ${mode} effect preserve one task and never repeat`, async () => {
@@ -173,7 +212,10 @@ test('provider interruption leaves a builtin subprocess alive and task cancellat
   const peer = modelPeer('openai-compatible', 'sequence', { name: 'bash', input: { command } });
   close.push(() => peer.close());
   const source = configured(peer.url);
-  put(join(options.home, 'config.toml'), readFileSync(join(source.home, 'config.toml'), 'utf8'));
+  put(
+    join(options.home, 'config.toml'),
+    readFileSync(join(source.home, 'config.toml'), 'utf8') + '\n[profile.approvals]\nmode="auto"\n',
+  );
   const child = await launch(options);
   await connect(child);
   await child.wait('provider:opening');

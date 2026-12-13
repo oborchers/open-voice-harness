@@ -95,6 +95,8 @@ function fixture(
   };
 }
 
+const automatic = '\n[profile.approvals]\nmode="auto"\n';
+
 for (const interruption of ['provider cancellation', 'generation change']) {
   test(`native search distinguishes pending and running effects after ${interruption}`, async () => {
     const queries: string[] = [];
@@ -102,7 +104,7 @@ for (const interruption of ['provider cancellation', 'generation change']) {
     let finish!: (value: Response) => void;
     const handlerStarted = new Promise<void>((resolve) => (started = resolve));
     const s = fixture(
-      '\n[profile.tools.search]\nprovider="searxng"\nbase_url="http://127.0.0.1:8080"',
+      automatic + '\n[profile.tools.search]\nprovider="searxng"\nbase_url="http://127.0.0.1:8080"',
       (root) => {
         const code = [
           'const { arguments: { query } } = JSON.parse(await Bun.stdin.text());',
@@ -188,7 +190,7 @@ for (const interruption of ['provider cancellation', 'generation change']) {
 }
 
 test('native shell and read calls stay ordered across packets and report shell outcomes', async () => {
-  const s = fixture('\n[profile.tools]\ntimeout_ms=1000\n');
+  const s = fixture(automatic + '\n[profile.tools]\ntimeout_ms=1000\n');
   const { provider, runtime } = s;
   const shell = (id: string, command: string): FunctionCall => ({
     id,
@@ -259,7 +261,8 @@ test('GoAway during a Gemini tool effect falls back once and never submits the s
   let finish!: (value: Response) => void;
   const handlerStarted = new Promise<void>((resolve) => (started = resolve));
   const s = fixture(
-    '\n[profile.recovery]\nrenewalMinSeconds = 1\n[profile.tools.search]\nprovider="searxng"\nbase_url="http://127.0.0.1:8080"',
+    automatic +
+      '\n[profile.recovery]\nrenewalMinSeconds = 1\n[profile.tools.search]\nprovider="searxng"\nbase_url="http://127.0.0.1:8080"',
     undefined,
     {
       searchHttp(url) {

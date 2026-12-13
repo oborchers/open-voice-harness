@@ -37,7 +37,7 @@ export class ToolCalls {
         id: parseId('call', this.ids.next('call')),
         sessionId: this.sessionId,
         state: 'requested',
-        data: { ...input },
+        data: structuredClone(input),
       };
       this.store.putRecord(call);
       return { call, fresh: true };
@@ -66,6 +66,10 @@ export class ToolCalls {
     call.data = { ...(call.data as Record<string, JsonValue>), deferred: true };
     this.store.putRecord(call);
     return true;
+  }
+  waitingForApproval(call: Call): void {
+    call.state = 'waiting_input';
+    this.store.putRecord(call);
   }
   cancel(id: Call['id']): void {
     const call = this.store.record(id) as Call | undefined;

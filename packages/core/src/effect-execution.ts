@@ -8,6 +8,7 @@ interface ExecutionContext {
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
+  approvalDenial?: string | undefined;
   onStart?: () => void;
   taskId?: TaskId;
 }
@@ -99,6 +100,9 @@ export class EffectExecution {
     if (context.allowedTools && !context.allowedTools.includes(name)) return undefined;
     return this.executor.lookup(this.permit, name, context.model, context.taskId !== undefined);
   }
+  accepts(name: string, input: JsonValue, context: ExecutionContext): boolean {
+    return this.lookup(name, context)?.validate(input) === true;
+  }
   private context(context: ExecutionContext): ExecutionContext {
     return !context.background && !context.signal
       ? { ...context, signal: this.foreground.signal }
@@ -124,13 +128,15 @@ export class EffectExecution {
       if (!entry.validate(input)) throw new Error('Invalid tool arguments');
       const source = typeof entry.source === 'string' ? entry.source : entry.source(input, null);
       const target = entry.target?.(input) ?? { name, input };
-      const decision = await this.boundary.before(
-        id,
-        target.name,
-        target.input,
-        { source, approvalKey: target.approvalKey },
-        context.signal,
-      );
+      const decision = context.approvalDenial
+        ? { allowed: false, reason: context.approvalDenial }
+        : await this.boundary.before(
+            id,
+            target.name,
+            target.input,
+            { source, approvalKey: target.approvalKey },
+            context.signal,
+          );
       this.checkpoint(epoch, context);
       if (!decision.allowed) {
         status = 'denied';

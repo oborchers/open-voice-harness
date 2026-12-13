@@ -65,11 +65,11 @@ const changes = (app: Fakes) =>
 test('reading tools switch on at once, writing and shell tools ask first', async () => {
   const app = fakes();
   await render(app);
-  expect(page()).toContain('do not ask before each use');
+  expect(page()).toContain('Ask first requires approval for shell commands');
   await click('Read files');
   expect(changes(app)).toEqual([{ tools: { read: true } }]);
   await click('Run shell commands');
-  expect(page()).toContain('run any command as you, without asking first');
+  expect(page()).toContain('run any command as you, including commands that delete data');
   await click('Cancel');
   expect(changes(app)).toHaveLength(1);
   await click('Run shell commands');

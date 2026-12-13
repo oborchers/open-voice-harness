@@ -4,13 +4,13 @@ const mutations: Record<string, { file: string; before: string; after: string }>
     file: 'core/src/effect-gate.ts',
     before:
       "if (!this.journal.running(call, this.options.boundary.now()))\n" +
-      "              throw new Error('Tool execution interrupted');",
+      "          throw new Error('Tool execution interrupted');",
     after: 'void call;',
   },
   journal: {
     file: 'core/src/tool-calls.ts',
-    before: 'data: { ...input },',
-    after: "data: { ...input, providerCallId: input.providerCallId + this.ids.next('call') },",
+    before: 'data: structuredClone(input),',
+    after: "data: { ...structuredClone(input), providerCallId: input.providerCallId + this.ids.next('call') },",
   },
   'call-recovery': {
     file: 'core/src/tool-calls.ts',

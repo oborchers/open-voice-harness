@@ -170,6 +170,7 @@ function assembleVoice(
       : {}),
   });
   cleanup.unshift(() => agentControl.close());
+  services.approval.bind(agentControl.inputs);
   const live = provider.adapter;
   const dispatcher = voiceDispatcher(store, sessionId, provider, services, {
     gate,
@@ -321,7 +322,10 @@ function attachTyped(
       ports.textModel ??
       ports.dispatcherModel ??
       typedModel(owned.callProfile(), { home: loaded.home, ...ports.secrets }),
-    tools: () => services.tools.modelDefinitions(),
+    tools: () =>
+      services.tools
+        .modelDefinitions()
+        .filter(({ name }) => name !== 'request_answer' && name !== 'ask_answer'),
     runToolBatch,
     policy: callToolPolicy,
     instructions: [

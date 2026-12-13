@@ -11,6 +11,7 @@ import { builtinDefinitions } from '@ovh/tools';
 import { hostedSearch, searchChoices } from '@ovh/live';
 import { CapabilityConflict } from '../ingress/capabilities';
 import { codingAgents } from './coding-agents';
+import { interactiveBuiltins } from './builtin-approval';
 
 type Profile = RuntimeConfig['profile'];
 type Tools = NonNullable<Profile['tools']>;
@@ -126,8 +127,10 @@ function setSearch(draft: Draft, state: UnlockState, selection: CapabilitySearch
       : selection.mode === 'hosted'
         ? hostedSearch.backend
         : 'builtin';
-  if (local) draft.tools.search = local;
-  else delete draft.tools.search;
+  if (local) {
+    draft.tools.search = local;
+    toggle(draft, state, 'request_answer', true);
+  } else delete draft.tools.search;
   draft.changed = true;
   // A configured local search stays registered while every tool is enabled.
   if (selection.mode !== 'off') toggle(draft, state, 'web_search', true);
@@ -174,6 +177,7 @@ function setTools(
   for (const name of toggleTools) {
     const on = tools[name];
     if (on !== undefined) toggle(draft, state, name, on);
+    if (on && interactiveBuiltins.has(name)) toggle(draft, state, 'request_answer', true);
   }
 }
 

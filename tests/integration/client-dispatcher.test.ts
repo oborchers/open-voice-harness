@@ -16,6 +16,7 @@ import { modelPeer } from './model-peer';
 import { client } from './live-tool-helper';
 import { clientToolAllowed } from '../../packages/server/src/bootstrap/client-policy';
 import { effectiveConfig } from '@ovh/core';
+import { provider } from './live-tool-helper';
 
 test('client policy grants declared reads and requires an explicit grant for other effects', () => {
   const profile = effectiveConfig([], false).values.profile;
@@ -42,6 +43,90 @@ test('client policy grants declared reads and requires an explicit grant for oth
   expect(clientToolAllowed(profile, submit)).toBe(true);
   expect(clientToolAllowed(profile, submit, false, { agent: 'worker' })).toBe(true);
   expect(clientToolAllowed(profile, submit, false, { agent: 'other' })).toBe(false);
+});
+
+test('client delegation can finish a model round while a write awaits browser approval', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-client-approval-'));
+  const marker = join(cwd, 'approved.txt');
+  const peer = provider();
+  const decided = Promise.withResolvers<string>();
+  const cleanup: (() => void)[] = [];
+  writeFileSync(
+    join(cwd, 'config.toml'),
+    `config_version=1
+[profile]
+prompt="Test assistant"
+[profile.tools]
+enabled=["write"]
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="test-live"
+transport="websocket"
+delegation="client"
+confirmationTimeoutSeconds=60
+[profile.dispatcher]
+adapter="openai-compatible"
+model="fixture-dispatcher"
+base_url="http://127.0.0.1:1/v1"
+`,
+  );
+  const runtime = start(
+    { cwd, home: cwd, port: 0 },
+    {
+      liveSockets: peer.factory,
+      dispatcherModel: {
+        turn(turn): Promise<ModelStep> {
+          const result = turn.exchanges[0]?.results[0];
+          if (result) {
+            decided.resolve(result.text);
+            return Promise.resolve({ text: '', finish: 'stop', toolCalls: [] });
+          }
+          return Promise.resolve({
+            text: '',
+            finish: 'tools',
+            toolCalls: [{ name: 'write', input: { path: 'approved.txt', text: 'fixture' } }],
+          });
+        },
+      },
+    },
+  );
+  try {
+    await client(runtime.url, cleanup);
+    peer.receive({
+      type: 'session.input_transcript.delta',
+      delta: 'Write the file.',
+      start_ms: 0,
+      end_ms: 200,
+    });
+    peer.receive({
+      type: 'session.delegation.created',
+      delegation: { id: 'approval-round', target: 'client' },
+      offset_ms: 1000,
+    });
+    expect(JSON.parse(await decided.promise)).toMatchObject({ status: 'approval_required' });
+    expect(existsSync(marker)).toBe(false);
+    const { requestId } = runtime.inputs.list()[0]!;
+    const finished = Promise.withResolvers<void>();
+    const stop = runtime.store.subscribe((event) => {
+      if (runtime.store.calls(event.sessionId).some((call) => call.state === 'succeeded')) {
+        stop();
+        finished.resolve();
+      }
+    });
+    const answer = await fetch(runtime.url + 'v1/requests/answer', {
+      method: 'POST',
+      headers: { Origin: new URL(runtime.url).origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId, outcome: 'answered', optionId: 'allow' }),
+    });
+    expect(answer.status).toBe(200);
+    await finished.promise;
+    expect(readFileSync(marker, 'utf8')).toBe('fixture');
+  } finally {
+    cleanup.forEach((close) => close());
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
 });
 for (const tool of ['read', 'write', 'bash', 'unapproved-agent']) {
   test(`client voice delegates through the journal and ${tool === 'read' ? 'reads' : 'blocks ' + tool}`, async () => {

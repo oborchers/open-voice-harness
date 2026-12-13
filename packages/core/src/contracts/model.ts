@@ -38,12 +38,23 @@ export interface EffectRunOptions {
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
+  /** Send a waiting receipt to a provider that needs one to continue its conversation. */
+  onApprovalOpened?: (receipt: import('./generated').ExternalEnvelope) => void;
   /** Queue a fresh effect while the journal can already report its requested state. */
   schedule?: ToolSchedule;
   /** Called after authorization when the journal has marked the effect running. */
   onStarted?: () => void;
   /** Persist a dependent record in the same transaction as the outcome. */
   onFinished?: (result: import('./generated').ExternalEnvelope) => void;
+}
+
+export interface EffectApproval {
+  required(name: string): boolean;
+  ask(
+    callId: import('./generated').CallId,
+    data: Omit<import('./generated').ToolCallData, 'result'>,
+    options: Pick<EffectRunOptions, 'signal' | 'onApprovalOpened'>,
+  ): Promise<string | undefined>;
 }
 
 export type ToolSchedule = <T>(

@@ -61,7 +61,7 @@ function StatusLine({ board, toggle }: { board: Board; toggle: () => void }) {
 function AutoApprove() {
   return (
     <span
-      title="Agents act without asking"
+      title="Agents and enabled built-in tools can act without asking"
       className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-muted px-2 text-xs font-semibold"
     >
       <Zap className="size-3.5" />

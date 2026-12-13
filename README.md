@@ -205,8 +205,10 @@ First-run setup starts a voice profile without tools. Open **Settings**, then
 
 - **Tools on this computer.** Reading, web fetch, writing and shell access are
   separate switches. Writing and shell access ask for confirmation when you
-  switch them on. Tools run with the server's operating system permissions and
-  do not ask before each call. Only the tool hooks you configure can block one.
+  switch them on. Tools run with the server's operating system permissions.
+  **Ask first** requires approval for shell commands, file changes and local
+  web requests. File reads stay available without approval. Hooks can still
+  block a call. See [Approval mode](docs/approval-mode.md#built-in-tools).
 - **Coding agents.** **Add agent** appears for Claude Code, Codex and Pi when OVH
   finds them on its PATH. They need Node.js (`npx`) and their own sign-in.
   Their tasks follow the Approvals setting and their own permission rules.

@@ -1,10 +1,39 @@
 # Approval mode
 
 The default is `profile.approvals.mode = "ask"`. Set it to `"auto"` in a trusted
-profile to start with automatic agent permissions. A server setting overrides
+profile to start with automatic approvals. A server setting overrides
 the profile after the first explicit change. The setting is stored in SQLite
 per canonical working folder. All conversations and agent backends in that
 folder share it, including background tasks. Restart preserves the setting.
+
+## Built-in tools
+
+Ask first opens a single-use approval for `bash`, `write`, `edit`, `web_fetch`
+and locally dispatched `web_search` in calls, typed conversations and built-in
+agent tasks. Commands can change local or remote state.
+File tools change file contents. Local web tools transmit a URL or search query
+to another service. File reads (`read`, `glob`, `grep`) and saved-result reads
+run without an approval. Ask first does not cover provider-hosted web search.
+
+The browser shows the pending command or tool arguments. During a call, the
+voice reads the same request and waits for your response. If you maintain an
+explicit `profile.tools.enabled` list, include `request_answer` for spoken answers.
+You can answer from an authorized browser. The typed model has no tools for
+answering requests. Each approval applies to the exact arguments shown for one
+call. An invocation without an interactive question channel is denied in Ask
+first mode.
+
+The live model receives an approval-required receipt so it can continue the call.
+The journal keeps the effect waiting for input until the answer. An allowed
+call enters the execution queue and still passes the configured `pre_tool`
+hooks. Independent voice tools can run while an approval waits. Live progress
+and detachment timers start only after the effect starts running. The journal
+keeps the result. Live callers hear it through the conversation back-channel.
+A denial or interruption before execution leaves the effect unperformed.
+
+Auto mode runs newly requested built-in tools through the usual hooks
+without opening a question. Any built-in request already waiting still needs
+an answer.
 
 ## Browser and REST contract
 
@@ -33,6 +62,12 @@ their established lifetime in `ask`.
 
 ## Voice and audit
 
+For a built-in tool, spoken approval requires an assistant transcript after
+the request and a newer user voice transcript. The server checks their order
+and leaves interpretation to the voice model. A brief acknowledgment such as
+“mhm” can satisfy the speech check. Use the browser to approve an exact action
+without relying on spoken interpretation.
+
 The `approval_mode` tool takes `{"mode":"get"}`, `{"mode":"ask"}` or
 `{"mode":"auto"}`. `auto` prepares a confirmation request and returns its full
 question and exact answer options. Read the question aloud, wait for an explicit
@@ -45,8 +80,8 @@ directly. Questions and labels come from profile strings
 `approval_auto_question`, `approval_auto_confirm` and `approval_auto_decline`.
 English defaults and a German example are included.
 
-Automatic mode answers only agent permission requests and only with the agent's
-`allow_once` option. It never uses `allow_always`. Questions, forms, cancellation
+For agent permissions, automatic mode answers with the agent's
+`allow_once` option. Questions, forms, cancellation
 confirmations and mode confirmations still need an answer. A peer without an
 `allow_once` option remains pending.
 

@@ -1433,6 +1433,14 @@ local tools, including subsequently registered agent and MCP functions.
 tool gate. Use the same search profile in Client and Responses delegation.
 See [web search](web-search.md) for the opt-in hosted search configuration.
 
+In Ask first mode, `bash`, `write`, `edit`, `web_fetch` and local
+`web_search` open a permission request in voice calls, typed conversations and
+built-in agent tasks. For Live calls, the provider receives
+`approval_required` and the request ID. The call stays in `waiting_input`
+until the decision. An approved call enters the execution queue and passes
+`pre_tool` before it becomes `running`. The final outcome appears in the
+journal and conversation. See [Approval mode](approval-mode.md#built-in-tools).
+
 Local tool results pass through the core external-envelope boundary and SQLite
 before `submitToolResult`. The envelope carries source, kind, ID, UTC time and
 an explicit external-content marker. Success, denial, unavailable tools, invalid
@@ -2654,9 +2662,10 @@ server-side through the selected SecretStore and does not inherit SDK endpoint
 environment variables. OpenAI task models use `adapter = "openai"` with the same
 model configuration shape and their own secret reference.
 
-`gated` means journal plus the configured `pre_tool` hooks before each local tool
-attempt. No hook means no additional approval policy. It does not create a shell
-sandbox or prove exactly-once behavior at an external service. Hosted voice search remains enabled by default and is outside this task gate.
+`gated` means local tool attempts use the journal and the configured `pre_tool`
+hooks. Ask first also asks for approval of built-in tool effects. The gate does
+not create a shell sandbox or prove exactly-once behavior at an external service.
+Hosted voice search runs inside the provider.
 Built-in task search uses `profile.tools.search` and passes the gate; configure
 its provider key separately, or omit search configuration for file-only tasks. See the
 [built-in backend contract](backend-contracts.md#built-in-task-loop) for limits,
@@ -2869,9 +2878,10 @@ retains them. Runtime shutdown clears all grants. A restart restores none, even
 when it resumes the same durable session and answer records. An in-flight answer
 cannot recreate a session grant after conversation end.
 
-Scopes apply only to actual interactive requests. Own tools currently use
-`EffectGate` and the `pre_tool` allow/deny hook without an interactive approval
-mode. Every tool call still runs that hook. A scope grant cannot override it.
+Scopes apply to interactive agent requests with an approval target. The built-in
+tools listed under [Approval mode](approval-mode.md#built-in-tools)
+use a single-use approval in Ask first mode. Every tool that proceeds to
+execution still passes the `pre_tool` hook.
 
 ### Browser voice settings
 
