@@ -851,7 +851,7 @@ test('the composer exposes reasoning only for Responses and saves compatible mod
       ?.getAttribute('aria-disabled'),
   ).toBe('true');
   expect(page()).toContain('Not supported by GPT-6.3 Astra');
-  await act(() => {
+  act(() => {
     document.activeElement?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     );
@@ -859,7 +859,7 @@ test('the composer exposes reasoning only for Responses and saves compatible mod
   await settle();
   await chooseFrom(reasonSelect('Model'), 'custom-model');
   const input = document.querySelector<HTMLInputElement>('[role=dialog] input')!;
-  await act(() => {
+  act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
       input,
       'custom-responses',

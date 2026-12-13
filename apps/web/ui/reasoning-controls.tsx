@@ -55,7 +55,7 @@ function allowed(field: LiveSettingField, model: string, value: string) {
   );
 }
 
-export function saveReasoning(
+function saveReasoning(
   settings: ReasoningSettings,
   { model, effort }: { model?: string; effort?: string },
   save: Save,

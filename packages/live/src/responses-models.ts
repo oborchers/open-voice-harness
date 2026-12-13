@@ -1,7 +1,7 @@
 import { InputError } from '@ovh/core/contracts';
 import type { GptConnectionOptions } from './generated/provider-contracts';
 
-export type BackendEffort = NonNullable<GptConnectionOptions['backendEffort']>;
+type BackendEffort = NonNullable<GptConnectionOptions['backendEffort']>;
 export type ResponsesEffort = Exclude<BackendEffort, 'provider-default'>;
 
 const thinkingEfforts = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
