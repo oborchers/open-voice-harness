@@ -1,3 +1,4 @@
+import { gptInstructionLimit } from './instruction-budget';
 import { gptAppendTokens } from './gpt-injection';
 import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
 import { gptActiveUsdPerMinute, gptLiveCapabilities, gptPriceVersion } from './gpt-live';
@@ -269,6 +270,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
     injection: 'acknowledged',
     windowTokens: gptLiveCapabilities.contextLimit!,
     appendTokens: gptAppendTokens,
+    instructionTokens: gptInstructionLimit,
   },
   resume: 'unsupported',
   fork: 'supported',

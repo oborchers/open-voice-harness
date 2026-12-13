@@ -1,3 +1,9 @@
+import { LiveInstructionsTooLong } from '../ingress/relay-output';
+import { instructionCore, planLiveInstructions, sourceSizes } from './live-instructions';
+import { toolServices } from './tools';
+import { openState } from './tokens';
+import { voiceToolCatalog } from './voice';
+import { agentToolCatalog } from '@ovh/agents';
 import type { RegisteredLiveAdapter, RuntimeConfig } from '@ovh/core/contracts';
 import { bindPolicy } from '../ingress/security';
 import { SetupFailure } from '../ingress/setup';
@@ -10,7 +16,7 @@ import { configuredLiveSettings } from './live-settings';
 import { providerReachable, validateLiveModel } from './model-check';
 import { liveSecrets } from './secrets';
 
-type Check = { status: 'OK' | 'FAIL' | 'INFO'; message: string };
+type Check = { status: 'OK' | 'FAIL' | 'WARN' | 'INFO'; message: string };
 
 export async function doctor(options: LaunchOptions): Promise<Check[]> {
   const checks: Check[] = [
@@ -30,7 +36,7 @@ export async function doctor(options: LaunchOptions): Promise<Check[]> {
       liveChecks(profile, registry, loaded.home),
       portChecks(loaded.home, server),
     ]);
-    return [...diagnostics.flat(), ...checks];
+    return [...diagnostics.flat(), ...instructionChecks(loaded, registry), ...checks];
   } catch {
     return [
       {
@@ -40,6 +46,76 @@ export async function doctor(options: LaunchOptions): Promise<Check[]> {
       },
       ...checks,
     ];
+  }
+}
+
+function instructionChecks(
+  loaded: ReturnType<typeof configuration>,
+  registry: ReturnType<typeof liveRegistry>,
+): Check[] {
+  const { profile } = loaded.config.values;
+  if (!profile.live.adapter) return [];
+  let selection;
+  try {
+    selection = registry.resolveLive(profile);
+  } catch {
+    return []; // The provider configuration check reports invalid selections.
+  }
+  const { resolved } = selection;
+  if (!resolved.capabilities.instructionLimit) return [];
+  const input = instructionCore(
+    loaded,
+    resolved.summary
+      ? `${new Date().toISOString()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
+      : undefined,
+  );
+  try {
+    const { instructions, tools } = startupCatalog(loaded, resolved);
+    const { deferredSources, delivery } = planLiveInstructions(
+      input,
+      instructions,
+      resolved,
+      tools,
+    );
+    return deferredSources.length
+      ? [
+          {
+            status: 'WARN',
+            message: `Some Live instructions exceed the inline budget. ${delivery === 'append' ? 'The provider will receive them after startup.' : 'The model can read them on demand.'} ${sourceSizes(deferredSources, input.adapter)}`,
+          },
+        ]
+      : [];
+  } catch (error) {
+    if (!(error instanceof LiveInstructionsTooLong)) throw error;
+    return [{ status: 'FAIL', message: error.message }];
+  }
+}
+
+/** Resolve the same local startup declarations without invoking tools or connecting to MCP. */
+function startupCatalog(
+  loaded: ReturnType<typeof configuration>,
+  resolved: import('@ovh/core/contracts').ResolvedLive,
+) {
+  const { store } = openState(':memory:');
+  try {
+    const services = toolServices(store, store.resume(loaded.cwd).id, structuredClone(loaded));
+    const bound = services.bind(services.createGate());
+    try {
+      for (const definition of agentToolCatalog({ approvalMode: true, askAnswer: true }))
+        bound.register(definition, () => Promise.reject(new Error('Doctor does not invoke tools')));
+      const catalog = voiceToolCatalog(loaded.config.values.profile, {
+        ...services.voiceTools,
+        ...(resolved.canonicalTools
+          ? { definitions: () => services.tools.modelDefinitions() }
+          : {}),
+        resolved,
+      });
+      return { instructions: services.voiceTools.instructions, tools: catalog.tools };
+    } finally {
+      bound.close();
+    }
+  } finally {
+    store.close();
   }
 }
 

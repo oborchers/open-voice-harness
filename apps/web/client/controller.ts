@@ -266,7 +266,8 @@ export class VoiceClient {
       this.send({ type: 'webrtc_offer', ...this.generations(), sdp });
   }
   private async connection(event: AudioSignal, token: number): Promise<void> {
-    if (terminalBeforeWelcome(event.reason, this.welcome)) return this.finish(event.reason);
+    if (terminalBeforeWelcome(event.reason, this.welcome))
+      return this.finish(event.reason, event.message);
     if (event.reason === 'webrtc_answer') return this.answer(event, token);
     if (
       !['provider_generation', 'reconnecting'].includes(event.reason) &&
@@ -516,7 +517,7 @@ export class VoiceClient {
     else if (this.failureTone(reason)) await device?.play('lost').catch(() => {});
     else if (reason === 'ended') await device?.play('ended').catch(() => {});
   }
-  async finish(reason = 'ended'): Promise<void> {
+  async finish(reason = 'ended', message?: string): Promise<void> {
     if (this.phase === 'idle' || this.phase === 'ending') return;
     this.token++;
     this.phase = 'ending';
@@ -555,7 +556,7 @@ export class VoiceClient {
       reason = 'error';
     }
     this.phase = 'idle';
-    this.ports.status(reason);
+    this.ports.status(reason, message);
   }
 }
 
@@ -571,6 +572,7 @@ function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | undefined
     [
       'client_outdated',
       'provider_unavailable',
+      'instructions_too_long',
       'invalid_audio_control',
       'taken_over',
       'provider_ended',

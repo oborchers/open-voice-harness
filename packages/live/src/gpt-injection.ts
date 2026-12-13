@@ -1,3 +1,4 @@
+import { gptProviderEvents } from './provider-events';
 import type { ExternalEnvelope } from '@ovh/core/contracts';
 import type * as Tokenizer from 'gpt-tokenizer/encoding/o200k_base';
 import { quoted } from './protocol';
@@ -30,6 +31,7 @@ export function countAppendTokens(payload: string): number {
 }
 
 export function splitForAppend(text: string, serialize: (text: string) => string): string[] {
+  preloadTokenizer();
   const whole = serialize(text);
   if (fitsAppend(whole)) return [whole];
 
@@ -51,4 +53,19 @@ export function splitForAppend(text: string, serialize: (text: string) => string
 
 export function appendContent(input: ExternalEnvelope | string, text: string): string {
   return typeof input === 'string' ? text : quoted({ ...input, text });
+}
+
+export function appendTokenCount(parts: readonly string[]): number {
+  return parts.reduce((total, part) => total + countAppendTokens(part), 0);
+}
+
+export function instructionAppends(parts: string[], eventId: string): string[] {
+  return parts.map((content, part) =>
+    JSON.stringify({
+      type: gptProviderEvents.appendInstructions,
+      event_id: part === 0 ? eventId : `${eventId}_${part}`,
+      delegation_id: null,
+      content,
+    }),
+  );
 }

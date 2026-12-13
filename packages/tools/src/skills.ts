@@ -51,15 +51,19 @@ export function skillTools(
     'tool:skill_load',
   );
 }
+export function sourceMetadata(sources: ResolvedSources): string {
+  return JSON.stringify({
+    skill_catalog: skillCatalog(sources),
+    agent_catalog: (sources.agentDefinitions ?? [])
+      .filter((entry) => entry.trusted)
+      .map(({ name, description, path, format }) => ({ name, description, path, format })),
+  });
+}
+
 /** Caller brands only this composition of trusted rules and metadata at the core boundary. */
 export function sourcePrompt(sources: ResolvedSources): string {
   return [
     ...sources.instructions.filter((rule) => rule.trusted).map((rule) => rule.text),
-    JSON.stringify({
-      skill_catalog: skillCatalog(sources),
-      agent_catalog: (sources.agentDefinitions ?? [])
-        .filter((entry) => entry.trusted)
-        .map(({ name, description, path, format }) => ({ name, description, path, format })),
-    }),
+    sourceMetadata(sources),
   ].join('\n');
 }

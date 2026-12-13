@@ -47,7 +47,8 @@ export function connectVoiceProvider(
         stateBrief: voiceContext(store, sessionId),
         ...restoration(store, sessionId, profile),
       };
-      live.connect(input, policy ? recordingConnection(context, input, policy, source) : undefined);
+      const fork = input.instructionOverflow ? undefined : source;
+      live.connect(input, policy ? recordingConnection(context, input, policy, fork) : undefined);
     } catch (error) {
       callbacks.failed(error);
     }

@@ -5885,6 +5885,11 @@
                 "type": "integer",
                 "minimum": 1
               },
+              "instructionTokens": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Provider limit for the initial instructions field, when published separately."
+              },
               "appendTokens": {
                 "type": "integer",
                 "minimum": 1
@@ -6078,6 +6083,11 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
+          "instructionLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Budget for startup instructions. For providers without a separate limit, use the known model context window."
+          },
           "contextCompression": {
             "type": "boolean",
             "description": "Whether the adapter enables native provider context compression."
@@ -6144,6 +6154,9 @@
         "additionalProperties": false,
         "properties": {
           "instructions": {
+            "$ref": "#/components/schemas/ProfileText"
+          },
+          "instructionOverflow": {
             "$ref": "#/components/schemas/ProfileText"
           },
           "history": {
@@ -8442,6 +8455,10 @@
           },
           "reason": {
             "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "description": "Actionable local call startup error shown to the caller."
           },
           "providerGen": {
             "type": "integer",

@@ -46,7 +46,7 @@ export interface ClientPorts {
     data(value: string | Uint8Array): void;
     closed(): void;
   }): ClientLink;
-  status(key: string): void;
+  status(key: string, message?: string): void;
   startFailure?(error: unknown): string;
   diagnosticEvents?(
     record: (kind: 'error' | 'unhandledrejection', message: string, id: string) => void,

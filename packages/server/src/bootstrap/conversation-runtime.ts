@@ -234,28 +234,34 @@ function callAudio(
   const { provider, services, agentControl } = context;
   const profile = provider.profile();
   const resolved = provider.resolved();
-  return voiceRelay(store, sessionId, { ...loaded.config.values, profile }, provider.adapter, {
-    ...services.voiceTools,
-    ...(resolved.canonicalTools ? { definitions: () => services.tools.modelDefinitions() } : {}),
-    resolved,
-    language:
-      loaded.config.origins['profile.language'] === 'defaults' ? undefined : profile.language,
-    timers: ports.liveScheduler,
-    spend:
-      resolved.maxCostUsd && resolved.billing
-        ? ports.liveRegistry.spend(resolved.billing.adapter)
-        : undefined,
-    hearingCapture: ports.hearingCapture,
-    summarySecrets: summarySecrets(profile, { home: loaded.home, ...ports.secrets }).resolve,
-    attention: agentControl.attention,
-    endSession: () => agentControl.inputs.endSession(),
-    expireVoiceMessages: () => agentControl.messages.expireVoiceMessages(),
-    earconAssets:
-      typeof ports.earconAssets === 'function' ? ports.earconAssets() : ports.earconAssets,
-    ...(ports.voiceActivity
-      ? { callState: (active: boolean) => ports.voiceActivity!(sessionId, active) }
-      : {}),
-  });
+  return voiceRelay(
+    store,
+    sessionId,
+    { ...loaded, config: { ...loaded.config, values: { ...loaded.config.values, profile } } },
+    provider.adapter,
+    {
+      ...services.voiceTools,
+      ...(resolved.canonicalTools ? { definitions: () => services.tools.modelDefinitions() } : {}),
+      resolved,
+      language:
+        loaded.config.origins['profile.language'] === 'defaults' ? undefined : profile.language,
+      timers: ports.liveScheduler,
+      spend:
+        resolved.maxCostUsd && resolved.billing
+          ? ports.liveRegistry.spend(resolved.billing.adapter)
+          : undefined,
+      hearingCapture: ports.hearingCapture,
+      summarySecrets: summarySecrets(profile, { home: loaded.home, ...ports.secrets }).resolve,
+      attention: agentControl.attention,
+      endSession: () => agentControl.inputs.endSession(),
+      expireVoiceMessages: () => agentControl.messages.expireVoiceMessages(),
+      earconAssets:
+        typeof ports.earconAssets === 'function' ? ports.earconAssets() : ports.earconAssets,
+      ...(ports.voiceActivity
+        ? { callState: (active: boolean) => ports.voiceActivity!(sessionId, active) }
+        : {}),
+    },
+  );
 }
 
 function attachTyped(

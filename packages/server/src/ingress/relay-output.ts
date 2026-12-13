@@ -192,10 +192,11 @@ export function controlGeneration(control: Exclude<AudioControl, { type: 'hello'
   return control.type === 'receipt' ? control.progress : control;
 }
 
-export function connectionSignal(session: Session, reason: string): AudioSignal {
+export function connectionSignal(session: Session, reason: string, message?: string): AudioSignal {
   return {
     type: 'connection',
     reason,
+    ...(message ? { message } : {}),
     providerGen: session.providerGen,
     ...(reason === 'provider_generation' ? { playbackEpoch: session.playbackEpoch } : {}),
   };
@@ -274,9 +275,9 @@ export function atProviderExpiry(
   return () => cancel();
 }
 
-export function providerFailure(
-  event: LiveEvent,
-): 'command' | 'rejected' | 'ended' | 'retry' | undefined {
+export type ProviderFailure = 'command' | 'rejected' | 'ended' | 'retry';
+
+export function providerFailure(event: LiveEvent): ProviderFailure | undefined {
   if (event.type === 'error') {
     if (['provider_command_rejected', 'provider_observation'].includes(event.code))
       return 'command';
@@ -319,11 +320,13 @@ function recordLiveError(
   store.diagnostic(id, 'live.error', data, 'message', providerMessage ?? message);
 }
 
+export class LiveInstructionsTooLong extends LiveConnectionRejected {}
+
 export function providerStartFailure(
   options: { store: Store },
   session: Session,
   error: unknown,
-): 'rejected' | 'retry' {
+): [failure: 'rejected' | 'retry', message?: string] {
   const rejected = error instanceof LiveConnectionRejected;
   recordLiveError(options.store, session.id, {
     type: 'error',
@@ -332,5 +335,6 @@ export function providerStartFailure(
     providerType: 'startup',
     message: diagnosticMessage(error),
   });
-  return rejected ? 'rejected' : 'retry';
+  if (error instanceof LiveInstructionsTooLong) return ['rejected', error.message];
+  return [rejected ? 'rejected' : 'retry'];
 }
