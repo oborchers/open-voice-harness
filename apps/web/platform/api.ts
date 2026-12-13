@@ -110,8 +110,8 @@ async function saveSecret(fetch: typeof globalThis.fetch, reference: string, val
     credentials: 'same-origin',
     body: new URLSearchParams({ reference, value }),
   });
-  // This route explains a refusal in plain text.
-  if (!response.ok) throw new ApiError(response.status, await response.text());
+  // The body is a page meant for a form post; the status says what happened.
+  if (!response.ok) throw new ApiError(response.status);
 }
 
 type Json = <T>(path: string, method?: string, body?: unknown) => Promise<T>;

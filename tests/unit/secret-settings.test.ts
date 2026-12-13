@@ -87,7 +87,9 @@ test('all settings responses include security headers, forms never prefill and f
   expect(moved.headers.get('location')).toBe('/settings/api-keys');
   const written = (await f.route(f.request('POST', form()), 'peer'))!;
   secure(written, 200);
-  expect(await written.text()).toBe('Set. 1970-01-01T00:00:00.000Z');
+  expect(await written.text()).toContain(
+    'Set. <time datetime="1970-01-01T00:00:00.000Z">1 January 1970 at 00:00 UTC</time>',
+  );
   expect(f.audits).toEqual([{ name: 'voice', store: 'fixture', actor: 'local' }]);
   const listed = (await f.route(f.list(), '127.0.0.1'))!;
   secure(listed, 200);
@@ -96,7 +98,7 @@ test('all settings responses include security headers, forms never prefill and f
   });
   const foreign = (await f.route(f.list({ Host: 'foreign.example' })))!;
   secure(foreign, 403);
-  expect(await foreign.json()).toEqual({ error: 'Foreign Host or Origin' });
+  expect(await foreign.json()).toEqual({ error: 'Settings access forbidden' });
   secure((await f.route(f.request('PUT')))!, 405);
   secure((await f.route(f.request('POST', form(), { Host: 'foreign.example' }), 'peer'))!, 403);
   secure(
@@ -208,7 +210,7 @@ test('form parsing rejects duplicates, unsupported fields, invalid UTF-8, large 
     const f = fixture();
     const response = (await f.route(f.request('POST', body), 'peer'))!;
     secure(response, 400);
-    expect(await response.text()).toBe('Invalid key form');
+    expect(await response.text()).toContain('<p>Invalid key form</p>');
     expect(f.values.size).toBe(0);
   }
   const f = fixture();
@@ -247,7 +249,7 @@ test('profile slots retain their selected store without fallback, env is read-on
   f.options.slots.set('api_key', { name: '<unsafe>', store: 'env', open: () => custom });
   const response = (await f.route(f.request('POST', form()), 'peer'))!;
   secure(response, 400);
-  expect(await response.text()).toBe('Environment store is read-only');
+  expect(await response.text()).toContain('<p>Environment store is read-only</p>');
   expect(await (await f.route(f.list()))!.json()).toEqual({
     keys: [{ reference: 'api_key', name: '<unsafe>', store: 'env', set: true, writable: false }],
   });

@@ -16,6 +16,11 @@
 - `GET /v1/settings/effective` reports the profile name.
 - Use `ovh mcp list`, `ovh mcp login` and `ovh mcp logout` to manage MCP sign-in locally. A running service picks up grant changes on its next MCP request.
 
+### Changed
+
+- All server-rendered pages (sign-in, sign-out, account, sign-in errors, OAuth client consent and the result of saving a key) match the app, follow the system light or dark setting and fit phones. They load no external resources and run no script.
+- Times on these pages are shown as readable UTC dates.
+
 ## v0.2.0
 
 Agents can now tell whether you are on a call and speak to you only then.

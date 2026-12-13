@@ -341,7 +341,7 @@ test('keys are listed as JSON and saved through the existing form route', async 
   ]);
   const refused = server(() => new Response('Local operator required', { status: 403 }));
   const failure = await refused.api.saveSecret('live.key', 'x').catch((error: unknown) => error);
-  expect(failure).toMatchObject({ status: 403, reason: 'Local operator required' });
+  expect(failure).toMatchObject({ status: 403 });
 });
 
 test('the route changes the address without a reload and goes back only within the app', () => {

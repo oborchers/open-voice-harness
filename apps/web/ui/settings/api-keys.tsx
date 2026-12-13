@@ -6,11 +6,16 @@ import { Loaded } from './loaded';
 
 type Key = SecretSlotList['keys'][number];
 
-function reasonOf(error: unknown): string {
-  return error instanceof ApiError && error.reason && error.status < 500
-    ? error.reason
-    : 'Key could not be saved. Check the configured store.';
-}
+const refusals: Record<number, string> = {
+  400: 'This value was refused. Use a single line.',
+  401: 'Your sign-in expired. Sign in again.',
+  403: 'This browser may not change this key.',
+  413: 'This value is too long.',
+  429: 'Too many writes. Try again in one minute.',
+};
+const reasonOf = (error: unknown): string =>
+  (error instanceof ApiError && refusals[error.status]) ||
+  'Key could not be saved. Check the configured store.';
 
 function readOnly({ store, writable }: Key): string | undefined {
   if (store === 'env')

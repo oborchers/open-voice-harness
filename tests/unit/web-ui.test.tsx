@@ -1351,7 +1351,7 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
   expect(app.log).toContain('secret key 6');
   expect(activePanel().textContent).toContain('Saved');
   expect(activePanel().querySelector('input')!.value).toBe('');
-  app.ports.api.saveSecret = () => Promise.reject(new ApiError(429, 'Too many writes.'));
+  app.ports.api.saveSecret = () => Promise.reject(new ApiError(429));
   await submit();
   expect(activePanel().textContent).toContain('Too many writes.');
   app.ports.api.saveSecret = () => Promise.reject(new ApiError(500, 'internal'));

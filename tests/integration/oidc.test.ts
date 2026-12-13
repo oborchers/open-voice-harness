@@ -364,7 +364,15 @@ test('hosted OIDC uses cookies for assets, audio and events and hides the local 
   const s = setup();
   const bearer = createToken(s.options, 'agent');
   const app = launch(s);
-  for (const path of ['/', '/client.js']) expect((await app.request(path)).status).toBe(401);
+  for (const path of ['/', '/client.js']) {
+    const unsigned = await app.request(path);
+    expect(unsigned.status).toBe(401);
+    expect(unsigned.headers.get('content-security-policy')).toStartWith("default-src 'none';");
+    expect(unsigned.headers.get('x-content-type-options')).toBe('nosniff');
+    const html = await unsigned.text();
+    expect(html).toContain('href="/auth/login"');
+    expect(html).not.toMatch(/<script|client\.(js|css)/);
+  }
   expect((await fetch(app.base)).status).toBe(403);
   const { cookie, response } = await login(app);
   expect(cookie).toContain('HttpOnly; Secure; SameSite=Lax');
@@ -498,7 +506,13 @@ for (const fault of [...invalidTokens, 'denied', 'unverified'] as const)
     });
     expect(response.status).toBe(403);
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
-    expect(await response.text()).toBe('Sign-in failed');
+    const html = await response.text();
+    expect(html).toContain(
+      fault === 'denied' || fault === 'unverified'
+        ? '<h1>No access</h1>'
+        : '<h1>Sign-in failed</h1>',
+    );
+    expect(html).not.toContain(email[0]!.value);
   });
 
 test('binds state and PKCE to a one-use browser transaction and ignores free return paths', async () => {
