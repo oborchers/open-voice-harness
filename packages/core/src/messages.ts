@@ -57,6 +57,8 @@ export class Messages {
   private readonly timers = new Map<MessageId, () => void>();
   private readonly waiters = new Set<(deleted?: boolean) => void>();
   constructor(readonly ports: MessagePorts) {
+    // A runtime created from stored state has no surviving voice call.
+    this.expireVoiceMessages();
     for (const message of this.list('open')) {
       if (message.details.type === 'ask' && !this.terminal(message.message)) this.restore(message);
     }
@@ -137,6 +139,7 @@ export class Messages {
             requestedPriority: input.priority,
             text: input.text,
             createdAt: this.ports.clock.now(),
+            ...(input.only_if_active ? { only_if_active: true } : {}),
             ...(input.key ? { key: input.key } : {}),
           });
         },
@@ -173,6 +176,7 @@ export class Messages {
               options: input.options ?? [],
               createdAt: this.ports.clock.now(),
               requestId,
+              ...(input.only_if_active ? { only_if_active: true } : {}),
               ...(input.expires_in === undefined
                 ? {}
                 : {
@@ -315,6 +319,18 @@ export class Messages {
     this.save(view, 'withdrawn');
     this.ports.inputs.expireRequest(view.details.requestId);
     return this.get(id, principal);
+  }
+  expireVoiceMessages(): void {
+    const queued = this.list('queued').filter((view) => view.details.only_if_active);
+    if (!queued.length) return;
+    this.ports.store.transaction(() => {
+      for (const view of queued) {
+        const answer = this.ports.inputs.expireRequest(view.details.requestId);
+        if (answer) view.details.answer = answer;
+        this.timers.delete(view.message.id);
+        this.save(view, answer && answer.outcome !== 'timeout' ? 'answered' : 'expired');
+      }
+    });
   }
   save(view: MessageView, state: Message['state']): void {
     view.details.updatedAt = this.ports.clock.now();

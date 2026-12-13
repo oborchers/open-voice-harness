@@ -19,7 +19,14 @@ export function taskState(view: MessageView): Record<string, unknown> {
     pollIntervalMs: 1000,
   };
   if (state === 'expired')
-    return { ...base, status: 'failed', error: { code: -32000, message: 'Question expired' } };
+    return {
+      ...base,
+      status: 'failed',
+      error: {
+        code: -32000,
+        message: view.details.type === 'ask' ? 'Question expired' : 'Message expired',
+      },
+    };
   if (['withdrawn', 'superseded'].includes(state)) return { ...base, status: 'cancelled' };
   if (
     state === 'answered' ||

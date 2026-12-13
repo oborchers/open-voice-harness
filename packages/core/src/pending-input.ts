@@ -109,14 +109,30 @@ export class PendingInputs implements PendingInputPort {
       void callback(answer);
     } else this.register(input, callback);
   }
-  expireRequest(id: RequestId | undefined): void {
+  expireRequest(id: RequestId | undefined): RequestAnswer | undefined {
     if (!id) return;
     const entry = this.entries.get(id);
-    if (!entry || entry.answer) return;
-    entry.answer = { requestId: id, outcome: 'timeout' };
+    const answer = { requestId: id, outcome: 'timeout' } as const;
+    if (!entry) {
+      const { store, sessionId } = this.ports;
+      const record = store.record(id);
+      if (!record || !('kind' in record) || record.sessionId !== sessionId) return;
+      const data = asObject(record.data);
+      if (data['answer']) return parseRequestAnswer(data['answer']);
+      if (record.state !== 'open') return;
+      store.putRecord({
+        ...record,
+        state: 'expired',
+        data: { ...data, answer } as JsonValue,
+      });
+      return answer;
+    }
+    if (entry.answer) return entry.answer;
+    entry.answer = answer;
     entry.cancel();
     this.persist(entry, 'expired');
     this.entries.delete(id);
+    return answer;
   }
   list(): PendingInput[] {
     return [...this.entries.values()]

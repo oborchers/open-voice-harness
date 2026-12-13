@@ -4986,6 +4986,10 @@
         "type": {
           "enum": ["notify", "ask"]
         },
+        "only_if_active": {
+          "const": true,
+          "description": "This message expires if its voice call ends before delivery."
+        },
         "sender": {
           "type": "string",
           "minLength": 1

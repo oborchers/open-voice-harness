@@ -6,6 +6,7 @@ import { parseId } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { rpc } from './mcp-helper';
+import { virtualTime } from '../unit/time';
 import type { MessageView, ExternalInput, LiveSocketEvents } from '@ovh/core/contracts';
 
 const cleanup: (() => void)[] = [];
@@ -20,8 +21,8 @@ function setup(token = false) {
   cleanup.push(() => rmSync(cwd, { force: true, recursive: true }));
   return { cwd, home, port: 0 };
 }
-function launch(options: ReturnType<typeof setup>) {
-  const runtime = start(options);
+function launch(options: ReturnType<typeof setup>, ports?: Parameters<typeof start>[1]) {
+  const runtime = start(options, ports);
   cleanup.push(() => runtime.close());
   return runtime;
 }
@@ -35,6 +36,17 @@ function post(url: string, value: unknown, headers: { [key: string]: string } = 
 const read = async (response: Response) => (await response.json()) as MessageView;
 const notice = { text: 'Update', sender: 'display', priority: 'pause', idempotency_key: 'notice' };
 const ask = { question: 'Which branch?', sender: 'display', idempotency_key: 'ask' };
+async function openAudio(url: string) {
+  const socket = new WebSocket(url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
+  cleanup.push(() => socket.close());
+  await new Promise<void>((ready) => {
+    socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+    socket.onmessage = ({ data }) => {
+      if (typeof data === 'string' && JSON.parse(data).type === 'welcome') ready();
+    };
+  });
+  return socket;
+}
 
 test('local agent presence and conditional delivery share the audio attachment lifecycle', async () => {
   const options = setup();
@@ -70,14 +82,7 @@ test('local agent presence and conditional delivery share the audio attachment l
   expect(runtime.messages.list()).toEqual([]);
   expect(runtime.inputs.list()).toEqual([]);
 
-  const socket = new WebSocket(runtime.url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
-  cleanup.push(() => socket.close());
-  await new Promise<void>((ready) => {
-    socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1 }));
-    socket.onmessage = ({ data }) => {
-      if (typeof data === 'string' && JSON.parse(data).type === 'welcome') ready();
-    };
-  });
+  const socket = await openAudio(runtime.url);
   const active = await (await status()).json();
   expect(active).toEqual({ active: true, active_since: expect.any(String) });
   expect((await call('voice_status')).result['structuredContent']).toEqual(active);
@@ -96,6 +101,73 @@ test('local agent presence and conditional delivery share the audio attachment l
   expect(await (await status()).json()).toEqual({ active: false });
   expect((await send('notify', notice)).status).toBe(412);
 });
+
+for (const end of ['finish', 'disconnect'] as const) {
+  test(`a waiting conditional ask expires when its voice call ends by ${end}`, async () => {
+    const options = setup();
+    writeFileSync(
+      join(options.home, 'config.toml'),
+      'config_version=1\n[profile.recovery]\ngraceSeconds=0.1\n',
+    );
+    const time = virtualTime();
+    const runtime = launch(options, { liveScheduler: time.scheduler });
+    const socket = await openAudio(runtime.url);
+    const wait = runtime.messages.wait.bind(runtime.messages);
+    let entered!: (id: string) => void;
+    const waiting = new Promise<string>((resolve) => (entered = resolve));
+    runtime.messages.wait = (...args) => {
+      const result = wait(...args);
+      entered(args[0]);
+      return result;
+    };
+    const response = post(runtime.url + 'v1/messages/ask', {
+      ...ask,
+      wait_seconds: 25,
+      only_if_active: true,
+    });
+    const id = await waiting;
+    const queued = runtime.messages.get(id);
+    expect(queued.message.state).toBe('queued');
+    const notify = await read(
+      await post(runtime.url + 'v1/messages/notify', { ...notice, only_if_active: true }),
+    );
+    const ordinary = await read(
+      await post(runtime.url + 'v1/messages/notify', { ...notice, idempotency_key: 'ordinary' }),
+    );
+    if (end === 'finish') {
+      socket.send(JSON.stringify({ type: 'finish' }));
+    } else {
+      await new Promise<void>((away) => {
+        const unsubscribe = runtime.store.subscribe((event) => {
+          if (event.type !== 'session.voice') return;
+          if (runtime.store.session(event.sessionId).state !== 'client_away') return;
+          unsubscribe();
+          away();
+        });
+        socket.close();
+      });
+      expect(runtime.messages.get(id).message.state).toBe('queued');
+      time.advance(100);
+    }
+    const expired = await read(await response);
+    expect(expired).toMatchObject({
+      message: { id, state: 'expired' },
+      details: { answer: { outcome: 'timeout', requestId: queued.details.requestId } },
+    });
+    expect(runtime.inputs.list()).toEqual([]);
+    expect(runtime.messages.get(ordinary.message.id).message.state).toBe('queued');
+    expect(await read(await post(runtime.url + 'v1/messages/get', { message_id: id }))).toEqual(
+      expired,
+    );
+    const lookup = await rpc(runtime.url, 'tools/call', {
+      name: 'messages/get',
+      arguments: { message_id: notify.message.id },
+    });
+    expect(lookup.result['structuredContent']).toMatchObject({
+      message: { id: notify.message.id, state: 'expired' },
+    });
+  });
+}
 
 test('REST operations share durable IDs after real process-state restart; the spoken answer reaches a waiting call', async () => {
   const options = setup();

@@ -2996,6 +2996,10 @@ export interface AskInput {
  */
 export interface MessageData {
   type: "notify" | "ask";
+  /**
+   * This message expires if its voice call ends before delivery.
+   */
+  only_if_active?: true;
   sender: string;
   principal: string;
   priority: MessagePriority;

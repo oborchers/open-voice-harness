@@ -249,6 +249,7 @@ function callAudio(
     summarySecrets: summarySecrets(profile, { home: loaded.home, ...ports.secrets }).resolve,
     attention: agentControl.attention,
     endSession: () => agentControl.inputs.endSession(),
+    expireVoiceMessages: () => agentControl.messages.expireVoiceMessages(),
     earconAssets:
       typeof ports.earconAssets === 'function' ? ports.earconAssets() : ports.earconAssets,
     ...(ports.voiceActivity

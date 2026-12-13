@@ -57,6 +57,7 @@ export function voiceRelay(
     prompt?: string;
     attention?: AttentionSignal;
     endSession?: () => void;
+    expireVoiceMessages?: () => void;
     callState?: (active: boolean) => void;
     hearingCapture?: import('@ovh/core/contracts').HearingCapture | undefined;
     summarySecrets: SlotResolver;
@@ -91,6 +92,7 @@ export function voiceRelay(
       : conversationSummary(store, sessionId, config.profile, undefined, tools.summarySecrets),
     ...(tools.attention && resolved.summary ? { attention: tools.attention } : {}),
     ...(tools.endSession ? { endSession: tools.endSession } : {}),
+    ...(tools.expireVoiceMessages ? { expireVoiceMessages: tools.expireVoiceMessages } : {}),
     ...(tools.callState ? { callState: tools.callState } : {}),
     input: () => ({
       instructions: profileText(

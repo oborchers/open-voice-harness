@@ -12,6 +12,53 @@ const notification = {
 } as const;
 const question = { question: 'Which branch?', sender: 'worker', idempotency_key: 'question' };
 
+test('reconstruction expires undelivered call-bound messages and their stored input', () => {
+  const f = messagesFixture();
+  f.store.voice.attached(f.sessionId);
+  const guarded = f.messages.ask({ ...question, only_if_active: true });
+  const answered = f.messages.ask({
+    ...question,
+    only_if_active: true,
+    idempotency_key: 'answer-before-crash',
+  });
+  const answeredId = answered.details.requestId!;
+  const request = f.store.record(answeredId) as InputRecord;
+  f.store.putRecord({
+    ...request,
+    state: 'resolved',
+    data: {
+      ...(request.data as Record<string, JsonValue>),
+      answer: { requestId: answeredId, outcome: 'answered', text: 'main' },
+    },
+  });
+  const durable = f.messages.ask({ ...question, idempotency_key: 'durable' });
+  const delivered = f.messages.notify({
+    ...notification,
+    only_if_active: true,
+    priority: 'silent',
+  });
+  f.messages.save(delivered, 'context_accepted');
+  f.messages.close();
+  f.inputs.close();
+  f.store.voice.detached(f.sessionId);
+  const pending = new PendingInputs(f);
+  const messages = new Messages({ ...f, inputs: pending });
+  expect(messages.get(guarded.message.id)).toMatchObject({
+    message: { state: 'expired' },
+    details: { answer: { outcome: 'timeout' } },
+  });
+  expect(f.store.record(guarded.details.requestId!)?.state).toBe('expired');
+  expect(messages.get(answered.message.id)).toMatchObject({
+    message: { state: 'answered' },
+    details: { answer: { text: 'main' } },
+  });
+  expect(pending.list().map((input) => input.requestId)).toEqual([durable.details.requestId!]);
+  expect(messages.get(delivered.message.id).message.state).toBe('context_accepted');
+  messages.close();
+  pending.close();
+  f.close();
+});
+
 test('notify is durable before signalling, idempotent and conflicts rather than replacing changed content', () => {
   const f = messagesFixture();
   let committed = false;

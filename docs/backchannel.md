@@ -150,8 +150,19 @@ creates no message, pending question, idempotency entry or task handle.
 
 The condition also applies to retries. Use the existing handle to look up an
 accepted message while voice is inactive. Omit the option or set it to
-`false` for normal durable queuing. Acceptance can precede playback and the
-client can disconnect in between.
+`false` for normal durable queuing.
+
+A conditional message belongs to the call that accepted it. If that call
+ends before confirmed speech, the message becomes `expired`. For silent
+delivery, provider context acceptance counts as delivery. A question that was
+already heard can still be answered. If the harness expires an undelivered
+question, it closes the pending input and returns the expired view to any
+waiting `ask`. Look up that view later with `messages/get`.
+
+A valid resume within the call preserves its pending messages. Ending the
+call, replacing it without a valid resume, or reaching the configured
+disconnect deadline expires its undelivered conditional messages. After a
+server restart, the harness expires them when it restores the conversation.
 
 Cancellation uses the same service as the MCP tool `messages/cancel`.
 Repeating cancellation returns the current view. An answer already recorded

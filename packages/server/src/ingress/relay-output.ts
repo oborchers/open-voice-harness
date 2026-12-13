@@ -207,6 +207,14 @@ export function recordInactiveProviderEvent(store: Store, id: SessionId, event: 
     store.recordEvent(id, `live.${event.type}`, event);
 }
 
+export function canReplay(
+  claim: { resumed: boolean },
+  providerGen: number,
+  awayProviderGen: number | undefined,
+): boolean {
+  return claim.resumed && (awayProviderGen ?? providerGen) === providerGen;
+}
+
 export class VoiceReadyWaiters {
   private readonly waiters = new Set<(ready: boolean) => void>();
 
