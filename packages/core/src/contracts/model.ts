@@ -38,13 +38,30 @@ export interface EffectRunOptions {
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
-  /** Wait for a user decision before scheduling a validated effect. */
-  approve?: (call: import('./generated').Call) => Promise<boolean>;
+  /** Send a waiting receipt to a provider that needs one to continue its conversation. */
+  onApprovalOpened?: (receipt: import('./generated').ExternalEnvelope) => void;
   /** Queue a fresh effect while the journal can already report its requested state. */
   schedule?: ToolSchedule;
+  /** Called after authorization when the journal has marked the effect running. */
+  onStarted?: () => void;
+  /** Persist a dependent record in the same transaction as the outcome. */
+  onFinished?: (result: import('./generated').ExternalEnvelope) => void;
 }
 
-export type ToolSchedule = <T>(run: () => Promise<T>) => Promise<T>;
+export interface EffectApproval {
+  required(name: string): boolean;
+  ask(
+    callId: import('./generated').CallId,
+    data: Omit<import('./generated').ToolCallData, 'result'>,
+    options: Pick<EffectRunOptions, 'signal' | 'onApprovalOpened'>,
+  ): Promise<string | undefined>;
+}
+
+export type ToolSchedule = <T>(
+  run: () => Promise<T>,
+  /** Release the ordering slot without finishing or cancelling the underlying effect. */
+  detached?: Promise<void>,
+) => Promise<T>;
 
 /** Ordered execution of one model response through the owning effect gate. */
 export type ToolBatchRunner = <T>(

@@ -8,7 +8,7 @@ interface ExecutionContext {
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
-  approvalDenied?: boolean;
+  approvalDenial?: string | undefined;
   onStart?: () => void;
   taskId?: TaskId;
 }
@@ -128,8 +128,8 @@ export class EffectExecution {
       if (!entry.validate(input)) throw new Error('Invalid tool arguments');
       const source = typeof entry.source === 'string' ? entry.source : entry.source(input, null);
       const target = entry.target?.(input) ?? { name, input };
-      const decision = context.approvalDenied
-        ? { allowed: false, reason: 'Tool approval was declined or expired' }
+      const decision = context.approvalDenial
+        ? { allowed: false, reason: context.approvalDenial }
         : await this.boundary.before(
             id,
             target.name,

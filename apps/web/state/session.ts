@@ -1,4 +1,7 @@
+import { activeVoiceTool } from '@ovh/core/contracts';
 import type {
+  ActiveVoiceTool,
+  Call,
   Event,
   Request,
   Snapshot,
@@ -18,6 +21,7 @@ export interface SessionState {
   approvalMode?: 'ask' | 'auto';
   tasks: Record<string, Task>;
   requests: Record<string, Request>;
+  activeVoiceTools: Record<string, ActiveVoiceTool>;
   /** Entries observed on the event stream, keyed by their stable sequence. */
   entries: Record<number, TranscriptEntry>;
   /** Processing state of typed messages, from the event stream. */
@@ -32,6 +36,7 @@ export const emptySession: SessionState = {
   snapshots: 0,
   tasks: {},
   requests: {},
+  activeVoiceTools: {},
   entries: {},
   typed: {},
 };
@@ -49,6 +54,7 @@ function applySnapshot(state: SessionState, snapshot: Snapshot): SessionState {
     folder,
     tasks: byId(snapshot.tasks),
     requests: byId(snapshot.requests),
+    activeVoiceTools: byId(snapshot.activeVoiceTools ?? []),
     entries: state.sessionId === id ? state.entries : {},
     typed: {
       ...(state.sessionId === id ? state.typed : {}),
@@ -61,6 +67,14 @@ function applyRecord(state: SessionState, data: unknown): SessionState {
   const id = record['id'];
   if (typeof id !== 'string') return state;
   if (id.startsWith('task_')) return { ...state, tasks: { ...state.tasks, [id]: data as Task } };
+  if (id.startsWith('call_')) {
+    const active = activeVoiceTool(data as Call);
+    if (!active && !state.activeVoiceTools[id]) return state;
+    const activeVoiceTools = { ...state.activeVoiceTools };
+    if (active) activeVoiceTools[id] = active;
+    else delete activeVoiceTools[id];
+    return { ...state, activeVoiceTools };
+  }
   if (id.startsWith('req_'))
     return { ...state, requests: { ...state.requests, [id]: data as Request } };
   return state;

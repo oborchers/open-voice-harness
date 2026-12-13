@@ -45,6 +45,7 @@ export function provider() {
     requests,
     call,
     event,
+    disconnect: () => connection.closed(),
     receive: (value: object) => connection.message(JSON.stringify(value)),
     result: (id: string) => new Promise<Output>((resolve) => results.set(id, resolve)),
   };

@@ -20,7 +20,9 @@ export interface HeaderProps {
 }
 
 function TasksButton({ board, toggle }: { board: Board; toggle: () => void }) {
-  const count = board.waiting || board.tasks.filter((task) => task.tone === 'running').length;
+  const count =
+    board.waiting ||
+    board.tasks.filter((task) => task.tone === 'running').length + board.voiceTools.length;
   return (
     <Button size="md" className="px-3" aria-label={tasksLabel(board, count)} onClick={toggle}>
       <ListTree className="size-4" />
@@ -59,7 +61,7 @@ function StatusLine({ board, toggle }: { board: Board; toggle: () => void }) {
 function AutoApprove() {
   return (
     <span
-      title="Agents and enabled voice tools can act without asking"
+      title="Agents and enabled built-in tools can act without asking"
       className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-muted px-2 text-xs font-semibold"
     >
       <Zap className="size-3.5" />

@@ -16,6 +16,7 @@ import { definition } from '@ovh/tools';
 import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
 import type { JsonValue, LiveConnect, LiveEvent } from '@ovh/core/contracts';
 import { provider, client } from './live-tool-helper';
+import { virtualTime } from '../unit/time';
 import type { Output } from './live-tool-helper';
 
 const cleanup: (() => void)[] = [];
@@ -643,4 +644,275 @@ test('one live voice connection discovers and calls same-name MCP tools on disti
   expect(external.text).toContain('second');
   expect(external.text).not.toContain('first');
   expect(remote.counts.call).toBe(1);
+});
+
+for (const transition of ['active call', 'browser reconnect', 'provider reconnect', 'hangup']) {
+  test(`a detached MCP call delivers one result after ${transition}`, async () => {
+    const { httpPeer, put, cleanup: mcpCleanup } = await import('./mcp-helpers');
+    cleanup.push(() =>
+      mcpCleanup
+        .splice(0)
+        .reverse()
+        .forEach((close) => close()),
+    );
+    const release = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
+    const listed = Promise.withResolvers<void>();
+    const opts = options();
+    const remote = httpPeer({
+      callGate: release.promise,
+      onCall: () => entered.resolve(),
+      onMethod: (method) => {
+        if (method === 'tools/list') listed.resolve();
+      },
+    });
+    put(
+      join(opts.home, 'mcp.toml'),
+      `config_version=1\n[servers.remote]\ntransport="http"\nurl="${remote.url}"`,
+    );
+    const peer = provider();
+    const time = virtualTime();
+    const runtime = start(opts, { liveSockets: peer.factory, liveScheduler: time.scheduler });
+    cleanup.push(() => runtime.close());
+    cleanup.push(() => release.resolve());
+    const voice = await client(runtime.url, cleanup);
+    await listed.promise;
+    const discovered = peer.result('slow-discover');
+    peer.call('slow-discover', 'mcp_discover', { server: 'remote' });
+    expect(envelope(await discovered).text).toContain('remote__echo');
+    expect(remote.counts.list).toBe(1);
+    expect(peer.requests[0]?.['session']).not.toHaveProperty('delegation.acknowledgement_delay_ms');
+
+    const pending = peer.result('slow-call');
+    peer.call('slow-call', 'mcp_call', {
+      name: 'remote__echo',
+      arguments: '{"text":"late answer"}',
+    });
+    await entered.promise;
+    const id = runtime.store.events(0)[0]!.sessionId;
+    expect(runtime.store.snapshot(id, true).activeVoiceTools?.map(({ name }) => name)).toEqual([
+      'remote__echo',
+    ]);
+    time.advance(2000);
+    expect(peer.requests.filter(({ type }) => type === 'session.commentary.append')).toMatchObject([
+      { delegation_id: null, content: 'I am still waiting for a tool to finish.' },
+    ]);
+    time.advance(10000);
+    expect(outcome(await pending).status).toBe('pending');
+    expect(peer.requests.filter(({ type }) => type === 'response.create')).toHaveLength(2);
+    // The delegate can continue the turn while the remote server has yet to reply.
+    peer.event({ type: 'response.created', response: { id: 'continued' } });
+    peer.event({ type: 'response.completed', response: { id: 'continued' } });
+    expect(runtime.store.calls(id).at(-1)?.state).toBe('running');
+
+    if (transition === 'hangup') {
+      voice.ws.send(JSON.stringify({ type: 'finish' }));
+      await voice.closed;
+    } else if (transition === 'browser reconnect') {
+      voice.ws.close();
+      await voice.closed;
+      await client(runtime.url, cleanup);
+    } else if (transition === 'provider reconnect') {
+      peer.disconnect();
+      time.advance(5000);
+      await Bun.sleep(0);
+      expect(peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(2);
+    }
+    const delivered = Promise.withResolvers<void>();
+    cleanup.push(
+      runtime.store.subscribe((event) => {
+        if (
+          event.type === 'conversation.transcript' &&
+          JSON.stringify(event.data).includes('late answer')
+        )
+          delivered.resolve();
+      }),
+    );
+    release.resolve();
+    await delivered.promise;
+    expect(runtime.store.messages(id)).toHaveLength(1);
+    expect(runtime.store.calls(id).at(-1)?.state).toBe('succeeded');
+    expect(runtime.store.snapshot(id, true).activeVoiceTools).toEqual([]);
+    expect(peer.requests.filter(({ type }) => type === 'response.item.create')).toHaveLength(2);
+    if (transition !== 'hangup') await Bun.sleep(550);
+    time.advance(1000);
+    const results = peer.requests.filter(
+      ({ type, content }) =>
+        type === 'session.commentary.append' && String(content).includes('late answer'),
+    );
+    expect(results).toHaveLength(transition === 'hangup' ? 0 : 1);
+    expect(remote.counts.call).toBe(1);
+    if (transition === 'active call') {
+      voice.ws.send(JSON.stringify({ type: 'finish' }));
+      await voice.closed;
+      await client(runtime.url, cleanup);
+      await Bun.sleep(550);
+      time.advance(1000);
+      expect(
+        peer.requests.filter(
+          ({ type, content }) =>
+            type === 'session.commentary.append' && String(content).includes('late answer'),
+        ),
+      ).toHaveLength(1);
+    }
+  });
+}
+
+test('zero wait and progress keep the existing synchronous tool reply and provider defaults', async () => {
+  const peer = provider();
+  const time = virtualTime();
+  const runtime = start(options('[profile.tools]\nlive_wait_ms=0\nlive_progress_ms=0'), {
+    liveSockets: peer.factory,
+    liveScheduler: time.scheduler,
+  });
+  cleanup.push(() => runtime.close());
+  const began = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<JsonValue>();
+  runtime.tools.register(definition('manual_tool', 'Manual tool', {}), () => {
+    began.resolve();
+    return finish.promise;
+  });
+  await client(runtime.url, cleanup);
+  expect(peer.requests[0]?.['session']).toMatchObject({ delegation: { type: 'responses' } });
+  const reply = peer.result('manual-tool');
+  peer.call('manual-tool', 'manual_tool', {});
+  await began.promise;
+  time.advance(13000);
+  expect(
+    peer.requests.filter(
+      ({ type }) => type === 'session.commentary.append' || type === 'response.item.create',
+    ),
+  ).toHaveLength(0);
+  finish.resolve('finished normally');
+  expect(outcome(await reply)).toMatchObject({ status: 'succeeded', result: 'finished normally' });
+});
+
+for (const [effect, when, reconnect] of [
+  ['read', 'in the same connection', false],
+  ['write', 'in the same connection', false],
+  ['write', 'after provider reconnect', true],
+] as const) {
+  test(`detaching a write releases a ${effect} ${when} while the first effect continues`, async () => {
+    const peer = provider();
+    const time = virtualTime();
+    const runtime = start(options('[profile.tools]\nlive_progress_ms=0'), {
+      liveSockets: peer.factory,
+      liveScheduler: time.scheduler,
+    });
+    cleanup.push(() => runtime.close());
+    const first = Promise.withResolvers<string>();
+    const second = Promise.withResolvers<string>();
+    const firstStarted = Promise.withResolvers<void>();
+    const secondStarted = Promise.withResolvers<void>();
+    runtime.tools.register(
+      { ...definition('first_write', 'First write', {}), effect: 'write' },
+      () => {
+        firstStarted.resolve();
+        return first.promise;
+      },
+    );
+    runtime.tools.register({ ...definition('second_tool', 'Second tool', {}), effect }, () => {
+      secondStarted.resolve();
+      return second.promise;
+    });
+    await client(runtime.url, cleanup);
+    const placeholderOne = peer.result('one');
+    const placeholderTwo = peer.result('two');
+    peer.call('one', 'first_write', {});
+    if (!reconnect) peer.call('two', 'second_tool', {});
+    await firstStarted.promise;
+    const id = runtime.store.events(0)[0]!.sessionId;
+    expect(runtime.store.calls(id).map(({ state }) => state)).toEqual(
+      reconnect ? ['running'] : ['running', 'requested'],
+    );
+    time.advance(12000);
+    expect(outcome(await placeholderOne).status).toBe('pending');
+    if (reconnect) {
+      peer.disconnect();
+      time.advance(5000);
+      await Bun.sleep(0);
+      expect(peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(2);
+      peer.call('two', 'second_tool', {});
+    }
+    await secondStarted.promise;
+    expect(peer.requests.filter(({ type }) => type === 'response.item.create')).toHaveLength(1);
+    time.advance(11999);
+    expect(peer.requests.filter(({ type }) => type === 'response.item.create')).toHaveLength(1);
+    time.advance(1);
+    expect(outcome(await placeholderTwo).status).toBe('pending');
+    peer.event({ type: 'response.created', response: { id: 'continued' } });
+    peer.event({ type: 'response.completed', response: { id: 'continued' } });
+
+    const delivered = Promise.withResolvers<void>();
+    cleanup.push(
+      runtime.store.subscribe(({ type }) => {
+        if (type === 'conversation.transcript') delivered.resolve();
+      }),
+    );
+    first.resolve('first write is done');
+    await delivered.promise;
+    await Bun.sleep(550);
+    time.advance(1000);
+    expect(
+      peer.requests.filter(
+        ({ type, content }) =>
+          type === 'session.commentary.append' && String(content).includes('first write is done'),
+      ),
+    ).toHaveLength(1);
+    expect(runtime.store.calls(id)).toMatchObject([
+      { state: 'succeeded', data: { deferred: true } },
+      { state: 'running', data: { deferred: true } },
+    ]);
+    second.resolve('second tool is done');
+  });
+}
+
+test('the progress and deferral timers start only after pre-tool approval', async () => {
+  const opts = options();
+  const marker = join(opts.cwd, 'approval-waiting');
+  const approval = join(opts.cwd, 'approval-granted');
+  writeFileSync(
+    join(opts.cwd, 'approval.mjs'),
+    `
+    await Bun.write('approval-waiting', 'waiting for approval');
+    while (!(await Bun.file('approval-granted').exists())) await Bun.sleep(5);
+  `,
+  );
+  writeFileSync(
+    join(opts.home, 'hooks.toml'),
+    `config_version=1\n[[pre_tool]]\ncommand=${JSON.stringify(process.execPath)}\nargs=["approval.mjs"]`,
+  );
+  const peer = provider();
+  const time = virtualTime();
+  const runtime = start(opts, { liveSockets: peer.factory, liveScheduler: time.scheduler });
+  cleanup.push(() => runtime.close());
+  cleanup.push(() => writeFileSync(approval, 'granted'));
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<string>();
+  runtime.tools.register(definition('gated_tool', 'Requires approval', {}), () => {
+    started.resolve();
+    return finish.promise;
+  });
+  await client(runtime.url, cleanup);
+  const pending = peer.result('requires-approval');
+  peer.call('requires-approval', 'gated_tool', {});
+  for (let attempt = 0; attempt < 100 && !existsSync(marker); attempt++) await Bun.sleep(10);
+  expect(existsSync(marker)).toBe(true);
+  const id = runtime.store.events(0)[0]!.sessionId;
+  time.advance(15000);
+  const toolUpdates = () =>
+    peer.requests.filter(
+      ({ type }) => type === 'session.commentary.append' || type === 'response.item.create',
+    );
+  expect(runtime.store.calls(id).map(({ state }) => state)).toEqual(['requested']);
+  expect(toolUpdates()).toHaveLength(0);
+  writeFileSync(approval, 'granted');
+  await started.promise;
+  time.advance(1999);
+  expect(toolUpdates()).toHaveLength(0);
+  time.advance(1);
+  expect(toolUpdates()).toMatchObject([{ type: 'session.commentary.append' }]);
+  time.advance(10000);
+  expect(outcome(await pending).status).toBe('pending');
+  finish.resolve('approval granted and effect completed');
 });

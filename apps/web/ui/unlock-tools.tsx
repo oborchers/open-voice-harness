@@ -74,7 +74,7 @@ export function UnlockTools({
   return (
     <Section
       title="Tools on this computer"
-      intro="Tools run with your account’s permissions. Ask first requires approval for shell commands, file changes and local web requests. File reads need no approval. Tool hooks can still block calls."
+      intro="Tools run with your account’s permissions. Ask first requires approval for shell commands, file changes and local web requests in calls, typed conversations and built-in agent tasks. File reads need no approval. Tool hooks can still block calls."
     >
       {locked && <p className="mb-2 text-sm">Set by this project’s profile. Edit it there.</p>}
       {settings.allTools && (

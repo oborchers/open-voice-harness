@@ -1415,6 +1415,8 @@ No extra standalone model request is made by OVH for search.
 [profile.tools]
 enabled = ["bash", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search"]
 timeout_ms = 600000
+live_wait_ms = 12000
+live_progress_ms = 2000
 output_bytes = 65536
 search_backend = "openai-hosted"
 
@@ -1431,18 +1433,37 @@ local tools, including subsequently registered agent and MCP functions.
 tool gate. Use the same search profile in Client and Responses delegation.
 See [web search](web-search.md) for the opt-in hosted search configuration.
 
-In Ask first mode, Live calls to `bash`, `write`, `edit`, `web_fetch` and
-local `web_search` open a permission request. The provider receives
+In Ask first mode, `bash`, `write`, `edit`, `web_fetch` and local
+`web_search` open a permission request in voice calls, typed conversations and
+built-in agent tasks. For Live calls, the provider receives
 `approval_required` and the request ID. The call stays in `waiting_input`
 until the decision. An approved call enters the execution queue and passes
 `pre_tool` before it becomes `running`. The final outcome appears in the
-journal and conversation. See [Approval mode](approval-mode.md#built-in-voice-tools).
+journal and conversation. See [Approval mode](approval-mode.md#built-in-tools).
 
 Local tool results pass through the core external-envelope boundary and SQLite
 before `submitToolResult`. The envelope carries source, kind, ID, UTC time and
 an explicit external-content marker. Success, denial, unavailable tools, invalid
 arguments, errors and timeouts all use this boundary. Sources use `tool:<name>`,
 `file:<absolute-path>`, `web:<final-url>` and `hook:<command>`.
+
+Both Live timers start when the authorized tool begins running. Time spent
+waiting for approval or for an earlier tool does not count. After
+`live_wait_ms`, the provider gets a pending result and later tools can start.
+The original effect continues under its existing execution deadline. A later
+write can run concurrently with that effect. OVH no longer guarantees the
+order of those writes, including after a provider reconnect.
+Set `live_wait_ms = 0` to leave the provider waiting for the normal result.
+Set `live_progress_ms = 0` to disable the spoken progress update. Profiles can
+override `tool_progress` and `tool_pending` under `profile.strings`. German
+language profiles use the corresponding keys ending in `_de`.
+
+The journal and the back-channel record the deferred outcome together. The
+back-channel delivers it during a pause, or the conversation retains it if
+the caller hangs up. If the transport leaves delivery uncertain, OVH attempts
+to speak the result at most once and keeps it available in the transcript.
+An unfinished detached effect cannot resume after a server restart. Its
+journal entry becomes `unknown`, and its result is no longer available.
 
 **Hosted search boundary.** The provider automatically delivers search content to
 its Dispatcher as tool output, before OVH can wrap it. OVH logs completed
@@ -2641,9 +2662,10 @@ server-side through the selected SecretStore and does not inherit SDK endpoint
 environment variables. OpenAI task models use `adapter = "openai"` with the same
 model configuration shape and their own secret reference.
 
-`gated` means journal plus the configured `pre_tool` hooks before each local tool
-attempt. No hook means no additional approval policy. It does not create a shell
-sandbox or prove exactly-once behavior at an external service. Hosted voice search remains enabled by default and is outside this task gate.
+`gated` means local tool attempts use the journal and the configured `pre_tool`
+hooks. Ask first also asks for approval of built-in tool effects. The gate does
+not create a shell sandbox or prove exactly-once behavior at an external service.
+Hosted voice search runs inside the provider.
 Built-in task search uses `profile.tools.search` and passes the gate; configure
 its provider key separately, or omit search configuration for file-only tasks. See the
 [built-in backend contract](backend-contracts.md#built-in-task-loop) for limits,
@@ -2857,7 +2879,7 @@ when it resumes the same durable session and answer records. An in-flight answer
 cannot recreate a session grant after conversation end.
 
 Scopes apply to interactive agent requests with an approval target. The built-in
-Live tools listed under [Approval mode](approval-mode.md#built-in-voice-tools)
+tools listed under [Approval mode](approval-mode.md#built-in-tools)
 use a single-use approval in Ask first mode. Every tool that proceeds to
 execution still passes the `pre_tool` hook.
 

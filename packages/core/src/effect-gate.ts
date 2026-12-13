@@ -10,6 +10,7 @@ import type {
   SessionId,
   ToolBoundary,
   ToolCallData,
+  EffectApproval,
   EffectRunOptions,
   TaskId,
 } from './contracts';
@@ -18,6 +19,8 @@ import type { Store } from './store';
 function executionPermit(): EffectPermit {
   return {} as EffectPermit;
 }
+
+const noApprovalChannel = 'Tool approval requires an interactive conversation';
 
 /** Owns authorization and execution. Provider correlation adds the existing durable journal. */
 export class EffectGate {
@@ -31,6 +34,7 @@ export class EffectGate {
       identity: Identity;
       executor: EffectExecutor;
       boundary: ToolBoundary;
+      approval?: EffectApproval;
     },
   ) {
     this.journal = new ToolCalls(options.store, options.sessionId, options.identity);
@@ -46,6 +50,7 @@ export class EffectGate {
   ) {
     const result = await this.execution.invoke(name, input, callId, {
       background,
+      approvalDenial: this.directApprovalDenial(name),
       ...(signal ? { signal } : {}),
     });
     return result.envelope;
@@ -55,6 +60,7 @@ export class EffectGate {
     const result = await this.execution.invoke(name, input, undefined, {
       background: true,
       model: true,
+      approvalDenial: this.directApprovalDenial(name),
       ...(signal ? { signal } : {}),
     });
     return result.envelope;
@@ -74,13 +80,17 @@ export class EffectGate {
     };
     signal?.addEventListener('abort', cancel, { once: true });
     try {
-      const result = await this.execute(call, input, options);
+      const result = await this.execute(call, options);
       if (this.closed) return;
       if (!result || !acceptsResult()) {
         cancel();
         return;
       }
-      if (this.journal.finish(call, result.envelope, result.state)) return result.envelope;
+      return this.options.store.transaction(() => {
+        if (!this.journal.finish(call, result.envelope, result.state)) return;
+        options.onFinished?.(result.envelope);
+        return result.envelope;
+      });
     } catch (error) {
       cancel();
       if (!signal?.aborted) throw error;
@@ -88,36 +98,42 @@ export class EffectGate {
       signal?.removeEventListener('abort', cancel);
     }
   }
-  private async execute(
-    call: Call,
-    input: Omit<ToolCallData, 'result'>,
-    options: EffectRunOptions,
-  ) {
+  private directApprovalDenial(name: string): string | undefined {
+    if (this.options.approval?.required(name)) return noApprovalChannel;
+  }
+  private async execute(call: Call, options: EffectRunOptions) {
+    const input = this.journal.data(call);
     const context = {
       ...options,
       model: options.canonical === true || input.taskId !== undefined,
       background: options.signal !== undefined || backgroundCall(input),
       ...(input.taskId ? { taskId: input.taskId } : {}),
       onStart: () => {
-        if (!this.journal.running(call)) throw new Error('Tool execution interrupted');
+        if (!this.journal.running(call, this.options.boundary.now()))
+          throw new Error('Tool execution interrupted');
+        options.onStarted?.();
       },
     };
-    let approvalDenied = false;
-    if (options.approve && this.execution.accepts(input.name, input.input, context)) {
+    const approval = this.options.approval;
+    let approvalDenial: string | undefined;
+    if (
+      approval?.required(input.name) &&
+      this.execution.accepts(input.name, input.input, context)
+    ) {
       this.journal.waitingForApproval(call);
-      approvalDenied = !(await options.approve(call));
+      approvalDenial = await approval.ask(call.id, structuredClone(input), options);
     }
     const run = async () => {
       try {
         return await this.execution.invoke(input.name, input.input, call.id, {
           ...context,
-          approvalDenied,
+          approvalDenial,
         });
       } catch (error) {
         if (!options.signal?.aborted) throw error;
       }
     };
-    return !approvalDenied && options.schedule ? options.schedule(run) : run();
+    return !approvalDenial && options.schedule ? options.schedule(run) : run();
   }
   private repeat(call: Call, input: Omit<ToolCallData, 'result'>): ExternalEnvelope | undefined {
     const data = this.journal.data(call);
@@ -142,6 +158,9 @@ export class EffectGate {
       time: this.options.boundary.now(),
       text: JSON.stringify({ status, error }),
     });
+  }
+  defer(input: Pick<ToolCallData, 'scope' | 'providerCallId'>): boolean {
+    return this.journal.defer(input);
   }
   cancel(taskId?: TaskId): void {
     if (taskId) this.journal.interrupt(false, taskId);

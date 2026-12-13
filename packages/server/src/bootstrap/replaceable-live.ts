@@ -54,6 +54,9 @@ export function replaceableLive(
     else delete adapter.negotiate;
     if (current.adapter.sendText) adapter.sendText = current.adapter.sendText.bind(current.adapter);
     else delete adapter.sendText;
+    if (current.adapter.toolProgress)
+      adapter.toolProgress = current.adapter.toolProgress.bind(current.adapter);
+    else delete adapter.toolProgress;
     if (current.adapter.power) adapter.power = current.adapter.power.bind(current.adapter);
     else delete adapter.power;
     if (current.adapter.steer) adapter.steer = current.adapter.steer.bind(current.adapter);

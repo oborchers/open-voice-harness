@@ -1,15 +1,8 @@
 import { externalEnvelope } from '@ovh/core';
-import type { Store } from '@ovh/core';
+import type { PendingInputs, Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import { builtinDefinitions } from '@ovh/tools';
-import type {
-  Call,
-  ExternalEnvelope,
-  JsonValue,
-  RuntimeConfig,
-  SessionId,
-} from '@ovh/core/contracts';
-import type { agentRuntime } from './agents';
+import type { EffectApproval, RuntimeConfig, SessionId } from '@ovh/core/contracts';
 import { clock, identity } from '../platform/runtime';
 
 // These tools mutate local state or send model-supplied data to an external service.
@@ -21,36 +14,37 @@ export function builtinApproval(ports: {
   store: Store;
   sessionId: SessionId;
   loaded: { cwd: string; config: { values: RuntimeConfig } };
-  control: Pick<ReturnType<typeof agentRuntime>, 'inputs' | 'messages' | 'attention'>;
-}) {
-  const { store, sessionId, loaded, control } = ports;
+}): EffectApproval & { bind(inputs: PendingInputs): void } {
+  const { store, sessionId, loaded } = ports;
   const { cwd } = loaded;
   const { profile } = loaded.config.values;
-  const { inputs, messages, attention } = control;
+  let pending: PendingInputs | undefined;
   return {
+    bind(inputs) {
+      pending = inputs;
+    },
     required: (name: string) =>
       interactiveBuiltins.has(name) && store.approvals.get(cwd, profile.approvals?.mode) === 'ask',
-    async ask(
-      call: Call,
-      tool: { name: string; input: JsonValue },
-      signal: AbortSignal,
-      respond: (result: ExternalEnvelope) => void,
-    ): Promise<boolean> {
+    async ask(callId, tool, { signal, onApprovalOpened }) {
+      const inputs = pending;
+      if (!inputs || !signal) return 'Tool approval requires an interactive conversation';
       signal.throwIfAborted();
       const requestId = parseId('req', identity.next('req'));
-      const { promise, resolve } = Promise.withResolvers<boolean>();
+      const { promise, resolve } = Promise.withResolvers<string | undefined>();
+      const denied = 'Tool approval was declined or expired';
       const abort = () => {
         inputs.expireRequest(requestId);
-        resolve(false);
+        resolve(denied);
       };
       signal.addEventListener('abort', abort, { once: true });
       try {
         inputs.add(
           {
             requestId,
-            correlationId: `builtin-tool:${call.id}`,
+            correlationId: `builtin-tool:${callId}`,
             source: tool.name,
             kind: 'permission',
+            ...(tool.taskId ? { taskId: tool.taskId } : {}),
             question: profile.strings['builtin_approval_question']!.replaceAll(
               '{tool}',
               () => tool.name,
@@ -69,13 +63,15 @@ export function builtinApproval(ports: {
             ],
           },
           (answer) => {
-            resolve(answer.outcome === 'answered' && answer.optionId === 'allow');
+            resolve(
+              answer.outcome === 'answered' && answer.optionId === 'allow' ? undefined : denied,
+            );
             return Promise.resolve();
           },
         );
-        respond(
+        onApprovalOpened?.(
           externalEnvelope(store, sessionId, {
-            id: `approval:${call.id}`,
+            id: `approval:${callId}`,
             source: `tool:${tool.name}`,
             kind: 'tool_result',
             time: clock.now(),
@@ -89,10 +85,6 @@ export function builtinApproval(ports: {
       } finally {
         signal.removeEventListener('abort', abort);
       }
-    },
-    result(result: ExternalEnvelope) {
-      messages.announcement(result.id, result.source, result.text, { text: result.text });
-      attention.ready('pause');
     },
   };
 }

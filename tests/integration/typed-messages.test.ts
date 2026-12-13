@@ -398,11 +398,58 @@ test('server restart interrupts uncertain text work without repeating it', async
   }
 });
 
+test('typed tool approval binds the arguments shown before execution', async () => {
+  const toolArgs = { command: 'touch original.txt' };
+  const f = fixture({
+    model: {
+      turn(input) {
+        return Promise.resolve(
+          input.exchanges.length
+            ? { text: 'Finished', toolCalls: [], finish: 'stop' }
+            : { text: '', toolCalls: [{ name: 'bash', input: toolArgs }], finish: 'tools' },
+        );
+      },
+    },
+  });
+  try {
+    const opened = Promise.withResolvers<void>();
+    const stop = f.runtime.attention.subscribe(() => {
+      if (f.runtime.inputs.list().length) opened.resolve();
+    });
+    const message = await submit(f, 'Create a local marker');
+    const complete = f.complete(message.id);
+    await Promise.race([opened.promise, complete]);
+    stop();
+    expect({
+      fileExists: existsSync(join(f.cwd, 'original.txt')),
+      requests: f.runtime.inputs.list(),
+    }).toMatchObject({
+      fileExists: false,
+      requests: [{ kind: 'permission', details: { rawInput: { command: 'touch original.txt' } } }],
+    });
+    const { requestId } = f.runtime.inputs.list()[0]!;
+    expect(f.runtime.store.calls(f.initial)).toMatchObject([{ state: 'waiting_input' }]);
+    toolArgs.command = 'touch changed.txt';
+    const answer = await f.request('/v1/requests/answer', 'POST', {
+      requestId,
+      outcome: 'answered',
+      optionId: 'allow',
+    });
+    expect(answer.status).toBe(200);
+    await complete;
+    expect(existsSync(join(f.cwd, 'original.txt'))).toBe(true);
+    expect(existsSync(join(f.cwd, 'changed.txt'))).toBe(false);
+  } finally {
+    f.close();
+  }
+});
+
 for (const deny of [false, true]) {
   test(`typed model tools use the effect gate and ${deny ? 'respect a hook denial' : 'execute once across retries'}`, async () => {
     const inputs: ModelTurn[] = [];
     const f = fixture({
       deny,
+      limits: '[profile.approvals]\nmode="auto"',
       model: {
         turn(input) {
           inputs.push(structuredClone(input));

@@ -127,6 +127,7 @@ for (const { name, args } of [
         output: { status: 'approval_required', requestId: request.requestId },
       });
       const sessionId = s.runtime.store.events(0)[0]!.sessionId;
+      s.time.advance(13_000);
       expect(s.runtime.store.calls(sessionId)).toMatchObject([{ state: 'waiting_input' }]);
       expect(s.runtime.store.events(0).some(({ type }) => type === 'tool.running')).toBe(false);
       const snapshot = await fetch(s.runtime.url + 'v1/session');
@@ -203,6 +204,21 @@ test('voice delivers the approval and requires a readback, a new user turn and a
     expect(await answer('confirmed', 'allow')).toMatchObject({ output: { status: 'succeeded' } });
     await finished;
     expect(readFileSync(file, 'utf8')).toBe('updated');
+  } finally {
+    s.close();
+  }
+});
+
+test('direct calls that cannot open an interactive request deny effects in ask mode', async () => {
+  const s = fixture(['write']);
+  try {
+    const result = await s.runtime.tools.invoke('write', { path: 'marker.txt', text: 'fixture' });
+    expect(JSON.parse(result.text)).toMatchObject({
+      status: 'denied',
+      result: { reason: 'Tool approval requires an interactive conversation' },
+    });
+    expect(s.runtime.inputs.list()).toEqual([]);
+    expect(existsSync(join(s.root, 'marker.txt'))).toBe(false);
   } finally {
     s.close();
   }

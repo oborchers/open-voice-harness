@@ -4,6 +4,8 @@
 
 ### Added
 
+- Slow tools report progress while the call continues. Tasks shows the running tool and elapsed time. The tool result arrives through the back-channel and stays in the conversation if the call ends.
+- Voice calls fetch the first catalog page from configured HTTP MCP servers in the background. An explicit discovery still activates the tools.
 - Sessions can answer questions from a voice call later. The response goes to the original conversation and can be heard during the call or when it next resumes. Ask which sessions still owe an answer to see the open questions.
 
 ### Security
@@ -14,7 +16,7 @@
 
 ### Fixed
 
-- Ask first now pauses built-in voice calls that run commands, change files or send local web requests. You can allow or deny each call by voice or in the browser.
+- Ask first now pauses built-in tools that run commands, change files or send local web requests. This covers calls, typed conversations and built-in agent tasks. You can allow or deny each action in the browser or during a call.
 - GPT-Live sends the full skill and agent catalog to its Responses backend at startup, removing catalog paging before delegated tasks.
 - Codex inherits workspace trust for the Open Voice Harness working folder and for explicitly trusted agent folders, including folders without Git.
 

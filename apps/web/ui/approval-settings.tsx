@@ -69,8 +69,8 @@ function ConfirmAuto({
             <div className="mt-4 flex gap-3 rounded-xl border border-warn/30 bg-warn/10 p-4 text-sm text-warn">
               <TriangleAlert className="mt-0.5 size-5 shrink-0" />
               <p>
-                Agent permission requests and enabled voice tools can run without asking you. This
-                applies to every conversation in this folder.
+                Agent permission requests and enabled built-in tools can proceed without asking you.
+                This applies to every conversation in this folder.
               </p>
             </div>
           </AlertDialog.Description>
@@ -135,13 +135,13 @@ export function ApprovalOptions({
         <ModeCard
           value="ask"
           title="Ask first"
-          description="Review agent permission requests and voice tools that change files, run commands or make local web requests."
+          description="Review agent permission requests and built-in tools that change files, run commands or make local web requests."
           recommended
         />
         <ModeCard
           value="auto"
           title="Approve automatically"
-          description="Allow agent permissions and enabled voice tools without asking."
+          description="Allow agent permissions and enabled built-in tools without asking."
         />
       </RadioGroup.Root>
       {mode === 'auto' && (
@@ -149,7 +149,7 @@ export function ApprovalOptions({
           role="status"
           className="rounded-xl border border-warn/30 bg-warn/10 p-4 text-sm text-warn"
         >
-          Automatic approval is on. Agents and enabled voice tools can act without asking.
+          Automatic approval is on. Agents and enabled built-in tools can act without asking.
         </p>
       )}
       <SettingsFooter status={status} />

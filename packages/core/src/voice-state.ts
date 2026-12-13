@@ -1,4 +1,6 @@
-import type { Clock, DatabasePort, SessionId, Digest } from './contracts';
+import type { ActiveVoiceTool, Call, Clock, DatabasePort, SessionId, Digest } from './contracts';
+import { activeVoiceTool } from './contracts';
+import { liveCalls } from './sqlite-schema';
 
 interface VoiceData {
   token: string;
@@ -19,6 +21,22 @@ export class VoiceState {
     private readonly db: DatabasePort,
     private readonly clock: Clock,
   ) {}
+  hasLiveCalls(id: SessionId): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls}
+           AND json_extract(value,'$.data.deferred') IS NULL LIMIT 1`,
+      )
+      .get(id);
+  }
+  activeTools(id: SessionId): ActiveVoiceTool[] {
+    const rows = this.db
+      .query(
+        `SELECT value FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls}`,
+      )
+      .all(id) as { value: string }[];
+    return rows.flatMap(({ value }) => activeVoiceTool(JSON.parse(value) as Call) ?? []);
+  }
   now(): number {
     return Date.parse(this.clock.now());
   }

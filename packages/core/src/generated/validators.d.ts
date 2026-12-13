@@ -20,6 +20,7 @@ export function Agent(data: unknown): data is import('../contracts/generated').A
 export function Record(data: unknown): data is import('../contracts/generated').Record;
 export function Event(data: unknown): data is import('../contracts/generated').Event;
 export function Snapshot(data: unknown): data is import('../contracts/generated').Snapshot;
+export function ActiveVoiceTool(data: unknown): data is import('../contracts/generated').ActiveVoiceTool;
 export function ConfigLayer(data: unknown): data is import('../contracts/generated').ConfigLayer;
 export function EffectiveConfig(data: unknown): data is import('../contracts/generated').EffectiveConfig;
 export function ConnectionRequest(data: unknown): data is import('../contracts/generated').ConnectionRequest;

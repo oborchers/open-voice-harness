@@ -24,6 +24,7 @@ import { builtinExecutor } from './search';
 import type { SecretOptions } from '../platform/secrets';
 import { preTool } from '../platform/tool-process';
 import { installHttp } from './http';
+import { builtinApproval } from './builtin-approval';
 
 function hookLayers(loaded: { cwd: string; home: string; config: EffectiveConfig }): SourceLayer[] {
   const { config, cwd, home } = loaded;
@@ -118,6 +119,7 @@ export function toolServices(
     store.recordEvent(sessionId, 'sources.diagnostic', { message });
   const runtime = new ToolRuntime(cwd, profile);
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
+  const approval = builtinApproval({ store, sessionId, loaded });
   const tools = new Tools(boundary, profile.tools?.enabled);
   const { mcp, closeMcp } = diagnosedMcp(loaded, sources, store, sessionId);
   let gate: EffectGate;
@@ -154,7 +156,9 @@ export function toolServices(
     beforeAgentOperation: (name: string, input: JsonValue) =>
       boundary.before(boundary.next(), name, input, { source: `agent-job:${name}` }),
     httpBridge: http.bridge,
-    createGate: () => new EffectGate({ store, sessionId, identity, executor: tools, boundary }),
+    approval,
+    createGate: () =>
+      new EffectGate({ store, sessionId, identity, executor: tools, boundary, approval }),
     bind(effectGate: EffectGate) {
       gate = effectGate;
       return {

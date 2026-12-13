@@ -178,6 +178,7 @@ export class PendingInputs implements PendingInputPort {
         (entry) =>
           entry.sequence > readback.sequence &&
           entry.role === 'user' &&
+          (input.correlationId === 'approval-mode:auto' || entry.origin === 'voice') &&
           entry.hearing === 'received',
       )
     );

@@ -214,8 +214,10 @@ interface NavigationProps {
   settingsButton: Ref<HTMLButtonElement>;
 }
 
-function Activity({ ws, panels, answer }: ActivityProps) {
-  const panel = <TasksPanel board={ws.board} answer={answer} close={panels.hideTasks} />;
+function Activity({ ws, panels, answer, every }: ActivityProps) {
+  const panel = (
+    <TasksPanel every={every} board={ws.board} answer={answer} close={panels.hideTasks} />
+  );
   if (panels.narrow)
     return (
       <Drawer open={panels.drawer === 'tasks'} close={panels.close} side="right" title="Tasks">
@@ -228,6 +230,7 @@ function Activity({ ws, panels, answer }: ActivityProps) {
 }
 
 interface ActivityProps {
+  every: Ports['env']['every'];
   ws: Workspace;
   panels: Panels;
   answer: Answer | undefined;
@@ -354,7 +357,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
             livePreferences={livePreferences}
           />
         </main>
-        <Activity ws={ws} panels={panels} answer={answer} />
+        <Activity every={ports.env.every} ws={ws} panels={panels} answer={answer} />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
       {settings.section !== undefined && (
