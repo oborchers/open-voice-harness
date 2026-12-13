@@ -10,6 +10,8 @@ import { createToken, trust } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { parseId } from '@ovh/core/contracts';
 import { fakeIdp, invalidTokens } from '../fixtures/oidc-provider';
+import { parseConfig } from '@ovh/core';
+import { readLayer, writeLayer } from '../../packages/server/src/platform/runtime';
 import { oidcProtocol } from '../../packages/server/src/platform/oidc';
 import type {
   AudioWelcome,
@@ -759,13 +761,9 @@ test('a subject allowlist follows the account after its legacy email is reassign
   const legacy = await login(app);
   app.runtime.close();
   const config = join(s.options.home, 'config.toml');
-  writeFileSync(
-    config,
-    readFileSync(config, 'utf8').replace(
-      'claim="email",value="person@example.test"',
-      'claim="sub",value="allowed"',
-    ),
-  );
+  const layer = parseConfig(readLayer(config));
+  layer.auth!.oidc!.allowed_users = subject;
+  writeLayer(config, layer);
   const migrated = launch(s);
   expect(
     (await migrated.request('/auth/session', { headers: { Cookie: legacy.cookie } })).status,
