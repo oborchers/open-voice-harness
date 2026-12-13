@@ -1,4 +1,4 @@
-# Standalone distributions and inactive CI
+# Standalone distributions and GitHub Actions
 
 OVH ships as one Bun-compiled program per platform, with the web client, Silero
 model, ONNX Runtime WASM, tones and asset notices in the adjacent `web/` directory.
@@ -185,8 +185,7 @@ Use your platform's archive and the tag it came from. GitHub supports
 attestations for public repositories and eligible private repositories.
 See the [GitHub attestation requirements](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
 
-Activation requires the maintainer's approval to move the reviewed workflows
-into `.github/workflows/`. Check the draft's nine assets and record the
+Check the draft's nine assets and record the
 [candidate listening checks](release-listening-checklist.md) before publishing.
 Use the reviewed formula artifact for `Formula/ovh.rb` in `oborchers/tap`.
 Changing repository visibility, creating tags, publishing a release and updating

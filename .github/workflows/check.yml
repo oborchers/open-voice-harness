@@ -46,7 +46,7 @@ jobs:
           key: gates-${{ runner.os }}-${{ runner.arch }}-gitleaks-8.30.1-oasdiff-1.42.0
       - if: steps.gates.outputs.cache-hit != 'true'
         run: |
-          go install github.com/gitleaks/gitleaks/v8@v8.30.1
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
           go install github.com/oasdiff/oasdiff@v1.42.0
       - run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: bun install --frozen-lockfile
