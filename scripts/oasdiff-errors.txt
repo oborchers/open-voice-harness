@@ -11,3 +11,5 @@ DR-1259 2027-01-12 POST /v1/conversations/{id}/messages the `input/text` respons
 DR-1259 2027-01-12 GET /v1/conversations/{id}/messages/{message} the `input/text` response property's maxLength was unset from `32000` for the response status `200`
 # DR-1252 (MCP-Zugang des Open Voice Harness optional von außen per OAuth erreichbar machen, standardmäßig aus).
 DR-1252 2027-01-12 GET /v1/config/effective added the new `loopback` enum value to the `values/server/api_scope` response property for the response status `200`
+# DR-1281 (Abgeschnittenes Satzende in der Sprachausgabe des Open Voice Harness mit Gemini Live untersuchen).
+DR-1281 2027-01-12 GET /v1/conversations/{id} added the new `played` enum value to the `entries/items/hearing` response property for the response status `200`

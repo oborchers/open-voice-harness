@@ -9,7 +9,7 @@ interface Evidence {
   lost: number;
   missing: number;
 }
-/** Attribute a complete turn to device rendering. This never proves human perception. */
+/** Confirm device rendering of the supplied audio range. Text alignment remains unknown. */
 export class TurnPlayback {
   private latest: PlaybackProgress | undefined;
   private current: Evidence | undefined;
@@ -74,7 +74,7 @@ export class TurnPlayback {
         progress.missing === evidence.missing &&
         coversRange(progress, turn)
       ) {
-        this.store.confirmTranscriptPlayback(this.id, turn.providerGen, turn.responseId);
+        this.store.markTranscriptPlayed(this.id, turn.providerGen, turn.responseId);
         this.pending.splice(i, 1);
       }
     }

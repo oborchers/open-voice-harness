@@ -60,12 +60,12 @@ test('complete turn rendering updates every correlated fragment durably without 
   f.playback.receipt({ ...f.receipt, samplePosition: 479 });
   expect(f.hearing()).toEqual(['uncertain', 'uncertain', 'uncertain', 'uncertain']);
   f.playback.receipt(f.receipt);
-  expect(f.hearing()).toEqual(['heard', 'heard', 'uncertain', 'uncertain']);
+  expect(f.hearing()).toEqual(['played', 'played', 'uncertain', 'uncertain']);
   const events = f.store.events(0).filter((e) => e.type === 'conversation.transcript');
   expect(events).toHaveLength(6);
   expect(f.store.conversations.history(f.id)).toHaveLength(4);
   f.playback.receipt(f.receipt);
-  f.store.confirmTranscriptPlayback(f.id, f.turn.providerGen, f.turn.responseId);
+  f.store.markTranscriptPlayed(f.id, f.turn.providerGen, f.turn.responseId);
   expect(f.store.events(0).filter((e) => e.type === 'conversation.transcript')).toHaveLength(6);
   f.db.close();
 });
@@ -128,7 +128,7 @@ test('receipt before turn end works, but interrupted, missing, discarded, wrong-
   f.playback.event({ type: 'ready', providerGen: f.turn.providerGen });
   f.playback.receipt(f.receipt);
   f.playback.turn(f.turn);
-  expect(f.hearing()).toEqual(['heard']);
+  expect(f.hearing()).toEqual(['played']);
   f.db.close();
 });
 
@@ -144,7 +144,7 @@ test('interrupting queued audio after turnComplete does not taint the next turn 
   f.playback.audio(next);
   f.playback.turn({ ...f.turn, responseId: 'turn-b', startPosition: 480, endPosition: 960 });
   f.playback.receipt({ ...f.receipt, playbackEpoch: next.playbackEpoch, samplePosition: 960 });
-  expect(f.hearing()).toEqual(['uncertain', 'heard']);
+  expect(f.hearing()).toEqual(['uncertain', 'played']);
   f.db.close();
 });
 test('audio baselines ignore receipts from different client or provider generations', () => {
@@ -155,7 +155,7 @@ test('audio baselines ignore receipts from different client or provider generati
     f.playback.audio(f.session);
     f.playback.turn(f.turn);
     f.playback.receipt(f.receipt);
-    expect(f.hearing()).toEqual(['heard']);
+    expect(f.hearing()).toEqual(['played']);
     f.db.close();
   }
 });
@@ -186,7 +186,7 @@ test('six Gemini hearing-test ranges can finish with quiet trimming and no lost 
     f.playback.receipt({ ...progress, quietTrimmed: discarded - 240 });
     expect(f.hearing()).toEqual(['uncertain']);
     f.playback.receipt({ ...progress, quietTrimmed: discarded });
-    expect(f.hearing()).toEqual(['heard']);
+    expect(f.hearing()).toEqual(['played']);
     f.db.close();
   }
 });

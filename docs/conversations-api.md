@@ -75,13 +75,13 @@ Both retain `messageId` for delivery tracking. Ordinary entries can omit `kind`.
 
 `hearing: received` means the runtime received user input. `uncertain` means
 there is no complete playback evidence. Voice assistant text and agent results are
-stored as uncertain. Text answers without a call use `received`, which means
-the text was stored for the client, not that anyone heard it. The current provider transcript does not reliably map
-text to audio samples, so a transcript, append acknowledgement or drained
-player buffer cannot promote it to `heard`. The contract reserves `heard` for
-an adapter with full content and playback evidence. No current transcript path
-makes that claim. Agent message delivery keeps its existing separate evidence
-rules.
+initially stored as uncertain. `played` confirms uninterrupted device rendering
+through the end of the provider's correlated audio range. The correspondence
+between words and samples remains unknown. GPT-Live exposes no completed
+response audio range for this check, so its entries stay `uncertain`. Text
+answers without a call use `received` when the runtime stores them. The contract
+reserves `heard` for full content and playback evidence. Agent message delivery
+has separate evidence rules.
 
 The existing `/v1/events` stream publishes `conversation.transcript` with the
 same `TranscriptEntry` returned by REST. The existing `record.changed` events

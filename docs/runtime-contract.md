@@ -2584,14 +2584,20 @@ browser override carry `interruptionSource`, `startSensitivity`, `endSensitivity
 `prefixPaddingMs` and `silenceDurationMs`. The welcome frame carries the selected
 source so provider detection does not also trigger a local hard stop.
 
-Gemini `outputTurn` events correlate `responseId` with a completed source audio
-range `[startPosition, endPosition)` at 24 kHz. Transcript entries may carry the
-same response ID and provider generation. A subsequent `conversation.transcript`
-event with the same sequence updates playback evidence, without appending text.
-`hearing: heard` denotes correlated device playback through the end of the range.
-Playback receipts report deliberately trimmed quiet samples as `quietTrimmed`,
-a subset of `discarded`. Interrupted turns, lost samples and incomplete or absent
-playback receipts remain uncertain.
+Gemini `outputTurn` events identify a source audio range
+`[startPosition, endPosition)` at 24 kHz. Transcript entries may carry the
+same response ID and provider generation. Gemini sends text and audio without
+guaranteed alignment. A playback receipt can confirm rendering through the end
+of an uninterrupted range, which updates the transcript to `played` using the
+same sequence. The status describes the audio range. The words it contains
+remain unverified. Incomplete playback stays `uncertain`. Receipts report
+deliberately trimmed quiet samples as `quietTrimmed`, a subset of `discarded`.
+[Gemini Live API](https://aistudio.google.com/api-reference/live#BidiGenerateContentServerContent)
+
+GPT-Live transcripts stay `uncertain`. The Live Sessions API does not document
+an end-of-playback event tied to an assistant transcript. Its WebRTC transport
+provides aggregate playback observations without response sample positions.
+[Live sideband WebSocket](https://developers.openai.com/api/reference/resources/live/sideband-websocket)
 
 Gemini offers the enabled tool catalog through native function declarations.
 Its logical session scopes call IDs for journal deduplication. GPT-Live keeps

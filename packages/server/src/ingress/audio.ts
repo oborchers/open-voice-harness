@@ -535,7 +535,6 @@ export class VoiceRelay implements AudioRelay {
     });
   }
   private output(event: Extract<LiveEvent, { type: 'audio' }>): void {
-    this.turnPlayback.audio(this.session);
     const packet = outputPacket(event, this.session);
     if (
       !this.options.live.negotiate &&
@@ -545,6 +544,7 @@ export class VoiceRelay implements AudioRelay {
     recordOutput(this.options.store, this.session, packet);
     // Sideband reflection is an activity observation, never device playout evidence.
     if (this.options.live.negotiate) return;
+    this.turnPlayback.audio(this.session);
     this.buffer.append(packet);
     if (this.options.lease.current) this.packet(packet);
   }

@@ -3224,7 +3224,7 @@ export interface TranscriptInput {
   role: "user" | "assistant" | "agent";
   text: string;
   origin: "voice" | "typed" | "agent";
-  hearing: "received" | "uncertain" | "heard";
+  hearing: "received" | "uncertain" | "heard" | "played";
   attachments?: TranscriptAttachment[];
   taskId?: TaskId;
   messageId?: MessageId;
@@ -3245,7 +3245,7 @@ export interface TranscriptEntry {
   role: "user" | "assistant" | "agent";
   text: string;
   origin: "voice" | "typed" | "agent";
-  hearing: "received" | "uncertain" | "heard";
+  hearing: "received" | "uncertain" | "heard" | "played";
   attachments?: TranscriptAttachment[];
   taskId?: TaskId;
   messageId?: MessageId;

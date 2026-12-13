@@ -242,7 +242,7 @@ export class Conversations {
       .run(time, input.role, input.text, input.role, id);
     return { ...entry, sequence: row.sequence };
   }
-  confirmPlayback(id: SessionId, providerGen: number, responseId: string): TranscriptEntry[] {
+  markPlayed(id: SessionId, providerGen: number, responseId: string): TranscriptEntry[] {
     const rows = this.db
       .query(
         "SELECT sequence,value FROM transcript WHERE session_id=? AND json_extract(value,'$.providerGen')=? AND json_extract(value,'$.responseId')=? AND json_extract(value,'$.role')='assistant' AND json_extract(value,'$.hearing')='uncertain'",
@@ -252,7 +252,7 @@ export class Conversations {
       const entry = {
         ...(JSON.parse(row.value) as TranscriptEntry),
         sequence: row.sequence,
-        hearing: 'heard' as const,
+        hearing: 'played' as const,
       };
       this.db
         .query('UPDATE transcript SET value=? WHERE session_id=? AND sequence=?')

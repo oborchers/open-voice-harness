@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
 import { conversationId } from '@ovh/core';
-import { encodeAudio } from '@ovh/core/contracts';
+import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
   AudioWelcome,
   ConversationAttachment,
@@ -17,6 +17,7 @@ import type {
 } from '@ovh/core/contracts';
 import { geminiSockets } from '../live/transport';
 import { client } from './live-tool-helper';
+import { Player } from '../../apps/web';
 
 function nextMessage(ws: WebSocket, match: (value: unknown) => boolean): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -58,13 +59,13 @@ function terminalMessage(store: ReturnType<typeof start>['store'], id: TypedMess
   });
 }
 
-function typedReply(ws: ServerWebSocket<undefined>): void {
+function typedReply(ws: ServerWebSocket<undefined>, sample = '\x01\0'): void {
   ws.send(
     JSON.stringify({
       serverContent: {
         modelTurn: {
           parts: [
-            { inlineData: { mimeType: 'audio/pcm;rate=24000', data: btoa('\x01\0'.repeat(240)) } },
+            { inlineData: { mimeType: 'audio/pcm;rate=24000', data: btoa(sample.repeat(240)) } },
           ],
         },
       },
@@ -163,14 +164,12 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     const id = runtime.store.events(0)[0]!.sessionId;
     const conversation = new URL(`/v1/conversations/${conversationId(id)}/`, runtime.url);
     const messages = new URL('messages', conversation).href;
-    const audio = nextMessage(
-      connection.ws,
-      (value) => value instanceof Blob || value instanceof ArrayBuffer,
-    );
+    const audioFrame = () => nextMessage(connection.ws, (value) => value instanceof ArrayBuffer);
+    const audio = audioFrame();
     const input = { text: 'Hallo per Tastatur' };
     const typed = (await (await post(messages, 'keyboard', input)).json()) as TypedMessage;
     // Observe the server ledger as well as a real socket output.
-    await audio;
+    const first = decodeAudio(new Uint8Array((await audio) as ArrayBuffer));
     expect(await (await fetch(`${messages}/${typed.id}`)).json()).toMatchObject({
       id: typed.id,
       state: 'delivered',
@@ -184,21 +183,35 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     expect(runtime.store.conversations.history(id)).toMatchObject([
       { role: 'user', text: input.text, origin: 'typed', typedMessageId: typed.id },
     ]);
+    const tail = audioFrame();
+    typedReply(remote!, '\0\x20');
+    const last = decodeAudio(new Uint8Array((await tail) as ArrayBuffer));
+    const playing = runtime.store.snapshot(id).session;
+    const player = new Player(24000);
+    player.configure(playing.clientGen, playing.providerGen, playing.playbackEpoch);
+    expect(player.receive(first, 0)).toBe(true);
+    expect(player.receive(last, 10)).toBe(true);
     const ended = nextMessage(connection.ws, (value) => isType(value, 'outputTurn'));
     remote!.send(
       JSON.stringify({
         serverContent: { outputTranscription: { text: 'Hallo zurück.' }, turnComplete: true },
       }),
     );
-    await ended;
-    const playing = runtime.store.snapshot(id).session;
-    expect(runtime.store.conversations.history(id).at(-1)?.hearing).toBe('uncertain');
+    expect(await ended).toMatchObject({ startPosition: 0, endPosition: 480, interrupted: false });
+    const samples = new Float32Array(480);
+    player.render([samples], 2880);
+    expect(samples.subarray(0, 240)).toEqual(new Float32Array(240).fill(1 / 32768));
+    expect(samples.subarray(240)).toEqual(new Float32Array(240).fill(0.25));
+    expect(player.progress()).toMatchObject({
+      received: 480,
+      rendered: 480,
+      discarded: 0,
+      missing: 0,
+      samplePosition: 480,
+    });
     const receipt = new Promise<void>((resolve) => {
       const stop = runtime.store.subscribe((event) => {
-        if (
-          event.type === 'conversation.transcript' &&
-          (event.data as { hearing?: string }).hearing === 'heard'
-        ) {
+        if (event.type === 'playback.receipt') {
           stop();
           resolve();
         }
@@ -207,33 +220,13 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     connection.ws.send(
       JSON.stringify({
         type: 'receipt',
-        progress: {
-          clientGen: playing.clientGen,
-          providerGen: playing.providerGen,
-          playbackEpoch: playing.playbackEpoch,
-          segment: 0,
-          received: 240,
-          rendered: 240,
-          discarded: 0,
-          missing: 0,
-          concealed: 0,
-          samplePosition: 240,
-          state: 'running',
-          status: 'uncertain',
-          evidence: {
-            attribution: 'unknown',
-            endConfirmed: false,
-            deviceKnown: true,
-            uninterrupted: true,
-          },
-        },
+        progress: player.progress(),
       }),
     );
     await receipt;
     expect(
-      runtime.store.conversations.history(id).find((entry) => entry.responseId === 'gemini_1_0')
-        ?.hearing,
-    ).toBe('heard');
+      runtime.store.conversations.history(id).filter((entry) => entry.responseId === 'gemini_1_0'),
+    ).toMatchObject([{ text: 'Hallo zurück.', hearing: 'played' }]);
     const change = nextMessage(
       connection.ws,
       (value) =>

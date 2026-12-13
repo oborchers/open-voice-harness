@@ -159,6 +159,27 @@ test('live transcript renders as text, updates and never loads remote images', a
   await push(() => app.events().signIn!());
   expect(page()).toContain('Sign in again');
 });
+test('a playback update removes the warning for the rendered answer only', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const first = { ...entry(1, 3, 'assistant', 'A complete answer.'), responseId: 'complete' };
+  await push(() => app.events().event({ ...spoken(first), seq: 1 }));
+  expect(named('May not have been heard')).toBeDefined();
+  await push(() => app.events().event({ ...spoken({ ...first, hearing: 'played' }), seq: 2 }));
+  expect(named('May not have been heard')).toBeUndefined();
+  expect(
+    document.querySelector('[role=log]')?.textContent?.match(/A complete answer\./g),
+  ).toHaveLength(1);
+  const second = {
+    ...entry(1, 4, 'assistant', 'An interrupted answer.'),
+    responseId: 'interrupted',
+  };
+  await push(() => app.events().event({ ...spoken(second), seq: 3 }));
+  expect(
+    all().filter((node) => node.getAttribute('aria-label') === 'May not have been heard'),
+  ).toHaveLength(1);
+});
 test('a selection made elsewhere reconnects without a running call', async () => {
   const app = fakes();
   await render(app);

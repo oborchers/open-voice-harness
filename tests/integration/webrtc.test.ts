@@ -219,6 +219,12 @@ test('real signaling creates one server-authorized session, attaches before answ
     JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'text', delta: 'question' }),
   );
   await b.until('transcript');
+  p.sockets[0]!.send(
+    JSON.stringify({ type: 'session.output_transcript.delta', event_id: 'answer', delta: 'reply' }),
+  );
+  await b.until('transcript');
+  b.send({ type: 'media_output', ...generations, time: 0, playing: true });
+  b.send({ type: 'media_output', ...generations, time: 1000, playing: false });
   const log = JSON.stringify(app.store.events(0));
   for (const secret of [
     'synthetic-offer-password',
@@ -232,6 +238,17 @@ test('real signaling creates one server-authorized session, attaches before answ
   b.send({ type: 'finish' });
   await b.closed;
   await p.finalized;
+  const events = app.store.events(0);
+  expect(events.filter((event) => event.type === 'playback.media_output')).toMatchObject([
+    { data: { playing: true } },
+    { data: { playing: false } },
+  ]);
+  const session = events.find((event) => event.type === 'session.created')!.sessionId;
+  expect(app.store.conversations.history(session).at(-1)).toMatchObject({
+    role: 'assistant',
+    text: 'reply',
+    hearing: 'uncertain',
+  });
   expect(p.commands.map((e) => e['type'])).toEqual(['session.close']);
 });
 test('voice-only quickstart sends no tools in the WebRTC provider payload', async () => {
