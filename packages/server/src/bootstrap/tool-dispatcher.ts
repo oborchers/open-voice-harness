@@ -152,6 +152,7 @@ export class ToolDispatcher {
       {
         signal,
         schedule,
+        voice: true,
         ...(this.options.canonical?.() ? { canonical: true, retainResultSource: true } : {}),
         ...(this.options.allowed && !this.options.allowed(event.name, input)
           ? { allowedTools: [] }

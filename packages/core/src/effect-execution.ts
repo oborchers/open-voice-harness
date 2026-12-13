@@ -4,6 +4,7 @@ import type { EffectExecutor, EffectPermit, ToolEffect } from './contracts/effec
 interface ExecutionContext {
   background?: boolean;
   model?: boolean;
+  voice?: boolean;
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
@@ -136,13 +137,11 @@ export class EffectExecution {
         result = { status, reason: decision.reason };
       } else {
         this.start(id, name, context);
-        result = await entry.handler(
-          input,
-          context.signal,
-          context.model,
-          context.taskId,
-          target.approvalKey,
-        );
+        result = await entry.handler(input, context.signal, {
+          approvalKey: target.approvalKey,
+          voiceCallId: context.voice ? id : undefined,
+          taskId: context.taskId,
+        });
         status = resultState(result);
       }
     } catch (error) {

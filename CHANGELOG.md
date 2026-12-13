@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Sessions can answer questions from a voice call later. The response goes to the original conversation and can be heard during the call or when it next resumes. Ask which sessions still owe an answer to see the open questions.
+
 ### Fixed
 
 - GPT-Live sends the full skill and agent catalog to its Responses backend at startup, removing catalog paging before delegated tasks.

@@ -12,6 +12,26 @@ const notification = {
 } as const;
 const question = { question: 'Which branch?', sender: 'worker', idempotency_key: 'question' };
 
+test('session questions list unanswered topics for one conversation in pages', () => {
+  const f = messagesFixture();
+  try {
+    const questions = f.store.sessionQuestions;
+    const other = f.store.create('/test').id;
+    questions.begin('other', other, 'other-session', 'Unrelated question');
+    for (let index = 10; index <= 20; index++)
+      questions.begin(`call-${index}`, f.sessionId, 'worker', `Question ${index}`);
+    const first = questions.open(f.sessionId, 0);
+    expect(first.questions).toHaveLength(10);
+    expect(first.nextOffset).toBe(10);
+    expect(questions.open(f.sessionId, first.nextOffset!)).toEqual({
+      questions: [{ reference: 'call-20', sender: 'worker', question: 'Question 20' }],
+      nextOffset: null,
+    });
+  } finally {
+    f.close();
+  }
+});
+
 test('call end keeps uncertain deliveries visible and closes pending attempts without replay', async () => {
   const f = messagesFixture();
   f.store.voice.attached(f.sessionId);

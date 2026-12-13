@@ -1,6 +1,5 @@
 import { diagnosticPreview } from './contracts/diagnostic-text';
-import { InputError } from './contracts';
-import { parseId } from './contracts';
+import { InputError, parseId } from './contracts';
 import type {
   Call,
   Attempt,
@@ -44,6 +43,7 @@ import {
 import { conversationId } from './backend-contracts';
 import { parseEvent, parseRecord, parseSession } from './validation';
 import { AcpOutput } from './acp-output';
+import { SessionQuestions } from './session-questions';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
@@ -86,6 +86,7 @@ export class Store {
   readonly conversation: ConversationMemory;
   readonly conversations: Conversations;
   readonly acpOutput: AcpOutput;
+  readonly sessionQuestions: SessionQuestions;
   private depth = 0;
   private publishing = false;
   private readonly listeners = new Set<(event: Event) => void>();
@@ -102,17 +103,15 @@ export class Store {
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
+    this.sessionQuestions = new SessionQuestions(db);
   }
 
-  transaction<T>(work: () => T): T {
-    return this.atomic(work);
-  }
   session(id: SessionId): Session {
     const row = this.db.query('SELECT value FROM sessions WHERE id=?').get(id) as Row | null;
     if (!row) throw new Error('Session not found');
     return parseSession(JSON.parse(row.value));
   }
-  private atomic<T>(work: () => T): T {
+  transaction<T>(work: () => T): T {
     const before =
       this.depth === 0 && !this.publishing && this.listeners.size ? this.watermark() : undefined;
     this.depth++;
@@ -155,7 +154,7 @@ export class Store {
     return this.create(folder);
   }
   create(folder: string): Session {
-    return this.atomic(() => {
+    return this.transaction(() => {
       const id = parseId('ses', this.ids.next('ses'));
       const session: Session = {
         id,
@@ -211,7 +210,7 @@ export class Store {
   }
   mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T {
     if (!key.trim()) throw new InputError('Idempotency-Key is required');
-    return this.atomic(() => {
+    return this.transaction(() => {
       const prior = this.db
         .query('SELECT fingerprint,result FROM idempotency WHERE scope=? AND key=?')
         .get(scope, key) as { fingerprint: string; result: string } | null;
@@ -228,7 +227,7 @@ export class Store {
     });
   }
   connect(id: SessionId, kind: ConnectionRequest['kind']): Session {
-    return this.atomic(() => {
+    return this.transaction(() => {
       const session = this.session(id);
       const field = {
         client: 'clientGen',
@@ -249,7 +248,7 @@ export class Store {
     input: { token: string; resumeToken?: string; newStart?: boolean },
     digest: Digest,
   ) {
-    return this.atomic(() => {
+    return this.transaction(() => {
       if (this.session(id).clientGen !== expected) throw new Conflict('taken_over');
       const recovery = this.voice.claim(id, input, digest);
       const session = this.connect(id, 'client');
@@ -257,7 +256,7 @@ export class Store {
     });
   }
   voiceStatus(id: SessionId, state: Session['state']): void {
-    this.atomic(() => {
+    this.transaction(() => {
       const session = this.session(id);
       session.state = state;
       this.db.query('UPDATE sessions SET value=? WHERE id=?').run(JSON.stringify(session), id);
@@ -276,7 +275,7 @@ export class Store {
     );
   }
   putRecord(record: StateRecord): void {
-    this.atomic(() => {
+    this.transaction(() => {
       const value = parseRecord(record);
       const prior = this.db.query('SELECT session_id FROM records WHERE id=?').get(value.id) as {
         session_id: string;
@@ -427,7 +426,7 @@ export class Store {
       .get(id, origin, text);
   }
   hostedOnce(id: SessionId, resultId: string, work: () => void): void {
-    this.atomic(() => {
+    this.transaction(() => {
       const added = this.db
         .query('INSERT INTO hosted_results VALUES(?,?) ON CONFLICT DO NOTHING RETURNING id')
         .get(id, resultId);
@@ -435,10 +434,10 @@ export class Store {
     });
   }
   external(id: SessionId, data: unknown): void {
-    this.atomic(() => this.append(this.session(id), 'external.input', 'runtime', [id], data));
+    this.transaction(() => this.append(this.session(id), 'external.input', 'runtime', [id], data));
   }
   transcript(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined {
-    return this.atomic(() => {
+    return this.transaction(() => {
       const session = this.session(id);
       const entry = this.conversations.append(id, input);
       if (!entry) return;
@@ -456,14 +455,14 @@ export class Store {
     responseId: string,
     hearing: 'played' | 'interrupted',
   ): void {
-    this.atomic(() => {
+    this.transaction(() => {
       const session = this.session(id);
       for (const entry of this.conversations.markHearing(id, providerGen, responseId, hearing))
         this.append(session, 'conversation.transcript', 'runtime', [id], entry);
     });
   }
   recordEvent(id: SessionId, type: string, data: unknown): void {
-    this.atomic(() => this.append(this.session(id), type, 'audio', [id], data));
+    this.transaction(() => this.append(this.session(id), type, 'audio', [id], data));
   }
   diagnostic(
     id: SessionId,
@@ -474,7 +473,7 @@ export class Store {
   ): void {
     const clean = this.scrub?.text(text) ?? text;
     const preview = diagnosticPreview(clean);
-    this.atomic(() => {
+    this.transaction(() => {
       const row = this.db.query('SELECT value FROM sessions WHERE id=?').get(id) as Row | null;
       if (!row) return;
       const session = parseSession(JSON.parse(row.value));
@@ -494,7 +493,7 @@ export class Store {
     });
   }
   auditSecret(id: SessionId, data: SecretAudit): void {
-    this.atomic(() => this.append(this.session(id), 'secret.updated', 'settings', [id], data));
+    this.transaction(() => this.append(this.session(id), 'secret.updated', 'settings', [id], data));
   }
   watermark(): number {
     return (

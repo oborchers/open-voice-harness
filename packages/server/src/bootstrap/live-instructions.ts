@@ -68,6 +68,7 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
     core: [
       setting(loaded, 'profile.prompt', profile.prompt ?? ''),
       line('backchannel_instructions'),
+      line('session_reply_instructions'),
       line('agent_task_instructions'),
       ...(language
         ? [
