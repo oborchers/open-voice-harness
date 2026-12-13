@@ -1,7 +1,6 @@
 import { publicConfig } from './public-config';
 import { liveRegistry } from './live-registry';
-import { liveSettings, settingsPath } from './live-settings';
-import { liveModels } from './live-models';
+import { configuredLiveSettings, type liveSettings } from './live-settings';
 import { agentAdmission } from './agent-admission';
 import { agentJobs } from './agent-jobs';
 import type { AgentJobs } from '../ingress/mcp-jobs';
@@ -115,7 +114,7 @@ function startLocked(
     lifecycle,
   );
   const close = closeRuntime(lifecycle, listener, lock);
-  publishListener(lock, listener.url, close);
+  publishListener(lock, listener, close);
   retention.start();
   return runtimeView({ active: () => active, listener, store, apiOptions, close });
 
@@ -159,7 +158,7 @@ function prepareConfiguration(
   if (loaded) inheritListener(target.config, loaded.config);
   registry.validateProfiles(target.config.values.profile);
   const earcons = configuredEarcons(target);
-  const settings = configuredLiveSettings(target, earcons, registry, ports);
+  const settings = configuredLiveSettings(target, registry, ports, earcons.paths);
   const configured = target.config.values.profile.live.adapter !== undefined;
   if (configured) registry.resolveLive(target.config.values.profile);
   return { earcons, settings, configured };
@@ -255,25 +254,6 @@ function assembleRuntime(
       runtimes.close();
     },
   };
-}
-
-function configuredLiveSettings(
-  loaded: ReturnType<typeof configuration>,
-  earcons: ReturnType<typeof configuredEarcons>,
-  registry: ReturnType<typeof liveRegistry>,
-  ports: RuntimePorts,
-) {
-  return liveSettings(
-    loaded.config,
-    settingsPath(loaded.home, loaded.cwd, loaded.config.values.default_profile),
-    earcons.paths,
-    registry,
-    liveModels(loaded.config.values.profile, {
-      home: loaded.home,
-      ...ports.secrets,
-      ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
-    }),
-  );
 }
 
 function createOwnedRuntime(
@@ -406,11 +386,11 @@ function owningSession(store: Store, folder: string, id: string) {
 
 function publishListener(
   lock: ReturnType<typeof serverLock>,
-  url: string,
+  listener: Pick<ReturnType<typeof runtimeListeners>, 'url' | 'apiUrl'>,
   close: () => void,
 ): void {
   try {
-    lock.publish(url);
+    lock.publish(listener.url, listener.apiUrl);
   } catch (error) {
     close();
     throw error;
@@ -534,6 +514,7 @@ function runtimeView(options: {
   return {
     url: listener.url,
     apiUrl: listener.apiUrl,
+    setupIssue: () => apiOptions().setup?.issue(),
     store,
     get live() {
       return current().liveProvider();

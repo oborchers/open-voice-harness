@@ -23,6 +23,7 @@ export function liveRegistry(extra: readonly RegisteredLiveAdapter[] = []) {
   };
   return {
     definitions: [...definitions.values()],
+    setupProviders: [...definitions.values()].filter((definition) => definition.setup),
     spend(id: string): LiveSpend {
       const current = costs.get(id) ?? { usd: 0 };
       costs.set(id, current);

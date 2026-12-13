@@ -137,3 +137,36 @@ function audioLink(
   };
   return { link, drain };
 }
+
+export async function probePorts(
+  targets: readonly { host: string; port: number }[],
+): Promise<boolean[]> {
+  const listeners: ReturnType<typeof listen>[] = [];
+  try {
+    return targets.map(({ host, port }) => {
+      try {
+        listeners.push(
+          listen(host, port, () => Promise.resolve(new Response(null, { status: 503 }))),
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  } finally {
+    await Promise.all(listeners.map((listener) => listener.stop(true)));
+  }
+}
+
+export function closeOnTermination(close: () => void): () => void {
+  const stop = (signal: NodeJS.Signals) => {
+    close();
+    process.exit(signal === 'SIGINT' ? 130 : 143);
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  return () => {
+    process.removeListener('SIGINT', stop);
+    process.removeListener('SIGTERM', stop);
+  };
+}

@@ -77,7 +77,7 @@ export async function liveCatalogGet(
   const key = await authorization.secret();
   signal.throwIfAborted();
   const response = await fetch(url, {
-    headers: authorizationHeaders(authorization, key),
+    ...(key ? { headers: authorizationHeaders(authorization, key) } : {}),
     redirect: 'error',
     signal,
   });

@@ -7,6 +7,7 @@ interface Owner {
   id: string;
   url?: string;
   port?: number;
+  apiUrl?: string;
 }
 const locks = new Map<string, () => void>();
 process.once('exit', () => {
@@ -73,9 +74,10 @@ export function serverLock(home: string) {
   return {
     home,
     release,
-    publish(url: string) {
+    publish(url: string, apiUrl?: string) {
       owner.url = url;
       owner.port = Number(new URL(url).port);
+      if (apiUrl) owner.apiUrl = apiUrl;
       fs.writeFileSync(candidate, JSON.stringify(owner), { mode: 0o600 });
       fs.renameSync(candidate, path);
     },
@@ -126,10 +128,52 @@ function probeHosts(host: string): string[] {
   if (host === '[::]' || host === '[::1]') return ['[::1]'];
   return [];
 }
+
+/** Match the selected listener to the active owner without changing its lock. */
+export async function runningServer(
+  home: string,
+  browser: { host: string; port: number },
+): Promise<Owner | undefined> {
+  try {
+    const owner = read(join(home, 'server.lock'));
+    if (!owner?.url || !alive(owner.pid)) return;
+    const url = new URL(owner.url);
+    const host =
+      browser.host.includes(':') && !browser.host.startsWith('[')
+        ? `[${browser.host}]`
+        : browser.host;
+    if (
+      url.protocol !== 'http:' ||
+      url.hostname !== host ||
+      (browser.port && browser.port !== owner.port)
+    )
+      return;
+    const hosts = probeHosts(url.hostname);
+    const results = await Promise.allSettled(
+      (hosts.length ? hosts : [host]).map((address) => {
+        const instance = new URL(`/_ovh/instance/${encodeURIComponent(owner.id)}`, url);
+        instance.hostname = address;
+        return sameInstance(instance, owner.id);
+      }),
+    );
+    if (results.some((result) => result.status === 'fulfilled' && result.value)) return owner;
+  } catch {
+    // A malformed or unreadable lock cannot establish ownership.
+  }
+}
+
+async function sameInstance(url: URL, id: string): Promise<boolean> {
+  const result = await fetch(url, {
+    signal: AbortSignal.timeout(1000),
+    redirect: 'error',
+    proxy: false,
+  });
+  return result.ok && (await result.text()) === id;
+}
+
 async function staleProbe(url: URL, id: string): Promise<boolean> {
   try {
-    const result = await fetch(url, { signal: AbortSignal.timeout(1000), redirect: 'error' });
-    return !result.ok || (await result.text()) !== id;
+    return !(await sameInstance(url, id));
   } catch (error) {
     // A timeout or another transport failure cannot disprove ownership.
     return (error as NodeJS.ErrnoException).code === 'ECONNREFUSED';

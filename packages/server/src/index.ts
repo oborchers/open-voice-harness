@@ -11,3 +11,6 @@ export type { LaunchOptions } from './bootstrap';
 export { report, formatReport } from './bootstrap/report';
 export { setSecret } from './bootstrap/secrets';
 export { launch } from './bootstrap/launch';
+export { setupTerminal } from './bootstrap/setup-terminal';
+export { interactiveTerminal } from './platform/secret-input';
+export { doctor } from './bootstrap/doctor';

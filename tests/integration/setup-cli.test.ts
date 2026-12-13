@@ -1,0 +1,607 @@
+import { afterEach, expect, spyOn, test } from 'bun:test';
+import { EventEmitter } from 'node:events';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { doctor, start } from '@ovh/server';
+import { main } from '../../apps/cli';
+import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
+import { closeOnTermination } from '../../packages/server/src/platform/listener';
+import { runningServer } from '../../packages/server/src/platform/server-lock';
+import { secretStore } from '../../packages/server/src/platform/secrets';
+
+const cleanup: Array<() => void> = [];
+const cli = resolve('apps/cli/index.ts');
+const key = 'fixture-command-key';
+const catalog = 'https://api.openai.com/v1/models';
+const geminiCatalog = 'https://generativelanguage.googleapis.com/v1beta/models';
+const listed = { data: [{ id: 'gpt-live-1.1' }] };
+
+afterEach(() => {
+  cleanup.reverse().forEach((close) => close());
+  cleanup.length = 0;
+  process.exitCode = 0;
+});
+
+function home() {
+  const path = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-setup-cli-')));
+  cleanup.push(() => rmSync(path, { recursive: true, force: true }));
+  return path;
+}
+
+function env(name: string, value: string | undefined) {
+  const previous = process.env[name];
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+  cleanup.push(() => {
+    if (previous === undefined) delete process.env[name];
+    else process.env[name] = previous;
+  });
+}
+
+function browserStub(root: string) {
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  for (const name of ['open', 'xdg-open']) {
+    const target = join(bin, name);
+    copyFileSync('tests/fixtures/browser-launcher.sh', target);
+    chmodSync(target, 0o700);
+  }
+  const marker = join(root, 'opened');
+  env('PATH', bin);
+  env('OVH_BROWSER_MARKER', marker);
+  return marker;
+}
+
+function ttyChoice(choice: string, secret: string) {
+  const original = Object.getOwnPropertyDescriptor(process, 'stdin')!;
+  const input = Object.assign(new EventEmitter(), {
+    isTTY: true,
+    isRaw: false,
+    setRawMode(raw: boolean) {
+      input.isRaw = raw;
+    },
+    pause() {},
+    resume() {},
+  });
+  Object.defineProperty(process, 'stdin', { value: input, configurable: true });
+  const output = spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+    if (String(chunk).includes('Choose a Live provider'))
+      queueMicrotask(() => input.emit('data', Buffer.from(choice + '\r')));
+    if (String(chunk) === 'Secret: ')
+      queueMicrotask(() => input.emit('data', Buffer.from(secret + '\r')));
+    return true;
+  });
+  cleanup.push(() => {
+    output.mockRestore();
+    Object.defineProperty(process, 'stdin', original);
+  });
+  return { input, output };
+}
+
+function logs() {
+  const output = spyOn(console, 'log').mockImplementation(() => {});
+  cleanup.push(() => output.mockRestore());
+  return () => output.mock.calls.flat().join('\n');
+}
+
+function catalogMock(respond: (url: string, headers: Headers) => Response) {
+  const requests: string[] = [];
+  const realFetch = fetch;
+  const fixtureFetch = (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = input instanceof Request ? input.url : input.toString();
+    if (url.startsWith('http://127.0.0.1:')) return realFetch(input, init);
+    requests.push(url);
+    expect(init?.method ?? 'GET').toBe('GET');
+    expect(init?.body).toBeUndefined();
+    expect(url.includes(key)).toBe(false);
+    return Promise.resolve(respond(url, new Headers(init?.headers)));
+  };
+  const mock = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(fixtureFetch, { preconnect: realFetch.preconnect }),
+  );
+  cleanup.push(() => mock.mockRestore());
+  return requests;
+}
+
+function commands(path: string, command: string[] = []) {
+  return [process.execPath, cli, ...command, '--home', path, '--port', '0'];
+}
+
+test('empty homes start without a browser in a pipe and open it at an interactive terminal', async () => {
+  const root = home();
+  const marker = browserStub(root);
+  const piped = Bun.spawn(commands(join(root, 'piped')), { stdout: 'pipe', stderr: 'pipe' });
+  try {
+    const reader = piped.stdout.getReader();
+    let output = '';
+    while (!output.includes('run ovh setup.')) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error(await new Response(piped.stderr).text());
+      output += new TextDecoder().decode(chunk.value);
+    }
+    reader.releaseLock();
+    expect(output).toContain('Setup needed. Open http://127.0.0.1:');
+    expect(existsSync(marker)).toBe(false);
+  } finally {
+    piped.kill('SIGTERM');
+    await piped.exited;
+  }
+
+  for (const [mode, flags, message] of [
+    ['suppressed', ['--no-open'], 'Setup needed. Open '],
+    ['interactive', [], 'Setup needed, opening '],
+  ] as const) {
+    const ready = Promise.withResolvers<string>();
+    let output = '';
+    await using terminal = new Bun.Terminal({
+      data(_term, data) {
+        output += new TextDecoder().decode(data);
+        const url = /http:\/\/127\.0\.0\.1:\d+/.exec(output.split(message)[1] ?? '')?.[0];
+        if (url) ready.resolve(url);
+      },
+    });
+    const interactive = Bun.spawn([...commands(join(root, mode)), ...flags], {
+      terminal,
+      env: process.env,
+    });
+    const timeout = setTimeout(() => ready.reject(new Error(output || 'No startup output')), 3000);
+    try {
+      const url = await ready.promise;
+      expect(await (await fetch(url + '/v1/setup')).json()).toEqual({ status: 'setup_required' });
+      if (flags.length) {
+        expect(output).not.toContain('Setup needed, opening');
+        expect(existsSync(marker)).toBe(false);
+      } else {
+        for (let attempt = 0; attempt < 30 && !existsSync(marker); attempt++) await Bun.sleep(20);
+        expect(readFileSync(marker, 'utf8').trim()).toBe(url);
+      }
+    } finally {
+      clearTimeout(timeout);
+      interactive.kill('SIGTERM');
+      await interactive.exited;
+    }
+  }
+});
+
+test('interactive startup path prints the setup URL before launching the browser', async () => {
+  const path = home();
+  const marker = browserStub(path);
+  const output = logs();
+  const callbacks: (() => void)[] = [];
+  const once = spyOn(process, 'once').mockImplementation(
+    (_signal: string | symbol, callback: (...args: never[]) => void) => {
+      callbacks.push(callback);
+      return process;
+    },
+  );
+  const exit = spyOn(process, 'exit').mockImplementation(() => {
+    throw new Error('test exit');
+  });
+  const tty = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY');
+  Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+  ttyChoice('', '');
+  try {
+    await main(['--home', path, '--port', '0']);
+    const opened = readFileSync(marker, 'utf8').trim();
+    expect(output()).toBe(`Setup needed, opening ${opened}`);
+    expect(await (await fetch(opened + '/v1/setup')).json()).toEqual({ status: 'setup_required' });
+  } finally {
+    if (tty) Object.defineProperty(process.stdout, 'isTTY', tty);
+    else Reflect.deleteProperty(process.stdout, 'isTTY');
+    if (callbacks[0]) expect(() => callbacks[0]!()).toThrow('test exit');
+    once.mockRestore();
+    exit.mockRestore();
+  }
+});
+
+test('the setup command hides the key in a real terminal and handles cancellation', async () => {
+  const finished = Promise.withResolvers<void>();
+  let output = '';
+  let chose = false;
+  let entered = false;
+  await using terminal = new Bun.Terminal({
+    data(term, data) {
+      output += new TextDecoder().decode(data);
+      if (!chose && output.includes('Choose a Live provider [1]:')) {
+        chose = true;
+        term.write('1\r');
+      } else if (!entered && output.includes('Secret: ')) {
+        entered = true;
+        term.write(key + '\u0003');
+      }
+      if (output.includes('Secret input cancelled')) finished.resolve();
+    },
+  });
+  const path = home();
+  const child = Bun.spawn(commands(path, ['setup']), { terminal, env: process.env });
+  const timer = setTimeout(() => {
+    finished.resolve();
+    child.kill('SIGKILL');
+  }, 3000);
+  try {
+    expect(await child.exited).toBe(1);
+    await finished.promise;
+    expect(output).toContain('Choose a Live provider [1]: 1');
+    expect(output).toContain('Secret input cancelled');
+    expect(output).not.toContain(key);
+    expect(existsSync(join(path, 'server.lock'))).toBe(false);
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+test('terminal setup sends both providers through the local setup API and writes an isolated profile', async () => {
+  env('NODE_ENV', 'production');
+  env('DBUS_SESSION_BUS_ADDRESS', 'fixture-ignored-by-keychain-mock');
+  const nativeSet = spyOn(Bun.secrets, 'set').mockResolvedValue(undefined);
+  const nativeGet = spyOn(Bun.secrets, 'get').mockImplementation(({ name }) =>
+    Promise.resolve(nativeSet.mock.calls.find(([entry]) => entry.name === name)?.[0].value ?? null),
+  );
+  cleanup.push(() => {
+    nativeSet.mockRestore();
+    nativeGet.mockRestore();
+  });
+  const output = logs();
+  const requests = catalogMock((url, headers) => {
+    if (url === catalog) {
+      expect(headers.get('Authorization')).toBe('Bearer ' + key);
+      return Response.json(listed);
+    }
+    expect(url).toBe(geminiCatalog);
+    expect(headers.get('x-goog-api-key')).toBe(key);
+    return Response.json({
+      models: [
+        { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+      ],
+    });
+  });
+  for (const [choice, provider] of [
+    ['', 'gpt-live'],
+    ['2', 'gemini-live'],
+  ]) {
+    const path = home();
+    const previousCleanup = cleanup.length;
+    const { output: prompt, input } = ttyChoice(choice!, key);
+    await main(['setup', '--home', path]);
+    expect(input.isRaw).toBe(false);
+    expect(prompt.mock.calls.flat().join('')).not.toContain(key);
+    expect(output()).toContain('API key stored in the keychain');
+    expect(output()).not.toContain(key);
+    const profile = readFileSync(join(path, 'profiles/default/profile.toml'), 'utf8');
+    expect(profile).toContain(`secret:${provider}.setup.`);
+    expect(profile).not.toContain(key);
+    expect(existsSync(join(path, 'server.lock'))).toBe(false);
+    expect(cleanup).toHaveLength(previousCleanup + 1);
+    cleanup.pop()!();
+    await main(['setup', '--home', path]);
+    expect(output()).toContain('Setup is already complete');
+  }
+  expect(requests).toEqual([catalog, geminiCatalog]);
+});
+
+async function setupFails(path: string, message: string): Promise<void> {
+  const result = await Promise.resolve(main(['setup', '--home', path])).then(
+    () => 'setup succeeded',
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+  expect(result).toContain(message);
+}
+
+test('terminal setup reports errors from the shared API and refuses to open a second server', async () => {
+  const path = home();
+  catalogMock(() => new Response(null, { status: 401 }));
+  const { output } = ttyChoice('9', key);
+  await setupFails(path, 'Invalid choice');
+  output.mockRestore();
+  ttyChoice('', key);
+  await setupFails(path, 'The provider rejected the API key');
+  expect(existsSync(join(path, 'profiles'))).toBe(false);
+  const active = start({ cwd: path, home: path, port: 0 });
+  cleanup.push(() => active.close());
+  await setupFails(path, 'Stop it, then rerun ovh setup');
+  expect(await (await fetch(active.url + 'v1/setup')).json()).toEqual({ status: 'setup_required' });
+});
+
+test('doctor checks an empty home, the microphone hint, and the bind ports without a key', async () => {
+  const path = home();
+  const requests = catalogMock((url, headers) => {
+    expect(url).toBe(catalog);
+    expect(headers.has('Authorization')).toBe(false);
+    return new Response(null, { status: 401 });
+  });
+  const output = logs();
+  await main(['doctor', '--home', path, '--port', '0']);
+  expect(process.exitCode).toBe(1);
+  expect(output()).toContain('Configuration has no Live provider');
+  expect(output()).toContain('API key storage is not configured');
+  expect(output()).toContain('is reachable');
+  expect(output()).toContain('Microphone');
+  expect(output()).toContain('Browser can bind');
+  expect(requests).toEqual([catalog]);
+  expect(existsSync(join(path, 'state'))).toBe(false);
+});
+
+function expectFailure(checks: Awaited<ReturnType<typeof doctor>>, message: string): void {
+  expect(
+    checks
+      .filter(({ status }) => status === 'FAIL')
+      .map((check) => check.message)
+      .join('\n'),
+  ).toContain(message);
+}
+
+test('doctor distinguishes a rejected key, missing model, forbidden list, and unavailable provider', async () => {
+  const path = home();
+  writeFileSync(
+    join(path, 'config.toml'),
+    `config_version=1
+[profile]
+secret_store="file"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+responsesModel="gpt-5.6-luna"
+[profile.live.adapters.gpt-live.secrets]
+api_key="secret:fixture"
+`,
+  );
+  let response = () => Response.json(listed);
+  catalogMock((url, headers) => {
+    expect(url).toBe(catalog);
+    expect(headers.get('Authorization')).toBe('Bearer ' + key);
+    return response();
+  });
+  await secretStore('file', { home: path }).set('fixture', key);
+  const output = logs();
+  await main(['doctor', '--home', path, '--port', '0']);
+  expect(process.exitCode).toBe(0);
+  expect(output()).toContain('API key found in a private file');
+  expect(output()).toContain('listed the configured Live model');
+  expect(output()).not.toContain(key);
+  const options = { cwd: path, home: path, port: 0 };
+  for (const [status, message] of [
+    [401, 'rejected the API key'],
+    [403, 'denied model listing'],
+    [503, 'Could not load'],
+  ] as const) {
+    response = () => new Response(null, { status });
+    expectFailure(await doctor(options), message);
+  }
+  response = () => Response.json(listed);
+  const settings = settingsPath(path, path, 'default');
+  mkdirSync(join(path, 'state/settings'), { recursive: true });
+  writeFileSync(
+    settings,
+    `[live.adapters.gpt-live]
+configVersion=1
+[live.adapters.gpt-live.values]
+model="gpt-live-1"
+`,
+  );
+  expectFailure(await doctor(options), 'did not list the configured Live model');
+});
+
+test('doctor names the failed checks for invalid config, missing credentials and a busy API port', async () => {
+  const path = home();
+  const config = join(path, 'config.toml');
+  const options = { cwd: path, home: path, port: 0 };
+  writeFileSync(config, 'not valid TOML');
+  expectFailure(await doctor(options), 'Configuration is invalid');
+  const busy = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() });
+  cleanup.push(() => {
+    void busy.stop(true);
+  });
+  writeFileSync(
+    config,
+    `config_version=1
+[server]
+api_scope="local"
+api_port=${busy.port}
+[auth]
+mode="token"
+[profile]
+secret_store="file"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+responsesModel="gpt-5.6-luna"
+[profile.live.adapters.gpt-live.secrets]
+api_key="secret:missing"
+`,
+  );
+  catalogMock(() => new Response(null, { status: 503 }));
+  const checks = await doctor(options);
+  for (const message of [
+    'Local API cannot bind',
+    'API key missing from a private file',
+    'could not be reached',
+  ])
+    expectFailure(checks, message);
+  mkdirSync(join(path, 'secrets'));
+  writeFileSync(join(path, 'secrets', Buffer.from('missing').toString('hex') + '.secret'), key, {
+    mode: 0o644,
+  });
+  expectFailure(await doctor(options), 'Could not read the API key from a private file');
+});
+
+test('setup reports private file fallback and requires a local terminal for new keys', async () => {
+  const path = home();
+  const nonInteractive = Bun.spawn(commands(path, ['setup']), {
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const timeout = setTimeout(() => nonInteractive.kill('SIGKILL'), 3000);
+  try {
+    expect(await nonInteractive.exited).toBe(1);
+    expect(await new Response(nonInteractive.stderr).text()).toContain('requires a terminal');
+  } finally {
+    clearTimeout(timeout);
+  }
+  await setupFails(path, 'requires a terminal');
+  const publicHome = home();
+  writeFileSync(
+    join(publicHome, 'config.toml'),
+    'config_version=1\n[server]\npublic_url="http://localhost:7878"\n',
+  );
+  await setupFails(publicHome, 'Disable the public URL');
+
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+  cleanup.push(() => Object.defineProperty(process, 'platform', platform));
+  env('NODE_ENV', 'production');
+  env('DBUS_SESSION_BUS_ADDRESS', undefined);
+  const output = logs();
+  ttyChoice('', key);
+  catalogMock((url, headers) => {
+    expect(url).toBe(catalog);
+    expect(headers.get('Authorization')).toBe('Bearer ' + key);
+    return Response.json(listed);
+  });
+  await main(['setup', '--home', path]);
+  expect(output()).toContain('API key stored in a private file');
+  expect(output()).toContain('The Linux keychain is unavailable');
+  expect(output()).not.toContain(key);
+  expect(readFileSync(join(path, 'profiles/default/profile.toml'), 'utf8')).toContain(
+    'secret_store = "file"',
+  );
+});
+
+test('setup sends its key directly to loopback and reports a transport failure safely', async () => {
+  const path = home();
+  ttyChoice('', key);
+  const send = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+      (url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+        expect(url).toBeInstanceOf(URL);
+        expect((url as URL).hostname).toBe('127.0.0.1');
+        expect(init).toMatchObject({ method: 'POST', proxy: false, redirect: 'error' });
+        return Promise.reject(new Error(key));
+      },
+      { preconnect: fetch.preconnect },
+    ),
+  );
+  cleanup.push(() => send.mockRestore());
+  await setupFails(path, 'Could not complete local setup');
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(existsSync(join(path, 'server.lock'))).toBe(false);
+});
+
+test('setup releases its home lock on an operating-system SIGTERM', async () => {
+  const path = home();
+  const prompted = Promise.withResolvers<void>();
+  let output = '';
+  await using terminal = new Bun.Terminal({
+    data(_term, data) {
+      output += new TextDecoder().decode(data);
+      if (output.includes('Choose a Live provider [1]: ')) prompted.resolve();
+    },
+  });
+  const child = Bun.spawn(commands(path, ['setup']), { terminal, env: process.env });
+  const timer = setTimeout(() => prompted.reject(new Error(output || 'No setup prompt')), 3000);
+  try {
+    await prompted.promise;
+    expect(existsSync(join(path, 'server.lock'))).toBe(true);
+    child.kill('SIGTERM');
+    expect(await child.exited).toBe(143);
+    expect(existsSync(join(path, 'server.lock'))).toBe(false);
+  } finally {
+    clearTimeout(timer);
+    if (child.exitCode === null) child.kill('SIGKILL');
+    await child.exited;
+  }
+});
+
+test('setup termination handlers close the runtime and can be removed', () => {
+  const exits: (string | number | null | undefined)[] = [];
+  const exit = spyOn(process, 'exit').mockImplementation((code) => {
+    exits.push(code);
+    throw new Error('test exit');
+  });
+  let closed = 0;
+  const original = process.listeners('SIGINT');
+  const remove = closeOnTermination(() => closed++);
+  try {
+    const interrupt = process.listeners('SIGINT').at(-1)!;
+    const terminate = process.listeners('SIGTERM').at(-1)!;
+    expect(() => interrupt('SIGINT')).toThrow('test exit');
+    expect(() => terminate('SIGTERM')).toThrow('test exit');
+    expect(closed).toBe(2);
+    expect(exits).toEqual([130, 143]);
+  } finally {
+    remove();
+    exit.mockRestore();
+  }
+  expect(process.listeners('SIGINT')).toEqual(original);
+});
+
+test('doctor reports the matching OVH listener and separate API port as running', async () => {
+  const path = home();
+  const config = join(path, 'config.toml');
+  writeFileSync(
+    config,
+    `config_version=1
+[server]
+api_scope="local"
+[auth]
+mode="token"
+[profile.live]
+adapter="fake"
+`,
+  );
+  const runtime = start({ cwd: path, home: path, port: 0 });
+  cleanup.push(() => runtime.close());
+  const browserPort = Number(new URL(runtime.url).port);
+  const apiPort = Number(new URL(runtime.apiUrl!).port);
+  writeFileSync(
+    config,
+    readFileSync(config, 'utf8').replace(
+      'api_scope="local"',
+      `api_scope="local"\napi_port=${apiPort}`,
+    ),
+  );
+  const options = { cwd: path, home: path, port: browserPort };
+  const diagnostics = await doctor(options);
+  expect(diagnostics.filter(({ status }) => status === 'FAIL')).toEqual([]);
+  for (const label of ['Browser', 'Local API'])
+    expect(
+      diagnostics.find(({ message }) => message.startsWith(`${label}: OVH already running`)),
+    ).toEqual({
+      status: 'INFO',
+      message: `${label}: OVH already running (PID ${process.pid}). Use this instance or stop it before starting another.`,
+    });
+  expectFailure(await doctor({ ...options, home: home() }), 'Browser cannot bind');
+  expect(await runningServer(path, { host: '127.0.0.1', port: apiPort })).toBeUndefined();
+});
+
+test('doctor verifies owner identity without clearing stale or malformed locks', async () => {
+  const path = home();
+  const lock = join(path, 'server.lock');
+  const foreign = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('other') });
+  cleanup.push(() => {
+    void foreign.stop(true);
+  });
+  const target = { host: '127.0.0.1', port: foreign.port! };
+  const owner = {
+    pid: process.pid,
+    id: 'foreign-claim',
+    url: foreign.url.toString(),
+    port: foreign.port,
+  };
+  for (const data of ['{', JSON.stringify(owner), JSON.stringify({ ...owner, pid: 2147483647 })]) {
+    writeFileSync(lock, data);
+    expect(await runningServer(path, target)).toBeUndefined();
+    expect(readFileSync(lock, 'utf8')).toBe(data);
+  }
+});

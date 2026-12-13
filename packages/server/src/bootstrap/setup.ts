@@ -8,7 +8,7 @@ import type {
   SetupResult,
 } from '@ovh/core/contracts';
 import { SetupFailure, type SetupControl } from '../ingress/setup';
-import { LiveCatalogError, liveCatalogGet } from '../platform/provider';
+import { validateLiveModel } from './model-check';
 import { createLayer, digest } from '../platform/runtime';
 import { LinuxKeychainUnavailable, secretStore, type SecretOptions } from '../platform/secrets';
 import { configuration, type LaunchOptions } from './configuration';
@@ -89,46 +89,8 @@ async function liveIssue(
 type SetupCandidate = {
   starter: { provider: string; name: string; defaults: LiveSetupDefaults };
   model: string;
-  list: NonNullable<RegisteredLiveAdapter['listModels']>;
+  definition: RegisteredLiveAdapter;
 };
-
-async function validateKey(
-  input: SetupInput,
-  { starter, model, list }: SetupCandidate,
-  get: RuntimePorts['liveModelGet'],
-): Promise<void> {
-  const signal = AbortSignal.timeout(8000);
-  let models;
-  try {
-    models = await list({
-      secret: () => () => input.key,
-      get: (url, auth) => {
-        signal.throwIfAborted();
-        return get
-          ? get(url, auth)
-          : liveCatalogGet(url, auth, signal, starter.defaults.invalidKey);
-      },
-    });
-  } catch (error) {
-    if (error instanceof LiveCatalogError) {
-      if (error.status === 401 || error.invalidKey)
-        throw new SetupFailure('invalid_key', 422, 'The provider rejected the API key');
-      if (error.status === 403)
-        throw new SetupFailure(
-          'model_list_forbidden',
-          422,
-          'The API key cannot list provider models',
-        );
-    }
-    throw new SetupFailure('provider_unavailable', 502, 'The provider model list is unavailable');
-  }
-  if (!models.includes(model))
-    throw new SetupFailure(
-      'live_model_unavailable',
-      422,
-      'The provider did not list the configured Live model',
-    );
-}
 
 interface SavedKey {
   store: StoreName;
@@ -212,7 +174,7 @@ function setupCandidate(input: SetupInput, options: SetupOptions): SetupCandidat
   return {
     starter,
     model: resolved.connection.model,
-    list: definition.listModels.bind(definition),
+    definition,
   };
 }
 
@@ -250,7 +212,7 @@ async function completeSetup(
       'Setup requires an unconfigured default profile. Repair an existing profile through its configured credential reference.',
     );
   const candidate = setupCandidate(input, options);
-  await validateKey(input, candidate, ports.liveModelGet);
+  await validateLiveModel(input.key, candidate.definition, candidate.model, ports.liveModelGet);
   if (!options.open() || !configuration(launch).canCreateDefault)
     throw new SetupFailure('profile_conflict', 409, 'The setup target changed');
   const saved = await persistKey(secrets, candidate.starter.name, input.key).catch(

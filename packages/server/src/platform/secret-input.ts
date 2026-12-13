@@ -13,24 +13,36 @@ export interface SecretInputPorts {
   piped(): Promise<string>;
 }
 /** Read a credential without echo. Values never appear in argv or an environment variable. */
-export async function secretInput(
-  stdin = false,
-  ports: SecretInputPorts = {
+export async function secretInput(stdin = false, ports = terminalPorts()): Promise<string> {
+  if (stdin && ports.input.isTTY) throw new Error('--stdin requires a pipe, not a terminal');
+  if (!stdin && !ports.input.isTTY) throw new Error('A terminal is required, or use --stdin');
+  const value = stdin
+    ? (await ports.piped()).replace(/\r?\n$/, '')
+    : await terminalInput('Secret: ', false, ports);
+  if (!value) throw new Error('Secret must not be empty');
+  return value;
+}
+
+function terminalPorts(): SecretInputPorts {
+  return {
     input: process.stdin,
     output: process.stderr,
     interrupt: process,
     piped: () => Bun.stdin.text(),
-  },
+  };
+}
+
+export function interactiveTerminal(): boolean {
+  return Boolean(process.stdin.isTTY && process.stdout.isTTY);
+}
+
+export async function terminalInput(
+  prompt: string,
+  echo: boolean,
+  ports = terminalPorts(),
 ): Promise<string> {
-  if (stdin) {
-    if (ports.input.isTTY) throw new Error('--stdin requires a pipe, not a terminal');
-    const value = (await ports.piped()).replace(/\r?\n$/, '');
-    if (!value) throw new Error('Secret must not be empty');
-    return value;
-  }
   const { input, output, interrupt } = ports;
-  if (!input.isTTY) throw new Error('A terminal is required, or use --stdin');
-  output.write('Secret: ');
+  if (!input.isTTY) throw new Error('This command requires a terminal. Run it interactively.');
   return new Promise((resolve, reject) => {
     let value = '';
     const previous = input.isRaw;
@@ -41,13 +53,12 @@ export async function secretInput(
       interrupt.removeListener('SIGINT', interrupted);
       output.write('\n');
       if (error) reject(error);
-      else if (!value) reject(new Error('Secret must not be empty'));
       else resolve(value);
     };
     const interrupted = () => finish(new Error('Secret input cancelled'));
     const data = (chunk: Buffer) => {
       for (const char of chunk.toString('utf8')) {
-        if (char === '\u0003') {
+        if (char === '\u0003' || char === '\u0004') {
           interrupted();
           return;
         }
@@ -55,13 +66,19 @@ export async function secretInput(
           finish();
           return;
         }
-        if (char === '\u007f' || char === '\b') value = value.slice(0, -1);
-        else if (char >= ' ') value += char;
+        if (char === '\u007f' || char === '\b') {
+          if (echo && value) output.write('\b \b');
+          value = value.slice(0, -1);
+        } else if (char >= ' ') {
+          value += char;
+          if (echo) output.write(char);
+        }
       }
     };
     input.setRawMode(true);
     input.on('data', data);
     interrupt.once('SIGINT', interrupted);
+    output.write(prompt);
     input.resume();
   });
 }

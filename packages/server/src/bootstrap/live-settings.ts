@@ -13,6 +13,9 @@ import type {
 import { parseLiveSettingsInput } from '@ovh/core';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
 import { adapterValues, profileValues, validField, visibleField } from './adapter-profile';
+import type { configuration } from './configuration';
+import type { RuntimePorts } from './conversation-runtime';
+import { liveModels } from './live-models';
 import type { LiveRegistry } from './live-registry';
 
 type Profile = RuntimeConfig['profile'];
@@ -21,6 +24,25 @@ type DefinitionMap = ReadonlyMap<string, RegisteredLiveAdapter>;
 
 export function settingsPath(home: string, cwd: string, profile: string): string {
   return `${home}/state/settings/${digest.hash(JSON.stringify([cwd, profile]))}.toml`;
+}
+
+export function configuredLiveSettings(
+  loaded: ReturnType<typeof configuration>,
+  registry: LiveRegistry,
+  ports: RuntimePorts = {},
+  earconPaths: Record<string, string> = {},
+) {
+  return liveSettings(
+    loaded.config,
+    settingsPath(loaded.home, loaded.cwd, loaded.config.values.default_profile),
+    earconPaths,
+    registry,
+    liveModels(loaded.config.values.profile, {
+      home: loaded.home,
+      ...ports.secrets,
+      ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
+    }),
+  );
 }
 
 export function liveSettings(

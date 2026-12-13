@@ -110,6 +110,19 @@ state stay in the original database. OVH has no schema migration.
 
 ## First-run setup
 
+Run `ovh` to start the server. If it needs setup, an interactive terminal opens
+the local browser page. With `--no-open` or redirected input or output, OVH
+prints the setup address. Use `ovh setup` to choose a Live provider and enter the key without
+echoing it. It submits to the same local setup endpoint as the browser.
+If a server already owns that home, stop it before running `ovh setup`.
+
+Run `ovh doctor` to check the selected profile, the key store, and the listener
+ports. Doctor reports an OVH instance already using those ports. It checks
+provider reachability, the key, and the selected Live
+model through the free model list. Run the microphone test in the browser to
+check its permission and input device. Doctor prints a next step for each
+check and exits with status 1 when a check fails.
+
 On a fresh home, the HTTP listener serves assets and the setup status before
 the voice runtime starts. Live entry points return HTTP 503 with code
 `setup_required` until the configuration can start a call. Offline test

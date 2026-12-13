@@ -1,0 +1,217 @@
+import type { RegisteredLiveAdapter, RuntimeConfig } from '@ovh/core/contracts';
+import { bindPolicy } from '../ingress/security';
+import { SetupFailure } from '../ingress/setup';
+import type { SecretSlot } from '../ingress/secret-settings';
+import { probePorts } from '../platform/listener';
+import { runningServer } from '../platform/server-lock';
+import { configuration, type LaunchOptions } from './configuration';
+import { liveRegistry } from './live-registry';
+import { configuredLiveSettings } from './live-settings';
+import { providerReachable, validateLiveModel } from './model-check';
+import { liveSecrets } from './secrets';
+
+type Check = { status: 'OK' | 'FAIL' | 'INFO'; message: string };
+
+export async function doctor(options: LaunchOptions): Promise<Check[]> {
+  const checks: Check[] = [
+    {
+      status: 'INFO',
+      message:
+        'Microphone. Open the OVH browser page, start the microphone test, and allow microphone access when prompted.',
+    },
+  ];
+  try {
+    const loaded = configuration(options);
+    bindPolicy(loaded.config.values);
+    const registry = liveRegistry();
+    configuredLiveSettings(loaded, registry);
+    const { profile, server } = loaded.config.values;
+    const diagnostics = await Promise.all([
+      liveChecks(profile, registry, loaded.home),
+      portChecks(loaded.home, server),
+    ]);
+    return [...diagnostics.flat(), ...checks];
+  } catch {
+    return [
+      {
+        status: 'FAIL',
+        message:
+          'Configuration is invalid. Check config.toml and the selected profile, then rerun ovh doctor.',
+      },
+      ...checks,
+    ];
+  }
+}
+
+async function liveChecks(
+  profile: RuntimeConfig['profile'],
+  registry: ReturnType<typeof liveRegistry>,
+  home: string,
+): Promise<Check[]> {
+  if (!profile.live.adapter) {
+    return [
+      { status: 'FAIL', message: 'Configuration has no Live provider. Run ovh setup.' },
+      {
+        status: 'INFO',
+        message: 'API key storage is not configured. Run ovh setup to save a key.',
+      },
+      await reachability(registry.setupProviders[0]!),
+    ];
+  }
+  let selected;
+  try {
+    registry.validateProfiles(profile);
+    selected = registry.resolveLive(profile);
+  } catch {
+    return [
+      {
+        status: 'FAIL',
+        message: 'Live configuration is invalid. Check the provider settings in your profile.',
+      },
+    ];
+  }
+  const { descriptor, resolved } = selected;
+  const checks: Check[] = [
+    {
+      status: 'OK',
+      message: `Configuration selects ${descriptor.label}. Keep using this profile.`,
+    },
+  ];
+  const definition = registry.definitions.find(
+    ({ descriptor: entry }) => entry.id === descriptor.id,
+  )!;
+  const model = resolved.connection.model;
+  if (!definition.listModels || !model)
+    return [
+      ...checks,
+      {
+        status: 'INFO',
+        message:
+          'This adapter has no Live model list. Select a hosted provider to verify an API key.',
+      },
+    ];
+  const slot = liveSecrets(profile, descriptor, { home }).entries.get(
+    `live.${descriptor.id}.api_key`,
+  );
+  const { check, key } = await checkStorage(slot);
+  return [
+    ...checks,
+    check,
+    await (key ? checkModel(definition, model, key) : reachability(definition)),
+  ];
+}
+
+const storeLabels: Record<string, string> = {
+  bun: 'the keychain',
+  file: 'a private file',
+  env: 'the environment',
+  op: 'the configured credential manager',
+};
+
+async function checkStorage(slot: SecretSlot | undefined): Promise<{ check: Check; key?: string }> {
+  if (!slot)
+    return {
+      check: {
+        status: 'FAIL',
+        message:
+          'The profile lacks an API key reference. Add one to the selected provider settings.',
+      },
+    };
+  const store = storeLabels[slot.store] ?? 'the configured secret store';
+  try {
+    const key = await slot.open().get(slot.name);
+    if (key)
+      return {
+        key,
+        check: { status: 'OK', message: `API key found in ${store}. Manage the key there.` },
+      };
+    return {
+      check: {
+        status: 'FAIL',
+        message: `API key missing from ${store}. Restore the credential referenced by your profile.`,
+      },
+    };
+  } catch {
+    return {
+      check: {
+        status: 'FAIL',
+        message: `Could not read the API key from ${store}. Check store access and file permissions.`,
+      },
+    };
+  }
+}
+
+async function reachability(definition: RegisteredLiveAdapter): Promise<Check> {
+  const label = definition.descriptor.label;
+  return (await providerReachable(definition))
+    ? { status: 'OK', message: `${label} is reachable. Add a key to check Live model access.` }
+    : {
+        status: 'FAIL',
+        message: `${label} could not be reached. Check the network and provider status.`,
+      };
+}
+
+async function checkModel(
+  definition: RegisteredLiveAdapter,
+  model: string,
+  key: string,
+): Promise<Check> {
+  try {
+    await validateLiveModel(key, definition, model);
+    return {
+      status: 'OK',
+      message: `${definition.descriptor.label} is reachable, accepted the API key, and listed the configured Live model. Start OVH to make a call.`,
+    };
+  } catch (error) {
+    const code = error instanceof SetupFailure ? error.code : undefined;
+    if (code === 'invalid_key')
+      return {
+        status: 'FAIL',
+        message:
+          'Provider is reachable and rejected the API key. Replace it in the configured store.',
+      };
+    if (code === 'model_list_forbidden')
+      return {
+        status: 'FAIL',
+        message: 'Provider is reachable and denied model listing. Grant the key model-list access.',
+      };
+    if (code === 'live_model_unavailable')
+      return {
+        status: 'FAIL',
+        message:
+          'Provider accepted the API key and did not list the configured Live model. Choose an available model in Live settings or the profile.',
+      };
+    return {
+      status: 'FAIL',
+      message: 'Could not load the provider model list. Check the network and provider status.',
+    };
+  }
+}
+
+async function portChecks(home: string, server: RuntimeConfig['server']): Promise<Check[]> {
+  const targets = [{ label: 'Browser', host: server.host, port: server.port }];
+  if (server.api_scope === 'local')
+    targets.push({ label: 'Local API', host: '127.0.0.1', port: server.api_port ?? 0 });
+  const owner = await runningServer(home, server);
+  const published = [owner?.url, owner?.apiUrl];
+  const candidates = targets.map((target, index) => {
+    const url = published[index];
+    const active = url && (!target.port || target.port === Number(new URL(url).port));
+    return { ...target, pid: active ? owner?.pid : undefined };
+  });
+  const available = await probePorts(candidates.filter(({ pid }) => pid === undefined));
+  return candidates.map(({ label, host, port, pid }) => {
+    const address = port ? `${host} port ${port}` : `an automatic port on ${host}`;
+    if (pid !== undefined)
+      return {
+        status: 'INFO',
+        message: `${label}: OVH already running (PID ${pid}). Use this instance or stop it before starting another.`,
+      };
+    return available.shift()
+      ? { status: 'OK', message: `${label} can bind to ${address}. Keep the current port setting.` }
+      : {
+          status: 'FAIL',
+          message: `${label} cannot bind to ${address}. Stop the listener using it or select another host or port.`,
+        };
+  });
+}
