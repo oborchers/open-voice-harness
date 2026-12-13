@@ -6,7 +6,7 @@ import { DeviceOptions } from '../device-options';
 import { EarconOptions } from '../earcon-settings';
 import { EffectiveConfiguration } from '../effective-configuration';
 import type { Ports } from '../hooks';
-import { LiveOptions } from '../live-settings';
+import { LiveOptions, useLiveSave } from '../live-settings';
 import { UnlockPanel } from '../unlock';
 import { UnlockAgents } from '../unlock-agents';
 import { UnlockConnect } from '../unlock-connect';
@@ -14,7 +14,7 @@ import { UnlockSearch } from '../unlock-search';
 import { UnlockTools } from '../unlock-tools';
 import { ApiKeys } from './api-keys';
 import { Account, Advanced, McpServers, Personalization } from './file-pages';
-import { Loaded } from './loaded';
+import { Loaded, LoadResult, useLoaded } from './loaded';
 import { pathOf, type PageId } from './pages';
 
 export interface ContentProps {
@@ -47,12 +47,14 @@ export function LiveContent({
   const active = Boolean(part) && visible;
   const [opened, setOpened] = useState(active);
   if (active && !opened) setOpened(true);
-  if (!opened) return null;
+  const loaded = useLoaded(() => api.liveSettings(), opened);
+  const changes = useLiveSave(api, env);
+  if (!part) return null;
   return (
-    <div hidden={!active} className={page === 'voice' ? 'mb-8' : undefined}>
-      <Loaded load={() => api.liveSettings()} signIn={signInPath(env.route.path())}>
-        {(live) => <LiveOptions part={part ?? 'models'} initial={live} api={api} env={env} />}
-      </Loaded>
+    <div className={part === 'voice' ? 'mb-8' : undefined}>
+      <LoadResult state={loaded} signIn={signInPath(env.route.path())}>
+        {(live) => <LiveOptions part={part} initial={live} changes={changes} />}
+      </LoadResult>
     </div>
   );
 }

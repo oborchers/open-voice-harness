@@ -686,7 +686,7 @@ test('switching between Models and Voice & audio waits for the current save', as
     'gpt-live-1.1',
     'next-model',
   ]);
-  const save = app.ports.api.saveLiveSettings;
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
   const pending = Promise.withResolvers<void>();
   app.ports.api.saveLiveSettings = async (input) => {
     await pending.promise;
