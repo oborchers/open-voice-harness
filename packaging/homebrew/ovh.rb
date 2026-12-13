@@ -30,11 +30,11 @@ class Ovh < Formula
 
   test do
     pid = fork do
-      exec bin/"ovh", "--home", testpath/"config", "--port", "17878"
+      exec bin/"ovh", "--home", testpath/"config", "--port", "17878", "--no-open"
     end
     begin
-      sleep 2
-      assert_equal "ok #{version}", shell_output("curl --fail --silent http://127.0.0.1:17878/healthz").strip
+      health = shell_output("curl --fail --silent --retry 5 --retry-connrefused http://127.0.0.1:17878/healthz")
+      assert_equal "ok #{version}", health.strip
       assert_match "<!doctype html>", shell_output("curl --fail --silent http://127.0.0.1:17878/")
     ensure
       Process.kill("TERM", pid)
