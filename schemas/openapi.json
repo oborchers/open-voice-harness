@@ -10820,6 +10820,60 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "description": "Name of the environment variable containing the stable 32-byte base64url OAuth database key."
           },
+          "authorize_per_minute": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Maximum authorization requests per minute across the service. Defaults to 60. Zero disables this limit."
+          },
+          "register_per_minute": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Maximum registration requests per minute across the service. Defaults to 12. Zero disables this limit."
+          },
+          "token_per_minute": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Maximum token requests per minute across the service. Defaults to 60. Zero disables this limit."
+          },
+          "revoke_per_minute": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Maximum revocation requests per minute across the service. Defaults to 60. Zero disables this limit."
+          },
+          "pending_client_limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Maximum pending registrations. Defaults to 64. Zero disables this limit."
+          },
+          "confirmed_client_limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Maximum confirmed registrations. Defaults to 512. Zero disables this limit."
+          },
+          "pending_client_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Lifetime of an unused registration. Defaults to 300. Zero disables pending expiration."
+          },
+          "client_idle_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Idle lifetime of confirmed registrations. Defaults to 2592000. Zero disables idle expiration."
+          },
+          "client_secret_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Absolute lifetime of newly issued confidential client secrets. Defaults to zero, which issues secrets without an expiration."
+          },
           "agent_submit_clients": {
             "type": "array",
             "uniqueItems": true,

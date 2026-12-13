@@ -230,14 +230,24 @@ export class BrowserAuth {
     claims: Record<string, unknown>,
     resume?: LoginContinuation,
   ): Response {
-    const user = this.settings.allowed_users.find(({ claim, value }) => {
-      if (claim !== 'email') return claims[claim] === value;
-      return (
-        claims['email_verified'] === true &&
-        typeof claims['email'] === 'string' &&
-        claims['email'].toLowerCase() === value.toLowerCase()
-      );
-    });
+    const issuer = claims['iss'];
+    if (
+      typeof issuer !== 'string' ||
+      !URL.canParse(issuer) ||
+      new URL(issuer).href !== new URL(this.settings.issuer).href
+    )
+      throw new Refusal('noAccess');
+    const users = this.settings.allowed_users;
+    const user =
+      users.find(({ claim, value }) => claim === 'sub' && claims['sub'] === value) ??
+      users.find(({ claim, value }) => {
+        if (claim !== 'email') return claims[claim] === value;
+        return (
+          claims['email_verified'] === true &&
+          typeof claims['email'] === 'string' &&
+          claims['email'].toLowerCase() === value.toLowerCase()
+        );
+      });
     if (!user) throw new Refusal('noAccess');
     const token = this.protocol.random();
     const location = resume?.(request, token) ?? '/';
