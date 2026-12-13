@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-test('distribution provides four targets, an installer, a formula and inactive workflows', async () => {
+test('distribution provides four targets, an installer, a formula and active workflows', async () => {
   const pkg = (await Bun.file('package.json').json()) as { scripts: Record<string, string> };
   expect(pkg.scripts['build:distribution']).toBeDefined();
   for (const file of [
@@ -8,11 +8,10 @@ test('distribution provides four targets, an installer, a formula and inactive w
     'scripts/distribution-smoke.ts',
     'install/ovh-installer.sh',
     'packaging/homebrew/ovh.rb',
-    '.github/workflows-disabled/check.yml',
-    '.github/workflows-disabled/platform-builds.yml',
+    '.github/workflows/check.yml',
+    '.github/workflows/platform-builds.yml',
   ])
     expect(await Bun.file(file).exists()).toBe(true);
-  expect([...new Bun.Glob('.github/workflows/*.{yml,yaml}').scanSync('.')]).toEqual([]);
 });
 
 type Workflow = {
@@ -27,17 +26,15 @@ type Workflow = {
       needs?: string;
       permissions?: Record<string, string>;
       steps: { if?: string; uses?: string; run?: string; with?: Record<string, string> }[];
-      strategy?: { matrix: { include: { target: string; runner: string }[] } };
+      strategy?: { matrix: { os?: string[]; include?: { target: string; runner: string }[] } };
     }
   >;
 };
 async function workflow(name: string): Promise<Workflow> {
-  return Bun.YAML.parse(
-    await Bun.file(`.github/workflows-disabled/${name}.yml`).text(),
-  ) as Workflow;
+  return Bun.YAML.parse(await Bun.file(`.github/workflows/${name}.yml`).text()) as Workflow;
 }
 
-test('inactive PR checks use one Linux job, Bun and dependency caches, cancellation and the unchanged local gate', async () => {
+test('PR checks cover Linux and macOS, Bun and dependency caches, cancellation and the unchanged local gate', async () => {
   const check = await workflow('check');
   expect(Object.keys(check.jobs)).toEqual(['check']);
   expect(Object.keys(check.on).sort()).toEqual(['pull_request', 'push']);
@@ -45,7 +42,10 @@ test('inactive PR checks use one Linux job, Bun and dependency caches, cancellat
   expect(check.concurrency['cancel-in-progress']).toBe(true);
   expect(check.concurrency.group).toContain('github.ref');
   const job = check.jobs.check!;
-  expect(job['runs-on']).toBe('ubuntu-latest');
+  expect(check.on.push).toEqual({ branches: ['main'] });
+  expect(job.strategy?.matrix.os).toEqual(['ubuntu-latest', 'macos-latest']);
+  expect(job['runs-on']).toBe('${{ matrix.os }}');
+  expect(job.permissions).toBeUndefined();
   expect(
     job.steps.find((step) => step.uses?.startsWith('oven-sh/setup-bun@'))?.with?.['bun-version'],
   ).toBe('1.4.5');
@@ -62,12 +62,12 @@ test('inactive PR checks use one Linux job, Bun and dependency caches, cancellat
   expect(job.steps.some((step) => step.run === 'bun run check')).toBe(true);
 });
 
-test('inactive platform builds cover all targets and only manual tag dispatch can create a draft', async () => {
+test('platform builds cover all targets and only manual tag dispatch can create a draft', async () => {
   const builds = await workflow('platform-builds');
   expect(builds.on).toEqual({ push: { tags: ['v*'] }, workflow_dispatch: null });
   expect(builds.permissions).toEqual({ contents: 'read' });
   const job = builds.jobs.build!;
-  expect(job.strategy?.matrix.include.map((item) => item.target).sort()).toEqual([
+  expect(job.strategy?.matrix.include?.map((item) => item.target).sort()).toEqual([
     'darwin-arm64',
     'darwin-x64',
     'linux-arm64',
@@ -111,7 +111,7 @@ test('inactive platform builds cover all targets and only manual tag dispatch ca
   ).toBe(true);
 });
 
-test('inactive workflows pin every action to a commit and Go to an exact version', async () => {
+test('active workflows pin every action to a commit and Go to an exact version', async () => {
   for (const name of ['check', 'platform-builds']) {
     const parsed = await workflow(name);
     for (const job of Object.values(parsed.jobs)) {

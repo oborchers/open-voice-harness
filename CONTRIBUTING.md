@@ -19,8 +19,8 @@ bun run check
 
 The install's `prepare` script sets `core.hooksPath` to `.githooks`. Preserve
 any existing hook policy before installing. The pre-push hook runs the full
-`bun run check` gate. Never bypass it. There is no active GitHub Actions
-workflow for this increment, so report local gate results in the pull request.
+`bun run check` gate. Never bypass it. GitHub Actions also runs the gate on
+Linux and macOS. Report local gate results in the pull request.
 
 ## Choose a focused change
 

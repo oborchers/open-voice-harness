@@ -26,8 +26,8 @@ your project folder. This is a local link, not a package release.
 `bun install` activates the committed pre-push hook through the root `prepare`
 lifecycle script. A normal `git push` runs exactly `bun run check`. The check
 installs dependencies with `--ignore-scripts`, so it never reinstalls its own hook.
-A workflow is prepared at `.github/workflows-disabled/check.yml`. It does not
-activate GitHub Actions. Activation requires the owner's separate approval.
+GitHub Actions runs the same check on Linux and macOS for pull requests and
+pushes to main. See [check.yml](../.github/workflows/check.yml).
 
 ## Configuration
 

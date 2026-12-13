@@ -1,18 +1,19 @@
 # Lean test strategy
 
-Every pull request runs the existing `bun run check` gate. The intended PR runner
-is Linux only, with a target below five minutes. It includes unit tests with
-network access blocked, integration tests with local fakes, backend conformance,
-the native standalone smoke and eight owner-test replays. No paid provider,
-evaluation suite, audio test matrix or network-fault campaign belongs in this gate.
-The workflow templates remain inactive in `.github/workflows-disabled/`.
+Every pull request runs `bun run check` through GitHub Actions on Linux and macOS.
+The target is below five minutes with warm caches. The gate includes unit tests
+with network access blocked, integration tests with local fakes, backend
+conformance, the native standalone smoke and eight owner-test replays. No paid
+provider, evaluation suite, audio test matrix or network-fault campaign belongs
+in this gate.
 `bun run check` is also the local pre-push hook. Do not run a second copy beside it.
 
 Before every release, the owner must complete the
 [listening checklist](release-listening-checklist.md) on the candidate build.
 Also run the [platform distribution smoke](distribution.md#build-and-verify-locally),
 including the Linux container with runtime networking disabled. Release checks
-cover the shipped platforms. They do not add a platform matrix to every PR.
+cover all shipped targets. The pull request gate smokes the native build on
+each runner.
 A green replay cannot replace the owner's listening result.
 
 ## Record a case
@@ -89,10 +90,10 @@ silence from a real model or the acoustic content of the original stream.
 
 Measure a complete gate on an otherwise idle machine, with no parallel build,
 test or push hook. Record platform, head, elapsed seconds, test counts and result
-in the PR. Keep warm-cache local measurements distinct from Linux CI timing.
-There is no active GitHub workflow in this increment, so no remote CI duration
-is claimed. If the gate reaches five minutes, investigate before adding more
-checks. Keep release-only listening and cross-platform smoke outside the PR gate.
+in the PR. Report GitHub Actions timings separately by runner and cache state.
+If the gate reaches five minutes with warm caches, investigate before adding
+more checks. Keep release-only listening and the full distribution matrix
+outside the pull request gate.
 
 The [brief task notice replay](start-quiet.md) uses neutral events from the
 December 12 startup incident. It verifies first delivery of never attempted
