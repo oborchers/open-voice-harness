@@ -145,13 +145,20 @@ test('GPT-Live transcript timing keeps delayed fragments together and separates 
       ...first,
       sequence: 4,
       text: 'Another question.',
-      providerTiming: { startMs: 4000, endMs: 4150 },
+      providerTiming: { startMs: 7400, endMs: 7550 },
+    },
+    {
+      ...first,
+      sequence: 5,
+      text: 'earlier material',
+      providerTiming: { startMs: 100, endMs: 300 },
     },
   ];
   expect(threadItems(fragments, {}, conversationId(1)).map(({ text }) => text)).toEqual([
     'What is the time?',
     'Hello.',
     'Another question.',
+    'earlier material',
   ]);
 });
 test('mode and cancellation questions keep their own wording', () => {

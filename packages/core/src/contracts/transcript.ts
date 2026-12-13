@@ -2,11 +2,17 @@ import type { TranscriptEntry } from './generated';
 
 const adjacentGapMs = 20_000;
 const overlapGapMs = 1_000;
+const earliestGapMs = -5_000;
 
 function gap(previous: TranscriptEntry, next: TranscriptEntry): number {
   if (previous.providerTiming && next.providerTiming)
     return next.providerTiming.startMs - previous.providerTiming.endMs;
   return Date.parse(next.time) - Date.parse(previous.time);
+}
+
+function followsWithin(previous: TranscriptEntry, next: TranscriptEntry, limit: number): boolean {
+  const elapsed = gap(previous, next);
+  return elapsed >= earliestGapMs && elapsed <= limit;
 }
 
 export function voiceContributionId(entry: TranscriptEntry): string | undefined {
@@ -18,7 +24,7 @@ export function voiceOverlapOpen(previous: TranscriptEntry, next: TranscriptEntr
   return (
     next.origin === 'voice' &&
     next.providerGen === previous.providerGen &&
-    gap(previous, next) <= overlapGapMs
+    followsWithin(previous, next, overlapGapMs)
   );
 }
 
@@ -39,7 +45,7 @@ export function joinsVoiceContribution(
   if (id !== undefined || nextId !== undefined) return id === nextId;
   if (adjacent) {
     const limit = previous.providerTiming && next.providerTiming ? overlapGapMs : adjacentGapMs;
-    return gap(previous, next) <= limit;
+    return followsWithin(previous, next, limit);
   }
   // With no ID, only bridge a brief overlap when the next fragment looks like a continuation.
   return (
