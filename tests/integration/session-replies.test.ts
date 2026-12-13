@@ -24,11 +24,12 @@ model="test"
 api_key="env:OPENAI_API_KEY"
 `;
 
-function fixture() {
+function fixture(stall = false) {
   const options = workspace(gpt);
   const calls: JsonValue[] = [];
   const methods: { method: string; params: JsonValue | undefined }[] = [];
   const ref = { type: 'string', minLength: 1, maxLength: 128 };
+  const gate = Promise.withResolvers<void>();
   const session = httpPeer({
     capabilities: { tools: {}, extensions: { 'io.modelcontextprotocol/tasks': {} } },
     onMethod: (method, params) => methods.push({ method, params }),
@@ -59,6 +60,7 @@ function fixture() {
       },
     ],
     onCall: (args) => calls.push(args!),
+    ...(stall ? { callGate: gate.promise } : {}),
     result: (name, args) => {
       if ((args as { name?: string })?.name === 'reject')
         return { isError: true, content: [{ type: 'text', text: 'Session unavailable.' }] };
@@ -70,12 +72,13 @@ function fixture() {
       };
     },
   });
+  cleanup.push(gate.resolve);
   put(
     join(options.home, 'mcp.toml'),
     `config_version=1
 [servers.session]
 transport="http"
-url="${session.url}"`,
+url="${session.url}"${stall ? '\ntimeout_ms=500' : ''}`,
   );
   const auth = (name: string) => ({ Authorization: `Bearer ${createToken(options, name)}` });
   const reply = auth('research');
@@ -210,6 +213,32 @@ test('only live calls are tracked, and an MCP rejection closes the question', as
   expect(await invoke(peer, 'pending', 'session_questions', { offset: 0 })).toEqual({
     questions: [],
     nextOffset: null,
+  });
+});
+
+test('a session question stays open when the MCP server receives it but the acknowledgement times out', async () => {
+  const { peer, runtime, calls, reply } = fixture(true);
+  await runtime.mcp.discover('session');
+  await client(runtime.url, cleanup);
+  const question = { name: 'research', text: 'Which branch?' };
+  expect(await invoke(peer, 'unknown', 'session__ask_session', question, 'unknown')).toEqual({
+    status: 'unknown',
+    reason: 'idle_timeout',
+  });
+  const reference = (calls[0] as { ovh_ref: string }).ovh_ref;
+  expect(await invoke(peer, 'pending', 'session_questions', { offset: 0 })).toEqual({
+    questions: [{ reference, sender: 'research', question: question.text, delivery: 'unknown' }],
+    nextOffset: null,
+  });
+  const accepted = await rpc(
+    runtime.url,
+    'tools/call',
+    { name: 'notify', arguments: { in_reply_to: reference, text: 'Use main.', priority: 'pause' } },
+    false,
+    reply,
+  );
+  expect(accepted.result['structuredContent']).toMatchObject({
+    details: { sender: 'research', in_reply_to: reference },
   });
 });
 

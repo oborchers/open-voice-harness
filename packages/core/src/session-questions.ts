@@ -39,6 +39,14 @@ export class SessionQuestions {
       .run(reference);
   }
 
+  markUnknown(reference: string): void {
+    this.db
+      .query(
+        'UPDATE session_questions SET delivery_unknown=1 WHERE reference=? AND reply_id IS NULL',
+      )
+      .run(reference);
+  }
+
   answer(reference: string, id: MessageId): void {
     this.db.query('UPDATE session_questions SET reply_id=? WHERE reference=?').run(id, reference);
   }
@@ -47,15 +55,19 @@ export class SessionQuestions {
     const size = 10;
     const rows = this.db
       .query(
-        `SELECT reference, sender, substr(question,1,240) AS question FROM session_questions
+        `SELECT reference, sender, substr(question,1,240) AS question, delivery_unknown AS unknown
+         FROM session_questions
          WHERE session_id=? AND reply_id IS NULL ORDER BY reference LIMIT ? OFFSET ?`,
       )
-      .all(sessionId, size + 1, offset) as Pick<
+      .all(sessionId, size + 1, offset) as (Pick<
       SessionQuestion,
       'reference' | 'sender' | 'question'
-    >[];
+    > & { unknown: number })[];
     return {
-      questions: rows.slice(0, size),
+      questions: rows.slice(0, size).map(({ unknown, ...question }) => ({
+        ...question,
+        ...(unknown ? { delivery: 'unknown' } : {}),
+      })),
       nextOffset: rows.length > size ? offset + size : null,
     };
   }

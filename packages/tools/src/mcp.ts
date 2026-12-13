@@ -50,6 +50,7 @@ interface ReplyTracking {
   begin(reference: string, sender: string, question: string): void;
   acknowledge(reference: string, sender: string): void;
   reject(reference: string): void;
+  markUnknown(reference: string): void;
 }
 
 function fields(value: JsonValue | undefined): Record<string, JsonValue> {
@@ -352,10 +353,30 @@ export class McpTools implements McpCall {
         ? { ...input, ovh_ref: reference }
         : input;
     if (!validate(args)) return { status: 'failed', reason: 'Invalid MCP arguments' };
-    if (reference) this.trackQuestion(route, reference, input);
-    const result = await route.server.call(route.tool, args, signal);
-    if (reference) this.trackAcknowledgement(reference, result);
+    const result = reference
+      ? await this.callWithReply(route, reference, args, signal)
+      : await route.server.call(route.tool, args, signal);
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
+  }
+  private async callWithReply(
+    route: Route,
+    reference: string,
+    args: JsonValue,
+    signal?: AbortSignal,
+  ): Promise<JsonValue> {
+    this.trackQuestion(route, reference, args);
+    let dispatched = false;
+    const result = await route.server
+      .call(route.tool, args, signal, () => {
+        dispatched = true;
+      })
+      .catch((error: unknown) => {
+        if (dispatched) this.replies!.markUnknown(reference);
+        else this.replies!.reject(reference);
+        throw error;
+      });
+    this.trackAcknowledgement(reference, result);
+    return result;
   }
   private trackQuestion(route: Route, reference: string, value: JsonValue): void {
     const input = fields(value);
@@ -369,15 +390,20 @@ export class McpTools implements McpCall {
   }
   private trackAcknowledgement(reference: string, result: JsonValue): void {
     const raw = fields(result);
-    const acknowledgement = fields(mcpValue(result));
     const status = raw['status'];
+    if (status === 'unknown') {
+      this.replies!.markUnknown(reference);
+      return;
+    }
     if (
       raw['isError'] === true ||
       (typeof status === 'string' && ['failed', 'unavailable', 'needs auth'].includes(status))
     )
       this.replies!.reject(reference);
-    else if (typeof acknowledgement['reply_sender'] === 'string' && acknowledgement['reply_sender'])
-      this.replies!.acknowledge(reference, acknowledgement['reply_sender']);
+    else {
+      const sender = fields(mcpValue(result))['reply_sender'];
+      if (typeof sender === 'string' && sender) this.replies!.acknowledge(reference, sender);
+    }
   }
   private async context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {
     const server = this.servers.get(input.server);

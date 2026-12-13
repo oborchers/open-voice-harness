@@ -35,7 +35,7 @@ const schema = `
   CREATE TABLE IF NOT EXISTS idempotency (scope TEXT NOT NULL, key TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY(scope,key));
   CREATE TABLE IF NOT EXISTS session_questions (
     reference TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-    sender TEXT NOT NULL, question TEXT NOT NULL, reply_id TEXT
+    sender TEXT NOT NULL, question TEXT NOT NULL, reply_id TEXT, delivery_unknown INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS session_questions_open ON session_questions(session_id,reference) WHERE reply_id IS NULL;
   CREATE INDEX IF NOT EXISTS events_session_seq ON events(session_id,seq);

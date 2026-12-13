@@ -14,7 +14,8 @@ export const messageTools = [
   },
   {
     name: 'notify',
-    description: 'Queue an external message for voice delivery.',
+    description:
+      'Queue an external message for voice delivery. Use in_reply_to to answer an Open Voice Harness call question. Only the requested session can answer. A linked reply always uses pause priority.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

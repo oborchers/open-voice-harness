@@ -1839,8 +1839,10 @@ still delays the response.
 Open Voice Harness records the expected reply sender from
 `_meta["open-voice-harness/reply-sender"]` on the tool descriptor or the
 `name` argument. A successful result can supply the canonical `reply_sender`
-in structured content or a JSON text result. That name replaces the original
-target for pending replies. Use `text` or `question` for the caller's question.
+in structured content or a JSON text result. Once Open Voice Harness receives
+the acknowledgement, the canonical name applies to subsequent replies.
+Before acknowledgement, the original name or alias is used.
+Use `text` or `question` for the caller's question.
 Other callers use the original MCP arguments.
 
 Voice provider calls enter the reusable core `EffectGate`, which owns the existing
@@ -2188,7 +2190,10 @@ advertises Tasks support.
 
 The Live tool `session_questions` reads the current conversation's unanswered
 session questions in pages. It reports the expected sender and a short
-question preview. Include it in a profile's explicit tool allowlist to let
+question preview. A definite dispatch failure removes the question. If the
+outcome is uncertain after dispatch, the question stays open with
+`delivery: "unknown"`. Open questions have no expiry.
+Include the tool in a profile's explicit allowlist to let
 the caller ask which sessions still owe an answer.
 
 When a user transcript confirms that speech interrupted a question or notice, delivery

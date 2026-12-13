@@ -202,6 +202,7 @@ function diagnosedMcp(
         store.sessionQuestions.begin(reference, sessionId, sender, question),
       acknowledge: (reference, sender) => store.sessionQuestions.acknowledge(reference, sender),
       reject: (reference) => store.sessionQuestions.reject(reference),
+      markUnknown: (reference) => store.sessionQuestions.markUnknown(reference),
     },
   );
   return {
