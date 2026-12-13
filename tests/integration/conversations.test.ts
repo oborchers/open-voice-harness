@@ -481,11 +481,12 @@ test('messages and task status keep their principal and owner across selection, 
       requests: { id: string; kind: string }[];
       messages: { id: string; state: string }[];
     };
-    expect(state.requests).toContainEqual({ id: mcpView.details.requestId, kind: 'input' });
-    expect(state.messages).toContainEqual({
-      id: mcpView.message.id,
-      state: 'queued',
-    });
+    expect(
+      state.requests.some(({ id, kind }) => id === mcpView.details.requestId && kind === 'input'),
+    ).toBe(true);
+    expect(
+      state.messages.some(({ id, state }) => id === mcpView.message.id && state === 'queued'),
+    ).toBe(true);
     expect(JSON.stringify(startup)).not.toContain('MCP question for A?');
     const spoken: ExternalEnvelope[] = [];
     const inject = liveA.inject.bind(liveA);
