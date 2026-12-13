@@ -9,6 +9,7 @@ import type {
 import type {
   AttachmentId,
   BrowserEffectiveConfig,
+  RuleFiles,
   Conversation,
   ConversationAttachment,
   TypedMessage,
@@ -36,6 +37,7 @@ export interface Api {
   secrets(): Promise<SecretSlotList>;
   saveSecret(reference: string, value: string): Promise<void>;
   effectiveConfig(): Promise<BrowserEffectiveConfig>;
+  ruleFiles(): Promise<RuleFiles>;
   saveSetup(input: SetupInput): Promise<SetupResult>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
   saveEarconSettings(
@@ -179,6 +181,7 @@ export function httpApi(
     ...secretApi(fetch, json),
     setupStatus: () => json('/v1/setup'),
     effectiveConfig: () => json('/v1/settings/effective'),
+    ruleFiles: () => json('/v1/settings/rule-files'),
     saveSetup: (input) => saveSetup(fetch, input),
     ...voiceSettingsApi(json),
     async setApprovalMode(mode) {

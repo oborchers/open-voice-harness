@@ -1,6 +1,7 @@
 import type { LiveConnect } from '@ovh/core/contracts';
 import { geminiDeclarations } from './gemini-tools';
 import { quoted } from './protocol';
+import { geminiSpeechCode } from './languages';
 
 function activityDetection(input: LiveConnect) {
   if (input.interruptionSource === 'local') return { disabled: true };
@@ -20,7 +21,8 @@ function activityDetection(input: LiveConnect) {
 export function geminiSetup(input: LiveConnect, handle?: string) {
   const declarations = geminiDeclarations(input.tools);
   const automaticActivityDetection = activityDetection(input);
-  const { voice, language } = input;
+  const { voice } = input;
+  const language = geminiSpeechCode(input.language);
   return {
     setup: {
       model: `models/${input.model}`,

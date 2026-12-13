@@ -6,6 +6,7 @@ import { ReasoningControls, reasoningSettings, ReasoningStatus } from './reasoni
 import { AdapterSetting } from './adapter-setting';
 import { SettingSelect } from './setting-select';
 import { SettingsFooter } from './settings-status';
+import { LanguageSetting } from './language-setting';
 
 type Part = 'models' | 'voice';
 type Field = LiveSettings['adapters'][number]['descriptor']['settings'][number];
@@ -43,10 +44,19 @@ export function LiveOptions({
   const here = new Set(
     current.descriptor.settings.filter((field) => partOf(field) === part).map(({ key }) => key),
   );
+  const language = part === 'voice' ? settings.language : undefined;
   const reset = () =>
-    saveFields(
-      Object.fromEntries(Object.entries(current.overrides).filter(([key]) => !here.has(key))),
-    );
+    save({
+      ...(language?.overridden ? { language: null } : {}),
+      adapters: {
+        [settings.selected]: {
+          configVersion: current.descriptor.configVersion,
+          values: Object.fromEntries(
+            Object.entries(current.overrides).filter(([key]) => !here.has(key)),
+          ),
+        },
+      },
+    });
   return (
     <section aria-labelledby="live-settings-heading" className="space-y-5">
       <h3 id="live-settings-heading" className="sr-only">
@@ -71,6 +81,16 @@ export function LiveOptions({
         settings={current}
         disabled={status.busy}
         change={change}
+        language={
+          language && (
+            <LanguageSetting
+              key={language.value}
+              settings={language}
+              disabled={status.busy}
+              save={(language) => save({ language })}
+            />
+          )
+        }
         reasoning={
           reasoning && (
             <section className="space-y-3">
@@ -85,7 +105,9 @@ export function LiveOptions({
         status={status}
         reset={reset}
         resetLabel={part === 'voice' ? 'Reset voice' : 'Reset to defaults'}
-        disabled={!Object.keys(current.overrides).some((key) => here.has(key))}
+        disabled={
+          !language?.overridden && !Object.keys(current.overrides).some((key) => here.has(key))
+        }
       />
     </section>
   );
@@ -102,12 +124,14 @@ function AdapterFields({
   settings,
   disabled,
   change,
+  language,
   reasoning,
 }: {
   part: Part;
   settings: LiveSettings['adapters'][number];
   disabled: boolean;
   change: (key: string, value: AdapterSettingValue) => void;
+  language: ReactNode;
   reasoning: ReactNode;
 }) {
   const visible = settings.descriptor.settings.filter(
@@ -129,7 +153,7 @@ function AdapterFields({
         const heading = id === 'voice' && part === 'models' ? 'Model' : title;
         return (
           <Fragment key={id}>
-            {fields.length > 0 && (
+            {(fields.length > 0 || (id === 'voice' && language)) && (
               <section className="space-y-3">
                 <h4 className="text-xs font-medium text-muted">{heading}</h4>
                 {fields.map((field) => (
@@ -141,6 +165,7 @@ function AdapterFields({
                     change={(value) => change(field.key, value)}
                   />
                 ))}
+                {id === 'voice' && language}
               </section>
             )}
             {id === 'voice' && reasoning}

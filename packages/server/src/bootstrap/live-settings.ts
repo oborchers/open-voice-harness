@@ -13,6 +13,7 @@ import type {
   RuntimeConfig,
 } from '@ovh/core/contracts';
 import { parseLiveSettingsInput } from '@ovh/core';
+import { liveLanguages } from '@ovh/live';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
 import { adapterValues, profileValues, validField, visibleField } from './adapter-profile';
 import type { configuration } from './configuration';
@@ -109,8 +110,10 @@ export function liveSettings(
         else versioned.delete(id);
       }
       const adapter = value.adapter ?? overrides.adapter;
+      const language = value.language === undefined ? overrides.language : value.language;
       const next = {
         ...(adapter && adapter !== base.values.profile.live.adapter ? { adapter } : {}),
+        ...(language != null ? { language } : {}),
         adapters: Object.fromEntries(versioned),
       };
       const target = mergedProfile(base.values.profile, next);
@@ -144,9 +147,17 @@ async function publicSettings(
   const snapshot = { ...config, values: { ...config.values } };
   const selected = snapshot.values.profile.live.adapter;
   if (!selected) throw new InputError('Live setup required');
+  const value = configuredLanguage(snapshot);
+  const defaultLanguage = configuredLanguage(base);
   return {
     selected,
     selectedOrigin: snapshot.origins['profile.live.adapter'] ?? 'defaults',
+    language: {
+      ...(value === undefined ? {} : { value }),
+      ...(defaultLanguage === undefined ? {} : { default: defaultLanguage }),
+      overridden: saved.language != null,
+      options: liveLanguages(selected),
+    },
     adapters: await Promise.all(
       registry.definitions.map(async (definition) => {
         const id = definition.descriptor.id;
@@ -335,7 +346,10 @@ function loadLive(
       console.warn(`Ignoring saved Live settings for ${id}.`);
     }
   }
-  const normalized = { adapters: Object.fromEntries(adapters) };
+  const normalized = {
+    adapters: Object.fromEntries(adapters),
+    ...(parsed.language != null ? { language: parsed.language } : {}),
+  };
   if (!parsed.adapter) return normalized;
   if (
     !selectionIssue(
@@ -381,6 +395,7 @@ function originPath(id: string, key: string): string {
 
 function mergedProfile(base: Profile, overrides: LiveSettingsInput): Profile {
   const profile = structuredClone(base);
+  if (overrides.language != null) profile.language = overrides.language;
   if (overrides.adapter) profile.live.adapter = overrides.adapter;
   const adapters = new Map(Object.entries(profile.live.adapters ?? {}));
   for (const [id, block] of Object.entries(overrides.adapters ?? {}))
@@ -403,6 +418,7 @@ function applySettings(
     ),
   };
   if (overrides.adapter) origins['profile.live.adapter'] = 'browser-settings';
+  if (overrides.language != null) origins['profile.language'] = 'browser-settings';
   for (const [id, block] of Object.entries(overrides.adapters ?? {}))
     for (const key of Object.keys(block.values)) origins[originPath(id, key)] = 'browser-settings';
   applyEarcons(profile, origins, soundOverrides);
@@ -413,4 +429,10 @@ function applySettings(
       name: profile.live.adapter,
       origin: origins['profile.live.adapter'] ?? 'defaults',
     };
+}
+
+function configuredLanguage(config: EffectiveConfig): string | undefined {
+  return config.origins['profile.language'] === 'defaults'
+    ? undefined
+    : config.values.profile.language;
 }

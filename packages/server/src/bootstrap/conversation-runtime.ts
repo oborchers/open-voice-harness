@@ -201,6 +201,7 @@ function assembleVoice(
     },
     liveProvider: provider.current,
     liveAdapterId: provider.adapterId,
+    ruleFiles: services.ruleFiles,
   };
 }
 function profileRevision(

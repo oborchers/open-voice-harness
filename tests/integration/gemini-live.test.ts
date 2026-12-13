@@ -159,6 +159,13 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     expect(requests[0]).toMatchObject({
       setup: {
         generationConfig: { speechConfig: { languageCode: 'de-DE' } },
+        systemInstruction: {
+          parts: [
+            expect.objectContaining({
+              text: expect.stringContaining('Speak in the language "de-DE".'),
+            }),
+          ],
+        },
         tools: [
           {
             functionDeclarations: expect.arrayContaining([

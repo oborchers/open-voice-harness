@@ -662,6 +662,15 @@ export type SetupIssue =
  * via the `definition` "EarconChoice".
  */
 export type EarconChoice = "stock" | "profile" | "off";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RuleFiles".
+ */
+export type RuleFiles = {
+  path: string;
+  kind: "global-rule" | "project-rule" | "skill";
+  loaded: boolean;
+}[];
 
 export interface RuntimeContracts {
   [k: string]: unknown;
@@ -4042,6 +4051,10 @@ export interface TypedMessageDelta {
  * via the `definition` "LiveSettingsInput".
  */
 export interface LiveSettingsInput {
+  /**
+   * Set the profile language for the next call. Null clears the browser override.
+   */
+  language?: string | null;
   adapter?: AdapterName;
   adapters?: {
     [k: string]: AdapterSettingsBlock;
@@ -4132,6 +4145,12 @@ export interface LiveSelectionStatus {
 export interface LiveSettings {
   selected: AdapterName;
   selectedOrigin: string;
+  language?: {
+    value?: string;
+    default?: string;
+    overridden: boolean;
+    options: string[];
+  };
   adapters: LiveAdapterSettings[];
   call?: LiveSelectionStatus;
   applies: "next-call";

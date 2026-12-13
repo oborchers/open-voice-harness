@@ -114,7 +114,7 @@ export function toolServices(
   const { config, cwd } = loaded;
   const profile = config.values.profile;
   const layers = hookLayers(loaded);
-  const { sources, prompt } = loadSources(loaded, layers);
+  const { sources, prompt, ruleFiles } = loadSources(loaded, layers);
   for (const message of sources.diagnostics ?? [])
     store.recordEvent(sessionId, 'sources.diagnostic', { message });
   const runtime = new ToolRuntime(cwd, profile);
@@ -174,6 +174,7 @@ export function toolServices(
     },
     mcp,
     sources,
+    ruleFiles,
     runtime,
     hostedTools,
     prompt,

@@ -14,7 +14,8 @@ import { UnlockConnect } from '../unlock-connect';
 import { UnlockSearch } from '../unlock-search';
 import { UnlockTools } from '../unlock-tools';
 import { ApiKeys } from './api-keys';
-import { Account, Advanced, McpServers, Personalization } from './file-pages';
+import { Account, Advanced, McpServers } from './file-pages';
+import { Personalization } from './personalization';
 import { Loaded, LoadResult } from './loaded';
 import { pathOf, type PageId } from './pages';
 
@@ -102,7 +103,11 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
     case 'diagnostics':
       return <EffectiveConfiguration api={api} signIn={signIn} />;
     case 'personalization':
-      return <Personalization profile={profile} />;
+      return (
+        <Loaded load={() => api.ruleFiles()} signIn={signIn}>
+          {(files) => <Personalization files={files} />}
+        </Loaded>
+      );
     case 'mcp':
       return <McpServers profile={profile} />;
     case 'account':

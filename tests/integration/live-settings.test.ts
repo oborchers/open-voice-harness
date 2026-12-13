@@ -188,7 +188,7 @@ test('tokens cannot change browser settings and split listeners keep browser ope
     f.close();
   }
 });
-test('a Live setting updates the provider only on the next call, including resume of the same conversation', async () => {
+test('voice and language update on the next call in the same conversation', async () => {
   const f = fixtureRuntime();
   const connect = async () => {
     const ws = new WebSocket(
@@ -219,12 +219,17 @@ test('a Live setting updates the provider only on the next call, including resum
   try {
     const first = await connect();
     const original = f.runtime.live;
-    expect((await f.request(patch({ voice: 'flitz' }))).status).toBe(200);
+    expect(await f.read()).toMatchObject({
+      language: { overridden: false, options: expect.arrayContaining(['de']) },
+    });
+    expect((await f.read()).language).not.toHaveProperty('value');
+    expect((await f.request({ ...patch({ voice: 'flitz' }), language: 'de-DE' })).status).toBe(200);
     expect((await f.sound({ enabled: false, assets: { ended: 'off' } })).status).toBe(200);
     expect(first.welcome.earcons).toBe(true);
     expect(f.runtime.live).toBe(original);
     expect(f.providers.length).toBe(1);
     expect(f.providers[0]?.inputs.at(-1)?.voice).toBe('nuri');
+    expect(f.providers[0]?.inputs.at(-1)?.instructions).not.toContain('Speak in the language');
     first.ws.send(JSON.stringify({ type: 'finish' }));
     await new Promise<void>((resolve) => {
       first.ws.onclose = () => resolve();
@@ -232,11 +237,23 @@ test('a Live setting updates the provider only on the next call, including resum
     const second = await connect();
     expect(f.providers.length).toBe(2);
     expect(f.providers[1]?.inputs.at(-1)?.voice).toBe('flitz');
+    expect(f.providers[1]?.inputs.at(-1)?.instructions).toContain('Speak in the language "de-DE".');
     expect(f.runtime.live).not.toBe(original);
     expect(second.welcome.transport).toBe('websocket');
     expect(second.welcome.earcons).toBe(false);
     expect(second.welcome.earconAssets['ended']).toBe('');
     second.ws.close();
+    f.restart();
+    expect((await f.read()).language).toMatchObject({ value: 'de-DE', overridden: true });
+    expect((await f.request({ adapter: 'gemini-live' })).status).toBe(200);
+    expect((await f.read()).language).toMatchObject({
+      value: 'de-DE',
+      options: expect.arrayContaining(['zh-Hant']),
+    });
+    expect((await f.request({ language: null })).status).toBe(200);
+    const reset = (await f.read()).language;
+    expect(reset?.overridden).toBe(false);
+    expect(reset).not.toHaveProperty('value');
   } finally {
     f.close();
   }
