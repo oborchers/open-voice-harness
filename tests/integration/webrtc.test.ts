@@ -244,13 +244,11 @@ test('WebRTC posts bounded startup instructions when a rule is oversized', async
   );
   await b.until('transcript');
   const phases = app.store.events(0).filter((event) => event.type === 'live.rtc.startup');
-  expect(phases.map((event) => event.data)).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ phase: 'instructions_appending', parts: count }),
-      expect.objectContaining({ phase: 'instructions_sent', parts: count }),
-      expect.objectContaining({ phase: 'instructions_acknowledged' }),
-    ]),
-  );
+  expect(phases.slice(-3)).toMatchObject([
+    { data: { phase: 'instructions_appending', parts: count } },
+    { data: { phase: 'instructions_sent', parts: count } },
+    { data: { phase: 'instructions_acknowledged' } },
+  ]);
 });
 
 test('real signaling sends the answer before sideband readiness and keeps SDP out of logs', async () => {
