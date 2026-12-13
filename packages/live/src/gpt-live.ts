@@ -377,6 +377,9 @@ export class GptLive implements LiveAdapter {
       role: type === gptProviderEvents.inputTranscriptDelta ? 'user' : 'assistant',
       text: text(event['delta']),
       ...(typeof event['event_id'] === 'string' ? { providerEventId: event['event_id'] } : {}),
+      ...(type === gptProviderEvents.inputTranscriptDelta && typeof event['input_id'] === 'string'
+        ? { inputId: event['input_id'] }
+        : {}),
       ...(typeof event['response_id'] === 'string' ? { responseId: event['response_id'] } : {}),
     });
   }

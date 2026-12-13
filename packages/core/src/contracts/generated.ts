@@ -444,6 +444,7 @@ export type LiveEvent =
       role: "user" | "assistant";
       text: string;
       providerEventId?: string;
+      inputId?: string;
       responseId?: string;
     }
   | {
@@ -3405,6 +3406,7 @@ export interface TranscriptInput {
   taskId?: TaskId;
   messageId?: MessageId;
   typedMessageId?: TypedMessageId;
+  inputId?: string;
   responseId?: string;
   providerGen?: number;
 }
@@ -3426,6 +3428,7 @@ export interface TranscriptEntry {
   taskId?: TaskId;
   messageId?: MessageId;
   typedMessageId?: TypedMessageId;
+  inputId?: string;
   responseId?: string;
   providerGen?: number;
 }

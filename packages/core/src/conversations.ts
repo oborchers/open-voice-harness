@@ -1,5 +1,11 @@
 import { conversationId } from './backend-contracts';
-import { parseId } from './contracts';
+import {
+  joinsVoiceContribution,
+  parseId,
+  transcriptTitle,
+  voiceContributionId,
+  voiceOverlapOpen,
+} from './contracts';
 import type {
   AttachmentId,
   Clock,
@@ -18,7 +24,6 @@ import { parseTranscriptInput } from './validation';
 export class ConversationMissing extends Error {}
 interface Metadata {
   session_id: SessionId;
-  title: string;
   created_at: string;
   activity_at: string;
 }
@@ -83,10 +88,43 @@ export class Conversations {
     return {
       id: conversationId(row.session_id),
       sessionId: row.session_id,
-      title: row.title.replace(/\s+/gu, ' ').trim() || 'New conversation',
+      title: this.openingTitle(row.session_id) || 'New conversation',
       createdAt: row.created_at,
       lastActivityAt: row.activity_at,
     };
+  }
+  private openingTitle(id: SessionId): string {
+    const row = this.db
+      .query(
+        `SELECT sequence,value FROM transcript WHERE session_id=?
+        AND json_extract(value,'$.role')='user' AND trim(json_extract(value,'$.text'))!=''
+        ORDER BY sequence LIMIT 1`,
+      )
+      .get(id) as Row | null;
+    if (!row) return '';
+    const first = { ...(JSON.parse(row.value) as TranscriptEntry), sequence: row.sequence };
+    if (first.origin !== 'voice') return transcriptTitle(first.text);
+    return transcriptTitle(first.text + this.openingVoiceDeltas(id, first));
+  }
+  private openingVoiceDeltas(id: SessionId, first: TranscriptEntry): string {
+    let tail = '';
+    let previous = first;
+    let last = first;
+    const identified = voiceContributionId(first) !== undefined;
+    while (Array.from(transcriptTitle(first.text + tail)).length < 120) {
+      const entries = this.rows(id, last.sequence, 32);
+      if (!entries.length) break;
+      for (const entry of entries) {
+        if (joinsVoiceContribution(previous, entry, previous === last)) {
+          tail += entry.text;
+          previous = entry;
+        } else if (!identified && (entry.role === 'user' || !voiceOverlapOpen(previous, entry))) {
+          return tail;
+        }
+        last = entry;
+      }
+    }
+    return tail;
   }
   list(folder: string, limit: number, cursor = Number.MAX_SAFE_INTEGER): ConversationPage {
     const rows = this.db
@@ -247,11 +285,7 @@ export class Conversations {
           attachments: input.attachments,
         }),
       ) as { sequence: number };
-    this.db
-      .query(
-        "UPDATE conversations SET activity_at=?,title=CASE WHEN title_open=1 AND ?='user' THEN substr(title||?,1,120) ELSE title END,title_open=CASE WHEN ?!='user' AND title!='' THEN 0 ELSE title_open END WHERE session_id=?",
-      )
-      .run(time, input.role, input.text, input.role, id);
+    this.db.query('UPDATE conversations SET activity_at=? WHERE session_id=?').run(time, id);
     return { ...entry, sequence: row.sequence };
   }
   /** Settle what is still unconfirmed for one answer. A settled answer never changes again. */

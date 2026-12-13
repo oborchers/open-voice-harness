@@ -63,11 +63,10 @@ test('report command selects latest folder session or explicit ID, works offline
       output.mockRestore();
       process.exitCode = 0;
     }
-    expect(() => main(['report', '--home', home])).toThrow('Session not found');
+    expect(report({ home, cwd: home }).sessionId).toBe(latest);
     expect(report({ home, cwd }).status).toBe('PASS');
     expect(report({ home, cwd }, first).status).toBe('FAIL');
     expect(() => report({ home, cwd }, 'missing')).toThrow('Session not found');
-    expect(() => report({ home, cwd: home })).toThrow('Session not found');
     for (const [id, code, status] of [
       [first, 1, 'FAIL'],
       [latest, 0, 'PASS'],
@@ -81,6 +80,11 @@ test('report command selects latest folder session or explicit ID, works offline
     const plain = Bun.spawnSync([process.execPath, cli, 'report', '--home', home], { cwd });
     expect(plain.exitCode).toBe(0);
     expect(plain.stdout.toString()).toContain('Timeline:');
+    const outside = Bun.spawnSync([process.execPath, cli, 'report', '--home', home, '--json'], {
+      cwd: home,
+    });
+    expect(outside.exitCode).toBe(0);
+    expect(JSON.parse(outside.stdout.toString())).toMatchObject({ sessionId: latest });
     for (const field of ['stop_1_1_3', 'steer_1', 'rejected', 'providerAcceptance'])
       expect(plain.stdout.toString()).toContain(field);
     const linkedJson = Bun.spawnSync(

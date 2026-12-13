@@ -3283,6 +3283,9 @@
             "providerEventId": {
               "type": "string"
             },
+            "inputId": {
+              "type": "string"
+            },
             "responseId": {
               "type": "string"
             }
@@ -6701,6 +6704,9 @@
         "typedMessageId": {
           "$ref": "#/$defs/TypedMessageId"
         },
+        "inputId": {
+          "type": "string"
+        },
         "responseId": {
           "type": "string"
         },
@@ -6759,6 +6765,9 @@
         },
         "typedMessageId": {
           "$ref": "#/$defs/TypedMessageId"
+        },
+        "inputId": {
+          "type": "string"
         },
         "responseId": {
           "type": "string"

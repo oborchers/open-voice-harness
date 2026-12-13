@@ -4,6 +4,7 @@ import type { Phase } from '../state/call';
 import { taskBoard } from '../state/tasks';
 import { threadItems } from '../state/thread';
 import type { Conversation, TypedMessageInput } from '@ovh/core/contracts';
+import { transcriptTitle } from '@ovh/core/contracts';
 import type { Deletion } from './delete-dialog';
 import { displayTitle, emptyTitle } from './title';
 import { useCall, useConversations, useHistory, useSession } from './hooks';
@@ -66,6 +67,13 @@ export function useWorkspace(ports: Ports) {
     [session.tasks, session.requests],
   );
   const listed = conversations.page?.conversations.find((entry) => entry.id === viewed);
+  const opening =
+    history && !history.failed
+      ? items.find((item) => item.role === 'user' && item.text.trim())?.text
+      : undefined;
+  const title = opening
+    ? transcriptTitle(opening)
+    : (listed?.title ?? history?.conversation?.title);
   const pending = Object.values(typed).filter(
     (message) => message.conversationId === viewed && ['queued', 'running'].includes(message.state),
   );
@@ -79,12 +87,23 @@ export function useWorkspace(ports: Ports) {
     folder: session.folder,
     autoApprove: session.approvalMode === 'auto',
     notice: notice ?? endNotice(state),
-    title: viewed ? displayTitle(listed?.title ?? history?.conversation?.title ?? emptyTitle) : '',
+    title: viewed ? displayTitle(title ?? emptyTitle) : '',
     loading: !!viewed && !history,
     historyFailed: history?.failed ?? false,
     items,
     board,
-    conversations,
+    conversations:
+      opening && title && conversations.page
+        ? {
+            ...conversations,
+            page: {
+              ...conversations.page,
+              conversations: conversations.page.conversations.map((entry) =>
+                entry.id === viewed ? { ...entry, title } : entry,
+              ),
+            },
+          }
+        : conversations,
     deliver,
     working: currentTyped !== undefined,
     currentTyped,
