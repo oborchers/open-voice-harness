@@ -27,6 +27,10 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
     /* Already exited. */
   }
 }
+function stopGroup(pid: number): Promise<void> {
+  signalGroup(pid, 'SIGTERM');
+  return Bun.sleep(100).then(() => signalGroup(pid, 'SIGKILL'));
+}
 /** Own a process group, including grandchildren, without inheriting server credentials. */
 export class ToolProcesses {
   private readonly running = new Map<() => void, AbortSignal | undefined>();
@@ -68,10 +72,7 @@ export class ToolProcesses {
       });
       let escalation: Promise<void> | undefined;
       const stop = () => {
-        const pid = child.pid;
-        if (!pid || escalation) return;
-        signalGroup(pid, 'SIGTERM');
-        escalation = Bun.sleep(100).then(() => signalGroup(pid, 'SIGKILL'));
+        if (child.pid && !escalation) escalation = stopGroup(child.pid);
       };
       this.running.set(stop, signal);
       signal?.addEventListener('abort', stop, { once: true });
@@ -106,13 +107,8 @@ export class ToolProcesses {
           clearTimeout(drainLimit);
           finish();
           // A leader can exit and close its pipes while a descendant still ignores TERM.
-          resolve(
-            Promise.resolve(escalation).then(() => ({
-              exitCode: code ?? -1,
-              timedOut,
-              ...output.result(),
-            })),
-          );
+          const result = { exitCode: code ?? -1, timedOut, ...output.result() };
+          resolve(escalation ? escalation.then(() => result) : result);
         };
         // Drain final stdout, but never wait indefinitely for an app's inherited pipes.
         const drainLimit = setTimeout(complete, escalation ? 150 : 50);

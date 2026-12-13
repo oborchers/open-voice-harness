@@ -1,6 +1,7 @@
 import { agentLaunchEnvironment } from '@ovh/live';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { afterEach, expect, test, spyOn } from 'bun:test';
+import { rejects } from '../rejections';
 import {
   mkdtempSync,
   mkdirSync,
@@ -301,7 +302,7 @@ test('real op subprocess receives stdin template, never argv values or unrelated
     `#!${process.execPath}\nconsole.error('op-sentinel');process.exit(1);`,
     { mode: 0o700 },
   );
-  await expect(store.get('vault/item/password')).rejects.toThrow('op: unavailable');
+  await rejects(store.get('vault/item/password'), 'op: unavailable');
 });
 
 import { main } from '../../apps/cli';
