@@ -25,7 +25,12 @@ type Workflow = {
       if?: string;
       needs?: string;
       permissions?: Record<string, string>;
-      steps: { if?: string; uses?: string; run?: string; with?: Record<string, string> }[];
+      steps: {
+        if?: string;
+        uses?: string;
+        run?: string;
+        with?: Record<string, string | boolean>;
+      }[];
       strategy?: { matrix: { os?: string[]; include?: { target: string; runner: string }[] } };
     }
   >;
@@ -52,8 +57,10 @@ test('PR checks cover Linux and macOS, Bun and dependency caches, cancellation a
   expect(job.steps.filter((step) => step.uses?.startsWith('actions/cache@'))).toHaveLength(3);
   const paths = job.steps.flatMap((step) => step.with?.path ?? []);
   expect(paths).toContain('~/.bun');
-  expect(paths.some((path) => path.includes('node_modules'))).toBe(true);
-  expect(job.steps.some((step) => step.with?.key?.includes("hashFiles('bun.lock')"))).toBe(true);
+  expect(paths.some((path) => String(path).includes('node_modules'))).toBe(true);
+  expect(job.steps.some((step) => String(step.with?.key).includes("hashFiles('bun.lock')"))).toBe(
+    true,
+  );
   expect(
     Number(
       job.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.['fetch-depth'],
@@ -85,7 +92,9 @@ test('tag pushes publish after all platform and Homebrew checks', async () => {
   expect(job.steps.some((step) => step.run?.startsWith('bun scripts/distribution-smoke.ts'))).toBe(
     true,
   );
-  expect(job.steps.some((step) => step.uses?.startsWith('actions/upload-artifact@'))).toBe(true);
+  expect(
+    job.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'))?.with,
+  ).toMatchObject({ overwrite: true });
   expect(job.steps.every((step) => !step.run?.includes('gh release'))).toBe(true);
   expect(job.permissions).toBeUndefined();
   expect(job.strategy?.matrix.include?.find((item) => item.target === 'darwin-x64')?.runner).toBe(
@@ -100,6 +109,9 @@ test('tag pushes publish after all platform and Homebrew checks', async () => {
   const homebrew = builds.jobs.homebrew!;
   expect(homebrew.needs).toBe('build');
   expect(homebrew.permissions).toBeUndefined();
+  expect(
+    homebrew.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'))?.with,
+  ).toMatchObject({ overwrite: true });
   const brewGate = homebrew.steps.find((step) => step.run?.includes('render-formula.py'))?.run;
   for (const command of [
     'brew style',
@@ -118,7 +130,7 @@ test('tag pushes publish after all platform and Homebrew checks', async () => {
   const provenance = release.steps.find((step) =>
     step.uses?.startsWith('actions/attest-build-provenance@'),
   );
-  expect(provenance?.with?.['subject-path']?.trim().split('\n')).toEqual([
+  expect(String(provenance?.with?.['subject-path']).trim().split('\n')).toEqual([
     'release-assets/ovh-darwin-arm64.tar.gz',
     'release-assets/ovh-darwin-x64.tar.gz',
     'release-assets/ovh-linux-arm64.tar.gz',

@@ -74,6 +74,7 @@ jobs:
             dist/distribution/ovh-${{ matrix.target }}.tar.gz
             dist/distribution/ovh-${{ matrix.target }}.tar.gz.sha256
           if-no-files-found: error
+          overwrite: true
   homebrew:
     needs: build
     runs-on: macos-latest
@@ -113,6 +114,7 @@ jobs:
           name: homebrew-formula
           path: ovh.rb
           if-no-files-found: error
+          overwrite: true
   release:
     needs: homebrew
     runs-on: ubuntu-latest
