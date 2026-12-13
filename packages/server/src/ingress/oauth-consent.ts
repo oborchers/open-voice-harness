@@ -50,7 +50,7 @@ function consentPage(flow: Flow): Response {
       heading: 'Authorize client',
       wide: true,
       body: `<dl><dt>Client name (provided by the client)</dt><dd><strong><bdi>${name}</bdi></strong></dd><dt>Callback</dt><dd><bdi>${target}</bdi></dd></dl>
-<p>Allow this client to use your Open Voice Harness?</p>
+<p class="lead">Allow this client to use your Open Voice Harness?</p>
 <ul><li>Use it for its own messages and tasks.</li>${agentJobs}</ul>
 <form method="post" action="/oauth/consent">
 <input type="hidden" name="confirm" value="${flow.form}">

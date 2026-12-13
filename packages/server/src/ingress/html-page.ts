@@ -23,17 +23,18 @@ dt{margin-top:.75rem;font-size:.75rem;color:var(--muted)}
 dd{margin:0}
 ul{margin:.5rem 0 0;padding-left:1.25rem;text-align:left;font-size:.875rem}
 .warn{color:var(--warn);font-weight:600}
+.lead{margin-top:1.25rem;text-wrap:wrap;text-align:left;color:var(--ink)}
 label{display:block;margin-top:1rem;font-size:.875rem}
-input[type=password]{width:100%;min-height:2.75rem;margin-top:.25rem;padding:.5rem .75rem;border:1px solid var(--line);border-radius:.75rem;background:var(--card);color:var(--ink);font:inherit}
+input[type=password]{width:100%;min-height:2.75rem;margin-top:.25rem;padding:.5rem .75rem;border:1px solid var(--muted);border-radius:.75rem;background:var(--card);color:var(--ink);font:inherit}
 input:disabled{opacity:.5}
 section .action{margin-top:.75rem}
 .choices{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1.75rem}
 .choices .action{flex:1 1 10rem;width:auto;margin:0}
-.action.outline{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.action.outline{background:var(--card);color:var(--ink);border:1px solid var(--muted)}
 .action.outline:hover{background:var(--bg)}
 :focus-visible{outline:2px solid var(--logo-accent);outline-offset:2px}
 `;
-export const styleHash = 'sha256-IqO5RDFACaIJALN5ytd+jrNlI4y7QGC/+LdPO3/xIy8=';
+export const styleHash = 'sha256-xkk70ntAn7TR3kcLHgYtSBuH8tq//4Fe4b5MFqprFAE=';
 
 const logo =
   '<svg viewBox="20 120 500 250" aria-hidden="true"><circle cx="108" cy="276" r="62"/><path class="accent" d="M300 214 232 276 300 338"/><path class="accent wave" d="M326 250Q338 276 326 302M352 232Q372 276 352 320"/><path d="M402 150V338M402 272C402 226 482 226 482 272V338"/></svg>';
