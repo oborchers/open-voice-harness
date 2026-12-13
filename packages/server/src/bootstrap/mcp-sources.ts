@@ -41,5 +41,9 @@ export function mcpSources(loaded: { cwd: string; home: string; config: Effectiv
       servers.set(name, { name, config, source: layer.name });
     }
   }
-  return { servers: [...servers.values()], diagnostics };
+  const selected = loaded.config.values.profile.mcp_servers;
+  return {
+    servers: [...servers.values()].filter(({ name }) => !selected || selected.includes(name)),
+    diagnostics,
+  };
 }

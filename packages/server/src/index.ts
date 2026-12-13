@@ -13,6 +13,7 @@ export { setSecret } from './bootstrap/secrets';
 export { launch } from './bootstrap/launch';
 export { setupTerminal } from './bootstrap/setup-terminal';
 export { interactiveTerminal } from './platform/secret-input';
+export { listMcp, loginMcp, logoutMcp } from './bootstrap/mcp-terminal';
 export { doctor } from './bootstrap/doctor';
 export {
   logLevel,
