@@ -121,12 +121,18 @@ export interface LiveSocketFactory {
 }
 /** Trusted server creates WebRTC media; the browser receives only the SDP answer. */
 export interface WebRtcProvider {
-  create(session: object, offer: string, signal?: AbortSignal): Promise<WebRtcSession>;
+  create(
+    session: object,
+    offer: string,
+    signal?: AbortSignal,
+    authorized?: () => void,
+  ): Promise<WebRtcSession>;
   fork?(
     source: string,
     session: object,
     offer: string,
     signal?: AbortSignal,
+    authorized?: () => void,
   ): Promise<WebRtcSession>;
 }
 export interface WebRtcSession {

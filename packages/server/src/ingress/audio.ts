@@ -119,6 +119,7 @@ export class VoiceRelay implements AudioRelay {
     this.rtc = new RtcRelay({
       live: options.live,
       send: (data) => this.send(data),
+      startup: (phase) => options.store.recordEvent(options.sessionId, 'call.startup', { phase }),
       state: () => ({ session: this.session, active: this.active, link: options.lease.current }),
       disconnected: () => {
         this.cancelStable?.();
@@ -466,6 +467,7 @@ export class VoiceRelay implements AudioRelay {
     }
     this.idle.deliveryEvent(event);
     recordLiveEvent(this.options.store, this.session.id, event);
+    if (event.type === 'rtc.startup') return;
     if (event.type === 'transportRenewed') {
       this.renewingTransport = event.phase === 'started';
       this.ready = event.phase === 'completed';

@@ -3,6 +3,7 @@ import type {
   AudioControl,
   AudioPacket,
   AudioWelcome,
+  CallStartMark,
   ClientLink,
   Scheduler,
   PlaybackProgress,
@@ -12,6 +13,7 @@ import type { WorkletEvent } from '../audio/bridge';
 
 type Diagnostic = Extract<AudioControl, { type: 'diagnostic' }>;
 export type DeviceState = Omit<Diagnostic, 'type' | 'clientGen' | 'providerGen' | 'playbackEpoch'>;
+export type StartupDetail = Pick<CallStartMark, 'candidateKinds' | 'selectedPair'>;
 export interface DeviceEvents {
   control?(control: AudioControl): void;
   audio(event: WorkletEvent): void;
@@ -19,6 +21,7 @@ export interface DeviceEvents {
   state(event: DeviceState): void;
   error(): void;
   health?(): void;
+  startup?(phase: CallStartMark['phase'], detail?: StartupDetail): void;
 }
 export interface VoiceDevice {
   prepare(): Promise<void>;
@@ -36,7 +39,7 @@ export interface VoiceDevice {
   power?(state: string): void;
   stop(): void;
   stopCapture?(): number;
-  play(name: string): Promise<void>;
+  play(name: string, started?: () => void): Promise<void>;
   close(): Promise<void>;
 }
 export interface ClientPorts {
@@ -52,6 +55,7 @@ export interface ClientPorts {
     record: (kind: 'error' | 'unhandledrejection', message: string, id: string) => void,
   ): () => void;
   scheduler: Scheduler;
+  startupClock?(): number;
   health?(): void;
   output?(playing: boolean): void;
   record?(event: string, detail: string): void;

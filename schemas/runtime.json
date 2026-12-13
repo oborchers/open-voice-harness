@@ -2546,8 +2546,78 @@
       ],
       "description": "received/rendered/discarded/missing count source samples at 24000 Hz. concealed counts render samples at renderSampleRate. Evidence never establishes human perception."
     },
+    "IceCandidateKind": {
+      "enum": ["host", "srflx", "prflx", "relay"]
+    },
+    "IceCandidateSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "$ref": "#/$defs/IceCandidateKind" },
+        "protocol": { "enum": ["udp", "tcp"] },
+        "relayProtocol": { "enum": ["udp", "tcp", "tls"] }
+      },
+      "required": ["kind"]
+    },
+    "CallStartMark": {
+      "description": "Browser observation timed from the initial call gesture. Candidate metadata excludes addresses and credentials.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "phase": {
+          "enum": [
+            "click",
+            "device_prepared",
+            "conversation_selected",
+            "socket_open",
+            "welcome",
+            "device_configured",
+            "sdp_local",
+            "ice_gathered",
+            "offer_sent",
+            "answer_received",
+            "sdp_remote",
+            "ice_connected",
+            "ice_pair_selected",
+            "ice_first_candidate",
+            "provider_ready",
+            "ready_tone_started",
+            "ready_tone_skipped"
+          ]
+        },
+        "atMs": { "type": "number", "minimum": 0, "maximum": 8640000000000000 },
+        "sinceClickMs": { "type": "number", "minimum": 0 },
+        "candidateKinds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/IceCandidateKind" },
+          "uniqueItems": true
+        },
+        "selectedPair": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "local": { "$ref": "#/$defs/IceCandidateSummary" },
+            "remote": { "$ref": "#/$defs/IceCandidateSummary" }
+          },
+          "required": ["local", "remote"]
+        }
+      },
+      "required": ["phase", "atMs", "sinceClickMs"]
+    },
     "AudioControl": {
       "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "call_start" },
+            "clientGen": { "type": "integer", "minimum": 0 },
+            "providerGen": { "type": "integer", "minimum": 0 },
+            "playbackEpoch": { "type": "integer", "minimum": 0 },
+            "mark": { "$ref": "#/$defs/CallStartMark" }
+          },
+          "required": ["type", "clientGen", "providerGen", "playbackEpoch", "mark"]
+        },
         {
           "type": "object",
           "additionalProperties": false,
@@ -3210,6 +3280,30 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "type": { "const": "rtc.startup" },
+            "providerGen": { "type": "integer", "minimum": 0 },
+            "phase": {
+              "enum": [
+                "provider_request",
+                "provider_authorized",
+                "provider_session_created",
+                "sideband_connecting",
+                "sideband_connected",
+                "session_started",
+                "instructions_appending",
+                "instructions_sent",
+                "instructions_acknowledged",
+                "fork_context_sent"
+              ]
+            },
+            "parts": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["type", "providerGen", "phase"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "type": {
               "const": "transportRenewed"
             },
@@ -3765,6 +3859,7 @@
         "type": {
           "const": "welcome"
         },
+        "startupTracing": { "type": "boolean" },
         "clientGen": {
           "type": "integer",
           "minimum": 0,

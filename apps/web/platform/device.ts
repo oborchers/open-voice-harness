@@ -115,6 +115,7 @@ export class BrowserDevice implements VoiceDevice {
     this.capturing = true;
     this.attach(this.stream!);
     this.unwatch = this.environment.watchDevices?.(() => this.changeDevice('devicechange'));
+    this.events.startup?.('device_prepared');
   }
   private async openMicrophone(): Promise<void> {
     const stream = await this.environment.microphone();
@@ -398,8 +399,8 @@ export class BrowserDevice implements VoiceDevice {
       requestedFrame: Math.floor(this.context.currentTime * this.context.sampleRate),
     });
   }
-  play(name: string): Promise<void> {
-    return this.earcons.play(name);
+  play(name: string, started?: () => void): Promise<void> {
+    return this.earcons.play(name, started);
   }
   private state(): DeviceState {
     const settings = this.stream?.getAudioTracks()[0]?.getSettings();

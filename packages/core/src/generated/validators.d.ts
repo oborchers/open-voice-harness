@@ -46,6 +46,9 @@ export function DetectorConfig(data: unknown): data is import('../contracts/gene
 export function PlayerConfig(data: unknown): data is import('../contracts/generated').PlayerConfig;
 export function AudioHeader(data: unknown): data is import('../contracts/generated').AudioHeader;
 export function PlaybackProgress(data: unknown): data is import('../contracts/generated').PlaybackProgress;
+export function IceCandidateKind(data: unknown): data is import('../contracts/generated').IceCandidateKind;
+export function IceCandidateSummary(data: unknown): data is import('../contracts/generated').IceCandidateSummary;
+export function CallStartMark(data: unknown): data is import('../contracts/generated').CallStartMark;
 export function AudioControl(data: unknown): data is import('../contracts/generated').AudioControl;
 export function LiveEvent(data: unknown): data is import('../contracts/generated').LiveEvent;
 export function AudioWelcome(data: unknown): data is import('../contracts/generated').AudioWelcome;

@@ -6,6 +6,7 @@ import type {
   ClientDispatcherPorts,
   LiveCapabilities,
   LiveConnect,
+  LiveEvent,
   LiveRecording,
   LiveSocket,
   LiveSocketEvents,
@@ -154,22 +155,47 @@ export class GptWebRtc extends GptLive {
   private async createMedia(offer: string): Promise<{ session: MediaSession; forked: boolean }> {
     const input = this.input!;
     const signal = this.abort?.signal;
+    const authorized = () => this.startupPhase('provider_authorized');
     const source = this.recording?.port.source;
     if (source && this.provider.fork) {
       try {
-        const session = await this.provider.fork(source.id, mediaForkConfig(input), offer, signal);
+        this.startupPhase('provider_request');
+        const session = await this.provider.fork(
+          source.id,
+          mediaForkConfig(input),
+          offer,
+          signal,
+          authorized,
+        );
+        if (!signal?.aborted) this.startupPhase('provider_session_created');
         return { session, forked: true };
       } catch (error) {
         signal?.throwIfAborted();
         this.connectionError(input.providerGen, error, false);
       }
     }
+    const startup = this.startupFrame!.session;
+    this.startupPhase('provider_request', startup.input.length);
     const session = await this.provider.create(
-      webRtcSession(input, this.startupFrame!.session),
+      webRtcSession(input, startup),
       offer,
       signal,
+      authorized,
     );
+    if (!signal?.aborted) this.startupPhase('provider_session_created');
     return { session, forked: false };
+  }
+  protected override startupPhase(
+    phase: Extract<LiveEvent, { type: 'rtc.startup' }>['phase'],
+    parts?: number,
+  ): void {
+    if (this.input)
+      this.emit({
+        type: 'rtc.startup',
+        phase,
+        providerGen: this.input.providerGen,
+        ...(parts === undefined ? {} : { parts }),
+      });
   }
   private async attach(replay: boolean): Promise<void> {
     const revision = this.revision;
@@ -179,6 +205,7 @@ export class GptWebRtc extends GptLive {
     const pending: string[] = [];
     let attached = false;
     const current = () => revision === this.revision && epoch === this.epoch;
+    this.startupPhase('sideband_connecting');
     const socket = await this.session!.attach(
       {
         open() {},
@@ -212,6 +239,7 @@ export class GptWebRtc extends GptLive {
       throw new Error('Stale sideband attachment');
     }
     this.attachment = socket;
+    this.startupPhase('sideband_connected');
     this.reconnectAttempts = 0;
     attached = true;
     this.cancelWait?.();
@@ -252,7 +280,8 @@ export class GptWebRtc extends GptLive {
       this.seen.add(id);
       if (this.seen.size > 4096) this.seen.delete(this.seen.values().next().value!);
     } else if (this.replayed(event)) return;
-    if (event['type'] !== gptProviderEvents.sessionStarted) this.callbacks?.message(data);
+    if (event['type'] === gptProviderEvents.sessionStarted) this.startupPhase('session_started');
+    else this.callbacks?.message(data);
   }
   private replayed(event: { [key: string]: unknown }): boolean {
     const type = String(event['type']);

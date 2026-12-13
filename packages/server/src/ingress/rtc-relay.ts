@@ -14,6 +14,7 @@ export class RtcRelay {
       state(): { session: Session; active: boolean; link: ClientLink | undefined };
       disconnected(): void;
       retry(): void;
+      startup(phase: 'offer_received' | 'answer_sent'): void;
       send(data: string): void;
     },
   ) {}
@@ -39,11 +40,13 @@ export class RtcRelay {
       throw new Error('WebRTC negotiation unavailable');
     this.offerGeneration = undefined;
     const generation = state.session.providerGen;
+    o.startup('offer_received');
     void o.live
       .negotiate(control.sdp)
       .then((sdp) => {
         const current = o.state();
         if (current.active && generation === current.session.providerGen && link === current.link) {
+          o.startup('answer_sent');
           o.send(
             JSON.stringify({
               type: 'connection',

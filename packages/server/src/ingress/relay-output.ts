@@ -67,6 +67,7 @@ export function welcomeFrame(
     player: profile.player ?? {},
     language: profile.language ?? 'en',
     earcons: profile.earcons ?? true,
+    startupTracing: true,
     strings: profile.strings,
     earconAssets: earconAssets ?? profile.earcon_assets ?? {},
     resumeToken: token,

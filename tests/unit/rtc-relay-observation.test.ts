@@ -21,6 +21,7 @@ test('RTC relay retries only failed current negotiation and fences late answers'
   };
   let stateLink: ClientLink | undefined = link;
   const rtc = new RtcRelay({
+    startup() {},
     live,
     send: (data) => {
       link.send(data);

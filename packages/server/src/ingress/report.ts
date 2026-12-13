@@ -2,6 +2,7 @@ import { reportContext } from './report-context';
 import { interruptionReport } from './report-interruptions';
 import { slowFirstResponses } from './report-timings';
 import { reportWebrtc } from './report-webrtc';
+import { reportStartup } from './report-startup';
 import { idleDefaults, reportDefaults, parseAgentActivity } from '@ovh/core';
 import type { Event, RuntimeConfig } from '@ovh/core/contracts';
 import { reportBuiltin } from './report-builtin';
@@ -37,6 +38,7 @@ export function sessionReport(
     status: checks.findings.length ? 'FAIL' : 'PASS',
     thresholds,
     webrtc,
+    callStartup: reportStartup(events),
     tail,
     findings: checks.findings,
     information: interruptions.information,

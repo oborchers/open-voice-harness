@@ -154,9 +154,21 @@ export type AgentStatus =
   | "unknown";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "IceCandidateKind".
+ */
+export type IceCandidateKind = "host" | "srflx" | "prflx" | "relay";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AudioControl".
  */
 export type AudioControl =
+  | {
+      type: "call_start";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      mark: CallStartMark;
+    }
   | {
       type: "browser_error";
       clientGen: number;
@@ -408,6 +420,22 @@ export type AudioControl =
  * via the `definition` "LiveEvent".
  */
 export type LiveEvent =
+  | {
+      type: "rtc.startup";
+      providerGen: number;
+      phase:
+        | "provider_request"
+        | "provider_authorized"
+        | "provider_session_created"
+        | "sideband_connecting"
+        | "sideband_connected"
+        | "session_started"
+        | "instructions_appending"
+        | "instructions_sent"
+        | "instructions_acknowledged"
+        | "fork_context_sent";
+      parts?: number;
+    }
   | {
       type: "transportRenewed";
       providerGen: number;
@@ -2338,6 +2366,48 @@ export interface AudioHeader {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "IceCandidateSummary".
+ */
+export interface IceCandidateSummary {
+  kind: IceCandidateKind;
+  protocol?: "udp" | "tcp";
+  relayProtocol?: "udp" | "tcp" | "tls";
+}
+/**
+ * Browser observation timed from the initial call gesture. Candidate metadata excludes addresses and credentials.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallStartMark".
+ */
+export interface CallStartMark {
+  phase:
+    | "click"
+    | "device_prepared"
+    | "conversation_selected"
+    | "socket_open"
+    | "welcome"
+    | "device_configured"
+    | "sdp_local"
+    | "ice_gathered"
+    | "offer_sent"
+    | "answer_received"
+    | "sdp_remote"
+    | "ice_connected"
+    | "ice_pair_selected"
+    | "ice_first_candidate"
+    | "provider_ready"
+    | "ready_tone_started"
+    | "ready_tone_skipped";
+  atMs: number;
+  sinceClickMs: number;
+  candidateKinds?: IceCandidateKind[];
+  selectedPair?: {
+    local: IceCandidateSummary;
+    remote: IceCandidateSummary;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "TranscriptTiming".
  */
 export interface TranscriptTiming {
@@ -2350,6 +2420,7 @@ export interface TranscriptTiming {
  */
 export interface AudioWelcome {
   type: "welcome";
+  startupTracing?: boolean;
   clientGen: number;
   providerGen: number;
   playbackEpoch: number;
