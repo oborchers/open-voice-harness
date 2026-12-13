@@ -23,16 +23,20 @@ test('platform grant files handle unusual names and corruption, and callback acc
   put(join(opts.home, 'state/oauth', files[0]!), '{');
   expect(() => runtime.readGrant('../odd/server')).toThrow('OAuth store is unreadable');
   expect(() =>
-    runtime.callback('https://example.com/callback', () => Promise.resolve(false)),
+    runtime.callback('https://example.com/callback', () => Promise.resolve(false), 'fixture'),
   ).toThrow('loopback');
   const calls: string[][] = [];
-  const callback = runtime.callback('http://127.0.0.1:0/callback', (code, state) => {
-    calls.push([code, state]);
-    return Promise.resolve(true);
-  });
+  const callback = runtime.callback(
+    'http://127.0.0.1:0/callback',
+    (code, state) => {
+      calls.push([code, state]);
+      return Promise.resolve(true);
+    },
+    'fixture',
+  );
   cleanup.push(() => callback.close());
   expect((await fetch(new URL('/other', callback.url))).status).toBe(404);
-  expect((await fetch(callback.url)).status).toBe(204);
+  expect((await fetch(callback.url)).status).toBe(200);
   expect(calls).toEqual([['', '']]);
   expect(
     runtime.environment(['OVH_ENV_MISSING_FIXTURE'])['OVH_ENV_MISSING_FIXTURE'],
@@ -172,4 +176,39 @@ test('MCP fetch bounds headers and stalled bodies and lets chunk progress or zer
   expect(outcomes[1]?.status).toBe('rejected');
   expect(outcomes[2]).toEqual({ status: 'fulfilled', value: 'no deadline' });
   expect(outcomes[3]).toEqual({ status: 'fulfilled', value: 'partpartpartpart' });
+});
+
+test('grant locks wait until the owner exits and permit cancellation while waiting', async () => {
+  const options = workspace();
+  const state = join(options.home, 'state');
+  const rt = mcpRuntime(options.cwd, state);
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const deadline = AbortSignal.timeout(1000);
+  const owner = rt.withGrantLock('shared', deadline, () => {
+    entered.resolve();
+    return release.promise;
+  });
+  await entered.promise;
+  try {
+    const waiting = rt.withGrantLock('shared', AbortSignal.timeout(5), () =>
+      Promise.resolve('late'),
+    );
+    expect(waiting).rejects.toThrow('timed out');
+    await waiting.catch(() => {});
+    expect(
+      await rt.withGrantLock('different', deadline, () => Promise.resolve('independent')),
+    ).toBe('independent');
+  } finally {
+    release.resolve();
+    await owner;
+  }
+  expect(await rt.withGrantLock('shared', deadline, () => Promise.resolve('available'))).toBe(
+    'available',
+  );
+  put(
+    join(state, 'oauth-locks', `${rt.digest.hash('damaged')}.sqlite`),
+    'fixture is not a database',
+  );
+  expect(rt.withGrantLock('damaged', deadline, () => Promise.resolve('unused'))).rejects.toThrow();
 });

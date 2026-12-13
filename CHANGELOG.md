@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Use `ovh mcp list`, `ovh mcp login` and `ovh mcp logout` to manage MCP sign-in locally. A running service picks up grant changes on its next MCP request.
+
 ## v0.2.0
 
 Agents can now tell whether you are on a call and speak to you only then.

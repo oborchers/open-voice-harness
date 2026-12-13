@@ -92,6 +92,7 @@ test('OAuth provider isolates resources, persists grant updates and invalidates 
     writeGrant: (_server, value) => {
       grant = JSON.parse(JSON.stringify(value)) as JsonValue;
     },
+    withGrantLock: (_server, _signal, work) => work(),
     callback: () => ({ url: 'http://127.0.0.1:1234/callback', close() {} }),
     fetch: () => Promise.reject(new Error('No unit network')),
   };
@@ -119,7 +120,12 @@ test('OAuth provider isolates resources, persists grant updates and invalidates 
     client_secret: 'fixture-client-secret',
     issuer: 'http://127.0.0.1',
   });
-  expect(provider.clientInformation()).toMatchObject({ client_id: 'registered-id' });
+  expect(provider.clientInformation()).toEqual({ client_id: 'static-id' });
+  provider.saveClientInformation({
+    client_id: 'static-id',
+    client_secret: 'fixture-client-secret',
+  });
+  expect(provider.clientInformation()).toMatchObject({ client_secret: 'fixture-client-secret' });
   provider.saveTokens({
     access_token: 'fixture-access',
     refresh_token: 'fixture-refresh',
@@ -212,4 +218,70 @@ test('MCP result pages respect session storage capacity and evict the oldest ref
   expect(() => results.pack('x'.repeat(mcpMessageBytes * 16), 'mcp:large/tool')).toThrow(
     'MCP result storage capacity',
   );
+});
+
+test('OAuth refresh reuses a grant rotated elsewhere and cannot restore a removed grant', async () => {
+  const resource = 'https://tools.example.test/mcp';
+  const client = { client_id: 'fixture-client' };
+  const makeGrant = (token: string, refresh?: string) => ({
+    resource,
+    client,
+    tokens: {
+      access_token: token,
+      token_type: 'Bearer',
+      ...(refresh ? { refresh_token: refresh } : {}),
+    },
+  });
+  const original = makeGrant('original', 'original-refresh');
+  const rotated = makeGrant('rotated', 'rotated-refresh');
+  let grant: JsonValue | undefined = original;
+  let afterChallenge: JsonValue | undefined = rotated;
+  const provider = () =>
+    new McpOAuth(
+      {
+        name: 'private',
+        source: 'global',
+        config: { transport: 'http', url: resource, oauth: true },
+      },
+      {
+        cwd: '/',
+        digest,
+        scheduler: { after: () => () => {} },
+        now: () => 0,
+        nonce: () => 'fixture-state',
+        environment: () => ({}),
+        readGrant: () => grant,
+        writeGrant: () => {
+          throw new Error('Refresh should not overwrite another process');
+        },
+        withGrantLock: (_server, _signal, work) => work(),
+        callback: () => {
+          throw new Error('Unexpected browser login');
+        },
+        fetch: (url, init) => {
+          expect(url).toBe(resource);
+          if (new Headers(init?.headers).get('Authorization') === 'Bearer rotated')
+            return Promise.resolve(new Response(null, { status: 204 }));
+          grant = afterChallenge;
+          return Promise.resolve(
+            new Response(null, {
+              status: 403,
+              headers: { 'WWW-Authenticate': 'Bearer error="insufficient_scope"' },
+            }),
+          );
+        },
+      },
+    );
+  const first = provider();
+  expect((await first.fetch(resource)).status).toBe(204);
+  expect(first.isCurrent()).toBe(true);
+  afterChallenge = undefined;
+  grant = original;
+  const removed = provider();
+  const rejected = removed.fetch(resource);
+  expect(rejected).rejects.toThrow('Unauthorized');
+  await rejected.catch(() => {});
+  expect(removed.isCurrent()).toBe(false);
+  grant = afterChallenge = makeGrant('access-only');
+  expect(provider().fetch(resource)).rejects.toThrow('Unauthorized');
 });
