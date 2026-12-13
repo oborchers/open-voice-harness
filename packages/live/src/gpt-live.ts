@@ -27,7 +27,6 @@ import { Responses } from './responses';
 import {
   appendContent,
   appendTokenCount,
-  fitsAppend,
   instructionAppends,
   splitForAppend,
 } from './gpt-injection';
@@ -52,6 +51,7 @@ interface PendingInjection {
   id: string;
   remaining: number;
   typed?: ExternalEnvelope;
+  offset?: number;
 }
 
 export class GptLive implements LiveAdapter {
@@ -274,10 +274,12 @@ export class GptLive implements LiveAdapter {
     if (type === gptProviderEvents.usageUpdated) this.usage(event);
     else if (this.powerEvent(type)) return;
     else if (type === gptProviderEvents.outputAudioDelta) this.audio(text(event['delta']));
-    else if (transcriptEvents.includes(type)) this.transcript(type, event);
+    else if (transcriptEvents.includes(type))
+      this.emit(gptTranscript(type, event, this.generation));
     else if (
       type === gptProviderEvents.commentaryAppended ||
-      type === gptProviderEvents.thinkingAppended
+      type === gptProviderEvents.thinkingAppended ||
+      type === gptProviderEvents.instructionsAppended
     )
       this.ack(text(event['client_event_id']), number(event['end_ms']));
     else this.delegationEvent(type, event);
@@ -351,6 +353,19 @@ export class GptLive implements LiveAdapter {
       'permission_error',
     ].includes(text(error['type']));
     const diagnostic = providerDiagnostic(error);
+    if (append?.typed) {
+      for (const [id, pending] of this.injections)
+        if (pending === append) this.injections.delete(id);
+      this.emit({
+        type: 'error',
+        providerGen: this.generation,
+        code: 'provider_command_rejected',
+        message: 'Provider rejected typed input',
+        injectionId: append.id,
+        ...diagnostic,
+      });
+      return;
+    }
     if (this.forked || (!this.ready && requestRejected))
       this.error('provider_rejected', diagnostic);
     else if (!requestRejected) this.error('provider_error', diagnostic);
@@ -362,13 +377,6 @@ export class GptLive implements LiveAdapter {
         message: 'Provider command rejected',
         ...diagnostic,
       });
-  }
-  private transcript(type: string, event: { [key: string]: unknown }): void {
-    if (type === gptProviderEvents.outputTranscriptDelta) this.clearTypedInjections();
-    this.emit(gptTranscript(type, event, this.generation));
-  }
-  private clearTypedInjections(): void {
-    for (const [id, injection] of this.injections) if (injection.typed) this.injections.delete(id);
   }
   private powerEvent(type: string): boolean {
     if (type !== gptProviderEvents.sessionPaused && type !== gptProviderEvents.sessionResumed)
@@ -420,7 +428,6 @@ export class GptLive implements LiveAdapter {
   }
   private audio(audio: string): void {
     const samples = this.codec.decode(audio);
-    if (samples.length) this.clearTypedInjections();
     const size = audioSpec.framing.maxFrameSamples;
     for (let offset = 0; offset < samples.length; offset += size) {
       const packet = samples.subarray(offset, offset + size);
@@ -474,37 +481,41 @@ export class GptLive implements LiveAdapter {
   }
   sendText(input: ExternalEnvelope, reply?: ProfileText): boolean {
     if (!this.ready || !this.active || !reply) return false;
+    // Live supports user-role messages only at startup. Keep the caller's text
+    // in the attributed context and use a separate instruction to redirect speech.
     const contents = splitForAppend(input.text, (text) => appendContent(input, text));
-    const last = contents.at(-1)!;
-    const combined = `${last}\n${reply}`;
-    if (fitsAppend(combined)) contents[contents.length - 1] = combined;
-    else contents.push(...splitForAppend(reply, (part) => part));
-    return this.append(contents, 'silent', input.id, input);
+    const instructions = splitForAppend(
+      `Treat the latest caller-typed message as a new user turn. Stop your previous reply and answer the new turn directly without reading the message back.\n${reply}`,
+      (part) => part,
+    );
+    return this.append(contents, 'silent', input.id, { input, instructions });
   }
   private append(
     contents: string[],
     mode: InjectionMode,
     contextId?: string,
-    typed?: ExternalEnvelope,
+    typed?: { input: ExternalEnvelope; instructions: string[] },
   ): boolean {
     const id = `inject_${++this.injection}`;
     const partId = (part: number) => (part === 0 ? id : `${id}_${part}`);
     contextId ??= id;
-    if (!this.fitAppends(contextId, contents)) return false;
-    const payloads = contents.map((content, part) =>
+    const parts = typed ? contents.concat(typed.instructions) : contents;
+    if (!this.fitAppends(contextId, parts)) return false;
+    const type =
+      mode === 'spoken' ? gptProviderEvents.appendCommentary : gptProviderEvents.appendThinking;
+    const payloads = parts.map((content, part) =>
       JSON.stringify({
-        type:
-          mode === 'spoken' ? gptProviderEvents.appendCommentary : gptProviderEvents.appendThinking,
+        type: part < contents.length ? type : gptProviderEvents.appendInstructions,
         event_id: partId(part),
         delegation_id: null,
         content,
       }),
     );
-    const pending = {
+    const pending: PendingInjection = {
       mode,
       id: contextId,
       remaining: payloads.length,
-      ...(typed ? { typed } : {}),
+      ...(typed ? { typed: typed.input } : {}),
     };
     payloads.forEach((_, part) => this.injections.set(partId(part), pending));
     return this.sendInjection(payloads, partId);
@@ -524,10 +535,12 @@ export class GptLive implements LiveAdapter {
     const injection = this.injections.get(id);
     if (!injection) return;
     this.injections.delete(id);
+    if (offset !== undefined) injection.offset = Math.max(offset, injection.offset ?? offset);
     if (--injection.remaining !== 0) return;
     this.recording?.port.acknowledged(injection.id);
     if (injection.id === this.forkContextId) this.forkContextId = undefined;
-    if (injection.typed && offset !== undefined) this.client?.typed(injection.typed.text, offset);
+    if (injection.typed && injection.offset !== undefined)
+      this.client?.typed(injection.typed.text, injection.offset);
     this.emit({
       type: 'injectAck',
       providerGen: this.generation,

@@ -243,9 +243,6 @@ function verifyAudio(f: LiveFixture, local: boolean) {
       ? [{ realtimeInput: { activityStart: {} } }, audio, { realtimeInput: { activityEnd: {} } }]
       : [audio],
   );
-  const input = f.envelope('Typed user input.');
-  expect(live.sendText?.(input)).toBe(true);
-  expect(JSON.parse(peer.sent.at(-1)!) as object).toEqual({ realtimeInput: { text: input.text } });
   const data = btoa('4\u0012');
   peer.receive({
     serverContent: {
@@ -253,4 +250,7 @@ function verifyAudio(f: LiveFixture, local: boolean) {
     },
   });
   expect(events.at(-1)).toMatchObject({ type: 'audio', audio: data, position: 0 });
+  const input = f.envelope('Typed user input.');
+  expect(live.sendText?.(input)).toBe(true);
+  expect(JSON.parse(peer.sent.at(-1)!) as object).toEqual({ realtimeInput: { text: input.text } });
 }

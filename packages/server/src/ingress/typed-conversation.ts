@@ -69,20 +69,15 @@ export class TypedConversation {
       if (sent?.generation !== event.providerGen) return;
       this.sent.delete(event.id);
       this.save({ ...sent.message, state: 'delivered' });
-    } else if (
-      event.type === 'closed' ||
-      (event.type === 'transcript' && event.role === 'assistant') ||
-      event.type === 'audio' ||
-      event.type === 'outputStarted' ||
-      event.type === 'userActivity'
-    ) {
+    } else if (event.type === 'closed' || (event.type === 'error' && event.injectionId)) {
       for (const [id, sent] of this.sent) {
         if (sent.generation !== event.providerGen) continue;
+        if (event.type === 'error' && event.injectionId !== id) continue;
         this.sent.delete(id);
         this.save({
           ...sent.message,
           state: 'interrupted',
-          error: 'Live text delivery is unconfirmed',
+          error: event.type === 'error' ? event.message : 'Live text delivery is unconfirmed',
         });
       }
     }

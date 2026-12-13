@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- GPT-Live answers a typed question as a new request during a call. Ongoing speech no longer causes a false delivery failure.
 - Conversation history joins streamed fragments of each voice contribution, including in saved calls. The sidebar and conversation title use the complete opening contribution.
 - `ovh report` without a session ID uses the latest session in the configured home when the current folder has no sessions.
 - GPT-Live now receives instructions to wait until the caller finishes and avoid spoken listening cues on WebRTC and WebSocket. The voice settings identify speech sensitivity as a local control.
