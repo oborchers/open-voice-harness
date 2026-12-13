@@ -215,6 +215,7 @@ export function AdapterSettingValue(data: unknown): data is import('../contracts
 export function AdapterProfile(data: unknown): data is import('../contracts/generated').AdapterProfile;
 export function LiveProfile(data: unknown): data is import('../contracts/generated').LiveProfile;
 export function EffectiveSetting(data: unknown): data is import('../contracts/generated').EffectiveSetting;
+export function RuleFiles(data: unknown): data is import('../contracts/generated').RuleFiles;
 export function BrowserEffectiveConfig(data: unknown): data is import('../contracts/generated').BrowserEffectiveConfig;
 export function PublicConfig(data: unknown): data is import('../contracts/generated').PublicConfig;
 export function AdapterSettingsValues(data: unknown): data is import('../contracts/generated').AdapterSettingsValues;

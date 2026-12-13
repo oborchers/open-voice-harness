@@ -39,31 +39,6 @@ const profileFiles = (profile: string) => [
   `.ovh/profiles/${profile}/profile.toml in your project`,
 ];
 
-export function Personalization({ profile }: { profile: string }) {
-  return (
-    <Files
-      entries={[
-        {
-          title: 'Language and instructions',
-          detail:
-            'language, prompt, backend_prompt and the spoken phrases under [profile.strings].',
-          paths: profileFiles(profile),
-        },
-        {
-          title: 'Rules',
-          detail: 'Instructions that apply to every conversation.',
-          paths: ['~/.ovh/AGENTS.md', 'AGENTS.md or CLAUDE.md in your project'],
-        },
-        {
-          title: 'Skills',
-          detail: 'One folder per skill.',
-          paths: ['~/.ovh/skills/<name>/SKILL.md', '.ovh/skills/<name>/SKILL.md in your project'],
-        },
-      ]}
-    />
-  );
-}
-
 export function McpServers({ profile }: { profile: string }) {
   return (
     <Files

@@ -82,6 +82,7 @@ test('only explicit browser methods and paths escape API isolation', () => {
     ['PUT', '/v1/settings/earcons'],
     ['GET', '/v1/settings/live'],
     ['GET', '/v1/settings/effective'],
+    ['GET', '/v1/settings/rule-files'],
     ['PUT', '/v1/settings/live'],
     ['GET', '/v1/settings/approvals'],
     ['PUT', '/v1/settings/approvals'],

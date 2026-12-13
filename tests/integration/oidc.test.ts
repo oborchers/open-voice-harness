@@ -6,7 +6,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createToken } from '@ovh/server';
+import { createToken, trust } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { parseId } from '@ovh/core/contracts';
 import { fakeIdp, invalidTokens } from '../fixtures/oidc-provider';
@@ -1129,3 +1129,22 @@ for (const scope of ['', 'api_scope="local"'])
     app.runtime.close();
     for (const address of [app.base, base]) expect(fetch(address)).rejects.toThrow();
   });
+
+test('hosted browser operators see rule file locations relative to home or project', async () => {
+  const s = setup();
+  s.options.cwd = join(s.root, 'project');
+  mkdirSync(s.options.cwd);
+  trust(s.options);
+  writeFileSync(join(s.options.home, 'AGENTS.md'), 'Private global rule text');
+  writeFileSync(join(s.options.cwd, 'CLAUDE.md'), 'Private project rule text');
+  const app = launch(s);
+  const endpoint = '/v1/settings/rule-files';
+  expect((await app.request(endpoint)).status).toBe(401);
+  const { cookie } = await login(app);
+  const response = await app.request(endpoint, { headers: { Cookie: cookie, Origin: origin } });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual([
+    { path: '~/home/AGENTS.md', kind: 'global-rule', loaded: true },
+    { path: './CLAUDE.md', kind: 'project-rule', loaded: true },
+  ]);
+});

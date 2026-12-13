@@ -337,6 +337,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     applies: 'next-call',
   };
   const api: Api = {
+    ruleFiles: () => Promise.resolve([]),
     setupStatus: () => Promise.resolve({ status: 'ready' }),
     secrets: () =>
       run('secrets', () => ({

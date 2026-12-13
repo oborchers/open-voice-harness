@@ -168,6 +168,8 @@ test('Gemini example profile connects through local Gemini socket, clears playba
         ],
       },
     });
+    const setup = requests[0]?.['setup'] as { systemInstruction: { parts: { text: string }[] } };
+    expect(setup.systemInstruction.parts[0]?.text).toContain('Speak in the language "de-DE".');
     const id = runtime.store.events(0)[0]!.sessionId;
     const conversation = new URL(`/v1/conversations/${conversationId(id)}/`, runtime.url);
     const messages = new URL('messages', conversation).href;

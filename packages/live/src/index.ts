@@ -1,4 +1,5 @@
 export { GeminiLive, geminiLiveCapabilities } from './gemini-live';
+export { liveLanguages } from './languages';
 export { GptLive, gptLiveCapabilities } from './gpt-live';
 export { ClientDispatcher } from './client-dispatcher';
 export { ClientFormation } from './client-formation';

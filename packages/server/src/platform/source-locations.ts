@@ -23,6 +23,19 @@ function contains(root: string, path: string): boolean {
 function userFolder(home: string): string {
   return resolve(home) === globalFolder() ? homedir() : dirname(resolve(home));
 }
+
+export function sourceDisplayPath(
+  { cwd, home }: SourceWorkspace,
+  path: string,
+  source: string,
+  root = dirname(path),
+): string {
+  if (source === 'project' || (source === 'profile' && contains(cwd, path)))
+    return `./${relative(cwd, path)}`;
+  const user = userFolder(home);
+  if (contains(user, path)) return `~/${relative(user, path)}`;
+  return `…/${relative(root, path)}`;
+}
 function projectFolders({ cwd, home, config }: SourceWorkspace): string[] {
   if (!config.projectTrusted) return [];
   const roots = (config.values.trusted_folders ?? []).filter((root) => contains(root, cwd));

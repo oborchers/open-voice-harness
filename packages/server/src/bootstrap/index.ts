@@ -460,6 +460,7 @@ function runtimeApi(
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
     browserEffectiveConfig: () =>
       browserEffectiveConfig(loaded.config, ports.liveRegistry, access.settings.earcons.get()),
+    ruleFiles: () => runtimes.current().ruleFiles,
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
     ...auditedSettings(
       access.settings,

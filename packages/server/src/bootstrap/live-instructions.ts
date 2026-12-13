@@ -58,6 +58,7 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
   const line = (name: string) =>
     setting(loaded, `profile.strings.${name}`, profile.strings[name] ?? '');
   const adapter = profile.live.adapter ?? '';
+  const language = loaded.config.origins['profile.language'] !== 'defaults' && profile.language;
   return {
     adapter,
     renewalRatio: profile.recovery?.contextRenewalRatio,
@@ -65,6 +66,15 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
       setting(loaded, 'profile.prompt', profile.prompt ?? ''),
       line('backchannel_instructions'),
       line('agent_task_instructions'),
+      ...(language
+        ? [
+            setting(
+              loaded,
+              'profile.language',
+              `Speak in the language ${JSON.stringify(language)}.`,
+            ),
+          ]
+        : []),
     ],
     backend: profile.backend_prompt
       ? setting(loaded, 'profile.backend_prompt', profile.backend_prompt)

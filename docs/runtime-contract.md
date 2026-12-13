@@ -2714,7 +2714,17 @@ The Settings menu opens Voice and preferences. It renders browser-editable
 fields, labels, choices and visibility rules from the registered adapter’s
 descriptor. Changes save automatically. The response from
 `GET /v1/settings/live` includes the adapter selection and each adapter’s
-public values, defaults, overrides, origins and availability.
+public values, defaults, overrides, origins and availability. Its `language`
+member reports the selected provider’s suggestions and the effective profile
+language, if set. Send a language tag in `PUT /v1/settings/live` to save it
+for the next call. Omit the field to keep the current choice, or send
+`"language": null` to restore the profile default.
+
+`GET /v1/settings/rule-files` returns the current runtime’s rule and skill
+files and load status to browser operators. Paths are relative to the project
+(`./`), the home used for source discovery (`~/`), or a configured skill
+directory outside those roots (`…/`). Skill symlinks show the path used for
+discovery. The response contains no rule text or diagnostic details.
 
 The server discovers models using each adapter’s own credential. It caches
 results for five minutes and logs provider lookup failures. Send

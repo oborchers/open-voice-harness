@@ -102,6 +102,9 @@ for (const language of ['English', 'German'] as const) {
     const instructions = app.config.values.profile.strings['backchannel_instructions']!;
     expect(instructions).toContain('message_defer');
     expect(instructions).toContain('message_resume');
+    if (language === 'German')
+      expect(session.instructions).toContain('Speak in the language "de-DE".');
+    else expect(session.instructions).not.toContain('Speak in the language');
     expect(session.instructions).toContain(instructions);
     expect(liveInstructionSize(gpt, session.instructions)).toBeLessThanOrEqual(gptLimit);
   });

@@ -257,3 +257,49 @@ test('startup logs malformed and dangling sources', () => {
     expect(text).toContain(fragment);
   expect(events).toHaveLength(runtime.sources.diagnostics!.length);
 });
+
+test('browser rule files report the runtime snapshot and omit source contents', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-rule-files-')));
+  const home = join(root, 'private-home', 'home');
+  const cwd = join(root, 'project');
+  const global = join(home, 'AGENTS.md');
+  const invalid = join(cwd, 'CLAUDE.md');
+  const override = join(cwd, 'AGENTS.override.md');
+  const skill = join(root, 'private-install/example/SKILL.md');
+  const installed = join(cwd, '.ovh/skills/example');
+  const hidden = join(home, 'skills/filtered/SKILL.md');
+  const external = join(root, 'external-skills');
+  for (const dir of [home, invalid, dirname(skill), dirname(installed), dirname(hidden)])
+    mkdirSync(dir, { recursive: true });
+  writeFileSync(global, 'Global rule contents');
+  writeFileSync(join(cwd, 'AGENTS.md'), 'Replaced project rule');
+  writeFileSync(override, 'Project rule contents');
+  writeFileSync(skill, '---\nname: example\ndescription: Skill description\n---\nSkill contents');
+  symlinkSync(dirname(skill), installed, 'dir');
+  writeFileSync(hidden, '---\nname: filtered\ndescription: Filtered skill\n---\n');
+  put(
+    join(external, 'detached/SKILL.md'),
+    '---\nname: detached\ndescription: Explicit skill path\n---\n',
+  );
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1\ntrusted_folders=[${JSON.stringify(realpathSync(cwd))}]\n[profile]\nskills=["example","detached"]\n[profile.sources]\nskill_paths=[${JSON.stringify(external)}]\n[profile.live]\nadapter="fake"\n`,
+  );
+  const runtime = start({ home, cwd, port: 0 });
+  try {
+    put(join(cwd, '.claude/CLAUDE.md'), 'Added after start');
+    const response = await fetch(new URL('/v1/settings/rule-files', runtime.url));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual([
+      { path: '~/home/AGENTS.md', kind: 'global-rule', loaded: true },
+      { path: './AGENTS.override.md', kind: 'project-rule', loaded: true },
+      { path: './CLAUDE.md', kind: 'project-rule', loaded: false },
+      { path: './.ovh/skills/example/SKILL.md', kind: 'skill', loaded: true },
+      { path: '…/detached/SKILL.md', kind: 'skill', loaded: true },
+    ]);
+  } finally {
+    runtime.close();
+    rmSync(root, { force: true, recursive: true });
+  }
+});

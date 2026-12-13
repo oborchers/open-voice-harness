@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
@@ -8,13 +8,29 @@ import { startTestRuntime } from '../fixtures/runtime';
 const narrow = { width: 390, height: 844 };
 const wide = { width: 1200, height: 900 };
 
-async function withSettings(path: string, work: (page: Page) => Promise<void>, viewport = wide) {
+async function withSettings(
+  path: string,
+  work: (page: Page) => Promise<void>,
+  viewport = wide,
+  setup?: (home: string) => void,
+) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-settings-'));
   const cleanup: (() => void | Promise<void>)[] = [
     () => rmSync(home, { force: true, recursive: true }),
   ];
   try {
-    const runtime = startTestRuntime({ home, cwd: home, port: 0 });
+    setup?.(home);
+    const runtime = startTestRuntime(
+      { home, cwd: home, port: 0 },
+      {
+        liveModelGet: () => Promise.reject(new Error('Offline browser fixture')),
+        liveSockets: {
+          open: () => {
+            throw new Error('No calls in settings tests');
+          },
+        },
+      },
+    );
     cleanup.unshift(runtime.close);
     const browser = await chromium.launch({ timeout: 5000 });
     cleanup.unshift(() => browser.close());
@@ -26,6 +42,58 @@ async function withSettings(path: string, work: (page: Page) => Promise<void>, v
     for (const close of cleanup) await close();
   }
 }
+
+test('choose a documented language, save a custom tag, and restore the default', async () => {
+  await withSettings(
+    '/settings/voice',
+    async (page) => {
+      const language = page.getByRole('combobox', { name: 'Language', exact: true });
+      await language.click();
+      await page.getByRole('option', { name: 'German', exact: true }).click();
+      await page.waitForSelector('[aria-label="Language"][data-value="tag:de"]:enabled');
+      await language.click();
+      await page.getByRole('option', { name: 'Custom language' }).click();
+      await page.getByRole('textbox', { name: 'Language tag' }).fill('de-AT');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.waitForSelector('[aria-label="Language"][data-value="custom"]:enabled');
+      await page.reload();
+      const tag = page.getByRole('textbox', { name: 'Language tag' });
+      await tag.waitFor();
+      expect(await tag.inputValue()).toBe('de-AT');
+      await language.click();
+      await page.getByRole('option', { name: 'Provider default' }).click();
+      await page.waitForSelector('[aria-label="Language"][data-value="default"]:enabled');
+      expect(await tag.count()).toBe(0);
+    },
+    narrow,
+    (home) => {
+      writeFileSync(
+        join(home, 'config.toml'),
+        'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\n',
+      );
+    },
+  );
+}, 15000);
+
+test('Personalization shows rule paths and load status with no editable fields', async () => {
+  await withSettings(
+    '/settings/personalization',
+    async (page) => {
+      await page.getByText('Loaded', { exact: true }).waitFor();
+      expect(await page.getByText(/\/AGENTS\.md$/).count()).toBe(1);
+      expect(await page.getByText('Fixture rule content', { exact: true }).count()).toBe(0);
+      expect(
+        await page
+          .locator('main')
+          .filter({ hasText: 'Rule and skill files' })
+          .getByRole('textbox')
+          .count(),
+      ).toBe(0);
+    },
+    wide,
+    (home) => writeFileSync(join(home, 'AGENTS.md'), 'Fixture rule content'),
+  );
+});
 
 test('Back to app leaves Settings after opening a direct Models link', async () => {
   await withSettings(

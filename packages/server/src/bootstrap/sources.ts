@@ -1,4 +1,4 @@
-import type { EffectiveConfig } from '@ovh/core/contracts';
+import type { EffectiveConfig, RuleFiles } from '@ovh/core/contracts';
 import { resolveSources, sourcePrompt } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { mcpSources } from './mcp-sources';
@@ -44,5 +44,13 @@ export function loadSources(
       );
   }
   const prompt = sourcePrompt(sources);
-  return { sources, prompt };
+  const ruleFiles: RuleFiles = [
+    ...discovered.ruleFiles,
+    ...sources.skills.map((skill) => ({
+      path: discovered.skillPaths.get(skill)!,
+      kind: 'skill' as const,
+      loaded: true,
+    })),
+  ];
+  return { sources, prompt, ruleFiles };
 }

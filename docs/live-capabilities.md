@@ -38,6 +38,7 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Audio input | [PCM at 24 or 16 kHz, G.711 μ-law or A-law at 8 kHz][openai-audio] | Mono PCM16LE at 24000 Hz | This is the internal relay format. WebSocket converts to the chosen provider format. WebRTC negotiates browser audio directly. |
 | Audio output | [The same format as input on WebSocket][openai-audio] | Mono PCM16LE at 24000 Hz | The relay converts to its internal format. WebRTC uses the negotiated media track. |
 | Audio format conversion | Bidirectional | Bidirectional | |
+| Conversation language | [Startup instructions and documented built-in voice languages][openai-context] plus [regional examples][openai-languages] | Suggestions from those sources and a custom language tag. An explicit choice goes in startup instructions on GPT-Live 1 and 1.1 over WebRTC and WebSocket. | OpenAI publishes examples and voice languages. Other languages can be entered directly. Sources checked 2026-12-13. |
 | Speech wake and standby | [WebRTC speech wake and idle timeout][openai-context] | WebRTC sends the configured threshold (0 to 1) and pairs enabled standby with a speech wake policy. The threshold is omitted when unset. | The [primary WebSocket start event][openai-wire] has no wake policy or provider idle timeout. Wake controls when inference starts or resumes, independently of active turn detection. |
 | Active turn detection | [Built into full-duplex GPT-Live][openai-live] | GPT-Live 1 and 1.1 handle active turns on WebRTC and WebSocket. | The [create-session][openai-create] and [primary WebSocket][openai-wire] schemas expose no active speech threshold, end-of-speech silence, eagerness or automatic interruption setting. |
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
@@ -155,6 +156,7 @@ end of that answer.
 | Audio input | [Mono PCM16LE at 16000 Hz][gemini-live] | Mono PCM16LE at 16000 Hz | |
 | Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Mono PCM16LE at 24000 Hz | |
 | Audio format conversion | Native rates above | Input resampling | The browser relay produces 24000 Hz input. |
+| Conversation language | [Live supported languages][gemini-languages] and the narrower [SpeechConfig language codes][gemini-speech] | The Gemini 4 Live WebSocket picker uses the Live list and accepts a custom tag. An explicit language goes in system instructions. OVH also sends `speechConfig.languageCode` for documented SpeechConfig codes. | Unset language leaves both the instruction and code out. Languages outside the SpeechConfig list use instructions alone. Sources checked 2026-12-13. |
 | Other media input | [Text and images][gemini-live] | User text | Gap: DR-1263 (Bilder und Video aus dem Chat direkt an Gemini Live im Open Voice Harness übergeben). |
 | Interruption | [Automatic detection or explicit client activity][gemini-wire] | Provider, Local | Select local detection to disable provider detection and send client activity. The browser ducks independently. Its local clear waits for a nonempty user transcript or sustained local detector activity by default. The provider can stop through its native interruption event. |
 | Voice and provider detection settings | [Optional voice, sensitivity and timing][gemini-wire] | Explicit voice and detection options only | With no settings the request omits both sections. Local detection sends only the disable flag for provider detection. |
@@ -340,3 +342,7 @@ delegation.
 [gemini-4-context]: https://ai.google.dev/gemini-api/docs/models/gemini-4-live
 [gemini-client-content]: https://ai.google.dev/api/live#BidiGenerateContentClientContent
 [gemini-content-role]: https://ai.google.dev/api/generate-content#Resource:Content
+
+[openai-languages]: https://developers.openai.com/blog/prompting-multilingual-voice-agents
+[gemini-languages]: https://aistudio.google.com/docs/live-api/capabilities#supported-languages
+[gemini-speech]: https://aistudio.google.com/api-reference/generate-content#SpeechConfig

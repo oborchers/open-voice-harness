@@ -296,6 +296,103 @@
         }
       }
     },
+    "/v1/settings/rule-files": {
+      "get": {
+        "operationId": "get__v1_settings_rule-files",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleFiles"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/session": {
       "get": {
         "operationId": "get__v1_session",
@@ -13309,6 +13406,19 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "language": {
+            "description": "Set the profile language for the next call. Null clears the browser override.",
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "adapter": {
             "$ref": "#/components/schemas/AdapterName"
           },
@@ -13543,6 +13653,31 @@
           },
           "selectedOrigin": {
             "type": "string"
+          },
+          "language": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "default": {
+                "type": "string"
+              },
+              "overridden": {
+                "type": "boolean"
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "overridden",
+              "options"
+            ]
           },
           "adapters": {
             "type": "array",
@@ -13780,6 +13915,33 @@
           "value",
           "source"
         ]
+      },
+      "RuleFiles": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "global-rule",
+                "project-rule",
+                "skill"
+              ]
+            },
+            "loaded": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path",
+            "kind",
+            "loaded"
+          ]
+        }
       },
       "BrowserEffectiveConfig": {
         "type": "object",

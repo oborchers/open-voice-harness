@@ -727,6 +727,57 @@ test('switching between Models and Voice & audio waits for the current save', as
   ]);
 });
 
+test('Settings saves language tags and resets the profile override with the voice page', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  const options = ['en', 'de', 'fr'];
+  let language: NonNullable<LiveSettings['language']> = { options, overridden: false };
+  initial.language = language;
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  app.ports.api.saveLiveSettings = async (input) => {
+    if (input.language !== undefined)
+      language = {
+        options,
+        ...(input.language === null ? {} : { value: input.language }),
+        overridden: input.language !== null,
+      };
+    return { ...(await save(input)), language };
+  };
+  await settings(app);
+  await click('Voice & audio');
+  expect(combo('Language').textContent).toBe('Provider default');
+  await choose('Language', 'tag:de');
+  expect(saves.at(-1)).toEqual({ language: 'de' });
+  expect(combo('Language').textContent).toBe('German');
+  await choose('Language', 'custom');
+  const input = activePanel().querySelector<HTMLInputElement>('input[placeholder=de-DE]')!;
+  expect(input.value).toBe('');
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'de-AT');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await push(() =>
+    input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  expect(saves.at(-1)).toEqual({ language: 'de-AT' });
+  expect(activePanel().querySelector<HTMLInputElement>('input[placeholder=de-DE]')!.value).toBe(
+    'de-AT',
+  );
+  await click('Reset voice');
+  expect(saves.at(-1)).toEqual({ ...changed({}), language: null });
+  expect(combo('Language').textContent).toBe('Provider default');
+});
+
+test('Settings displays a profile language outside the suggestions and can restore it', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  initial.language = { value: 'fr', default: 'German (formal)', overridden: true, options: ['fr'] };
+  await settings(app);
+  await click('Voice & audio');
+  await choose('Language', 'default');
+  expect(saves.at(-1)).toEqual({ language: null });
+});
+
 test('Settings renders and saves a string field from the Echo adapter descriptor', async () => {
   const value = fakes();
   const { initial, saves } = voiceSettings(value);
@@ -1548,6 +1599,12 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
 
 test('a phone shows the list first, then one page with Back', async () => {
   const app = fakes([narrowQuery]);
+  app.ports.api.ruleFiles = () =>
+    Promise.resolve([
+      { path: '~/.ovh/AGENTS.md', kind: 'global-rule', loaded: true },
+      { path: './CLAUDE.md', kind: 'project-rule', loaded: false },
+      { path: './.ovh/skills/example/SKILL.md', kind: 'skill', loaded: true },
+    ]);
   await render(app);
   await click('Show conversations');
   await openMenu(get('Settings'));
@@ -1570,6 +1627,12 @@ test('a phone shows the list first, then one page with Back', async () => {
   }
   await click('Back');
   expect(app.ports.env.route.path()).toBe('/');
+});
+
+test('Personalization explains when there are no rule files', async () => {
+  await settings(fakes());
+  await click('Personalization');
+  expect(activePanel().textContent).toContain('No rule files found.');
 });
 
 test('the account page warns that signing out leaves a running call', async () => {

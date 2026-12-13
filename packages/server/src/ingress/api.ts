@@ -71,6 +71,7 @@ export interface ApiOptions {
   config: EffectiveConfig;
   publicConfig?: () => PublicConfig;
   browserEffectiveConfig?: () => BrowserEffectiveConfig;
+  ruleFiles?: () => import('@ovh/core/contracts').RuleFiles;
   resolveLive?(): Pick<ResolvedLive, 'transport'>;
   sessionId: SessionId;
   origins: Set<string>;
@@ -352,10 +353,12 @@ async function publicRoute(request: Request, operation: Operation, options: ApiO
 }
 
 function effectiveConfigRoute(request: Request, options: ApiOptions): Response | undefined {
-  if (new URL(request.url).pathname !== '/v1/settings/effective') return;
-  if (!options.browserEffectiveConfig)
-    throw new ServiceUnavailable('Effective configuration unavailable');
-  return Response.json(options.browserEffectiveConfig(), {
+  const path = new URL(request.url).pathname;
+  const read =
+    path === '/v1/settings/effective' ? options.browserEffectiveConfig : options.ruleFiles;
+  if (path !== '/v1/settings/effective' && path !== '/v1/settings/rule-files') return;
+  if (!read) throw new ServiceUnavailable('Settings unavailable');
+  return Response.json(read(), {
     headers: { 'Cache-Control': 'no-store' },
   });
 }
