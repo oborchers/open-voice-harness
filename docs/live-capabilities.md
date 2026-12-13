@@ -84,9 +84,31 @@ sound. Even an [audio output timestamp][web-audio-timestamp] would need a known
 final sample tied to the answer. A speech pause, delayed tail audio, and
 completed speech can all produce the same quiet reading.
 
-GPT-Live transcript entries stay `uncertain`. To mark an answer `played`, OVH
-needs a documented, answer-specific audio boundary and evidence that the
-device rendered through it without interruption.
+GPT-Live transcript entries stay `uncertain` after a local stop on either
+transport. Speech detection during playback and the Stop button clear local
+playback. Both the [WebRTC player](../apps/web/platform/rtc.ts) and the
+[WebSocket client](../apps/web/client/controller.ts) send a clear with the
+playback generation. It identifies the stream of audio the browser cleared.
+The [interruption handler](../packages/server/src/ingress/voice-interruption.ts)
+can use a later user transcript fragment to confirm speech for steering. That
+fragment identifies user input, with no link to the answer it interrupted.
+
+The [primary WebSocket][openai-wire] and [WebRTC sideband][openai-sideband]
+define delivery order for assembling transcript fragments. The
+[conversation guide][openai-context] says delivery can be uneven and a gap in
+arrival may be network delay. A fragment received after a clear could still
+describe audio from before it, and adjacent fragments can span a turn boundary
+that Live does not signal. The [GPT-Live adapter](../packages/live/src/gpt-live.ts)
+accepts a transcript `response_id` if present. The Live references document
+neither that field on transcript fragments nor an answer-specific interruption
+event. A steering command acknowledgement confirms the timeline append.
+It gives no answer ID and does not guarantee that the model acted on it.
+
+The [playback tracker](../packages/server/src/ingress/turn-playback.ts)
+uses an identified output turn to mark its text `interrupted`. Picking the
+most recent GPT-Live fragment could mark an earlier answer. Separately, marking
+an answer `played` needs evidence that the device rendered through a documented
+end of that answer.
 
 [openai-live-webrtc]: https://developers.openai.com/api/docs/guides/voice-webrtc?voice-api=live
 [openai-realtime-events]: https://developers.openai.com/api/reference/resources/realtime/server-events

@@ -434,6 +434,78 @@ test('audio and transcript observations retain uncertainty, reject malformed aud
   expect(s.events).toHaveLength(count);
   s.live.close();
 });
+test('a local stop leaves GPT-Live WebSocket transcript fragments uncertain', () => {
+  const script = scripted();
+  const time = virtualTime();
+  const { store } = harness(undefined, time.clock);
+  const id = store.resume('/test').id;
+  const profile = effectiveConfig(
+    [
+      {
+        name: 'test',
+        value: {
+          config_version: 1,
+          profile: {
+            live: {
+              adapter: 'gpt-live',
+              adapters: { 'gpt-live': { transport: 'websocket', responsesModel: 'test-backend' } },
+            },
+          },
+        },
+      },
+    ],
+    false,
+  ).values.profile;
+  const relay = new VoiceRelay({
+    store,
+    sessionId: id,
+    live: script.live,
+    lease: new LastClient(),
+    profile,
+    resolved: resolvedLive(profile),
+    input: () => input,
+    scheduler: time.scheduler,
+    digest: { hash: (text) => text },
+    token: () => 'test-token',
+  });
+  const link = { send: () => true, close() {} };
+  const send = (control: object) => relay.receive(link, JSON.stringify(control));
+  const fragment = (eventId: string, delta: string, startMs: number, endMs: number) =>
+    script.receive({
+      type: 'session.output_transcript.delta',
+      event_id: eventId,
+      delta,
+      start_ms: startMs,
+      end_ms: endMs,
+    });
+  try {
+    relay.attach(link);
+    send({ type: 'hello', version: 1, newStart: true });
+    script.connections[0]!.events.open();
+    script.receive({ type: 'session.started', session: {} });
+    fragment('first', 'The answer', 0, 100);
+    script.receive({ type: 'session.output_audio.delta', delta: 'ANAA0A==' });
+    const { clientGen, providerGen, playbackEpoch } = store.session(id);
+    send({
+      type: 'clear',
+      clientGen,
+      providerGen,
+      playbackEpoch: playbackEpoch + 1,
+      rendered: 0,
+      discarded: 2,
+      reason: 'manual',
+    });
+    expect(store.session(id).playbackEpoch).toBe(playbackEpoch + 1);
+    fragment('late', ' continues.', 100, 200);
+    expect(store.conversations.history(id)).toMatchObject([
+      { role: 'assistant', text: 'The answer', hearing: 'uncertain' },
+      { role: 'assistant', text: ' continues.', hearing: 'uncertain' },
+    ]);
+  } finally {
+    relay.close();
+    store.close();
+  }
+});
 test('injections acknowledge acceptance only, no command is invented for playback or cancel', () => {
   const s = scripted();
   const value = envelope();
