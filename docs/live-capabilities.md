@@ -176,7 +176,10 @@ end of that answer.
 
 OVH checks the composed startup prompt before opening a provider connection.
 The profile prompt, back-channel and agent-task handling stay inline.
-When GPT-Live startup instructions exceed the inline budget, OVH sends trusted
+When a call with a skill or agent catalog exceeds the inline budget, OVH
+prefers paged references when the call can use the reader. Both the voice
+model and its Responses delegate can retrieve the same catalog.
+For other GPT-Live calls with room in the context budget, OVH sends trusted
 continuation packets after `session.started` using
 [`session.instructions.append`][openai-context]. Each packet stays within 500 tokens.
 The provider consumes these packets over time, so the startup prompt tells it to

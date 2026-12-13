@@ -51,9 +51,22 @@ export function skillTools(
     'tool:skill_load',
   );
 }
-export function sourceMetadata(sources: ResolvedSources): string {
+export function sourceMetadata(
+  sources: ResolvedSources,
+  options?: { includeSkillPaths: boolean },
+): string {
+  const catalog = skillCatalog(sources);
   return JSON.stringify({
-    skill_catalog: skillCatalog(sources),
+    skill_catalog: options?.includeSkillPaths
+      ? {
+          ...catalog,
+          skills: sources.skills.map(({ name, description, path }) => ({
+            name,
+            description,
+            path,
+          })),
+        }
+      : catalog,
     agent_catalog: (sources.agentDefinitions ?? [])
       .filter((entry) => entry.trusted)
       .map(({ name, description, path, format }) => ({ name, description, path, format })),

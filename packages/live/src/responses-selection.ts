@@ -1,4 +1,5 @@
-import type { LiveDelegationSelection } from '@ovh/core/contracts';
+import type { HostedTool, LiveAdapterInput, LiveDelegationSelection } from '@ovh/core/contracts';
+import { gptConnectionOptions } from './adapter-settings';
 import type { GptConnectionOptions } from './generated/provider-contracts';
 
 export function responsesSelection(
@@ -26,4 +27,14 @@ export function responsesProviderSettings(connection: GptConnectionOptions) {
         : {}),
     },
   };
+}
+
+export function liveProviderHostedTools(
+  adapter: string,
+  options: LiveAdapterInput['options'],
+): readonly HostedTool[] {
+  if (adapter !== 'gpt-live') return [];
+  const connection = gptConnectionOptions(options);
+  if (connection.delegation === 'client') return [];
+  return responsesProviderSettings(connection).hostedTools ?? [];
 }

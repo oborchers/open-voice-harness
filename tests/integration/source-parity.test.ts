@@ -1,7 +1,7 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { configuration, trust } from '@ovh/server';
+import { configuration, doctor, trust } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { taskText } from '@ovh/core';
 import { sourcePrompt } from '@ovh/tools';
@@ -74,8 +74,15 @@ function sourcesFixture(opts: ReturnType<typeof workspace>) {
 }
 function voicePeer() {
   const requests: {
-    type: string;
-    session?: { instructions: string; delegation: { responses: { instructions: string } } };
+    type?: string;
+    session?: {
+      instructions: string;
+      delegation: { responses: { instructions: string; tools: { name: string }[] } };
+    };
+    setup?: {
+      systemInstruction: { parts: { text: string }[] };
+      tools: { functionDeclarations: { name: string }[] }[];
+    };
   }[] = [];
   const factory: LiveSocketFactory = {
     open(events) {
@@ -86,6 +93,7 @@ function voicePeer() {
           requests.push(value);
           if (value.type === 'session.start')
             events.message(JSON.stringify({ type: 'session.started' }));
+          if (value.setup) events.message(JSON.stringify({ setupComplete: {} }));
           return true;
         },
         close() {},
@@ -111,20 +119,22 @@ async function voiceConnect(url: string) {
   await ready;
 }
 
-test('voice and builtin receive the same complete 100-skill catalog and rules, then builtin loads a skill', async () => {
-  const peer = modelPeer('openai-compatible', 'sequence', {
-    name: 'skill_load',
-    input: { name: 'skill-099', resource: null },
-  });
-  close.push(() => peer.close());
-  const opts = workspace(`[profile]
+test.each(['gpt-live', 'gemini-live'])(
+  '%s receives skill and agent catalogs separately from its callable tools',
+  async (adapter) => {
+    const peer = modelPeer('openai-compatible', 'sequence', {
+      name: 'skill_load',
+      input: { name: 'skill-099', resource: null },
+    });
+    close.push(() => peer.close());
+    const opts = workspace(`[profile]
 prompt="Voice routing"
+backend_prompt="Voice delegation"
 [profile.live]
-adapter="gpt-live"
-[profile.live.adapters.gpt-live]
-model="gpt-live-1.1"
-voice="nuri"
-responsesModel="fixture"
+adapter="${adapter}"
+[profile.live.adapters.${adapter}]
+model="${adapter === 'gpt-live' ? 'gpt-live-1.1' : 'gemini-4-live'}"
+${adapter === 'gpt-live' ? 'responsesModel="fixture"' : ''}
 transport="websocket"
 [profile.idle]
 policy="active"
@@ -137,56 +147,134 @@ adapter="openai-compatible"
 model="fixture"
 base_url="${peer.url}"
 `);
-  sourcesFixture(opts);
-  trust(opts);
+    sourcesFixture(opts);
+    trust(opts);
+    const voice = voicePeer();
+    const app = start(opts, { liveSockets: voice.factory });
+    close.push(() => app.close());
+    await voiceConnect(app.url);
+    const terminal = new Promise<void>((done) => {
+      app.attention.subscribe(() => done());
+    });
+    const accepted = app.agents.submit('worker', taskText('Use the selected skill'), 'once');
+    await terminal;
+    expect(app.agents.result(accepted.taskId).state).toBe('completed');
+    const shared = sourcePrompt(app.sources);
+    const startup = voice.requests.find((entry) => entry.session || entry.setup)!;
+    const { session, setup } = startup;
+    const prompts = session
+      ? [session.instructions, session.delegation.responses.instructions]
+      : [setup!.systemInstruction.parts.map(({ text }) => text).join('')];
+    const modelInput = peer.requests[0]!.body;
+    const messages = modelInput['messages'] as { role: string; content: string }[];
+    const builtin = messages.find((entry) => entry.role === 'system')!.content;
+    for (const prompt of prompts) {
+      expect(prompt).toContain('GLOBAL_SHARED_RULE');
+      expect(prompt).toContain('PROJECT_SHARED_RULE');
+      expect(prompt).toContain('"skill_catalog":');
+      expect(prompt).toContain('"agent_catalog":');
+      expect(prompt).toContain('"name":"skill-099"');
+      expect(prompt).toContain('Review a change');
+      expect(prompt).toContain('Skills are instructions, not callable tools.');
+      expect(prompt).toContain('A matching skill is a capability you can use.');
+      expect(prompt).toContain('using the read tool through your tool interface or delegation');
+      expect(prompt).not.toContain('LAZY_SKILL_BODY');
+      expect(prompt).toContain('Configured agents: ["worker"]');
+      expect(prompt).toContain('list configured agents separately');
+    }
+    const declarations = session
+      ? session.delegation.responses.tools
+      : setup!.tools.flatMap(({ functionDeclarations }) => functionDeclarations);
+    const toolNames = declarations.map(({ name }) => name);
+    expect(toolNames).toContain('agent_list');
+    expect(toolNames).toContain('read');
+    expect(toolNames).not.toContain('skill-099');
+    expect(toolNames).not.toContain('reviewer');
+    for (const prompt of prompts) expect(prompt).toContain(JSON.stringify(toolNames));
+    expect(builtin).toContain(shared);
+    expect(builtin).not.toContain('LAZY_SKILL_BODY');
+    expect(builtin).not.toContain('LAZY_AGENT_BODY');
+    expect(builtin).toContain('TASK_SPECIFIC_INSTRUCTIONS');
+    expect(app.sources.skills).toHaveLength(100);
+    const skillPath = app.sources.skills.find(({ name }) => name === 'skill-099')!.path;
+    for (const prompt of prompts) expect(prompt).toContain(JSON.stringify(skillPath));
+    const body = await app.tools.invoke('read', { path: skillPath, offset: 0, limit: 1000 });
+    expect(outcome(body).status).toBe('succeeded');
+    expect(body.text).toContain('LAZY_SKILL_BODY');
+    expect(app.sources.agentDefinitions).toHaveLength(3);
+    const list = outcome(await app.tools.invoke('skills_list', { offset: 0 })).result as {
+      skills: unknown[];
+      skipped: unknown[];
+    };
+    expect(list.skills).toHaveLength(100);
+    expect(list.skipped).toEqual([]);
+    expect(JSON.stringify(peer.requests[1]!.body)).toContain('LAZY_SKILL_BODY');
+    expect(JSON.stringify(peer.requests[1]!.body)).toContain('tool:skill_load');
+    expect(JSON.stringify(peer.requests[1]!.body)).toContain('external');
+    for (const definition of app.sources.agentDefinitions!) {
+      const read = await app.tools.invoke('read', {
+        path: definition.path,
+        offset: 0,
+        limit: 1000,
+      });
+      expect(outcome(read).status).toBe('succeeded');
+      expect(read.text).toContain('LAZY_');
+      expect(read.source).toBe(`file:${definition.path}`);
+    }
+    console.log(
+      JSON.stringify({
+        sourceParityMeasurement: {
+          skills: app.sources.skills.length,
+          sharedUtf8Bytes: Buffer.byteLength(shared),
+          adapter,
+          voiceUtf8Bytes: Buffer.byteLength(prompts[0]!),
+          builtinUtf8Bytes: Buffer.byteLength(builtin),
+        },
+      }),
+    );
+  },
+);
+
+test('GPT-Live offers a paged catalog to both models when it exceeds the startup budget', async () => {
+  const opts = workspace(`[profile]
+backend_prompt="Delegation fixture"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+responsesModel="fixture"
+transport="websocket"
+[profile.tools]
+enabled=["agent_list", "agent_submit", "read_live_instructions"]
+`);
+  const description = 'Review the sample repository and summarize the findings. '.repeat(16);
+  for (let index = 0; index < 220; index++)
+    skill(join(opts.home, 'skills'), `fixture-${index}`, description);
   const voice = voicePeer();
   const app = start(opts, { liveSockets: voice.factory });
   close.push(() => app.close());
   await voiceConnect(app.url);
-  const terminal = new Promise<void>((done) => {
-    app.attention.subscribe(() => done());
-  });
-  const accepted = app.agents.submit('worker', taskText('Use the selected skill'), 'once');
-  await terminal;
-  expect(app.agents.result(accepted.taskId).state).toBe('completed');
-  const shared = sourcePrompt(app.sources);
-  const startup = voice.requests.find((entry) => entry.type === 'session.start')!.session!;
-  const modelInput = peer.requests[0]!.body;
-  const messages = modelInput['messages'] as { role: string; content: string }[];
-  const builtin = messages.find((entry) => entry.role === 'system')!.content;
-  for (const prompt of [startup.instructions, startup.delegation.responses.instructions, builtin]) {
-    expect(prompt).toContain(shared);
-    expect(prompt).not.toContain('LAZY_SKILL_BODY');
-    expect(prompt).not.toContain('LAZY_AGENT_BODY');
+  const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
+  for (const prompt of [instructions, delegation.responses.instructions]) {
+    expect(prompt).toContain('[Instruction source 1: skill and agent catalog]');
+    expect(prompt).toContain('This call has no usable read tool.');
+    expect(prompt).toContain('You can use skills only through a configured agent');
+    expect(prompt).not.toContain('fixture-219');
   }
-  expect(builtin).toContain('TASK_SPECIFIC_INSTRUCTIONS');
-  expect(app.sources.skills).toHaveLength(100);
-  expect(app.sources.agentDefinitions).toHaveLength(3);
-  const list = outcome(await app.tools.invoke('skills_list', { offset: 0 })).result as {
-    skills: unknown[];
-    skipped: unknown[];
-  };
-  expect(list.skills).toHaveLength(100);
-  expect(list.skipped).toEqual([]);
-  expect(JSON.stringify(peer.requests[1]!.body)).toContain('LAZY_SKILL_BODY');
-  expect(JSON.stringify(peer.requests[1]!.body)).toContain('tool:skill_load');
-  expect(JSON.stringify(peer.requests[1]!.body)).toContain('external');
-  for (const definition of app.sources.agentDefinitions!) {
-    const read = await app.tools.invoke('read', { path: definition.path, offset: 0, limit: 1000 });
-    expect(outcome(read).status).toBe('succeeded');
-    expect(read.text).toContain('LAZY_');
-    expect(read.source).toBe(`file:${definition.path}`);
+  const names = delegation.responses.tools.map(({ name }) => name);
+  expect(names).toContain('read_live_instructions');
+  expect(names).not.toContain('read');
+  let catalog = '';
+  let offset: number | null = 0;
+  while (offset !== null) {
+    const page = await app.tools.invoke('read_live_instructions', { source: 1, offset });
+    const result = outcome(page).result as { text: string; nextOffset: number | null };
+    catalog += result.text;
+    offset = result.nextOffset;
   }
-  console.log(
-    JSON.stringify({
-      sourceParityMeasurement: {
-        skills: app.sources.skills.length,
-        sharedUtf8Bytes: Buffer.byteLength(shared),
-        voiceUtf8Bytes: Buffer.byteLength(startup.instructions),
-        builtinUtf8Bytes: Buffer.byteLength(builtin),
-      },
-    }),
-  );
+  const parsed = JSON.parse(catalog) as { skill_catalog: { skills: { name: string }[] } };
+  expect(parsed.skill_catalog.skills).toHaveLength(220);
+  expect(parsed.skill_catalog.skills.map(({ name }) => name)).toContain('fixture-219');
 });
 
 test('trust excludes native project sources and permits ancestor discovery only inside a trusted boundary', () => {
@@ -355,4 +443,30 @@ test('Codex definition discovery rejects oversized or non-regular TOML and keeps
   });
   expect(outcome(read).status).toBe('succeeded');
   expect(read.text).toContain('BODY');
+});
+
+test('startup and doctor report invalid agent metadata without its contents', async () => {
+  const opts = workspace();
+  const root = join(opts.root, '.claude/agents');
+  const malformed = join(root, 'malformed.md');
+  put(malformed, '---\nname: malformed\ndescription: Review: SYNTHETIC_YAML_VALUE\n---\nBODY');
+  const badToml = join(opts.root, '.codex/agents/malformed.toml');
+  put(badToml, 'description = [SYNTHETIC_TOML_VALUE');
+  put(join(root, 'valid.md'), '---\nname: valid\ndescription: Review changes\n---\nBODY');
+  const app = start(opts);
+  close.push(() => app.close());
+  expect(app.sources.agentDefinitions?.map(({ name }) => name)).toEqual(['valid']);
+  const events = app.store.events(0).filter(({ type }) => type === 'sources.diagnostic');
+  expect(JSON.stringify(events)).toContain(
+    `${malformed}: Error: Invalid YAML frontmatter at line 3, column 14`,
+  );
+  const fetchMock = spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(null, { status: 401 }),
+  );
+  close.push(() => fetchMock.mockRestore());
+  const warnings = (await doctor(opts)).filter(({ status }) => status === 'WARN');
+  const output = warnings.map(({ message }) => message).join('\n');
+  expect(output).toContain(`${malformed}: Error: Invalid YAML frontmatter at line 3, column 14`);
+  expect(output).toContain(`${badToml}: Error: Invalid TOML at line 1, column `);
+  expect(output).not.toContain('SYNTHETIC_');
 });

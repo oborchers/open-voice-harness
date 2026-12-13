@@ -61,12 +61,16 @@ test('GPT-Live appends trusted overflow after session start even with tools disa
   await client(app.url, close);
   const session = p.requests[0]!['session'] as {
     instructions: string;
-    delegation: { responses: { tools?: { name: string }[] } };
+    delegation: { responses: { instructions: string; tools?: { name: string }[] } };
   };
   expect(liveInstructionSize(gpt, session.instructions)).toBeLessThanOrEqual(gptLimit);
   expect(session.instructions).toContain(core);
   expect(session.instructions).toContain('Wait for [End of startup instructions]');
   expect(session.delegation.responses.tools).toBeUndefined();
+  expect(session.delegation.responses.instructions).toContain(rules);
+  expect(session.delegation.responses.instructions).not.toContain(
+    'Wait for [End of startup instructions]',
+  );
   const packets = p.requests.filter((value) => value['type'] === 'session.instructions.append');
   const content = packets
     .map((part) => {
