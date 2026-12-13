@@ -2,8 +2,26 @@
 
 ## Unreleased
 
-- Agents can check voice presence through REST or MCP and limit notifications and questions to the current call.
-- Voice adapters can receive back-channel messages and their handling instructions with conversation summaries disabled.
+## v0.2.0
+
+Agents can now tell whether you are on a call and speak to you only then.
+
+### Added
+
+- `GET /v1/voice/status` and the MCP tool `voice_status` report whether a call is running (`active`, `state`, `since`), without conversation content.
+- `notify` and `ask` accept `only_if_active`. Without a running call they are rejected with HTTP 409 `voice_inactive` and nothing is stored. Accepted messages that were not spoken before the call ends become `expired`.
+- `ovh --version` prints the build version.
+
+### Fixed
+
+- Voice adapters receive back-channel messages and their handling instructions also with conversation summaries disabled.
+- Messages that were not spoken in an earlier call are no longer replayed to the voice model as context.
+
+### Project
+
+- Releases are published from version tags with curated notes, verified archives, build provenance and a tested Homebrew formula.
+- Contributing: the pre-push hook is optional, GitHub Actions runs the required checks on Linux and macOS, and security reports go through GitHub private vulnerability reporting.
+- The README shows the app on desktop and phone.
 
 ## v0.1.0
 
