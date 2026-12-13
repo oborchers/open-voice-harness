@@ -14,11 +14,18 @@
 
 - `GET /v1/settings/secrets` lists key references and whether they are set, without values.
 - `GET /v1/settings/effective` reports the profile name.
+
+## v0.3.0
+
+Sign in to OAuth-protected MCP servers from the terminal, and calls start even with long rule files.
+
+### Added
+
 - Use `ovh mcp list`, `ovh mcp login` and `ovh mcp logout` to manage MCP sign-in locally. A running service picks up grant changes on its next MCP request.
 
 ### Changed
 
-- All server-rendered pages (sign-in, sign-out, account, sign-in errors, OAuth client consent and the result of saving a key) match the app, follow the system light or dark setting and fit phones. They load no external resources and run no script.
+- All server-rendered pages (sign-in, sign-out, account, sign-in errors, OAuth client consent and Keys) match the app, follow the system light or dark setting and fit phones. They load no external resources and run no script.
 - Times on these pages are shown as readable UTC dates.
 
 ### Fixed
