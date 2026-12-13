@@ -12,6 +12,7 @@ export interface McpRuntime {
   environment(names: string[]): { [name: string]: string };
   readGrant(server: string): JsonValue | undefined;
   writeGrant(server: string, value: JsonValue): void;
+  withGrantLock<T>(server: string, signal: AbortSignal, work: () => Promise<T>): Promise<T>;
   callback(
     redirect: string,
     receive: (code: string, state: string) => Promise<boolean>,

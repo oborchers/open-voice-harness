@@ -36,8 +36,8 @@ Commands:
   token revoke <id>             Revoke a token by its listed ID
   token rotate <id>             Replace an issued token and print the new value
   secrets set <name> [--stdin]  Store a secret from hidden terminal input or stdin
-  mcp list                      List configured MCP servers and their status
-  mcp login <server> [--no-open] Sign in to an HTTP MCP server on this computer
+  mcp list [--json]             List configured MCP servers and their status
+  mcp login <server> [--no-browser] Sign in to an HTTP MCP server on this computer
   mcp logout <server>            Remove saved OAuth credentials from this computer
   setup                         Choose a Live provider and enter its key without echo
   doctor                        Check configuration, credentials, connectivity, and ports
@@ -51,7 +51,7 @@ Options:
   --new               Start a fresh session instead of resuming (server only)
   --open              Open the browser after startup (server only, automatic for interactive setup)
   --no-open           Keep the browser closed and print the setup or sign-in address
-  --json              Print JSON (report only)
+  --json              Print JSON (report or mcp list)
   --log-level <level>  Process log level: debug, info, warn, error, off (server only)
   --bundle <directory>  Write a diagnostic bundle to a new directory (report only)
   --hearing-capture   Capture hearing-test output locally (server only, default off)
@@ -158,28 +158,36 @@ function mcpCommand(args: string[]): void | Promise<void> {
   const rest = [...args];
   const action = rest.shift();
   const home = takeValue(rest, '--home');
-  const options = { cwd: process.cwd(), ...(home ? { home } : {}) };
-  if (action === 'list' && rest.length === 0)
+  const profile = takeValue(rest, '--profile');
+  const options = {
+    cwd: process.cwd(),
+    ...(home ? { home } : {}),
+    ...(profile ? { profile } : {}),
+  };
+  if (action === 'list' && (rest.length === 0 || (rest.length === 1 && rest[0] === '--json')))
     return listMcp(options).then(({ servers, diagnostics }) => {
-      for (const diagnostic of diagnostics) console.warn(diagnostic);
-      for (const { name, transport, status } of servers)
-        console.log(`${JSON.stringify(name)}	${transport}	${status}`);
+      if (rest[0] === '--json') console.log(JSON.stringify({ servers, diagnostics }));
+      else {
+        for (const diagnostic of diagnostics) console.warn(diagnostic);
+        for (const { name, transport, status } of servers)
+          console.log(`${JSON.stringify(name)}	${transport}	${status}`);
+      }
     });
   const server = rest.shift();
   if (server && !server.startsWith('-')) {
-    if (action === 'login' && (rest.length === 0 || (rest.length === 1 && rest[0] === '--no-open')))
+    if (
+      action === 'login' &&
+      (rest.length === 0 || (rest.length === 1 && rest[0] === '--no-browser'))
+    )
       return loginMcp(options, server, rest.length === 0).then(() => {
         console.log('Signed in. The running service uses this grant on its next MCP request.');
       });
-    if (action === 'logout' && rest.length === 0) {
-      logoutMcp(options, server);
-      console.log('Saved OAuth grant removed.');
-      return;
-    }
+    if (action === 'logout' && rest.length === 0)
+      return logoutMcp(options, server).then(() => {
+        console.log('Saved OAuth grant removed.');
+      });
   }
-  throw new Error(
-    'Usage: ovh mcp list | login <server> [--no-open] | logout <server> [--home <path>]',
-  );
+  throw new Error('Usage: ovh mcp list [--json] | login <server> [--no-browser] | logout <server>');
 }
 
 export function main(args = process.argv.slice(2)): void | Promise<void> {

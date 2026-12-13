@@ -1,0 +1,34 @@
+import { Database } from 'bun:sqlite';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+export async function withMcpGrantLock<T>(
+  state: string,
+  key: string,
+  signal: AbortSignal,
+  work: () => Promise<T>,
+): Promise<T> {
+  const directory = join(state, 'oauth-locks');
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  // SQLite releases its file lock if the CLI or service exits during a token exchange.
+  const db = new Database(join(directory, `${key}.sqlite`), { create: true });
+  try {
+    await lock(db, signal);
+    return await work();
+  } finally {
+    db.close();
+  }
+}
+
+async function lock(db: Database, signal: AbortSignal): Promise<void> {
+  for (;;) {
+    signal.throwIfAborted();
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      return;
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'SQLITE_BUSY') throw error;
+      await Bun.sleep(25);
+    }
+  }
+}

@@ -44,6 +44,9 @@ export function httpPeer(
     onCall?: (args: JsonValue | undefined) => void;
     agentAttachments?: boolean;
     oauth?: boolean;
+    refreshGate?: Promise<void>;
+    onUnauthorized?: () => void;
+    rejectDiscoveryScopes?: boolean;
     hang?: boolean;
     mode?: 'paged' | 'repeated' | 'oversized' | 'call-error' | 'agent';
   } = {},
@@ -55,6 +58,8 @@ export function httpPeer(
     refresh: 0,
     token: 0,
     authorize: 0,
+    google: 0,
+    refreshReplay: 0,
     register: 0,
     requests: 0,
   };
@@ -62,24 +67,27 @@ export function httpPeer(
   let registeredRedirect = '';
   let expired = false;
   let token = 'fixture-access-initial';
+  let refresh = 'fixture-refresh';
+  const scopes = 'openid email';
   const listener = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     async fetch(request): Promise<Response> {
       const base = listener.url.origin;
       const url = new URL(request.url);
-      if (url.pathname === '/broker/resource-metadata')
+      if (url.pathname === '/.well-known/oauth-protected-resource')
         return Response.json({
           resource: `${base}/mcp`,
-          authorization_servers: [`${base}/broker`],
-          scopes_supported: ['tools'],
+          authorization_servers: [base],
+          scopes_supported: scopes.split(' '),
         });
-      if (url.pathname === '/.well-known/oauth-authorization-server/broker')
+      if (url.pathname === '/.well-known/oauth-authorization-server')
         return Response.json({
-          issuer: `${base}/broker`,
+          issuer: base,
           authorization_endpoint: `${base}/authorize`,
           token_endpoint: `${base}/token`,
           registration_endpoint: `${base}/register`,
+          scopes_supported: scopes.split(' '),
           code_challenge_methods_supported: ['S256'],
           response_types_supported: ['code'],
           grant_types_supported: ['authorization_code', 'refresh_token'],
@@ -92,7 +100,12 @@ export function httpPeer(
           scope: string;
         };
         registeredRedirect = metadata.redirect_uris[0]!;
-        if (!registeredRedirect.startsWith('http://127.0.0.1:') || metadata.scope !== 'tools:use')
+        if (options.rejectDiscoveryScopes && metadata.scope)
+          return Response.json({ error: 'invalid_scope' }, { status: 400 });
+        if (
+          !registeredRedirect.startsWith('http://127.0.0.1:') ||
+          (!options.rejectDiscoveryScopes && metadata.scope !== scopes)
+        )
           return Response.json({ error: 'invalid_client_metadata' }, { status: 400 });
         return Response.json({ ...metadata, client_id: 'fixture-client' }, { status: 201 });
       }
@@ -103,10 +116,16 @@ export function httpPeer(
           params.get('client_id') !== 'fixture-client' ||
           params.get('redirect_uri') !== registeredRedirect ||
           params.get('code_challenge_method') !== 'S256' ||
-          params.get('scope') !== 'tools:use'
+          (!options.rejectDiscoveryScopes && params.get('scope') !== scopes)
         )
           return new Response(null, { status: 400 });
         challenge = params.get('code_challenge')!;
+        const google = new URL('/google-sign-in', base);
+        google.searchParams.set('state', params.get('state')!);
+        return Response.redirect(google);
+      }
+      if (url.pathname === '/google-sign-in') {
+        counts.google++;
         const redirect = new URL(registeredRedirect);
         redirect.searchParams.set('state', url.searchParams.get('state')!);
         redirect.searchParams.set('code', 'fixture-authorization-code');
@@ -116,9 +135,13 @@ export function httpPeer(
         const body = new URLSearchParams(await request.text());
         if (body.get('grant_type') === 'refresh_token') {
           counts.refresh++;
-          if (body.get('refresh_token') !== 'fixture-refresh')
+          await options.refreshGate;
+          if (body.get('refresh_token') !== refresh) {
+            counts.refreshReplay++;
             return Response.json({ error: 'invalid_grant' }, { status: 400 });
-          token = 'fixture-access-refreshed';
+          }
+          token = `fixture-access-refreshed-${counts.refresh}`;
+          refresh = `fixture-refresh-${counts.refresh}`;
           expired = false;
         } else {
           counts.token++;
@@ -135,20 +158,25 @@ export function httpPeer(
         }
         return Response.json({
           access_token: token,
-          refresh_token: 'fixture-refresh',
+          refresh_token: refresh,
           token_type: 'Bearer',
           expires_in: 3600,
         });
       }
       if (url.pathname !== '/mcp') return new Response(null, { status: 404 });
       counts.requests++;
-      if (options.oauth && (expired || request.headers.get('authorization') !== `Bearer ${token}`))
+      if (
+        options.oauth &&
+        (expired || request.headers.get('authorization') !== `Bearer ${token}`)
+      ) {
+        options.onUnauthorized?.();
         return new Response(null, {
           status: 401,
           headers: {
-            'WWW-Authenticate': `Bearer resource_metadata="${base}/broker/resource-metadata", scope="tools:use"`,
+            'WWW-Authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"`,
           },
         });
+      }
       if (request.method === 'GET') return new Response(null, { status: 405 });
       if (request.method !== 'POST') return new Response(null, { status: 204 });
       const value = (await request.json()) as {

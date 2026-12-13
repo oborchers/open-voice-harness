@@ -3,39 +3,49 @@ import {
   extractWWWAuthenticateParams,
   UnauthorizedError,
 } from '@modelcontextprotocol/sdk/client/auth.js';
-import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
+import type {
+  OAuthClientProvider,
+  OAuthDiscoveryState,
+} from '@modelcontextprotocol/sdk/client/auth.js';
 import {
   OAuthTokensSchema,
   OAuthClientInformationSchema,
 } from '@modelcontextprotocol/sdk/shared/auth.js';
+import { InvalidScopeError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import type {
   OAuthTokens,
   OAuthClientInformationMixed,
 } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { JsonValue, McpRuntime, McpSource } from '@ovh/core/contracts';
 
+type AuthOptions = Parameters<typeof auth>[1];
+type Grant = { [key: string]: JsonValue };
 export type McpLogin =
-  | { status: 'needs auth'; authorizationUrl: string; completion: Promise<boolean> }
+  | {
+      status: 'needs auth';
+      authorizationUrl: string;
+      completion: Promise<boolean>;
+      acceptRedirect(url: string): Promise<boolean>;
+    }
   | { status: 'failed' | 'unavailable' };
 
 export class McpOAuth implements OAuthClientProvider {
-  private grant: { [key: string]: JsonValue };
+  private grant: Grant = {};
+  private snapshot: string | undefined;
   private listener: { url: string; close(): void } | undefined;
   private cancelExpiry: (() => void) | undefined;
-  private staged = false;
-  private snapshot: string | undefined;
   private pending: { finish: (ok: boolean) => void; controller: AbortController } | undefined;
   private authorizationUrl: string | undefined;
+  private discovered: OAuthDiscoveryState | undefined;
   private redirect: string;
+  private staged = false;
+
   constructor(
     private readonly source: McpSource,
     private readonly runtime: McpRuntime,
   ) {
-    const stored = this.readGrant();
-    this.snapshot = JSON.stringify(stored);
-    this.grant = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
-    if (this.grant['resource'] !== source.config.url) this.grant = { resource: source.config.url! };
     this.redirect = source.config.oauth_redirect_uri ?? 'http://127.0.0.1:0/callback';
+    this.load();
   }
   private readGrant(): JsonValue | undefined {
     try {
@@ -45,14 +55,23 @@ export class McpOAuth implements OAuthClientProvider {
       return;
     }
   }
+  private load(): void {
+    const stored = this.readGrant();
+    this.snapshot = JSON.stringify(stored);
+    this.grant =
+      stored &&
+      typeof stored === 'object' &&
+      !Array.isArray(stored) &&
+      stored['resource'] === this.source.config.url
+        ? structuredClone(stored)
+        : { resource: this.source.config.url! };
+  }
   isCurrent(): boolean {
     return this.snapshot === JSON.stringify(this.readGrant());
   }
-  private persist(): void {
-    // A refresh already in flight must not restore a grant replaced or removed by the CLI.
-    if (!this.isCurrent()) throw new UnauthorizedError();
-    this.runtime.writeGrant(this.source.name, this.grant);
-    this.snapshot = JSON.stringify(this.grant);
+  private persist(grant: Grant): void {
+    this.runtime.writeGrant(this.source.name, grant);
+    this.snapshot = JSON.stringify(grant);
   }
   get redirectUrl() {
     return this.redirect;
@@ -66,23 +85,19 @@ export class McpOAuth implements OAuthClientProvider {
       token_endpoint_auth_method: 'none',
     };
   }
-  private save(key: string, value: unknown): void {
-    this.grant[key] = JSON.parse(JSON.stringify(value)) as JsonValue;
-  }
   state(): string {
     const state = this.runtime.nonce();
-    this.save('state', state);
+    this.grant['state'] = state;
     return state;
   }
   clientInformation(): OAuthClientInformationMixed | undefined {
-    const parsed = OAuthClientInformationSchema.safeParse(this.grant['client']);
-    if (parsed.success) return parsed.data;
     const clientId = this.source.config.oauth_client_id;
+    const parsed = OAuthClientInformationSchema.safeParse(this.grant['client']);
+    if (parsed.success && (!clientId || clientId === parsed.data.client_id)) return parsed.data;
     return clientId ? { client_id: clientId } : undefined;
   }
   saveClientInformation(value: OAuthClientInformationMixed): void {
     this.save('client', value);
-    if (!this.staged) this.persist();
   }
   tokens(): OAuthTokens | undefined {
     const parsed = OAuthTokensSchema.safeParse(this.grant['tokens']);
@@ -90,10 +105,13 @@ export class McpOAuth implements OAuthClientProvider {
   }
   saveTokens(value: OAuthTokens): void {
     this.save('tokens', value);
-    if (!this.staged) this.persist();
+  }
+  private save(key: string, value: unknown): void {
+    this.grant[key] = JSON.parse(JSON.stringify(value)) as JsonValue;
+    if (!this.staged) this.persist(this.grant);
   }
   saveCodeVerifier(value: string): void {
-    this.save('verifier', value);
+    this.grant['verifier'] = value;
   }
   codeVerifier(): string {
     const value = this.grant['verifier'];
@@ -101,13 +119,20 @@ export class McpOAuth implements OAuthClientProvider {
     return value;
   }
   redirectToAuthorization(url: URL): void {
-    if (!this.pending) throw new UnauthorizedError();
+    if (!this.pending || !['http:', 'https:'].includes(url.protocol)) throw new UnauthorizedError();
     this.authorizationUrl = url.href;
+  }
+  discoveryState(): OAuthDiscoveryState | undefined {
+    return this.discovered;
+  }
+  saveDiscoveryState(state: OAuthDiscoveryState): void {
+    this.discovered = state;
   }
   invalidateCredentials(scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery'): void {
     if (scope === 'all') this.grant = { resource: this.source.config.url! };
-    else delete this.grant[scope === 'verifier' ? 'verifier' : scope];
-    if (!this.staged) this.persist();
+    else delete this.grant[scope];
+    if (scope === 'all' || scope === 'discovery') this.discovered = undefined;
+    if (!this.staged) this.persist(this.grant);
   }
   redact(text: string): string {
     const tokens = this.tokens();
@@ -119,44 +144,120 @@ export class McpOAuth implements OAuthClientProvider {
       if (typeof secret === 'string' && secret) text = text.split(secret).join('[credential]');
     return text;
   }
+
+  /** Let the SDK handle the OAuth exchange, under the same lock as CLI writes. */
+  fetch: McpRuntime['fetch'] = async (input, init, limits) => {
+    const sent = this.tokens();
+    if (!sent) return this.runtime.fetch(input, init, limits);
+    const send = (token: string) => {
+      const headers = new Headers(init?.headers);
+      headers.set('Authorization', `Bearer ${token}`);
+      return this.runtime.fetch(input, { ...init, headers }, limits);
+    };
+    const response = await send(sent.access_token);
+    const challenge = extractWWWAuthenticateParams(response);
+    if (
+      response.status !== 401 &&
+      !(response.status === 403 && challenge.error === 'insufficient_scope')
+    )
+      return response;
+    await response.body?.cancel();
+    const signal = init?.signal ?? AbortSignal.timeout(30000);
+    const token = await this.runtime.withGrantLock(this.source.name, signal, () =>
+      this.refresh(sent, {
+        serverUrl: this.source.config.url!,
+        fetchFn: this.authFetch(signal),
+        ...challenge,
+      }),
+    );
+    return send(token);
+  };
+
+  private async refresh(sent: OAuthTokens, options: AuthOptions): Promise<string> {
+    const client = this.clientInformation()?.client_id;
+    const previous = this.grant;
+    const snapshot = this.snapshot;
+    this.load();
+    const latest = this.tokens();
+    if (!latest || this.clientInformation()?.client_id !== client) {
+      this.grant = previous;
+      this.snapshot = snapshot;
+      throw new UnauthorizedError();
+    }
+    if (latest.access_token !== sent.access_token || latest.refresh_token !== sent.refresh_token)
+      return latest.access_token;
+    if (!latest.refresh_token || (await auth(this, options)) !== 'AUTHORIZED')
+      throw new UnauthorizedError();
+    return this.tokens()!.access_token;
+  }
+
   async login(signal?: AbortSignal): Promise<McpLogin> {
     signal?.throwIfAborted();
-    this.close();
-    this.staged = true;
-    this.grant = { resource: this.source.config.url! };
-    this.authorizationUrl = undefined;
     const controller = new AbortController();
     const completion = Promise.withResolvers<boolean>();
     this.pending = { finish: completion.resolve, controller };
+    this.staged = true;
     this.cancelExpiry = this.runtime.scheduler.after(300000, () => this.close());
-    const fetchFn = this.authFetch(controller.signal);
+    const prepare = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     try {
-      const serverUrl = this.source.config.url!;
-      const prepareFetch = signal
-        ? this.authFetch(AbortSignal.any([signal, controller.signal]))
-        : fetchFn;
-      const challenge = await this.challenge(serverUrl, prepareFetch);
-      this.listener = this.runtime.callback(this.redirect, (code, state) =>
-        this.exchange(code, state, { serverUrl, fetchFn, ...challenge }),
+      const receive = await this.runtime.withGrantLock(this.source.name, prepare, () =>
+        this.prepareLogin(prepare, controller.signal),
       );
-      this.redirect = this.listener.url;
-      await auth(this, {
-        serverUrl,
-        fetchFn: prepareFetch,
-        ...challenge,
-      });
-      if (this.authorizationUrl)
-        return {
-          status: 'needs auth',
-          authorizationUrl: this.authorizationUrl,
-          completion: completion.promise,
-        };
+      return {
+        status: 'needs auth',
+        authorizationUrl: this.authorizationUrl!,
+        completion: completion.promise,
+        acceptRedirect: (url) => this.acceptRedirect(url, receive),
+      };
     } catch {
-      // SDK failures can include response bodies or credential-bearing URLs.
+      this.close();
+      return { status: 'failed' };
     }
-    this.close();
-    return { status: 'failed' };
   }
+
+  private async prepareLogin(prepare: AbortSignal, callback: AbortSignal) {
+    this.load();
+    const stored = { ...this.grant };
+    delete this.grant['tokens'];
+    const serverUrl = this.source.config.url!;
+    const challenge = await this.challenge(serverUrl, this.authFetch(prepare));
+    const options = { serverUrl, fetchFn: this.authFetch(callback), ...challenge };
+    const receive = (code: string, state: string) => this.exchange(code, state, options, callback);
+    const registeredRedirect = this.grant['redirect'];
+    const requested = typeof registeredRedirect === 'string' ? registeredRedirect : this.redirect;
+    this.listener = this.runtime.callback(requested, receive);
+    this.redirect = this.listener.url;
+    await this.authorize({ ...options, fetchFn: this.authFetch(prepare) });
+    prepare.throwIfAborted();
+    const { client } = this.grant;
+    const tokens =
+      JSON.stringify(client) === JSON.stringify(stored['client']) ? stored['tokens'] : undefined;
+    this.persist({
+      resource: serverUrl,
+      client: client!,
+      redirect: this.redirect,
+      ...(tokens ? { tokens } : {}),
+    });
+    return receive;
+  }
+
+  private async authorize(options: AuthOptions): Promise<void> {
+    try {
+      await auth(this, options);
+    } catch (error) {
+      if (!(error instanceof InvalidScopeError)) throw error;
+      const discovery = this.discovered;
+      if (discovery?.resourceMetadata)
+        this.discovered = {
+          ...discovery,
+          resourceMetadata: { ...discovery.resourceMetadata, scopes_supported: [] },
+        };
+      const retry = { ...options };
+      delete retry.scope;
+      await auth(this, retry);
+    }
+  }
+
   private async challenge(serverUrl: string, fetchFn: McpRuntime['fetch']) {
     const response = await fetchFn(serverUrl, {
       headers: { Accept: 'text/event-stream' },
@@ -165,18 +266,28 @@ export class McpOAuth implements OAuthClientProvider {
     await response.body?.cancel();
     return response.status === 401 ? extractWWWAuthenticateParams(response) : {};
   }
-  private async exchange(code: string, state: string, options: Parameters<typeof auth>[1]) {
+
+  private async exchange(code: string, state: string, options: AuthOptions, signal: AbortSignal) {
     if (!state || state !== this.grant['state']) return false;
-    if (!code) {
-      this.close();
-      return false;
-    }
     delete this.grant['state'];
     try {
-      const result = await auth(this, { ...options, authorizationCode: code });
-      if (!this.pending || result !== 'AUTHORIZED') throw new UnauthorizedError();
-      delete this.grant['verifier'];
-      this.persist();
+      if (!code) throw new UnauthorizedError();
+      await this.runtime.withGrantLock(this.source.name, signal, async () => {
+        const current = this.readGrant();
+        if (
+          !current ||
+          typeof current !== 'object' ||
+          Array.isArray(current) ||
+          current['resource'] !== this.source.config.url ||
+          JSON.stringify(current['client']) !== JSON.stringify(this.grant['client'])
+        )
+          throw new UnauthorizedError();
+        if ((await auth(this, { ...options, authorizationCode: code })) !== 'AUTHORIZED')
+          throw new UnauthorizedError();
+        signal.throwIfAborted();
+        delete this.grant['verifier'];
+        this.persist({ ...this.grant, redirect: this.redirect });
+      });
       this.close(true);
       return true;
     } catch {
@@ -184,6 +295,18 @@ export class McpOAuth implements OAuthClientProvider {
       return false;
     }
   }
+
+  private acceptRedirect(
+    value: string,
+    receive: (code: string, state: string) => Promise<boolean>,
+  ) {
+    const actual = URL.parse(value);
+    const bound = new URL(this.redirect);
+    if (actual?.origin !== bound.origin || actual.pathname !== bound.pathname)
+      return Promise.resolve(false);
+    return receive(actual.searchParams.get('code') ?? '', actual.searchParams.get('state') ?? '');
+  }
+
   private authFetch(signal: AbortSignal): McpRuntime['fetch'] {
     return (input, init, limits) =>
       this.runtime.fetch(

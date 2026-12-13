@@ -1,4 +1,6 @@
 import { McpClient } from '@ovh/tools';
+import type { McpLogin } from '@ovh/tools';
+import { terminalInput, interactiveTerminal } from '../platform/secret-input';
 import { openBrowser } from '../platform/browser-open';
 import { mcpRuntime, removeMcpGrant } from '../platform/mcp-runtime';
 import { configuration, type LaunchOptions } from './configuration';
@@ -41,16 +43,35 @@ export async function loginMcp(options: LaunchOptions, name: string, open: boole
           ? 'MCP login requires an HTTP server configured with oauth = true.'
           : 'Could not start OAuth. Check server discovery, client registration and loopback settings.',
       );
-    if (open) await openBrowser(login.authorizationUrl);
-    else console.log(`Open this URL to sign in: ${login.authorizationUrl}`);
-    if (!(await login.completion))
+    if (!(await finishLogin(login, open)))
       throw new Error('OAuth did not complete. Check the browser and retry ovh mcp login.');
   } finally {
     client.close();
   }
 }
 
-export function logoutMcp(options: LaunchOptions, name: string): void {
+async function finishLogin(login: Extract<McpLogin, { status: 'needs auth' }>, open: boolean) {
+  if (open) {
+    await openBrowser(login.authorizationUrl);
+    return login.completion;
+  }
+  console.log(`Open this URL to sign in: ${login.authorizationUrl}`);
+  if (!interactiveTerminal()) return login.completion;
+  const controller = new AbortController();
+  const completed = login.completion.finally(() => controller.abort());
+  const pasted = terminalInput(
+    'If the browser cannot reach OVH, paste the full callback URL: ',
+    false,
+    undefined,
+    controller.signal,
+  ).then(async (value) => {
+    if (await login.acceptRedirect(value.trim())) return true;
+    throw new Error('OAuth callback was rejected. Check the link and retry ovh mcp login.');
+  });
+  return Promise.race([completed, pasted]);
+}
+
+export function logoutMcp(options: LaunchOptions, name: string): Promise<void> {
   const { home } = configuration(options);
-  removeMcpGrant(`${home}/state`, name);
+  return removeMcpGrant(`${home}/state`, name);
 }

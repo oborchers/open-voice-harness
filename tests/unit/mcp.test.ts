@@ -92,6 +92,7 @@ test('OAuth provider isolates resources, persists grant updates and invalidates 
     writeGrant: (_server, value) => {
       grant = JSON.parse(JSON.stringify(value)) as JsonValue;
     },
+    withGrantLock: (_server, _signal, work) => work(),
     callback: () => ({ url: 'http://127.0.0.1:1234/callback', close() {} }),
     fetch: () => Promise.reject(new Error('No unit network')),
   };

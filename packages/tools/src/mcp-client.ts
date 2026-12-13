@@ -109,9 +109,8 @@ export class McpClient {
     }
     const oauth = this.oauth;
     return new StreamableHTTPClientTransport(new URL(config.url), {
-      ...(oauth?.tokens() ? { authProvider: oauth } : {}),
       requestInit: { headers },
-      fetch: this.requestFetch,
+      fetch: oauth ? oauth.fetch : this.requestFetch,
     });
   }
   private captureStderr(transport: StdioClientTransport): void {

@@ -2,6 +2,7 @@ import { rmSync, readFileSync, mkdirSync, writeFileSync, renameSync, chmodSync }
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import type { JsonValue, McpRuntime } from '@ovh/core/contracts';
+import { withMcpGrantLock } from './mcp-grant-lock';
 import { digest, newToken } from './runtime';
 import { scheduler } from './provider';
 import { mcpFetch } from './mcp-http';
@@ -14,8 +15,11 @@ function grantPath(state: string, server: string): string {
   const name = /^[a-zA-Z0-9_-]+$/.test(server) ? server : digest.hash(server);
   return join(state, 'oauth', `${name}.json`);
 }
-export function removeMcpGrant(state: string, server: string): void {
-  rmSync(grantPath(state, server), { force: true });
+export function removeMcpGrant(state: string, server: string): Promise<void> {
+  return withMcpGrantLock(state, digest.hash(server), AbortSignal.timeout(30000), () => {
+    rmSync(grantPath(state, server), { force: true });
+    return Promise.resolve();
+  });
 }
 export function mcpRuntime(
   cwd: string,
@@ -44,7 +48,7 @@ export function mcpRuntime(
         return JSON.parse(readFileSync(file, 'utf8')) as JsonValue;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-        throw new Error('OAuth store is unreadable');
+        throw new Error('OAuth store is unreadable', { cause: error });
       }
     },
     writeGrant(server, value) {
@@ -52,6 +56,9 @@ export function mcpRuntime(
       const temp = `${path(server)}.${newToken()}.tmp`;
       writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
       renameSync(temp, path(server));
+    },
+    withGrantLock(server, signal, work) {
+      return withMcpGrantLock(state, digest.hash(server), signal, work);
     },
     callback(redirect, receive) {
       const url = new URL(redirect);

@@ -1,6 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { main } from '../../apps/cli/index';
 import { cleanup, httpPeer, launch, put, workspace } from './mcp-helpers';
 
@@ -45,15 +45,19 @@ transport="extension"
     '"unsupported"\tunsupported\terror',
   ]);
 
-  const link = Promise.withResolvers<string>();
-  output.mockImplementation((message: string) => {
-    if (message.startsWith('Open this URL to sign in: '))
-      link.resolve(message.slice('Open this URL to sign in: '.length));
-  });
-  const pending = run('login', 'chief', '--no-open');
-  const auth = await link.promise;
+  const startLogin = () => {
+    const link = Promise.withResolvers<string>();
+    output.mockImplementation((message: string) => {
+      if (message.startsWith('Open this URL to sign in: '))
+        link.resolve(message.slice('Open this URL to sign in: '.length));
+    });
+    return { pending: run('login', 'chief', '--no-browser'), link: link.promise };
+  };
+  const { pending, link } = startLogin();
+  const auth = await link;
   expect(peer.counts.register).toBe(1);
-  expect(existsSync(grant)).toBe(false);
+  expect(readFileSync(grant, 'utf8')).not.toContain('"tokens"');
+  expect(JSON.stringify(output.mock.calls)).not.toContain('Signed in.');
   expect((await fetch(auth)).status).toBe(204);
   await pending;
   expect(statSync(grant).mode & 0o777).toBe(0o600);
@@ -64,6 +68,15 @@ transport="extension"
   await run('list');
   expect(output).toHaveBeenCalledWith('"chief"\thttp\tok');
   expect(JSON.stringify(output.mock.calls)).not.toContain('fixture-access');
+  const next = startLogin();
+  expect((await fetch(await next.link)).status).toBe(204);
+  await next.pending;
+  expect(peer.counts.register).toBe(1);
+  expect(peer.counts.google).toBe(2);
+
+  await run('list', '--json');
+  const listing = JSON.parse(String(output.mock.lastCall?.[0])) as { servers: object[] };
+  expect(listing.servers[0]).toEqual({ name: 'chief', transport: 'http', status: 'ok' });
   await run('logout', 'chief');
   expect(existsSync(grant)).toBe(false);
   expect(await app.mcp.invoke('chief__echo', { text: 'after logout' })).toEqual({
@@ -82,9 +95,70 @@ test('MCP CLI rejects unsupported login and keeps configuration errors free of v
   expect(() => run('list', 'extra')).toThrow('Usage: ovh mcp');
   await expect(run('login', 'missing')).rejects.toThrow('MCP server not found');
   await expect(run('login', 'local')).rejects.toThrow('oauth = true');
+  put(
+    join(options.home, 'profiles/test/profile.toml'),
+    'config_version=1\n[profile]\nmcp_servers=[]',
+  );
+  await expect(run('login', 'local', '--profile', 'test')).rejects.toThrow('MCP server not found');
   put(join(options.home, 'mcp.toml'), 'fixture-secret=invalid');
   const warn = spyOn(console, 'warn').mockImplementation(() => {});
   cleanup.push(() => warn.mockRestore());
   await run('list');
   expect(warn.mock.calls.flat()).toEqual(['MCP global: invalid mcp.toml']);
+});
+
+test('separate CLI and service processes refresh one rotating grant once', async () => {
+  const options = workspace();
+  const bothRejected = Promise.withResolvers<void>();
+  let expiredRequests = 0;
+  let testingRefresh = false;
+  const peer = httpPeer({
+    oauth: true,
+    refreshGate: bothRejected.promise,
+    onUnauthorized: () => {
+      if (testingRefresh && ++expiredRequests === 2) bothRejected.resolve();
+    },
+  });
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.chief]
+transport="http"
+oauth=true
+url="${peer.url}"`,
+  );
+  const app = launch(options);
+  const login = (await app.mcp.login('chief')) as { authorizationUrl: string };
+  expect((await fetch(login.authorizationUrl)).status).toBe(204);
+  expect(await app.mcp.discover('chief')).toMatchObject({ status: 'ready' });
+  testingRefresh = true;
+  peer.expire();
+  const subprocess = Bun.spawn(
+    [
+      process.execPath,
+      resolve('apps/cli/index.ts'),
+      'mcp',
+      'list',
+      '--json',
+      '--home',
+      options.home,
+    ],
+    { cwd: options.cwd, stdout: 'pipe', stderr: 'pipe' },
+  );
+  cleanup.push(() => {
+    if (subprocess.exitCode === null) subprocess.kill();
+  });
+  const [discovery, output, exit] = await Promise.all([
+    app.mcp.discover('chief'),
+    new Response(subprocess.stdout).text(),
+    subprocess.exited,
+  ]);
+  expect(discovery).toMatchObject({ status: 'ready' });
+  expect(exit).toBe(0);
+  expect(output).toContain('"status":"ok"');
+  expect(peer.counts.refresh).toBe(1);
+  expect(peer.counts.refreshReplay).toBe(0);
+  expect(readFileSync(join(options.home, 'state/oauth/chief.json'), 'utf8')).toContain(
+    'fixture-refresh-1',
+  );
 });

@@ -40,7 +40,9 @@ export async function terminalInput(
   prompt: string,
   echo: boolean,
   ports = terminalPorts(),
+  signal?: AbortSignal,
 ): Promise<string> {
+  signal?.throwIfAborted();
   const { input, output, interrupt } = ports;
   if (!input.isTTY) throw new Error('This command requires a terminal. Run it interactively.');
   return new Promise((resolve, reject) => {
@@ -51,6 +53,7 @@ export async function terminalInput(
       input.pause();
       input.removeListener('data', data);
       interrupt.removeListener('SIGINT', interrupted);
+      signal?.removeEventListener('abort', interrupted);
       output.write('\n');
       if (error) reject(error);
       else resolve(value);
@@ -78,6 +81,7 @@ export async function terminalInput(
     input.setRawMode(true);
     input.on('data', data);
     interrupt.once('SIGINT', interrupted);
+    signal?.addEventListener('abort', interrupted, { once: true });
     output.write(prompt);
     input.resume();
   });
