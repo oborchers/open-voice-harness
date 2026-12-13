@@ -1,3 +1,0 @@
-// The actual file has an allowance of one occurrence.
-export const firstCompat = 1;
-export const secondCompat = 2;

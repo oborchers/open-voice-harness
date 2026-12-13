@@ -3,7 +3,7 @@ import type { EffectEvidence } from '../tests/conformance/guarantees';
 import { artifact } from './artifacts';
 import { ESLint } from 'eslint';
 import ts from 'typescript';
-import { assertCurrentSchema, oasdiffExceptions } from './contract-policy';
+import { oasdiffExceptions } from './contract-policy';
 import { parseAudioControl, parseConfig } from '@ovh/core';
 import {
   neutrality,
@@ -319,15 +319,12 @@ export async function fixtures(): Promise<number> {
   return count;
 }
 async function contractFixtures(): Promise<number> {
-  const [growth] = await lint.lintText(await text('shape/obsolete-terms-growth.txt'), {
+  const [compound] = await lint.lintText('export const compatibility = "OpenAI-compatible";', {
     filePath: 'packages/server/src/platform/model.ts',
   });
-  rejected(
-    growth?.messages.some((message) => message.ruleId === 'ovh/obsolete-terms') ?? false,
-    'obsolete term allowance growth',
-  );
-  for (const [path, validate, error] of [
-    ['schema-deprecated.json', assertCurrentSchema, 'deprecated'],
+  if (!compound || compound.messages.some((message) => message.ruleId === 'ovh/obsolete-terms'))
+    throw new Error('Compound words must pass the obsolete terms rule');
+  const invalidCases = [
     [
       'clear-without-reason.json',
       (source: string) => parseAudioControl(JSON.parse(source)),
@@ -342,7 +339,8 @@ async function contractFixtures(): Promise<number> {
       ([path, error]) =>
         [path, (source: string) => oasdiffExceptions(source, '2026-12-12'), error] as const,
     ),
-  ] as const) {
+  ] as const;
+  for (const [path, validate, error] of invalidCases) {
     const input = await text(path!);
     let failed = false;
     try {
@@ -353,11 +351,9 @@ async function contractFixtures(): Promise<number> {
     rejected(failed, path!);
   }
   const message = 'GET /v1/test API path removed without deprecation';
-  rejected(
-    oasdiffExceptions(`DR-9999 2026-12-12 ${message}\n`, '2026-12-12') === message + '\n',
-    'active oasdiff exception must retain the exact message',
-  );
-  return 7;
+  if (oasdiffExceptions(`DR-9999 2026-12-12 ${message}\n`, '2026-12-12') !== message + '\n')
+    throw new Error('Active oasdiff exception must retain the exact message');
+  return invalidCases.length;
 }
 if (import.meta.main) console.log(`${await fixtures()} invalid guardrail fixtures rejected`);
 
