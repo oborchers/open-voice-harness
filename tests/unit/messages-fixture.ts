@@ -22,7 +22,7 @@ export function messagesFixture() {
       const since = h.store.voice.since(id);
       return since === undefined
         ? undefined
-        : { active: true, state: 'ready' as const, active_since: since };
+        : { active: true, state: 'ready' as const, since: since };
     },
   };
   const messages = new Messages(ports);

@@ -4869,7 +4869,7 @@
         "state": {
           "enum": ["inactive", "connecting", "idle", "ready"]
         },
-        "active_since": {
+        "since": {
           "type": "string",
           "format": "date-time",
           "description": "When the current continuous client attachment began. Omitted while inactive."
@@ -5002,6 +5002,10 @@
         "only_if_active": {
           "const": true,
           "description": "This message expires if its voice call ends before delivery."
+        },
+        "callEnded": {
+          "const": true,
+          "description": "The call ended with delivery uncertain. This message will not be delivered again."
         },
         "sender": {
           "type": "string",

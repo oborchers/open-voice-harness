@@ -27,6 +27,12 @@ export function taskState(view: MessageView): Record<string, unknown> {
         message: view.details.type === 'ask' ? 'Question expired' : 'Message expired',
       },
     };
+  if (state === 'uncertain' && view.details.callEnded)
+    return {
+      ...base,
+      status: 'failed',
+      error: { code: -32000, message: 'Voice delivery uncertain' },
+    };
   if (['withdrawn', 'superseded'].includes(state)) return { ...base, status: 'cancelled' };
   if (
     state === 'answered' ||

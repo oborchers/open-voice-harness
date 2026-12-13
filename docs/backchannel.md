@@ -133,7 +133,7 @@ or `conversation_id` as a REST query parameter or MCP argument to use the same
 target rules as message delivery. With no arguments, the caller's owning
 conversation takes precedence over the selected conversation.
 
-The result contains `active`, `state` and, while active, `active_since`.
+The result contains `active`, `state` and, while active, `since`.
 The states `connecting`, `idle` and `ready` indicate an active call.
 `inactive` indicates that no voice client is attached to the target.
 MCP returns this object in `structuredContent` and as JSON text.
@@ -158,16 +158,20 @@ even after the call ends. Changing the option under the same key is an
 idempotency conflict. Omit it or set it to `false` for normal durable queuing.
 
 A conditional message belongs to the call that accepted it. If that call
-ends before confirmed speech, the message becomes `expired`. For silent
-delivery, provider context acceptance counts as delivery. A question that was
-already heard can still be answered. If the harness expires an undelivered
-question, it closes the pending input and returns the expired view to any
-waiting `ask`. Look up that view later with `messages/get`.
+ends before any delivery attempt, the message becomes `expired`. An attempt
+still pending at call end becomes `uncertain`. A message already marked
+`uncertain` keeps that state. Its `callEnded` flag confirms that a later call
+will skip it. Both outcomes close an open question and return the final view
+to any waiting `ask`. Look up the view later with `messages/get`.
+
+A question that was already heard can still be answered. For silent delivery,
+provider context acceptance counts as delivery.
 
 A valid resume within the call preserves its pending messages. Ending the
 call, replacing it without a valid resume, or reaching the configured
-disconnect deadline expires its undelivered conditional messages. After a
-server restart, the harness expires them when it restores the conversation.
+disconnect deadline ends conditional delivery for that call. Without a grace
+period, a disconnect ends it immediately. After a server restart, the
+harness resolves undelivered conditional messages when it restores the conversation.
 
 Cancellation uses the same service as the MCP tool `messages/cancel`.
 Repeating cancellation returns the current view. An answer already recorded

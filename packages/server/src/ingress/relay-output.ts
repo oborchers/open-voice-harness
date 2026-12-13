@@ -221,7 +221,7 @@ export function voicePresence(
   return {
     state: idle ? 'idle' : ready && power === 'active' ? 'ready' : 'connecting',
     active: true,
-    active_since: since,
+    since: since,
   };
 }
 

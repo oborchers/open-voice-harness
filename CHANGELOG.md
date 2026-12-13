@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Agents can check voice presence through REST or MCP and limit notifications and questions to the current call.
+- Voice adapters can receive back-channel messages and their handling instructions with conversation summaries disabled.
 
 ## v0.1.0
 

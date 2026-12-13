@@ -15,7 +15,7 @@ test('continuous 100 ms provider PCM drains a stall backlog, closes on quiet out
   expect(presence()).toEqual({ active: false, state: 'inactive' });
   f.hello(c);
   const attached = presence();
-  expect(attached).toEqual({ active: true, state: 'ready', active_since: f.time.clock.now() });
+  expect(attached).toEqual({ active: true, state: 'ready', since: f.time.clock.now() });
   const player = new Player(24000);
   player.configure(1, 1, 1);
   let segment = 0;
@@ -98,6 +98,6 @@ test('continuous 100 ms provider PCM drains a stall backlog, closes on quiet out
   f.hello(f.client(), {
     resumeToken: c.controls().find((frame) => frame.type === 'welcome')?.resumeToken,
   });
-  expect(presence()).toEqual({ active: true, state: 'ready', active_since: f.time.clock.now() });
+  expect(presence()).toEqual({ active: true, state: 'ready', since: f.time.clock.now() });
   f.done();
 });

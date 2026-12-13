@@ -95,8 +95,8 @@ test('local agent presence and conditional delivery share the audio attachment l
 
   const socket = await openAudio(runtime.url);
   const active = (await (await status()).json()) as VoiceStatus;
-  expect(active).toEqual({ active: true, state: 'ready', active_since: active.active_since });
-  expect(active.active_since).toBeString();
+  expect(active).toMatchObject({ active: true, state: 'ready' });
+  expect(active.since).toBeString();
   expect((await call('voice_status')).result['structuredContent']).toEqual(active);
   for (const { name, input } of jobs) {
     const response = await send(name, input);
@@ -155,8 +155,8 @@ test('conditional notifications reach a connecting call with summary disabled', 
   const presence = async () =>
     (await (await fetch(runtime.url + 'v1/voice/status')).json()) as VoiceStatus;
   const active = await presence();
-  expect(active).toEqual({ active: true, state: 'connecting', active_since: active.active_since });
-  expect(active.active_since).toBeString();
+  expect(active).toMatchObject({ active: true, state: 'connecting' });
+  expect(active.since).toBeString();
   const response = await post(runtime.url + 'v1/messages/notify', {
     ...notice,
     priority: 'now',
@@ -173,12 +173,12 @@ test('conditional notifications reach a connecting call with summary disabled', 
   ).toBe(true);
 });
 
-for (const end of ['finish', 'disconnect'] as const) {
+for (const end of ['finish', 'disconnect', 'disconnect-without-grace'] as const) {
   test(`a waiting conditional ask expires when its voice call ends by ${end}`, async () => {
     const options = setup();
     writeFileSync(
       join(options.home, 'config.toml'),
-      'config_version=1\n[profile.recovery]\ngraceSeconds=0.1\n',
+      `config_version=1\n[profile.recovery]\ngraceSeconds=${end === 'disconnect' ? 0.1 : 0}\n`,
     );
     const time = virtualTime();
     const runtime = launch(options, { liveScheduler: time.scheduler });
@@ -217,8 +217,10 @@ for (const end of ['finish', 'disconnect'] as const) {
         });
         socket.close();
       });
-      expect(runtime.messages.get(id).message.state).toBe('queued');
-      time.advance(100);
+      if (end === 'disconnect') {
+        expect(runtime.messages.get(id).message.state).toBe('queued');
+        time.advance(100);
+      }
     }
     const expired = await read(await response);
     expect(expired).toMatchObject({

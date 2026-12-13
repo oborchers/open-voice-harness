@@ -12,6 +12,37 @@ const notification = {
 } as const;
 const question = { question: 'Which branch?', sender: 'worker', idempotency_key: 'question' };
 
+test('call end keeps uncertain deliveries visible and closes pending attempts without replay', async () => {
+  const f = messagesFixture();
+  f.store.voice.attached(f.sessionId);
+  const uncertain = f.messages.notify({ ...notification, only_if_active: true });
+  const first = f.delivery.take('pause')!;
+  f.delivery.settle(first.attemptId, { outcome: 'uncertain' });
+  const pending = f.messages.ask({ ...question, only_if_active: true, expires_in: 30 });
+  const attempt = f.delivery.take('pause')!;
+  expect(f.messages.get(pending.message.id).attempts[0]?.state).toBe('pending');
+  const waiting = f.messages.wait(pending.message.id, 25);
+  f.store.voice.detached(f.sessionId);
+  f.messages.expireVoiceMessages();
+  expect(await waiting).toMatchObject({
+    message: { state: 'uncertain' },
+    details: { callEnded: true },
+    attempts: [{ state: 'uncertain' }],
+  });
+  expect(f.messages.get(uncertain.message.id)).toMatchObject({
+    message: { state: 'uncertain' },
+    details: { callEnded: true },
+  });
+  expect(f.inputs.list()).toEqual([]);
+  expect(f.time.pending).toBe(0);
+  f.delivery.settle(attempt.attemptId, { outcome: 'uncertain' });
+  f.store.voice.attached(f.sessionId);
+  expect(f.store.snapshot(f.sessionId).messages).toEqual([]);
+  expect(f.store.attentionRecords(f.sessionId)).toEqual([]);
+  expect(f.delivery.take('pause')).toBeUndefined();
+  f.close();
+});
+
 test('reconstruction expires undelivered call-bound messages and their stored input', () => {
   const f = messagesFixture();
   f.store.voice.attached(f.sessionId);

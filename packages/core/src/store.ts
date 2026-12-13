@@ -47,6 +47,7 @@ import { AcpOutput } from './acp-output';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
+const deliverableMessages = `${queuedMessages} AND json_extract(value,'$.data.callEnded') IS NULL`;
 type Row = { value: string };
 export interface EventScope {
   folder: string;
@@ -319,7 +320,7 @@ export class Store {
   attentionRecords(id: SessionId): StateRecord[] {
     const rows = this.db
       .query(
-        `SELECT rowid,value FROM records INDEXED BY records_queued_messages WHERE session_id=? AND ${queuedMessages}
+        `SELECT rowid,value FROM records INDEXED BY records_queued_messages WHERE session_id=? AND ${deliverableMessages}
         UNION SELECT rowid,value FROM records INDEXED BY records_open_requests WHERE session_id=? AND ${openRequests}
         UNION SELECT rowid,value FROM records INDEXED BY records_failed_forwards WHERE session_id=? AND ${failedForwards}
         UNION SELECT rowid,value FROM records INDEXED BY records_task_notices WHERE session_id=? AND ${taskNotices}
@@ -414,7 +415,7 @@ export class Store {
     if (selection === 'open')
       return this.matchRecords(id, openMessages, [], 'records_open_messages');
     if (selection === 'queued')
-      return this.matchRecords(id, queuedMessages, [], 'records_queued_messages');
+      return this.matchRecords(id, deliverableMessages, [], 'records_queued_messages');
     return this.matchRecords(id, "kind='msg'");
   }
   hasAnnouncement(id: SessionId, origin: string, text: string): boolean {
@@ -530,7 +531,7 @@ export class Store {
       session: this.session(id),
       tasks: this.matchRecords(id, openTasks, [], 'records_open_tasks'),
       requests: this.openRequests(id),
-      messages: this.matchRecords(id, queuedMessages, [], 'records_queued_messages'),
+      messages: this.messages(id, 'queued'),
       ...(includeTyped ? { typed: this.typed.active(id) } : {}),
       watermark: this.watermark(),
     }));

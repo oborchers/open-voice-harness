@@ -2736,7 +2736,7 @@ export interface VoiceStatus {
   /**
    * When the current continuous client attachment began. Omitted while inactive.
    */
-  active_since?: string;
+  since?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3009,6 +3009,10 @@ export interface MessageData {
    * This message expires if its voice call ends before delivery.
    */
   only_if_active?: true;
+  /**
+   * The call ended with delivery uncertain. This message will not be delivered again.
+   */
+  callEnded?: true;
   sender: string;
   principal: string;
   priority: MessagePriority;

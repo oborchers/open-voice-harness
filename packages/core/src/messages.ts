@@ -321,23 +321,32 @@ export class Messages {
     const queued = this.list('queued').filter((view) => view.details.only_if_active);
     if (!queued.length) return;
     this.ports.store.transaction(() => {
-      for (const view of queued) {
-        const answer = this.ports.inputs.expireRequest(view.details.requestId);
-        if (answer) view.details.answer = answer;
-        this.timers.delete(view.message.id);
-        this.save(view, answer && answer.outcome !== 'timeout' ? 'answered' : 'expired');
-      }
+      for (const view of queued) this.endVoiceMessage(view);
     });
+  }
+  private endVoiceMessage(view: MessageView): void {
+    const pending = view.attempts.filter((attempt) => attempt.state === 'pending');
+    for (const attempt of pending) this.ports.store.putRecord({ ...attempt, state: 'uncertain' });
+    const answer = this.ports.inputs.expireRequest(view.details.requestId);
+    if (answer) view.details.answer = answer;
+    this.timers.get(view.message.id)?.();
+    this.timers.delete(view.message.id);
+    if (answer && answer.outcome !== 'timeout') this.save(view, 'answered');
+    else if (pending.length || view.message.state === 'uncertain') {
+      view.details.callEnded = true;
+      this.save(view, 'uncertain');
+    } else this.save(view, 'expired');
   }
   save(view: MessageView, state: Message['state']): void {
     view.details.updatedAt = this.ports.clock.now();
     this.ports.store.putRecord({ ...view.message, state, data: jsonValue(view.details) });
   }
   terminal(message: Message): boolean {
+    const details = parseMessageData(message.data);
     return (
       ['answered', 'expired', 'withdrawn', 'superseded'].includes(message.state) ||
-      (parseMessageData(message.data).type === 'notify' &&
-        ['heard', 'context_accepted'].includes(message.state))
+      details.callEnded === true ||
+      (details.type === 'notify' && ['heard', 'context_accepted'].includes(message.state))
     );
   }
   wait(id: string, seconds: number, signal?: AbortSignal): Promise<MessageView> {

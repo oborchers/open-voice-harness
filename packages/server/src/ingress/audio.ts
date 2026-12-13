@@ -191,6 +191,7 @@ export class VoiceRelay implements AudioRelay {
         this.options.store.voiceStatus(this.session.id, 'detached');
         this.options.callState?.(false);
       });
+    else this.options.expireVoiceMessages?.();
   }
   private now(): number {
     return this.options.store.voice.now();
