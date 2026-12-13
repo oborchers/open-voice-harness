@@ -31,10 +31,17 @@ export function detectionSettings({ settings }: LiveAdapterInput): LiveDetection
 }
 
 export function gptConnection(input: LiveAdapterInput): LiveConnectionConfig {
-  const { responsesModel, delegation, confirmationTimeoutSeconds, audioFormat, wakeThreshold } =
-    input.settings;
+  const {
+    responsesModel,
+    responsesEffort,
+    delegation,
+    confirmationTimeoutSeconds,
+    audioFormat,
+    wakeThreshold,
+  } = input.settings;
   const options = {
     ...(typeof responsesModel === 'string' ? { backendModel: responsesModel } : {}),
+    ...(typeof responsesEffort === 'string' ? { backendEffort: responsesEffort } : {}),
     ...(delegation === 'client' || delegation === 'responses' ? { delegation } : {}),
     ...(typeof confirmationTimeoutSeconds === 'number' ? { confirmationTimeoutSeconds } : {}),
     ...(audioFormat === 'pcm24' ||

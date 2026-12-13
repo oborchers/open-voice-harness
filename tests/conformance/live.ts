@@ -104,7 +104,7 @@ export function recordSlots(declared: readonly string[], resolve: SlotResolver) 
   return { secret, slots };
 }
 
-function liveFixture(id: string, settings: LiveCase['settings']) {
+export function liveFixture(id: string, settings: LiveCase['settings']) {
   const profile = effectiveConfig([], false).values.profile;
   profile.prompt = 'Fixture prompt.';
   profile.live = { adapter: id, adapters: { [id]: settings } };

@@ -15,7 +15,7 @@ interface HomeProps {
   busy: boolean;
   start: () => void;
   cancel: () => void;
-  input: Pick<ComposerProps, 'draft' | 'asked' | 'touch'>;
+  input: Pick<ComposerProps, 'draft' | 'asked' | 'touch' | 'livePreferences'>;
 }
 
 export function Home({ auth, notice, connecting, busy, start, cancel, input }: HomeProps) {

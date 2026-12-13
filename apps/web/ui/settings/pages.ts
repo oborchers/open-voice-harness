@@ -21,7 +21,7 @@ export const groups = [
         id: 'models',
         label: 'Models',
         icon: Sparkles,
-        description: 'Which model talks with you, and how long and how costly a call may be.',
+        description: 'Choose the voice and reasoning models, and set call limits.',
         chips: ['This folder and profile', 'Next call'],
       },
       {

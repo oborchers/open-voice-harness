@@ -1,42 +1,30 @@
-import { useState } from 'react';
-import type {
-  AdapterSettingValue,
-  AdapterSettingsValues,
-  LiveSettings,
-  LiveSettingsInput,
-} from '@ovh/core/contracts';
-import type { Api } from '../platform/api';
-import type { BrowserEnv } from '../platform/browser';
+import { Fragment } from 'react';
+import type { ReactNode } from 'react';
+import type { AdapterSettingValue, AdapterSettingsValues, LiveSettings } from '@ovh/core/contracts';
+import type { LivePreferences } from './live-preferences';
+import { ReasoningControls, reasoningSettings, ReasoningStatus } from './reasoning-controls';
 import { AdapterSetting } from './adapter-setting';
 import { SettingSelect } from './setting-select';
-import { SettingsFooter, useSaveStatus } from './settings-status';
+import { SettingsFooter } from './settings-status';
 
 type Part = 'models' | 'voice';
 type Field = LiveSettings['adapters'][number]['descriptor']['settings'][number];
 
-/** The model and what a call may cost sit under Models; everything heard sits under Voice. */
-const partOf = ({ key, group }: Field): Part =>
-  key === 'model' || group === 'limits' ? 'models' : 'voice';
+const isReasoning = ({ applies }: Field) => applies === 'next-response';
 
-export function useLiveSave(api: Api, env: BrowserEnv) {
-  const [settings, setSettings] = useState<LiveSettings>();
-  const status = useSaveStatus(env, 'Voice settings could not be saved. Try again.');
-  const save = (value: LiveSettingsInput) =>
-    void status.run(async () => {
-      setSettings(await api.saveLiveSettings(value));
-    });
-  return { settings, status, save };
-}
+const partOf = (field: Field): Part =>
+  field.key === 'model' || field.group === 'limits' || isReasoning(field) ? 'models' : 'voice';
 
 export function LiveOptions({
   part,
-  initial,
-  changes: { settings = initial, status, save },
+  settings,
+  changes: { status, save },
 }: {
   part: Part;
-  initial: LiveSettings;
-  changes: ReturnType<typeof useLiveSave>;
+  settings: LiveSettings;
+  changes: LivePreferences;
 }) {
+  const reasoning = part === 'models' ? reasoningSettings(settings) : undefined;
   const current = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
   const saveFields = (values: AdapterSettingsValues) => {
     save({
@@ -83,6 +71,15 @@ export function LiveOptions({
         settings={current}
         disabled={status.busy}
         change={change}
+        reasoning={
+          reasoning && (
+            <section className="space-y-3">
+              <h4 className="text-xs font-medium text-muted">Reasoning model</h4>
+              <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
+              <ReasoningStatus result={settings.call} settings={reasoning} />
+            </section>
+          )
+        }
       />
       <SettingsFooter
         status={status}
@@ -105,11 +102,13 @@ function AdapterFields({
   settings,
   disabled,
   change,
+  reasoning,
 }: {
   part: Part;
   settings: LiveSettings['adapters'][number];
   disabled: boolean;
   change: (key: string, value: AdapterSettingValue) => void;
+  reasoning: ReactNode;
 }) {
   const visible = settings.descriptor.settings.filter(
     (field) =>
@@ -124,22 +123,29 @@ function AdapterFields({
         </p>
       ))}
       {groups.map(({ id, title }) => {
-        const fields = visible.filter((field) => (field.group ?? 'voice') === id);
+        const fields = visible.filter(
+          (field) => !isReasoning(field) && (field.group ?? 'voice') === id,
+        );
         const heading = id === 'voice' && part === 'models' ? 'Model' : title;
-        return fields.length ? (
-          <section key={id} className="space-y-3">
-            <h4 className="text-xs font-medium text-muted">{heading}</h4>
-            {fields.map((field) => (
-              <AdapterSetting
-                key={field.key}
-                field={field}
-                value={settings.values[field.key]}
-                disabled={disabled}
-                change={(value) => change(field.key, value)}
-              />
-            ))}
-          </section>
-        ) : null;
+        return (
+          <Fragment key={id}>
+            {fields.length > 0 && (
+              <section className="space-y-3">
+                <h4 className="text-xs font-medium text-muted">{heading}</h4>
+                {fields.map((field) => (
+                  <AdapterSetting
+                    key={field.key}
+                    field={field}
+                    value={settings.values[field.key]}
+                    disabled={disabled}
+                    change={(value) => change(field.key, value)}
+                  />
+                ))}
+              </section>
+            )}
+            {id === 'voice' && reasoning}
+          </Fragment>
+        );
       })}
       <details className="text-sm">
         <summary className="min-h-11 cursor-pointer py-3 font-medium">Setting sources</summary>
