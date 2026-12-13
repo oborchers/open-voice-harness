@@ -66,7 +66,7 @@ function browser(url: string) {
 }
 test('real audio relay frames microphone/output, local clear sends no provider command, explicit finish closes Live', async () => {
   process.env['OVH_TEST_LIVE_CREDENTIAL'] = 'nonfunctional-test-value';
-  const received: { type: string }[] = [];
+  const received: { type: string; session?: object }[] = [];
   let authenticated = false;
   let providerClosed!: () => void;
   const closed = new Promise<void>((resolve) => {
@@ -84,8 +84,8 @@ test('real audio relay frames microphone/output, local clear sends no provider c
     },
     websocket: {
       message(socket, raw) {
-        const event = JSON.parse(String(raw)) as { type: string; audio?: string };
-        received.push({ type: event.type });
+        const event = JSON.parse(String(raw)) as { type: string; audio?: string; session?: object };
+        received.push(event);
         if (event.type === 'session.start')
           socket.send(
             JSON.stringify({
@@ -122,6 +122,13 @@ test('real audio relay frames microphone/output, local clear sends no provider c
   const welcome = (await client.next()) as AudioWelcome;
   expect(welcome.type).toBe('welcome');
   expect(await client.next()).toMatchObject({ type: 'ready' });
+  expect(received[0]).toHaveProperty(
+    'session.instructions',
+    expect.stringContaining('Wait until the caller has finished speaking'),
+  );
+  expect(received[0]).toHaveProperty('session.instructions', expect.stringContaining('mhm'));
+  expect(received[0]).not.toHaveProperty('session.wake_policy');
+  expect(received[0]).not.toHaveProperty('session.turn_detection');
   const packet: AudioPacket = {
     header: {
       version: 1,
