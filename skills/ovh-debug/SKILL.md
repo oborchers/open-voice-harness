@@ -62,10 +62,12 @@ and verify the returned issue URL.
 ## Contribute a fix
 
 Follow [CONTRIBUTING.md](../../CONTRIBUTING.md) and [AGENTS.md](../../AGENTS.md).
-Make a focused branch on the current default branch. Reproduce with a test,
+Make a focused branch on current upstream `main`. Reproduce with a test,
 fix the cause, and use `bun run generate` if you change `schemas/runtime.json`.
-Use Bun 1.4.5, run `bun install --frozen-lockfile` and `bun run check`, and keep
-the pre-push hook active. Review the diff for private diagnostic data. Push the
-branch to a writable remote or fork and open a pull request with `gh pr create`.
+Use Bun 1.4.5 and run `bun install --frozen-lockfile` and `bun run check`.
+The local pre-push hook is optional. Review the diff for private diagnostic
+data. Push the branch to a writable remote or your fork and open a pull
+request targeting upstream `main` with `gh pr create`. GitHub Actions runs
+the required checks on Linux and macOS.
 Explain the cause and the fix, link the issue, and include the verification
 results and any observations still missing.
