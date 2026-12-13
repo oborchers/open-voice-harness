@@ -781,73 +781,85 @@ test('zero wait and progress keep the existing synchronous tool reply and provid
   expect(outcome(await reply)).toMatchObject({ status: 'succeeded', result: 'finished normally' });
 });
 
-test('detaching a write immediately releases queued reads and lets their results arrive independently', async () => {
-  const peer = provider();
-  const time = virtualTime();
-  const runtime = start(options('[profile.tools]\nlive_progress_ms=0'), {
-    liveSockets: peer.factory,
-    liveScheduler: time.scheduler,
-  });
-  cleanup.push(() => runtime.close());
-  const first = Promise.withResolvers<string>();
-  const second = Promise.withResolvers<string>();
-  const firstStarted = Promise.withResolvers<void>();
-  const secondStarted = Promise.withResolvers<void>();
-  runtime.tools.register(
-    { ...definition('first_write', 'First write', {}), effect: 'write' },
-    () => {
-      firstStarted.resolve();
-      return first.promise;
-    },
-  );
-  runtime.tools.register(
-    { ...definition('second_read', 'Second read', {}), effect: 'read' },
-    () => {
+for (const [effect, when, reconnect] of [
+  ['read', 'in the same connection', false],
+  ['write', 'in the same connection', false],
+  ['write', 'after provider reconnect', true],
+] as const) {
+  test(`detaching a write releases a ${effect} ${when} while the first effect continues`, async () => {
+    const peer = provider();
+    const time = virtualTime();
+    const runtime = start(options('[profile.tools]\nlive_progress_ms=0'), {
+      liveSockets: peer.factory,
+      liveScheduler: time.scheduler,
+    });
+    cleanup.push(() => runtime.close());
+    const first = Promise.withResolvers<string>();
+    const second = Promise.withResolvers<string>();
+    const firstStarted = Promise.withResolvers<void>();
+    const secondStarted = Promise.withResolvers<void>();
+    runtime.tools.register(
+      { ...definition('first_write', 'First write', {}), effect: 'write' },
+      () => {
+        firstStarted.resolve();
+        return first.promise;
+      },
+    );
+    runtime.tools.register({ ...definition('second_tool', 'Second tool', {}), effect }, () => {
       secondStarted.resolve();
       return second.promise;
-    },
-  );
-  await client(runtime.url, cleanup);
-  const placeholderOne = peer.result('one');
-  const placeholderTwo = peer.result('two');
-  peer.call('one', 'first_write', {});
-  peer.call('two', 'second_read', {});
-  await firstStarted.promise;
-  const id = runtime.store.events(0)[0]!.sessionId;
-  expect(runtime.store.calls(id).map(({ state }) => state)).toEqual(['running', 'requested']);
-  time.advance(12000);
-  expect(outcome(await placeholderOne).status).toBe('pending');
-  await secondStarted.promise;
-  expect(peer.requests.filter(({ type }) => type === 'response.item.create')).toHaveLength(1);
-  time.advance(11999);
-  expect(peer.requests.filter(({ type }) => type === 'response.item.create')).toHaveLength(1);
-  time.advance(1);
-  expect(outcome(await placeholderTwo).status).toBe('pending');
-  peer.event({ type: 'response.created', response: { id: 'continued' } });
-  peer.event({ type: 'response.completed', response: { id: 'continued' } });
+    });
+    await client(runtime.url, cleanup);
+    const placeholderOne = peer.result('one');
+    const placeholderTwo = peer.result('two');
+    peer.call('one', 'first_write', {});
+    if (!reconnect) peer.call('two', 'second_tool', {});
+    await firstStarted.promise;
+    const id = runtime.store.events(0)[0]!.sessionId;
+    expect(runtime.store.calls(id).map(({ state }) => state)).toEqual(
+      reconnect ? ['running'] : ['running', 'requested'],
+    );
+    time.advance(12000);
+    expect(outcome(await placeholderOne).status).toBe('pending');
+    if (reconnect) {
+      peer.disconnect();
+      time.advance(5000);
+      await Bun.sleep(0);
+      expect(peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(2);
+      peer.call('two', 'second_tool', {});
+    }
+    await secondStarted.promise;
+    expect(peer.requests.filter(({ type }) => type === 'response.item.create')).toHaveLength(1);
+    time.advance(11999);
+    expect(peer.requests.filter(({ type }) => type === 'response.item.create')).toHaveLength(1);
+    time.advance(1);
+    expect(outcome(await placeholderTwo).status).toBe('pending');
+    peer.event({ type: 'response.created', response: { id: 'continued' } });
+    peer.event({ type: 'response.completed', response: { id: 'continued' } });
 
-  const delivered = Promise.withResolvers<void>();
-  cleanup.push(
-    runtime.store.subscribe(({ type }) => {
-      if (type === 'conversation.transcript') delivered.resolve();
-    }),
-  );
-  first.resolve('first write is done');
-  await delivered.promise;
-  await Bun.sleep(550);
-  time.advance(1000);
-  expect(
-    peer.requests.filter(
-      ({ type, content }) =>
-        type === 'session.commentary.append' && String(content).includes('first write is done'),
-    ),
-  ).toHaveLength(1);
-  expect(runtime.store.calls(id)).toMatchObject([
-    { state: 'succeeded', data: { deferred: true } },
-    { state: 'running', data: { deferred: true } },
-  ]);
-  second.resolve('second read is done');
-});
+    const delivered = Promise.withResolvers<void>();
+    cleanup.push(
+      runtime.store.subscribe(({ type }) => {
+        if (type === 'conversation.transcript') delivered.resolve();
+      }),
+    );
+    first.resolve('first write is done');
+    await delivered.promise;
+    await Bun.sleep(550);
+    time.advance(1000);
+    expect(
+      peer.requests.filter(
+        ({ type, content }) =>
+          type === 'session.commentary.append' && String(content).includes('first write is done'),
+      ),
+    ).toHaveLength(1);
+    expect(runtime.store.calls(id)).toMatchObject([
+      { state: 'succeeded', data: { deferred: true } },
+      { state: 'running', data: { deferred: true } },
+    ]);
+    second.resolve('second tool is done');
+  });
+}
 
 test('the progress and deferral timers start only after pre-tool approval', async () => {
   const opts = options();

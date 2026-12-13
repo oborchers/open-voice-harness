@@ -1393,7 +1393,9 @@ arguments, errors and timeouts all use this boundary. Sources use `tool:<name>`,
 Both Live timers start when the authorized tool begins running. Time spent
 waiting for approval or for an earlier tool does not count. After
 `live_wait_ms`, the provider gets a pending result and later tools can start.
-The original effect continues under its existing execution deadline.
+The original effect continues under its existing execution deadline. A later
+write can run concurrently with that effect. OVH no longer guarantees the
+order of those writes, including after a provider reconnect.
 Set `live_wait_ms = 0` to leave the provider waiting for the normal result.
 Set `live_progress_ms = 0` to disable the spoken progress update. Profiles can
 override `tool_progress` and `tool_pending` under `profile.strings`. German
