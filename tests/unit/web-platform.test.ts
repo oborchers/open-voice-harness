@@ -271,6 +271,20 @@ test('settings API uses server routes and same-origin mutations', async () => {
   );
 });
 
+test('capability settings use their own server routes', async () => {
+  const { sent, api } = server(() => Response.json({}));
+  await api.capabilities();
+  await api.changeCapabilities({ tools: { read: true } });
+  await api.applyCapabilities();
+  await api.codingAgentToken({ action: 'create', sender: 'codex' });
+  expect(sent.map((item) => [item.path, item.method])).toEqual([
+    ['/v1/settings/capabilities', 'GET'],
+    ['/v1/settings/capabilities', 'PUT'],
+    ['/v1/settings/capabilities/apply', 'POST'],
+    ['/v1/settings/coding-agents', 'POST'],
+  ]);
+});
+
 test('sound settings stay on the server settings route', async () => {
   const { sent, api } = server(() => Response.json({ values: {} }));
   await api.earconSettings();

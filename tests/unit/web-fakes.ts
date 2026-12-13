@@ -1,4 +1,5 @@
 import type {
+  CapabilitySettings,
   AttachmentId,
   AttachmentPolicy,
   TypedMessageInput,
@@ -161,6 +162,7 @@ function fakeEnv(queries: string[] = []): FakeEnv {
     preview: (file) => ({ url: `blob:${file.size}`, release: () => void env.released++ }),
     released: 0,
     uuid: () => `key-${++ids}`,
+    copy: (text) => Promise.resolve(void env.values.set('clipboard', text)),
     every(_milliseconds, work) {
       intervals.add(work);
       return () => intervals.delete(work);
@@ -201,7 +203,33 @@ export interface Fakes {
   slow: Promise<void>;
   auth: 'none' | 'signed-in' | 'signed-out';
   mode: 'ask' | 'auto';
+  capabilities: CapabilitySettings;
 }
+
+const capabilitySettings = (): CapabilitySettings => ({
+  file: '/fixture/profiles/default/unlock.toml',
+  pending: false,
+  tools: (['read', 'glob', 'grep', 'web_fetch', 'write', 'edit', 'bash'] as const).map((name) => ({
+    name,
+    enabled: false,
+  })),
+  allTools: false,
+  agents: [
+    { name: 'claude', detected: true, runner: true, handWork: false },
+    { name: 'codex', detected: false, runner: true, handWork: false },
+  ],
+  otherAgents: [],
+  search: {
+    mode: 'off',
+    choices: [
+      { id: 'first', label: 'First Search', needs: 'key' },
+      { id: 'own', label: 'Own Search', needs: 'url' },
+    ],
+  },
+  locked: [],
+  mcpUrl: 'http://127.0.0.1:7878/mcp',
+  tokens: [],
+});
 /** Speech appears at once unless a test asks for the word by word reveal. */
 export function fakes(queries: string[] = [], motion = false): Fakes {
   const list = [conversation(1, 'Import test'), conversation(2, 'Release notes')];
@@ -213,6 +241,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
   let phase: Phase = 'idle';
   let selected = 1;
   const value: Fakes = {
+    capabilities: capabilitySettings(),
     env: fakeEnv(motion ? queries : [...queries, '(prefers-reduced-motion: reduce)']),
     log: [],
     answers: [],
@@ -367,6 +396,16 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         value.sent.push(input);
       }),
     approvalMode: () => run('mode', () => value.mode),
+    capabilities: () => run('capabilities', () => value.capabilities),
+    changeCapabilities: (change) =>
+      run(`change ${JSON.stringify(change)}`, () => value.capabilities),
+    applyCapabilities: () =>
+      run('apply', () => (value.capabilities = { ...value.capabilities, pending: false })),
+    codingAgentToken: (change) =>
+      run(`token ${JSON.stringify(change)}`, () => ({
+        settings: value.capabilities,
+        ...(change.action === 'revoke' ? {} : { token: 'fixture-token' }),
+      })),
     auth: () => run('auth', () => value.auth),
   };
   value.ports = {

@@ -1,4 +1,11 @@
-import type { Task, UserRequestAnswer } from '@ovh/core/contracts';
+import type {
+  CapabilityChange,
+  CapabilitySettings,
+  CodingAgentTokenChange,
+  CodingAgentTokenResult,
+  Task,
+  UserRequestAnswer,
+} from '@ovh/core/contracts';
 import type {
   AttachmentId,
   Conversation,
@@ -15,6 +22,10 @@ import type {
 } from '@ovh/core/contracts';
 
 export interface Api {
+  capabilities(): Promise<CapabilitySettings>;
+  changeCapabilities(change: CapabilityChange): Promise<CapabilitySettings>;
+  applyCapabilities(): Promise<CapabilitySettings>;
+  codingAgentToken(change: CodingAgentTokenChange): Promise<CodingAgentTokenResult>;
   setupStatus(): Promise<SetupStatus>;
   saveSetup(input: SetupInput): Promise<SetupResult>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
@@ -87,6 +98,19 @@ async function saveSetup(fetch: typeof globalThis.fetch, input: SetupInput): Pro
   return (await response.json()) as SetupResult;
 }
 
+type Json = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
+
+function capabilityApi(
+  json: Json,
+): Pick<Api, 'capabilities' | 'changeCapabilities' | 'applyCapabilities' | 'codingAgentToken'> {
+  return {
+    capabilities: () => json('/v1/settings/capabilities'),
+    changeCapabilities: (change) => json('/v1/settings/capabilities', 'PUT', change),
+    applyCapabilities: () => json('/v1/settings/capabilities/apply', 'POST', {}),
+    codingAgentToken: (change) => json('/v1/settings/coding-agents', 'POST', change),
+  };
+}
+
 export function httpApi(
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   key: () => string = () => crypto.randomUUID(),
@@ -109,6 +133,7 @@ export function httpApi(
     return (await response.json()) as T;
   }
   return {
+    ...capabilityApi(json),
     setupStatus: () => json('/v1/setup'),
     saveSetup: (input) => saveSetup(fetch, input),
     earconSettings: () => json('/v1/settings/earcons'),

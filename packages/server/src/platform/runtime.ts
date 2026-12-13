@@ -34,10 +34,13 @@ export function globalFolder(): string {
 export function readLayer(path: string): unknown {
   return existsSync(path) ? parse(readFileSync(path, 'utf8')) : undefined;
 }
-export function writeLayer(path: string, value: object): void {
+export function findProgram(name: string): boolean {
+  return Bun.which(name) !== null;
+}
+export function writeLayer(path: string, value: object, comment = ''): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const temp = `${path}.${randomBytes(8).toString('hex')}.tmp`;
-  writeFileSync(temp, stringify(value), { mode: 0o600 });
+  writeFileSync(temp, comment + stringify(value), { mode: 0o600 });
   renameSync(temp, path);
 }
 export function createLayer(path: string, value: object): void {

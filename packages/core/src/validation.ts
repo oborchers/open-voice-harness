@@ -102,6 +102,11 @@ export const parseTypedMessageInput = (value: unknown) =>
 export const parseAttachmentUpload = (value: unknown) =>
   assertValid(validators.AttachmentUpload, value, 'attachment upload');
 
+export const parseCapabilityChange = (value: unknown) =>
+  assertValid(validators.CapabilityChange, value, 'capability change');
+export const parseCodingAgentTokenChange = (value: unknown) =>
+  assertValid(validators.CodingAgentTokenChange, value, 'coding agent token change');
+
 export const parseSetupInput = (value: unknown) =>
   assertValid(validators.SetupInput, value, 'setup input');
 

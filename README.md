@@ -145,27 +145,36 @@ explains how to build and install a single executable with its browser assets.
 
 ### Unlock more
 
-The full German assistant profile enables installed local tools. Its shell
-and file tools run with the server's operating system
-permissions. The effect gate applies your configured tool hooks before
-execution. Configure a hook if you need a separate approval policy.
+First-run setup starts a voice profile without tools. Open **Settings**, then
+**Unlock more**, to add what you want:
+
+- **Tools on this computer.** Reading, web fetch, writing and shell access are
+  separate switches. Writing and shell access ask for confirmation when you
+  switch them on. Tools run with the server's operating system permissions and
+  do not ask before each call. Only the tool hooks you configure can block one.
+- **Coding agents.** **Add agent** appears for Claude Code and Codex when OVH
+  finds them on its PATH. They need Node.js (`npx`) and their own sign-in.
+  Their tasks follow the Approvals setting and their own permission rules.
+- **Web search.** Use hosted search with GPT-Live Responses delegation, or your
+  own Brave, Tavily, Exa or SearXNG service. See [web search](docs/web-search.md).
+- **Connect your coding agent.** Create a token and copy the Claude Code or
+  Codex commands. The token is shown once.
+
+Choices are written to `unlock.toml` next to your `profile.toml`, for example
+`~/.ovh/profiles/default/unlock.toml`. OVH never rewrites `profile.toml`. The
+new file is applied on top of it: its values win, lists replace and tables merge.
+Edit it, or delete it to undo every choice. A trusted project profile still
+overrides both. Changes apply at once while OVH is idle. During a call or a task
+they are saved and wait for **Apply**. These settings are available only in a
+browser on the computer that runs OVH, at its local address.
+
+The full German assistant profile enables installed local tools from the start:
 
 ```sh
 mkdir -p ~/.ovh/profiles/german
 cp -n examples/german/profile.toml ~/.ovh/profiles/german/profile.toml
 bun run ovh --profile german
 ```
-
-- **Local tools.** To enable selected tools in your own profile, set
-  `[profile.tools]` with `enabled = ["read", "glob"]`, for example. Add
-  `write`, `edit` or `bash` only if you want to grant those operations.
-- **Agents.** Add a `[profile.agents.<name>]` entry to the full profile using
-  the [agent setup](#agents). External coding agents enforce their own
-  permissions. Restart OVH after editing the profile.
-- **Search.** In the full profile, set `search_backend = "openai-hosted"` under
-  `[profile.tools]` to enable hosted search in Responses delegation. For local
-  search through the effect gate, configure `profile.tools.search` and include
-  `web_search` in `enabled` as shown in [web search](docs/web-search.md).
 
 ### Connection and sound
 
@@ -267,6 +276,8 @@ client's environment, never printed or saved in configuration files.
 ## Connect your coding agent
 
 A running OVH server exposes its Model Context Protocol (MCP) endpoint at `/mcp`.
+On the computer that runs OVH, [Unlock more](#unlock-more) creates the token and
+shows these commands. The steps below do the same from a terminal.
 Coding agents can list its tools, send a `notify` update, and queue an `ask`
 question. The [OVH skill](skills/ovh/SKILL.md) explains the tools and profile
 configuration. Installing a skill does not register an MCP connection.

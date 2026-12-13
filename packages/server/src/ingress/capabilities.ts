@@ -1,0 +1,50 @@
+import { parseCapabilityChange, parseCodingAgentTokenChange } from '@ovh/core';
+import type {
+  CapabilityChange,
+  CapabilitySettings,
+  CodingAgentTokenChange,
+  CodingAgentTokenResult,
+} from '@ovh/core/contracts';
+import { readJson } from './request-json';
+
+export interface CapabilityControl {
+  get(): CapabilitySettings;
+  set(change: CapabilityChange): CapabilitySettings;
+  apply(): CapabilitySettings;
+  token(change: CodingAgentTokenChange): CodingAgentTokenResult;
+}
+
+/** A refused change with an explanation the local operator can act on. */
+export class CapabilityConflict extends Error {}
+
+const routes = new Set([
+  'GET /v1/settings/capabilities',
+  'PUT /v1/settings/capabilities',
+  'POST /v1/settings/capabilities/apply',
+  'POST /v1/settings/coding-agents',
+]);
+
+export async function capabilityRoute(
+  request: Request,
+  control: CapabilityControl,
+  valid: () => boolean,
+): Promise<Response | undefined> {
+  const route = `${request.method} ${new URL(request.url).pathname}`;
+  if (!routes.has(route)) return;
+  const reply = (value: unknown, status = 200) =>
+    Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+  try {
+    if (request.method === 'GET') return reply(control.get());
+    if (route.endsWith('/apply')) return reply(control.apply());
+    const body = await readJson(request);
+    if (!valid()) return reply({ error: 'Credential expired or revoked' }, 401);
+    return reply(
+      route.startsWith('PUT')
+        ? control.set(parseCapabilityChange(body))
+        : control.token(parseCodingAgentTokenChange(body)),
+    );
+  } catch (error) {
+    if (error instanceof CapabilityConflict) return reply({ error: error.message }, 409);
+    throw error;
+  }
+}

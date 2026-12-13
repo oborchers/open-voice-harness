@@ -1,0 +1,164 @@
+import type { CapabilitySearch, CapabilitySettings } from '@ovh/core/contracts';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { Button } from './button';
+import { field, Section } from './unlock-kit';
+import type { Unlock } from './unlock-kit';
+
+type Mode = 'off' | 'hosted' | 'builtin';
+
+function Option({
+  value,
+  label,
+  detail,
+  mode,
+  select,
+  disabled = false,
+}: {
+  value: Mode;
+  label: string;
+  detail: string;
+  mode: string;
+  select: (value: Mode) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1.5">
+      <input
+        type="radio"
+        name="search"
+        aria-label={label}
+        className="mt-1 size-4 shrink-0 accent-accent"
+        checked={mode === value}
+        disabled={disabled}
+        onChange={() => select(value)}
+      />
+      <span className={disabled ? 'opacity-60' : undefined}>
+        <span className="block text-sm font-medium">{label}</span>
+        <span className="block text-sm text-muted">{detail}</span>
+      </span>
+    </label>
+  );
+}
+
+function Provider({
+  search,
+  id,
+  pick,
+}: {
+  search: CapabilitySearch;
+  id: string;
+  pick: (id: string) => void;
+}) {
+  const choice = search.choices.find((item) => item.id === id);
+  return (
+    <div className="space-y-3 pl-7">
+      <label className="block space-y-1">
+        <span className="block text-sm font-medium">Search service</span>
+        <select
+          name="provider"
+          className={field}
+          value={id}
+          onChange={(event) => pick(event.currentTarget.value)}
+        >
+          {search.choices.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {choice?.needs === 'url' ? (
+        <label className="block space-y-1">
+          <span className="block text-sm font-medium">Instance URL</span>
+          <input
+            name="url"
+            type="url"
+            required
+            className={field}
+            placeholder="http://localhost:8888/"
+            defaultValue={search.base_url}
+          />
+        </label>
+      ) : (
+        <p className="text-sm text-muted">
+          Needs an API key from {choice?.label}. After applying, save it under{' '}
+          <a href="/settings/secrets" target="_blank" className="text-accent underline">
+            Manage keys
+          </a>
+          . The profile stores only a reference to it.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function UnlockSearch({
+  settings,
+  unlock,
+}: {
+  settings: CapabilitySettings;
+  unlock: Unlock;
+}) {
+  const { search } = settings;
+  const [mode, setMode] = useState<string>(search.mode);
+  const [provider, pick] = useState(search.provider ?? search.choices[0]!.id);
+  const locked = settings.locked.includes('search');
+  const save = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const url = new FormData(event.currentTarget).get('url');
+    unlock.change({
+      search:
+        mode === 'builtin'
+          ? {
+              mode,
+              provider,
+              ...(typeof url === 'string' ? { base_url: url } : {}),
+              ...(provider === search.provider && search.api_key
+                ? { api_key: search.api_key }
+                : {}),
+            }
+          : { mode: mode as 'off' | 'hosted' },
+    });
+  };
+  return (
+    <Section title="Web search" intro="Let the voice look things up. Queries leave this computer.">
+      {search.mode === 'custom' && (
+        <p className="mb-2 text-sm">
+          Your profile file configures its own search. To turn that one off, remove it there.
+        </p>
+      )}
+      {search.mode === 'hosted' && search.provider && (
+        <p className="mb-2 text-sm">
+          Your profile file also configures {search.provider}. It stays available next to hosted
+          search.
+        </p>
+      )}
+      <form onSubmit={save}>
+        <fieldset disabled={unlock.busy || locked}>
+          <legend className="sr-only">Search</legend>
+          <Option value="off" label="Off" detail="No web search." mode={mode} select={setMode} />
+          <Option
+            value="hosted"
+            label="Hosted by your voice provider"
+            detail={search.hostedUnavailable ?? 'No extra key. Billed by your voice provider.'}
+            disabled={search.hostedUnavailable !== undefined}
+            mode={mode}
+            select={setMode}
+          />
+          <Option
+            value="builtin"
+            label="Your own search service"
+            detail="Runs through OVH, so your hooks can check each query."
+            mode={mode}
+            select={setMode}
+          />
+          {mode === 'builtin' && <Provider search={search} id={provider} pick={pick} />}
+          <Button type="submit" size="sm" className="mt-3">
+            Save search
+          </Button>
+        </fieldset>
+      </form>
+    </Section>
+  );
+}

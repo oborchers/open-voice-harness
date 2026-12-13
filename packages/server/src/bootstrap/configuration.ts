@@ -30,9 +30,15 @@ function cliLayer(options: LaunchOptions, profile: string): Layer {
   if (options.port !== undefined) server.port = options.port;
   return { name: 'command-line', value: { config_version: 1, server, default_profile: profile } };
 }
+/** Choices made in the settings, applied on top of the profile's own file. */
+export function unlockPath(home: string, profileName: string): string {
+  return `${home}/profiles/${profileName}/unlock.toml`;
+}
 export function configuration(
   options: LaunchOptions,
   starter?: ConfigLayer,
+  /** A candidate unlock layer to validate before it is written. */
+  unlock?: ConfigLayer,
 ): {
   config: EffectiveConfig;
   cwd: string;
@@ -49,7 +55,7 @@ export function configuration(
     : ({ config_version: 1 } as const);
   const profileName = selectedProfile(options, project, global);
   const layers: Layer[] = [{ name: 'global', value: global }];
-  const profiles = profileLayers({ home, cwd, profileName, trusted }, starter);
+  const profiles = profileLayers({ home, cwd, profileName, trusted }, starter, unlock);
   layers.push(...profiles);
   if (trusted) layers.push({ name: 'project', value: project });
   layers.push(cliLayer(options, profileName));
@@ -59,13 +65,19 @@ export function configuration(
     config,
     cwd,
     home,
-    canCreateDefault: canCreateDefault(profileName, profiles, global, project),
+    canCreateDefault: canCreateDefault(
+      profileName,
+      profiles.filter(({ name }) => !name.startsWith('unlock:')),
+      global,
+      project,
+    ),
     statePath: absolute(config.values.state_path ?? `${home}/state/runtime.sqlite`, home),
   };
 }
 function profileLayers(
   context: { home: string; cwd: string; profileName: string; trusted: boolean },
   starter: ConfigLayer | undefined,
+  candidate: ConfigLayer | undefined,
 ): Layer[] {
   const { home, cwd, profileName, trusted } = context;
   const global = readLayer(`${home}/profiles/${profileName}/profile.toml`);
@@ -76,6 +88,8 @@ function profileLayers(
   const layers: Layer[] = [];
   if (global || starter)
     layers.push({ name: `profile:global:${profileName}`, value: global ?? starter });
+  const unlock = candidate ?? readLayer(unlockPath(home, profileName));
+  if (unlock) layers.push({ name: `unlock:${profileName}`, value: unlock });
   if (project) layers.push({ name: `profile:project:${profileName}`, value: project });
   return layers;
 }

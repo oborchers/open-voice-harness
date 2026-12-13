@@ -1,0 +1,327 @@
+import type { Tokens } from '@ovh/core';
+import type {
+  CapabilityAgent,
+  CapabilityChange,
+  CapabilitySearch,
+  CapabilitySettings,
+  CodingAgentKind,
+  CodingAgentTokenChange,
+  ConfigLayer,
+  EffectiveConfig,
+  RuntimeConfig,
+} from '@ovh/core/contracts';
+import { hostedSearch, searchChoices } from '@ovh/live';
+import { requireEffectGuarantee } from '@ovh/core';
+import { RuntimeLost } from './active-runtime';
+import { CapabilityConflict, type CapabilityControl } from '../ingress/capabilities';
+import { findProgram, newToken, readLayer, writeLayer } from '../platform/runtime';
+import { configuration, unlockPath, type LaunchOptions } from './configuration';
+import type { LiveRegistry } from './live-registry';
+import {
+  answerTools,
+  readingTool,
+  toggleTools,
+  unlockLayer,
+  type LayerChange,
+  type OfferedTool,
+} from './unlock-layer';
+
+type Profile = RuntimeConfig['profile'];
+
+export interface CapabilityOptions {
+  launch: LaunchOptions;
+  registry: LiveRegistry;
+  tokens: Tokens;
+  active(): EffectiveConfig;
+  offered(): OfferedTool[];
+  busy(): string | undefined;
+  reload(): void;
+  mcpUrl(): string;
+  hasProgram?: ((name: string) => boolean) | undefined;
+}
+
+const header = `# Written by Open Voice Harness from Settings > Unlock more.
+# This layer is applied on top of profile.toml in the same folder: its values win,
+# lists replace and tables merge. Edit it freely, or delete it to undo every choice.
+
+`;
+
+function higher(config: EffectiveConfig, prefix: string): boolean {
+  return Object.entries(config.origins).some(
+    ([key, origin]) =>
+      key.startsWith(prefix) && /^(profile:project|project|command-line)/.test(origin),
+  );
+}
+
+function locked(config: EffectiveConfig): CapabilitySettings['locked'] {
+  const prefixes = {
+    tools: 'profile.tools.enabled',
+    agents: 'profile.agents.',
+    search: 'profile.tools.search',
+    handWork: 'profile.agent_jobs.agents',
+  } as const;
+  return (Object.keys(prefixes) as (keyof typeof prefixes)[]).filter((key) =>
+    higher(config, prefixes[key]),
+  );
+}
+
+function clientDelegation(profile: Profile, registry: LiveRegistry): boolean {
+  try {
+    return registry.resolveLive(profile).resolved.needsDispatcher === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Adapter options can add hosted search on their own, whatever the tool settings say. */
+function adapterSearch({ live }: Profile): boolean {
+  return JSON.stringify(live.adapters?.[live.adapter ?? ''] ?? {}).includes('"web_search"');
+}
+
+function searchMode(profile: Profile): CapabilitySearch['mode'] {
+  const mode = toolSearchMode(profile);
+  return mode === 'off' && adapterSearch(profile) ? 'custom' : mode;
+}
+
+function toolSearchMode({ tools }: Profile): CapabilitySearch['mode'] {
+  if (tools?.enabled && !tools.enabled.includes('web_search')) return 'off';
+  if (tools?.search_backend === hostedSearch.backend) return 'hosted';
+  if (tools?.search) return tools.search.provider === 'mcp' ? 'custom' : 'builtin';
+  return !tools?.search_backend || tools.search_backend === 'disabled' ? 'off' : 'custom';
+}
+
+function hostedUnavailable(profile: Profile, registry: LiveRegistry): string | undefined {
+  try {
+    if (registry.resolveLive(profile).resolved.hostedTools.includes('web_search')) return;
+  } catch {
+    return 'Choose a working voice provider first.';
+  }
+  return hostedSearch.unavailable;
+}
+
+function search(profile: Profile, registry: LiveRegistry): CapabilitySearch {
+  const mode = searchMode(profile);
+  const local = profile.tools?.search;
+  const unavailable = hostedUnavailable(profile, registry);
+  return {
+    mode,
+    choices: searchChoices.map((choice) => ({ ...choice })),
+    ...(mode !== 'off' && local
+      ? {
+          provider: local.provider,
+          ...(local.base_url ? { base_url: local.base_url } : {}),
+          ...(local.api_key ? { api_key: local.api_key } : {}),
+        }
+      : {}),
+    ...(unavailable ? { hostedUnavailable: unavailable } : {}),
+  };
+}
+
+function agents(config: EffectiveConfig, has: (name: string) => boolean): CapabilityAgent[] {
+  const { profile } = config.values;
+  return (['claude', 'codex'] as CodingAgentKind[]).map((name) => {
+    const origin = config.origins[`profile.agents.${name}.backend`];
+    return {
+      name,
+      detected: has(name),
+      runner: has('npx'),
+      ...(profile.agents?.[name]
+        ? { configured: origin?.startsWith('unlock:') ? 'unlock' : 'profile' }
+        : {}),
+      handWork: profile.agent_jobs?.agents?.includes(name) ?? false,
+    };
+  });
+}
+
+function capabilitySections({ values }: EffectiveConfig): string {
+  const { tools, agents: configured, agent_jobs: jobs } = values.profile;
+  return JSON.stringify([tools, configured, jobs]);
+}
+
+function current(options: CapabilityOptions): CapabilitySettings {
+  const { config, home } = configuration(options.launch);
+  const { profile } = config.values;
+  const enabled = profile.tools?.enabled;
+  const busy = options.busy();
+  const has = options.hasProgram ?? findProgram;
+  return {
+    file: unlockPath(home, config.values.default_profile),
+    pending: capabilitySections(config) !== capabilitySections(options.active()),
+    ...(busy ? { busy } : {}),
+    tools: toggleTools.map((name) => ({
+      name,
+      enabled:
+        enabled?.includes(name) ??
+        (!clientDelegation(profile, options.registry) || readingTool(name)),
+    })),
+    allTools: !enabled,
+    agents: agents(config, has),
+    otherAgents: Object.keys(profile.agents ?? {}).filter(
+      (name) => name !== 'claude' && name !== 'codex',
+    ),
+    search: search(profile, options.registry),
+    locked: locked(config),
+    mcpUrl: options.mcpUrl(),
+    tokens: options.tokens.list(),
+  };
+}
+
+/** The checks a restart would run, so a saved choice never blocks the next start. */
+function validate(profile: Profile, registry: LiveRegistry): void {
+  registry.validateProfiles(profile);
+  for (const agent of Object.values(profile.agents ?? {}))
+    requireEffectGuarantee(
+      agent.effect_guarantee ?? 'opaque',
+      agent.minimum_effect_guarantee ?? profile.minimum_effect_guarantee,
+    );
+}
+
+/** Higher layers can shadow a choice. Saving it would only pretend to work. */
+function tookEffect(profile: Profile, change: CapabilityChange): boolean {
+  const enabled = profile.tools?.enabled;
+  const same = (entries: object | undefined, actual: (name: string) => boolean) =>
+    Object.entries(entries ?? {}).every(([name, on]) => actual(name) === on);
+  return (
+    same(change.tools, (name) => enabled?.includes(name) ?? true) &&
+    same(change.agents, (name) => Boolean(profile.agents?.[name])) &&
+    same(change.handWork, (name) => profile.agent_jobs?.agents?.includes(name) ?? false) &&
+    (!change.search || searchMode(profile) === change.search.mode)
+  );
+}
+
+/** Validates the resulting profile before the layer is written. */
+function save(options: CapabilityOptions, change: LayerChange): void {
+  const { config, home } = configuration(options.launch);
+  const path = unlockPath(home, config.values.default_profile);
+  const layer = unlockLayer(
+    {
+      profile: config.values.profile,
+      layer: (readLayer(path) ?? { config_version: 1 }) as ConfigLayer,
+      offered: options.offered(),
+      connected: options.tokens.list().length > 0,
+      readingByDefault: clientDelegation(config.values.profile, options.registry),
+    },
+    change,
+  );
+  let next: EffectiveConfig;
+  try {
+    next = configuration(options.launch, undefined, layer).config;
+    validate(next.values.profile, options.registry);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'invalid configuration';
+    throw new CapabilityConflict(`This change does not fit your profile: ${reason}`);
+  }
+  if ('answers' in change) return writeLayer(path, layer, header);
+  if (!tookEffect(next.values.profile, change))
+    throw new CapabilityConflict(
+      'Another part of your configuration overrides this setting, such as a project profile, the command line or adapter options. Change it there.',
+    );
+  writeLayer(path, layer, header);
+}
+
+function changeToken(tokens: Tokens, change: CodingAgentTokenChange): string | undefined {
+  try {
+    const token = newToken();
+    if (change.action === 'create') {
+      tokens.register(token, change.sender, change.submit ?? false);
+      return token;
+    }
+    if (change.action === 'rotate') {
+      tokens.rotate(change.id, token);
+      return token;
+    }
+    tokens.revoke(change.id);
+  } catch (error) {
+    throw new CapabilityConflict(error instanceof Error ? error.message : 'Token refused');
+  }
+}
+
+function requireAddable(change: CapabilityChange, available: CapabilityAgent[]): void {
+  for (const { name, detected, runner } of available) {
+    if (!change.agents?.[name] || (detected && runner)) continue;
+    throw new CapabilityConflict(
+      detected
+        ? 'Adding an agent needs npx. Install Node.js, then restart OVH.'
+        : `${name} was not found on this computer's PATH.`,
+    );
+  }
+}
+
+function capabilityControl(options: CapabilityOptions): CapabilityControl {
+  const get = () => current(options);
+  const applyWhenIdle = (): CapabilitySettings => {
+    const settings = get();
+    if (!settings.pending || settings.busy) return settings;
+    options.reload();
+    return get();
+  };
+  const applied = (): CapabilitySettings => {
+    try {
+      return applyWhenIdle();
+    } catch {
+      return get();
+    }
+  };
+  /** A connected agent may ask questions, so the voice must be able to answer them. */
+  const keepAnswerable = () => {
+    const enabled = configuration(options.launch).config.values.profile.tools?.enabled;
+    if (!enabled || answerTools.every((tool) => enabled.includes(tool))) return;
+    save(options, { answers: true });
+  };
+  return {
+    get,
+    set(change) {
+      requireAddable(change, get().agents);
+      save(options, change);
+      return applyWhenIdle();
+    },
+    apply() {
+      const busy = options.busy();
+      if (busy) throw new CapabilityConflict(`${busy} Apply again when it has finished.`);
+      options.reload();
+      return get();
+    },
+    token(change) {
+      // Fallible profile work comes first, so an issued token always reaches the operator.
+      if (change.action === 'create') keepAnswerable();
+      const token = changeToken(options.tokens, change);
+      return { settings: applied(), ...(token ? { token } : {}) };
+    },
+  };
+}
+
+/** Binds the settings to the running server. */
+export function runtimeCapabilities(
+  holder: {
+    current(): { config: EffectiveConfig };
+    active():
+      | {
+          runtimes: {
+            busy(): string | undefined;
+            current(): { services: { tools: { modelDefinitions(): OfferedTool[] } } };
+          };
+        }
+      | undefined;
+    reload(): void;
+  },
+  options: Pick<CapabilityOptions, 'launch' | 'registry' | 'tokens' | 'mcpUrl' | 'hasProgram'>,
+): CapabilityControl {
+  return capabilityControl({
+    ...options,
+    active: () => holder.current().config,
+    offered: () => holder.active()?.runtimes.current().services.tools.modelDefinitions() ?? [],
+    busy: () => holder.active()?.runtimes.busy(),
+    reload: () => {
+      try {
+        holder.reload();
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'unknown error';
+        const state =
+          error instanceof RuntimeLost
+            ? 'The previous settings could not be started again. Restart OVH.'
+            : 'The previous settings are still running.';
+        throw new CapabilityConflict(`Saved, but not applied: ${reason}. ${state}`);
+      }
+    },
+  });
+}

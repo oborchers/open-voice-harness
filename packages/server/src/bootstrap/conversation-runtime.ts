@@ -39,6 +39,8 @@ export interface RuntimePorts {
   liveDefinitions?: readonly RegisteredLiveAdapter[];
   liveScheduler?: Scheduler;
   liveModelGet?: LiveModelCatalogPorts['get'];
+  /** Looks up coding agent programs on the server's PATH. */
+  hasProgram?: (name: string) => boolean;
   earconAssets?: AudioWelcome['earconAssets'] | (() => NonNullable<AudioWelcome['earconAssets']>);
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;

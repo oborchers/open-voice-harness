@@ -570,6 +570,44 @@ export type ProviderCloseReason =
   | "cost_limit";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CapabilityTool".
+ */
+export type CapabilityTool = "read" | "glob" | "grep" | "web_fetch" | "write" | "edit" | "bash";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CodingAgentKind".
+ */
+export type CodingAgentKind = "claude" | "codex";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CapabilitySearchSelection".
+ */
+export type CapabilitySearchSelection =
+  | {
+      mode: "off" | "hosted";
+    }
+  | {
+      mode: "builtin";
+      provider: string;
+      base_url?: string;
+      api_key?: string;
+    };
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CodingAgentTokenChange".
+ */
+export type CodingAgentTokenChange =
+  | {
+      action: "create";
+      sender: string;
+      submit?: boolean;
+    }
+  | {
+      action: "rotate" | "revoke";
+      id: string;
+    };
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SetupInput".
  */
 export type SetupInput =
@@ -3654,6 +3692,99 @@ export interface McpAskInput {
   expires_in?: number;
   task_id?: TaskId;
   conversation_id?: ConversationId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CapabilitySearchChoice".
+ */
+export interface CapabilitySearchChoice {
+  id: string;
+  label: string;
+  needs: "key" | "url";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CapabilityChange".
+ */
+export interface CapabilityChange {
+  tools?: {
+    read?: boolean;
+    glob?: boolean;
+    grep?: boolean;
+    web_fetch?: boolean;
+    write?: boolean;
+    edit?: boolean;
+    bash?: boolean;
+  };
+  agents?: {
+    claude?: boolean;
+    codex?: boolean;
+  };
+  handWork?: {
+    claude?: boolean;
+    codex?: boolean;
+  };
+  search?: CapabilitySearchSelection;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CapabilityAgent".
+ */
+export interface CapabilityAgent {
+  name: CodingAgentKind;
+  detected: boolean;
+  runner: boolean;
+  configured?: "unlock" | "profile";
+  handWork: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CapabilitySearch".
+ */
+export interface CapabilitySearch {
+  mode: "off" | "hosted" | "builtin" | "custom";
+  provider?: string;
+  base_url?: string;
+  api_key?: string;
+  hostedUnavailable?: string;
+  choices: CapabilitySearchChoice[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CodingAgentToken".
+ */
+export interface CodingAgentToken {
+  id: string;
+  sender: string;
+  submit: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CapabilitySettings".
+ */
+export interface CapabilitySettings {
+  file: string;
+  pending: boolean;
+  busy?: string;
+  tools: {
+    name: CapabilityTool;
+    enabled: boolean;
+  }[];
+  allTools: boolean;
+  agents: CapabilityAgent[];
+  otherAgents: string[];
+  search: CapabilitySearch;
+  locked: ("tools" | "agents" | "search" | "handWork")[];
+  mcpUrl: string;
+  tokens: CodingAgentToken[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CodingAgentTokenResult".
+ */
+export interface CodingAgentTokenResult {
+  settings: CapabilitySettings;
+  token?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

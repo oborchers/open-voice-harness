@@ -1,0 +1,25 @@
+import type { RuntimeConfig } from '@ovh/core/contracts';
+
+type AgentProfile = NonNullable<RuntimeConfig['profile']['agents']>[string];
+
+/** The startup-verified ACP entries of examples/acp. A test keeps both identical. */
+export const codingAgents = {
+  claude: {
+    backend: 'acp',
+    harness: 'claude-code',
+    command: 'npx',
+    args: ['--yes', '@agentclientprotocol/claude-agent-acp@0.117.1'],
+    env_allow: [],
+    effect_guarantee: 'opaque',
+    startTimeoutMs: 120000,
+  },
+  codex: {
+    backend: 'acp',
+    harness: 'codex',
+    command: 'npx',
+    args: ['--yes', '@agentclientprotocol/codex-acp@2.14.0'],
+    env_allow: [],
+    effect_guarantee: 'opaque',
+    startTimeoutMs: 120000,
+  },
+} satisfies Record<string, AgentProfile>;

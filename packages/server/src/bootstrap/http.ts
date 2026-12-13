@@ -8,17 +8,22 @@ import { DeclarativeHttp } from '../platform/http-runtime';
 import { secretStore } from '../platform/secrets';
 import type { SecretOptions } from '../platform/secrets';
 
-export function installHttp(
-  tools: Tools,
-  loaded: { cwd: string; home: string; config: EffectiveConfig },
-  secrets?: SecretOptions,
-) {
-  const declarations = httpDeclarations(
+/** Reads and checks every declared HTTP tool, including the files in the tool folders. */
+export function declaredHttpTools(loaded: { cwd: string; home: string; config: EffectiveConfig }) {
+  return httpDeclarations(
     loaded,
     (value) =>
       parseConfig({ config_version: 1, profile: { tools: { http: [value] } } }).profile!.tools!
         .http![0]!,
   );
+}
+
+export function installHttp(
+  tools: Tools,
+  loaded: { cwd: string; home: string; config: EffectiveConfig },
+  secrets?: SecretOptions,
+) {
+  const declarations = declaredHttpTools(loaded);
   // Avoid opening a keychain adapter when no HTTP tool was configured.
   const runtime = declarations.length
     ? new DeclarativeHttp({

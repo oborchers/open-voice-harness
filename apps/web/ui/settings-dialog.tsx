@@ -8,8 +8,8 @@ import { LiveOptions } from './live-settings';
 import { EarconOptions } from './earcon-settings';
 import { ApprovalOptions } from './approval-settings';
 import { Button } from './button';
-import { cn } from './cn';
 import { DeviceOptions } from './device-options';
+import { UnlockOptions } from './unlock';
 import type { Ports } from './hooks';
 
 const tabStyle =
@@ -72,10 +72,7 @@ function SettingsContent({ api, env, device }: SettingsPorts) {
     <Tabs.Root value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
       <Tabs.List
         aria-label="Settings category"
-        className={cn(
-          'mx-6 shrink-0 gap-1 border-b border-line pb-3',
-          device ? 'flex flex-wrap' : 'grid grid-cols-3',
-        )}
+        className="mx-6 flex shrink-0 flex-wrap gap-1 border-b border-line pb-3"
       >
         <Tabs.Trigger ref={firstTab} value="voice" className={tabStyle}>
           Voice
@@ -83,6 +80,7 @@ function SettingsContent({ api, env, device }: SettingsPorts) {
         <Category value="approvals">Approvals</Category>
         <Category value="sounds">Sounds</Category>
         {device && <Category value="device">Device</Category>}
+        <Category value="unlock">Unlock more</Category>
       </Tabs.List>
       <Tabs.Content forceMount className={panelStyle} value="voice">
         <LiveOptions initial={data.live} api={api} env={env} />
@@ -92,6 +90,9 @@ function SettingsContent({ api, env, device }: SettingsPorts) {
       </Tabs.Content>
       <Tabs.Content forceMount className={panelStyle} value="sounds">
         <EarconOptions initial={data.earcons} api={api} env={env} active={tab === 'sounds'} />
+      </Tabs.Content>
+      <Tabs.Content className={panelStyle} value="unlock">
+        <UnlockOptions api={api} env={env} />
       </Tabs.Content>
       {device && (
         <Tabs.Content className={panelStyle} value="device">

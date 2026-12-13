@@ -16,8 +16,7 @@ import { globalFolder } from '../platform/runtime';
 import { assertWebBuild } from '../platform/web-build';
 import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import { browserPages } from './secret-settings';
-import { openDatabase } from '../platform/database';
-import { clock, digest, environment, identity, newToken } from '../platform/runtime';
+import { digest, environment, identity } from '../platform/runtime';
 import { audioAccess, runtimeListeners } from './listeners';
 import type { ApiOptions } from '../ingress/api';
 import { MessageMcp } from '../ingress/mcp';
@@ -38,6 +37,11 @@ import { configuredEarcons } from '../platform/earcon-assets';
 import { scheduler } from '../platform/provider';
 import { eventRetention } from './retention';
 import { setupControl } from './setup';
+import { runtimeCapabilities } from './capabilities';
+import { activeRuntime, runtimeRelay } from './active-runtime';
+import { openState } from './tokens';
+import { declaredHttpTools } from './http';
+export { createToken, listTokens, revokeToken, rotateToken } from './tokens';
 import { setupApi } from './setup-api';
 
 interface BrowserResources {
@@ -67,102 +71,127 @@ function startLocked(
   lock: ReturnType<typeof serverLock>,
 ) {
   const loaded = secureConfiguration(options);
-  const seconds = options.hearingCaptureSeconds;
-  if (seconds !== undefined) requireLocalHearingCapture(loaded.config.values.server, seconds);
+  const seconds = localHearingSeconds(loaded.config.values.server, options.hearingCaptureSeconds);
   const registry = liveRegistry(ports.liveDefinitions);
   const state = runtimeState(loaded, options.fresh);
   const { store, browserSessions, retention } = state;
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
   const origins = new Set<string>();
   const resources = [retention, browserAuth, registry, store];
-  const hearingCapture =
-    seconds === undefined ? undefined : startHearingCapture(loaded.home, seconds);
+  const hearingCapture = optionalHearingCapture(loaded.home, seconds);
   const voicePorts = { ...ports, hearingCapture };
-  let active: ReturnType<typeof activateRuntime> | undefined;
+  const prepare = activation({
+    loaded,
+    ports,
+    voicePorts,
+    state,
+    base: () => initialApi,
+    registry,
+    browserAuth,
+  });
+  const holder = activeRuntime(loaded, { load: () => configuration(options), prepare });
   let closed = false;
+  let listenerUrl = '';
+  const capabilities = runtimeCapabilities(holder, {
+    launch: options,
+    registry,
+    tokens: state.tokens,
+    mcpUrl: () => new URL('/mcp', listenerUrl).href,
+    hasProgram: ports.hasProgram,
+  });
   const setup = setupControl({
     launch: options,
     home: loaded.home,
     registry,
     ports,
-    profile: () => (active?.apiOptions ?? initialApi).config.values.profile,
-    prepare: prepareActivation,
+    profile: () => apiOptions().config.values.profile,
+    prepare: holder.prepare,
     open: () => !closed,
   });
+  const apiOptions = (): ApiOptions => holder.active()?.apiOptions ?? initialApi;
   const initialApi = setupApi(
     loaded,
     state,
     { registry, origins, browserAuth, setup },
     ports.secrets,
   );
+  initialApi.capabilities = capabilities;
   const lifecycle = installRemoteOAuth(initialApi, state.db, [...resources, hearingCapture]);
   lifecycle.unshift({
     close: () => {
       closed = true;
-      active?.close();
+      holder.active()?.close();
     },
   });
   try {
-    prepareActivation(loaded)();
+    holder.prepare(loaded)();
   } catch (error) {
     for (const resource of lifecycle) resource?.close();
     throw error;
   }
-  const apiOptions = () => active?.apiOptions ?? initialApi;
   const listener = startListeners(
     loaded.config,
     apiOptions,
     lock,
     {
-      relay: runtimeRelay(() => active?.runtimes),
+      relay: runtimeRelay(() => holder.active()?.runtimes),
       ...audioAccess(apiOptions, hearingCapture !== undefined, browserAuth),
     },
     lifecycle,
   );
+  listenerUrl = listener.apiUrl ?? listener.url;
   const close = closeRuntime(lifecycle, listener, lock);
   publishListener(lock, listener, close);
   retention.start();
-  return runtimeView({ active: () => active, listener, store, apiOptions, close });
+  return runtimeView({ active: holder.active, listener, store, apiOptions, close });
+}
 
-  function prepareActivation(target: ReturnType<typeof configuration>) {
+/** Validates a configuration now and builds its runtime when called. */
+function activation(parts: {
+  loaded: ReturnType<typeof configuration>;
+  ports: RuntimePorts;
+  voicePorts: RuntimePorts;
+  state: ReturnType<typeof runtimeState>;
+  base: () => ApiOptions;
+  registry: ReturnType<typeof liveRegistry>;
+  browserAuth: BrowserResources['browserAuth'];
+}) {
+  const { loaded, registry, state, voicePorts, browserAuth } = parts;
+  return (target: ReturnType<typeof configuration>) => {
     const { earcons, settings, configured } = prepareConfiguration(
       target,
       target === loaded ? undefined : loaded,
       registry,
-      ports,
+      parts.ports,
     );
-    return () => {
-      if (configured)
-        active = activateRuntime(target, voicePorts, state, initialApi, {
-          registry,
-          earcons,
-          settings,
-          browserAuth,
-        });
-    };
-  }
+    if (!configured) return;
+    return (selected: import('@ovh/core/contracts').SessionId | undefined) =>
+      activateRuntime(
+        target,
+        voicePorts,
+        // A reload keeps the conversation the user has selected.
+        selected ? { ...state, session: state.store.session(selected) } : state,
+        // The startup conversation may be deleted by the time of a reload.
+        { ...parts.base(), ...(selected ? { sessionId: selected } : {}) },
+        { registry, earcons, settings, browserAuth },
+      );
+  };
 }
 
-function requireLocalHearingCapture(
+function optionalHearingCapture(home: string, seconds: number | undefined) {
+  return seconds === undefined ? undefined : startHearingCapture(home, seconds);
+}
+
+function localHearingSeconds(
   server: ApiOptions['config']['values']['server'],
-  seconds: number,
-): void {
+  seconds: number | undefined,
+): number | undefined {
+  if (seconds === undefined) return;
   if (!isLoopback(server.host) || server.public_url)
     throw new Error('Hearing capture requires a loopback listener without a public URL');
   if (!Number.isSafeInteger(seconds) || seconds < 0)
     throw new Error('Hearing capture duration must be a nonnegative integer');
-}
-
-function runtimeRelay(
-  runtimes: () => ReturnType<typeof activateRuntime>['runtimes'] | undefined,
-): import('@ovh/core/contracts').AudioRelay {
-  return {
-    attach: (link) => runtimes()?.relay.attach(link),
-    receive: (link, data) => runtimes()?.relay.receive(link, data),
-    detach: (link) => runtimes()?.relay.detach(link),
-    revoke: (link) => runtimes()?.relay.revoke(link),
-    close: () => {},
-  };
+  return seconds;
 }
 
 function prepareConfiguration(
@@ -173,6 +202,8 @@ function prepareConfiguration(
 ) {
   if (loaded) inheritListener(target.config, loaded.config);
   registry.validateProfiles(target.config.values.profile);
+  // A broken tool file must fail here, while the running runtime is still open.
+  declaredHttpTools(target);
   const earcons = configuredEarcons(target);
   const settings = configuredLiveSettings(target, registry, ports, earcons.paths);
   const configured = target.config.values.profile.live.adapter !== undefined;
@@ -429,44 +460,6 @@ function closeRuntime(
     }
   };
 }
-function openState(path: string) {
-  try {
-    return openDatabase(path, (db) => ({ db, store: new Store(db, clock, identity) }));
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Cannot open runtime state at ${path}: ${reason}`, { cause: error });
-  }
-}
-
-function withTokens<T>(options: LaunchOptions, run: (tokens: Tokens) => T): T {
-  const { db, store } = openState(configuration(options).statePath);
-  try {
-    return run(new Tokens(db, digest, identity));
-  } finally {
-    store.close();
-  }
-}
-
-export function createToken(options: LaunchOptions, sender: string, agentSubmit = false): string {
-  const token = newToken();
-  withTokens(options, (tokens) => tokens.register(token, sender, agentSubmit));
-  return token;
-}
-
-export function listTokens(options: LaunchOptions): ReturnType<Tokens['list']> {
-  return withTokens(options, (tokens) => tokens.list());
-}
-
-export function revokeToken(options: LaunchOptions, id: string): void {
-  withTokens(options, (tokens) => tokens.revoke(id));
-}
-
-export function rotateToken(options: LaunchOptions, id: string): string {
-  const token = newToken();
-  withTokens(options, (tokens) => tokens.rotate(id, token));
-  return token;
-}
-
 function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean) {
   const { db, store } = openState(loaded.statePath);
   const tokens = new Tokens(db, digest, identity);

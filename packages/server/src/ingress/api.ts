@@ -52,10 +52,12 @@ import {
 import type { ListenerAccess } from './access';
 import { eventStream } from './events';
 import { setupRequired, setupRoute, type SetupControl } from './setup';
+import { capabilityRoute, type CapabilityControl } from './capabilities';
 
 export interface ApiOptions {
   access?: ListenerAccess;
   setup?: SetupControl;
+  capabilities?: CapabilityControl;
   setupOnly?: boolean;
   store: Store;
   conversations?: ConversationControl;
@@ -354,6 +356,7 @@ async function protectedRoute(
     (await earconSettingsRoute(request, options, identity)) ??
     (await liveSettingsRoute(request, options, identity)) ??
     (await approvalSettingsRoute(request, options, identity)) ??
+    (await unlockRoute(request, options, identity, handlers.peer)) ??
     (await jobsRoute(request, options, identity)) ??
     (await messagesRoute(request, options, identity)) ??
     (await handlers.route(request, identity));
@@ -475,6 +478,19 @@ async function approvalSettingsRoute(
   if (value.mode === 'auto' && !operatorRequest(request, options))
     return json({ error: 'Browser confirmation required for automatic approval' }, 403);
   return json(options.approvals.set(value));
+}
+
+async function unlockRoute(
+  request: Request,
+  options: ApiOptions,
+  identity: RequestIdentity,
+  peer: string | undefined,
+): Promise<Response | undefined> {
+  if (operationFor(request) !== 'unlock') return;
+  if (!options.capabilities) throw new ServiceUnavailable('Capability settings unavailable');
+  if (!localOperatorRequest(request, options.config.values.server, peer, identity.kind))
+    return json({ error: 'Local operator required' }, 403);
+  return capabilityRoute(request, options.capabilities, () => validIdentity(identity));
 }
 
 function operatorRequest(request: Request, options: ApiOptions): boolean {

@@ -230,6 +230,36 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
   });
 }
 
+test('tools and hosted search switched on in the settings reach the GPT-Live session', async () => {
+  const rtc = webRtcPeer();
+  const f = fixture(home(), { webRtc: rtc.webRtc });
+  expect((await f.post('gpt-live')).status).toBe(200);
+  const response = await fetch(new URL('/v1/settings/capabilities', f.runtime.url), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tools: { read: true }, search: { mode: 'hosted' } }),
+  });
+  expect(await response.json()).toMatchObject({ pending: false, search: { mode: 'hosted' } });
+  await gptCall(f.runtime.url);
+  const session = JSON.stringify(rtc.sessions[0]);
+  expect(session).toContain('"name":"read"');
+  expect(session).toContain('"type":"web_search"');
+  expect(session).not.toContain('"name":"bash"');
+});
+
+test('hosted search from adapter options is not reported as off', async () => {
+  const f = fixture(home());
+  expect((await f.post('gpt-live')).status).toBe(200);
+  writeFileSync(
+    f.profile,
+    `${readFileSync(f.profile, 'utf8')}\n[profile.live.adapters.gpt-live.options.responses]\nhostedTools = [{ type = "web_search" }]\n`,
+  );
+  const route = new URL('/v1/settings/capabilities', f.runtime.url);
+  expect(await (await fetch(route)).json()).toMatchObject({ search: { mode: 'custom' } });
+  const off = await fetch(route, { method: 'PUT', body: '{"search":{"mode":"off"}}' });
+  expect(await off.text()).toContain('adapter options');
+});
+
 test('invalid keys, permission errors, missing models and transport failures leave the home unconfigured', async () => {
   const logs = spyOn(console, 'error');
   cleanup.push(() => logs.mockRestore());

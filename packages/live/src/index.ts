@@ -29,3 +29,4 @@ export {
   searchBackends,
 } from './web-search';
 export { agentLaunchEnvironment } from './agent-launch';
+export { searchChoices, hostedSearch } from './search-choices';

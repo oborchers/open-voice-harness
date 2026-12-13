@@ -160,6 +160,17 @@ export function McpNotifyInput(data: unknown): data is import('../contracts/gene
 export function McpAskInput(data: unknown): data is import('../contracts/generated').McpAskInput;
 export function ApprovalMode(data: unknown): data is import('../contracts/generated').ApprovalMode;
 export function ApprovalSettings(data: unknown): data is import('../contracts/generated').ApprovalSettings;
+export function CapabilityTool(data: unknown): data is import('../contracts/generated').CapabilityTool;
+export function CodingAgentKind(data: unknown): data is import('../contracts/generated').CodingAgentKind;
+export function CapabilitySearchChoice(data: unknown): data is import('../contracts/generated').CapabilitySearchChoice;
+export function CapabilitySearchSelection(data: unknown): data is import('../contracts/generated').CapabilitySearchSelection;
+export function CapabilityChange(data: unknown): data is import('../contracts/generated').CapabilityChange;
+export function CapabilityAgent(data: unknown): data is import('../contracts/generated').CapabilityAgent;
+export function CapabilitySearch(data: unknown): data is import('../contracts/generated').CapabilitySearch;
+export function CodingAgentToken(data: unknown): data is import('../contracts/generated').CodingAgentToken;
+export function CapabilitySettings(data: unknown): data is import('../contracts/generated').CapabilitySettings;
+export function CodingAgentTokenChange(data: unknown): data is import('../contracts/generated').CodingAgentTokenChange;
+export function CodingAgentTokenResult(data: unknown): data is import('../contracts/generated').CodingAgentTokenResult;
 export function ApprovalModeChanged(data: unknown): data is import('../contracts/generated').ApprovalModeChanged;
 export function ApprovalModeToolInput(data: unknown): data is import('../contracts/generated').ApprovalModeToolInput;
 export function ExternalAgentSubmitInput(data: unknown): data is import('../contracts/generated').ExternalAgentSubmitInput;

@@ -1,6 +1,34 @@
+import { InputError } from '@ovh/core/contracts';
 import type { Store } from '@ovh/core';
 import type { AudioRelay, ClientLink, SessionId } from '@ovh/core/contracts';
 import type { VoiceRelay } from '../ingress/audio';
+
+function busyReason(store: Store, id: SessionId, audio: VoiceRelay): string | undefined {
+  if (audio.callActive) return 'A voice call is running.';
+  const { tasks, requests } = store.snapshot(id);
+  if (tasks.length) return 'Agent tasks are running.';
+  if (requests.length) return 'A question is waiting for your answer.';
+  if (store.typed.pending(id)) return 'A typed message is being answered.';
+}
+
+/** Ends the call of a conversation about to be deleted and returns how to resume it. */
+function pauseForDelete(runtime: OwnedRuntime | undefined): (() => void) | undefined {
+  if (!runtime) return;
+  runtime.audio.endForSwitch();
+  return () => runtime.activate();
+}
+
+function busyAcross(
+  store: Store,
+  runtimes: ReadonlyMap<SessionId, OwnedRuntime>,
+  reservations: number,
+): string | undefined {
+  if (reservations) return 'A request is in progress.';
+  for (const [id, runtime] of runtimes) {
+    const reason = busyReason(store, id, runtime.audio);
+    if (reason) return reason;
+  }
+}
 
 interface OwnedRuntime {
   audio: VoiceRelay;
@@ -44,6 +72,8 @@ export function conversationRuntimes<T extends OwnedRuntime>(options: {
   const load = (id: SessionId) => {
     let runtime = runtimes.get(id);
     if (!runtime) {
+      // A request that outlived a reload must not revive the old settings.
+      if (closed) throw new InputError('Settings changed. Send the request again.');
       runtime = options.create(id);
       runtimes.set(id, runtime);
     }
@@ -59,6 +89,8 @@ export function conversationRuntimes<T extends OwnedRuntime>(options: {
 
   return {
     current,
+    /** Why replacing these runtimes now would cut off work. */
+    busy: () => busyAcross(options.store, runtimes, reservations.size),
     id: () => selected,
     load,
     use: reserveRuntime(load, reservations, deferReap),
@@ -75,12 +107,7 @@ export function conversationRuntimes<T extends OwnedRuntime>(options: {
       options.store.recordEvent(id, 'conversation.selected', { sessionId: id });
       deferReap();
     },
-    prepareDelete(this: void, id: SessionId): (() => void) | undefined {
-      const runtime = runtimes.get(id);
-      if (!runtime) return;
-      runtime.audio.endForSwitch();
-      return () => runtime.activate();
-    },
+    prepareDelete: (id: SessionId) => pauseForDelete(runtimes.get(id)),
     remove(this: void, id: SessionId) {
       const runtime = runtimes.get(id);
       runtimes.delete(id);

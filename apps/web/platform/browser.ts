@@ -23,6 +23,8 @@ export interface BrowserEnv {
   /** A local address for showing a file before it is uploaded. */
   preview(file: Blob): { url: string; release: () => void };
   uuid(): string;
+  /** Rejects when the browser does not allow writing to the clipboard. */
+  copy(text: string): Promise<void>;
 }
 export const narrowQuery = '(max-width: 760px)';
 export const touchQuery = '(pointer: coarse)';
@@ -30,6 +32,7 @@ export const darkQuery = '(prefers-color-scheme: dark)';
 
 export function browserEnv(view: Window = window): BrowserEnv {
   return {
+    copy: async (text) => view.navigator.clipboard.writeText(text),
     microphoneMeter,
     readSetupProgress() {
       try {

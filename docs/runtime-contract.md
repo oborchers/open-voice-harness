@@ -822,6 +822,10 @@ Browser exceptions are explicit method/path pairs:
 
 - `GET /v1/audio`, `GET /v1/session`, `GET /v1/events`.
 - `GET` and `PUT` for `/v1/settings/approvals`, `/v1/settings/earcons` and `/v1/settings/live`.
+- `GET` and `PUT` for `/v1/settings/capabilities`, `POST /v1/settings/capabilities/apply`
+  and `POST /v1/settings/coding-agents`. These also require the local operator:
+  a direct loopback request to a loopback server without `public_url`, with no
+  bearer or browser sign-in identity.
 - `POST /v1/requests/answer`.
 - `GET /v1/conversations`, `POST /v1/conversations`.
 - `GET /v1/conversations/:id`, `DELETE /v1/conversations/:id`.
