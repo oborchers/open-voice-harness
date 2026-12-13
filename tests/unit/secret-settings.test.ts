@@ -80,7 +80,9 @@ test('all settings responses include security headers, forms never prefill and f
   secure((await f.route(f.request()))!, 200);
   const written = (await f.route(f.request('POST', form()), 'peer'))!;
   secure(written, 200);
-  expect(await written.text()).toBe('Set. 1970-01-01T00:00:00.000Z');
+  expect(await written.text()).toContain(
+    'Set. <time datetime="1970-01-01T00:00:00.000Z">1 January 1970 at 00:00 UTC</time>',
+  );
   expect(f.audits).toEqual([{ name: 'voice', store: 'fixture', actor: 'local' }]);
   const page = await (await f.route(f.request()))!.text();
   expect(page).toContain('Set. Checked');
@@ -200,7 +202,7 @@ test('form parsing rejects duplicates, unsupported fields, invalid UTF-8, large 
     const f = fixture();
     const response = (await f.route(f.request('POST', body), 'peer'))!;
     secure(response, 400);
-    expect(await response.text()).toBe('Invalid key form');
+    expect(await response.text()).toContain('<p>Invalid key form</p>');
     expect(f.values.size).toBe(0);
   }
   const f = fixture();
@@ -239,9 +241,9 @@ test('profile slots retain their selected store without fallback, env is read-on
   f.options.slots.set('api_key', { name: '<unsafe>', store: 'env', open: () => custom });
   const response = (await f.route(f.request('POST', form()), 'peer'))!;
   secure(response, 400);
-  expect(await response.text()).toBe('Environment store is read-only');
+  expect(await response.text()).toContain('<p>Environment store is read-only</p>');
   const page = await (await f.route(f.request()))!.text();
-  expect(page).toContain('&#60;unsafe&#62;');
+  expect(page).toContain('&lt;unsafe&gt;');
   expect(page).toContain('disabled');
   f.options.slots.clear();
   expect(await (await f.route(f.request()))!.text()).toContain('No key references');

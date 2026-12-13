@@ -6,6 +6,11 @@
 
 - Use `ovh mcp list`, `ovh mcp login` and `ovh mcp logout` to manage MCP sign-in locally. A running service picks up grant changes on its next MCP request.
 
+### Changed
+
+- All server-rendered pages (sign-in, sign-out, account, sign-in errors, OAuth client consent and Keys) match the app, follow the system light or dark setting and fit phones. They load no external resources and run no script.
+- Times on these pages are shown as readable UTC dates.
+
 ### Fixed
 
 - Fixed GPT-Live rejecting call start with HTTP 400 `Instructions must not exceed 16384 tokens` when linked rule files were large. Overflow uses trusted appends or paged references. `ovh doctor` identifies affected sources.
