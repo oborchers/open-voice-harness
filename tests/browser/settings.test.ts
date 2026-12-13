@@ -22,7 +22,14 @@ async function withSettings(
     setup?.(home);
     const runtime = startTestRuntime(
       { home, cwd: home, port: 0 },
-      { liveModelGet: () => Promise.reject(new Error('Offline browser fixture')) },
+      {
+        liveModelGet: () => Promise.reject(new Error('Offline browser fixture')),
+        liveSockets: {
+          open: () => {
+            throw new Error('No calls in settings tests');
+          },
+        },
+      },
     );
     cleanup.unshift(runtime.close);
     const browser = await chromium.launch({ timeout: 5000 });

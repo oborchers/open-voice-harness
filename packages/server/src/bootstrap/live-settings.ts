@@ -94,18 +94,7 @@ export function liveSettings(
           validateChange(block, lookup(defs, id), listModels, base.values.profile),
         ),
       );
-      const versioned = new Map(Object.entries(overrides.adapters ?? {}));
-      for (const [id, block] of changes) {
-        if (Object.keys(block.values).length) versioned.set(id, block);
-        else versioned.delete(id);
-      }
-      const adapter = value.adapter ?? overrides.adapter;
-      const language = value.language === undefined ? overrides.language : value.language;
-      const next = {
-        ...(adapter && adapter !== base.values.profile.live.adapter ? { adapter } : {}),
-        ...(language != null ? { language } : {}),
-        adapters: Object.fromEntries(versioned),
-      };
+      const next = nextLiveSettings(overrides, value, changes, base.values.profile.live.adapter);
       const target = mergedProfile(base.values.profile, next);
       for (const id of new Set([target.live.adapter!, ...changes.map(([id]) => id)])) {
         const issue = selectionIssue(registry, target, id);
@@ -119,6 +108,26 @@ export function liveSettings(
       const call = await afterSave?.(before, target);
       return { ...(await get(includeCatalog)), ...(call ? { call } : {}) };
     },
+  };
+}
+
+function nextLiveSettings(
+  overrides: LiveSettingsInput,
+  value: LiveSettingsInput,
+  changes: [string, AdapterSettingsBlock][],
+  defaultAdapter: string | undefined,
+): LiveSettingsInput {
+  const versioned = new Map(Object.entries(overrides.adapters ?? {}));
+  for (const [id, block] of changes) {
+    if (Object.keys(block.values).length) versioned.set(id, block);
+    else versioned.delete(id);
+  }
+  const adapter = value.adapter ?? overrides.adapter;
+  const language = value.language === undefined ? overrides.language : value.language;
+  return {
+    ...(adapter && adapter !== defaultAdapter ? { adapter } : {}),
+    ...(language != null ? { language } : {}),
+    adapters: Object.fromEntries(versioned),
   };
 }
 
