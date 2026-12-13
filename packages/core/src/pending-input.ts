@@ -53,6 +53,12 @@ export class PendingInputs implements PendingInputPort {
     },
   ) {
     this.openedAt = ports.store.watermark();
+    for (const record of ports.store.openRequests(ports.sessionId)) {
+      const input = asObject(asObject(record.data)['input']);
+      const correlation = input['correlationId'];
+      if (typeof correlation === 'string' && correlation.startsWith('builtin-tool:'))
+        this.expireRequest(parsePendingInput(input).requestId);
+    }
   }
   addAgent(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
     this.add(input, callback, true);
@@ -141,36 +147,40 @@ export class PendingInputs implements PendingInputPort {
   }
   answerVoice(value: RequestAnswer): Promise<RequestAnswer> {
     const input = this.entries.get(value.requestId)?.input;
-    if (
-      input?.correlationId === 'approval-mode:auto' &&
-      value.outcome === 'answered' &&
-      value.optionId === 'confirm-auto'
-    ) {
-      const after = asObject(input.details)['afterSequence'];
-      const history = this.ports.store.conversations.history(this.ports.sessionId);
-      const readback = history.find(
-        (entry) =>
-          typeof after === 'number' &&
-          entry.sequence > after &&
-          entry.role === 'assistant' &&
-          entry.origin === 'voice',
+    if (input && this.needsVoiceConfirmation(input, value) && !this.hasVoiceConfirmation(input))
+      return Promise.reject(
+        new InputError(
+          'A new user response after the readback is required before allowing this request',
+        ),
       );
-      const received =
-        readback &&
-        history.some(
-          (entry) =>
-            entry.sequence > readback.sequence &&
-            entry.role === 'user' &&
-            entry.hearing === 'received',
-        );
-      if (!received)
-        return Promise.reject(
-          new InputError(
-            'A new user response after the readback is required before enabling automatic approval',
-          ),
-        );
-    }
     return this.answer(value);
+  }
+  private needsVoiceConfirmation(input: PendingInput, value: RequestAnswer): boolean {
+    return (
+      value.outcome === 'answered' &&
+      ((input.correlationId === 'approval-mode:auto' && value.optionId === 'confirm-auto') ||
+        (input.correlationId.startsWith('builtin-tool:') && value.optionId === 'allow'))
+    );
+  }
+  private hasVoiceConfirmation(input: PendingInput): boolean {
+    const after = asObject(input.details)['afterSequence'];
+    const history = this.ports.store.conversations.history(this.ports.sessionId);
+    const readback = history.find(
+      (entry) =>
+        typeof after === 'number' &&
+        entry.sequence > after &&
+        entry.role === 'assistant' &&
+        entry.origin === 'voice',
+    );
+    return (
+      !!readback &&
+      history.some(
+        (entry) =>
+          entry.sequence > readback.sequence &&
+          entry.role === 'user' &&
+          entry.hearing === 'received',
+      )
+    );
   }
   async answer(value: RequestAnswer, automatic = false): Promise<RequestAnswer> {
     const answer = parseRequestAnswer(value);

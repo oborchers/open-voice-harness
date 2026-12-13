@@ -106,7 +106,9 @@ test('GPT submits finished reads immediately and continues after the full round'
 });
 
 test('real voice websocket dispatches file/shell functions, logs envelopes before results, and continues the configured backend', async () => {
-  const opts = options('[profile.tools]\nsearch_backend="openai-hosted"');
+  const opts = options(
+    '[profile.approvals]\nmode="auto"\n[profile.tools]\nsearch_backend="openai-hosted"',
+  );
   const peer = provider();
   const runtime = start(opts, { liveSockets: peer.factory });
   cleanup.push(() => runtime.close());
@@ -252,7 +254,7 @@ test('a registered adapter supplies hosted result provenance to the journal', as
 });
 
 test('denying pre_tool blocks effects and logs canonical hook input and denial as external content', async () => {
-  const opts = options();
+  const opts = options('[profile.approvals]\nmode="auto"');
   const hook = join(opts.cwd, 'deny.sh');
   writeFileSync(
     hook,

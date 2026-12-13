@@ -1,6 +1,7 @@
 import { externalEnvelope } from '@ovh/core';
 import { ToolOrder } from '@ovh/agents';
 import type { EffectGate, Store } from '@ovh/core';
+import type { builtinApproval } from './builtin-approval';
 import type {
   LiveAdapter,
   LiveEvent,
@@ -32,6 +33,7 @@ export class ToolDispatcher {
       live: LiveAdapter;
       adapterId: () => string;
       gate: EffectGate;
+      approval?: ReturnType<typeof builtinApproval>;
       now: () => string;
       stop: () => void;
       allowed?: (name: string, input: JsonValue) => boolean;
@@ -113,11 +115,9 @@ export class ToolDispatcher {
         this.options.tools?.() ?? [],
         async ({ input }, index, schedule) => {
           const entry = group[index]!;
-          const { event, abort } = entry;
+          const { abort } = entry;
           if (abort.signal.aborted) return;
-          const result = await this.dispatch(event, input, abort.signal, schedule);
-          this.release(entry);
-          if (result && !abort.signal.aborted) this.submit(event, result);
+          await this.dispatch(entry, input, schedule);
         },
       );
     } catch {
@@ -134,13 +134,14 @@ export class ToolDispatcher {
   private release(entry: PendingCall): void {
     if (this.pending.get(entry.key) === entry) this.pending.delete(entry.key);
   }
-  private dispatch(
-    event: ToolRequest,
-    input: JsonValue,
-    signal: AbortSignal,
-    schedule: ToolSchedule,
-  ) {
-    return this.options.gate.run(
+  private async dispatch(entry: PendingCall, input: JsonValue, schedule: ToolSchedule) {
+    const {
+      event,
+      abort: { signal },
+    } = entry;
+    const { approval } = this.options;
+    let waiting = false;
+    const result = await this.options.gate.run(
       {
         scope: `live:${event.callScope}`,
         providerCallId: event.callId,
@@ -153,12 +154,25 @@ export class ToolDispatcher {
         signal,
         schedule,
         voice: true,
+        ...(approval?.required(event.name)
+          ? {
+              approve: (call) =>
+                approval.ask(call, { name: event.name, input }, signal, (receipt) => {
+                  waiting = true;
+                  this.submit(event, receipt);
+                }),
+            }
+          : {}),
         ...(this.options.canonical?.() ? { canonical: true, retainResultSource: true } : {}),
         ...(this.options.allowed && !this.options.allowed(event.name, input)
           ? { allowedTools: [] }
           : {}),
       },
     );
+    this.release(entry);
+    if (!result || signal.aborted) return;
+    if (waiting) approval?.result(result);
+    else this.submit(event, result);
   }
   private submit(
     event: Extract<LiveEvent, { type: 'toolRequested' }>,

@@ -1,10 +1,34 @@
 # Approval mode
 
 The default is `profile.approvals.mode = "ask"`. Set it to `"auto"` in a trusted
-profile to start with automatic agent permissions. A server setting overrides
+profile to start with automatic approvals. A server setting overrides
 the profile after the first explicit change. The setting is stored in SQLite
 per canonical working folder. All conversations and agent backends in that
 folder share it, including background tasks. Restart preserves the setting.
+
+## Built-in voice tools
+
+Ask first opens a single-use approval for `bash`, `write`, `edit`, `web_fetch`
+and locally dispatched `web_search`. Commands can change local or remote state.
+File tools change file contents. Local web tools transmit a URL or search query
+to another service. File reads (`read`, `glob`, `grep`) and saved-result reads
+run without an approval. Provider-hosted search runs inside the provider.
+
+The browser shows the pending command or tool arguments. During a call, the
+voice reads the same request and waits for your response. If you maintain an
+explicit `profile.tools.enabled` list, include `request_answer` for spoken answers.
+You can always answer from the browser. Each approval applies to one call.
+
+The model receives an approval-required receipt so it can continue the call.
+The journal keeps the effect waiting for input until the answer. An allowed
+call enters the execution queue and still passes the configured `pre_tool`
+hooks. Independent tools can run while the call waits. The final result goes
+through the conversation back-channel and stays in the journal. A denial or
+interruption before execution leaves the effect unperformed.
+
+Auto mode runs newly requested built-in voice tools through the usual hooks
+without opening a question. Any built-in request already waiting still needs
+an answer.
 
 ## Browser and REST contract
 
@@ -45,8 +69,8 @@ directly. Questions and labels come from profile strings
 `approval_auto_question`, `approval_auto_confirm` and `approval_auto_decline`.
 English defaults and a German example are included.
 
-Automatic mode answers only agent permission requests and only with the agent's
-`allow_once` option. It never uses `allow_always`. Questions, forms, cancellation
+For agent permissions, automatic mode answers with the agent's
+`allow_once` option. Questions, forms, cancellation
 confirmations and mode confirmations still need an answer. A peer without an
 `allow_once` option remains pending.
 

@@ -7,6 +7,7 @@ import { ToolDispatcher } from './tool-dispatcher';
 import { agentRuntime } from './agents';
 import type { AgentPorts, MessageRouting } from './agents';
 import { builtinPorts } from './builtin';
+import { builtinApproval } from './builtin-approval';
 import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
 import { liveAdapter, voiceRelay } from './voice';
@@ -176,6 +177,7 @@ function assembleVoice(
     live,
     adapterId: provider.adapterId,
     gate,
+    approval: builtinApproval({ store, sessionId, loaded, control: agentControl }),
     now: () => clock.now(),
     stop: () => stopTools(services, gate),
     allowed: (name, input) => callToolPolicy()(name, input),

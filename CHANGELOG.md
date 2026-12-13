@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Ask first now pauses built-in voice calls that run commands, change files or send local web requests. You can allow or deny each call by voice or in the browser.
 - GPT-Live sends the full skill and agent catalog to its Responses backend at startup, removing catalog paging before delegated tasks.
 - Codex inherits workspace trust for the Open Voice Harness working folder and for explicitly trusted agent folders, including folders without Git.
 

@@ -38,6 +38,8 @@ export interface EffectRunOptions {
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
+  /** Wait for a user decision before scheduling a validated effect. */
+  approve?: (call: import('./generated').Call) => Promise<boolean>;
   /** Queue a fresh effect while the journal can already report its requested state. */
   schedule?: ToolSchedule;
 }

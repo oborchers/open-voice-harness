@@ -26,7 +26,7 @@ const groups: { title: string; tools: Tool[] }[] = [
       {
         name: 'web_fetch',
         label: 'Fetch web pages',
-        detail: 'Download a public page and read it.',
+        detail: 'Download a public page. This sends its address to the site.',
       },
     ],
   },
@@ -37,14 +37,13 @@ const groups: { title: string; tools: Tool[] }[] = [
         name: 'write',
         label: 'Write files',
         detail: 'Create and overwrite files.',
-        warning:
-          'The voice can create and overwrite any file your account can write, without asking first.',
+        warning: 'The voice can create and overwrite any file your account can write.',
       },
       {
         name: 'edit',
         label: 'Edit files',
         detail: 'Replace text in existing files.',
-        warning: 'The voice can change any file your account can write, without asking first.',
+        warning: 'The voice can change any file your account can write.',
       },
     ],
   },
@@ -55,8 +54,7 @@ const groups: { title: string; tools: Tool[] }[] = [
         name: 'bash',
         label: 'Run shell commands',
         detail: 'Run any command, including ones that delete files or use the network.',
-        warning:
-          'The voice can run any command as you, without asking first. A misheard request can delete data.',
+        warning: 'The voice can run any command as you, including commands that delete data.',
       },
     ],
   },
@@ -76,7 +74,7 @@ export function UnlockTools({
   return (
     <Section
       title="Tools on this computer"
-      intro="Tools run with your account’s permissions and do not ask before each use. Only hooks you configure can block a call."
+      intro="Tools run with your account’s permissions. Ask first requires approval for shell commands, file changes and local web requests. File reads need no approval. Tool hooks can still block calls."
     >
       {locked && <p className="mb-2 text-sm">Set by this project’s profile. Edit it there.</p>}
       {settings.allTools && (

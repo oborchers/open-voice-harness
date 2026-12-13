@@ -1382,6 +1382,13 @@ local tools, including subsequently registered agent and MCP functions.
 tool gate. Use the same search profile in Client and Responses delegation.
 See [web search](web-search.md) for the opt-in hosted search configuration.
 
+In Ask first mode, Live calls to `bash`, `write`, `edit`, `web_fetch` and
+local `web_search` open a permission request. The provider receives
+`approval_required` and the request ID. The call stays in `waiting_input`
+until the decision. An approved call enters the execution queue and passes
+`pre_tool` before it becomes `running`. The final outcome appears in the
+journal and conversation. See [Approval mode](approval-mode.md#built-in-voice-tools).
+
 Local tool results pass through the core external-envelope boundary and SQLite
 before `submitToolResult`. The envelope carries source, kind, ID, UTC time and
 an explicit external-content marker. Success, denial, unavailable tools, invalid
@@ -2800,9 +2807,10 @@ retains them. Runtime shutdown clears all grants. A restart restores none, even
 when it resumes the same durable session and answer records. An in-flight answer
 cannot recreate a session grant after conversation end.
 
-Scopes apply only to actual interactive requests. Own tools currently use
-`EffectGate` and the `pre_tool` allow/deny hook without an interactive approval
-mode. Every tool call still runs that hook. A scope grant cannot override it.
+Scopes apply to interactive agent requests with an approval target. The built-in
+Live tools listed under [Approval mode](approval-mode.md#built-in-voice-tools)
+use a single-use approval in Ask first mode. Every tool that proceeds to
+execution still passes the `pre_tool` hook.
 
 ### Browser voice settings
 

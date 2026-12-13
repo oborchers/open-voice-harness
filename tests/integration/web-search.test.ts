@@ -203,6 +203,8 @@ for (const backend of ['openai-hosted', 'builtin']) {
   test(`GPT-Live advertises ${backend} and dispatches its explicit search through the gate`, async () => {
     const opts = workspace(`[profile]
 prompt="Search when asked"
+[profile.approvals]
+mode="auto"
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]

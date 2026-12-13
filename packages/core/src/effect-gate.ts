@@ -88,23 +88,36 @@ export class EffectGate {
       signal?.removeEventListener('abort', cancel);
     }
   }
-  private execute(call: Call, input: Omit<ToolCallData, 'result'>, options: EffectRunOptions) {
+  private async execute(
+    call: Call,
+    input: Omit<ToolCallData, 'result'>,
+    options: EffectRunOptions,
+  ) {
+    const context = {
+      ...options,
+      model: options.canonical === true || input.taskId !== undefined,
+      background: options.signal !== undefined || backgroundCall(input),
+      ...(input.taskId ? { taskId: input.taskId } : {}),
+      onStart: () => {
+        if (!this.journal.running(call)) throw new Error('Tool execution interrupted');
+      },
+    };
+    let approvalDenied = false;
+    if (options.approve && this.execution.accepts(input.name, input.input, context)) {
+      this.journal.waitingForApproval(call);
+      approvalDenied = !(await options.approve(call));
+    }
     const run = async () => {
       try {
         return await this.execution.invoke(input.name, input.input, call.id, {
-          ...options,
-          model: options.canonical === true || input.taskId !== undefined,
-          background: options.signal !== undefined || backgroundCall(input),
-          ...(input.taskId ? { taskId: input.taskId } : {}),
-          onStart: () => {
-            if (!this.journal.running(call)) throw new Error('Tool execution interrupted');
-          },
+          ...context,
+          approvalDenied,
         });
       } catch (error) {
         if (!options.signal?.aborted) throw error;
       }
     };
-    return options.schedule ? options.schedule(run) : run();
+    return !approvalDenied && options.schedule ? options.schedule(run) : run();
   }
   private repeat(call: Call, input: Omit<ToolCallData, 'result'>): ExternalEnvelope | undefined {
     const data = this.journal.data(call);

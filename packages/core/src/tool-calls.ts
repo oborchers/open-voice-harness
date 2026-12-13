@@ -43,6 +43,10 @@ export class ToolCalls {
     this.store.putRecord(call);
     return true;
   }
+  waitingForApproval(call: Call): void {
+    call.state = 'waiting_input';
+    this.store.putRecord(call);
+  }
   cancel(id: Call['id']): void {
     const call = this.store.record(id) as Call | undefined;
     if (call?.sessionId !== this.sessionId) return;
