@@ -1,6 +1,7 @@
 import { rejects } from '../rejections';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   writeFileSync,
@@ -209,27 +210,76 @@ test('shell uses cwd, bounds both output streams and excludes server secrets', a
   await rejects(runtime.execute('absent', {}), 'Unknown built-in');
   runtime.stop();
 });
+function processTerminated(pid: number): boolean {
+  try {
+    if (process.platform === 'linux') {
+      // Linux keeps a killed orphan visible until its new parent reaps it.
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+      return stat.slice(stat.lastIndexOf(')') + 2).startsWith('Z');
+    }
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      ['ESRCH', 'ENOENT'].includes(String(error.code))
+    )
+      return true;
+    throw error;
+  }
+}
+
+async function waitForProcessCondition(condition: () => boolean): Promise<void> {
+  const deadline = performance.now() + 1000;
+  while (!condition() && performance.now() < deadline) await Bun.sleep(5);
+  expect(condition()).toBe(true);
+}
+
 test('timeout and stop terminate process groups including stubborn grandchildren', async () => {
   const { cwd } = workspace();
   const processes = new ToolProcesses(cwd, 4096);
   const timed = await processes.run(
     ['bash', '-c', 'trap "" TERM; sleep 30 & child=$!; echo "$child" > grandchild.pid; wait'],
     '',
-    50,
+    200,
   );
   expect(timed.timedOut).toBe(true);
   const pid = Number(readFileSync(join(cwd, 'grandchild.pid'), 'utf8'));
-  expect(() => process.kill(pid, 0)).toThrow();
-  let started!: () => void;
-  const live = new Promise<void>((resolve) => {
-    started = resolve;
-  });
-  const timer = setTimeout(started, 25);
-  const running = processes.run(['bash', '-c', 'sleep 30'], '', 1000);
-  await live;
-  clearTimeout(timer);
-  processes.stop();
-  expect((await running).exitCode).not.toBe(0);
+  await waitForProcessCondition(() => processTerminated(pid));
+
+  const stoppedPid = join(cwd, 'stopped-grandchild.pid');
+  const kill = spyOn(process, 'kill');
+  try {
+    const running = processes.run(
+      [
+        'bash',
+        '-c',
+        [
+          'echo "$$" > group.pid',
+          'trap "" TERM',
+          'sleep 30 </dev/null >/dev/null 2>&1 & child=$!',
+          'trap - TERM',
+          'echo "$child" > stopped-grandchild.pid',
+          'wait',
+        ].join('\n'),
+      ],
+      '',
+      5000,
+    );
+    await waitForProcessCondition(() => existsSync(stoppedPid) && statSync(stoppedPid).size > 0);
+    processes.stop();
+    const result = await running;
+    expect(result.timedOut).toBe(false);
+    expect(result.exitCode).not.toBe(0);
+    const group = Number(readFileSync(join(cwd, 'group.pid'), 'utf8'));
+    expect(kill).toHaveBeenCalledWith(-group, 'SIGKILL');
+    const stopped = Number(readFileSync(stoppedPid, 'utf8'));
+    await waitForProcessCondition(() => processTerminated(stopped));
+  } finally {
+    kill.mockRestore();
+    processes.stop();
+  }
 });
 test('fake app opener receives the path and working folder without opening a real app', async () => {
   const { cwd } = workspace();
