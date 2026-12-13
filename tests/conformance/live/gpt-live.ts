@@ -142,10 +142,16 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
 
 function verifyTypedInput(f: LiveFixture): void {
   const { peer, live, events } = f;
+  const idleReply = profileText('Answer aloud.');
+  peer.receive({
+    type: 'session.output_transcript.delta',
+    delta: 'A story begins.',
+    start_ms: 10,
+    end_ms: 20,
+  });
   const offset = peer.sent.length;
   const input = f.envelope('What does a watchmaker do? '.repeat(400));
-  const reply = profileText('Answer aloud.');
-  expect(live.sendText?.(input, reply)).toBe(true);
+  expect(live.sendText?.(input, idleReply)).toBe(true);
   const frames = peer.sent.slice(offset).map(
     (frame) =>
       JSON.parse(frame) as {
@@ -158,7 +164,8 @@ function verifyTypedInput(f: LiveFixture): void {
     type: 'session.instructions.append',
     delegation_id: null,
   });
-  expect(instruction.content).toEndWith(reply);
+  expect(instruction.content).toContain('Stop your previous reply');
+  expect(instruction.content).toEndWith(idleReply);
   expect(instruction.content).not.toContain('watchmaker');
   expect(frames.length).toBeGreaterThan(1);
   expect([...frames, instruction].every(({ content }) => fitsAppend(content))).toBe(true);
@@ -178,6 +185,22 @@ function verifyTypedInput(f: LiveFixture): void {
   expect(events.slice(eventOffset)).toEqual([
     { type: 'injectAck', providerGen: 7, id: input.id, mode: 'silent' },
   ]);
+  peer.advance(1000);
+  expect(live.sendText?.(f.envelope('What time is it?'), idleReply)).toBe(true);
+  expect(JSON.parse(peer.sent.at(-1)!) as object).toMatchObject({
+    type: 'session.instructions.append',
+    content: idleReply,
+  });
+  for (const raw of peer.sent.slice(-2)) {
+    const frame = JSON.parse(raw) as { type: string; event_id: string };
+    peer.receive({
+      type:
+        frame.type === 'session.thinking.append'
+          ? 'session.thinking.appended'
+          : 'session.instructions.appended',
+      client_event_id: frame.event_id,
+    });
+  }
 }
 
 async function verifyFork(

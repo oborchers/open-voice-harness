@@ -254,9 +254,15 @@ choose the separate text model during a call. With `typedInput = "live"`,
 text without attachments goes to GPT-Live. The [Live reference][openai-wire]
 exposes user-role items at session startup. During an active call,
 `session.thinking.append` carries the caller's text, and a separate
-`session.instructions.append` asks the model to stop the previous reply and
-answer the typed request directly. The provider may finish a short fragment of
-speech first. The transcript carries the reply.
+`session.instructions.append` asks the model to answer. Recent assistant audio
+or captions add a request to stop the previous reply. The provider may finish
+a short fragment of speech first. The transcript carries the reply. A missing
+receipt becomes unconfirmed after 30 seconds or when the provider closes.
+
+The [Live reference][openai-wire] applies the 16,384-token instruction limit
+to the startup field. Each runtime append has its own 500-token limit. OVH
+counts both the typed context and the reply instruction against the running
+conversation context window.
 
 Gemini uses the [documented realtime text input][gemini-live] for a typed
 user turn. Its separate history update path continues to carry silent context.

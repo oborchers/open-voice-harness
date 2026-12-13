@@ -7,6 +7,7 @@ import { conversationId } from '@ovh/core';
 import type { ConversationAttachment, ModelTurn, TypedMessage } from '@ovh/core/contracts';
 import { fitsAppend } from '../../packages/live/src/gpt-injection';
 import { client, provider } from './live-tool-helper';
+import { virtualTime } from '../unit/time';
 
 const replyInstruction = "Reply aloud to the caller's typed request.";
 
@@ -41,11 +42,13 @@ base_url="http://127.0.0.1:1"
 `,
     );
     const peer = provider();
+    const time = virtualTime();
     const inputs: ModelTurn[] = [];
     const runtime = start(
       { cwd: root, home, port: 0 },
       {
         liveSockets: peer.factory,
+        liveScheduler: time.scheduler,
         textModel: {
           turn(input) {
             inputs.push(input);
@@ -188,6 +191,29 @@ base_url="http://127.0.0.1:1"
       });
       expect(runtime.store.typed.get(unconfirmed.id)?.state).toBe('interrupted');
       expect(runtime.live.immediateWork).toBe(false);
+      const missingReceipt = (await (
+        await request(`${base}/messages`, { text: 'Is anybody there?' })
+      ).json()) as TypedMessage;
+      const lateText = peer.requests.at(-2)!;
+      const lateInstruction = peer.requests.at(-1)!;
+      expect(runtime.store.typed.get(missingReceipt.id)?.state).toBe('sent');
+      time.advance(29_999);
+      expect(runtime.store.typed.get(missingReceipt.id)?.state).toBe('sent');
+      time.advance(1);
+      expect(runtime.store.typed.get(missingReceipt.id)).toMatchObject({
+        state: 'interrupted',
+        error: 'Live text delivery is unconfirmed',
+      });
+      expect(runtime.live.immediateWork).toBe(false);
+      peer.receive({
+        type: 'session.thinking.appended',
+        client_event_id: lateText['event_id'],
+      });
+      peer.receive({
+        type: 'session.instructions.appended',
+        client_event_id: lateInstruction['event_id'],
+      });
+      expect(runtime.store.typed.get(missingReceipt.id)?.state).toBe('interrupted');
       expect(inputs).toHaveLength(1);
       expect(JSON.stringify(peer.requests)).not.toContain(btoa('backend-only-binary'));
       expect(inputs[0]!.attachments![0]!.data).toBe(btoa('backend-only-binary'));
