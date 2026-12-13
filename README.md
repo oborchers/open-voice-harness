@@ -36,6 +36,10 @@
   <sub>Demo data with a scripted agent. Recreate it with <code>bun run generate:screenshot</code>.</sub>
 </p>
 
+<p align="center">
+  <img src="assets/ovh-stack-dark.svg" width="830" alt="How OVH fits into your agent stack: you speak and listen through the web app on your phone or in your browser. OVH runs on your computer. Ready to configure: Claude Code, Codex and Pi through ACP, a built-in task loop, your MCP servers and HTTP tools, and a cloud voice model from OpenAI or Gemini Live. You build the connection from your own agents, scripts and automations: issue a token, add the MCP entry or call the REST API, and write the logic for when to notify and when to ask. Your agents do not connect to OVH by themselves.">
+</p>
+
 [The problem](#do-you-have-to-look-at-the-screen) ·
 [How it works](#one-process-your-voice) ·
 [On your phone](#on-your-phone) ·
