@@ -33,28 +33,26 @@ const progress = (): PlaybackProgress => ({
   samplePosition: 100,
   evidence: { attribution: 'observed', endConfirmed: true, deviceKnown: true, uninterrupted: true },
 });
-for (const interruptionReason of ['speech', 'manual'] as const) {
-  for (const timedOut of [false, true]) {
-    test(`${interruptionReason} stops automatic redelivery durably, timeout=${timedOut}`, () => {
-      const f = messagesFixture();
-      const view = f.messages.notify(notice);
-      const item = f.delivery.take('pause')!;
-      if (timedOut) f.time.advance(15000);
-      f.store.connect(f.sessionId, 'playback');
-      f.delivery.settle(item.attemptId, { outcome: 'interrupted', interruptionReason });
-      expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
-      expect(f.messages.get(view.message.id).attempts[0]!.state).toBe('interrupted');
-      f.delivery.close();
-      const restarted = new MessageDelivery(f.messages);
-      expect(restarted.take('pause')).toBeUndefined();
-      f.time.advance(60000);
-      expect(restarted.take('pause')).toBeUndefined();
-      f.messages.notify({ ...notice, text: 'A new result' });
-      expect(restarted.take('pause')).toBeDefined();
-      restarted.close();
-      f.close();
-    });
-  }
+for (const timedOut of [false, true]) {
+  test(`manual stop suppresses automatic redelivery durably, timeout=${timedOut}`, () => {
+    const f = messagesFixture();
+    const view = f.messages.notify(notice);
+    const item = f.delivery.take('pause')!;
+    if (timedOut) f.time.advance(15000);
+    f.store.connect(f.sessionId, 'playback');
+    f.delivery.settle(item.attemptId, { outcome: 'interrupted', interruptionReason: 'manual' });
+    expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
+    expect(f.messages.get(view.message.id).attempts[0]!.state).toBe('interrupted');
+    f.delivery.close();
+    const restarted = new MessageDelivery(f.messages);
+    expect(restarted.take('pause')).toBeUndefined();
+    f.time.advance(60000);
+    expect(restarted.take('pause')).toBeUndefined();
+    f.messages.notify({ ...notice, text: 'A new result' });
+    expect(restarted.take('pause')).toBeDefined();
+    restarted.close();
+    f.close();
+  });
 }
 test('a notice survives more than three connection or device interruptions', () => {
   const f = messagesFixture();
@@ -69,6 +67,68 @@ test('a notice survives more than three connection or device interruptions', () 
     expect(f.messages.get(view.message.id).message.state).toBe('queued');
     expect(f.messages.get(view.message.id).attempts).toHaveLength(6);
     expect(f.delivery.take('pause')).toBeDefined();
+  } finally {
+    f.close();
+  }
+});
+
+test('resuming a deferred ask fences an older in-flight attempt and preserves its history', async () => {
+  const f = messagesFixture();
+  try {
+    const view = f.messages.ask({
+      question: 'Continue?',
+      sender: 'worker',
+      idempotency_key: 'ask',
+    });
+    const id = view.message.id;
+    const waiting = f.messages.wait(id, 25);
+    const first = f.delivery.take('pause')!;
+    expect(f.delivery.defer(id)).toEqual({ deferred: 1 });
+    expect(await waiting).toMatchObject({ details: { deferred: true } });
+    const stillWaiting = f.messages.wait(id, 25);
+    let returned = false;
+    void stillWaiting.then(() => (returned = true));
+    expect(new MessageDelivery(f.messages).take('pause')).toBeUndefined();
+    expect(f.delivery.resume()).toEqual({ scheduled: 1 });
+    expect(f.delivery.resume()).toEqual({ scheduled: 0 });
+    const second = f.delivery.take('pause')!;
+    expect(second.attemptId).not.toBe(first.attemptId);
+    f.delivery.settle(first.attemptId, { outcome: 'interrupted', interruptionReason: 'speech' });
+    expect(f.messages.get(id).message.state).toBe('queued');
+    expect(f.delivery.take('pause')).toBeUndefined();
+    await Promise.resolve();
+    expect(returned).toBe(false);
+    await f.messages.answer(id, 'Yes');
+    expect(await stillWaiting).toMatchObject({ details: { answer: { text: 'Yes' } } });
+    f.delivery.settle(second.attemptId, { outcome: 'uncertain' });
+    expect(f.messages.get(id)).toMatchObject({
+      message: { state: 'answered' },
+      details: { answer: { text: 'Yes' } },
+      attempts: [{ state: 'interrupted' }, { state: 'uncertain' }],
+    });
+  } finally {
+    f.close();
+  }
+});
+
+test('expired deferred questions stay expired when the caller resumes other items', () => {
+  const f = messagesFixture();
+  try {
+    const view = f.messages.ask({
+      question: 'Continue?',
+      sender: 'worker',
+      idempotency_key: 'expiring',
+      expires_in: 1,
+    });
+    f.messages.notify(notice);
+    expect(f.delivery.defer(null)).toEqual({ deferred: 2 });
+    f.time.advance(1000);
+    expect(f.messages.get(view.message.id)).toMatchObject({
+      message: { state: 'expired' },
+      details: { answer: { outcome: 'timeout' } },
+    });
+    expect(f.delivery.resume()).toEqual({ scheduled: 1 });
+    expect(f.delivery.take('pause')?.envelope.kind).toBe('notify');
   } finally {
     f.close();
   }

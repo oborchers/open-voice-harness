@@ -318,7 +318,12 @@ export class Messages {
     return this.get(id, principal);
   }
   expireVoiceMessages(): void {
-    const queued = this.list('queued').filter((view) => view.details.only_if_active);
+    const queued = this.list('open').filter(
+      (view) =>
+        view.details.only_if_active &&
+        !view.details.callEnded &&
+        (view.details.deferred || ['queued', 'uncertain'].includes(view.message.state)),
+    );
     if (!queued.length) return;
     this.ports.store.transaction(() => {
       for (const view of queued) this.endVoiceMessage(view);
@@ -332,12 +337,15 @@ export class Messages {
     this.timers.get(view.message.id)?.();
     this.timers.delete(view.message.id);
     if (answer && answer.outcome !== 'timeout') this.save(view, 'answered');
+    else if (view.details.deferred) this.save(view, 'expired');
     else if (pending.length || view.message.state === 'uncertain') {
       view.details.callEnded = true;
       this.save(view, 'uncertain');
     } else this.save(view, 'expired');
   }
   save(view: MessageView, state: Message['state']): void {
+    if (['answered', 'expired', 'withdrawn', 'superseded'].includes(state))
+      delete view.details.deferred;
     view.details.updatedAt = this.ports.clock.now();
     this.ports.store.putRecord({ ...view.message, state, data: jsonValue(view.details) });
   }
@@ -383,7 +391,10 @@ export class Messages {
         );
       };
       const unsubscribe = this.ports.store.subscribe((event) => {
-        if (event.refs.includes(id) && this.terminal(this.get(id).message)) done();
+        if (!event.refs.includes(id)) return;
+        const view = this.get(id);
+        if (this.terminal(view.message) || (!current.details.deferred && view.details.deferred))
+          done();
       });
       cancel = this.ports.scheduler.after(seconds * 1000, done);
       const abort = () => done();

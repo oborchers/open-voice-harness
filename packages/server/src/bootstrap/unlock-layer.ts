@@ -21,8 +21,8 @@ export const toggleTools = builtinDefinitions
   .map(({ name }) => name)
   .filter((name) => !fixedTools.includes(name)) as CapabilityTool[];
 const agentTools = agentDefinitions.map(({ name }) => name);
-/** Without these the voice cannot hand a spoken answer back to a waiting agent. */
-export const answerTools = ['ask_answer', 'request_answer'];
+/** Connected agents need voice controls for their questions. */
+export const answerTools = ['ask_answer', 'request_answer', 'message_defer', 'message_resume'];
 
 /** `answers` follows from connecting an agent and is not part of the wire change. */
 export type LayerChange = CapabilityChange | { answers: true };

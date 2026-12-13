@@ -2065,6 +2065,29 @@ wait up to 25 seconds or poll the same ID. Caller disconnection never cancels
 the stored question. Use the same ID to withdraw it. Token principals own
 replacement keys and control access to their messages.
 
+The silent Live state brief carries request and message references without the
+question or notice text. The delivery attempt supplies the spoken content.
+Back-channel quotes are omitted from restored Live agent results and remain
+available in the conversation transcript and message lookup.
+
+`message_defer({msg_id})` marks an open spoken notice or question as deferred
+when the caller asks to ignore it, leave it for later, or skip it for now.
+`msg_id: null` sets aside all open spoken items when the caller asks for that.
+A waiting ask returns `details.deferred: true`, and its original handle and deadline
+still apply. A later wait on that handle continues until answer, expiry, or
+the end of the requested wait window. The Live brief shows the deferred item's
+ID and state across calls. `message_resume({})` schedules deferred items at a pause when the
+caller asks to hear them or asks what is still open. The voice lets the
+delivery attempt read them. Previously deferred questions can still be
+answered through their original handles.
+
+When a user transcript confirms that speech interrupted a question or notice, delivery
+offers it once more at the next pause. The attempt shows `interrupted` and
+`interruptionReason: speech` in message lookup. Deferral stops that retry
+until the caller asks for the deferred items. Manual stops suppress automatic
+delivery. Unconfirmed hearing follows the call recovery policy. An expired question reports `expired`
+with its timeout outcome and retained attempts.
+
 See [the back-channel contract and voice acceptance recipe](backchannel.md)
 for priorities, bounds, recovery and the evidence required for `heard`.
 The same operations are available on the [MCP Tasks server](backchannel.md#mcp-and-tasks).

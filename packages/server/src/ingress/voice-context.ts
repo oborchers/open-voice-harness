@@ -5,12 +5,23 @@ import type { ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contr
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
   const callGeneration = store.voice.callGeneration(id);
+  const deferred = store
+    .messages(id, 'open')
+    .filter(
+      ({ data }) =>
+        data && typeof data === 'object' && 'deferred' in data && data.deferred === true,
+    );
   return {
     tasks: snapshot.tasks,
-    requests: snapshot.requests,
-    messages: snapshot.messages.filter(
-      (message) => !deliverySuppressed(store.deliveryAttempts(id, message.id), callGeneration),
-    ),
+    requests: snapshot.requests.map(({ id, kind }) => ({ id, kind })),
+    messages: [
+      ...snapshot.messages
+        .filter(
+          (message) => !deliverySuppressed(store.deliveryAttempts(id, message.id), callGeneration),
+        )
+        .map(({ id, state }) => ({ id, state })),
+      ...deferred.map(({ id }) => ({ id, state: 'deferred' as const })),
+    ],
     calls: store.actionableCalls(id),
   };
 }
