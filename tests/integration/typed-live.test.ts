@@ -152,6 +152,7 @@ base_url="http://127.0.0.1:1"
       expect(instruction).toMatchObject({ delegation_id: null });
       expect(String(instruction['content'])).toEndWith(reply);
       expect(String(instruction['content'])).not.toContain('Can you hear this typed question?');
+      peer.receive({ type: 'session.output_audio.delta', delta: btoa('4\u0012'.repeat(480)) });
       peer.receive({
         type: 'session.output_transcript.delta',
         delta: ' for another minute.',

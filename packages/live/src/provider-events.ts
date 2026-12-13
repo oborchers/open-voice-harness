@@ -32,6 +32,12 @@ export const gptProviderEvents = {
   usageUpdated: 'session.usage.updated',
 } as const;
 
+export const gptAppendAcknowledgments: readonly string[] = [
+  gptProviderEvents.commentaryAppended,
+  gptProviderEvents.thinkingAppended,
+  gptProviderEvents.instructionsAppended,
+];
+
 export const geminiProviderKeys = {
   realtimeInput: 'realtimeInput',
   serverContent: 'serverContent',

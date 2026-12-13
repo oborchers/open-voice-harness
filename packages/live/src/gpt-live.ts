@@ -2,7 +2,7 @@ import { GptDelegationUpdate } from './gpt-delegation-update';
 import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
 import { gptConnectionOptions } from './adapter-settings';
 import { audioSpec, LiveConnectionRejected } from '@ovh/core/contracts';
-import { gptProviderEvents } from './provider-events';
+import { gptAppendAcknowledgments, gptProviderEvents } from './provider-events';
 import type {
   ClientDispatcherPorts,
   AudioPacket,
@@ -43,11 +43,6 @@ const startupInstructionEvent = 'startup_instruction_';
 const transcriptEvents: readonly string[] = [
   gptProviderEvents.inputTranscriptDelta,
   gptProviderEvents.outputTranscriptDelta,
-];
-const appendAcknowledgments: readonly string[] = [
-  gptProviderEvents.commentaryAppended,
-  gptProviderEvents.thinkingAppended,
-  gptProviderEvents.instructionsAppended,
 ];
 let connectionSequence = 0;
 
@@ -281,7 +276,7 @@ export class GptLive implements LiveAdapter {
     else if (type === gptProviderEvents.outputAudioDelta) this.audio(text(event['delta']));
     else if (transcriptEvents.includes(type))
       this.emit(gptTranscript(type, event, this.generation));
-    else if (appendAcknowledgments.includes(type))
+    else if (gptAppendAcknowledgments.includes(type))
       this.ack(text(event['client_event_id']), number(event['end_ms']));
     else this.delegationEvent(type, event);
   }
@@ -354,21 +349,23 @@ export class GptLive implements LiveAdapter {
       'permission_error',
     ].includes(text(error['type']));
     const diagnostic = providerDiagnostic(error);
+    if (this.forked || (!this.ready && requestRejected))
+      this.error('provider_rejected', diagnostic);
+    else if (requestRejected || append?.typed) this.commandRejected(diagnostic, append);
+    else this.error('provider_error', diagnostic);
+  }
+  private commandRejected(diagnostic: ProviderDiagnostic, append?: PendingInjection): void {
     if (append?.typed)
       for (const [id, pending] of this.injections)
         if (pending === append) this.injections.delete(id);
-    if (this.forked || (!this.ready && requestRejected))
-      this.error('provider_rejected', diagnostic);
-    else if (!requestRejected && !append?.typed) this.error('provider_error', diagnostic);
-    else
-      this.emit({
-        type: 'error',
-        providerGen: this.generation,
-        code: 'provider_command_rejected',
-        message: append?.typed ? 'Provider rejected typed input' : 'Provider command rejected',
-        ...(append?.typed ? { injectionId: append.id } : {}),
-        ...diagnostic,
-      });
+    this.emit({
+      type: 'error',
+      providerGen: this.generation,
+      code: 'provider_command_rejected',
+      message: append?.typed ? 'Provider rejected typed input' : 'Provider command rejected',
+      ...(append?.typed ? { injectionId: append.id } : {}),
+      ...diagnostic,
+    });
   }
   private powerEvent(type: string): boolean {
     if (type !== gptProviderEvents.sessionPaused && type !== gptProviderEvents.sessionResumed)
