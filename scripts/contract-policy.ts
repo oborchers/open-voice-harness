@@ -1,8 +1,3 @@
-export function assertCurrentSchema(source: string): void {
-  if (/\bdeprecated\b/i.test(source))
-    throw new Error('Runtime schema may not mark fields deprecated');
-}
-
 export function oasdiffExceptions(source: string, today: string): string {
   const active: string[] = [];
   for (const [index, raw] of source.split('\n').entries()) {

@@ -1,2 +1,2 @@
-export const legacyRoute = '/v1/example';
-export const enableCompat = true;
+export const name = 'legacy';
+export const mode = 'compat';

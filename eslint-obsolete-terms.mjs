@@ -1,34 +1,24 @@
-const allowances = {
-  // DR-1242 (Alte API-Route, parallele Agentenschnittstellen und interne Werkzeugaliase im Open Voice Harness entfernen).
-  // These names refer to the OpenAI API and its SDK.
-  'packages/live/src/model-messages.ts': { compat: 3 },
-  'packages/live/src/model-provider.ts': { compat: 8 },
-};
-
 export const obsoleteTermsRule = {
   meta: {
     type: 'problem',
     schema: [],
     messages: {
-      count: 'Found {{count}} occurrences of "{{term}}"; the allowance is {{allowed}}.',
+      term: 'Avoid the obsolete term "{{term}}".',
     },
   },
   create(context) {
-    const path = context.filename.slice(context.cwd.length + 1).replaceAll('\\', '/');
-    const caps = allowances[path] ?? {};
     return {
       Program(node) {
         const source = context.sourceCode;
         for (const term of ['legacy', 'compat']) {
-          const matches = [...source.text.matchAll(new RegExp(term, 'gi'))];
-          const allowed = caps[term] ?? 0;
-          if (matches.length === allowed) continue;
-          const loc = source.getLocFromIndex(matches[allowed]?.index ?? 0);
+          const match = new RegExp(`\\b${term}\\b`, 'i').exec(source.text);
+          if (!match) continue;
+          const loc = source.getLocFromIndex(match.index);
           context.report({
             node,
             loc,
-            messageId: 'count',
-            data: { term, count: String(matches.length), allowed: String(allowed) },
+            messageId: 'term',
+            data: { term },
           });
         }
       },

@@ -1067,17 +1067,49 @@ neutrality, negative guardrail fixtures, isolated unit/property tests, real HTTP
 and CLI smoke tests, per-file line/function/statement/branch coverage, builds,
 browser graph inspection, production advisory/license checks and secret scans.
 
-oasdiff compares the generated OpenAPI document with `origin/main`. Each exception in
-`scripts/oasdiff-errors.txt` needs a ticket ID, the last valid UTC date in
-`YYYY-MM-DD` form, and the exact oasdiff ignore message. The check rejects
-missing metadata and expired exceptions. It also checks the runtime schema
-for deprecation annotations and caps approved uses of obsolete terms in
-production code. Negative fixtures exercise these checks.
+The OpenAPI comparison and the commit secret scan use the same Git revision.
+
+- A GitHub pull request uses the target revision from the event as the merge
+  base on GitHub's test merge. A checkout of the contributor branch uses its
+  common ancestor with the target instead.
+- A GitHub push to `main` uses the branch tip from before the push, including
+  when the push contains several commits.
+- A local check uses the merge base with `upstream/main` when an `upstream`
+  remote is configured, or with `origin/main` otherwise. In a fork, add the
+  main project repository as `upstream` and run `git fetch upstream main`
+  before checking. In a direct clone, run `git fetch origin main`.
+
+The check needs enough Git history to resolve that revision and read its
+OpenAPI document. Lint flags `legacy` and `compat` as standalone terms.
 
 Coverage floors follow the architecture: core state is 95% lines/functions/
 statements and 90% branches, config/tools 90% and 85%, adapters/API 85% and 80%.
 Generated validators and type-only contracts are excluded by named paths.
 Istanbul records branch coverage while running entirely on Bun.
+
+### API deprecations
+
+Set `"deprecated": true` and give the earliest removal date as
+`"x-sunset": "YYYY-MM-DD"` on the operation, parameter or field in
+`schemas/runtime.json`. Run `bun run generate` to publish the markers in
+OpenAPI. Describe the replacement and date in the release notes and keep the
+deprecated API working until the announced date has passed. Release the
+deprecation before removing the API. Changes that oasdiff still reports as
+breaking require an explicit exception.
+
+Record approved exceptions in `scripts/oasdiff-errors.txt`. Add a `#` comment
+with the public issue or pull request link and explain why the change is
+acceptable and how callers can adapt. Follow it with one line per finding
+using this format:
+
+```text
+ISSUE-ID YYYY-MM-DD <exact oasdiff ignore message>
+```
+
+Use the tracked issue ID and the last valid UTC date for the exception.
+Copy the exact ignore entry from oasdiff. The check rejects malformed and
+expired entries. Remove exceptions once the comparison no longer reports
+their findings.
 
 ## Agent control
 

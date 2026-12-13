@@ -10,6 +10,8 @@ import type { AnySchema } from 'ajv';
 import standaloneCode from 'ajv/dist/standalone/index.js';
 
 interface Route {
+  deprecated?: boolean;
+  'x-sunset'?: string;
   request?: string;
   response: string;
   stream?: boolean;
@@ -182,6 +184,8 @@ const paths = Object.fromEntries(
         method,
         {
           operationId: `${method}_${path.replaceAll('/', '_')}`,
+          ...(route.deprecated === undefined ? {} : { deprecated: route.deprecated }),
+          ...(route['x-sunset'] ? { 'x-sunset': route['x-sunset'] } : {}),
           ...(route.parameters ? { parameters: route.parameters } : {}),
           ...(route.idempotent
             ? {
