@@ -54,19 +54,21 @@ let loadingModel: Promise<ArrayBuffer> | undefined;
 
 /** Download the engine while the model weights are in flight. ORT reuses the loaded engine. */
 function loadRuntime(): Promise<ModelRuntime> {
-  return (loadingRuntime ??= Promise.all([
-    import('onnxruntime-web/wasm'),
-    fetch('/ort/ort-wasm-simd-threaded.wasm'),
-  ])
-    .then(async ([ort, response]) => {
-      if (!response.ok) throw new Error('Silero runtime unavailable');
-      ort.env.wasm.wasmBinary = await response.arrayBuffer();
+  return (loadingRuntime ??= Promise.all([import('onnxruntime-web/wasm'), runtimeBytes()])
+    .then(([ort, bytes]) => {
+      ort.env.wasm.wasmBinary = bytes;
       return ort;
     })
     .catch((error: unknown) => {
       loadingRuntime = undefined;
       throw error;
     }));
+}
+
+async function runtimeBytes(): Promise<ArrayBuffer> {
+  const response = await fetch('/ort/ort-wasm-simd-threaded.wasm');
+  if (!response.ok) throw new Error('Silero runtime unavailable');
+  return response.arrayBuffer();
 }
 
 async function modelBytes(asset: () => Promise<Response>): Promise<ArrayBuffer> {

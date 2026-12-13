@@ -256,7 +256,9 @@ export class VoiceClient {
   }
   private async liveEvent(event: LiveEvent, token: number): Promise<void> {
     if (event.providerGen !== this.welcome?.providerGen) return;
-    this.observeLiveActivity(event);
+    if (event.type === 'transcript' && event.role === 'user')
+      this.ports.record?.('received words', event.text);
+    if (confirmsUser(event)) this.device?.confirmUser?.();
     if (event.type === 'transportRenewed') this.transportReady(event.phase === 'completed');
     else if (event.type === 'rtc.offer_requested') await this.offer(token);
     else if (event.type === 'rtc.close_requested') {
@@ -270,11 +272,6 @@ export class VoiceClient {
     this.providerReady = ready;
     if (this.phase === 'active') this.ports.status(ready ? 'active' : 'reconnecting');
     else if (ready) this.ready();
-  }
-  private observeLiveActivity(event: LiveEvent): void {
-    if (event.type === 'transcript' && event.role === 'user')
-      this.ports.record?.('received words', event.text);
-    if (confirmsUser(event)) this.device?.confirmUser?.();
   }
   private async offer(token: number): Promise<void> {
     const generation = this.welcome?.providerGen;

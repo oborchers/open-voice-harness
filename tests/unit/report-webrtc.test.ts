@@ -1,7 +1,7 @@
 import evidence from '../../docs/webrtc-metrics-evidence.json';
 import { expect, test } from 'bun:test';
 import { effectiveConfig, parseEvent, parseAudioControl } from '@ovh/core';
-import type { JsonValue } from '@ovh/core/contracts';
+import type { CallStartMark, JsonValue } from '@ovh/core/contracts';
 import { sessionReport } from '../../packages/server/src/ingress/report';
 import { formatReport } from '../../packages/server/src/bootstrap/report';
 const profile = effectiveConfig([], false).values.profile;
@@ -20,14 +20,14 @@ const sample = (seq: number, data: JsonValue, type = 'playback.webrtc_stats') =>
   });
 
 test('startup reports browser time, server time and only observed connection phases', () => {
-  const mark = {
+  const mark: CallStartMark = {
     phase: 'ice_pair_selected',
     atMs: Date.parse('2026-12-11T12:00:03.250Z'),
     sinceClickMs: 1800,
     selectedPair: { local: { kind: 'relay', relayProtocol: 'tls' }, remote: { kind: 'host' } },
   };
   const control = {
-    type: 'call_start',
+    type: 'call_start' as const,
     clientGen: 1,
     providerGen: 1,
     playbackEpoch: 0,
