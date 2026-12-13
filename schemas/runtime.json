@@ -3642,7 +3642,8 @@
             },
             "providerType": { "type": "string" },
             "providerStatus": { "type": ["integer", "string"] },
-            "providerMessage": { "type": "string" }
+            "providerMessage": { "type": "string" },
+            "injectionId": { "type": "string" }
           },
           "required": ["type", "providerGen", "code", "message"]
         },

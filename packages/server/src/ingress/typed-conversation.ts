@@ -25,6 +25,12 @@ function voiceReady(event: LiveEvent): boolean {
   );
 }
 
+interface SentMessage {
+  message: TypedMessage;
+  generation: number;
+  release(): void;
+}
+
 export interface TypedConversationOptions {
   store: Store;
   session: SessionId;
@@ -48,7 +54,7 @@ export class TypedConversation {
   private closed = false;
   private active: { message: TypedMessage; abort: AbortController; inject: boolean } | undefined;
   private injected = '';
-  private readonly sent = new Map<string, { message: TypedMessage; generation: number }>();
+  private readonly sent = new Map<string, SentMessage>();
   private readonly context: TypedContext;
   private readonly unsubscribe: () => void;
   constructor(private readonly options: TypedConversationOptions) {
@@ -67,25 +73,25 @@ export class TypedConversation {
     if (event.type === 'injectAck') {
       const sent = this.sent.get(event.id);
       if (sent?.generation !== event.providerGen) return;
-      this.sent.delete(event.id);
-      this.save({ ...sent.message, state: 'delivered' });
-    } else if (
-      event.type === 'closed' ||
-      (event.type === 'transcript' && event.role === 'assistant') ||
-      event.type === 'audio' ||
-      event.type === 'outputStarted' ||
-      event.type === 'userActivity'
-    ) {
-      for (const [id, sent] of this.sent) {
+      this.finishSent(sent);
+    } else if (event.type === 'closed' || (event.type === 'error' && event.injectionId)) {
+      for (const sent of this.sent.values()) {
         if (sent.generation !== event.providerGen) continue;
-        this.sent.delete(id);
-        this.save({
-          ...sent.message,
-          state: 'interrupted',
-          error: 'Live text delivery is unconfirmed',
-        });
+        if (event.type === 'error' && event.injectionId !== sent.message.id) continue;
+        this.finishSent(
+          sent,
+          event.type === 'error' ? event.message : 'Live text delivery is unconfirmed',
+        );
       }
     }
+  }
+  private finishSent(sent: SentMessage, error?: string): void {
+    this.sent.delete(sent.message.id);
+    this.save({
+      ...sent.message,
+      ...(error ? { state: 'interrupted', error } : { state: 'delivered' }),
+    });
+    sent.release();
   }
   submit(input: TypedMessageInput, principal: string, key: string): TypedMessage {
     const { store, session } = this.options;
@@ -184,16 +190,18 @@ export class TypedConversation {
     if (!ready)
       throw new InputError('The voice connection ended before this message could be delivered.');
     const input = this.envelope(message.id, message.input.text);
+    const receipt = Promise.withResolvers<void>();
     if (acknowledged) {
       const generation = this.options.store.session(this.options.session).providerGen;
-      this.sent.set(input.id, { message, generation });
+      this.sent.set(input.id, { message, generation, release: receipt.resolve });
       this.save({ ...message, state: 'sent' });
     }
     if (!live.sendText?.(input, reply)) {
       this.sent.delete(input.id);
       throw new InputError('Live text delivery is unconfirmed');
     }
-    if (!acknowledged) this.save({ ...message, state: 'delivered' });
+    if (acknowledged) await receipt.promise;
+    else this.save({ ...message, state: 'delivered' });
     return true;
   }
   private async run(id: TypedMessageId): Promise<void> {
@@ -307,7 +315,8 @@ export class TypedConversation {
     this.closed = true;
     this.active?.abort.abort();
     this.unsubscribe();
-    this.sent.clear();
+    for (const sent of this.sent.values())
+      this.finishSent(sent, 'Live text delivery is unconfirmed');
     // Queued and running entries remain durable and become interrupted on the next start.
   }
 }

@@ -1,5 +1,5 @@
 import { gptProviderEvents } from './provider-events';
-import type { ExternalEnvelope } from '@ovh/core/contracts';
+import type { ExternalEnvelope, InjectionMode, Scheduler } from '@ovh/core/contracts';
 import type * as Tokenizer from 'gpt-tokenizer/encoding/o200k_base';
 import { quoted } from './protocol';
 
@@ -7,6 +7,7 @@ import { quoted } from './protocol';
 
 // Source: docs/runtime-contract.md.
 export const gptAppendTokens = 500;
+export const startupInstructionEvent = 'startup_instruction_';
 let tokenizer: typeof Tokenizer | undefined;
 
 export function preloadTokenizer(): void {
@@ -69,4 +70,65 @@ export function instructionAppends(parts: string[], eventId: string): string[] {
     }),
   );
 }
-export const startupInstructionEvent = 'startup_instruction_';
+const typedReceiptMs = 30_000;
+
+export interface PendingInjection {
+  id: string;
+  mode: InjectionMode;
+  typed?: ExternalEnvelope;
+  offset?: number;
+}
+
+interface Receipt extends PendingInjection {
+  parts: Set<string>;
+  cancel?: () => void;
+}
+
+export class GptInjectionReceipts {
+  private readonly pending = new Map<string, Receipt>();
+
+  constructor(
+    private readonly scheduler: Scheduler | undefined,
+    private readonly expired: (id: string) => void,
+  ) {}
+
+  get typedPending(): boolean {
+    return [...this.pending.values()].some((receipt) => receipt.typed);
+  }
+
+  track(injection: PendingInjection, parts: string[]): () => void {
+    const receipt: Receipt = { ...injection, parts: new Set(parts) };
+    const forget = () => this.forget(receipt);
+    for (const id of parts) this.pending.set(id, receipt);
+    if (injection.typed && this.scheduler)
+      receipt.cancel = this.scheduler.after(typedReceiptMs, () => {
+        forget();
+        this.expired(injection.id);
+      });
+    return forget;
+  }
+
+  get(id: string): Receipt | undefined {
+    return this.pending.get(id);
+  }
+
+  forget(receipt: Receipt): void {
+    receipt.cancel?.();
+    for (const id of receipt.parts) this.pending.delete(id);
+  }
+
+  acknowledge(id: string, offset?: number): PendingInjection | undefined {
+    const receipt = this.pending.get(id);
+    if (!receipt) return;
+    this.pending.delete(id);
+    receipt.parts.delete(id);
+    if (offset !== undefined) receipt.offset = Math.max(offset, receipt.offset ?? offset);
+    if (receipt.parts.size) return;
+    receipt.cancel?.();
+    return receipt;
+  }
+
+  clear(): void {
+    for (const receipt of new Set(this.pending.values())) this.forget(receipt);
+  }
+}

@@ -8299,6 +8299,9 @@
               },
               "providerMessage": {
                 "type": "string"
+              },
+              "injectionId": {
+                "type": "string"
               }
             },
             "required": [
