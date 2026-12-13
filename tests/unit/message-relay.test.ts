@@ -85,6 +85,7 @@ function setup(capabilities: LiveCapabilities = gptLiveCapabilities) {
     delivery,
     inputs,
     client,
+    newClient: f.client,
     control,
     ack,
     receipt,
@@ -315,14 +316,16 @@ test('deferred questions stay visible as references after a heard attempt and on
     f.receipt();
     expect(f.messages.get(id).message.state).toBe('heard');
     expect(f.delivery.defer(id)).toEqual({ deferred: 1 });
-    for (const client of [f.client, f.client]) {
-      f.hello(client(), { newStart: true });
+    const snapshot = () => {
       const state = voiceSnapshot(f.store, f.state().id);
       expect(state.messages).toContainEqual({ id, state: 'deferred' });
       expect(JSON.stringify(state)).not.toContain(question);
-      f.time.advance(60000);
-      expect(f.messages.get(id).attempts).toHaveLength(1);
-    }
+    };
+    snapshot();
+    f.hello(f.newClient(), { newStart: true });
+    snapshot();
+    f.time.advance(60000);
+    expect(f.messages.get(id).attempts).toHaveLength(1);
   } finally {
     f.finish();
   }

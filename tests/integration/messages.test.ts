@@ -90,6 +90,9 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
     const result = peer.result(name);
     peer.call(name, name, args);
     const value = JSON.parse((await result).item.output) as { external: ExternalInput };
+    const response = { id: `after_${name}` };
+    peer.event({ type: 'response.created', response });
+    peer.event({ type: 'response.completed', response });
     return JSON.parse(value.external.text) as unknown;
   };
   const waiting = runtime.messages.wait(id, 25);

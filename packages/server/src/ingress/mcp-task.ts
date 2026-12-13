@@ -39,8 +39,8 @@ export function taskState(view: MessageView): Record<string, unknown> {
     (view.details.type === 'notify' && ['heard', 'context_accepted'].includes(state))
   )
     return { ...base, status: 'completed', result: toolResult(view) };
-  const interrupted =
-    view.attempts.findLast(({ data }) => !data.beforeResume)?.state === 'interrupted';
+  const last = view.attempts.at(-1);
+  const interrupted = last?.state === 'interrupted' && !last.data.beforeResume;
   return {
     ...base,
     status: 'working',
