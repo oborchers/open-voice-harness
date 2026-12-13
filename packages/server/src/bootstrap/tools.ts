@@ -181,11 +181,7 @@ export function toolServices(
     runtime,
     hostedTools,
     prompt,
-    voiceTools: {
-      definitions: () => tools.definitions(),
-      hostedTools,
-      instructions,
-    },
+    voiceTools: { definitions: () => tools.definitions(), hostedTools, instructions },
   };
 }
 
