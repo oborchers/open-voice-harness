@@ -59,9 +59,15 @@ function fixture() {
       },
     ],
     onCall: (args) => calls.push(args!),
-    result: {
-      content: [],
-      structuredContent: { ansage: 'Question sent.', reply_sender: 'research' },
+    result: (name, args) => {
+      if ((args as { name?: string })?.name === 'reject')
+        return { isError: true, content: [{ type: 'text', text: 'Session unavailable.' }] };
+      if (name === 'ask_default')
+        return { content: [{ type: 'text', text: '{"ansage":"Question sent."}' }] };
+      return {
+        content: [],
+        structuredContent: { ansage: 'Question sent.', reply_sender: 'research' },
+      };
     },
   });
   put(
@@ -74,6 +80,7 @@ url="${session.url}"`,
   const auth = (name: string) => ({ Authorization: `Bearer ${createToken(options, name)}` });
   const reply = auth('research');
   const unrelated = auth('other');
+  const alias = auth('research-alias');
   const bridge = auth('bridge');
   const bridgeId = listTokens(options).find(({ sender }) => sender === 'bridge')!.id;
   put(
@@ -94,7 +101,7 @@ ${gpt}`,
     cleanup.push(close);
     return { peer, runtime, close };
   }
-  return { ...launch(), launch, calls, reply, unrelated, bridge, methods };
+  return { ...launch(), launch, calls, reply, unrelated, bridge, alias, methods };
 }
 
 async function invoke(
@@ -102,6 +109,7 @@ async function invoke(
   id: string,
   tool: string,
   input: JsonValue,
+  status = 'succeeded',
 ) {
   const output = peer.result(id);
   peer.call(id, tool, input);
@@ -111,12 +119,12 @@ async function invoke(
   const response = { id: `after_${id}` };
   peer.event({ type: 'response.created', response });
   peer.event({ type: 'response.completed', response });
-  expect(result.status).toBe('succeeded');
+  expect(result.status).toBe(status);
   return result.result;
 }
 
 test('a provider function call sends a reference, and its session can reply through MCP', async () => {
-  const { peer, runtime, calls, reply, unrelated, methods } = fixture();
+  const { peer, runtime, calls, reply, unrelated, alias, methods } = fixture();
   await runtime.mcp.discover('session');
   await client(runtime.url, cleanup);
   const result = await invoke(peer, 'question', 'mcp_call', {
@@ -145,6 +153,14 @@ test('a provider function call sends a reference, and its session can reply thro
   const submit = (headers: Record<string, string>) =>
     rpc(runtime.url, 'tools/call', { name: 'notify', arguments: args }, true, headers);
   expect((await submit(unrelated)).error).toBeDefined();
+  const aliasReply = await rpc(
+    runtime.url,
+    'tools/call',
+    { name: 'notify', arguments: { ...args, sender: 'research-alias' } },
+    true,
+    alias,
+  );
+  expect(aliasReply.error).toBeDefined();
   const accepted = await submit(reply);
   expect(accepted.error).toBeUndefined();
   expect(accepted.result['resultType']).toBe('complete');
@@ -175,6 +191,26 @@ test('a provider function call sends a reference, and its session can reply thro
   expect(JSON.stringify(spoken()[0])).toContain('replyToQuestion');
   expect(JSON.stringify(spoken()[0])).toContain('Which branch?');
   expect(JSON.stringify(spoken()[0])).toContain('research');
+});
+
+test('only live calls are tracked, and an MCP rejection closes the question', async () => {
+  const { peer, runtime, calls } = fixture();
+  await runtime.mcp.discover('session');
+  await client(runtime.url, cleanup);
+  const args = { name: 'research', text: 'Which branch?' };
+  expect(await runtime.mcp.invoke('session__ask_session', args)).toEqual({
+    ansage: 'Question sent.',
+    reply_sender: 'research',
+  });
+  expect(calls[0]).toEqual(args);
+  await invoke(peer, 'rejected', 'session__ask_session', { ...args, name: 'reject' }, 'failed');
+  const reference = (calls[1] as { ovh_ref: string }).ovh_ref;
+  expect(reference).toMatch(/^[\w-]{1,128}$/);
+  expect(runtime.store.sessionQuestions.get(reference)).toBeUndefined();
+  expect(await invoke(peer, 'pending', 'session_questions', { offset: 0 })).toEqual({
+    questions: [],
+    nextOffset: null,
+  });
 });
 
 test('a late bridge reply returns to its original conversation after restart', async () => {
