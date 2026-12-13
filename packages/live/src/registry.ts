@@ -103,7 +103,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
   setup: {
     keyUrl: 'https://platform.openai.com/api-keys',
     costNote: 'OpenAI bills for audio and text usage on your account.',
-    settings: { responsesModel: 'gpt-5.6-luna' },
+    settings: { responsesModel: 'gpt-6-luna' },
   },
   validateOptions: validateGptOptions,
   validate(input) {
@@ -115,11 +115,9 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
     const connection = gptConnection(input);
     const { model } = connection;
     const optionsResolved = gptConnectionOptions(connection.options);
-    const { delegation, backendModel, provider } = optionsResolved;
+    const { delegation, backendModel } = optionsResolved;
     if (!model) throw new Error('GPT-Live requires a model');
-    if (delegation === 'decisions' && !provider?.decisions)
-      throw new Error('Decisions delegation requires options.decisions');
-    if (delegation !== 'client' && delegation !== 'decisions' && !backendModel)
+    if (delegation !== 'client' && !backendModel)
       throw new Error('Responses delegation requires responsesModel');
     if (transport === 'webrtc') webRtcIdleTimeout(input.idle);
     const contextLimit = input.settings['contextLimit'];
@@ -134,14 +132,13 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
   },
   resolve(input) {
     const client = input.optionsResolved.delegation === 'client';
-    const decisions = input.optionsResolved.delegation === 'decisions';
     return {
       ...resolveDetection(input, input.detection, 'local'),
       connection: input.connection,
       transport: input.transport,
       capabilities: gptCapabilities(input),
-      offerTools: !decisions,
-      hostedTools: client || decisions ? [] : gptDescriptor.tools.hostedTools,
+      offerTools: true,
+      hostedTools: client ? [] : gptDescriptor.tools.hostedTools,
       needsDispatcher: client,
       canonicalTools: client || input.optionsResolved.provider?.functionStrict !== true,
       ...(client && input.settings?.['clientReadOnly'] === true ? { readOnlyTools: true } : {}),
@@ -165,7 +162,6 @@ function gptCapabilities(config: GptConfig): LiveCapabilities {
     ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
     ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
     ...(config.optionsResolved.delegation === 'client' ? { toolMode: 'client' } : {}),
-    ...(config.optionsResolved.delegation === 'decisions' ? { toolMode: 'decisions' } : {}),
   };
 }
 
@@ -188,7 +184,6 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
         ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
         ...(ports.dispatcher ? { client: ports.dispatcher } : {}),
         ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
-        ...(config.optionsResolved.delegation === 'decisions' ? { toolMode: 'decisions' } : {}),
       },
     );
   return new GptLive(

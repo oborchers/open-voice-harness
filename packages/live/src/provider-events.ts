@@ -5,7 +5,6 @@ export const gptProviderEvents = {
   createResponse: 'response.create',
   responseCreated: 'response.created',
   responseEvent: 'response.event',
-  decisionEvent: 'decision.event',
   responseFailed: 'response.failed',
   responseIncomplete: 'response.incomplete',
   createResponseItem: 'response.item.create',

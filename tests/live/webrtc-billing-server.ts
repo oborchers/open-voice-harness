@@ -111,7 +111,7 @@ async function offer(request: Request): Promise<Response> {
         history: [],
         model: 'gpt-live-1.1',
         voice: 'nuri',
-        options: { backendModel: 'gpt-5.6-luna' },
+        options: { backendModel: 'gpt-6-luna' },
         idle: { policy: 'active' },
       }),
       await request.text(),

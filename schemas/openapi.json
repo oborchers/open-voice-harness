@@ -5636,8 +5636,7 @@
                     "none",
                     "client",
                     "responses",
-                    "native",
-                    "decisions"
+                    "native"
                   ]
                 },
                 "minItems": 1,
@@ -5813,8 +5812,7 @@
               "none",
               "client",
               "responses",
-              "native",
-              "decisions"
+              "native"
             ]
           },
           "protocolRevision": {

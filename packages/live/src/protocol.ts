@@ -26,10 +26,9 @@ export const wireAudio = {
 
 export function gptDelegation(input: LiveConnect) {
   const { backendModel, delegation, provider } = gptConnectionOptions(input.options);
-  const { acknowledgement_delay_ms, decisions, functionStrict, responses } = provider ?? {};
+  const { acknowledgement_delay_ms, functionStrict, responses } = provider ?? {};
   const settings = acknowledgement_delay_ms === undefined ? {} : { acknowledgement_delay_ms };
   if (delegation === 'client') return { ...settings, type: 'client' as const };
-  if (delegation === 'decisions') return { ...settings, type: 'decisions' as const, decisions };
   const { hostedTools, ...options } = responses ?? {};
   const instructions = input.backendInstructions ?? input.instructions;
   const tools = [
@@ -58,7 +57,7 @@ export function gptDelegation(input: LiveConnect) {
 export function startup(input: LiveConnect) {
   const { voice } = input;
   const { audioFormat, provider } = gptConnectionOptions(input.options);
-  const { store, safety_identifier, triggers } = provider ?? {};
+  const { store, safety_identifier } = provider ?? {};
   return {
     type: gptProviderEvents.startSession,
     session: {
@@ -66,17 +65,6 @@ export function startup(input: LiveConnect) {
       instructions: input.instructions,
       ...(store === undefined ? {} : { store }),
       ...(safety_identifier === undefined ? {} : { safety_identifier }),
-      ...(triggers === undefined
-        ? {}
-        : {
-            triggers: triggers.map(({ direction, ...trigger }) => ({
-              ...trigger,
-              event_type:
-                direction === 'input'
-                  ? gptProviderEvents.inputTranscriptDelta
-                  : gptProviderEvents.outputTranscriptDelta,
-            })),
-          }),
       ...(audioFormat || voice
         ? {
             audio: {

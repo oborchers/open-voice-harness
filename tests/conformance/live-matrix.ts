@@ -8,7 +8,6 @@ const label = {
   provider: 'Provider',
   none: 'None',
   responses: 'Responses',
-  decisions: 'Decisions',
   client: 'Client',
   native: 'Native',
   unsupported: 'Unsupported',

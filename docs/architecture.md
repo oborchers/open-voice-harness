@@ -90,7 +90,7 @@ in the server.
 
 | Adapter | Connection | Tool path |
 | --- | --- | --- |
-| GPT-Live | WebRTC by default, WebSocket relay by explicit profile selection. | Responses, Client or Decisions delegation. |
+| GPT-Live | WebRTC by default, WebSocket relay by explicit profile selection. | Responses or Client delegation. |
 | Gemini Live | WebSocket relay. | Native function calls. |
 | Fake | In-process fixture with the application's relay interface. | Provider-free local tests. |
 

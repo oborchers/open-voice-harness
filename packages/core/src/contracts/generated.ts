@@ -2023,10 +2023,7 @@ export interface LiveAdapterDescriptor {
     /**
      * @minItems 1
      */
-    modes: [
-      "none" | "client" | "responses" | "native" | "decisions",
-      ...("none" | "client" | "responses" | "native" | "decisions")[]
-    ];
+    modes: ["none" | "client" | "responses" | "native", ...("none" | "client" | "responses" | "native")[]];
     hostedTools: string[];
   };
   context: {
@@ -2118,7 +2115,7 @@ export interface LiveUsageTokens {
  */
 export interface LiveCapabilities {
   duplex: "full" | "turn-based";
-  toolMode: "none" | "client" | "responses" | "native" | "decisions";
+  toolMode: "none" | "client" | "responses" | "native";
   protocolRevision: string;
   audio?: {
     encoding: "pcm16le";

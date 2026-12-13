@@ -236,13 +236,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       writable: 'profile',
       minimum: 1,
     },
-    choice(
-      'delegation',
-      'Delegation',
-      ['responses', 'client', 'decisions'],
-      'responses',
-      'profile',
-    ),
+    choice('delegation', 'Delegation', ['responses', 'client'], 'responses', 'profile'),
     {
       key: 'clientReadOnly',
       label: 'Read-only client delegation',
@@ -268,7 +262,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
     { slot: 'api_key', label: 'OpenAI API key', required: true, defaultEnv: 'OPENAI_API_KEY' },
   ],
   tools: {
-    modes: ['responses', 'client', 'decisions'],
+    modes: ['responses', 'client'],
     hostedTools: ['web_search', 'file_search', 'code_interpreter', 'image_generation'],
   },
   context: {

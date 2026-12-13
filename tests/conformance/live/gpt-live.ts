@@ -9,10 +9,6 @@ import type {
   GptResponsesOptions,
 } from '../../../packages/live/src/generated/provider-contracts';
 
-const decisions: NonNullable<GptLiveOptions['decisions']> = {
-  model: 'fixture-decisions',
-  questions: [{ type: 'predicate' as const, instructions: 'Does the caller need a reply?' }],
-};
 const hostedTools = [
   { type: 'file_search' },
   { type: 'code_interpreter' },
@@ -22,7 +18,7 @@ const responses = {
   parallel_tool_calls: true,
   max_output_tokens: 3072,
   service_tier: 'auto',
-  reasoning: { effort: 'low', summary: 'concise' },
+  reasoning: { effort: 'max', summary: 'concise' },
   text: { verbosity: 'high' },
   tool_choice: { type: 'function', name: 'read' },
   hostedTools,
@@ -33,7 +29,6 @@ const delegationCases = [
   { delegation: 'responses', variant: 'configured' },
   { delegation: 'responses', variant: 'off' },
   { delegation: 'client', variant: 'default' },
-  { delegation: 'decisions', variant: 'configured' },
 ] as const;
 
 const providerOptions = {
@@ -44,19 +39,17 @@ const providerOptions = {
     acknowledgement_delay_ms: 100,
     functionStrict: true,
     responses,
-    triggers: [
-      {
-        type: 'decisions',
-        direction: 'input',
-        decisions: { questions: decisions.questions },
-      },
-    ],
   },
   off: {
     store: false,
     functionStrict: false,
     acknowledgement_delay_ms: 0,
-    responses: { hostedTools, parallel_tool_calls: false, tool_choice: 'none' },
+    responses: {
+      hostedTools,
+      parallel_tool_calls: false,
+      tool_choice: 'none',
+      reasoning: { effort: 'none' },
+    },
   },
 } satisfies Record<string, GptLiveOptions>;
 
@@ -73,8 +66,7 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
               ...(transport === 'webrtc' ? { wakeThreshold: 0 } : { audioFormat: 'pcm24' }),
             }
           : {}),
-        responsesModel: 'fixture-responses',
-        ...(delegation === 'decisions' ? { options: { decisions } } : {}),
+        responsesModel: 'gpt-6-luna',
         ...(delegation === 'responses' ? { options: providerOptions[variant] } : {}),
       },
       ready(peer) {
@@ -106,7 +98,6 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
           });
         });
         await probe('tools:' + delegation, () => {
-          if (delegation === 'decisions') return verifyDecisions(f);
           const startup = startupRequest(f);
           expect(startup).toMatchObject({
             session: {
@@ -115,7 +106,7 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
                   ? { type: 'client' }
                   : {
                       type: 'responses',
-                      responses: { model: 'fixture-responses' },
+                      responses: { model: 'gpt-6-luna' },
                     },
             },
           });
@@ -146,7 +137,7 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
 async function verifyFork(
   f: LiveFixture,
   transport: 'websocket' | 'webrtc',
-  delegation: 'responses' | 'client' | 'decisions',
+  delegation: 'responses' | 'client',
 ): Promise<void> {
   const { peer, live } = f;
   const source = 'stored/source';
@@ -170,7 +161,7 @@ async function verifyFork(
           delegation: {
             type: 'responses',
             responses: {
-              model: 'fixture-responses',
+              model: 'gpt-6-luna',
             },
           },
         }
@@ -228,13 +219,6 @@ function verifyOptions(startup: object, variant: keyof typeof providerOptions) {
       session: {
         store: true,
         safety_identifier: 'fixture-owner',
-        triggers: [
-          {
-            type: 'decisions',
-            event_type: 'session.input_transcript.delta',
-            decisions: { questions: decisions.questions },
-          },
-        ],
         delegation: { acknowledgement_delay_ms: 100, responses: fields },
       },
     });
@@ -243,14 +227,17 @@ function verifyOptions(startup: object, variant: keyof typeof providerOptions) {
     return;
   }
   expect(startup).not.toHaveProperty('session.safety_identifier');
-  expect(startup).not.toHaveProperty('session.triggers');
   if (variant === 'off') {
     expect(startup).toMatchObject({
       session: {
         store: false,
         delegation: {
           acknowledgement_delay_ms: 0,
-          responses: { parallel_tool_calls: false, tool_choice: 'none' },
+          responses: {
+            parallel_tool_calls: false,
+            tool_choice: 'none',
+            reasoning: { effort: 'none' },
+          },
         },
       },
     });
@@ -279,14 +266,8 @@ function verifyInvalidOptions(f: LiveFixture) {
     'Invalid Live adapter options',
   );
   expect(() =>
-    f.registry.resolveLive({
-      ...profile,
-      live: {
-        adapter: 'gpt-live',
-        adapters: { 'gpt-live': { ...settings, options: {}, delegation: 'decisions' } },
-      },
-    }),
-  ).toThrow('Decisions delegation requires options.decisions');
+    f.registry.resolveLive(settingsWith({ responses: { reasoning: { effort: 'minimal' } } })),
+  ).toThrow('Invalid Live adapter options');
   expect(peer.sockets.length + peer.requests.length).toBe(calls);
 }
 
@@ -308,23 +289,6 @@ function verifyHostedTool(f: LiveFixture, type: string) {
     },
   });
   expect(events.at(-1)).toMatchObject({ type: 'hostedToolResult', name: type });
-}
-
-function verifyDecisions(f: LiveFixture): void {
-  expect(startupRequest(f)).toHaveProperty('session.delegation', { type: 'decisions', decisions });
-  const event = {
-    type: 'decision.event',
-    event_id: 'decision-event',
-    delegation_id: 'decision-delegation',
-    event: { type: 'decision.completed', decision: { model: decisions.model, answers: [true] } },
-  };
-  f.peer.receive(event);
-  expect(f.events.at(-1)).toMatchObject({
-    type: 'hostedToolResult',
-    name: 'decisions',
-    id: 'decision-event',
-    text: JSON.stringify(event),
-  });
 }
 
 function startupRequest({ peer }: LiveFixture): object {

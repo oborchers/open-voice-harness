@@ -217,7 +217,10 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
     } else {
       await gptCall(f.runtime.url);
       expect(rtc.sessions).toHaveLength(1);
-      expect(rtc.sessions[0]).toMatchObject({ model: 'gpt-live-1.1' });
+      expect(rtc.sessions[0]).toMatchObject({
+        model: 'gpt-live-1.1',
+        delegation: { type: 'responses', responses: { model: 'gpt-6-luna' } },
+      });
       expect(JSON.stringify(rtc.sessions[0])).toContain('Reply in the language the user speaks');
       expect(JSON.stringify(rtc.sessions[0])).not.toContain(key);
     }
@@ -432,7 +435,7 @@ test('missing configured credentials require setup and leave the existing profil
   const options = home();
   const path = join(options.home, 'config.toml');
   const content =
-    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-5.6-luna"\n[profile.live.adapters.gpt-live.secrets]\napi_key="env:OVH_TEST_SETUP_UNSET_KEY"\n';
+    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\n[profile.live.adapters.gpt-live.secrets]\napi_key="env:OVH_TEST_SETUP_UNSET_KEY"\n';
   writeFileSync(path, content);
   const f = fixture(options);
   expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
@@ -518,7 +521,7 @@ test('the setup status stays minimal if the configured key storage is unavailabl
   const path = join(options.home, 'config.toml');
   writeFileSync(
     path,
-    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-5.6-luna"\n[profile.live.adapters.gpt-live.secrets]\napi_key="secret:fixture"\n',
+    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\n[profile.live.adapters.gpt-live.secrets]\napi_key="secret:fixture"\n',
   );
   const f = fixture(options, {
     secrets: {

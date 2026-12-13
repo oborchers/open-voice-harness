@@ -43,13 +43,13 @@ test('a fork can change Responses overrides, while voice, delegation and wake ru
     'acknowledgement_delay_ms',
   ]);
 
-  const decisions = recordingConfiguration('webrtc', {
+  const client = recordingConfiguration('webrtc', {
     ...input,
-    options: { delegation: 'decisions', provider: { acknowledgement_delay_ms: 100 } },
+    options: { delegation: 'client', provider: { acknowledgement_delay_ms: 100 } },
     idle: { policy: 'standby' },
   });
-  expect(decisions.inherited).toMatchObject({ delegation: 'decisions', delay: 100, standby: 5 });
-  expect(decisions.overrides).toEqual([]);
+  expect(client.inherited).toMatchObject({ delegation: 'client', delay: 100, standby: 5 });
+  expect(client.overrides).toEqual([]);
 });
 
 test('recording finalization requires the provider event for the stored session', () => {

@@ -321,7 +321,7 @@ adapter = "gpt-live"
 [profile.live.adapters.gpt-live]
 model = "gpt-live-1.1"
 voice = "nuri"
-responsesModel = "gpt-5.6-luna"
+responsesModel = "gpt-6-luna"
 ```
 
 `responsesModel` selects the OpenAI-hosted Responses model. Set
