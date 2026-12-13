@@ -11,6 +11,7 @@ import type {
   AgentStatus,
   ConversationSelection,
   ConversationView,
+  ExternalEnvelope,
   LiveConnect,
   LiveEvent,
   SessionId,
@@ -472,7 +473,32 @@ test('messages and task status keep their principal and owner across selection, 
     await callB.closed;
     const callA = call(f.runtime.url, selected);
     await callA.ready;
-    expect(JSON.stringify(f.lives.get(id)!.inputs.at(-1))).toContain('MCP question for A?');
+    const liveA = f.lives.get(id)!;
+    const startup = liveA.inputs.at(-1)!;
+    expect(JSON.parse(startup.stateBrief!.text)).toMatchObject({
+      requests: expect.arrayContaining([{ id: mcpView.details.requestId, kind: 'input' }]),
+      messages: expect.arrayContaining([{ id: mcpView.message.id, state: 'queued' }]),
+    });
+    expect(JSON.stringify(startup)).not.toContain('MCP question for A?');
+    const spoken: ExternalEnvelope[] = [];
+    const inject = liveA.inject.bind(liveA);
+    await new Promise<void>((questionDelivered) => {
+      liveA.inject = (input, mode) => {
+        inject(input, mode);
+        if (typeof input === 'string' || mode !== 'spoken' || !input.id.startsWith('att_')) return;
+        spoken.push(input);
+        // The fake finishes output without proof of hearing so the next item can be offered.
+        queueMicrotask(() => {
+          f.runtime.attention.settle?.(input.id, { outcome: 'uncertain' });
+          if (input.text.includes(mcpView.message.id)) questionDelivered();
+        });
+      };
+    });
+    await Bun.sleep(750);
+    expect(spoken.filter((input) => input.text.includes('MCP question for A?'))).toHaveLength(1);
+    expect(JSON.stringify(f.lives.get(fresh.snapshot.session.id)!.received)).not.toContain(
+      'MCP question for A?',
+    );
     callA.socket.send(JSON.stringify({ type: 'finish' }));
     await callA.closed;
     expect(
