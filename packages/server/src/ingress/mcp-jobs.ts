@@ -25,7 +25,7 @@ export interface JobAccess {
 }
 
 export interface McpAccess extends JobAccess {
-  local?: true;
+  loopback?: true;
 }
 
 export function requireCurrent(

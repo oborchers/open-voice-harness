@@ -783,8 +783,17 @@ continue to work with a signed ID token from that issuer, `email_verified = true
 and a case-insensitive address match. The legacy email entry grants access to
 the provider's current owner of that address, including after reassignment.
 
-To migrate, obtain the account's `sub` from your identity provider for this OIDC
-client. Add the subject entry alongside the existing email entry, restart OVH,
+To migrate, obtain the account's `sub` from the ID token for a sign-in to your
+identity provider. Use the same OIDC client if your provider issues different
+subjects to different clients. For Google, sign in with the intended account
+using [Google's OAuth 2.0 Playground](https://developers.google.com/oauthplayground/).
+Enter the scopes `openid email`, authorize them and exchange the authorization
+code. Read `sub` from the `id_token` in the token response. Decode the middle
+Base64URL segment locally and copy only the `sub` value. Keep the token out of
+online decoders, logs and configuration. See
+[Google's ID token claims](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo).
+
+Add the subject entry alongside the existing email entry, restart OVH,
 and verify a fresh sign-in before removing the email entry. Remove the email
 entry and restart to finish binding access to the account. Sessions and remote
 OAuth grants issued under the removed entry require sign-in or consent again.
@@ -977,7 +986,9 @@ retries while slowing new database writes. `/authorize`, `/token` and `/revoke`
 each accept 60 requests per minute to leave room for active connectors. The
 limits reset each minute, and excess requests return HTTP 429 with
 `Retry-After`. Discovery remains available. The limits use no forwarded address
-headers. A public deployment can also enforce per-IP limits at its trusted proxy.
+headers. Clients share each endpoint's quota, so one caller can exhaust it and
+temporarily delay other connectors. A public deployment can enforce per-IP
+limits at its trusted proxy to reduce that risk.
 
 Set `register_per_minute`, `authorize_per_minute`, `token_per_minute` or
 `revoke_per_minute` under `[auth.remote_oauth]` to change the limits. Zero
@@ -995,12 +1006,14 @@ set it to zero to disable idle expiration. OVH purges expired registrations on
 startup, every minute and during registration and authorization activity.
 Existing registrations keep their stored expiry until renewed.
 
-New confidential clients receive `client_secret_expires_at` and need to register
-again after that time. The absolute lifetime defaults to 30 days, matching the
-maximum grant lifetime. Set `client_secret_seconds` to change it, or set it to
-zero to issue secrets without an expiration. Public clients use proof key for
-code exchange (PKCE) and receive no secret. Existing confidential registrations
-retain the expiry in their registration response. If a replacement client needs
+New confidential clients receive `client_secret_expires_at = 0` by default. Their
+secrets stay usable for the registration's lifetime so active connectors can
+keep using their original credentials. Unused and idle registrations still
+expire under the lifetimes above. Set `client_secret_seconds` to a positive
+value when connectors support registering again after secret expiration. It
+sets the absolute lifetime of newly issued secrets. Existing registrations
+retain the expiry in their registration response. Public clients use proof key
+for code exchange (PKCE) and receive no secret. If a replacement client needs
 job submission, update `agent_submit_clients` with its new ID.
 
 Authorization

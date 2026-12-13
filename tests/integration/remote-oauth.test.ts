@@ -1017,7 +1017,7 @@ test('registration limits and unused lifetime are configurable', async () => {
 });
 
 test('startup removes expired registrations and respects disabled registration expiry', async () => {
-  const f = fixture(true, 'pending_client_seconds=0\nclient_secret_seconds=0');
+  const f = fixture(true, 'pending_client_seconds=0');
   const app = launch(f);
   const old = await client(app);
   const current = await client(app, loopbackCallback, 'client_secret_post');

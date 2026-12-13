@@ -1330,7 +1330,7 @@ export interface RemoteOAuthConfig {
    */
   client_idle_seconds?: number;
   /**
-   * Absolute lifetime of newly issued confidential client secrets. Defaults to 2592000. Zero issues secrets without an expiration.
+   * Absolute lifetime of newly issued confidential client secrets. Defaults to zero, which issues secrets without an expiration.
    */
   client_secret_seconds?: number;
   /**

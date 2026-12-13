@@ -10851,7 +10851,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 2147483647,
-            "description": "Absolute lifetime of newly issued confidential client secrets. Defaults to 2592000. Zero issues secrets without an expiration."
+            "description": "Absolute lifetime of newly issued confidential client secrets. Defaults to zero, which issues secrets without an expiration."
           },
           "agent_submit_clients": {
             "type": "array",

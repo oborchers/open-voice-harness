@@ -164,10 +164,13 @@ const agentTools = new Set([
   'agent_cancel',
 ]);
 
-export function allowedMcpTool(name: unknown, access?: { submit: boolean; local?: true }): boolean {
+export function allowedMcpTool(
+  name: unknown,
+  access?: { submit: boolean; loopback?: true },
+): boolean {
   if (!access || typeof name !== 'string') return false;
   if (name === 'agent_submit') return access.submit;
-  return access.local === true || agentTools.has(name);
+  return access.loopback === true || agentTools.has(name);
 }
 
 export function allowed(

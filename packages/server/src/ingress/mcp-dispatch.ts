@@ -70,7 +70,7 @@ export class McpDispatch {
     return [
       ...messageTools,
       ...(this.jobs ? agentJobTools : this.agentStatus && !access.remote ? [agentStatusTool] : []),
-      ...(access.local
+      ...(access.loopback
         ? (this.http?.definitions().map((tool) => ({
             name: tool.name,
             description: tool.description,
@@ -122,7 +122,7 @@ export class McpDispatch {
         sender: context.display ?? context.sender,
       });
     const http = this.http;
-    if (context.access.local && http?.definitions().some((tool) => tool.name === name))
+    if (context.access.loopback && http?.definitions().some((tool) => tool.name === name))
       return this.callHttp(http, params, context);
     return callMessageTool(this.messages, params, context);
   }

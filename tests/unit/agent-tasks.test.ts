@@ -712,7 +712,7 @@ test('recorded ACP activity reaches voice status, REST, MCP and the session repo
       backend: 'worker',
       key: '',
       signal: new AbortController().signal,
-      access: { owner: '', submit: false, local: true } as const,
+      access: { owner: '', submit: false, loopback: true } as const,
     };
     expect(await mcp.call('tools/list', {}, context)).toMatchObject({
       tools: expect.arrayContaining([
@@ -896,7 +896,7 @@ test('voice status is compact and active-first while canonical records and MCP r
       backend: 'worker',
       key: '',
       signal: new AbortController().signal,
-      access: { owner: '', submit: false, local: true } as const,
+      access: { owner: '', submit: false, loopback: true } as const,
     };
     const full = (await mcp.call(
       'tools/call',

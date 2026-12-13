@@ -55,7 +55,7 @@ export function remoteOAuth(
       authorizationOptions: { rateLimit: false },
       clientRegistrationOptions: {
         rateLimit: false,
-        clientSecretExpirySeconds: settings.client_secret_seconds ?? 2_592_000,
+        clientSecretExpirySeconds: settings.client_secret_seconds ?? 0,
       },
       revocationOptions: { rateLimit: false },
       tokenOptions: { rateLimit: false },

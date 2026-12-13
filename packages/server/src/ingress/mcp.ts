@@ -191,7 +191,9 @@ export function handleMcp(mcp: MessageMcp, request: Request, identity: RequestId
   return mcp.handle(
     request,
     principal(identity),
-    identity.kind === 'local' ? { owner: '', submit: false, local: true } : jobCredential(identity),
+    identity.kind === 'local'
+      ? { owner: '', submit: false, loopback: true }
+      : jobCredential(identity),
     identity.sender,
     backendSender(identity),
   );

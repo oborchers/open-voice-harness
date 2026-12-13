@@ -299,7 +299,7 @@ test('bootstrap exposes only HTTP tools, principal-owned results and journalled 
       sender: 'alice',
       key: '',
       signal: input.signal,
-      access: { owner: '', submit: false, local: true },
+      access: { owner: '', submit: false, loopback: true },
     },
   );
   expect(JSON.stringify(catalog)).toContain('external_rest');
@@ -436,7 +436,7 @@ test('denied and invalid MCP calls retain their journal without executing, and i
       sender: 'alice',
       key: '',
       signal: context.signal,
-      access: { owner: '', submit: false, local: true },
+      access: { owner: '', submit: false, loopback: true },
     },
   );
   expect(reply['isError']).toBe(true);
