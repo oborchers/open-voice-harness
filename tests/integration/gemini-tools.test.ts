@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeAgent } from '@ovh/agents';
+import { definition } from '@ovh/tools';
 import { parseId } from '@ovh/core/contracts';
 import type {
   AgentEvent,
@@ -26,6 +27,7 @@ type FunctionResponse = {
 };
 type Frame = {
   setup?: object;
+  realtimeInput?: { text?: string };
   toolResponse?: { functionResponses: FunctionResponse[] };
   clientContent?: { turns: { parts: { text: string }[] }[]; turnComplete: boolean };
 };
@@ -440,6 +442,56 @@ test('native approval is sent at the boundary, stays uncertain and forwards the 
       },
     ]);
     expect(runtime.inputs.list()).toEqual([]);
+  } finally {
+    s.close();
+  }
+});
+
+test('Gemini sends a single native pending response and later delivers the actual result', async () => {
+  const s = fixture('');
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<JsonValue>();
+  try {
+    await s.audio();
+    s.runtime.tools.register(definition('slow_tool', 'Slow tool', {}), () => {
+      started.resolve();
+      return finish.promise;
+    });
+    const output = s.provider.result('slow');
+    const call = { id: 'slow', name: 'slow_tool', args: {} };
+    s.provider.call(call);
+    await started.promise;
+    s.time.advance(2000);
+    expect(
+      s.provider.frames.some(
+        ({ realtimeInput }) => realtimeInput?.text === 'Ich warte noch auf das Werkzeug.',
+      ),
+    ).toBe(true);
+    s.time.advance(10000);
+    expect(await output).toMatchObject({
+      id: 'slow',
+      scheduling: 'WHEN_IDLE',
+      response: { output: { status: 'pending' } },
+    });
+    expect((await output).response.error).toBeUndefined();
+    const done = Promise.withResolvers<void>();
+    const stop = s.runtime.store.subscribe(({ type }) => {
+      if (type === 'conversation.transcript') done.resolve();
+    });
+    finish.resolve('tool finished');
+    await done.promise;
+    stop();
+    s.provider.call(call);
+    s.provider.emit({ serverContent: { turnComplete: true } });
+    s.time.advance(1000);
+    expect(
+      s.provider.frames.flatMap(({ toolResponse }) => toolResponse?.functionResponses ?? []),
+    ).toHaveLength(1);
+    expect(
+      s.provider.frames.filter(({ clientContent }) =>
+        JSON.stringify(clientContent)?.includes('tool finished'),
+      ),
+    ).toHaveLength(1);
   } finally {
     s.close();
   }

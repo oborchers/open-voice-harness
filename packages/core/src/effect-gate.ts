@@ -80,7 +80,11 @@ export class EffectGate {
         cancel();
         return;
       }
-      if (this.journal.finish(call, result.envelope, result.state)) return result.envelope;
+      return this.options.store.transaction(() => {
+        if (!this.journal.finish(call, result.envelope, result.state)) return;
+        options.onFinished?.(result.envelope);
+        return result.envelope;
+      });
     } catch (error) {
       cancel();
       if (!signal?.aborted) throw error;
@@ -97,7 +101,8 @@ export class EffectGate {
           background: options.signal !== undefined || backgroundCall(input),
           ...(input.taskId ? { taskId: input.taskId } : {}),
           onStart: () => {
-            if (!this.journal.running(call)) throw new Error('Tool execution interrupted');
+            if (!this.journal.running(call, this.options.boundary.now()))
+              throw new Error('Tool execution interrupted');
           },
         });
       } catch (error) {

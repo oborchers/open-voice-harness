@@ -916,8 +916,18 @@ export interface Snapshot {
   tasks: Task[];
   requests: Request[];
   messages: Message[];
+  activeVoiceTools?: ActiveVoiceTool[];
   typed?: TypedMessage[];
   watermark: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ActiveVoiceTool".
+ */
+export interface ActiveVoiceTool {
+  id: CallId;
+  name: string;
+  startedAt: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -1201,6 +1211,14 @@ export interface ConfigLayer {
         root?: string;
       };
       timeout_ms?: number;
+      /**
+       * Time before Live receives a pending result while the tool continues. Zero disables detachment. Defaults to 12000.
+       */
+      live_wait_ms?: number;
+      /**
+       * Time before Live reports tool progress. Zero disables progress. Defaults to 2000.
+       */
+      live_progress_ms?: number;
       output_bytes?: number;
       search_backend?: string;
       http?: HttpTool[];
@@ -1871,6 +1889,14 @@ export interface RuntimeConfig {
         root?: string;
       };
       timeout_ms?: number;
+      /**
+       * Time before Live receives a pending result while the tool continues. Zero disables detachment. Defaults to 12000.
+       */
+      live_wait_ms?: number;
+      /**
+       * Time before Live reports tool progress. Zero disables progress. Defaults to 2000.
+       */
+      live_progress_ms?: number;
       output_bytes?: number;
       search_backend?: string;
       http?: HttpTool[];
@@ -2508,6 +2534,7 @@ export interface ToolCallData {
   providerGen: number;
   name: string;
   input: JsonValue;
+  startedAt?: string;
   result?: ExternalInput;
   taskId?: TaskId;
   step?: number;

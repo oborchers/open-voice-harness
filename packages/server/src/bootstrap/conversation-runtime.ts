@@ -31,6 +31,7 @@ import type {
 import type { SecretOptions } from '../platform/secrets';
 import { clock } from '../platform/runtime';
 import { identity } from '../platform/runtime';
+import { scheduler } from '../platform/provider';
 import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { typedModel } from './typed-model';
@@ -174,6 +175,12 @@ function assembleVoice(
     gate,
     now: () => clock.now(),
     stop: () => stopTools(services, gate),
+    background: {
+      scheduler: ports.liveScheduler ?? scheduler,
+      profile: provider.profile,
+      result: (name, result) => agentControl.messages.toolResult(name, result),
+      warmCatalog: () => warmVoiceCatalog(provider, services.mcp),
+    },
     allowed: (name, input) => callToolPolicy()(name, input),
     tools: () => services.tools.modelDefinitions(),
     canonical: () => provider.resolved().canonicalTools === true,
@@ -204,6 +211,15 @@ function assembleVoice(
     ruleFiles: services.ruleFiles,
   };
 }
+function warmVoiceCatalog(
+  provider: ReturnType<typeof runtimeLive>,
+  mcp: ReturnType<typeof toolServices>['mcp'],
+): void {
+  const { enabled } = provider.profile().tools ?? {};
+  if (provider.resolved().offerTools && (!enabled || enabled.includes('mcp_discover')))
+    mcp.warmCatalog();
+}
+
 function profileRevision(
   config: ReturnType<typeof configuration>['config'],
   provider: ReturnType<typeof runtimeLive>,

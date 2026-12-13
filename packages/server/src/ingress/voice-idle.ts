@@ -108,7 +108,7 @@ export class VoiceIdle {
       this.speaking ||
       (this.outputPlaying && !this.options.state().away) ||
       this.options.live.immediateWork === true ||
-      this.options.store.hasLiveCalls(this.options.id)
+      this.options.store.voice.hasLiveCalls(this.options.id)
     );
   }
   private agentWorking(): boolean {

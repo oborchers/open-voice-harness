@@ -112,6 +112,10 @@ export class Messages {
     const deliver = (owner: Messages) => owner.notifyInSession(input, principal);
     return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
   }
+  toolResult(name: string, result: import('./contracts').ExternalEnvelope): void {
+    this.announcement(result.id, name, result.text, { text: result.text });
+    this.ports.attention.ready('pause');
+  }
   private notifyInSession(input: NotifyInput, principal: string): MessageView {
     const id = this.ports.store.mutate(
       this.scope('notify', principal),

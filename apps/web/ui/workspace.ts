@@ -63,8 +63,8 @@ export function useWorkspace(ports: Ports) {
     [viewed, history, session.entries, typed],
   );
   const board = useMemo(
-    () => taskBoard(session.tasks, session.requests),
-    [session.tasks, session.requests],
+    () => taskBoard(session.tasks, session.requests, session.activeVoiceTools),
+    [session.tasks, session.requests, session.activeVoiceTools],
   );
   const { title, page } = visibleConversation(viewed, conversations.page, history, items);
   const pending = Object.values(typed).filter(

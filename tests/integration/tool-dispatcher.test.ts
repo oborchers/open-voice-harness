@@ -16,6 +16,7 @@ import { definition } from '@ovh/tools';
 import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
 import type { JsonValue, LiveConnect, LiveEvent } from '@ovh/core/contracts';
 import { provider, client } from './live-tool-helper';
+import { virtualTime } from '../unit/time';
 import type { Output } from './live-tool-helper';
 
 const cleanup: (() => void)[] = [];
@@ -640,3 +641,97 @@ test('one live voice connection discovers and calls same-name MCP tools on disti
   expect(external.text).not.toContain('first');
   expect(remote.counts.call).toBe(1);
 });
+
+for (const transition of ['active call', 'browser reconnect', 'hangup']) {
+  test(`a detached MCP call delivers one result after ${transition}`, async () => {
+    const { httpPeer, put, cleanup: mcpCleanup } = await import('./mcp-helpers');
+    cleanup.push(() =>
+      mcpCleanup
+        .splice(0)
+        .reverse()
+        .forEach((close) => close()),
+    );
+    const release = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
+    const listed = Promise.withResolvers<void>();
+    const opts = options();
+    const remote = httpPeer({
+      callGate: release.promise,
+      onCall: () => entered.resolve(),
+      onList: () => listed.resolve(),
+    });
+    put(
+      join(opts.home, 'mcp.toml'),
+      `config_version=1\n[servers.remote]\ntransport="http"\nurl="${remote.url}"`,
+    );
+    const peer = provider();
+    const time = virtualTime();
+    const runtime = start(opts, { liveSockets: peer.factory, liveScheduler: time.scheduler });
+    cleanup.push(() => runtime.close());
+    cleanup.push(() => release.resolve());
+    const voice = await client(runtime.url, cleanup);
+    await listed.promise;
+    const discovered = peer.result('slow-discover');
+    peer.call('slow-discover', 'mcp_discover', { server: 'remote' });
+    expect(envelope(await discovered).text).toContain('remote__echo');
+    expect(remote.counts.list).toBe(1);
+    expect(peer.requests[0]?.['session']).toMatchObject({
+      delegation: { acknowledgement_delay_ms: 800 },
+    });
+
+    const pending = peer.result('slow-call');
+    peer.call('slow-call', 'mcp_call', {
+      name: 'remote__echo',
+      arguments: '{"text":"late answer"}',
+    });
+    await entered.promise;
+    const id = runtime.store.events(0)[0]!.sessionId;
+    expect(runtime.store.snapshot(id, true).activeVoiceTools?.map(({ name }) => name)).toEqual([
+      'remote__echo',
+    ]);
+    time.advance(2000);
+    expect(peer.requests.filter(({ type }) => type === 'session.commentary.append')).toMatchObject([
+      { delegation_id: null, content: 'I am still waiting for a tool to finish.' },
+    ]);
+    time.advance(10000);
+    expect(outcome(await pending).status).toBe('pending');
+    expect(peer.requests.filter(({ type }) => type === 'response.create')).toHaveLength(2);
+    // The delegate can continue the turn while the remote server has yet to reply.
+    peer.event({ type: 'response.created', response: { id: 'continued' } });
+    peer.event({ type: 'response.completed', response: { id: 'continued' } });
+    expect(runtime.store.calls(id).at(-1)?.state).toBe('running');
+
+    if (transition === 'hangup') {
+      voice.ws.send(JSON.stringify({ type: 'finish' }));
+      await voice.closed;
+    } else if (transition === 'browser reconnect') {
+      voice.ws.close();
+      await voice.closed;
+      await client(runtime.url, cleanup);
+    }
+    const delivered = Promise.withResolvers<void>();
+    cleanup.push(
+      runtime.store.subscribe((event) => {
+        if (
+          event.type === 'conversation.transcript' &&
+          JSON.stringify(event.data).includes('late answer')
+        )
+          delivered.resolve();
+      }),
+    );
+    release.resolve();
+    await delivered.promise;
+    expect(runtime.store.messages(id)).toHaveLength(1);
+    expect(runtime.store.calls(id).at(-1)?.state).toBe('succeeded');
+    expect(runtime.store.snapshot(id, true).activeVoiceTools).toEqual([]);
+    expect(peer.requests.filter(({ type }) => type === 'response.item.create')).toHaveLength(2);
+    if (transition !== 'hangup') await Bun.sleep(550);
+    time.advance(1000);
+    const results = peer.requests.filter(
+      ({ type, content }) =>
+        type === 'session.commentary.append' && String(content).includes('late answer'),
+    );
+    expect(results).toHaveLength(transition === 'hangup' ? 0 : 1);
+    expect(remote.counts.call).toBe(1);
+  });
+}

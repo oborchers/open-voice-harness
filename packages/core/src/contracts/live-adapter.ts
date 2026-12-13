@@ -39,6 +39,8 @@ export type LiveDetection = Pick<
 export type LiveConnectionConfig = Pick<LiveConnect, 'model' | 'voice' | 'options'>;
 
 export interface LiveAdapterInput {
+  /** The runtime requests a separate progress update for slow tools. */
+  toolProgress?: boolean;
   settings: Readonly<Record<string, AdapterSettingValue>>;
   explicitSettings: Readonly<Record<string, AdapterSettingValue>>;
   options?: LiveConnect['options'];

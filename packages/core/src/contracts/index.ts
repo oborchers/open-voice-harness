@@ -30,3 +30,5 @@ export {
   diagnosticPreview,
   diagnosticMessage,
 } from './diagnostic-text';
+
+export { activeVoiceTool, voiceToolName } from './voice-tools';

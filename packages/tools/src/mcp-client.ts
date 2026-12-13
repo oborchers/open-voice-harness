@@ -27,6 +27,7 @@ export class McpClient {
   private readonly expired = new WeakSet<Client>();
   private transport: Transport | undefined;
   private connecting: Promise<Client> | undefined;
+  private warmed: ReturnType<McpClient['fetchPage']> | undefined;
   private epoch = 0;
   private retryAt = 0;
   private failures = 0;
@@ -134,6 +135,7 @@ export class McpClient {
     if (capabilities?.tools?.listChanged)
       client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
         this.changes.tools++;
+        this.warmed = undefined;
         this.onToolsChanged?.();
       });
     if (capabilities?.prompts?.listChanged)
@@ -157,6 +159,7 @@ export class McpClient {
       if (this.client === client && sessionExpired(error, transport)) {
         this.expired.add(client);
         this.changes.tools++;
+        this.warmed = undefined;
         this.onToolsChanged?.();
         this.failure(error);
         this.retryAt = 0;
@@ -174,15 +177,7 @@ export class McpClient {
         this.connecting = undefined;
       });
     }
-    if (!signal) return this.connecting;
-    const { promise, reject } = Promise.withResolvers<never>();
-    const abort = () => reject(signal.reason);
-    signal.addEventListener('abort', abort, { once: true });
-    try {
-      return await Promise.race([this.connecting, promise]);
-    } finally {
-      signal.removeEventListener('abort', abort);
-    }
+    return abortable(this.connecting, signal);
   }
   private async open(): Promise<Client> {
     const epoch = this.epoch;
@@ -214,7 +209,31 @@ export class McpClient {
     this.retryAt = this.runtime.now() + Math.min(60000, 1000 * 2 ** this.failures++);
     this.disconnect();
   }
+  warmCatalog(): void {
+    if (this.warmed) return;
+    const warm = this.fetchPage();
+    this.warmed = warm;
+    const discard = () => {
+      if (this.warmed === warm) this.warmed = undefined;
+    };
+    void warm.then((page) => {
+      if (!('tools' in page)) discard();
+    }, discard);
+  }
   async discover(cursor?: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    if (!this.connecting) this.syncGrant();
+    if (cursor === undefined && this.warmed) {
+      const warm = this.warmed;
+      const page = await abortable(warm, signal);
+      if (this.warmed === warm) {
+        this.warmed = undefined;
+        if ('tools' in page) return page;
+      }
+    }
+    return this.fetchPage(cursor, signal);
+  }
+  private async fetchPage(cursor?: string, signal?: AbortSignal) {
     try {
       return await this.read(async (client, options) => {
         if (!client.getServerCapabilities()?.tools) return { status: 'unsupported' };
@@ -292,6 +311,7 @@ export class McpClient {
     return this.loginFlow.login(signal);
   }
   private disconnect(): void {
+    this.warmed = undefined;
     this.epoch++;
     this.stderr?.();
     this.stderr = undefined;
@@ -374,4 +394,17 @@ async function contextRequest(
   if (input.action === 'subscribe') await client.subscribeResource({ uri: target }, options);
   else await client.unsubscribeResource({ uri: target }, options);
   return { status: 'ready' };
+}
+
+async function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  signal.throwIfAborted();
+  const { promise, reject } = Promise.withResolvers<never>();
+  const abort = () => reject(signal.reason);
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    return await Promise.race([work, promise]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
 }

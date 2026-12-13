@@ -1,4 +1,5 @@
-import { externalEnvelope } from '@ovh/core';
+import { externalEnvelope, profileText } from '@ovh/core';
+import { voiceToolName } from '@ovh/core/contracts';
 import { ToolOrder } from '@ovh/agents';
 import type { EffectGate, Store } from '@ovh/core';
 import type {
@@ -9,6 +10,8 @@ import type {
   JsonValue,
   LiveTool,
   ToolSchedule,
+  Scheduler,
+  RuntimeConfig,
 } from '@ovh/core/contracts';
 
 type ToolRequest = Extract<LiveEvent, { type: 'toolRequested' }>;
@@ -16,6 +19,8 @@ interface PendingCall {
   key: string;
   event: ToolRequest;
   abort: AbortController;
+  deferred?: true;
+  clearTimers?: () => void;
 }
 
 export class ToolDispatcher {
@@ -34,6 +39,12 @@ export class ToolDispatcher {
       gate: EffectGate;
       now: () => string;
       stop: () => void;
+      background?: {
+        scheduler: Scheduler;
+        profile(): RuntimeConfig['profile'];
+        result(name: string, result: ExternalEnvelope): void;
+        warmCatalog(): void;
+      };
       allowed?: (name: string, input: JsonValue) => boolean;
       tools?(): LiveTool[];
       canonical?(): boolean;
@@ -62,8 +73,10 @@ export class ToolDispatcher {
       !this.options.store.accepts(this.options.sessionId, { providerGen: event.providerGen })
     )
       return;
-    if (event.type === 'ready') this.generation = event.providerGen;
-    else if (event.type === 'closed') this.interrupt();
+    if (event.type === 'ready') {
+      this.generation = event.providerGen;
+      this.options.background?.warmCatalog();
+    } else if (event.type === 'closed') this.interrupt();
     else if (event.type === 'toolRequested' && this.generation === event.providerGen)
       this.request(event);
     else if (event.type === 'toolCancelled') {
@@ -115,9 +128,12 @@ export class ToolDispatcher {
           const entry = group[index]!;
           const { event, abort } = entry;
           if (abort.signal.aborted) return;
-          const result = await this.dispatch(event, input, abort.signal, schedule);
-          this.release(entry);
-          if (result && !abort.signal.aborted) this.submit(event, result);
+          try {
+            const result = await this.dispatch(entry, input, schedule);
+            if (result && !entry.deferred && !abort.signal.aborted) this.submit(event, result);
+          } finally {
+            this.release(entry);
+          }
         },
       );
     } catch {
@@ -127,19 +143,18 @@ export class ToolDispatcher {
         )
       )
         this.interrupt();
-    } finally {
-      for (const entry of group) this.release(entry);
     }
   }
   private release(entry: PendingCall): void {
+    entry.clearTimers?.();
     if (this.pending.get(entry.key) === entry) this.pending.delete(entry.key);
   }
-  private dispatch(
-    event: ToolRequest,
-    input: JsonValue,
-    signal: AbortSignal,
-    schedule: ToolSchedule,
-  ) {
+  private dispatch(entry: PendingCall, input: JsonValue, schedule: ToolSchedule) {
+    const {
+      event,
+      abort: { signal },
+    } = entry;
+    this.watch(entry);
     return this.options.gate.run(
       {
         scope: `live:${event.callScope}`,
@@ -152,12 +167,67 @@ export class ToolDispatcher {
       {
         signal,
         schedule,
+        onFinished: (result) => {
+          if (entry.deferred)
+            this.options.background?.result(voiceToolName(event.name, input), result);
+        },
         ...(this.options.canonical?.() ? { canonical: true, retainResultSource: true } : {}),
         ...(this.options.allowed && !this.options.allowed(event.name, input)
           ? { allowedTools: [] }
           : {}),
       },
     );
+  }
+  private watch(entry: PendingCall): void {
+    const { event } = entry;
+    const background = this.options.background;
+    if (!background) return;
+    const profile = background.profile();
+    const suffix = /^de(?:-|$)/i.test(profile.language ?? '') ? '_de' : '';
+    const progress = profile.strings['tool_progress' + suffix];
+    const wait = profile.tools?.live_wait_ms ?? 12000;
+    const interval = profile.tools?.live_progress_ms ?? 2000;
+    const cancelProgress =
+      progress && interval > 0 && (!wait || interval < wait)
+        ? background.scheduler.after(interval, () => {
+            if (this.generation !== event.providerGen) return;
+            try {
+              const text = profileText(progress);
+              if (this.options.live.toolProgress) this.options.live.toolProgress(text);
+              else this.options.live.inject(text, 'spoken');
+            } catch {
+              // Progress is best effort. The effect and its result are independent.
+            }
+          })
+        : undefined;
+    const cancelWait =
+      wait > 0
+        ? background.scheduler.after(wait, () =>
+            this.detach(entry, profile.strings['tool_pending' + suffix]),
+          )
+        : undefined;
+    entry.clearTimers = () => {
+      cancelProgress?.();
+      cancelWait?.();
+    };
+  }
+  private detach(entry: PendingCall, instruction: string | undefined): void {
+    const { event } = entry;
+    if (this.generation !== event.providerGen || entry.abort.signal.aborted) return;
+    entry.deferred = true;
+    const result = this.envelope(
+      `pending:${event.callId}`,
+      JSON.stringify({ status: 'pending', message: instruction }),
+      `tool:${event.name}`,
+    );
+    try {
+      this.submit(event, result);
+    } catch {
+      // A reconnect can close the result channel. The back-channel still owns the outcome.
+    }
+  }
+  get hasDeferred(): boolean {
+    return [...this.pending.values()].some(({ deferred }) => deferred);
   }
   private submit(
     event: Extract<LiveEvent, { type: 'toolRequested' }>,
@@ -172,15 +242,18 @@ export class ToolDispatcher {
   }
   private interrupt(): void {
     this.generation = undefined;
-    for (const { abort } of this.pending.values()) abort.abort();
-    this.pending.clear();
+    for (const entry of this.pending.values()) {
+      if (entry.deferred && !this.closed) continue;
+      entry.abort.abort();
+      this.release(entry);
+    }
     this.batches.clear();
     this.order = this.order.follow();
     this.options.stop();
   }
   close(): void {
-    this.interrupt();
     this.closed = true;
+    this.interrupt();
     this.unsubscribers.forEach((unsubscribe) => unsubscribe());
   }
 }

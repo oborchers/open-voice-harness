@@ -30,7 +30,6 @@ import {
   actionableCalls,
   failedForwards,
   initializeSchema,
-  liveCalls,
   openMessages,
   openRequests,
   openTasks,
@@ -383,13 +382,6 @@ export class Store {
       'records_call_results',
     );
   }
-  hasLiveCalls(id: SessionId): boolean {
-    return !!this.db
-      .query(
-        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls} LIMIT 1`,
-      )
-      .get(id);
-  }
   hasWorkingTasks(id: SessionId): boolean {
     return !!this.db
       .query(
@@ -532,7 +524,9 @@ export class Store {
       tasks: this.matchRecords(id, openTasks, [], 'records_open_tasks'),
       requests: this.openRequests(id),
       messages: this.messages(id, 'queued'),
-      ...(includeTyped ? { typed: this.typed.active(id) } : {}),
+      ...(includeTyped
+        ? { typed: this.typed.active(id), activeVoiceTools: this.voice.activeTools(id) }
+        : {}),
       watermark: this.watermark(),
     }));
   }

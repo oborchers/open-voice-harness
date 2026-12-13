@@ -71,6 +71,13 @@ export class McpTools implements McpCall {
       }),
     );
   }
+  warmCatalog(): void {
+    for (const server of this.servers.values()) {
+      // Executables start only through discovery, with its hooks and disclosure.
+      if (server.source.config.transport !== 'http') continue;
+      server.warmCatalog();
+    }
+  }
   list(): JsonValue {
     return [...this.servers.values()].map((server) => ({
       name: server.source.name,

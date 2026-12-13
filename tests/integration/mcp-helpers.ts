@@ -42,6 +42,7 @@ export function httpPeer(
     result?: JsonValue;
     callGate?: Promise<void>;
     onCall?: (args: JsonValue | undefined) => void;
+    onList?: () => void;
     agentAttachments?: boolean;
     oauth?: boolean;
     refreshGate?: Promise<void>;
@@ -208,6 +209,7 @@ export function httpPeer(
         };
       } else if (value.method === 'tools/list') {
         counts.list++;
+        options.onList?.();
         if (options.tools)
           return Response.json({ jsonrpc: '2.0', id: value.id, result: { tools: options.tools } });
         if (options.mode === 'agent') {

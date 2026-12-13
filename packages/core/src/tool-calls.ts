@@ -1,5 +1,12 @@
 import { parseId } from './contracts';
-import type { Call, ExternalEnvelope, Identity, SessionId, ToolCallData } from './contracts';
+import type {
+  Call,
+  ExternalEnvelope,
+  Identity,
+  JsonValue,
+  SessionId,
+  ToolCallData,
+} from './contracts';
 import { ToolCallData as validData } from './generated/validators.js';
 import type { Store } from './store';
 
@@ -36,10 +43,13 @@ export class ToolCalls {
       return { call, fresh: true };
     });
   }
-  running(call: Call): boolean {
+  running(call: Call, startedAt: string): boolean {
     const current = this.store.callState(this.sessionId, call.id);
     if (current !== 'requested' && current !== 'waiting_input') return false;
     call.state = 'running';
+    const data = this.data(call);
+    if (data.scope.startsWith('live:'))
+      call.data = { ...(call.data as Record<string, JsonValue>), startedAt };
     this.store.putRecord(call);
     return true;
   }

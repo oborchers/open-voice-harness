@@ -39,6 +39,8 @@ export interface EffectRunOptions {
   allowedTools?: readonly string[];
   /** Queue a fresh effect while the journal can already report its requested state. */
   schedule?: ToolSchedule;
+  /** Persist a dependent record in the same transaction as the outcome. */
+  onFinished?: (result: import('./generated').ExternalEnvelope) => void;
 }
 
 export type ToolSchedule = <T>(run: () => Promise<T>) => Promise<T>;

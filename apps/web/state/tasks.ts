@@ -1,4 +1,4 @@
-import type { Request, Task } from '@ovh/core/contracts';
+import type { ActiveVoiceTool, Request, Task } from '@ovh/core/contracts';
 import { approvalView } from './approvals';
 import type { ApprovalView } from './approvals';
 import { fields, list, text } from './json';
@@ -100,6 +100,7 @@ export interface Board {
   loose: ApprovalView[];
   waiting: number;
   summary: string;
+  voiceTools: ActiveVoiceTool[];
 }
 function summary(tasks: TaskView[], approvals: ApprovalView[]): string {
   const [first] = approvals;
@@ -113,7 +114,11 @@ function summary(tasks: TaskView[], approvals: ApprovalView[]): string {
   return '';
 }
 /** Newest first, with everything that needs the user on top. */
-export function taskBoard(tasks: Record<string, Task>, requests: Record<string, Request>): Board {
+export function taskBoard(
+  tasks: Record<string, Task>,
+  requests: Record<string, Request>,
+  activeVoiceTools: Record<string, ActiveVoiceTool> = {},
+): Board {
   const approvals = Object.values(requests)
     .map(approvalView)
     .filter((value): value is ApprovalView => !!value);
@@ -126,10 +131,18 @@ export function taskBoard(tasks: Record<string, Task>, requests: Record<string, 
       ),
     )
     .sort((a, b) => Number(b.tone === 'needs') - Number(a.tone === 'needs'));
+  const voiceTools = Object.values(activeVoiceTools);
+  const toolStatus =
+    voiceTools.length === 1
+      ? `Running ${voiceTools[0]!.name}`
+      : voiceTools.length > 1
+        ? `${voiceTools.length} voice tools are running`
+        : '';
   return {
     tasks: views,
+    voiceTools,
     loose: approvals.filter((approval) => !approval.taskId || !tasks[approval.taskId]),
     waiting: approvals.length,
-    summary: summary(views, approvals),
+    summary: summary(views, approvals) || toolStatus,
   };
 }

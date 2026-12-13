@@ -73,7 +73,7 @@ test('restart cancels pending effects and marks only started effects unknown', (
       'unknown',
       'denied',
     ]);
-    expect(restarted.running(calls[0]!)).toBe(false);
+    expect(restarted.running(calls[0]!, '2026-12-13T00:00:00.000Z')).toBe(false);
     for (const [index, providerCallId] of states.entries()) {
       const prior = restarted.prepare({ ...input, providerCallId });
       expect(prior).toMatchObject({ fresh: false, call: { id: calls[index]!.id } });
