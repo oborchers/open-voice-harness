@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import type { AdapterSettingValue, AdapterSettingsValues, LiveSettings } from '@ovh/core/contracts';
 import type { LivePreferences } from './live-preferences';
@@ -126,22 +127,26 @@ function AdapterFields({
           (field) => !isReasoning(field) && (field.group ?? 'voice') === id,
         );
         const heading = id === 'voice' && part === 'models' ? 'Model' : title;
-        return fields.length ? (
-          <section key={id} className="space-y-3">
-            <h4 className="text-xs font-medium text-muted">{heading}</h4>
-            {fields.map((field) => (
-              <AdapterSetting
-                key={field.key}
-                field={field}
-                value={settings.values[field.key]}
-                disabled={disabled}
-                change={(value) => change(field.key, value)}
-              />
-            ))}
-          </section>
-        ) : null;
+        return (
+          <Fragment key={id}>
+            {fields.length > 0 && (
+              <section className="space-y-3">
+                <h4 className="text-xs font-medium text-muted">{heading}</h4>
+                {fields.map((field) => (
+                  <AdapterSetting
+                    key={field.key}
+                    field={field}
+                    value={settings.values[field.key]}
+                    disabled={disabled}
+                    change={(value) => change(field.key, value)}
+                  />
+                ))}
+              </section>
+            )}
+            {id === 'voice' && reasoning}
+          </Fragment>
+        );
       })}
-      {reasoning}
       <details className="text-sm">
         <summary className="min-h-11 cursor-pointer py-3 font-medium">Setting sources</summary>
         <dl className="grid grid-cols-2 gap-3 text-xs text-muted">

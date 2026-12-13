@@ -180,13 +180,15 @@ const responsesFields = {
   visibleWhen: { key: 'delegation', value: 'responses' },
 } as const;
 
+const [firstResponsesModel, ...otherResponsesModels] = responsesModels;
+const modelOption = ({ id, label }: (typeof responsesModels)[number]) => ({ value: id, label });
+
 const responsesSettings: LiveAdapterDescriptor['settings'] = [
   {
-    key: 'responsesModel',
-    label: 'Model',
-    kind: 'choice',
-    writable: 'browser',
-    options: responsesModels.map(({ id, label }) => ({ value: id, label })),
+    ...choice('responsesModel', 'Model', [
+      modelOption(firstResponsesModel),
+      ...otherResponsesModels.map(modelOption),
+    ]),
     ...responsesFields,
     customChoice: true,
   },

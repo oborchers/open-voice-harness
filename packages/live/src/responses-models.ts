@@ -16,7 +16,7 @@ interface ResponsesModel {
   checked: string;
 }
 
-export const responsesModels: readonly ResponsesModel[] = [
+export const responsesModels: readonly [ResponsesModel, ...ResponsesModel[]] = [
   {
     id: 'gpt-6-luna',
     label: 'GPT-6 Luna',

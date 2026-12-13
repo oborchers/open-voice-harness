@@ -102,13 +102,14 @@ export class GptDelegationUpdate {
       ...(this.summary ? { summary: this.summary } : {}),
       ...(effort ? { effort } : {}),
     };
-    const previous = this.attempts.get(change.id)?.previous ?? this.confirmed;
+    const eventId = `delegation_update_${change.id}`;
+    const previous = this.attempts.get(eventId)?.previous ?? this.confirmed;
     const attempt = { change, previous, acknowledged: false };
-    this.attempts.set(change.id, attempt);
+    this.attempts.set(eventId, attempt);
     if (
       this.send({
         type: gptProviderEvents.updateSession,
-        event_id: change.id,
+        event_id: eventId,
         session: {
           delegation: { responses: { model, ...(effort || this.summary ? { reasoning } : {}) } },
         },
@@ -116,7 +117,7 @@ export class GptDelegationUpdate {
     ) {
       this.sentEffort ||= Boolean(effort);
     } else {
-      this.attempts.delete(change.id);
+      this.attempts.delete(eventId);
     }
   }
 
@@ -128,9 +129,9 @@ export class GptDelegationUpdate {
     const attempt = this.attempts.get(id);
     if (!attempt) return true;
     if (type === gptProviderEvents.sessionUpdated) {
-      this.confirm(attempt);
+      this.confirm(id, attempt);
     } else {
-      this.reject(attempt, error);
+      this.reject(id, attempt, error);
     }
     return true;
   }
@@ -142,11 +143,12 @@ export class GptDelegationUpdate {
     this.attempts.clear();
   }
 
-  private confirm({ change }: Attempt): void {
+  private confirm(eventId: string, { change, acknowledged }: Attempt): void {
+    if (acknowledged) return;
     // Acknowledgments reflect commands in transport order. Drop superseded attempts
     // once the provider acknowledges the newer command.
     for (const [id, attempt] of this.attempts) {
-      if (id === change.id) {
+      if (id === eventId) {
         attempt.previous = this.confirmed ?? attempt.previous;
         attempt.acknowledged = true;
         break;
@@ -157,9 +159,13 @@ export class GptDelegationUpdate {
     this.finish(change, 'applied');
   }
 
-  private reject({ change, previous, acknowledged }: Attempt, error: Record<string, unknown>) {
+  private reject(
+    eventId: string,
+    { change, previous, acknowledged }: Attempt,
+    error: Record<string, unknown>,
+  ) {
     if (acknowledged) this.confirmed = previous;
-    this.attempts.delete(change.id);
+    this.attempts.delete(eventId);
     const message = text(error['message']) || text(error['code']);
     const previousModel =
       error['code'] === 'responses_validation_failed' ? undefined : this.confirmed?.model;

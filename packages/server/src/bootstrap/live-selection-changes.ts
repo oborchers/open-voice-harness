@@ -47,7 +47,7 @@ export function liveSelectionChanges(
       )
         return get(id);
 
-      const changeId = identity.next('delegation_update');
+      const changeId = identity.next('reasoning');
       const adapter = activeAdapter(id);
       const next = { ...current, changeId, status: 'next-call' } as const;
       if (!adapter?.updateDelegation) return next;

@@ -35,6 +35,10 @@ async function wave(path: string): Promise<Int16Array> {
   return audio;
 }
 const [inputPath, reportPath] = process.argv.slice(2);
+if (inputPath === '--reasoning-update') {
+  const { probeReasoning } = await import('./reasoning-probe');
+  process.exit(await probeReasoning(reportPath ?? ''));
+}
 if (!inputPath || !reportPath)
   throw new Error('Usage: voice-probe.ts <question.wav> <report.json>');
 if (!process.env['OPENAI_API_KEY'])
