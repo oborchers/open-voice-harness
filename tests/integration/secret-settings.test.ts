@@ -222,8 +222,10 @@ api_key = "secret:VOICE_TOKEN"
       headers: { Host: 'harness.example', ...Object.fromEntries(new Headers(headers)) },
     });
   try {
-    expect((await call('settings/secrets')).status).toBe(401);
-    expect((await call('settings/secrets', { Authorization: `Bearer ${token}` })).status).toBe(401);
+    for (const path of ['settings/secrets', 'v1/settings/secrets']) {
+      expect((await call(path)).status).toBe(401);
+      expect((await call(path, { Authorization: `Bearer ${token}` })).status).toBe(401);
+    }
     const login = await call('auth/login');
     const provider = await fetch(login.headers.get('location')!, { redirect: 'manual' });
     const callback = new URL(provider.headers.get('location')!);

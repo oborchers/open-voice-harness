@@ -341,7 +341,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
           auth={auth}
           calling={ws.calling}
           folder={ws.folder}
-          status={<SettingsStatus ws={ws} leave={() => ports.env.route.go('/')} />}
+          status={<SettingsStatus ws={ws} leave={ports.env.route.home} />}
         />
       )}
     </Tooltip.Provider>

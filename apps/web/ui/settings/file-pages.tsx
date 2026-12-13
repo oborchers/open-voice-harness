@@ -13,7 +13,8 @@ function Files({ entries, children }: { entries: Entry[]; children?: ReactNode }
       {children}
       <p className="text-sm text-muted">
         There is nothing to change here yet. Edit these files, then restart OVH. ~/.ovh is your OVH
-        home, which --home moves. Project files count only in a folder you trusted with ovh trust.
+        home, which the <code className="whitespace-nowrap">--home</code> option moves. Project
+        files count only in a folder you trusted with ovh trust.
       </p>
       <ul className="divide-y divide-line rounded-xl border border-line">
         {entries.map(({ title, paths, detail }) => (
@@ -32,7 +33,11 @@ function Files({ entries, children }: { entries: Entry[]; children?: ReactNode }
   );
 }
 
-const profileFile = (profile: string) => `~/.ovh/profiles/${profile}/profile.toml`;
+/** The trusted project file overrides the one in the OVH home. */
+const profileFiles = (profile: string) => [
+  `~/.ovh/profiles/${profile}/profile.toml`,
+  `.ovh/profiles/${profile}/profile.toml in your project`,
+];
 
 export function Personalization({ profile }: { profile: string }) {
   return (
@@ -42,7 +47,7 @@ export function Personalization({ profile }: { profile: string }) {
           title: 'Language and instructions',
           detail:
             'language, prompt, backend_prompt and the spoken phrases under [profile.strings].',
-          paths: [profileFile(profile)],
+          paths: profileFiles(profile),
         },
         {
           title: 'Rules',
@@ -71,7 +76,7 @@ export function McpServers({ profile }: { profile: string }) {
         {
           title: 'Selection',
           detail: 'mcp_servers in your profile names the servers to use.',
-          paths: [profileFile(profile)],
+          paths: profileFiles(profile),
         },
         {
           title: 'Status and sign-in',
@@ -137,12 +142,12 @@ export function Advanced({ profile }: { profile: string }) {
         {
           title: 'Audio and call behaviour',
           detail: '[profile.detector], [profile.player], [profile.recovery] and [profile.idle].',
-          paths: [profileFile(profile)],
+          paths: profileFiles(profile),
         },
         {
           title: 'Limits',
           detail: 'Attachments, tool time and output limits, budgets and summary limits.',
-          paths: [profileFile(profile)],
+          paths: profileFiles(profile),
         },
         {
           title: 'Hooks',

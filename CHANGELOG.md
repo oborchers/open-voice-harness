@@ -8,6 +8,7 @@
 - API keys are entered on the settings page. `/settings/secrets` redirects there, and `POST /settings/secrets` keeps the same access rules.
 - "Unlock more" is split into the Tools and Agents pages, and Sounds moved to Voice & audio.
 - The start page no longer shows the working folder. Settings show the folder and profile.
+- The app can no longer be shown inside a frame on another page, because keys are entered in it.
 
 ### Added
 

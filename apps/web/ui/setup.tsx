@@ -149,6 +149,9 @@ export function SetupGate({
     return (
       <SetupFrame title="API keys" theme={theme}>
         <ApiKeys api={api} />
+        <a href="/" className="mt-4 inline-block text-sm font-medium text-accent underline">
+          Back to app
+        </a>
       </SetupFrame>
     );
   if (status?.status === 'ready') {

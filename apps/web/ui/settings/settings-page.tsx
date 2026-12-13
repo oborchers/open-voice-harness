@@ -1,6 +1,6 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Folder, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { narrowQuery } from '../../platform/browser';
+import { narrowQuery, type BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
 import { cn } from '../cn';
 import { useMedia } from '../hooks';
@@ -8,7 +8,13 @@ import { PageContent, type ContentProps } from './content';
 import { groups, pageOf, pathOf, root, type PageId } from './pages';
 
 /** The folder comes with the conversation, the profile with the effective configuration. */
-function Workspace({ folder, profile }: { folder: string | undefined; profile: string }) {
+function Workspace({
+  folder,
+  profile,
+}: {
+  folder: string | undefined;
+  profile?: string | undefined;
+}) {
   const name = folder?.split('/').filter(Boolean).at(-1);
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-line bg-raise p-3 text-sm">
@@ -19,7 +25,7 @@ function Workspace({ folder, profile }: { folder: string | undefined; profile: s
       </p>
       <p className="flex items-center gap-2 text-muted">
         <UserRound className="size-4 shrink-0" aria-hidden="true" />
-        Profile: {profile}
+        Profile: {profile ?? '…'}
       </p>
     </div>
   );
@@ -69,10 +75,16 @@ function Nav({
   );
 }
 
-function PageHead({ page, title }: { page: PageId; title: boolean }) {
-  const { label, description, chips } = pageOf(page);
+/** Moves focus to the heading of the view that appeared, after a closing menu has let go of it. */
+function useHeadingFocus({ later }: BrowserEnv, key: string) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus({ preventScroll: true }), [page]);
+  useEffect(() => later(() => heading.current?.focus({ preventScroll: true })), [later, key]);
+  return heading;
+}
+
+function PageHead({ env, page, title }: { env: BrowserEnv; page: PageId; title: boolean }) {
+  const { label, description, chips } = pageOf(page);
+  const heading = useHeadingFocus(env, page);
   return (
     <div className="mb-6 space-y-2">
       <h2
@@ -94,6 +106,7 @@ function PageHead({ page, title }: { page: PageId; title: boolean }) {
   );
 }
 
+/** Undefined until the server has said which profile runs; a guess could name the wrong file. */
 function useProfile(ports: ContentProps['ports']) {
   const [profile, setProfile] = useState<string>();
   useEffect(() => {
@@ -106,7 +119,7 @@ function useProfile(ports: ContentProps['ports']) {
       current = false;
     };
   }, [ports]);
-  return profile ?? 'default';
+  return profile;
 }
 
 type Props = Omit<ContentProps, 'profile'> & {
@@ -116,84 +129,81 @@ type Props = Omit<ContentProps, 'profile'> & {
   status: ReactNode;
 };
 
-function Phone({ page, folder, status, profile, ...content }: Props & { profile: string }) {
-  const { route } = content.ports.env;
+function PhoneBar({ env, page }: { env: BrowserEnv; page: PageId | '' }) {
+  const list = useHeadingFocus(env, page);
   return (
-    <>
-      <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line px-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="px-2"
-          onClick={() => route.back(page ? root : '/')}
-        >
-          <ChevronLeft className="size-5" aria-hidden="true" /> Back
-        </Button>
-        <h1 className="flex-1 truncate pr-16 text-center text-base font-semibold">
-          {page ? pageOf(page).label : 'Settings'}
-        </h1>
-      </div>
-      {status}
-      <main
-        key={page}
-        className={cn('min-h-0 flex-1 overflow-y-auto py-4', page ? 'px-4' : 'px-3')}
+    <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line px-3">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="px-2"
+        onClick={() => env.route.back(page ? root : '/')}
       >
-        {page ? (
-          <>
-            <PageHead page={page} title={false} />
-            <PageContent {...content} page={page} profile={profile} />
-          </>
-        ) : (
-          <div className="space-y-3">
-            <Workspace folder={folder} profile={profile} />
-            <Nav page="" phone select={(next) => route.go(pathOf(next))} />
-          </div>
-        )}
-      </main>
-    </>
+        <ChevronLeft className="size-5" aria-hidden="true" /> Back
+      </Button>
+      <h1
+        ref={page ? undefined : list}
+        tabIndex={-1}
+        className="flex-1 truncate pr-16 text-center text-base font-semibold outline-none"
+      >
+        {page ? pageOf(page).label : 'Settings'}
+      </h1>
+    </div>
   );
 }
 
-function Desktop({ page, folder, status, profile, ...content }: Props & { profile: string }) {
-  const { route } = content.ports.env;
-  const shown = page || 'models';
+function SideBar({ env, page }: { env: BrowserEnv; page: PageId }) {
+  const { route } = env;
   return (
-    <>
-      <aside className="flex w-72 shrink-0 flex-col border-r border-line bg-side">
-        <div className="px-3 pt-3">
-          <Button variant="ghost" size="sm" onClick={() => route.back('/')}>
-            <ArrowLeft className="size-4" aria-hidden="true" /> Back to app
-          </Button>
-        </div>
-        <h1 className="px-6 pt-2 pb-3 text-lg font-semibold">Settings</h1>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-          {/* Switching pages replaces the address, so Back leaves settings. */}
-          <Nav page={shown} phone={false} select={(next) => route.replace(pathOf(next))} />
-        </div>
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
+    <aside className="flex w-72 shrink-0 flex-col border-r border-line bg-side">
+      <div className="px-3 pt-3">
+        <Button variant="ghost" size="sm" onClick={() => route.back('/')}>
+          <ArrowLeft className="size-4" aria-hidden="true" /> Back to app
+        </Button>
+      </div>
+      <h1 className="px-6 pt-2 pb-3 text-lg font-semibold">Settings</h1>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        {/* Switching pages replaces the address, so Back leaves settings. */}
+        <Nav page={page} phone={false} select={(next) => route.replace(pathOf(next))} />
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * One tree for both widths: resizing keeps the page mounted, with what was typed into it and a
+ * token that is shown only once.
+ */
+export function SettingsPage({ page, folder, status, ...content }: Props) {
+  const { env } = content.ports;
+  const phone = useMedia(content.ports, narrowQuery);
+  const profile = useProfile(content.ports);
+  const shown = page || (phone ? '' : 'models');
+  const workspace = <Workspace folder={folder} profile={profile} />;
+  return (
+    <div className={cn('fixed inset-0 z-20 flex bg-bg text-ink', phone && 'flex-col')}>
+      {phone ? <PhoneBar env={env} page={page} /> : <SideBar env={env} page={shown || 'models'} />}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {status}
         <main key={shown} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-3xl px-8 py-8">
-            <div className="mb-7">
-              <Workspace folder={folder} profile={profile} />
-            </div>
-            <PageHead page={shown} title />
-            <PageContent {...content} page={shown} profile={profile} />
+          <div
+            className={phone ? cn('py-4', shown ? 'px-4' : 'px-3') : 'mx-auto max-w-3xl px-8 py-8'}
+          >
+            {!phone && <div className="mb-7">{workspace}</div>}
+            {shown ? (
+              <>
+                <PageHead env={env} page={shown} title={!phone} />
+                <PageContent {...content} page={shown} profile={profile} />
+              </>
+            ) : (
+              <div className="space-y-3">
+                {workspace}
+                <Nav page="" phone select={(next) => env.route.go(pathOf(next))} />
+              </div>
+            )}
           </div>
         </main>
       </div>
-    </>
-  );
-}
-
-export function SettingsPage(props: Props) {
-  const phone = useMedia(props.ports, narrowQuery);
-  const profile = useProfile(props.ports);
-  const Layout = phone ? Phone : Desktop;
-  return (
-    <div className={cn('fixed inset-0 z-20 flex bg-bg text-ink', phone && 'flex-col')}>
-      <Layout {...props} profile={profile} />
     </div>
   );
 }

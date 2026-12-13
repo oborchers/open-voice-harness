@@ -368,6 +368,7 @@ test('the route changes the address without a reload and goes back only within t
         paths[paths.length - 1] = path;
       },
       back: () => void went++,
+      go: (delta: number) => void (went -= delta),
     },
     addEventListener: (_name: string, work: () => void) => popped.add(work),
     removeEventListener: (_name: string, work: () => void) => popped.delete(work),
@@ -384,6 +385,10 @@ test('the route changes the address without a reload and goes back only within t
   expect([went, changes]).toEqual([1, 3]);
   popped.forEach((work) => work());
   expect(changes).toBe(4);
+  route.go('/settings/mcp');
+  route.home();
+  // The first visit was inside settings, so there is no start view to step back to.
+  expect([route.path(), went]).toEqual(['/', 1]);
   unwatch();
   expect(popped.size).toBe(0);
 });

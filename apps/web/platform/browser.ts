@@ -14,12 +14,16 @@ interface Route {
   replace: (path: string) => void;
   /** Returns to the previous view of this app, or shows the fallback when there is none. */
   back: (fallback: string) => void;
+  /** Returns to the start view, past every view opened since. */
+  home: () => void;
   watch: (changed: () => void) => () => void;
 }
 
 function browserRoute(view: Window): Route {
   const watchers = new Set<() => void>();
   const changed = () => watchers.forEach((watcher) => watcher());
+  // How far this entry is from the start view; absent after a direct visit elsewhere.
+  const depth = () => (view.history.state as { ovh?: number; home?: boolean } | null) ?? {};
   const replace = (path: string) => {
     view.history.replaceState(view.history.state, '', path);
     changed();
@@ -27,13 +31,20 @@ function browserRoute(view: Window): Route {
   return {
     path: () => view.location.pathname,
     go(path) {
-      view.history.pushState({ ovh: true }, '', path);
+      const { ovh = 0, home } = depth();
+      const fromHome = ovh ? home : view.location.pathname === '/';
+      view.history.pushState({ ovh: ovh + 1, home: fromHome }, '', path);
       changed();
     },
     replace,
     back(fallback) {
-      if ((view.history.state as { ovh?: boolean } | null)?.ovh) view.history.back();
+      if (depth().ovh) view.history.back();
       else replace(fallback);
+    },
+    home() {
+      const { ovh, home } = depth();
+      if (ovh && home) view.history.go(-ovh);
+      else replace('/');
     },
     watch(watcher) {
       watchers.add(watcher);
@@ -60,6 +71,8 @@ export interface BrowserEnv {
   theme(dark: boolean): void;
   onPageHide(work: () => void): () => void;
   every(milliseconds: number, work: () => void): () => void;
+  /** Runs the work once, after what is already queued. */
+  later: (work: () => void) => () => void;
   /** A local address for showing a file before it is uploaded. */
   preview(file: Blob): { url: string; release: () => void };
   uuid(): string;
@@ -132,6 +145,10 @@ export function browserEnv(view: Window = window): BrowserEnv {
       return { url, release: () => URL.revokeObjectURL(url) };
     },
     uuid: () => crypto.randomUUID(),
+    later(work) {
+      const timer = view.setTimeout(work);
+      return () => view.clearTimeout(timer);
+    },
     every(milliseconds, work) {
       const timer = view.setInterval(work, milliseconds);
       return () => view.clearInterval(timer);

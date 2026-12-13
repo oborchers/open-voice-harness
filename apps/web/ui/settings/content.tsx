@@ -19,7 +19,7 @@ export interface ContentProps {
   ports: Ports;
   auth: Awaited<ReturnType<Api['auth']>> | undefined;
   calling: boolean;
-  profile: string;
+  profile: string | undefined;
 }
 
 const noDevice = (
@@ -30,7 +30,8 @@ const noDevice = (
 );
 
 export function PageContent({ page, ...props }: ContentProps & { page: PageId }) {
-  const { ports, profile } = props;
+  const { ports } = props;
+  const profile = props.profile ?? '<name>';
   const { api, env } = ports;
   const openKeys = () => env.route.replace(pathOf('api-keys'));
   switch (page) {

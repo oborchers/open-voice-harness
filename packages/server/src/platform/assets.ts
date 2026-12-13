@@ -21,6 +21,10 @@ export async function webAsset(request: Request, root?: string): Promise<Respons
           'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'no-store',
           'Content-Type': name === 'manifest.webmanifest' ? 'application/manifest+json' : file.type,
+          // Keys are typed into the app, so no other page may frame it.
+          ...(name === 'index.html'
+            ? { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" }
+            : {}),
         },
       });
   }

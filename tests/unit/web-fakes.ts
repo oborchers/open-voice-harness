@@ -136,6 +136,10 @@ function fakeRoute(): BrowserEnv['route'] {
       changed();
     },
     replace,
+    home: () => {
+      stack.length = 1;
+      replace('/');
+    },
     back: (fallback) => {
       if (stack.length === 1) return replace(fallback);
       stack.pop();
@@ -191,6 +195,13 @@ function fakeEnv(queries: string[] = []): FakeEnv {
     released: 0,
     uuid: () => `key-${++ids}`,
     copy: (text) => Promise.resolve(void env.values.set('clipboard', text)),
+    later(work) {
+      let cancelled = false;
+      queueMicrotask(() => !cancelled && work());
+      return () => {
+        cancelled = true;
+      };
+    },
     every(_milliseconds, work) {
       intervals.add(work);
       return () => intervals.delete(work);
@@ -330,7 +341,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     secrets: () =>
       run('secrets', () => ({
         keys: [
-          { reference: 'key', name: 'saved-key', store: 'bun', set: false, writable: true },
+          { reference: 'key', name: 'saved-key', store: 'file', set: false, writable: true },
           { reference: 'env', name: 'OPENAI_API_KEY', store: 'env', set: true, writable: false },
         ],
       })),

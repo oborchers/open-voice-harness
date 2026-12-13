@@ -2315,7 +2315,8 @@ Open **Settings > API keys**, or visit `/settings/api-keys`.
 references, their store, set/not-set status and whether this request may replace
 them. It never returns saved values. Each password field replaces one reference
 through its selected store with `POST /settings/secrets`. `GET
-/settings/secrets` redirects to the page.
+/settings/secrets` redirects to the page. The app's HTML is served with
+`X-Frame-Options: DENY` and `frame-ancestors 'none'`.
 Environment references are read-only. Changes apply when the provider next reads
 its credential, not to an already connected provider session.
 
