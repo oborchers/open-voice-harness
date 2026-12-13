@@ -11,7 +11,7 @@ import { interruptionReport } from '../../packages/server/src/ingress/report-int
 import { parseReplay } from '../replay/format';
 import type { Replay } from '../replay/format';
 import { fixture } from './relay-fixture';
-import { rtcFixture } from './rtc-browser.test';
+import { rtcFixture } from './rtc-fixture';
 import { startQuiet } from '../replay/start-quiet';
 import { parrotInterruption, repeatedResult } from '../replay/interruption-delivery';
 

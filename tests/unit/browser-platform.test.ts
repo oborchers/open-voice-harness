@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { rtcFixture } from './rtc-browser.test';
+import { rtcFixture } from './rtc-fixture';
 import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
 import type { DeviceEnvironment } from '../../apps/web/platform/device';
 import { Earcons } from '../../apps/web/platform/earcons';
