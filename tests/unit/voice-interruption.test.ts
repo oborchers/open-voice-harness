@@ -28,7 +28,7 @@ function setup() {
         rendered: 0,
         discarded: 0,
         reason,
-        confirmedSpeech,
+        ...(confirmedSpeech ? { speechEvidence: 'transcript' } : {}),
       }),
     );
   }

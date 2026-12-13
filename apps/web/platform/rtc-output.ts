@@ -22,6 +22,7 @@ export class RtcOutput {
   }
 
   sample(row: RTCInboundRtpStreamStats, now: number, paused: boolean): void {
+    if (now < this.transitionAt) return;
     const previous = this.lastRow?.id === row.id ? this.lastRow : undefined;
     this.lastRow = row;
     this.received += increment(row.totalSamplesReceived, previous?.totalSamplesReceived);
@@ -35,6 +36,12 @@ export class RtcOutput {
     if (!paused) this.rendered += emitted - discarded;
     this.stoppedMs = 0;
     this.sampledAt = now;
+  }
+}
+
+export function receiverAudio(stats: RTCStatsReport): RTCInboundRtpStreamStats | undefined {
+  for (const row of stats.values() as Iterable<RTCInboundRtpStreamStats>) {
+    if (row.type === 'inbound-rtp' && row.kind === 'audio') return row;
   }
 }
 

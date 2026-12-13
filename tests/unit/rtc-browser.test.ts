@@ -19,7 +19,7 @@ const welcome: AudioWelcome = {
   earcons: false,
   strings: {},
 };
-export function rtcFixture(source?: MediaStream) {
+export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   const time = virtualTime();
   const order: string[] = [];
   const controls: AudioControl[] = [];
@@ -183,7 +183,7 @@ export function rtcFixture(source?: MediaStream) {
       errors++;
     },
   };
-  const rtc = new RtcMedia(welcome, events, environment);
+  const rtc = new RtcMedia(welcome, events, environment, resumeOnTap);
   return {
     rtc,
     peers,
@@ -196,6 +196,9 @@ export function rtcFixture(source?: MediaStream) {
     track,
     environment,
     events,
+    addReceiverAudio(ms: number) {
+      duration += ms / 1000;
+    },
     graphGain,
     fixedElementVolume() {
       fixedElementVolume = true;
@@ -320,7 +323,7 @@ test('RTC interruption stays muted through a gap and delayed old audio while the
     reason: 'speech',
     rendered: 9600,
     discarded: 0,
-    confirmedSpeech: true,
+    speechEvidence: 'transcript',
   });
   for (let i = 0; i < 10; i++) await f.tick();
   await f.tick(true);
@@ -525,6 +528,69 @@ test('a late transcript confirms short speech once, while an expired candidate d
   f.rtc.confirmUser();
   expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(1);
   f.rtc.closePeer();
+});
+
+test('continuous local speech stops RTC after 2500 ms when no provider transcript arrives', async () => {
+  const f = rtcFixture();
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  for (let i = 0; i < 24; i++) await f.tick(true);
+  f.time.advance(99);
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+  f.time.advance(1);
+  expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
+    reason: 'speech',
+    speechEvidence: 'sustained',
+  });
+  f.time.advance(15);
+  expect(f.audios[0]!.muted).toBe(true);
+  f.rtc.closePeer();
+});
+
+test('mobile echo warm-up allows a transcript stop and blocks the local fallback', async () => {
+  const f = rtcFixture(undefined, true);
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  for (let i = 0; i < 26; i++) await f.tick(true);
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+  f.rtc.confirmUser();
+  expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
+    speechEvidence: 'transcript',
+  });
+  f.rtc.closePeer();
+});
+
+test('none restores an immediate local speech stop', async () => {
+  const f = rtcFixture(undefined, true);
+  f.rtc.configure({ ...welcome, player: { stopConfirmation: 'none' } });
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({ speechEvidence: 'local' });
+  f.rtc.closePeer();
+});
+
+test('release and close report the final mute interval between periodic samples', async () => {
+  const f = rtcFixture();
+  f.rtc.configure({ ...welcome, player: { rtcSpeechEndReleaseMs: 20 } });
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  f.rtc.confirmUser();
+  f.rtc.speech(false);
+  f.addReceiverAudio(20);
+  f.time.advance(20);
+  await settle();
+  const receipts = () => f.controls.filter((c) => c.type === 'receipt');
+  expect(receipts().at(-1)?.progress.discarded).toBe(960);
+  f.rtc.stop();
+  f.addReceiverAudio(30);
+  f.time.advance(30);
+  f.rtc.closePeer();
+  await settle();
+  expect(receipts().at(-1)?.progress).toMatchObject({ discarded: 2400, received: 7200 });
 });
 
 test('RTC renewed speech invalidates an armed gap and manual stop also waits for a new onset', async () => {

@@ -74,8 +74,11 @@ A local speech onset during playback arms a stop. The first nonempty user
 transcript fragment from the current provider confirms it. Confirmation can
 arrive while local speech continues or within 1200 ms after it ends. The player
 consumes the confirmation once and clears only if output is still active.
-Without a transcript the gain returns through the duck envelope and playback
-continues on the same epoch. Provider-native interruption continues separately.
+A brief local alarm without a transcript leaves the response on the same epoch.
+After 2500 ms of continuous local detector activity, the player stops even if
+the transcript is unavailable. This gives a sustained interruption a bounded
+fallback. Set `profile.player.stopConfirmation = "none"` for immediate local
+stops. Provider-native interruption continues separately.
 
 A confirmed stop and the Stop button immediately signal clear and fence the old
 response. WebRTC fades over 15 ms in visible documents and mutes synchronously
@@ -87,10 +90,15 @@ over 5 ms without retaining queued speech. The fade samples do not add to the
 rendered source ledger.
 
 The microphone requests echo cancellation, noise suppression and automatic gain
-control. The phone call that motivated this change reported echo cancellation
-enabled. It did not expose noise suppression or automatic gain control settings.
-An enabled setting establishes the capture configuration. Acoustic suppression
-and the gain path on a physical iPhone still need listening verification.
+control through ordinary constraints. The report retains the settings the track
+actually returns. The recorded phone call reported echo cancellation enabled.
+It supplied no noise suppression or automatic gain control settings. Reports
+from [OpenAI's community](https://community.openai.com/t/realtimeapi-echo-cancellation-doesn-t-work-for-the-first-10-seconds-of-session/1252805)
+and [LiveKit users](https://github.com/livekit/agents/issues/3758) describe echo
+during early playback. On iOS and iPadOS, the default allows only transcript-
+confirmed stops for local onsets within the first 10 seconds. Echo can still
+reach provider transcription. Acoustic suppression and the gain path on a
+physical iPhone still need listening verification.
 
 ## Verification
 
@@ -115,7 +123,14 @@ Owner listening acceptance after the conversation-feel changes are combined:
    feedback and false stops manually. Existing report counters alone cannot
    classify a noise event as a false stop.
 
-The offline replay exercises a recorded false onset. Physical speaker listening remains a separate check.
+The offline replay exercises a recorded false onset. One bounded GPT-Live
+WebRTC call used synthetic German speech. A local-only detector input caused
+ducking without a clear. On the genuine interruption, output became inactive
+520 ms after the sample began. The first nonempty user transcript delta arrived
+1315 ms after sample start, or 1222 ms after local speech onset. GPT-Live had
+already yielded, so the browser left the following answer intact. The offline
+probe separately checks the local stop when output keeps coming. The live
+session reported 27 seconds, estimated at $0.0225 for Live audio.
 
 The [device-policy Chromium evidence](ducking-device-evidence.json) comes from
 `bun run test:device-change-browser`. Native RTC peers, playback, capture worklets

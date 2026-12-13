@@ -1,5 +1,6 @@
 import type { AudioPacket, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
 import { SpeechSuspicion } from '../audio/speech-suspicion';
+import { mobileEchoWarmupMs } from '../audio/speech-confirmation';
 import { SileroDetector } from '../audio/detector';
 import type { BargeInDetector, ProbabilityModel } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
@@ -254,7 +255,13 @@ export class BrowserDevice implements VoiceDevice {
       );
       this.rtc.configure(welcome);
     }
-    this.post({ type: 'configure', welcome });
+    this.post({
+      type: 'configure',
+      welcome,
+      ...(this.tapForCapture
+        ? { warmupUntil: this.context.currentTime * 1000 + mobileEchoWarmupMs }
+        : {}),
+    });
     this.ducking = welcome.player.ducking;
     await this.updateDucking();
     if (this.closed) return;
@@ -371,6 +378,9 @@ export class BrowserDevice implements VoiceDevice {
       this.positionReply = resolve;
       this.post({ type: 'position' });
     });
+  }
+  finalPosition(): Promise<PlaybackProgress> | undefined {
+    return this.rtc?.freshPosition();
   }
   say(text: string): Promise<void> {
     return new Promise((resolve) => {

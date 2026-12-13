@@ -2361,6 +2361,10 @@
         "ducking": {
           "$ref": "#/$defs/DuckingConfig"
         },
+        "stopConfirmation": {
+          "enum": ["transcript", "none"],
+          "description": "Wait for a provider user transcript or 2500 ms of continuous local detector activity by default. None stops immediately at local speech onset."
+        },
         "rtcSpeechEndReleaseMs": {
           "type": "number",
           "minimum": 0,
@@ -2432,6 +2436,9 @@
         "sampleRate",
         "samples"
       ]
+    },
+    "SpeechStopEvidence": {
+      "enum": ["transcript", "sustained", "local"]
     },
     "PlaybackProgress": {
       "type": "object",
@@ -2712,9 +2719,9 @@
             "reason": {
               "enum": ["speech", "manual", "device"]
             },
-            "confirmedSpeech": {
-              "const": true,
-              "description": "A current provider user transcript confirmed this speech clear."
+            "speechEvidence": {
+              "$ref": "#/$defs/SpeechStopEvidence",
+              "description": "Evidence that triggered this local speech clear."
             }
           },
           "required": [

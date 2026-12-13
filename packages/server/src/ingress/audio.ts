@@ -257,7 +257,7 @@ export class VoiceRelay implements AudioRelay {
       if (control.playbackEpoch !== this.session.playbackEpoch + 1)
         throw new Error('Invalid epoch');
       this.session = this.options.store.connect(this.session.id, 'playback');
-      this.interrupt(control.reason, control.confirmedSpeech);
+      this.interrupt(control.reason, control.speechEvidence === 'transcript');
       this.recordControl(control);
     } else if (g.playbackEpoch === this.session.playbackEpoch) {
       this.recordControl(control);
@@ -438,7 +438,7 @@ export class VoiceRelay implements AudioRelay {
     this.signal(reason);
     this.finish(reason === 'cost_limit' ? 'cost_limit' : 'time_limit');
   }
-  private interrupt(reason?: 'speech' | 'manual' | 'device', confirmedSpeech?: true): void {
+  private interrupt(reason?: 'speech' | 'manual' | 'device', confirmedSpeech?: boolean): void {
     this.turnPlayback.interrupt();
     this.idle.interrupted(reason, confirmedSpeech);
     this.buffer.clear();

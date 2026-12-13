@@ -22,7 +22,7 @@
 
 ### Fixed
 
-- Local speech detection ducks voice playback while it waits for a provider user transcript. False alarms let the same response continue, and WebRTC reports count output discarded during confirmed stops.
+- Local speech detection ducks voice playback while it waits for a provider user transcript. Brief false alarms let the same response continue. Sustained speech can still interrupt without a transcript, and WebRTC reports count discarded output.
 - The silent state brief carries back-channel references without the quotes. A question or notice interrupted by the caller speaking is offered once more at the next pause.
 - Conversation history joins streamed fragments of each voice contribution, including in saved calls. The sidebar and conversation title use the complete opening contribution.
 - `ovh report` without a session ID uses the latest session in the configured home when the current folder has no sessions.

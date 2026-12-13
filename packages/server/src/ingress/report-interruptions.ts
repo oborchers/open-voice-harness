@@ -107,7 +107,10 @@ class UnconfirmedInputs {
       return false;
     });
     const data = eventData(event);
-    if (data['reason'] === 'speech' && data['confirmedSpeech'] !== true)
+    if (
+      data['reason'] === 'speech' &&
+      !['transcript', 'sustained'].includes(String(data['speechEvidence']))
+    )
       this.add(event, 'stop_without_user_transcript');
   }
   private release(e: Event): void {

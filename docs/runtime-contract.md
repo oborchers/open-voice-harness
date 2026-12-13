@@ -1936,16 +1936,12 @@ duplicate sound. Native `totalAudioEnergy` can freeze when the audio element is
 muted, while `totalSamplesDuration` continues advancing. Those counters therefore
 cannot decide whether interrupted output is quiet or has restarted. Failure to
 create the analyser fails visibly. Peer closure disconnects the analyser branch.
-Local stop mutes immediately, advances the epoch and sends `clear`
-and an `uncertain` receipt with unknown attribution and no source cursor. Output
-stays muted throughout confirmed local speech, including pauses in received audio.
-The device forwards both speech start and speech end to RTC. After local speech
-end, current-generation provider user evidence releases immediately. Otherwise
-`player.rtcSpeechEndReleaseMs` (default 400 ms) bounds the hold. Without sustained
-local speech or provider confirmation, `player.rtcFalseStopMs` (1200 ms) also
-expires an unconfirmed stop. Visible tabs fade in over 40 ms. Hidden tabs restore
-gain synchronously. A received quiet gap
-followed by sound remains an earlier release trigger. A gap during user speech
+A stop advances the epoch and sends `clear` and an `uncertain` receipt without
+a source cursor. For live speech, the default waits for a transcript or sustained
+local speech. See [confirmed speech interruption](#confirmed-speech-interruption).
+Output stays muted throughout the interruption, including pauses in received
+audio. After local speech ends, the device waits for the configured release delay
+or a complete received quiet gap followed by sound. A gap during user speech
 cannot arm release. Manual stops retain the quiet-interval and onset rule.
 
 This is an acoustic release policy, not proof of a new semantic answer. GPT-Live
@@ -2505,11 +2501,17 @@ current-generation provider user transcript arrives. Local activity,
 blank transcript fragments and assistant fragments leave playback intact.
 The player accepts one confirmation per local onset. It expires on output end
 or 1200 ms after local speech end. The WebRTC profile can set that window with
-`player.rtcFalseStopMs`. Providers that offer native interruption keep that
-capability, including explicit activity when a Gemini profile requests it.
+`player.rtcFalseStopMs`. After 2500 ms of continuous local detector activity,
+the player can stop even when the provider supplies no transcript. On iOS
+and iPadOS, a local onset in the first 10 seconds does not arm this fallback.
+A provider transcript can still confirm it. Set `player.stopConfirmation = "none"`
+to disable the confirmation wait and stop at local onset. Providers that offer
+native interruption keep that capability, including explicit Gemini activity.
 
-A confirmed clear includes `confirmedSpeech: true`. The relay can steer the
-provider using the already observed transcript. It consumes that evidence once.
+Speech clears identify their evidence as `transcript`, `sustained` or `local`.
+The relay uses a received user transcript to confirm provider steering. It
+consumes the transcript evidence once. See [ducking](ducking.md) for measured
+provider timing.
 The WebRTC stop applies a 15 ms local fade in visible documents and muting is
 synchronous in hidden documents. After speech end or late confirmation,
 `player.rtcSpeechEndReleaseMs` controls the release delay (400 ms by default,
@@ -2524,8 +2526,10 @@ count, including `concealed` samples. `rendered` and `discarded` divide the
 emitted samples by the time the player was available or locally stopped between
 observations. They are estimates of local disposition and include silence in
 the stream. A WebRTC receipt has no source cursor or answer-specific sample
-attribution. `ovh report` displays the latest cumulative counts per peer.
-Older receipts without receiver evidence report unknown output counts. See the
+attribution. The browser requests fresh counters at mute release and peer closure
+and sends those receipts without waiting for the diagnostic interval. The report
+aggregates cumulative counts per peer. Older receipts without receiver evidence
+report unknown output counts. See the
 [WebRTC statistics specification](https://www.w3.org/TR/webrtc-stats/#inboundrtpstats-dict*).
 
 ## ACP task activity

@@ -43,7 +43,7 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
 | Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | The provider acknowledges the context append. It does not correlate a spoken output turn to that append. |
-| Interruption | [Full-duplex speech][openai-live] | Local playback stops on provider user transcript confirmation | Browser suspicion ducks on WebRTC and WebSocket. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
+| Interruption | [Full-duplex speech][openai-live] | Local | A user transcript or 2500 ms of continuous local detector activity triggers the local stop. Profiles can disable the confirmation wait. Browser suspicion ducks on WebRTC and WebSocket. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
 | Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On WebRTC and WebSocket, the model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. Client delegation keeps its own backend. |
@@ -115,8 +115,8 @@ final sample tied to the answer. A speech pause, delayed tail audio, and
 completed speech can all produce the same quiet reading.
 
 GPT-Live transcript entries stay `uncertain` after a local stop on either
-transport. A nonempty user transcript during a local speech candidate and the Stop button
-clear local playback. Both the [WebRTC player](../apps/web/platform/rtc.ts) and the
+transport. A nonempty user transcript during a local speech candidate, sustained local speech
+and the Stop button can clear local playback. Both the [WebRTC player](../apps/web/platform/rtc.ts) and the
 [WebSocket client](../apps/web/client/controller.ts) send a clear with the
 playback generation. It identifies the stream of audio the browser cleared.
 The [interruption handler](../packages/server/src/ingress/voice-interruption.ts)
@@ -156,7 +156,7 @@ end of that answer.
 | Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Mono PCM16LE at 24000 Hz | |
 | Audio format conversion | Native rates above | Input resampling | The browser relay produces 24000 Hz input. |
 | Other media input | [Text and images][gemini-live] | User text | Gap: DR-1263 (Bilder und Video aus dem Chat direkt an Gemini Live im Open Voice Harness übergeben). |
-| Interruption | [Automatic detection or explicit client activity][gemini-wire] | Provider, Local | Select local detection to disable provider detection and send client activity. The browser ducks independently. Its local clear requires a nonempty user transcript. The provider can stop through its native interruption event. |
+| Interruption | [Automatic detection or explicit client activity][gemini-wire] | Provider, Local | Select local detection to disable provider detection and send client activity. The browser ducks independently. Its local clear waits for a nonempty user transcript or sustained local detector activity by default. The provider can stop through its native interruption event. |
 | Voice and provider detection settings | [Optional voice, sensitivity and timing][gemini-wire] | Explicit voice and detection options only | With no settings the request omits both sections. Local detection sends only the disable flag for provider detection. |
 | Stop speech from a button | [Interruption when user activity starts][gemini-wire] | Unsupported | Gap: The button stops local playback. Gemini interrupts generation when it detects speech or receives a speech activity event. |
 | How tools run | [Native][gemini-tools] | Native | Function calls run while the conversation continues. Results are delivered when Gemini is idle. |

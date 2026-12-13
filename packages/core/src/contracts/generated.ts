@@ -154,6 +154,11 @@ export type AgentStatus =
   | "unknown";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SpeechStopEvidence".
+ */
+export type SpeechStopEvidence = "transcript" | "sustained" | "local";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AudioControl".
  */
 export type AudioControl =
@@ -267,9 +272,9 @@ export type AudioControl =
       discarded: number;
       reason: "speech" | "manual" | "device";
       /**
-       * A current provider user transcript confirmed this speech clear.
+       * Evidence that triggered this local speech clear.
        */
-      confirmedSpeech?: true;
+      speechEvidence?: "transcript" | "sustained" | "local";
     }
   | {
       type: "receipt";
@@ -1311,6 +1316,10 @@ export interface PlayerConfig {
    */
   rtcJitterBufferTargetMs?: number | null;
   ducking?: DuckingConfig;
+  /**
+   * Wait for a provider user transcript or 2500 ms of continuous local detector activity by default. None stops immediately at local speech onset.
+   */
+  stopConfirmation?: "transcript" | "none";
   /**
    * Mute hold after local speech ends or after a late transcript confirms speech, default 400 ms. A 20 ms floor lets the stop fade complete.
    */

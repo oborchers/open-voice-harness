@@ -31,7 +31,7 @@ class VoiceAudio extends AudioWorkletProcessor {
   private control(control: WorkletControl): void {
     switch (control.type) {
       case 'configure':
-        this.configure(control.welcome);
+        this.configure(control);
         break;
       case 'packet':
         this.player.receive(control.packet, control.time);
@@ -80,8 +80,11 @@ class VoiceAudio extends AudioWorkletProcessor {
         break;
     }
   }
-  private configure(welcome: Extract<WorkletControl, { type: 'configure' }>['welcome']): void {
-    this.player = new Player(sampleRate, welcome.player);
+  private configure({
+    welcome,
+    warmupUntil,
+  }: Extract<WorkletControl, { type: 'configure' }>): void {
+    this.player = new Player(sampleRate, welcome.player, warmupUntil);
     this.player.configure(welcome.clientGen, welcome.providerGen, welcome.playbackEpoch);
     this.interruptionSource = welcome.interruptionSource ?? 'local';
     this.configured = true;

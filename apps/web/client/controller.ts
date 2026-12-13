@@ -464,7 +464,7 @@ export class VoiceClient {
       rendered: progress.rendered,
       discarded: progress.discarded,
       reason: this.stopReason ?? 'speech',
-      ...(this.stopReason ? {} : { confirmedSpeech: true }),
+      ...(stop.speechEvidence ? { speechEvidence: stop.speechEvidence } : {}),
     });
     this.stopReason = undefined;
     this.send({ type: 'receipt', progress });
@@ -523,6 +523,35 @@ export class VoiceClient {
     else if (this.failureTone(reason)) await device?.play('lost').catch(() => {});
     else if (reason === 'ended') await device?.play('ended').catch(() => {});
   }
+  private boundedPosition(
+    position: Promise<PlaybackProgress>,
+  ): Promise<PlaybackProgress | undefined> {
+    return new Promise((resolve) => {
+      const cancel = this.ports.scheduler.after(100, () => resolve(undefined));
+      void position.then(
+        (progress) => {
+          cancel();
+          resolve(progress);
+        },
+        () => {
+          cancel();
+          resolve(undefined);
+        },
+      );
+    });
+  }
+  private async closeLink(
+    link: Reconnect | undefined,
+    finalPosition: Promise<PlaybackProgress> | undefined,
+  ): Promise<void> {
+    if (!link) return;
+    if (finalPosition) {
+      const progress = await this.boundedPosition(finalPosition);
+      if (progress?.evidence?.rtcSamples) link.send(JSON.stringify({ type: 'receipt', progress }));
+    }
+    link.send(JSON.stringify({ type: 'finish' }));
+    link.close();
+  }
   async finish(reason = 'ended', message?: string): Promise<void> {
     if (this.phase === 'idle' || this.phase === 'ending') return;
     this.token++;
@@ -531,6 +560,7 @@ export class VoiceClient {
     this.stopDiagnostics = () => {};
     const device = this.device;
     const link = this.link;
+    const finalPosition = this.socketReady ? device?.finalPosition?.() : undefined;
     const cancelReconnect = reason === 'ended' && this.reconnecting;
     const captureStoppedAt = device?.stopCapture?.();
     if (this.welcome && captureStoppedAt !== undefined)
@@ -553,8 +583,7 @@ export class VoiceClient {
     this.stopReason = undefined;
     this.ports.status(reason);
     device?.stop();
-    link?.send(JSON.stringify({ type: 'finish' }));
-    link?.close();
+    await this.closeLink(link, finalPosition);
     if (!cancelReconnect) await this.endTone(device, reason);
     try {
       await device?.close();

@@ -57,7 +57,7 @@ export class RtcVolume {
   stop(): void {
     this.cancel?.();
     this.stopped = true;
-    const from = this.level;
+    const from = this.gain?.value ?? this.audio.volume;
     const started = this.clock.now();
     const step = () => {
       const elapsed = this.clock.now() - started;
