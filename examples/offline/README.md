@@ -4,25 +4,21 @@ This profile selects the fake live adapter. It demonstrates rules, skills,
 `pre_tool`, two local MCP servers and a local ACP peer without credentials.
 The peers echo input or return fixed text. They never call a model.
 
-From the repository root, copy the example and its global declarations:
+From the repository root, copy the example into a temporary configuration
+directory. Pass that directory to `--home` to leave `~/.ovh` untouched.
 
 ```sh
-mkdir -p ~/.ovh/profiles
-cp -R examples/offline ~/.ovh/profiles/offline
-cp examples/offline/AGENTS.md ~/.ovh/AGENTS.md
-cp examples/offline/hooks.toml ~/.ovh/hooks.toml
-cp examples/offline/mcp.toml ~/.ovh/mcp.toml
+ovh_home="$(mktemp -d)"
+mkdir -p "$ovh_home/profiles"
+cp -R examples/offline "$ovh_home/profiles/offline"
+cp examples/offline/AGENTS.md examples/offline/hooks.toml examples/offline/mcp.toml "$ovh_home/"
+cd "$ovh_home/profiles/offline"
+ovh --home "$ovh_home" --profile offline --port 0
 ```
 
-Use a fresh configuration directory, or merge the declarations into your existing
-files instead of overwriting them. Start from the copied profile directory so
-that the example subprocess paths resolve there. Use an absolute path to the
-checkout's `apps/cli/index.ts`, or the installed `ovh` executable:
-
-```sh
-cd ~/.ovh/profiles/offline
-ovh --profile offline
-```
+Use an installed `ovh` command. Run it from the copied profile directory so the
+subprocess paths resolve. Bun must be on PATH because the example subprocesses
+call it.
 
 The fake adapter does not recognize microphone speech or generate speech.
 The automated [process test](../../tests/integration/neutrality.test.ts) supplies

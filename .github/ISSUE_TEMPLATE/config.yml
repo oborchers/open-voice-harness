@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security vulnerability
+  - name: Report a vulnerability privately
     url: https://github.com/oborchers/open-voice-harness/security/advisories/new
-    about: Report security vulnerabilities privately. Do not open a public issue.
+    about: Send a private GitHub vulnerability report to the maintainers.
+  - name: Report a code of conduct concern
+    url: https://www.drborchers.com/en/#contact
+    about: Contact the maintainer privately about a conduct concern.
   - name: Contribution guide
     url: https://github.com/oborchers/open-voice-harness/blob/main/CONTRIBUTING.md
     about: Read the development and pull-request requirements before contributing.
