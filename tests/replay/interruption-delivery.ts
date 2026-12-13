@@ -122,7 +122,7 @@ export function repeatedResult(r: Replay): void {
     expect(result.message.state).toBe('uncertain');
     expect(result.attempts.map(({ state, data }) => [state, data.interruptionReason])).toEqual([
       ['interrupted', 'speech'],
-      ['interrupted', 'speech'],
+      ['uncertain', undefined],
     ]);
     expect(h.store.conversations.history(sessionId).at(-1)?.text).toBe('Synthetic task result');
     const restarted = new MessageDelivery(messages);
