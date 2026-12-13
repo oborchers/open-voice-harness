@@ -139,6 +139,28 @@ api_key="env:${keyName}"
       value: 'High',
       source: 'browser-settings',
     });
+    const defaultEffort = await fetch(new URL('/v1/settings/live?catalog=false', base), {
+      method: 'PUT',
+      headers: { Origin: new URL(base).origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        adapters: {
+          'gpt-live': {
+            configVersion: 1,
+            values: {
+              transport: 'websocket',
+              responsesEffort: 'provider-default',
+              responsesModel: 'gpt-6-luna',
+            },
+          },
+        },
+      }),
+    });
+    expect(defaultEffort.status).toBe(200);
+    expect((await get()).sections.flatMap(({ settings }) => settings)).toContainEqual({
+      label: 'Reasoning effort',
+      value: 'Medium (provider default)',
+      source: 'browser-settings',
+    });
     expect((await select('second-config-call')).audio.transport).toBe('websocket');
     expect((await fetch(endpoint, { headers: { Authorization: `Bearer ${agent}` } })).status).toBe(
       403,

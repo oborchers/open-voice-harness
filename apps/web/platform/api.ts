@@ -141,6 +141,18 @@ function secretApi(
   };
 }
 
+function voiceSettingsApi(
+  json: Json,
+): Pick<Api, 'earconSettings' | 'saveEarconSettings' | 'liveSettings' | 'saveLiveSettings'> {
+  return {
+    earconSettings: () => json('/v1/settings/earcons'),
+    saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),
+    liveSettings: (includeCatalog) => json(liveSettingsPath(includeCatalog)),
+    saveLiveSettings: (value, includeCatalog) =>
+      json(liveSettingsPath(includeCatalog), 'PUT', value),
+  };
+}
+
 export function httpApi(
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   key: () => string = () => crypto.randomUUID(),
@@ -168,11 +180,7 @@ export function httpApi(
     setupStatus: () => json('/v1/setup'),
     effectiveConfig: () => json('/v1/settings/effective'),
     saveSetup: (input) => saveSetup(fetch, input),
-    earconSettings: () => json('/v1/settings/earcons'),
-    saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),
-    liveSettings: (includeCatalog) => json(liveSettingsPath(includeCatalog)),
-    saveLiveSettings: (value, includeCatalog) =>
-      json(liveSettingsPath(includeCatalog), 'PUT', value),
+    ...voiceSettingsApi(json),
     async setApprovalMode(mode) {
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
