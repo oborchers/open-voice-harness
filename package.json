@@ -38,6 +38,7 @@
     "test:web-search-live": "bun tests/live/web-search-probe.ts",
     "replay": "bun scripts/replay.ts",
     "generate:earcons": "bun scripts/generate-earcons.ts",
+    "generate:screenshot": "bun run build && bun node_modules/.bin/playwright install chromium --only-shell && bun tests/browser/readme-screenshot.ts",
     "test:agent-clients": "bun tests/live/agent-clients-probe.ts"
   },
   "devDependencies": {

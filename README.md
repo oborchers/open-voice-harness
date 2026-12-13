@@ -12,7 +12,12 @@
 </p>
 
 <p align="center">
-  <strong>A vendor-neutral, local-first voice harness: talk with your own computer in full duplex and manage agents by voice.</strong>
+  <strong>Talk with your own computer and manage agents by voice, just like ChatGPT Live or Claude Live.<br>
+  Orchestrate your agents from wherever you are.</strong>
+</p>
+
+<p align="center">
+  A vendor-neutral, local-first voice harness that talks with you in full duplex.
 </p>
 
 <p align="center">
@@ -24,14 +29,16 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/ovh-overview-dark.svg">
-    <img src="assets/ovh-overview-light.svg" width="1000" alt="Overview: with the default WebRTC transport, the browser tab exchanges audio directly with a cloud live voice model and talks to the ovh process on your computer for control and events. The ovh process attaches to the live model through a sideband for the session and tools, guards MCP servers and HTTP tools with an effect gate, and works with Claude Code and Codex through ACP and with a built-in task loop.">
-  </picture>
+  <img src="assets/ovh-app-dark.png" width="100%" alt="The Open Voice Harness web app during a voice conversation: the user asks for a failing test to be fixed, OVH answers that Codex is on it, and the task panel shows the running task “Run the test suite” with its plan and tools.">
+</p>
+
+<p align="center">
+  <sub>Demo data with a scripted agent. Recreate it with <code>bun run generate:screenshot</code>.</sub>
 </p>
 
 [The problem](#do-you-have-to-look-at-the-screen) ·
 [How it works](#one-process-your-voice) ·
+[On your phone](#on-your-phone) ·
 [What you get](#what-you-get) ·
 [Install](#install-and-start) ·
 [Quickstart](#quickstart-from-source) ·
@@ -68,6 +75,13 @@ changing how you work.
 
 ## One process, your voice
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/ovh-overview-dark.svg">
+    <img src="assets/ovh-overview-light.svg" width="1000" alt="Overview: with the default WebRTC transport, the browser tab exchanges audio directly with a cloud live voice model and talks to the ovh process on your computer for control and events. The ovh process attaches to the live model through a sideband for the session and tools, guards MCP servers and HTTP tools with an effect gate, and works with Claude Code and Codex through ACP and with a built-in task loop.">
+  </picture>
+</p>
+
 1. Start `ovh` in a project folder. That folder is the working folder, as with
    Claude Code, Codex or Pi. The harness prints one local address.
 2. Open the address in a browser. The tab is the voice client: it holds the
@@ -85,6 +99,21 @@ changing how you work.
    Spoken updates and questions reach you by voice. You answer by voice, or type
    the answer in the browser, and the agent receives it. The browser also takes
    typed messages, images and files, with or without a running call.
+
+## On your phone
+
+Phone use is supported and intended: the web app has its own phone layout, so
+you can talk to the agents on your computer while you are away from it. Run OVH
+behind a public HTTPS address with sign-in, then open that address in Chrome on
+your iPhone or Android phone. The
+[local service guide](docs/local-service.md) sets this up with a Cloudflare
+Tunnel and Google sign-in. Calls on real phones are not verified yet. The
+[iPhone test checklist](docs/iphone-call-test.md) lists what to check.
+
+<p align="center">
+  <img src="assets/ovh-phone-call-dark.png" width="350" alt="A voice conversation on a phone screen with Interrupt, Mute and hang up controls and the message field.">
+  <img src="assets/ovh-phone-tasks-dark.png" width="350" alt="The task drawer on a phone screen: the running task “Run the test suite” with its plan and tools.">
+</p>
 
 ## What you get
 
