@@ -1132,6 +1132,8 @@ for (const scope of ['', 'api_scope="local"'])
 
 test('hosted browser operators see rule file locations relative to home or project', async () => {
   const s = setup();
+  s.options.cwd = join(s.root, 'project');
+  mkdirSync(s.options.cwd);
   trust(s.options);
   writeFileSync(join(s.options.home, 'AGENTS.md'), 'Private global rule text');
   writeFileSync(join(s.options.cwd, 'CLAUDE.md'), 'Private project rule text');
