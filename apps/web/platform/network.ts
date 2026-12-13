@@ -1,8 +1,10 @@
 import type { ClientPorts } from '../client/ports';
 import type { ClientLink } from '@ovh/core/contracts';
 
-export function signInPath(path: string): string {
-  return path === '/' ? '/auth/login' : `/auth/login?returnTo=${encodeURIComponent(path)}`;
+export function signInPath(path = ''): string {
+  return path === '/settings' || path.startsWith('/settings/')
+    ? `/auth/login?returnTo=${encodeURIComponent(path)}`
+    : '/auth/login';
 }
 
 export function connectBrowser(
