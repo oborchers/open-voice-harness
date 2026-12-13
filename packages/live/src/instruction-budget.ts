@@ -35,6 +35,15 @@ export function liveCanReadInstructions(
     : choice !== 'none';
 }
 
+export function liveTurnInstruction(adapter: string) {
+  if (adapter === 'gpt-live')
+    return {
+      key: 'gpt_live_turn_instructions',
+      defaultText:
+        'Wait until the caller has finished speaking before you answer. Stay silent during short pauses if their thought or sentence is still unfinished. Do not speak over the caller or give listening cues such as "mhm" or "all right" while they speak. If the caller starts speaking during your answer, stop and listen until they finish.',
+    };
+}
+
 export function liveInstructionMeasurement(adapter: string) {
   return {
     size: (value: string) => liveInstructionSize(adapter, value),

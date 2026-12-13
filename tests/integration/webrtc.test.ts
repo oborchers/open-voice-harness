@@ -251,9 +251,12 @@ test('real signaling creates one server-authorized session, attaches before answ
   b.send({ type: 'webrtc_offer', ...generations, sdp: offer });
   await b.until('ready');
   expect((await b.until('connection', 'webrtc_answer'))['sdp']).toBe('server-answer');
-  expect(
-    (p.requests[0]!.body as { session: { instructions: string } }).session.instructions,
-  ).toContain('Server instructions');
+  const { session: providerSession } = p.requests[0]!.body as { session: { instructions: string } };
+  expect(providerSession.instructions).toContain('Server instructions');
+  expect(providerSession.instructions).toContain('Wait until the caller has finished speaking');
+  expect(providerSession.instructions).toContain('mhm');
+  expect(providerSession).not.toHaveProperty('wake_policy');
+  expect(providerSession).not.toHaveProperty('turn_detection');
   expect(p.attached).toEqual(['/v1/live/sessions/opaque%2Fsession-id/attach']);
   expect(p.requests).toHaveLength(1);
   expect(p.requests[0]).toMatchObject({
@@ -388,8 +391,10 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   });
   await b.until('ready');
   await b.until('connection', 'webrtc_answer');
-  expect(p.requests[0]!.body).toHaveProperty('session');
-  expect((p.requests[0]!.body as { session: object }).session).not.toHaveProperty('idle_timeout_s');
+  const { session } = p.requests[0]!.body as { session: { instructions: string } };
+  expect(session).not.toHaveProperty('idle_timeout_s');
+  expect(session.instructions).toContain('„Mhm“ oder „Alles klar“');
+  expect(session.instructions).not.toContain('Wait until the caller has finished speaking');
   b.send({ type: 'finish' });
   await b.closed;
   await p.finalized;
