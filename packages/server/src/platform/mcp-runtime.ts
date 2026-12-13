@@ -1,4 +1,4 @@
-import { readFileSync, mkdirSync, writeFileSync, renameSync, chmodSync, existsSync } from 'node:fs';
+import { rmSync, readFileSync, mkdirSync, writeFileSync, renameSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import type { JsonValue, McpRuntime } from '@ovh/core/contracts';
@@ -10,14 +10,19 @@ import { commandEnvironment } from './tool-process';
 export function codexConfigPath(): string {
   return join(homedir(), '.codex/config.toml');
 }
+function grantPath(state: string, server: string): string {
+  const name = /^[a-zA-Z0-9_-]+$/.test(server) ? server : digest.hash(server);
+  return join(state, 'oauth', `${name}.json`);
+}
+export function removeMcpGrant(state: string, server: string): void {
+  rmSync(grantPath(state, server), { force: true });
+}
 export function mcpRuntime(
   cwd: string,
   state: string,
   stderr?: NonNullable<McpRuntime['stderr']>,
 ): McpRuntime {
-  const root = join(state, 'oauth');
-  const path = (server: string) =>
-    join(root, `${/^[a-zA-Z0-9_-]+$/.test(server) ? server : digest.hash(server)}.json`);
+  const path = (server: string) => grantPath(state, server);
   return {
     cwd,
     ...(stderr ? { stderr } : {}),
@@ -34,16 +39,16 @@ export function mcpRuntime(
     },
     readGrant(server) {
       const file = path(server);
-      if (!existsSync(file)) return;
-      chmodSync(file, 0o600);
       try {
+        chmodSync(file, 0o600);
         return JSON.parse(readFileSync(file, 'utf8')) as JsonValue;
-      } catch {
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
         throw new Error('OAuth store is unreadable');
       }
     },
     writeGrant(server, value) {
-      mkdirSync(root, { recursive: true, mode: 0o700 });
+      mkdirSync(join(state, 'oauth'), { recursive: true, mode: 0o700 });
       const temp = `${path(server)}.${newToken()}.tmp`;
       writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
       renameSync(temp, path(server));

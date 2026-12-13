@@ -59,6 +59,7 @@ export function httpPeer(
     requests: 0,
   };
   let challenge = '';
+  let registeredRedirect = '';
   let expired = false;
   let token = 'fixture-access-initial';
   const listener = Bun.serve({
@@ -67,15 +68,15 @@ export function httpPeer(
     async fetch(request): Promise<Response> {
       const base = listener.url.origin;
       const url = new URL(request.url);
-      if (url.pathname.includes('oauth-protected-resource'))
+      if (url.pathname === '/broker/resource-metadata')
         return Response.json({
           resource: `${base}/mcp`,
-          authorization_servers: [base],
+          authorization_servers: [`${base}/broker`],
           scopes_supported: ['tools'],
         });
-      if (url.pathname.includes('oauth-authorization-server'))
+      if (url.pathname === '/.well-known/oauth-authorization-server/broker')
         return Response.json({
-          issuer: base,
+          issuer: `${base}/broker`,
           authorization_endpoint: `${base}/authorize`,
           token_endpoint: `${base}/token`,
           registration_endpoint: `${base}/register`,
@@ -86,15 +87,27 @@ export function httpPeer(
         });
       if (url.pathname === '/register') {
         counts.register++;
-        return Response.json(
-          { ...((await request.json()) as object), client_id: 'fixture-client' },
-          { status: 201 },
-        );
+        const metadata = (await request.json()) as {
+          redirect_uris: string[];
+          scope: string;
+        };
+        registeredRedirect = metadata.redirect_uris[0]!;
+        if (!registeredRedirect.startsWith('http://127.0.0.1:') || metadata.scope !== 'tools:use')
+          return Response.json({ error: 'invalid_client_metadata' }, { status: 400 });
+        return Response.json({ ...metadata, client_id: 'fixture-client' }, { status: 201 });
       }
       if (url.pathname === '/authorize') {
         counts.authorize++;
-        challenge = url.searchParams.get('code_challenge')!;
-        const redirect = new URL(url.searchParams.get('redirect_uri')!);
+        const params = url.searchParams;
+        if (
+          params.get('client_id') !== 'fixture-client' ||
+          params.get('redirect_uri') !== registeredRedirect ||
+          params.get('code_challenge_method') !== 'S256' ||
+          params.get('scope') !== 'tools:use'
+        )
+          return new Response(null, { status: 400 });
+        challenge = params.get('code_challenge')!;
+        const redirect = new URL(registeredRedirect);
         redirect.searchParams.set('state', url.searchParams.get('state')!);
         redirect.searchParams.set('code', 'fixture-authorization-code');
         return Response.redirect(redirect);
@@ -115,6 +128,7 @@ export function httpPeer(
           );
           if (
             body.get('code') !== 'fixture-authorization-code' ||
+            body.get('redirect_uri') !== registeredRedirect ||
             Buffer.from(bytes).toString('base64url') !== challenge
           )
             return Response.json({ error: 'invalid_grant' }, { status: 400 });
@@ -132,7 +146,7 @@ export function httpPeer(
         return new Response(null, {
           status: 401,
           headers: {
-            'WWW-Authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"`,
+            'WWW-Authenticate': `Bearer resource_metadata="${base}/broker/resource-metadata", scope="tools:use"`,
           },
         });
       if (request.method === 'GET') return new Response(null, { status: 405 });

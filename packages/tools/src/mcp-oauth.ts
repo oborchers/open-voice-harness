@@ -1,4 +1,8 @@
-import { auth, UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
+import {
+  auth,
+  extractWWWAuthenticateParams,
+  UnauthorizedError,
+} from '@modelcontextprotocol/sdk/client/auth.js';
 import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
 import {
   OAuthTokensSchema,
@@ -10,27 +14,45 @@ import type {
 } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { JsonValue, McpRuntime, McpSource } from '@ovh/core/contracts';
 
+export type McpLogin =
+  | { status: 'needs auth'; authorizationUrl: string; completion: Promise<boolean> }
+  | { status: 'failed' | 'unavailable' };
+
 export class McpOAuth implements OAuthClientProvider {
   private grant: { [key: string]: JsonValue };
   private listener: { url: string; close(): void } | undefined;
   private cancelExpiry: (() => void) | undefined;
-  private interactive = false;
+  private staged = false;
+  private snapshot: string | undefined;
+  private pending: { finish: (ok: boolean) => void; controller: AbortController } | undefined;
   private authorizationUrl: string | undefined;
   private redirect: string;
   constructor(
     private readonly source: McpSource,
     private readonly runtime: McpRuntime,
   ) {
-    let stored: JsonValue | undefined;
-    try {
-      stored = runtime.readGrant(source.name);
-    } catch {
-      /* Explicit login can replace an unreadable grant. */
-    }
+    const stored = this.readGrant();
+    this.snapshot = JSON.stringify(stored);
     this.grant = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
-    // Bind grants to the resource, so changing a same-name server cannot reuse its tokens.
     if (this.grant['resource'] !== source.config.url) this.grant = { resource: source.config.url! };
     this.redirect = source.config.oauth_redirect_uri ?? 'http://127.0.0.1:0/callback';
+  }
+  private readGrant(): JsonValue | undefined {
+    try {
+      return this.runtime.readGrant(this.source.name);
+    } catch {
+      // Explicit login can replace an unreadable grant.
+      return;
+    }
+  }
+  isCurrent(): boolean {
+    return this.snapshot === JSON.stringify(this.readGrant());
+  }
+  private persist(): void {
+    // A refresh already in flight must not restore a grant replaced or removed by the CLI.
+    if (!this.isCurrent()) throw new UnauthorizedError();
+    this.runtime.writeGrant(this.source.name, this.grant);
+    this.snapshot = JSON.stringify(this.grant);
   }
   get redirectUrl() {
     return this.redirect;
@@ -46,7 +68,6 @@ export class McpOAuth implements OAuthClientProvider {
   }
   private save(key: string, value: unknown): void {
     this.grant[key] = JSON.parse(JSON.stringify(value)) as JsonValue;
-    this.runtime.writeGrant(this.source.name, this.grant);
   }
   state(): string {
     const state = this.runtime.nonce();
@@ -61,6 +82,7 @@ export class McpOAuth implements OAuthClientProvider {
   }
   saveClientInformation(value: OAuthClientInformationMixed): void {
     this.save('client', value);
+    if (!this.staged) this.persist();
   }
   tokens(): OAuthTokens | undefined {
     const parsed = OAuthTokensSchema.safeParse(this.grant['tokens']);
@@ -68,6 +90,7 @@ export class McpOAuth implements OAuthClientProvider {
   }
   saveTokens(value: OAuthTokens): void {
     this.save('tokens', value);
+    if (!this.staged) this.persist();
   }
   saveCodeVerifier(value: string): void {
     this.save('verifier', value);
@@ -78,13 +101,13 @@ export class McpOAuth implements OAuthClientProvider {
     return value;
   }
   redirectToAuthorization(url: URL): void {
-    if (!this.interactive) throw new UnauthorizedError();
+    if (!this.pending) throw new UnauthorizedError();
     this.authorizationUrl = url.href;
   }
   invalidateCredentials(scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery'): void {
     if (scope === 'all') this.grant = { resource: this.source.config.url! };
     else delete this.grant[scope === 'verifier' ? 'verifier' : scope];
-    this.runtime.writeGrant(this.source.name, this.grant);
+    if (!this.staged) this.persist();
   }
   redact(text: string): string {
     const tokens = this.tokens();
@@ -96,48 +119,72 @@ export class McpOAuth implements OAuthClientProvider {
       if (typeof secret === 'string' && secret) text = text.split(secret).join('[credential]');
     return text;
   }
-  async login(signal?: AbortSignal): Promise<JsonValue> {
+  async login(signal?: AbortSignal): Promise<McpLogin> {
     signal?.throwIfAborted();
-    const fetchFn = this.authFetch(signal);
     this.close();
+    this.staged = true;
+    this.grant = { resource: this.source.config.url! };
     this.authorizationUrl = undefined;
-    this.listener = this.runtime.callback(this.redirect, async (code, state) => {
-      if (!code || !state || state !== this.grant['state']) return false;
-      try {
-        await auth(this, {
-          serverUrl: this.source.config.url!,
-          authorizationCode: code,
-          fetchFn,
-        });
-        delete this.grant['state'];
-        this.invalidateCredentials('verifier');
-        this.close();
-        return true;
-      } catch {
-        this.close();
-        return false;
-      }
-    });
-    this.redirect = this.listener.url;
-    this.interactive = true;
+    const controller = new AbortController();
+    const completion = Promise.withResolvers<boolean>();
+    this.pending = { finish: completion.resolve, controller };
     this.cancelExpiry = this.runtime.scheduler.after(300000, () => this.close());
+    const fetchFn = this.authFetch(controller.signal);
     try {
-      const status = await auth(this, {
-        serverUrl: this.source.config.url!,
-        fetchFn,
+      const serverUrl = this.source.config.url!;
+      const prepareFetch = signal
+        ? this.authFetch(AbortSignal.any([signal, controller.signal]))
+        : fetchFn;
+      const challenge = await this.challenge(serverUrl, prepareFetch);
+      this.listener = this.runtime.callback(this.redirect, (code, state) =>
+        this.exchange(code, state, { serverUrl, fetchFn, ...challenge }),
+      );
+      this.redirect = this.listener.url;
+      await auth(this, {
+        serverUrl,
+        fetchFn: prepareFetch,
+        ...challenge,
       });
-      if (status === 'AUTHORIZED') {
-        this.close();
-        return { status: 'authorized' };
-      }
-      return { status: 'needs auth', authorizationUrl: this.authorizationUrl ?? null };
+      if (this.authorizationUrl)
+        return {
+          status: 'needs auth',
+          authorizationUrl: this.authorizationUrl,
+          completion: completion.promise,
+        };
+    } catch {
+      // SDK failures can include response bodies or credential-bearing URLs.
+    }
+    this.close();
+    return { status: 'failed' };
+  }
+  private async challenge(serverUrl: string, fetchFn: McpRuntime['fetch']) {
+    const response = await fetchFn(serverUrl, {
+      headers: { Accept: 'text/event-stream' },
+      redirect: 'manual',
+    });
+    await response.body?.cancel();
+    return response.status === 401 ? extractWWWAuthenticateParams(response) : {};
+  }
+  private async exchange(code: string, state: string, options: Parameters<typeof auth>[1]) {
+    if (!state || state !== this.grant['state']) return false;
+    if (!code) {
+      this.close();
+      return false;
+    }
+    delete this.grant['state'];
+    try {
+      const result = await auth(this, { ...options, authorizationCode: code });
+      if (!this.pending || result !== 'AUTHORIZED') throw new UnauthorizedError();
+      delete this.grant['verifier'];
+      this.persist();
+      this.close(true);
+      return true;
     } catch {
       this.close();
-      return { status: 'needs auth' };
+      return false;
     }
   }
-  private authFetch(signal?: AbortSignal): McpRuntime['fetch'] {
-    if (!signal) return this.runtime.fetch;
+  private authFetch(signal: AbortSignal): McpRuntime['fetch'] {
     return (input, init, limits) =>
       this.runtime.fetch(
         input,
@@ -145,11 +192,13 @@ export class McpOAuth implements OAuthClientProvider {
         limits,
       );
   }
-  close(): void {
+  close(ok = false): void {
     this.listener?.close();
     this.listener = undefined;
     this.cancelExpiry?.();
     this.cancelExpiry = undefined;
-    this.interactive = false;
+    this.pending?.controller.abort();
+    this.pending?.finish(ok);
+    this.pending = undefined;
   }
 }

@@ -1787,6 +1787,23 @@ its command and arguments without starting it. A later discovery starts it.
 The voice model should name that executable before the later discovery. This
 is disclosure, not a separate approval system.
 
+Use `ovh mcp list [--home <path>]` to see configured server names, transports
+and status. It checks HTTP connections with a five-second deadline. For
+`stdio`, `ok` means a command is configured. Listing never starts a subprocess.
+
+Run `ovh mcp login <server> [--home <path>]` on the host running OVH. It opens
+the browser there and waits for sign-in. Use `--no-open` to print the link
+and open it yourself on the same host. The server must have `oauth = true`.
+OVH uses the MCP server's advertised OAuth metadata. A broker can handle
+dynamic client registration and then delegate sign-in to Google. A server
+that requires pre-registered clients needs a public client ID and its
+registered loopback redirect.
+
+Run `ovh mcp logout <server> [--home <path>]` to remove the local grant.
+Use the same home and, for trusted project entries, working folder as the
+service. The service picks up grant changes on its next MCP request.
+Logout removes local access. Provider-side revocation is separate.
+
 An OAuth server without usable credentials reports `needs auth`. Repeated
 discovery does not restart authorization. `mcp_auth(server)` explicitly starts
 login and returns an authorization URL. A temporary loopback HTTP callback

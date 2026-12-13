@@ -13,6 +13,7 @@ export { resolveSources } from './sources';
 export type { SourceLayer } from './sources';
 export { skillCatalog, skillTools, sourcePrompt } from './skills';
 export { importCodex } from './mcp-import';
+export { McpClient } from './mcp-client';
 export { McpTools, qualifiedMcpName } from './mcp';
 export { httpTools } from './http';
 export { registerTaskResult } from './task-result';
