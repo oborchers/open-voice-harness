@@ -33,7 +33,7 @@ test('OAuth PKCE callback, state check, refresh and restart keep credentials out
   callback.searchParams.set('state', 'wrong-state');
   expect((await fetch(callback)).status).toBe(400);
   expect(peer.counts.token).toBe(0);
-  expect((await fetch(login.authorizationUrl)).status).toBe(204);
+  expect((await fetch(login.authorizationUrl)).status).toBe(200);
   expect(peer.counts.token).toBe(1);
   const granted = await discover();
   expect(granted.text).toContain('private__echo');
@@ -91,7 +91,7 @@ test('corrupt OAuth grants can be replaced by login and provider interruption pr
   expect(login.authorizationUrl).toContain('code_challenge');
   const sessionId = app.store.events(0)[0]!.sessionId;
   app.store.connect(parseId('ses', sessionId), 'provider');
-  expect((await fetch(login.authorizationUrl)).status).toBe(204);
+  expect((await fetch(login.authorizationUrl)).status).toBe(200);
   expect(await app.mcp.discover('private')).toMatchObject({ status: 'ready' });
   app.store.connect(parseId('ses', sessionId), 'provider');
   expect(await app.mcp.invoke('private__echo', { text: 'after generation change' })).toMatchObject({

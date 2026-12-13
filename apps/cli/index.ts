@@ -50,7 +50,7 @@ Options:
   --port <number>     Override the listener port (default: 7878)
   --new               Start a fresh session instead of resuming (server only)
   --open              Open the browser after startup (server only, automatic for interactive setup)
-  --no-open           Keep the browser closed and print the setup or sign-in address
+  --no-open           Keep the browser closed and print the setup address
   --json              Print JSON (report or mcp list)
   --log-level <level>  Process log level: debug, info, warn, error, off (server only)
   --bundle <directory>  Write a diagnostic bundle to a new directory (report only)

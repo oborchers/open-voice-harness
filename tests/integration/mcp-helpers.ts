@@ -65,6 +65,7 @@ export function httpPeer(
   };
   let challenge = '';
   let registeredRedirect = '';
+  let registeredClient = '';
   let expired = false;
   let token = 'fixture-access-initial';
   let refresh = 'fixture-refresh';
@@ -107,13 +108,14 @@ export function httpPeer(
           (!options.rejectDiscoveryScopes && metadata.scope !== scopes)
         )
           return Response.json({ error: 'invalid_client_metadata' }, { status: 400 });
-        return Response.json({ ...metadata, client_id: 'fixture-client' }, { status: 201 });
+        registeredClient = `fixture-client-${counts.register}`;
+        return Response.json({ ...metadata, client_id: registeredClient }, { status: 201 });
       }
       if (url.pathname === '/authorize') {
         counts.authorize++;
         const params = url.searchParams;
         if (
-          params.get('client_id') !== 'fixture-client' ||
+          params.get('client_id') !== registeredClient ||
           params.get('redirect_uri') !== registeredRedirect ||
           params.get('code_challenge_method') !== 'S256' ||
           (!options.rejectDiscoveryScopes && params.get('scope') !== scopes)
@@ -151,10 +153,15 @@ export function httpPeer(
           );
           if (
             body.get('code') !== 'fixture-authorization-code' ||
+            body.get('client_id') !== registeredClient ||
             body.get('redirect_uri') !== registeredRedirect ||
             Buffer.from(bytes).toString('base64url') !== challenge
           )
             return Response.json({ error: 'invalid_grant' }, { status: 400 });
+          if (counts.token > 1) {
+            token = `fixture-access-login-${counts.token}`;
+            refresh = `fixture-refresh-login-${counts.token}`;
+          }
         }
         return Response.json({
           access_token: token,

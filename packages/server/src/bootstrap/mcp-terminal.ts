@@ -18,7 +18,7 @@ export async function listMcp(options: LaunchOptions) {
         if (config.transport === 'stdio')
           return { name, transport: 'stdio', status: config.command ? 'ok' : 'error' };
         if (config.transport !== 'http') return { name, transport: 'unsupported', status: 'error' };
-        const client = new McpClient(source, runtime, () => {});
+        const client = new McpClient(source, runtime);
         try {
           return { name, transport: 'http', status: await client.probe(AbortSignal.timeout(5000)) };
         } finally {
@@ -34,7 +34,7 @@ export async function loginMcp(options: LaunchOptions, name: string, open: boole
   const { servers } = mcpSources(loaded);
   const source = servers.find((server) => server.name === name);
   if (!source) throw new Error('MCP server not found. Run ovh mcp list with the same home.');
-  const client = new McpClient(source, mcpRuntime(loaded.cwd, `${loaded.home}/state`), () => {});
+  const client = new McpClient(source, mcpRuntime(loaded.cwd, `${loaded.home}/state`));
   try {
     const login = await client.login();
     if (login.status !== 'needs auth')
@@ -58,7 +58,6 @@ async function finishLogin(login: Extract<McpLogin, { status: 'needs auth' }>, o
   console.log(`Open this URL to sign in: ${login.authorizationUrl}`);
   if (!interactiveTerminal()) return login.completion;
   const controller = new AbortController();
-  const completed = login.completion.finally(() => controller.abort());
   const pasted = terminalInput(
     'If the browser cannot reach OVH, paste the full callback URL: ',
     false,
@@ -68,7 +67,11 @@ async function finishLogin(login: Extract<McpLogin, { status: 'needs auth' }>, o
     if (await login.acceptRedirect(value.trim())) return true;
     throw new Error('OAuth callback was rejected. Check the link and retry ovh mcp login.');
   });
-  return Promise.race([completed, pasted]);
+  try {
+    return await Promise.race([login.completion, pasted]);
+  } finally {
+    controller.abort();
+  }
 }
 
 export function logoutMcp(options: LaunchOptions, name: string): Promise<void> {

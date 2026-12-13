@@ -16,6 +16,7 @@ export interface McpRuntime {
   callback(
     redirect: string,
     receive: (code: string, state: string) => Promise<boolean>,
+    server: string,
   ): { url: string; close(): void };
   fetch(
     this: void,

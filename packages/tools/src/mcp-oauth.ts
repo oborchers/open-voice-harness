@@ -8,6 +8,7 @@ import type {
   OAuthDiscoveryState,
 } from '@modelcontextprotocol/sdk/client/auth.js';
 import {
+  OAuthClientInformationFullSchema,
   OAuthTokensSchema,
   OAuthClientInformationSchema,
 } from '@modelcontextprotocol/sdk/shared/auth.js';
@@ -219,26 +220,52 @@ export class McpOAuth implements OAuthClientProvider {
     this.load();
     const stored = { ...this.grant };
     delete this.grant['tokens'];
+    if (!stored['tokens']) delete this.grant['client'];
     const serverUrl = this.source.config.url!;
     const challenge = await this.challenge(serverUrl, this.authFetch(prepare));
     const options = { serverUrl, fetchFn: this.authFetch(callback), ...challenge };
-    const receive = (code: string, state: string) => this.exchange(code, state, options, callback);
-    const registeredRedirect = this.grant['redirect'];
-    const requested = typeof registeredRedirect === 'string' ? registeredRedirect : this.redirect;
-    this.listener = this.runtime.callback(requested, receive);
+    let expectedClient = stored['client'];
+    const receive = (code: string, state: string) =>
+      this.exchange(code, state, options, callback, expectedClient);
+    this.listener = this.bindCallback(
+      stored['tokens'] ? this.registeredRedirect() : undefined,
+      receive,
+    );
     this.redirect = this.listener.url;
     await this.authorize({ ...options, fetchFn: this.authFetch(prepare) });
     prepare.throwIfAborted();
-    const { client } = this.grant;
-    const tokens =
-      JSON.stringify(client) === JSON.stringify(stored['client']) ? stored['tokens'] : undefined;
-    this.persist({
-      resource: serverUrl,
-      client: client!,
-      redirect: this.redirect,
-      ...(tokens ? { tokens } : {}),
-    });
+    if (!stored['tokens']) {
+      expectedClient = this.grant['client']!;
+      this.persist({ resource: serverUrl, client: expectedClient, redirect: this.redirect });
+    }
     return receive;
+  }
+
+  private bindCallback(
+    registered: string | undefined,
+    receive: (code: string, state: string) => Promise<boolean>,
+  ) {
+    const configured = this.source.config.oauth_redirect_uri;
+    if (configured && registered && configured !== registered) delete this.grant['client'];
+    try {
+      return this.runtime.callback(
+        configured ?? registered ?? this.redirect,
+        receive,
+        this.source.name,
+      );
+    } catch (error) {
+      if (configured || !registered || (error as { code?: string }).code !== 'EADDRINUSE')
+        throw error;
+      delete this.grant['client'];
+      return this.runtime.callback(this.redirect, receive, this.source.name);
+    }
+  }
+
+  private registeredRedirect(): string | undefined {
+    const saved = this.grant['redirect'];
+    if (typeof saved === 'string') return saved;
+    const client = OAuthClientInformationFullSchema.safeParse(this.grant['client']);
+    return client.success ? client.data.redirect_uris[0] : undefined;
   }
 
   private async authorize(options: AuthOptions): Promise<void> {
@@ -267,7 +294,13 @@ export class McpOAuth implements OAuthClientProvider {
     return response.status === 401 ? extractWWWAuthenticateParams(response) : {};
   }
 
-  private async exchange(code: string, state: string, options: AuthOptions, signal: AbortSignal) {
+  private async exchange(
+    code: string,
+    state: string,
+    options: AuthOptions,
+    signal: AbortSignal,
+    expectedClient: JsonValue | undefined,
+  ) {
     if (!state || state !== this.grant['state']) return false;
     delete this.grant['state'];
     try {
@@ -279,7 +312,7 @@ export class McpOAuth implements OAuthClientProvider {
           typeof current !== 'object' ||
           Array.isArray(current) ||
           current['resource'] !== this.source.config.url ||
-          JSON.stringify(current['client']) !== JSON.stringify(this.grant['client'])
+          JSON.stringify(current['client']) !== JSON.stringify(expectedClient)
         )
           throw new UnauthorizedError();
         if ((await auth(this, { ...options, authorizationCode: code })) !== 'AUTHORIZED')

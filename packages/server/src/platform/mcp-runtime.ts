@@ -60,7 +60,7 @@ export function mcpRuntime(
     withGrantLock(server, signal, work) {
       return withMcpGrantLock(state, digest.hash(server), signal, work);
     },
-    callback(redirect, receive) {
+    callback(redirect, receive, server) {
       const url = new URL(redirect);
       if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1')
         throw new Error('OAuth requires a loopback redirect');
@@ -74,7 +74,9 @@ export function mcpRuntime(
             incoming.searchParams.get('code') ?? '',
             incoming.searchParams.get('state') ?? '',
           );
-          return new Response(null, { status: ok ? 204 : 400 });
+          return ok
+            ? new Response(`Signed in to ${server}. You can close this tab.`)
+            : new Response('Sign-in did not complete.', { status: 400 });
         },
       });
       url.port = String(listener.port);

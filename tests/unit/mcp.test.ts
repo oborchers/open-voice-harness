@@ -120,7 +120,12 @@ test('OAuth provider isolates resources, persists grant updates and invalidates 
     client_secret: 'fixture-client-secret',
     issuer: 'http://127.0.0.1',
   });
-  expect(provider.clientInformation()).toMatchObject({ client_id: 'registered-id' });
+  expect(provider.clientInformation()).toEqual({ client_id: 'static-id' });
+  provider.saveClientInformation({
+    client_id: 'static-id',
+    client_secret: 'fixture-client-secret',
+  });
+  expect(provider.clientInformation()).toMatchObject({ client_secret: 'fixture-client-secret' });
   provider.saveTokens({
     access_token: 'fixture-access',
     refresh_token: 'fixture-refresh',

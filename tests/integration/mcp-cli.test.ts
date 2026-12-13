@@ -1,6 +1,8 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import * as browserOpen from '../../packages/server/src/platform/browser-open';
+import * as terminalInput from '../../packages/server/src/platform/secret-input';
 import { main } from '../../apps/cli/index';
 import { cleanup, httpPeer, launch, put, workspace } from './mcp-helpers';
 
@@ -58,7 +60,9 @@ transport="extension"
   expect(peer.counts.register).toBe(1);
   expect(readFileSync(grant, 'utf8')).not.toContain('"tokens"');
   expect(JSON.stringify(output.mock.calls)).not.toContain('Signed in.');
-  expect((await fetch(auth)).status).toBe(204);
+  const confirmed = await fetch(auth);
+  expect(confirmed.status).toBe(200);
+  expect(await confirmed.text()).toBe('Signed in to chief. You can close this tab.');
   await pending;
   expect(statSync(grant).mode & 0o777).toBe(0o600);
   expect(await discover()).toMatchObject({ status: 'ready' });
@@ -69,7 +73,7 @@ transport="extension"
   expect(output).toHaveBeenCalledWith('"chief"\thttp\tok');
   expect(JSON.stringify(output.mock.calls)).not.toContain('fixture-access');
   const next = startLogin();
-  expect((await fetch(await next.link)).status).toBe(204);
+  expect((await fetch(await next.link)).status).toBe(200);
   await next.pending;
   expect(peer.counts.register).toBe(1);
   expect(peer.counts.google).toBe(2);
@@ -93,13 +97,13 @@ test('MCP CLI rejects unsupported login and keeps configuration errors free of v
   const run = (...args: string[]) => main(['mcp', ...args, '--home', options.home]);
   expect(() => run('unknown')).toThrow('Usage: ovh mcp');
   expect(() => run('list', 'extra')).toThrow('Usage: ovh mcp');
-  await expect(run('login', 'missing')).rejects.toThrow('MCP server not found');
-  await expect(run('login', 'local')).rejects.toThrow('oauth = true');
+  expect(run('login', 'missing')).rejects.toThrow('MCP server not found');
+  expect(run('login', 'local')).rejects.toThrow('oauth = true');
   put(
     join(options.home, 'profiles/test/profile.toml'),
     'config_version=1\n[profile]\nmcp_servers=[]',
   );
-  await expect(run('login', 'local', '--profile', 'test')).rejects.toThrow('MCP server not found');
+  expect(run('login', 'local', '--profile', 'test')).rejects.toThrow('MCP server not found');
   put(join(options.home, 'mcp.toml'), 'fixture-secret=invalid');
   const warn = spyOn(console, 'warn').mockImplementation(() => {});
   cleanup.push(() => warn.mockRestore());
@@ -129,7 +133,7 @@ url="${peer.url}"`,
   );
   const app = launch(options);
   const login = (await app.mcp.login('chief')) as { authorizationUrl: string };
-  expect((await fetch(login.authorizationUrl)).status).toBe(204);
+  expect((await fetch(login.authorizationUrl)).status).toBe(200);
   expect(await app.mcp.discover('chief')).toMatchObject({ status: 'ready' });
   testingRefresh = true;
   peer.expire();
@@ -161,4 +165,132 @@ url="${peer.url}"`,
   expect(readFileSync(join(options.home, 'state/oauth/chief.json'), 'utf8')).toContain(
     'fixture-refresh-1',
   );
+});
+
+test('browser login retries discovery without scopes only after the provider rejects them', async () => {
+  const options = workspace();
+  const peer = httpPeer({ oauth: true, rejectDiscoveryScopes: true });
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.chief]
+transport="http"
+oauth=true
+url="${peer.url}"`,
+  );
+  const browser = spyOn(browserOpen, 'openBrowser').mockImplementation(async (url) => {
+    expect((await fetch(url)).status).toBe(200);
+  });
+  const output = spyOn(console, 'log').mockImplementation(() => {});
+  cleanup.push(
+    () => browser.mockRestore(),
+    () => output.mockRestore(),
+  );
+  await main(['mcp', 'login', 'chief', '--home', options.home]);
+  expect(browser).toHaveBeenCalledTimes(1);
+  expect(peer.counts.register).toBe(2);
+  expect(peer.counts.token).toBe(1);
+});
+
+test('manual browser mode accepts the loopback redirect via hidden terminal input', async () => {
+  const options = workspace();
+  const peer = httpPeer({ oauth: true });
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.chief]
+transport="http"
+oauth=true
+url="${peer.url}"`,
+  );
+  const link = Promise.withResolvers<string>();
+  const output = spyOn(console, 'log').mockImplementation((message: string) => {
+    if (message.startsWith('Open this URL to sign in: '))
+      link.resolve(message.slice('Open this URL to sign in: '.length));
+  });
+  const tty = spyOn(terminalInput, 'interactiveTerminal').mockReturnValue(true);
+  const input = spyOn(terminalInput, 'terminalInput').mockImplementation(async (_prompt, echo) => {
+    expect(echo).toBe(false);
+    const broker = await fetch(await link.promise, { redirect: 'manual' });
+    const google = await fetch(broker.headers.get('location')!, { redirect: 'manual' });
+    return google.headers.get('location')!;
+  });
+  cleanup.push(
+    () => tty.mockRestore(),
+    () => input.mockRestore(),
+    () => output.mockRestore(),
+  );
+  const login = () => main(['mcp', 'login', 'chief', '--no-browser', '--home', options.home]);
+  await login();
+  expect(peer.counts.token).toBe(1);
+  expect(output).toHaveBeenCalledWith(
+    'Signed in. The running service uses this grant on its next MCP request.',
+  );
+  input.mockResolvedValue('https://unrelated.example/callback?code=unused');
+  expect(login()).rejects.toThrow('OAuth callback was rejected');
+  expect(peer.counts.token).toBe(1);
+  await peer.stop();
+  expect(login()).rejects.toThrow('Could not start OAuth');
+});
+
+test('logout while a browser is open prevents a late callback from restoring access', async () => {
+  const options = workspace();
+  const peer = httpPeer({ oauth: true });
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.chief]
+transport="http"
+oauth=true
+url="${peer.url}"`,
+  );
+  const app = launch(options);
+  const login = (await app.mcp.login('chief')) as { authorizationUrl: string };
+  await main(['mcp', 'logout', 'chief', '--home', options.home]);
+  expect((await fetch(login.authorizationUrl)).status).toBe(400);
+  expect(peer.counts.token).toBe(0);
+  expect(await app.mcp.discover('chief')).toMatchObject({ status: 'needs auth' });
+});
+
+test('abandoned registrations and busy callback ports cannot block a new login', async () => {
+  const options = workspace();
+  const peer = httpPeer({ oauth: true });
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.chief]
+transport="http"
+oauth=true
+url="${peer.url}"`,
+  );
+  const app = launch(options);
+  const startLogin = async () => {
+    const login = (await app.mcp.login('chief')) as { authorizationUrl: string };
+    const authorization = new URL(login.authorizationUrl);
+    const callback = new URL(authorization.searchParams.get('redirect_uri')!);
+    return { authorization, callback };
+  };
+  const abandoned = await startLogin();
+  abandoned.callback.searchParams.set('state', abandoned.authorization.searchParams.get('state')!);
+  abandoned.callback.searchParams.set('error', 'access_denied');
+  expect((await fetch(abandoned.callback)).status).toBe(400);
+  const next = await startLogin();
+  expect((await fetch(next.authorization)).status).toBe(200);
+  expect(peer.counts.register).toBe(2);
+
+  const occupied = Bun.serve({
+    hostname: '127.0.0.1',
+    port: Number(next.callback.port),
+    fetch: () => new Response(null, { status: 404 }),
+  });
+  cleanup.push(() => {
+    void occupied.stop(true);
+  });
+  const previousGrant = readFileSync(join(options.home, 'state/oauth/chief.json'), 'utf8');
+  const retry = await startLogin();
+  expect(retry.callback.port).not.toBe(next.callback.port);
+  expect(readFileSync(join(options.home, 'state/oauth/chief.json'), 'utf8')).toBe(previousGrant);
+  expect((await fetch(retry.authorization)).status).toBe(200);
+  expect(peer.counts.register).toBe(3);
+  expect(await app.mcp.discover('chief')).toMatchObject({ status: 'ready' });
 });

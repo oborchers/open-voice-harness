@@ -41,7 +41,7 @@ export class McpClient {
   constructor(
     readonly source: McpSource,
     private readonly runtime: McpRuntime,
-    private readonly onToolsChanged: () => void,
+    private readonly onToolsChanged?: () => void,
   ) {
     this.timeout = source.config.timeout_ms ?? 1800000;
     this.requestFetch = (input, init) =>
@@ -134,7 +134,7 @@ export class McpClient {
     if (capabilities?.tools?.listChanged)
       client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
         this.changes.tools++;
-        this.onToolsChanged();
+        this.onToolsChanged?.();
       });
     if (capabilities?.prompts?.listChanged)
       client.setNotificationHandler(PromptListChangedNotificationSchema, () => {
@@ -157,7 +157,7 @@ export class McpClient {
       if (this.client === client && sessionExpired(error, transport)) {
         this.expired.add(client);
         this.changes.tools++;
-        this.onToolsChanged();
+        this.onToolsChanged?.();
         this.failure(error);
         this.retryAt = 0;
       }
