@@ -1895,15 +1895,18 @@ The existing authenticated `/v1/audio` WebSocket carries signaling:
 4. The server posts the offer to the provider. It sends a `connection` signal
    with `reason: "webrtc_answer"`, `providerGen` and `sdp` to the same lease
    as soon as the answer is available. The browser can establish its media
-   connection while the authenticated sideband attaches. The server emits
-   `ready` after attachment and startup instruction sends. No ephemeral client
-   key is created, and the API key and SDP stay out of the report.
+   connection while the authenticated sideband attaches. The browser holds the
+   microphone muted until the server emits `ready` after attachment and
+   startup instruction sends. No ephemeral client key is created, and the API
+   key and SDP stay out of the report.
 5. The browser applies the answer. Microphone and speaker media travel directly
    through the peer connection. `sendAudio` returns false for this adapter.
    Reflected sideband audio establishes activity only. It is not relayed as PCM
    and cannot establish rendered delivery or a `heard` receipt. The browser
    plays its ready tone after the peer connection, server readiness and local
-   audio setup are all ready.
+   audio setup are all ready. If the peer is still unconnected ten seconds
+   after receiving the answer, the browser closes it and signals
+   `webrtc_failed` so the existing renewal policy can recover the call.
 
 The provider data channel has an empty `allowed_client_events` list.
 Its server event list contains only transcript deltas. Browser media works

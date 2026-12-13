@@ -250,6 +250,7 @@ export class VoiceClient {
     } else if (event.type === 'ready') {
       if (this.welcome && event.providerGen !== this.welcome.providerGen) return;
       this.providerReady = true;
+      this.device?.rtcProviderReady?.(true);
       this.startup.mark('provider_ready');
       this.ready();
     } else await this.liveEvent(event, token);
@@ -259,7 +260,10 @@ export class VoiceClient {
     this.observeLiveActivity(event);
     if (event.type === 'transportRenewed') this.transportReady(event.phase === 'completed');
     else if (event.type === 'rtc.offer_requested') await this.offer(token);
-    else if (event.type === 'rtc.close_requested') {
+    else if (event.type === 'rtc.disconnected') {
+      this.providerReady = false;
+      this.device?.rtcProviderReady?.(false);
+    } else if (event.type === 'rtc.close_requested') {
       this.rtcReady = false;
       this.device?.disconnect?.();
     } else if (event.type === 'paused') this.power('standby');

@@ -33,6 +33,7 @@ export interface VoiceDevice {
   offer?(): Promise<string | undefined>;
   answer?(sdp: string): Promise<void>;
   rtcConnected?(): boolean;
+  rtcProviderReady?(ready: boolean): void;
   mute?(muted: boolean): void;
   confirmUser?(): void;
   disconnect?(): void;

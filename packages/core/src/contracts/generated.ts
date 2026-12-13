@@ -2417,6 +2417,7 @@ export interface CallStartMark {
     | "sdp_remote"
     | "ice_connected"
     | "peer_connected"
+    | "peer_connect_timeout"
     | "ice_pair_selected"
     | "ice_first_candidate"
     | "provider_ready"

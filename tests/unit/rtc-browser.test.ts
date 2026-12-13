@@ -603,5 +603,26 @@ test('ICE alone is observed separately from media readiness', async () => {
   peer.onconnectionstatechange?.();
   expect(f.rtc.connected()).toBe(true);
   expect(f.startup.slice(-2)).toEqual(['peer_connected', 'media_ready']);
+  f.time.advance(10_000);
+  expect(f.controls.some((control) => control.type === 'webrtc_failed')).toBe(false);
   f.rtc.closePeer();
+});
+
+test('an unanswered media connection closes after ten seconds and signals recovery once', async () => {
+  const f = rtcFixture();
+  await f.open();
+  const peer = f.peers[0]!;
+  peer.iceConnectionState = 'checking';
+  peer.connectionState = 'connecting';
+  f.time.advance(9999);
+  expect(peer.closes).toBe(0);
+  f.time.advance(1);
+  expect(peer.closes).toBe(1);
+  expect(f.time.pending).toBe(0);
+  expect(f.startup).toContain('peer_connect_timeout');
+  expect(f.controls.filter((control) => control.type === 'webrtc_failed')).toEqual([
+    { type: 'webrtc_failed', clientGen: 1, providerGen: 1, playbackEpoch: 1 },
+  ]);
+  f.time.advance(1000);
+  expect(f.controls.filter((control) => control.type === 'webrtc_failed')).toHaveLength(1);
 });

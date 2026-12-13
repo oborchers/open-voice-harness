@@ -79,6 +79,7 @@ export class BrowserDevice implements VoiceDevice {
   private recovering: Promise<void> = Promise.resolve();
   private capturing = false;
   private muted = false;
+  private awaitingProvider = false;
   private contextState: AudioContextState;
   private language = 'en';
   private hearingWelcome: AudioWelcome | undefined;
@@ -128,7 +129,7 @@ export class BrowserDevice implements VoiceDevice {
     this.source = this.context.createMediaStreamSource(stream);
     this.source.connect(this.player!);
     stream.getAudioTracks().forEach((track) => {
-      track.enabled = !this.muted;
+      track.enabled = !this.muted && !this.awaitingProvider;
       track.onmute = track.onunmute = () => {
         if (this.stream === stream && !this.closed) this.events.state(this.state());
       };
@@ -167,7 +168,7 @@ export class BrowserDevice implements VoiceDevice {
       if (!next.getAudioTracks().some((track) => track.readyState === 'live'))
         throw new Error('No live microphone');
       // Set before the sender swap, so that a muted call never leaks a moment of sound.
-      next.getAudioTracks().forEach((track) => (track.enabled = !this.muted));
+      this.updateCaptureTracks(next);
       await this.rtc?.replaceMicrophone(next);
       // A successful sender swap owns this track even when a newer request is
       // queued. Keep it alive until that request succeeds; only shutdown discards it.
@@ -347,18 +348,33 @@ export class BrowserDevice implements VoiceDevice {
   }
   async offer(): Promise<string | undefined> {
     await this.recovering;
-    return this.stream && this.rtc ? this.rtc.offer(this.stream) : undefined;
+    if (!this.stream || !this.rtc) return;
+    this.rtcProviderReady(false);
+    return this.rtc.offer(this.stream);
   }
   answer(sdp: string): Promise<void> {
     return this.rtc?.answer(sdp) ?? Promise.resolve();
   }
   mute(muted: boolean): void {
     this.muted = muted;
+    this.refreshCaptureMute();
+  }
+  rtcProviderReady(ready: boolean): void {
+    const awaitingProvider = !ready;
+    if (!this.rtc || this.awaitingProvider === awaitingProvider) return;
+    this.awaitingProvider = awaitingProvider;
+    this.refreshCaptureMute();
+  }
+  private refreshCaptureMute(): void {
     // A replacement microphone may be on its way to the sender, so it is muted too.
-    [this.stream, this.pendingStream].forEach((stream) =>
-      stream?.getAudioTracks().forEach((track) => (track.enabled = !muted)),
-    );
+    this.updateCaptureTracks(this.stream);
+    this.updateCaptureTracks(this.pendingStream);
     this.events.state(this.state());
+  }
+  private updateCaptureTracks(stream?: MediaStream): void {
+    stream
+      ?.getAudioTracks()
+      .forEach((track) => (track.enabled = !this.muted && !this.awaitingProvider));
   }
   confirmUser(): void {
     if (this.rtc) this.rtc.confirmUser();
@@ -366,6 +382,7 @@ export class BrowserDevice implements VoiceDevice {
   }
   disconnect(): void {
     this.rtc?.closePeer();
+    this.rtcProviderReady(true);
   }
   receive(packet: AudioPacket): void {
     if (this.rtc) return;

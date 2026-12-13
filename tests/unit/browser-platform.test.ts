@@ -802,6 +802,33 @@ test('a muted microphone stays muted until it is opened again', async () => {
   expect(f.states.at(-1)?.microphoneState).toBe('on');
   await device.close();
 });
+test('a WebRTC offer keeps its input muted through the answer until the provider is ready', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure({ ...welcome, transport: 'webrtc' });
+  expect(f.track.enabled).toBe(true);
+  await device.offer();
+  expect(f.track.enabled).toBe(false);
+  await device.answer('answer');
+  device.mute(true);
+  device.mute(false);
+  expect(f.track.enabled).toBe(false);
+  device.rtcProviderReady(true);
+  expect(f.track.enabled).toBe(true);
+  device.rtcProviderReady(false);
+  expect(f.track.enabled).toBe(false);
+  device.mute(true);
+  device.rtcProviderReady(true);
+  expect(f.track.enabled).toBe(false);
+  device.mute(false);
+  device.rtcProviderReady(false);
+  device.disconnect();
+  expect(f.track.enabled).toBe(true);
+  await device.close();
+});
 test('capture release stops the track synchronously and close does not stop it twice', async () => {
   const f = fixture();
   const device = new BrowserDevice(f.events, f.environment);

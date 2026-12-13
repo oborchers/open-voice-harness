@@ -62,6 +62,7 @@ function fixture(
   const sent: (string | Uint8Array)[] = [];
   const states: string[] = [];
   const plays: string[] = [];
+  const providerCapture: boolean[] = [];
   const powers: string[] = [];
   const packets: AudioPacket[] = [];
   let creates = 0;
@@ -109,6 +110,7 @@ function fixture(
           answers.push(sdp);
           return Promise.resolve();
         },
+        rtcProviderReady: (ready) => providerCapture.push(ready),
         ...(startup ? { rtcConnected: () => startup.connected } : {}),
         confirmUser() {
           confirmations++;
@@ -193,6 +195,7 @@ function fixture(
     sent,
     states,
     plays,
+    providerCapture,
     powers,
     packets,
     get audio() {
@@ -240,6 +243,11 @@ test('the initial ready tone requires active ICE and records its actual scheduli
   );
   f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
   await settle();
+  expect(f.providerCapture).toEqual([true]);
+  f.network.data(JSON.stringify({ type: 'rtc.disconnected', providerGen: 0 }));
+  f.network.data(JSON.stringify({ type: 'rtc.disconnected', providerGen: 1 }));
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  expect(f.providerCapture).toEqual([true, false, true]);
   expect(f.client.phase).toBe('starting');
   expect(f.plays).toEqual([]);
   startup.connected = true;

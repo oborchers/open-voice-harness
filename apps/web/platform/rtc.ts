@@ -52,6 +52,7 @@ export class RtcMedia {
   private audio: HTMLAudioElement | undefined;
   private cancel: (() => void) | undefined;
   private cancelIce: (() => void) | undefined;
+  private cancelPeerConnect: (() => void) | undefined;
   private meter: RtcMeter | undefined;
   private lastSound = 0;
   private playing = false;
@@ -159,10 +160,10 @@ export class RtcMedia {
     peer.onconnectionstatechange = () => {
       if (this.peer !== peer) return;
       if (peer.connectionState === 'connected') {
+        this.clearPeerDeadline();
         this.events.startup?.('peer_connected');
         this.events.mediaReady?.();
-      } else if (peer.connectionState === 'failed')
-        this.send({ type: 'webrtc_failed', ...this.generations() });
+      } else if (peer.connectionState === 'failed') this.failPeer();
     };
     const offer = await peer.createOffer();
     if (this.peer !== peer) return;
@@ -215,6 +216,12 @@ export class RtcMedia {
   async answer(sdp: string): Promise<void> {
     const peer = this.peer;
     if (!peer) return;
+    this.clearPeerDeadline();
+    this.cancelPeerConnect = this.environment.scheduler.after(10_000, () => {
+      if (this.peer !== peer || this.connected()) return;
+      this.events.startup?.('peer_connect_timeout');
+      this.failPeer();
+    });
     await peer.setRemoteDescription({ type: 'answer', sdp });
     if (this.peer === peer) {
       this.events.startup?.('sdp_remote', { candidateKinds: candidateKinds(sdp) });
@@ -224,6 +231,14 @@ export class RtcMedia {
   }
   connected(): boolean {
     return this.peer?.connectionState === 'connected';
+  }
+  private clearPeerDeadline(): void {
+    this.cancelPeerConnect?.();
+    this.cancelPeerConnect = undefined;
+  }
+  private failPeer(): void {
+    this.closePeer();
+    this.send({ type: 'webrtc_failed', ...this.generations() });
   }
   private schedule(peer: RTCPeerConnection): void {
     this.cancel?.();
@@ -446,6 +461,7 @@ export class RtcMedia {
     else this.receipt();
   }
   closePeer(): void {
+    this.clearPeerDeadline();
     this.resetSpeech();
     this.recovery.reset();
     const peer = this.peer;
