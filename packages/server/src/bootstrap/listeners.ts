@@ -1,11 +1,18 @@
 import type { EffectiveConfig } from '@ovh/core/contracts';
 import { api, authorizeAudio } from '../ingress/api';
 import type { ApiOptions } from '../ingress/api';
-import { allowedOrigins, localOperatorRequest } from '../ingress/security';
+import {
+  allowedOrigins,
+  checkWebBoundary,
+  directLoopback,
+  localOperatorRequest,
+} from '../ingress/security';
 import { listen } from '../platform/listener';
 import type { serverLock } from '../platform/server-lock';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import { browserOrigins, browserWatch } from './browser';
+
+declare const OVH_RELEASE_VERSION: string | undefined;
 
 export function runtimeListeners(
   config: EffectiveConfig,
@@ -48,14 +55,35 @@ export function runtimeListeners(
 function runtimeHandler(current: () => ApiOptions, agentOrigins?: Set<string>) {
   let options: ApiOptions | undefined;
   let handler: ReturnType<typeof api>;
-  return (request: Request, peer?: string) => {
+  return async (request: Request, peer?: string) => {
     const next = current();
+    if (new URL(request.url).pathname === '/healthz')
+      return localHealth(request, next.config.values.server, peer, agentOrigins === undefined);
     if (next !== options) {
       options = next;
       handler = api(agentOrigins ? { ...next, access: 'api', origins: agentOrigins } : next);
     }
     return handler(request, peer);
   };
+}
+
+function localHealth(
+  request: Request,
+  server: EffectiveConfig['values']['server'],
+  peer: string | undefined,
+  browser: boolean,
+) {
+  if (
+    !browser ||
+    request.method !== 'GET' ||
+    !directLoopback(request, server.host, peer) ||
+    !checkWebBoundary(request, allowedOrigins(server.host, server.port))
+  )
+    return new Response(null, { status: 404 });
+  const version = typeof OVH_RELEASE_VERSION === 'undefined' ? '0.0.0' : OVH_RELEASE_VERSION;
+  return new Response(`ok ${version}\n`, {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
 }
 
 export function audioAccess(

@@ -33,6 +33,7 @@
 [The problem](#do-you-have-to-look-at-the-screen) ·
 [How it works](#one-process-your-voice) ·
 [What you get](#what-you-get) ·
+[Install](#install-and-start) ·
 [Quickstart](#quickstart-from-source) ·
 [Agent skill](#agent-skill) ·
 [CLI](#install-the-ovh-command) ·
@@ -100,6 +101,19 @@ changing how you work.
   whether a spoken message was heard, interrupted or uncertain.
 - **One executable.** Build a standalone archive for macOS or Linux with the
   browser assets included.
+
+## Install and start
+
+These commands will be available after the first GitHub release. The installer
+supports macOS and Linux on arm64 and x64.
+
+```sh
+curl -LsSf https://github.com/oborchers/open-voice-harness/releases/latest/download/ovh-installer.sh | sh
+ovh
+```
+
+Add `$HOME/.local/bin` to your shell's `PATH` if the installer prompts you.
+For a build from source, follow the quickstart below.
 
 ## Quickstart from source
 

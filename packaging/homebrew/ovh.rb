@@ -1,27 +1,27 @@
-# Template only. Replace VERSION and all four SHA256 placeholders after an
-# approved release, then audit in the separately approved Homebrew tap.
+# Render with render-formula.py using the archives from one release.
 class Ovh < Formula
   desc "Headless voice harness for local tools and coding agents"
   homepage "https://github.com/oborchers/open-voice-harness"
-  version "VERSION"
+  version "@VERSION@"
+  license "MIT"
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/oborchers/open-voice-harness/releases/download/v#{version}/ovh-darwin-arm64.tar.gz"
-      sha256 "SHA256_DARWIN_ARM64"
+      url "@ASSET_ROOT@/ovh-darwin-arm64.tar.gz"
+      sha256 "@DARWIN_ARM64@"
     else
-      url "https://github.com/oborchers/open-voice-harness/releases/download/v#{version}/ovh-darwin-x64.tar.gz"
-      sha256 "SHA256_DARWIN_X64"
+      url "@ASSET_ROOT@/ovh-darwin-x64.tar.gz"
+      sha256 "@DARWIN_X64@"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/oborchers/open-voice-harness/releases/download/v#{version}/ovh-linux-arm64.tar.gz"
-      sha256 "SHA256_LINUX_ARM64"
+      url "@ASSET_ROOT@/ovh-linux-arm64.tar.gz"
+      sha256 "@LINUX_ARM64@"
     else
-      url "https://github.com/oborchers/open-voice-harness/releases/download/v#{version}/ovh-linux-x64.tar.gz"
-      sha256 "SHA256_LINUX_X64"
+      url "@ASSET_ROOT@/ovh-linux-x64.tar.gz"
+      sha256 "@LINUX_X64@"
     end
   end
 

@@ -1,5 +1,5 @@
-# Inactive. Builds artifacts only; no release or publication permissions.
-name: Platform builds
+# Inactive. Tag pushes build artifacts; manual dispatch on a version tag prepares a draft.
+name: Platform builds and release draft
 on:
   push:
     tags: ['v*']
@@ -25,9 +25,14 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    env:
+      OVH_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: github.ref_type != 'tag'
         with:
           path: ~/.bun
           key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.5
@@ -35,6 +40,7 @@ jobs:
         with:
           bun-version: 1.4.5
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: github.ref_type != 'tag'
         with:
           path: |
             node_modules
@@ -52,3 +58,55 @@ jobs:
             dist/distribution/ovh-${{ matrix.target }}.tar.gz
             dist/distribution/ovh-${{ matrix.target }}.tar.gz.sha256
           if-no-files-found: error
+  release:
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ovh-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify the archives and render the tap formula
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p tap/Formula
+          python3 packaging/homebrew/render-formula.py "$TAG" release-assets > tap/Formula/ovh.rb
+          sh -n install/ovh-installer.sh
+          cp install/ovh-installer.sh release-assets/
+      - name: Attest the four distribution archives
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release-assets/ovh-darwin-arm64.tar.gz
+            release-assets/ovh-darwin-x64.tar.gz
+            release-assets/ovh-linux-arm64.tar.gz
+            release-assets/ovh-linux-x64.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: homebrew-formula
+          path: tap/Formula/ovh.rb
+          if-no-files-found: error
+      - name: Create the draft for the existing tag
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          assets=(ovh-installer.sh)
+          for target in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
+            asset="ovh-$target.tar.gz"
+            assets+=("$asset" "$asset.sha256")
+          done
+          gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
+            --draft --verify-tag --generate-notes --title "Open Voice Harness $TAG"

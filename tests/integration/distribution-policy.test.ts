@@ -23,7 +23,10 @@ type Workflow = {
     string,
     {
       'runs-on': string;
-      steps: { uses?: string; run?: string; with?: Record<string, string> }[];
+      if?: string;
+      needs?: string;
+      permissions?: Record<string, string>;
+      steps: { if?: string; uses?: string; run?: string; with?: Record<string, string> }[];
       strategy?: { matrix: { include: { target: string; runner: string }[] } };
     }
   >;
@@ -59,7 +62,7 @@ test('inactive PR checks use one Linux job, Bun and dependency caches, cancellat
   expect(job.steps.some((step) => step.run === 'bun run check')).toBe(true);
 });
 
-test('inactive platform builds run only for tags or dispatch, cover all targets and only upload build artifacts', async () => {
+test('inactive platform builds cover all targets and only manual tag dispatch can create a draft', async () => {
   const builds = await workflow('platform-builds');
   expect(builds.on).toEqual({ push: { tags: ['v*'] }, workflow_dispatch: null });
   expect(builds.permissions).toEqual({ contents: 'read' });
@@ -76,6 +79,36 @@ test('inactive platform builds run only for tags or dispatch, cover all targets 
   );
   expect(job.steps.some((step) => step.uses?.startsWith('actions/upload-artifact@'))).toBe(true);
   expect(job.steps.every((step) => !step.run?.includes('gh release'))).toBe(true);
+  expect(job.permissions).toBeUndefined();
+  const caches = job.steps.filter((step) => step.uses?.startsWith('actions/cache@'));
+  expect(caches).toHaveLength(2);
+  expect(caches.every((step) => step.if === "github.ref_type != 'tag'")).toBe(true);
+  const release = builds.jobs.release!;
+  expect(release.needs).toBe('build');
+  expect(release.if).toBe(
+    "github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')",
+  );
+  expect(release.permissions).toEqual({
+    contents: 'write',
+    'id-token': 'write',
+    attestations: 'write',
+  });
+  const provenance = release.steps.find((step) =>
+    step.uses?.startsWith('actions/attest-build-provenance@'),
+  );
+  expect(provenance?.with?.['subject-path']?.trim().split('\n')).toEqual([
+    'release-assets/ovh-darwin-arm64.tar.gz',
+    'release-assets/ovh-darwin-x64.tar.gz',
+    'release-assets/ovh-linux-arm64.tar.gz',
+    'release-assets/ovh-linux-x64.tar.gz',
+  ]);
+  expect(release.steps.some((step) => step.run?.includes('render-formula.py'))).toBe(true);
+  expect(
+    release.steps.some(
+      (step) =>
+        step.run?.includes('gh release create') && step.run.includes('--draft --verify-tag'),
+    ),
+  ).toBe(true);
 });
 
 test('inactive workflows pin every action to a commit and Go to an exact version', async () => {

@@ -15,6 +15,9 @@ export function nativeTarget(): DistributionTarget {
 }
 
 export async function distribution(target: DistributionTarget): Promise<string> {
+  const tag = Bun.env.OVH_RELEASE_TAG;
+  if (tag && !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag))
+    throw new Error('OVH_RELEASE_TAG must be a stable vMAJOR.MINOR.PATCH version');
   assertWebBuild({ directory: resolve('dist/web'), source: process.cwd() });
   const directory = resolve(`dist/distribution/${target}`);
   mkdirSync(directory, { recursive: true });
@@ -30,6 +33,8 @@ export async function distribution(target: DistributionTarget): Promise<string> 
       '--compile',
       '--define',
       `OVH_WEB_BUILD=${JSON.stringify(stamp.sourceVersion)}`,
+      '--define',
+      `OVH_RELEASE_VERSION=${JSON.stringify(tag ? tag.slice(1) : '0.0.0')}`,
       `--target=bun-${target}${target.endsWith('x64') ? '-baseline' : ''}`,
       '--minify',
       '--no-compile-autoload-dotenv',

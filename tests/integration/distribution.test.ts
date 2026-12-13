@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
+import {
+  mkdtempSync,
+  rmSync,
+  existsSync,
+  mkdirSync,
+  chmodSync,
+  readlinkSync,
+  readdirSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { nativeTarget } from '../../scripts/distribution';
@@ -15,105 +23,148 @@ test('compiled archive runs outside the checkout with all assets, durable restar
   await smokeArchive(archive);
 }, 45000);
 
-test('release installer verifies downloads before install, preserves an existing install on mismatch and serves sidecars through its symlink', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ovh-install-'));
-  const prefix = join(root, 'prefix with spaces');
-  const bytes = await Bun.file(archive).bytes();
-  const digest = createHash('sha256').update(bytes).digest('hex');
-  let corrupt = false;
-  const requests: string[] = [];
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch(request) {
-      const path = new URL(request.url).pathname;
-      requests.push(path);
-      if (path === `/releases/download/v0.1.0/${asset}`) return new Response(bytes);
-      if (path === `/releases/download/v0.1.0/${asset}.sha256`)
-        return new Response(`${corrupt ? '0'.repeat(64) : digest}  ${asset}\n`);
-      return new Response('Not found', { status: 404 });
-    },
-  });
-  const install = async (destination = prefix, overrides: Record<string, string> = {}) => {
-    const child = Bun.spawn(['sh', installer, '--version', 'v0.1.0', '--prefix', destination], {
-      env: { ...process.env, ...overrides, OVH_RELEASE_ROOT: `${server.url}releases` },
-      stdout: 'pipe',
-      stderr: 'pipe',
-    });
-    const [exit, output, error] = await Promise.all([
-      child.exited,
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ]);
-    return { exit, output, error };
-  };
+test('a truncated installer piped into sh creates no files', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-truncated-installer-'));
   try {
-    const success = await install();
-    expect(success).toMatchObject({ exit: 0, error: '' });
-    expect(success.output).toContain(`Installed ovh at ${prefix}/bin/ovh`);
-    expect(requests).toEqual([
-      `/releases/download/v0.1.0/${asset}`,
-      `/releases/download/v0.1.0/${asset}.sha256`,
-    ]);
-    expect(existsSync(join(prefix, 'lib/ovh', digest, 'web/ort/ort-wasm-simd-threaded.wasm'))).toBe(
-      true,
-    );
-    await smokeExecutable(join(prefix, 'bin/ovh'));
-    const failedPrefix = join(root, 'interrupted install');
-    const tools = join(root, 'move-tools');
-    mkdirSync(tools);
-    await Bun.write(join(tools, 'mv'), Bun.file('tests/fixtures/distribution-failed-move.sh'));
-    chmodSync(join(tools, 'mv'), 0o755);
-    const interrupted = await install(failedPrefix, { PATH: `${tools}:${process.env.PATH ?? ''}` });
-    expect(interrupted.exit).toBe(23);
-    expect(interrupted.error).toContain('simulated failed transfer');
-    expect(existsSync(join(failedPrefix, 'lib/ovh', digest))).toBe(false);
-    expect(existsSync(join(failedPrefix, 'bin/ovh'))).toBe(false);
-    const before = await Bun.file(join(prefix, 'bin/ovh')).bytes();
-    corrupt = true;
-    const failure = await install();
-    expect(failure.exit).not.toBe(0);
-    expect(failure.error).toContain('SHA-256 mismatch; nothing installed');
-    expect(await Bun.file(join(prefix, 'bin/ovh')).bytes()).toEqual(before);
-  } finally {
-    await server.stop(true);
-    rmSync(root, { recursive: true, force: true });
-  }
-}, 45000);
-
-test('installer rejects loopback lookalikes and missing port/path before any download', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ovh-install-http-'));
-  try {
-    const tools = join(root, 'tools');
-    const marker = join(root, 'downloaded');
-    mkdirSync(tools);
-    await Bun.write(join(tools, 'curl'), Bun.file('tests/fixtures/distribution-curl-sentinel.sh'));
-    chmodSync(join(tools, 'curl'), 0o755);
-    const roots = (await Bun.file(
-      'tests/fixtures/distribution-http-roots.json',
-    ).json()) as string[];
-    for (const releaseRoot of roots) {
-      const child = Bun.spawnSync(['sh', installer, '--prefix', join(root, 'prefix')], {
-        env: {
-          ...process.env,
-          PATH: `${tools}:${process.env.PATH ?? ''}`,
-          OVH_RELEASE_ROOT: releaseRoot,
-          OVH_CURL_MARKER: marker,
-        },
-        stdout: 'pipe',
-        stderr: 'pipe',
+    const prefix = join(root, 'prefix');
+    const source = (await Bun.file(installer).text()).split('\n');
+    const targets = [
+      'work=$(mktemp',
+      'tar -xzf',
+      'mv -f "$link_stage/ovh"',
+      "printf 'Installed ovh",
+      'main "$@"',
+    ];
+    for (const target of targets) {
+      const line = source.findIndex((entry) => entry.includes(target));
+      expect(line).toBeGreaterThan(0);
+      Bun.spawnSync(['sh', '-s', '--', '--archive', archive, '--prefix', prefix], {
+        stdin: Buffer.from(source.slice(0, line).join('\n') + '\n'),
+        env: { ...process.env, TMPDIR: root },
       });
-      expect(child.exitCode).toBe(1);
-      expect(new TextDecoder().decode(child.stderr)).toMatch(
-        /Invalid loopback HTTP|Release root must use HTTPS/,
-      );
-      expect(existsSync(marker)).toBe(false);
-      expect(existsSync(join(root, 'prefix'))).toBe(false);
+      expect(readdirSync(root)).toEqual([]);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('installer uses the HTTPS GitHub release URLs and installs all assets through its symlink', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-install-'));
+  const prefix = join(root, 'prefix with spaces');
+  const requests = join(root, 'requests');
+  const curl = join(root, 'curl');
+  try {
+    await Bun.write(curl, Bun.file('tests/fixtures/distribution-release-curl.sh'));
+    chmodSync(curl, 0o755);
+    const installRelease = (version: string, download: string, assetRoot?: string) =>
+      Bun.spawnSync(['sh', installer, '--version', version, '--prefix', prefix], {
+        env: {
+          ...process.env,
+          PATH: `${root}:${process.env.PATH ?? ''}`,
+          OVH_TEST_ARCHIVE: archive,
+          OVH_TEST_DOWNLOAD: download,
+          OVH_TEST_REQUESTS: requests,
+          OVH_TEST_ASSET_ROOT: assetRoot,
+        },
+      });
+    for (const [version, download] of [
+      ['v0.1.0', 'download/v0.1.0'],
+      ['latest', 'latest/download'],
+    ] as const) {
+      await Bun.write(requests, '');
+      const child = installRelease(version, download);
+      expect(child.exitCode).toBe(0);
+      expect(child.stdout.toString()).toContain(`Add ${prefix}/bin to PATH`);
+      const releaseUrl = `https://github.com/oborchers/open-voice-harness/releases/${download}`;
+      expect((await Bun.file(requests).text()).trim().split('\n')).toEqual([
+        `${releaseUrl}/${asset}`,
+        `https://release-assets.githubusercontent.com/${asset}`,
+        `${releaseUrl}/${asset}.sha256`,
+      ]);
+    }
+    await Bun.write(requests, '');
+    const denied = installRelease('latest', 'latest/download', 'https://example.invalid');
+    expect(denied.exitCode).toBe(1);
+    expect(denied.stderr.toString()).toContain('Unexpected release download redirect');
+    expect((await Bun.file(requests).text()).trim()).toBe(
+      `https://github.com/oborchers/open-voice-harness/releases/latest/download/${asset}`,
+    );
+    await smokeExecutable(join(prefix, 'bin/ovh'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 45000);
+
+test('local archive install preserves the command on failure and keeps the current and previous versions', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-local-install-'));
+  const prefix = join(root, 'prefix');
+  const command = join(prefix, 'bin/ovh');
+  const localArchive = join(root, asset);
+  const localInstall = (destination: string, localPath = process.env.PATH ?? '') =>
+    Bun.spawnSync(['sh', installer, '--archive', localArchive, '--prefix', destination], {
+      env: { ...process.env, PATH: localPath },
+    });
+  try {
+    await Bun.write(localArchive, Bun.file(archive));
+    await Bun.write(`${localArchive}.sha256`, Bun.file(`${archive}.sha256`));
+    expect(localInstall(prefix).exitCode).toBe(0);
+    const before = readlinkSync(command);
+    const failedPrefix = join(root, 'interrupted install');
+    const tools = join(root, 'move-tools');
+    mkdirSync(tools);
+    await Bun.write(join(tools, 'mv'), Bun.file('tests/fixtures/distribution-failed-move.sh'));
+    chmodSync(join(tools, 'mv'), 0o755);
+    const interrupted = localInstall(failedPrefix, `${tools}:${process.env.PATH ?? ''}`);
+    expect(interrupted.exitCode).toBe(23);
+    expect(interrupted.stderr.toString()).toContain('simulated failed transfer');
+    expect(readdirSync(join(failedPrefix, 'lib/ovh'))).toEqual([]);
+    expect(existsSync(join(failedPrefix, 'bin/ovh'))).toBe(false);
+    await Bun.write(localArchive, 'changed archive');
+    const failure = localInstall(prefix);
+    expect(failure.exitCode).toBe(1);
+    expect(failure.stderr.toString()).toContain('SHA-256 mismatch; nothing installed');
+    expect(readlinkSync(command)).toBe(before);
+
+    const updated = join(root, 'updated');
+    mkdirSync(updated);
+    expect(Bun.spawnSync(['tar', '-xzf', archive, '-C', updated]).exitCode).toBe(0);
+    const lib = join(prefix, 'lib/ovh');
+    const installUpdate = async (label: string) => {
+      await Bun.write(join(updated, 'web/update-proof.txt'), label);
+      expect(
+        Bun.spawnSync(['tar', '-czf', localArchive, '-C', updated, 'ovh', 'web']).exitCode,
+      ).toBe(0);
+      const digest = createHash('sha256')
+        .update(await Bun.file(localArchive).bytes())
+        .digest('hex');
+      await Bun.write(`${localArchive}.sha256`, `${digest}  ${asset}\n`);
+      expect(localInstall(prefix).exitCode).toBe(0);
+      expect(readlinkSync(command)).toBe(join(lib, digest, 'ovh'));
+      expect(await Bun.file(join(lib, digest, 'web/update-proof.txt')).text()).toBe(label);
+      return digest;
+    };
+    const second = await installUpdate('second');
+    expect(existsSync(before)).toBe(true);
+    const orphan = join(lib, '.stage.99999999.abcd12');
+    mkdirSync(orphan);
+    const third = await installUpdate('third');
+    expect(existsSync(before)).toBe(false);
+    expect(readdirSync(lib).sort()).toEqual([second, third].sort());
+    expect(localInstall(prefix).exitCode).toBe(0);
+    expect(readdirSync(lib).sort()).toEqual([second, third].sort());
+
+    const active = join(lib, `.stage.${process.pid}.abcd12`);
+    mkdirSync(active);
+    const busy = localInstall(prefix);
+    expect(busy.exitCode).toBe(1);
+    expect(busy.stderr.toString()).toContain('Another installer is using this prefix');
+    expect(existsSync(active)).toBe(true);
+    expect(readlinkSync(command)).toBe(join(lib, third, 'ovh'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 45000);
 
 test('native executable rejects mismatched sidecar stamp and stale browser fixture before configuration or listening', async () => {
   const root = mkdtempSync(join(tmpdir(), 'ovh-stale-archive-'));

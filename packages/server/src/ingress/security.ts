@@ -66,17 +66,19 @@ export function localOperatorRequest(
   peer: string | undefined,
   identity: RequestIdentity['kind'],
 ): boolean {
-  if (
-    identity !== 'local' ||
-    !peer ||
-    !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer) ||
-    !isLoopback(server.host) ||
-    server.public_url ||
-    [...request.headers.keys()].some(
-      (name) => name === 'forwarded' || name.startsWith('x-forwarded-'),
-    )
-  )
+  if (identity !== 'local' || server.public_url || !directLoopback(request, server.host, peer))
     return false;
   const origin = request.headers.get('origin');
   return origin === null || origin === `http://${request.headers.get('host')}`;
+}
+
+export function directLoopback(request: Request, host: string, peer: string | undefined): boolean {
+  return (
+    isLoopback(host) &&
+    peer !== undefined &&
+    ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer) &&
+    ![...request.headers.keys()].some(
+      (name) => name === 'forwarded' || name.startsWith('x-forwarded-'),
+    )
+  );
 }

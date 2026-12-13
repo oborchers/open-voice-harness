@@ -55,6 +55,27 @@ executable paths for agents and secret commands, or provide a nonsecret
 
 ### Supply credentials to each job
 
+Use these names when configuring the service's credential resolver. Set only
+the variables needed by the selected profile and enabled services.
+
+| Name | Used for |
+| --- | --- |
+| `OVH_OIDC_CLIENT_SECRET` | Google sign-in. Set `auth.oidc.client_secret_env` to this name, as in the example. |
+| `OVH_OAUTH_ENCRYPTION_KEY` | Optional remote OAuth. Set `auth.remote_oauth.encryption_key_env` to this name and supply a 32-byte key encoded as unpadded base64url. |
+| `OPENAI_API_KEY` | OpenAI Live and profiles that reference it for task or summary requests. |
+| `GEMINI_API_KEY` | Gemini Live and profiles that reference it. |
+| `DEEPSEEK_API_KEY` | DeepSeek requests in the client dispatcher example. |
+| `BRAVE_API_KEY` | Brave Search when configured with `env:BRAVE_API_KEY`. |
+| `TUNNEL_TOKEN` | Cloudflared's remotely managed tunnel. Pass it only to the cloudflared job. |
+| `OP_SERVICE_ACCOUNT_TOKEN` or `OP_CONNECT_TOKEN` | Optional 1Password CLI authentication for the private credential resolver. |
+
+Set the OpenID Connect client ID in `auth.oidc.client_id` in `config.toml`.
+The server has no `OVH_OIDC_CLIENT_ID` environment setting. Remote OAuth
+issues opaque tokens and encrypts the stored OAuth data. There is no
+separate `OVH_OAUTH_SIGNING_KEY` setting. For custom
+providers and tools, also resolve the exact names referenced by `env:NAME`
+or selected in their environment configuration.
+
 The examples ask for `OVH_OIDC_CLIENT_SECRET` and `TUNNEL_TOKEN` in separate
 jobs. The variables may already contain resolved values from your process
 launcher. For this setup, remove the `--secret-command` option and its argument
@@ -96,6 +117,18 @@ Copy the two [LaunchAgent templates](../examples/local-service/) to
 `$HOME/Library/LaunchAgents`. In the copies, replace `PYTHON_PATH` and
 `CLOUDFLARED_PATH` with absolute paths and `SERVICE_LIB` and `SERVICE_STATE`
 with the expanded paths from setup. Validate both files with `plutil -lint`.
+
+The foreground command for the Homebrew installation is:
+
+```sh
+"$(brew --prefix)/bin/ovh" --home "$ovh_state/config" --profile service --host 127.0.0.1 --port 7878 --no-open
+```
+
+In the LaunchAgent, replace `SERVICE_STATE/current/ovh` with that absolute
+Homebrew executable path and put each argument in a separate string. Keep
+`run.py` and its `--log SERVICE_STATE/ovh.log` option so it captures and
+rotates the output. Keep secret values out of the plist and program arguments.
+The credential resolver supplies them in the child process environment.
 
 These jobs start when the user signs into macOS and run while that login
 session exists. From that account, load OVH first.
@@ -144,6 +177,17 @@ gives exit status 78. After restoring the credential, use
 
 ### Check the local origin
 
+Check the browser listener directly on the service host:
+
+```sh
+curl --disable --noproxy '*' -fsS http://127.0.0.1:7878/healthz
+```
+
+Expect HTTP 200 and a single line such as `ok 0.1.0`. Release builds report
+the version from their tag. Untagged builds report `0.0.0`. The probe uses
+no cookies, login or provider calls. It returns HTTP 404 through the public
+hostname and on the separate REST and MCP port.
+
 Before starting the tunnel, send a request to the loopback browser port with
 the public Host header. Substitute your own hostname.
 
@@ -164,6 +208,23 @@ done
 ```
 
 ## Update and restart
+
+### Homebrew on macOS
+
+After each upgrade, restart the LaunchAgent to load the new version. Run this
+from the service account:
+
+```sh
+brew upgrade --formula oborchers/tap/ovh
+launchctl kill SIGTERM "gui/$(id -u)/org.openvoiceharness.ovh"
+curl --disable --noproxy '*' -fsS http://127.0.0.1:7878/healthz
+```
+
+Launchd starts the service again after it shuts down. Repeat the health check
+once the new process starts and compare its version with the installed formula.
+The Cloudflare Tunnel can stay running.
+
+### Standalone archives
 
 Deploy each code update as a new verified archive. For a build from source,
 run the [distribution build](distribution.md#build-and-verify-locally) on the

@@ -54,6 +54,12 @@ export async function smokeExecutable(executable: string): Promise<void> {
         reader.releaseLock();
         const url = output.trim();
         assert(/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url), `Unexpected listener: ${url}`);
+        const health = await fetch(url + 'healthz', { signal: AbortSignal.timeout(5000) });
+        const version = Bun.env.OVH_RELEASE_TAG?.slice(1) || '0.0.0';
+        assert(
+          health.status === 200 && (await health.text()) === `ok ${version}\n`,
+          'Compiled health version failed',
+        );
         const response = await fetch(url + 'v1/session', { signal: AbortSignal.timeout(5000) });
         assert(response.status === 200, 'Compiled session endpoint failed');
         const snapshot = (await response.json()) as { session: { id: string } };

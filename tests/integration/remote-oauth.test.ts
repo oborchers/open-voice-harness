@@ -83,6 +83,24 @@ function launch(f: ReturnType<typeof fixture>, ports: Parameters<typeof start>[1
   return { base, runtime, request };
 }
 type App = ReturnType<typeof launch>;
+
+test('health reports only status and version on the direct browser loopback port', async () => {
+  const { base, runtime, request } = launch(fixture());
+  const health = await fetch(new URL('/healthz', base));
+  expect(health.status).toBe(200);
+  expect(health.headers.get('cache-control')).toBe('no-store');
+  expect(await health.text()).toBe('ok 0.0.0\n');
+  expect((await request('/healthz')).status).toBe(404);
+  expect(
+    (await fetch(new URL('/healthz', base), { headers: { Host: new URL(origin).host } })).status,
+  ).toBe(404);
+  expect(
+    (await fetch(new URL('/healthz', base), { headers: { 'X-Forwarded-Proto': 'https' } })).status,
+  ).toBe(404);
+  expect((await fetch(new URL('/healthz', base), { method: 'POST' })).status).toBe(404);
+  expect((await fetch(new URL('/healthz', runtime.apiUrl))).status).toBe(404);
+});
+
 type Client = { client_id: string; client_secret?: string };
 type Tokens = { access_token: string; refresh_token: string; expires_in: number; scope: string };
 const json = (body: object): RequestInit => ({

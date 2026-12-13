@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import selectors
 import signal
 import subprocess
@@ -22,11 +23,20 @@ with tempfile.TemporaryDirectory(prefix="ovh-headless-") as temporary:
     home = root / "config"
     project.mkdir()
     home.mkdir()
+    arch = {"aarch64": "arm64", "x86_64": "x64"}[platform.machine()]
+    archive = f"/opt/archives/ovh-linux-{arch}.tar.gz"
+    prefix = root / "install"
+    subprocess.run(
+        ["sh", "/opt/ovh-installer.sh", "--archive", archive, "--prefix", str(prefix)],
+        check=True,
+    )
+    executable = prefix / "bin/ovh"
+    web = executable.resolve().parent / "web"
     (home / "config.toml").write_text('config_version=1\n[profile.live]\nadapter="fake"\n')
     previous = None
     for _ in range(2):
         child = subprocess.Popen(
-            ["/opt/ovh/ovh", "--home", str(home), "--port", "0"],
+            [str(executable), "--home", str(home), "--port", "0"],
             cwd=project, env={"HOME": temporary, "PATH": "/nonexistent"},
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
@@ -40,6 +50,8 @@ with tempfile.TemporaryDirectory(prefix="ovh-headless-") as temporary:
                 with urllib.request.urlopen(url + path, timeout=5) as response:
                     assert response.status == 200
                     return response.read()
+            version = os.environ.get("OVH_EXPECTED_VERSION", "0.0.0")
+            assert get("healthz") == f"ok {version}\n".encode()
             snapshot = json.loads(get("v1/session"))
             session = snapshot["session"]["id"]
             assert previous is None or session == previous, "Restart lost session"
@@ -47,7 +59,7 @@ with tempfile.TemporaryDirectory(prefix="ovh-headless-") as temporary:
             assert "/v1/session" in json.loads(get("v1/openapi.json"))["paths"]
             for asset in ASSETS:
                 actual = get("" if asset == "index.html" else asset)
-                expected = (Path("/opt/ovh/web") / asset).read_bytes()
+                expected = (web / asset).read_bytes()
                 assert actual and hashlib.sha256(actual).digest() == hashlib.sha256(expected).digest(), asset
             child.send_signal(signal.SIGTERM)
             assert child.wait(timeout=10) == 0
