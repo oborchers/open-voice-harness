@@ -256,8 +256,9 @@ exposes user-role items at session startup. During an active call,
 `session.thinking.append` carries the caller's text, and a separate
 `session.instructions.append` asks the model to answer. Recent assistant audio
 or captions add a request to stop the previous reply. The provider may finish
-a short fragment of speech first. The transcript carries the reply. A missing
-receipt becomes unconfirmed after 30 seconds or when the provider closes.
+a short fragment of speech first. The transcript carries the reply. The next
+typed message waits for both acknowledgments. A missing receipt becomes
+unconfirmed after 30 seconds or when the provider closes.
 
 The [Live reference][openai-wire] applies the 16,384-token instruction limit
 to the startup field. Each runtime append has its own 500-token limit. OVH

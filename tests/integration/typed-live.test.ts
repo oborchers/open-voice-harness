@@ -76,13 +76,13 @@ base_url="http://127.0.0.1:1"
           },
           body: JSON.stringify(value),
         });
-      const completed = (id: TypedMessage['id']) =>
+      const state = (id: TypedMessage['id'], expected: TypedMessage['state']) =>
         new Promise<void>((resolve) => {
-          if (runtime.store.typed.get(id)?.state === 'completed') return resolve();
+          if (runtime.store.typed.get(id)?.state === expected) return resolve();
           const off = runtime.store.subscribe((event) => {
             if (
               event.type === 'conversation.message' &&
-              runtime.store.typed.get(id)?.state === 'completed'
+              runtime.store.typed.get(id)?.state === expected
             ) {
               off();
               resolve();
@@ -102,7 +102,7 @@ base_url="http://127.0.0.1:1"
           attachments: [image.id],
         })
       ).json()) as TypedMessage;
-      await completed(accepted.id);
+      await state(accepted.id, 'completed');
       const thinking = peer.requests.filter((value) => value['type'] === 'session.thinking.append');
       const commentary = peer.requests.filter(
         (value) => value['type'] === 'session.commentary.append',
@@ -137,7 +137,7 @@ base_url="http://127.0.0.1:1"
         await request(`${base}/messages`, { text: 'Can you hear this typed question?' })
       ).json()) as TypedMessage;
       if (!reply) {
-        await completed(direct.id);
+        await state(direct.id, 'completed');
         expect(inputs).toHaveLength(2);
         expect(String(inputs[1]!.task)).toBe('Can you hear this typed question?');
         return;
@@ -170,16 +170,19 @@ base_url="http://127.0.0.1:1"
         end_ms: 600,
       });
       expect(runtime.store.typed.get(direct.id)?.state).toBe('sent');
+      const sentFrames = peer.requests.length;
+      const unconfirmed = (await (
+        await request(`${base}/messages`, { text: 'Can you hear me again?' })
+      ).json()) as TypedMessage;
+      expect(runtime.store.typed.get(unconfirmed.id)?.state).toBe('queued');
+      expect(peer.requests).toHaveLength(sentFrames);
       peer.receive({
         type: 'session.instructions.appended',
         client_event_id: instruction['event_id'],
         end_ms: 650,
       });
       expect(runtime.store.typed.get(direct.id)?.state).toBe('delivered');
-      const unconfirmed = (await (
-        await request(`${base}/messages`, { text: 'Can you hear me again?' })
-      ).json()) as TypedMessage;
-      expect(runtime.store.typed.get(unconfirmed.id)?.state).toBe('sent');
+      await state(unconfirmed.id, 'sent');
       expect(runtime.live.immediateWork).toBe(true);
       const rejectedInstruction = peer.requests.at(-1)!;
       peer.receive({
@@ -197,6 +200,10 @@ base_url="http://127.0.0.1:1"
       const lateText = peer.requests.at(-2)!;
       const lateInstruction = peer.requests.at(-1)!;
       expect(runtime.store.typed.get(missingReceipt.id)?.state).toBe('sent');
+      const afterTimeout = (await (
+        await request(`${base}/messages`, { text: 'Can we continue?' })
+      ).json()) as TypedMessage;
+      expect(runtime.store.typed.get(afterTimeout.id)?.state).toBe('queued');
       time.advance(29_999);
       expect(runtime.store.typed.get(missingReceipt.id)?.state).toBe('sent');
       time.advance(1);
@@ -214,6 +221,9 @@ base_url="http://127.0.0.1:1"
         client_event_id: lateInstruction['event_id'],
       });
       expect(runtime.store.typed.get(missingReceipt.id)?.state).toBe('interrupted');
+      await state(afterTimeout.id, 'sent');
+      peer.receive({ type: 'session.closed', reason: 'transport_closed' });
+      expect(runtime.store.typed.get(afterTimeout.id)?.state).toBe('interrupted');
       expect(inputs).toHaveLength(1);
       expect(JSON.stringify(peer.requests)).not.toContain(btoa('backend-only-binary'));
       expect(inputs[0]!.attachments![0]!.data).toBe(btoa('backend-only-binary'));
