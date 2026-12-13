@@ -475,7 +475,9 @@ test('messages and task status keep their principal and owner across selection, 
     await callA.ready;
     const liveA = f.lives.get(id)!;
     const startup = liveA.inputs.at(-1)!;
-    expect(JSON.parse(startup.stateBrief!.text)).toMatchObject({
+    const brief = startup.stateBrief;
+    if (!brief || typeof brief === 'string') throw new Error('Expected an external state brief');
+    expect(JSON.parse(brief.text)).toMatchObject({
       requests: expect.arrayContaining([{ id: mcpView.details.requestId, kind: 'input' }]),
       messages: expect.arrayContaining([{ id: mcpView.message.id, state: 'queued' }]),
     });
