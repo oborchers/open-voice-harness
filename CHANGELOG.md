@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.5.0
+
+Calls keep talking while slow tools and sessions work in the background, and Ask first now covers commands and file changes.
+
 ### Added
 
 - Slow tools report progress while the call continues. Tasks shows the running tool and elapsed time. The tool result arrives through the back-channel and stays in the conversation if the call ends.
