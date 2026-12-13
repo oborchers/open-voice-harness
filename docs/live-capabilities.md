@@ -178,11 +178,11 @@ end of that answer.
 OVH checks the composed startup prompt before opening a provider connection.
 The profile prompt, back-channel and agent-task handling stay inline.
 When a call with a skill or agent catalog exceeds the inline budget, OVH
-prefers paged references for the voice model when the call can use the reader.
+prefers references when the call can use the reader.
 With Responses delegation, OVH includes the complete catalog metadata in
-`delegation.responses.instructions` even when the voice field uses a reference.
-If other instruction sources still use references, the backend can read them
-through the same tool.
+`delegation.responses.instructions`. When the catalog exceeds the voice budget,
+the voice prompt tells the model to delegate catalog questions and tasks.
+Deferred rule files remain available through the reader.
 For other GPT-Live calls with room in the context budget, OVH sends trusted
 continuation packets after `session.started` using
 [`session.instructions.append`][openai-context]. Each packet stays within 500 tokens.

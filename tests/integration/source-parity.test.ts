@@ -235,10 +235,8 @@ base_url="${peer.url}"
   },
 );
 
-test.each(['', 'Delegation fixture'])(
-  'GPT-Live keeps the full catalog in the Responses startup payload (backend prompt: %j)',
-  async (backendPrompt) => {
-    const opts = workspace(`[profile]
+function largeCatalog(backendPrompt?: string) {
+  const opts = workspace(`[profile]
 ${backendPrompt ? `backend_prompt=${JSON.stringify(backendPrompt)}` : ''}
 [profile.live]
 adapter="gpt-live"
@@ -249,20 +247,27 @@ transport="websocket"
 [profile.tools]
 enabled=["agent_list", "agent_submit", "read_live_instructions"]
 `);
-    const description = 'Review the sample repository and summarize the findings. '.repeat(16);
-    for (let index = 0; index < 220; index++)
-      skill(join(opts.home, 'skills'), `fixture-${index}`, description);
-    put(
-      join(opts.root, '.claude/agents/reviewer.md'),
-      '---\nname: complete-catalog-reviewer\ndescription: Review a change\n---\nLAZY_AGENT_BODY',
-    );
+  const description = 'Review the sample repository and summarize the findings. '.repeat(16);
+  for (let index = 0; index < 220; index++)
+    skill(join(opts.home, 'skills'), `fixture-${index}`, description);
+  put(
+    join(opts.root, '.claude/agents/reviewer.md'),
+    '---\nname: complete-catalog-reviewer\ndescription: Review a change\n---\nLAZY_AGENT_BODY',
+  );
+  return opts;
+}
+
+test.each(['', 'Delegation fixture'])(
+  'GPT-Live keeps the full catalog in the Responses startup payload (backend prompt: %j)',
+  async (backendPrompt) => {
+    const opts = largeCatalog(backendPrompt);
     const voice = voicePeer();
     const app = start(opts, { liveSockets: voice.factory });
     close.push(() => app.close());
     await voiceConnect(app.url);
     const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
-    expect(instructions).toContain('[Instruction source 1: skill and agent catalog]');
-    expect(instructions).toContain('follow nextOffset until null');
+    expect(instructions).toContain('Delegate questions about available capabilities');
+    expect(instructions).not.toContain('follow nextOffset until null');
     expect(instructions).not.toContain('fixture-219');
     const backend = delegation.responses.instructions;
     expect(backend).not.toContain('[Instruction source');
@@ -290,6 +295,30 @@ enabled=["agent_list", "agent_submit", "read_live_instructions"]
     expect(parsed.skill_catalog.skills.map(({ name }) => name)).toContain('fixture-219');
   },
 );
+
+test('GPT-Live delegates catalog questions and pages only deferred rule files', async () => {
+  const opts = largeCatalog();
+  put(
+    join(opts.home, 'AGENTS.md'),
+    'Use the established workflow for this workspace.\n'.repeat(2200),
+  );
+  const voice = voicePeer();
+  const app = start(opts, { liveSockets: voice.factory });
+  close.push(() => app.close());
+  await voiceConnect(app.url);
+  const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
+  expect(instructions).toContain('Delegate questions about available capabilities');
+  expect(instructions).toContain('Do not page through the skill and agent catalog');
+  expect(instructions).not.toContain('skill and agent catalog]');
+  expect(instructions).toContain('[Instruction source 1:');
+  expect(instructions).toContain('read the referenced rule files using read_live_instructions');
+  expect(instructions).toContain('follow nextOffset until null');
+  expect(delegation.responses.instructions).toContain(
+    'Do not call read_live_instructions for instruction source 2',
+  );
+  expect(delegation.responses.instructions).toContain('[Instruction source 1:');
+  expect(delegation.responses.instructions).toContain('complete-catalog-reviewer');
+});
 
 test('trust excludes native project sources and permits ancestor discovery only inside a trusted boundary', () => {
   const opts = workspace();
