@@ -31,9 +31,9 @@ afterEach(() => {
   delete process.env['OVH_OIDC_TEST_SECRET'];
 });
 const origin = 'https://harness.example';
-const subject = [{ claim: 'sub', value: 'allowed' }];
-const email = [{ claim: 'email', value: 'person@example.test' }];
-function setup(extra = '', allowed = subject, server = '') {
+const subject: OidcConfig['allowed_users'] = [{ claim: 'sub', value: 'allowed' }];
+const email: OidcConfig['allowed_users'] = [{ claim: 'email', value: 'person@example.test' }];
+function setup(extra = '', allowed: OidcConfig['allowed_users'] = subject, server = '') {
   const idp = fakeIdp();
   cleanup.push(() => {
     void idp.stop();
