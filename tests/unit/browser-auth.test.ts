@@ -305,7 +305,11 @@ test('API sign-in failures are JSON while normal page requests remain HTML', asy
     const page = f.auth.authorize(f.request('/'))!;
     expect(page.status).toBe(401);
     expect(page.headers.get('content-type')).toContain('text/html');
-    expect(await page.text()).toContain('/auth/login');
+    expect(await page.text()).toContain('href="/auth/login"');
+    const stale = f.auth.authorize(f.request('/', '__Host-ovh-session=gone'))!;
+    expect(await stale.text()).toContain('<h1>Sign-in expired</h1>');
+    const callback = await f.auth.route(f.request('/auth/callback?state=unknown'));
+    expect(await callback!.text()).toContain('This sign-in attempt is no longer valid.');
   } finally {
     f.auth.close();
     f.store.close();

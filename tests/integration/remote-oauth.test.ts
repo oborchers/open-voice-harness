@@ -177,6 +177,11 @@ async function signedIn(app: App, flow: Awaited<ReturnType<typeof transaction>>)
   expect(consent.status).toBe(200);
   const html = await consent.text();
   expect(html).toContain('&lt;fixture client&gt;');
+  expect(html).toContain('method="post" action="/oauth/consent"');
+  expect(html).toContain('name="decision" value="allow"');
+  expect(html).toContain('name="decision" value="deny"');
+  expect(consent.headers.get('referrer-policy')).toBe('same-origin');
+  expect(consent.headers.get('content-security-policy')).toMatch(/form-action 'self' http[^ ;]+;/);
   const confirmation = /name="confirm" value="([^"]+)"/.exec(html)![1]!;
   return { cookies, session, confirmation };
 }

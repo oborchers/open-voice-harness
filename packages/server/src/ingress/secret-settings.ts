@@ -3,6 +3,7 @@ import type { RuntimeConfig, SecretStore, SecretAudit } from '@ovh/core/contract
 import type { BrowserAuth } from './browser-auth';
 import { checkWebBoundary, localOperatorRequest } from './security';
 import { secretForm } from './secret-form';
+import { htmlPage, timeHtml } from './html-page';
 import { SecretWriteLimit } from './secret-limit';
 
 export interface SecretSlot {
@@ -19,16 +20,11 @@ interface Options {
   now(): number;
   audit(data: SecretAudit): void;
 }
-const headers = {
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'same-origin',
-  'X-Frame-Options': 'DENY',
-  'Content-Security-Policy':
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-};
-function result(body: string, status = 200): Response {
-  return new Response(body, { status, headers });
+const headers = { 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' };
+function result(message: string, status = 200): Response {
+  const heading = status === 200 ? 'Key saved' : 'Keys';
+  const body = `<p>${message}</p><a class="action" href="/settings/secrets">Back to Keys</a><a class="secondary" href="/">Conversation</a>`;
+  return htmlPage({ title: heading, heading, body }, status, headers);
 }
 function permitted(request: Request, options: Options): string | Response {
   if (
@@ -38,7 +34,10 @@ function permitted(request: Request, options: Options): string | Response {
     return result('Foreign Host or Origin', 403);
   if (options.config.auth.mode === 'oidc') {
     const denied = options.browserAuth?.authorize(request);
-    if (denied) return result('Sign-in required. Open /auth/login to sign in.', denied.status);
+    if (denied) {
+      for (const [name, value] of Object.entries(headers)) denied.headers.set(name, value);
+      return denied;
+    }
     return options.browserAuth?.actor(request) ?? result('Sign-in required', 403);
   }
   const local = ['127.0.0.1', '::1', '[::1]', 'localhost'].includes(options.config.server.host);
@@ -132,7 +131,7 @@ export function secretSettings(options: Options) {
     try {
       await slot.open().set(slot.name, body.value);
       options.audit({ name: slot.name, store: slot.store, actor });
-      return result(`Set. ${new Date(options.now()).toISOString()}`);
+      return result(`Set. ${timeHtml(options.now())}`);
     } catch {
       return result('Key could not be saved. Check the configured store.', 500);
     }
@@ -155,11 +154,9 @@ export function secretSettings(options: Options) {
           name: slot.name,
           store: slot.store,
           set: Boolean(await slot.open().get(slot.name)),
-          time: new Date(options.now()).toISOString(),
+          time: options.now(),
         });
-      const response = result(secretForm(entries));
-      response.headers.set('Content-Type', 'text/html; charset=utf-8');
-      return response;
+      return htmlPage(secretForm(entries), 200, headers);
     } catch {
       return result('Keys could not be checked. Check the configured store.', 500);
     }
