@@ -35,9 +35,7 @@ export function gptConnection(input: LiveAdapterInput): LiveConnectionConfig {
     input.settings;
   const options = {
     ...(typeof responsesModel === 'string' ? { backendModel: responsesModel } : {}),
-    ...(delegation === 'client' || delegation === 'responses' || delegation === 'decisions'
-      ? { delegation }
-      : {}),
+    ...(delegation === 'client' || delegation === 'responses' ? { delegation } : {}),
     ...(typeof confirmationTimeoutSeconds === 'number' ? { confirmationTimeoutSeconds } : {}),
     ...(audioFormat === 'pcm24' ||
     audioFormat === 'pcm16' ||

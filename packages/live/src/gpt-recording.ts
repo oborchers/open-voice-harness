@@ -71,8 +71,6 @@ export function recordingConfiguration(transport: LiveTransport, input: LiveConn
     voice: input.voice,
     delegation,
     safety: options?.safety_identifier,
-    triggers: options?.triggers,
-    decisions: delegation === 'decisions' ? options?.decisions : undefined,
     delay: delegation === 'responses' ? undefined : options?.acknowledgement_delay_ms,
     ...recordingMedia(transport, input),
   };

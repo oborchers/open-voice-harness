@@ -23,7 +23,7 @@
         },
         "delegation": {
           "type": "string",
-          "enum": ["responses", "client", "decisions"]
+          "enum": ["responses", "client"]
         },
         "confirmationTimeoutSeconds": {
           "type": "integer",
@@ -57,116 +57,7 @@
         },
         "responses": {
           "$ref": "#/$defs/GptResponsesOptions"
-        },
-        "decisions": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "model": {
-              "type": "string",
-              "minLength": 1
-            },
-            "questions": {
-              "$ref": "#/$defs/GptDecisionQuestions"
-            }
-          },
-          "required": ["model", "questions"]
-        },
-        "triggers": {
-          "type": "array",
-          "maxItems": 2,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "type": {
-                "const": "decisions"
-              },
-              "direction": {
-                "enum": ["input", "output"]
-              },
-              "decisions": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "questions": {
-                    "$ref": "#/$defs/GptDecisionQuestions"
-                  }
-                },
-                "required": ["questions"]
-              }
-            },
-            "required": ["type", "direction", "decisions"]
-          }
         }
-      }
-    },
-    "GptDecisionQuestions": {
-      "type": "array",
-      "minItems": 1,
-      "maxItems": 64,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "enum": ["choice", "predicate", "score"]
-          },
-          "name": {
-            "type": "string"
-          },
-          "instructions": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "$ref": "#/$defs/JsonValue"
-                }
-              }
-            ]
-          },
-          "choices": {
-            "type": "array",
-            "minItems": 2,
-            "maxItems": 255,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "value": {
-                  "type": ["boolean", "string"]
-                },
-                "description": {
-                  "type": "string"
-                }
-              },
-              "required": ["value"]
-            }
-          },
-          "levels": {
-            "type": "array",
-            "minItems": 2,
-            "maxItems": 10,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "label": {
-                  "type": "string"
-                },
-                "description": {
-                  "type": "string"
-                }
-              },
-              "required": ["label"]
-            }
-          }
-        },
-        "required": ["type", "instructions"]
       }
     },
     "GptResponsesOptions": {
@@ -188,7 +79,7 @@
           "additionalProperties": false,
           "properties": {
             "effort": {
-              "enum": ["none", "minimal", "low", "medium", "high", "xhigh"]
+              "enum": ["none", "low", "medium", "high", "xhigh", "max"]
             },
             "summary": {
               "enum": ["auto", "concise", "detailed"]
@@ -1732,7 +1623,7 @@
             "modes": {
               "type": "array",
               "items": {
-                "enum": ["none", "client", "responses", "native", "decisions"]
+                "enum": ["none", "client", "responses", "native"]
               },
               "minItems": 1,
               "uniqueItems": true
@@ -1868,7 +1759,7 @@
         },
         "toolMode": {
           "type": "string",
-          "enum": ["none", "client", "responses", "native", "decisions"]
+          "enum": ["none", "client", "responses", "native"]
         },
         "protocolRevision": {
           "type": "string"

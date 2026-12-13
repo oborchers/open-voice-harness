@@ -78,7 +78,6 @@ export class GptWebRtc extends GptLive {
       contextLimit?: number;
       client?: ClientDispatcherPorts;
       typedInput?: LiveCapabilities['typedInput'];
-      toolMode?: LiveCapabilities['toolMode'];
     } = {},
   ) {
     const bridge: GptWebRtc['bridge'] = {};
@@ -101,7 +100,6 @@ export class GptWebRtc extends GptLive {
       {
         ...webRtcCapabilities,
         ...(options.typedInput ? { typedInput: options.typedInput } : {}),
-        ...(options.toolMode ? { toolMode: options.toolMode } : {}),
         ...(options.contextLimit === undefined ? {} : { contextLimit: options.contextLimit }),
       },
       options.client,

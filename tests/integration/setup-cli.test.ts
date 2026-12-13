@@ -357,7 +357,7 @@ secret_store="file"
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
-responsesModel="gpt-5.6-luna"
+responsesModel="gpt-6-luna"
 [profile.live.adapters.gpt-live.secrets]
 api_key="secret:fixture"
 `,
@@ -421,7 +421,7 @@ secret_store="file"
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
-responsesModel="gpt-5.6-luna"
+responsesModel="gpt-6-luna"
 [profile.live.adapters.gpt-live.secrets]
 api_key="secret:missing"
 `,

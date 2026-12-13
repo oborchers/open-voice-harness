@@ -43,7 +43,8 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | The provider acknowledges the context append. It does not correlate a spoken output turn to that append. |
 | Interruption | [Full-duplex speech][openai-live] | Local | OVH detects speech locally so the browser can stop playback. Provider output alone cannot establish what the caller heard. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
-| How tools run | [Responses, Client, Decisions][openai-create] | Responses, Client, Decisions | |
+| How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
+| Responses backend | [Model-specific reasoning effort][openai-tools] | GPT-6 Luna at setup on WebRTC and WebSocket | [GPT-6 Luna][openai-luna] supports `none`, `low`, `medium`, `high`, `xhigh`, and `max`. Profiles can select another Responses model. |
 | Provider-run tools | [Responses tools including web search][openai-tools] | web_search, file_search, code_interpreter, image_generation | Tools run only when the profile enables them. Local shell, computer, patch and remote MCP execution stay behind the local tool gate. |
 | Responses tool rounds | [Multiple calls per response][openai-tools] | Parallel reads and ordered effects | The request passes the provider setting only if set. The server groups calls and finishes the results before continuing. |
 | Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Strict mode uses the supported schema projection. All calls still use the local argument validator. |
@@ -191,6 +192,8 @@ set it to zero to disable it. WebRTC also has an optional standby policy.
 Use the active policy to leave standby off.
 
 OpenAI references for GPT-Live session options were checked on 2026-12-12.
+The [delegation guide][openai-tools] and [GPT-6 Luna model page][openai-luna]
+were checked on 2026-12-13 for the backend model and its reasoning settings.
 
 Set `typedInput = "text-model"` under `profile.live.adapters.gpt-live` to
 choose the separate text model during a call. With `typedInput = "live"`,
@@ -201,9 +204,8 @@ Set `clientReadOnly = true` in the same section to restrict Client delegation
 to tools classified as reads. Use `profile.tools.enabled` to grant named
 tools with other effects. Tool hooks still apply to every local execution.
 
-Put `store`, `safety_identifier`, `acknowledgement_delay_ms`, `triggers` and
-`functionStrict` in the `options` table. Put a Decisions model and its
-questions in `options.decisions`. The `options.responses` table accepts
+Put `store`, `safety_identifier`, `acknowledgement_delay_ms` and
+`functionStrict` in the `options` table. The `options.responses` table accepts
 `parallel_tool_calls`, `max_output_tokens`, `reasoning`, `service_tier`,
 `text`, `tool_choice` and `hostedTools`. Omit a field to use the provider's
 default. Set `store = true` to fork a finalized recording on a later call in
@@ -250,6 +252,7 @@ delegation.
 [openai-context]: https://developers.openai.com/api/docs/guides/live-conversations
 [openai-context-ack]: https://developers.openai.com/api/docs/guides/live-conversations#understand-when-context-reaches-the-model
 [openai-tools]: https://developers.openai.com/api/docs/guides/live-delegation
+[openai-luna]: https://developers.openai.com/api/docs/models/gpt-6-luna
 [openai-sideband]: https://developers.openai.com/api/reference/resources/live/sideband-websocket
 [openai-fork]: https://developers.openai.com/api/docs/guides/live-conversations#store-and-fork-a-session
 [openai-fork-ws]: https://developers.openai.com/api/reference/resources/live/fork-websocket

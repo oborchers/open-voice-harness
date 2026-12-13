@@ -117,7 +117,7 @@ export class GptLive implements LiveAdapter {
     input: LiveConnect,
     { delegation, backendModel }: ReturnType<typeof gptConnectionOptions>,
   ): void {
-    if (!input.model || (delegation !== 'client' && delegation !== 'decisions' && !backendModel))
+    if (!input.model || (delegation !== 'client' && !backendModel))
       throw new LiveConnectionRejected('Live model and backend model are required');
     if (delegation === 'client' && (!this.clientPorts || !this.scheduler))
       throw new LiveConnectionRejected('Client delegation requires a dispatcher and scheduler');
@@ -144,7 +144,7 @@ export class GptLive implements LiveAdapter {
     const token = ++this.token;
     const continuationSeconds = input.idle?.continuationTimeoutSeconds ?? 0;
     this.responses =
-      delegation === 'client' || delegation === 'decisions'
+      delegation === 'client'
         ? undefined
         : new Responses(
             this.connectionId,
@@ -311,15 +311,6 @@ export class GptLive implements LiveAdapter {
   private delegationEvent(type: string, event: Record<string, unknown>): void {
     if (type === gptProviderEvents.responseEvent)
       this.responses?.event(event['event'], text(event['delegation_id']));
-    else if (type === gptProviderEvents.decisionEvent)
-      this.emit({
-        type: 'hostedToolResult',
-        providerGen: this.generation,
-        id: text(event['event_id']),
-        name: 'decisions',
-        source: 'decisions',
-        text: JSON.stringify(event),
-      });
     else if (type === 'error') this.providerError(event);
   }
   private providerError(event: { [key: string]: unknown }): void {
