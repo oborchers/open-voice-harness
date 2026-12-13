@@ -1,10 +1,12 @@
 import { cn } from './cn';
 
-export function Logo({ className }: { className?: string }) {
+export function Logo({ className, label }: { className?: string; label?: string }) {
   return (
     <svg
       viewBox="20 120 500 250"
-      aria-hidden="true"
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
       fill="none"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -24,4 +26,8 @@ export function Logo({ className }: { className?: string }) {
       />
     </svg>
   );
+}
+
+export function Brand({ className }: { className: string }) {
+  return <Logo label="Open Voice Harness" className={className} />;
 }

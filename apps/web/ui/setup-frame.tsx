@@ -5,7 +5,7 @@ import { Tooltip } from 'radix-ui';
 import { IconButton } from './button';
 import { cn } from './cn';
 import type { useTheme } from './hooks';
-import { Brand } from './header';
+import { Brand } from './logo';
 
 const steps = ['Provider', 'API key', 'Microphone', 'First call'];
 
@@ -27,9 +27,10 @@ export function SetupFrame({
   return (
     <Tooltip.Provider delayDuration={300}>
       <div className="min-h-dvh bg-bg text-ink">
-        <header className="mx-auto flex max-w-2xl items-center justify-between gap-4 px-5 py-3 sm:px-8">
-          <Brand />
+        <header className="mx-auto grid max-w-2xl grid-cols-[1fr_auto_1fr] items-center px-5 py-3 sm:px-8">
+          <Brand className="col-start-2" />
           <IconButton
+            className="justify-self-end"
             label={theme.dark ? 'Use light theme' : 'Use dark theme'}
             onClick={theme.toggle}
           >

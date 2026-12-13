@@ -39,6 +39,33 @@ async function screenshot(page: Page, layout: string, step: string) {
     await page.screenshot({ path: join(output, `${layout}-${step}.png`), fullPage: true });
 }
 
+async function checkBrand(region: ReturnType<Page['locator']>) {
+  const logo = region.getByRole('img', { name: 'Open Voice Harness', exact: true });
+  await logo.waitFor();
+  expect(await region.getByText('OVH', { exact: true }).count()).toBe(0);
+  const bounds = (await region.boundingBox())!;
+  const mark = (await logo.boundingBox())!;
+  expect(mark.x + mark.width / 2).toBeCloseTo(bounds.x + bounds.width / 2, 0);
+}
+
+async function checkWorkspaceBrand(page: Page, name: string) {
+  const header = page.locator('main > header');
+  const sidebar = page.getByRole('navigation', { name: 'Conversations' });
+  const show = header.getByRole('button', { name: 'Show conversations' });
+  if (name.startsWith('mobile')) {
+    await checkBrand(header);
+    await show.click();
+    await checkBrand(sidebar);
+    await screenshot(page, name, '06-sidebar');
+    await sidebar.getByRole('button', { name: 'Close conversations' }).click();
+  } else {
+    await checkBrand(sidebar);
+    await sidebar.getByRole('button', { name: 'Hide conversations' }).click();
+    await show.click();
+    await checkBrand(sidebar);
+  }
+}
+
 function localPeer(page: Page, connected: () => void): WebRtcProvider {
   return {
     async create(_session, offer) {
@@ -124,6 +151,7 @@ async function reachKeyStep(page: Page, name: string, useEnvironment: boolean) {
   expect(await page.getByRole('radio', { name: 'OpenAI GPT-Live' }).isChecked()).toBe(true);
   expect(await page.getByRole('link', { name: /Get an API key/ }).count()).toBe(2);
   if (useEnvironment) await page.getByRole('radio', { name: 'Google Gemini Live' }).check();
+  await checkBrand(page.locator('header'));
   await screenshot(page, name, '01-provider');
   if (name === 'desktop-dark') await checkDarkContrast(page);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -246,6 +274,7 @@ for (const { name, ...layout } of layouts) {
       await page.getByText('Listening', { exact: true }).waitFor();
       expect(await page.evaluate(() => sessionStorage.getItem('ovh.setup-progress'))).toBeNull();
       await screenshot(page, name, '05-connected');
+      await checkWorkspaceBrand(page, name);
       expect(connected()).toBeGreaterThan(0);
       expect(modelChecks()).toBe(useEnvironment ? 1 : 2);
       const profile = readFileSync(join(home, 'profiles/default/profile.toml'), 'utf8');

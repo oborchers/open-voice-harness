@@ -4,7 +4,7 @@ import { Ellipsis, PanelLeftClose, Plus, Settings, Trash2, UserRound, X } from '
 import type { Conversation } from '@ovh/core/contracts';
 import { IconButton } from './button';
 import { cn } from './cn';
-import { Brand } from './header';
+import { Brand } from './logo';
 import { displayTitle } from './title';
 
 export interface ConversationListProps {
@@ -117,15 +117,23 @@ function Footer({
 export function ConversationList(props: ConversationListProps) {
   return (
     <nav aria-label="Conversations" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-14 items-center justify-between pr-2 pl-4">
-        <Brand />
+      <div className="grid h-14 grid-cols-[1fr_auto_1fr] items-center px-2">
+        <Brand className="col-start-2" />
         {props.collapse && (
-          <IconButton label="Hide conversations" onClick={props.collapse}>
+          <IconButton
+            className="justify-self-end"
+            label="Hide conversations"
+            onClick={props.collapse}
+          >
             <PanelLeftClose className="size-4" />
           </IconButton>
         )}
         {props.close && (
-          <IconButton label="Close conversations" onClick={props.close}>
+          <IconButton
+            className="justify-self-end"
+            label="Close conversations"
+            onClick={props.close}
+          >
             <X className="size-4" />
           </IconButton>
         )}

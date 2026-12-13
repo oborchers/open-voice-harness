@@ -3,7 +3,7 @@ import { CircleAlert, ListTree, LoaderCircle, Moon, PanelLeft, Sun, Zap } from '
 import type { Board } from '../state/tasks';
 import { Button, IconButton } from './button';
 import { cn } from './cn';
-import { Logo } from './logo';
+import { Brand } from './logo';
 
 export interface HeaderProps {
   conversationsButton?: Ref<HTMLButtonElement>;
@@ -17,14 +17,6 @@ export interface HeaderProps {
   showConversations: (() => void) | undefined;
   toggleTasks: () => void;
   toggleTheme: () => void;
-}
-
-export function Brand() {
-  return (
-    <span className="flex items-center gap-2 text-sm font-semibold">
-      <Logo /> OVH
-    </span>
-  );
 }
 
 function TasksButton({ board, toggle }: { board: Board; toggle: () => void }) {
@@ -54,7 +46,7 @@ function StatusLine({ board, toggle }: { board: Board; toggle: () => void }) {
       onClick={toggle}
       className={cn(
         // A row of its own on narrow screens, part of the top row otherwise.
-        'order-last flex h-8 w-full min-w-0 cursor-pointer items-center justify-center gap-2 px-2 text-sm md:order-none md:w-auto md:max-w-[45%]',
+        'order-last col-span-full flex h-8 w-full min-w-0 cursor-pointer items-center justify-center gap-2 px-2 text-sm md:order-none md:w-auto md:max-w-[45%]',
         board.waiting ? 'font-medium text-warn' : 'text-muted',
       )}
     >
@@ -81,17 +73,18 @@ export function Header(props: HeaderProps) {
   const { board } = props;
   return (
     <header className="shrink-0">
-      <div className="flex min-h-14 flex-wrap items-center gap-x-2 px-2 py-1.5 md:flex-nowrap md:px-4">
+      <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2 py-1.5 md:flex md:gap-x-2 md:px-4">
         {props.showConversations && (
           <>
             <IconButton
+              className="justify-self-start"
               ref={props.conversationsButton}
               label="Show conversations"
               onClick={props.showConversations}
             >
               <PanelLeft className="size-4" />
             </IconButton>
-            <Brand />
+            <Brand className="col-start-2" />
           </>
         )}
         {props.title ? (
@@ -101,16 +94,17 @@ export function Header(props: HeaderProps) {
         ) : (
           <span className="hidden flex-1 md:block" />
         )}
-        <span className="flex-1 md:hidden" />
         {board.summary && !props.quiet && <StatusLine board={board} toggle={props.toggleTasks} />}
-        {props.autoApprove && <AutoApprove />}
-        <TasksButton board={board} toggle={props.toggleTasks} />
-        <IconButton
-          label={props.dark ? 'Use light theme' : 'Use dark theme'}
-          onClick={props.toggleTheme}
-        >
-          {props.dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-        </IconButton>
+        <div className="col-start-3 flex flex-wrap items-center justify-end gap-x-2 md:flex-nowrap">
+          {props.autoApprove && <AutoApprove />}
+          <TasksButton board={board} toggle={props.toggleTasks} />
+          <IconButton
+            label={props.dark ? 'Use light theme' : 'Use dark theme'}
+            onClick={props.toggleTheme}
+          >
+            {props.dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+          </IconButton>
+        </div>
       </div>
       {props.title && (
         <p className="truncate px-6 py-1 text-center text-sm font-semibold md:hidden">
