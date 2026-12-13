@@ -505,6 +505,7 @@ export type LiveEvent =
       providerType?: string;
       providerStatus?: number | string;
       providerMessage?: string;
+      injectionId?: string;
     }
   | {
       type: "outputStarted" | "outputEnded" | "userActivity" | "rollover" | "paused" | "resumed";

@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
+import { profileText } from '@ovh/core';
+import { countAppendTokens } from '../../packages/live/src/gpt-injection';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
-import { conformLive } from '../conformance/live';
+import { conformLive, liveFixture } from '../conformance/live';
 import { requireLiveCapabilities } from '../conformance/live-capability-coverage';
 import { matrixRows, verifyLiveMatrix } from '../conformance/live-matrix';
 import { requireLiveConformance, suite } from '../conformance/live-suite';
@@ -15,6 +17,50 @@ test('every registered Live adapter supplies a conformance suite', () =>
 test('the Live capability matrix matches the registered descriptors', async () => {
   const markdown = await matrix.text();
   verifyLiveMatrix(markdown, descriptors);
+});
+
+test('GPT-Live counts repeated typed reply instructions against the context limit', async () => {
+  const contextLimit = 2000;
+  const f = liveFixture('gpt-live', {
+    model: 'gpt-live-1.1',
+    transport: 'websocket',
+    responsesModel: 'gpt-6-luna',
+    contextLimit,
+  });
+  try {
+    f.connect(7);
+    await Promise.resolve();
+    f.peer.receive({ type: 'session.started' });
+    const startupTokens = countAppendTokens(f.peer.sent[0]!);
+    const input = f.envelope('What is the next step?');
+    const reply = profileText('Answer clearly. '.repeat(30));
+    let accepted = 0;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const before = f.peer.sent.length;
+      if (!f.live.sendText?.(input, reply)) {
+        expect(f.peer.sent).toHaveLength(before);
+        break;
+      }
+      accepted++;
+      const [text, instruction] = f.peer.sent
+        .slice(before)
+        .map((raw) => JSON.parse(raw) as { content: string; event_id: string });
+      f.peer.receive({ type: 'session.thinking.appended', client_event_id: text!.event_id });
+      f.peer.receive({
+        type: 'session.instructions.appended',
+        client_event_id: instruction!.event_id,
+      });
+    }
+    const text = JSON.parse(f.peer.sent[1]!) as { content: string };
+    const textTokens = countAppendTokens(text.content);
+    expect(accepted).toBeGreaterThan(10);
+    expect(accepted).toBe(
+      Math.floor((contextLimit - startupTokens) / (textTokens + countAppendTokens(reply))),
+    );
+    expect(f.events.at(-1)).toMatchObject({ type: 'contextOmitted', id: input.id });
+  } finally {
+    f.close();
+  }
 });
 
 for (const descriptor of descriptors) {

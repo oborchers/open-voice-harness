@@ -7,6 +7,7 @@ import { conversationId } from '@ovh/core';
 import type { ConversationAttachment, ModelTurn, TypedMessage } from '@ovh/core/contracts';
 import { fitsAppend } from '../../packages/live/src/gpt-injection';
 import { client, provider } from './live-tool-helper';
+import { virtualTime } from '../unit/time';
 
 const replyInstruction = "Reply aloud to the caller's typed request.";
 
@@ -41,11 +42,13 @@ base_url="http://127.0.0.1:1"
 `,
     );
     const peer = provider();
+    const time = virtualTime();
     const inputs: ModelTurn[] = [];
     const runtime = start(
       { cwd: root, home, port: 0 },
       {
         liveSockets: peer.factory,
+        liveScheduler: time.scheduler,
         textModel: {
           turn(input) {
             inputs.push(input);
@@ -73,13 +76,13 @@ base_url="http://127.0.0.1:1"
           },
           body: JSON.stringify(value),
         });
-      const completed = (id: TypedMessage['id']) =>
+      const state = (id: TypedMessage['id'], expected: TypedMessage['state']) =>
         new Promise<void>((resolve) => {
-          if (runtime.store.typed.get(id)?.state === 'completed') return resolve();
+          if (runtime.store.typed.get(id)?.state === expected) return resolve();
           const off = runtime.store.subscribe((event) => {
             if (
               event.type === 'conversation.message' &&
-              runtime.store.typed.get(id)?.state === 'completed'
+              runtime.store.typed.get(id)?.state === expected
             ) {
               off();
               resolve();
@@ -99,7 +102,7 @@ base_url="http://127.0.0.1:1"
           attachments: [image.id],
         })
       ).json()) as TypedMessage;
-      await completed(accepted.id);
+      await state(accepted.id, 'completed');
       const thinking = peer.requests.filter((value) => value['type'] === 'session.thinking.append');
       const commentary = peer.requests.filter(
         (value) => value['type'] === 'session.commentary.append',
@@ -123,12 +126,18 @@ base_url="http://127.0.0.1:1"
         [...thinking, ...commentary].every((value) => fitsAppend(String(value['content']))),
       ).toBe(true);
 
+      peer.receive({
+        type: 'session.output_transcript.delta',
+        delta: 'The story continues',
+        start_ms: 1000,
+        end_ms: 1200,
+      });
       const before = peer.requests.length;
       const direct = (await (
         await request(`${base}/messages`, { text: 'Can you hear this typed question?' })
       ).json()) as TypedMessage;
       if (!reply) {
-        await completed(direct.id);
+        await state(direct.id, 'completed');
         expect(inputs).toHaveLength(2);
         expect(String(inputs[1]!.task)).toBe('Can you hear this typed question?');
         return;
@@ -139,26 +148,82 @@ base_url="http://127.0.0.1:1"
         .find((event) => event['type'] === 'session.thinking.append')!;
       expect(append['delegation_id']).toBeNull();
       expect(String(append['content'])).toContain('Can you hear this typed question?');
-      expect(String(append['content'])).toEndWith(reply);
+      expect(String(append['content'])).not.toContain(reply);
+      const instruction = peer.requests
+        .slice(before)
+        .find((event) => event['type'] === 'session.instructions.append')!;
+      expect(instruction).toMatchObject({ delegation_id: null });
+      expect(String(instruction['content'])).toEndWith(reply);
+      expect(String(instruction['content'])).not.toContain('Can you hear this typed question?');
+      peer.receive({ type: 'session.output_audio.delta', delta: btoa('4\u0012'.repeat(480)) });
+      peer.receive({
+        type: 'session.output_transcript.delta',
+        delta: ' for another minute.',
+        start_ms: 1200,
+        end_ms: 1300,
+      });
+      expect(runtime.store.typed.get(direct.id)?.state).toBe('sent');
+      expect(runtime.live.immediateWork).toBe(true);
       peer.receive({
         type: 'session.thinking.appended',
         client_event_id: append['event_id'],
         end_ms: 600,
       });
-      expect(runtime.store.typed.get(direct.id)?.state).toBe('delivered');
+      expect(runtime.store.typed.get(direct.id)?.state).toBe('sent');
+      const sentFrames = peer.requests.length;
       const unconfirmed = (await (
         await request(`${base}/messages`, { text: 'Can you hear me again?' })
       ).json()) as TypedMessage;
-      expect(runtime.store.typed.get(unconfirmed.id)?.state).toBe('sent');
-      expect(runtime.live.immediateWork).toBe(true);
+      expect(runtime.store.typed.get(unconfirmed.id)?.state).toBe('queued');
+      expect(peer.requests).toHaveLength(sentFrames);
       peer.receive({
-        type: 'session.output_transcript.delta',
-        delta: 'I can hear you.',
-        start_ms: 1000,
-        end_ms: 1200,
+        type: 'session.instructions.appended',
+        client_event_id: instruction['event_id'],
+        end_ms: 650,
+      });
+      expect(runtime.store.typed.get(direct.id)?.state).toBe('delivered');
+      await state(unconfirmed.id, 'sent');
+      expect(runtime.live.immediateWork).toBe(true);
+      const rejectedInstruction = peer.requests.at(-1)!;
+      peer.receive({
+        type: 'error',
+        error: {
+          type: 'invalid_request_error',
+          client_event_id: rejectedInstruction['event_id'],
+        },
       });
       expect(runtime.store.typed.get(unconfirmed.id)?.state).toBe('interrupted');
       expect(runtime.live.immediateWork).toBe(false);
+      const missingReceipt = (await (
+        await request(`${base}/messages`, { text: 'Is anybody there?' })
+      ).json()) as TypedMessage;
+      const lateText = peer.requests.at(-2)!;
+      const lateInstruction = peer.requests.at(-1)!;
+      expect(runtime.store.typed.get(missingReceipt.id)?.state).toBe('sent');
+      const afterTimeout = (await (
+        await request(`${base}/messages`, { text: 'Can we continue?' })
+      ).json()) as TypedMessage;
+      expect(runtime.store.typed.get(afterTimeout.id)?.state).toBe('queued');
+      time.advance(29_999);
+      expect(runtime.store.typed.get(missingReceipt.id)?.state).toBe('sent');
+      time.advance(1);
+      expect(runtime.store.typed.get(missingReceipt.id)).toMatchObject({
+        state: 'interrupted',
+        error: 'Live text delivery is unconfirmed',
+      });
+      expect(runtime.live.immediateWork).toBe(false);
+      peer.receive({
+        type: 'session.thinking.appended',
+        client_event_id: lateText['event_id'],
+      });
+      peer.receive({
+        type: 'session.instructions.appended',
+        client_event_id: lateInstruction['event_id'],
+      });
+      expect(runtime.store.typed.get(missingReceipt.id)?.state).toBe('interrupted');
+      await state(afterTimeout.id, 'sent');
+      peer.receive({ type: 'session.closed', reason: 'transport_closed' });
+      expect(runtime.store.typed.get(afterTimeout.id)?.state).toBe('interrupted');
       expect(inputs).toHaveLength(1);
       expect(JSON.stringify(peer.requests)).not.toContain(btoa('backend-only-binary'));
       expect(inputs[0]!.attachments![0]!.data).toBe(btoa('backend-only-binary'));
