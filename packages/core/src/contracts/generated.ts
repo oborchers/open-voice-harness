@@ -2038,6 +2038,10 @@ export interface LiveAdapterDescriptor {
      */
     compression?: boolean;
     windowTokens?: number;
+    /**
+     * Provider limit for the initial instructions field, when published separately.
+     */
+    instructionTokens?: number;
     appendTokens?: number;
   };
   resume: "supported" | "unsupported" | "unverified";
@@ -2132,6 +2136,10 @@ export interface LiveCapabilities {
   resume?: "supported" | "unsupported" | "unverified";
   contextLimit?: number;
   /**
+   * Budget for startup instructions. For providers without a separate limit, use the known model context window.
+   */
+  instructionLimit?: number;
+  /**
    * Whether the adapter enables native provider context compression.
    */
   contextCompression?: boolean;
@@ -2179,6 +2187,7 @@ export interface IdleCapabilities {
  */
 export interface LiveConnect {
   instructions: ProfileText;
+  instructionOverflow?: ProfileText;
   history: HistoryItem[];
   providerGen: number;
   model?: string;
@@ -2347,6 +2356,10 @@ export interface AudioWelcome {
 export interface AudioSignal {
   type: "connection";
   reason: string;
+  /**
+   * Actionable local call startup error shown to the caller.
+   */
+  message?: string;
   providerGen: number;
   playbackEpoch?: number;
   power?: string;

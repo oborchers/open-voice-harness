@@ -68,6 +68,9 @@ function descriptorRows(descriptor: LiveAdapterDescriptor) {
     'Context updates': label[context.injection],
     ...(context.compression ? { 'Context compression': 'Native sliding window' } : {}),
     'Context window': tokens(context.windowTokens),
+    ...(context.instructionTokens
+      ? { 'Startup instructions': tokens(context.instructionTokens) }
+      : {}),
     'Context message size':
       context.appendTokens === Number.MAX_SAFE_INTEGER
         ? 'No practical cap'

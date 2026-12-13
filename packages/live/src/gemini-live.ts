@@ -15,6 +15,12 @@ import type {
   Scheduler,
 } from '@ovh/core/contracts';
 import { object, text } from './protocol';
+import {
+  gemini4LiveContext,
+  geminiInstructionLimit,
+  assertLiveInstructionLimit,
+  startupInstructionBudget,
+} from './instruction-budget';
 import { GeminiInput } from './gemini-media';
 import { geminiUsage } from './gemini-usage';
 import { GeminiTools } from './gemini-tools';
@@ -34,7 +40,7 @@ export const geminiLiveCapabilities: LiveCapabilities = {
   cancel: 'unsupported',
   resume: 'supported',
   contextInjection: 'unacknowledged',
-  contextLimit: 131072,
+  contextLimit: gemini4LiveContext,
   contextCompression: true,
   autoRollover: 'unsupported',
 };
@@ -95,6 +101,18 @@ export class GeminiLive implements LiveAdapter {
     if (!input.model) throw new LiveConnectionRejected('Gemini requires a model');
     if (input.hostedTools?.length || input.options !== undefined)
       throw new LiveConnectionRejected('Gemini supports local tools only');
+    const limit = geminiInstructionLimit(input.model);
+    if (limit !== undefined)
+      assertLiveInstructionLimit(
+        'gemini-live',
+        input.instructions + (input.historyBoundary ?? ''),
+        startupInstructionBudget(
+          'gemini-live',
+          limit,
+          input.tools ?? [],
+          input.contextRenewalRatio,
+        ),
+      );
     this.close();
     this.generation = input.providerGen;
     this.tools.open(input);
