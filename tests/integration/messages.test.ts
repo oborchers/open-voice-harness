@@ -13,6 +13,7 @@ import type {
   ExternalInput,
   LiveConnect,
   LiveSocketEvents,
+  VoiceStatus,
 } from '@ovh/core/contracts';
 
 const cleanup: (() => void)[] = [];
@@ -48,7 +49,8 @@ async function openAudio(url: string) {
   await new Promise<void>((ready) => {
     socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1 }));
     socket.onmessage = ({ data }) => {
-      if (typeof data === 'string' && JSON.parse(data).type === 'welcome') ready();
+      if (typeof data === 'string' && (JSON.parse(data) as { type: string }).type === 'welcome')
+        ready();
     };
   });
   return socket;
@@ -92,7 +94,7 @@ test('local agent presence and conditional delivery share the audio attachment l
   expect(runtime.inputs.list()).toEqual([]);
 
   const socket = await openAudio(runtime.url);
-  const active = await (await status()).json();
+  const active = (await (await status()).json()) as VoiceStatus;
   expect(active).toEqual({ active: true, state: 'ready', active_since: expect.any(String) });
   expect((await call('voice_status')).result['structuredContent']).toEqual(active);
   for (const { name, input } of jobs) {
@@ -149,7 +151,8 @@ test('conditional notifications reach a connecting call with summary disabled', 
     ],
   });
   await openAudio(runtime.url);
-  const presence = () => fetch(runtime.url + 'v1/voice/status').then((response) => response.json());
+  const presence = async () =>
+    (await (await fetch(runtime.url + 'v1/voice/status')).json()) as VoiceStatus;
   const active = await presence();
   expect(active).toEqual({ active: true, state: 'connecting', active_since: expect.any(String) });
   const response = await post(runtime.url + 'v1/messages/notify', {

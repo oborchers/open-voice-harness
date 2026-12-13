@@ -23,7 +23,7 @@ interface RoutingOptions {
   folder: string;
   current(): SessionId;
   load(id: SessionId): Owner;
-  readVoiceStatus(id: SessionId): VoiceStatus | undefined;
+  readVoiceStatus(this: void, id: SessionId): VoiceStatus | undefined;
   use<R>(id: SessionId, operation: (runtime: Owner) => R): R;
 }
 
