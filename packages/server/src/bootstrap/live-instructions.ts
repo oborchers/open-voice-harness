@@ -8,9 +8,9 @@ import type {
   RuntimeConfig,
 } from '@ovh/core/contracts';
 import {
-  gptConnectionOptions,
   liveCanReadInstructions,
   liveInstructionMeasurement,
+  liveProviderHostedTools,
   startupInstructionBudget,
 } from '@ovh/live';
 import { definition } from '@ovh/tools';
@@ -158,12 +158,9 @@ function callInventory(
   catalog: { tools: readonly LiveTool[]; hostedTools: readonly HostedTool[] },
   includeReader: boolean,
 ): Part {
-  // GPT-Live puts the declarations on its delegate. The speaking model needs
+  // Some adapters put the declarations on a delegate. The speaking model needs
   // the names even when it answers without delegating.
-  const gpt =
-    input.adapter === 'gpt-live' ? gptConnectionOptions(resolved.connection.options) : undefined;
-  const providerTools =
-    gpt?.delegation === 'client' ? [] : (gpt?.provider?.responses?.hostedTools ?? []);
+  const providerTools = liveProviderHostedTools(input.adapter, resolved.connection.options);
   const names = new Set([
     ...catalog.tools
       .filter(({ name }) => name !== instructionReader || includeReader)
