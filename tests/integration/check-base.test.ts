@@ -73,6 +73,10 @@ get-mark :5
 done
 `,
     ).split('\n');
+    if (!shared || !topic || !before || !latest) {
+      throw new Error('Git did not return all four baseline fixture commits.');
+    }
+
     git(['remote', 'add', 'origin', 'https://example.invalid/fork.git']);
     expect(await checkBase(env, cwd)).toBe(topic);
 
