@@ -67,6 +67,7 @@ export function welcomeFrame(
     player: profile.player ?? {},
     language: profile.language ?? 'en',
     earcons: profile.earcons ?? true,
+    startupTracing: true,
     strings: profile.strings,
     earconAssets: earconAssets ?? profile.earcon_assets ?? {},
     resumeToken: token,
@@ -308,9 +309,11 @@ export function recordReplayGap(
   return connectionNotice(options.profile, gapMs);
 }
 
-export function recordLiveEvent(store: Store, id: SessionId, event: LiveEvent): void {
+/** Returns whether the event also belongs in the browser's live stream. */
+export function recordLiveEvent(store: Store, id: SessionId, event: LiveEvent): boolean {
   if (event.type === 'error') recordLiveError(store, id, event);
   else store.recordEvent(id, `live.${event.type}`, event);
+  return event.type !== 'rtc.startup';
 }
 
 function recordLiveError(

@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
   installAssets,
+  compressedVoiceAssets,
   webSourceVersion,
   webFileVersion,
 } from '../packages/server/src/platform/web-build';
@@ -25,6 +26,8 @@ export async function voiceAssets(): Promise<void> {
     const target = `dist/web/${asset.target}`;
     mkdirSync(dirname(target), { recursive: true });
     await Bun.write(target, bytes);
+    if (compressedVoiceAssets.has(asset.target))
+      await Bun.write(`${target}.gz`, Bun.gzipSync(bytes));
   }
   await Bun.write('dist/web/ASSET-LICENSES.txt', Bun.file('apps/web/ASSET-LICENSES.txt'));
   await Bun.write('dist/web/index.html', Bun.file('apps/web/index.html'));

@@ -40,6 +40,11 @@ export const installAssets = [
   'icons/ovh-512.png',
 ] as const;
 
+export const compressedVoiceAssets = new Set([
+  'vad/silero_vad_v6.3.onnx',
+  'ort/ort-wasm-simd-threaded.wasm',
+]);
+
 export function webFileVersion(directory: string): string {
   const hash = createHash('sha256');
   for (const name of ['client.js', 'client.css', 'worklet.js', 'index.html', ...installAssets])

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { ModelRuntime } from '../../apps/web/platform/model';
-import { sileroModel, loadSilero } from '../../apps/web/platform/model';
+import { sileroModel, loadSilero, warmSilero } from '../../apps/web/platform/model';
 
 const rejection = (promise: Promise<unknown>) =>
   promise.then(
@@ -96,5 +96,7 @@ test('model fetch reports missing assets and supports an injected runtime withou
       }),
     ),
   ).toContain('unavailable');
+  warmSilero();
+  expect(await rejection(loadSilero())).toContain('Network access is forbidden');
   expect(await rejection(loadSilero())).toContain('Network access is forbidden');
 });

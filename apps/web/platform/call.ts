@@ -67,6 +67,7 @@ const voiceClient: ClientFactory = (status, claim, { mobile, record, health, out
     diagnosticEvents,
     connect: connectBrowser,
     scheduler: browserScheduler,
+    startupClock: () => performance.timeOrigin + performance.now(),
     health,
     output,
     ...(record ? { record } : {}),

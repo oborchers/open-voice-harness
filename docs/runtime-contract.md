@@ -1892,20 +1892,45 @@ The existing authenticated `/v1/audio` WebSocket carries signaling:
    one WebRTC data channel. Video and additional media sections are rejected.
    Instructions, models, voice and tools come from the server profile. The
    browser supplies no provider configuration.
-4. The server posts the offer to the provider, then attaches the authenticated
-   sideband. Only a successful attachment emits `ready`. A `connection` signal
-   with `reason: "webrtc_answer"`, `providerGen` and `sdp` returns the answer to
-   the same lease. This signal is not persisted. No ephemeral client key is
-   created, and the API key never reaches the browser.
+4. The server posts the offer to the provider. It sends a `connection` signal
+   with `reason: "webrtc_answer"`, `providerGen` and `sdp` to the same lease
+   as soon as the answer is available. The browser can establish its media
+   connection while the authenticated sideband attaches. The browser holds the
+   microphone muted until the server emits `ready` after attachment and
+   startup instruction sends. No ephemeral client key is created, and the API
+   key and SDP stay out of the report.
 5. The browser applies the answer. Microphone and speaker media travel directly
    through the peer connection. `sendAudio` returns false for this adapter.
    Reflected sideband audio establishes activity only. It is not relayed as PCM
-   and cannot establish rendered delivery or a `heard` receipt.
+   and cannot establish rendered delivery or a `heard` receipt. The browser
+   plays its ready tone after the peer connection, server readiness and local
+   audio setup are all ready. If the peer is still unconnected ten seconds
+   after receiving the answer, the browser closes it and signals
+   `webrtc_failed` so the existing renewal policy can recover the call.
 
-The provider data channel has empty `allowed_client_events` and
-`allowed_server_events` lists. Browser media works independently of these lists.
+The provider data channel has an empty `allowed_client_events` list.
+Its server event list contains only transcript deltas. Browser media works
+independently of these lists.
 All delegation, local tools, external envelopes, injection acknowledgments and
 usage remain on the server sideband and use the existing tool dispatch path.
+
+Servers that advertise `welcome.startupTracing` accept browser `call_start`
+observations for the current lease and generations. `ovh report --json` exposes
+them with server milestones in `callStartup.phases`. Browser entries include
+the observation time and monotonic milliseconds from the click. Server entries
+use server time. Do not subtract timestamps across clocks. Candidate types show
+the local and remote choices when browser statistics identify a selected pair.
+`srflx` indicates a server-reflexive candidate, `prflx` a peer-reflexive
+candidate, and `relay` a relayed candidate. Relay protocol appears when the
+browser exposes it. The report omits addresses, SDP and credentials.
+
+Provider session creation includes an inline instruction and context payload.
+The report records credential resolution, session creation, the provider's
+`session.started` event when observed on the sideband, and any instruction
+continuation sends and acknowledgments. An acknowledgment establishes provider
+acceptance of an append. The ready tone timestamp records scheduling on the
+browser audio context. Older calls and missing observations have no measured
+time for those phases.
 
 Before creating an offer, the browser prefers its advertised audio RED codec,
 then Opus, preserving browser codec parameters and fallback codecs. This requests

@@ -911,7 +911,7 @@ test('the setup status is visible to an authenticated browser only and public se
   const path = '/v1/setup';
   const visible = await app.request(path, { headers: operator });
   expect(visible.status).toBe(200);
-  expect(await visible.json()).toEqual({ status: 'ready' });
+  expect(await visible.json()).toEqual({ status: 'ready', preloadVoiceDetector: true });
   for (const method of ['GET', 'POST']) {
     const body =
       method === 'POST'

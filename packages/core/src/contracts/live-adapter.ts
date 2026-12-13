@@ -106,6 +106,7 @@ export interface LiveHttpRequest {
   authorization: LiveAuthorization;
   body: object;
   signal?: AbortSignal;
+  authorized?(): void;
 }
 
 export interface LiveAdapterPorts {
