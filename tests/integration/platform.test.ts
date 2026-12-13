@@ -243,63 +243,30 @@ test('ovh executable starts from a folder, serves its config and exits on SIGTER
   expect(await new Response(invalid.stderr).text()).toContain('Unknown option: --invalid');
 }, 10000);
 
-test('a normal install activates the pre-push hook in a fresh Git repository', async () => {
-  const config = options();
-  const victim = options();
-  const gitdir = join(victim.cwd, 'victim-gitdir');
-  const victimInit = Bun.spawnSync(['git', 'init', '--quiet', '--separate-git-dir', gitdir], {
-    cwd: victim.cwd,
-    env: withoutGitEnvironment(),
-  });
-  expect(victimInit.exitCode).toBe(0);
-  const victimConfig = Bun.file(join(gitdir, 'config'));
-  const before = await victimConfig.text();
-  const env = withoutGitEnvironment({
-    ...process.env,
-    GIT_DIR: gitdir,
-  });
-  const manifest = (await Bun.file(join(import.meta.dir, '../../package.json')).json()) as {
-    scripts: { prepare: string };
-  };
-  expect(manifest.scripts.prepare).toBe('git config core.hooksPath .githooks');
-  writeFileSync(
-    join(config.cwd, 'package.json'),
-    JSON.stringify({
-      name: 'hook-install-fixture',
-      private: true,
-      scripts: { prepare: manifest.scripts.prepare },
-    }),
-  );
-  mkdirSync(join(config.cwd, '.githooks'));
-  writeFileSync(
-    join(config.cwd, '.githooks/pre-push'),
-    await Bun.file(join(import.meta.dir, '../../.githooks/pre-push')).text(),
-    { mode: 0o755 },
-  );
-  const initialized = Bun.spawnSync(['git', 'init', '--quiet'], {
-    cwd: config.cwd,
-    env,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  expect(initialized.exitCode).toBe(0);
-  const install = Bun.spawnSync(['bun', 'install'], {
-    cwd: config.cwd,
-    env,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  expect(install.exitCode).toBe(0);
-  const hook = Bun.spawnSync(['git', 'config', '--get', 'core.hooksPath'], {
-    cwd: config.cwd,
-    env,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  expect(new TextDecoder().decode(hook.stdout).trim()).toBe('.githooks');
-  expect(await victimConfig.text()).toBe(before);
-  expect(await Bun.file(join(config.cwd, '.git/config')).text()).toContain('hooksPath = .githooks');
-});
+test.each(['fresh Git config', 'existing hooks path'] as const)(
+  'a frozen install preserves %s',
+  async (scenario) => {
+    const { cwd } = options();
+    const manifest = (await Bun.file(join(import.meta.dir, '../../package.json')).json()) as {
+      scripts: Record<string, string>;
+    };
+    writeFileSync(
+      join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'hook-install-fixture',
+        private: true,
+        scripts: manifest.scripts,
+      }),
+    );
+    run(['git', 'init', '--quiet'], { cwd });
+    if (scenario === 'existing hooks path')
+      run(['git', 'config', '--local', 'core.hooksPath', '.custom-hooks'], { cwd });
+    const gitConfig = Bun.file(join(cwd, '.git/config'));
+    const before = await gitConfig.text();
+    run(['bun', 'install', '--frozen-lockfile'], { cwd, quiet: true });
+    expect(await gitConfig.text()).toBe(before);
+  },
+);
 
 test('gate commands ignore the parent Git repository and configure their working folder', async () => {
   const victim = options();

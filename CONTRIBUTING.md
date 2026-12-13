@@ -6,21 +6,33 @@ vulnerabilities privately through [SECURITY.md](SECURITY.md).
 
 ## Set up development
 
-Use Git and Bun **1.4.5**. The delivery gate also requires Python 3.9 or later, `gitleaks`, `oasdiff` and
-`openssl` on PATH. Clone the repository and verify the baseline:
+Use Git and Bun **1.4.5**. Fork [the repository](https://github.com/oborchers/open-voice-harness)
+on GitHub, then clone your fork. Replace `YOUR-GITHUB-USERNAME` with your GitHub
+username.
 
 ```sh
-git clone https://github.com/oborchers/open-voice-harness.git
+git clone https://github.com/YOUR-GITHUB-USERNAME/open-voice-harness.git
 cd open-voice-harness
+git remote add upstream https://github.com/oborchers/open-voice-harness.git
+git fetch upstream main
+git switch -c my-change upstream/main
 bun install --frozen-lockfile
-bun run build
-bun run check
 ```
 
-The install's `prepare` script sets `core.hooksPath` to `.githooks`. Preserve
-any existing hook policy before installing. The pre-push hook runs the full
-`bun run check` gate. Never bypass it. GitHub Actions also runs the gate on
-Linux and macOS. Report local gate results in the pull request.
+### Optional pre-push hook
+
+Installation leaves Git hooks alone. To run `bun run check` automatically
+before pushing, inspect your current setting, then opt in if you have no
+existing hook policy to preserve.
+
+```sh
+git config --show-origin --get-all core.hooksPath
+git config --local core.hooksPath .githooks
+```
+
+The first command prints nothing when the setting is unset. Also check for
+hooks in the default Git hooks directory before changing the path. Keep any
+existing hook setup and never bypass an active hook.
 
 ## Choose a focused change
 
@@ -65,19 +77,46 @@ fixtures and fake providers. Do not introduce paid probes into automated tests
 or the delivery gate. No paid service or production credential is required for
 `bun run check`.
 
+### Focused tests
+
+Pass a file to Bun to run one test suite. Keep the network-blocking preload
+when running a unit test. Build the web client before integration tests that
+start the server and serve the client.
+
 ```sh
-bun run test
-bun run test:integration
-bun run check
+bun test --preload ./tests/unit/preload.ts tests/unit/owner-replay.test.ts
+bun run build
+bun test tests/integration/platform.test.ts
 ```
 
 Unit tests block network APIs and subprocess escapes. Integration tests exercise
-loopback listeners and executable smoke tests. The full gate also checks strict
-TypeScript, formatting, dependency directions, generated artifacts, guardrail
-fixtures, coverage, dependency licenses, advisories, and standalone distribution.
-Report any skipped platform verification explicitly.
+loopback listeners and executable smoke tests. To run the distribution tests
+separately, build the native standalone archive first.
 
-Before **every release**, the owner must complete the
+```sh
+bun run build:distribution --target=native
+bun run test:distribution
+```
+
+### Full verification
+
+Install Python 3.9 or later (`python3`), `gitleaks`, `oasdiff`, and `openssl`
+on PATH for the delivery gate. Sync your fork's `main` branch on GitHub and
+refresh `origin/main` before running the gate. The gate uses it as the contract
+comparison baseline.
+
+```sh
+git fetch origin main
+bun run check
+```
+
+The gate builds the native archive and runs the tests. It also checks strict
+TypeScript, formatting, dependency directions, generated artifacts, guardrail
+fixtures, coverage, dependency licenses, and advisories. Full release verification
+also requires Docker for the Linux container smoke test. Report any skipped
+platform verification explicitly.
+
+Before **every release**, the maintainer must complete the
 [release listening checklist](docs/release-listening-checklist.md) on the
 candidate build and the [platform smoke checks](docs/distribution.md). Record
 the candidate commit and results. A failed listening item blocks release.
@@ -86,9 +125,13 @@ manual checks and can incur provider costs.
 
 ## Submit a pull request
 
-Merge current `main` into your branch when updating it. Do not rebase a shared
-branch or force-push. Run the full gate before delivery and inspect the complete
-diff. The pre-push hook also runs the gate on each normal push.
+Fetch and merge `upstream/main` into your branch when updating it. Inspect the
+complete diff and run the full gate before delivery. Push your branch to your
+fork with `git push -u origin my-change`. Open a pull request from your fork's
+branch into `oborchers/open-voice-harness:main`.
+
+The GitHub Actions checks on Linux and macOS are required. The first workflow
+run from a new contributor's fork may need a maintainer's approval.
 
 Explain the problem, resulting behavior, and exact verification. Link the
 relevant GitHub issue when one exists. Update documentation when contracts

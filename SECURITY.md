@@ -3,17 +3,15 @@
 ## Supported versions
 
 Security fixes target the current `main` development line and the latest stable
-release when one is available. Older versions do not receive separate fixes.
+release. Older versions do not receive separate fixes.
 Include the exact version or commit in your report.
 
 ## Report a vulnerability privately
 
-Do not disclose a suspected vulnerability in a public issue, pull request,
-discussion, or other public channel. Use GitHub Private Vulnerability Reporting:
-
-<https://github.com/oborchers/open-voice-harness/security/advisories/new>
-
-Select **Report a vulnerability** and include:
+In the repository's **Security** tab, select
+[**Report a vulnerability**](https://github.com/oborchers/open-voice-harness/security/advisories/new)
+to send a private GitHub report to the maintainers. Keep vulnerability details
+out of public issues, pull requests, and discussions. Include:
 
 - The affected version or commit, operating system, browser, and transport.
 - The expected security boundary and observed behavior.
@@ -24,9 +22,9 @@ Remove credentials, private audio, transcripts, profile content, and personal
 paths. If sensitive material is essential, explain that first and wait for
 guidance before attaching it.
 
-If the private reporting button is unavailable, open a public issue containing
-no vulnerability details and ask the maintainer to enable a private reporting
-channel. This policy does not enable that repository setting.
+If GitHub's private reporting form is unavailable, use the
+[maintainer's contact form](https://www.drborchers.com/en/#contact) to request
+a private reporting channel. Keep vulnerability details in the private report.
 
 The project makes no response-time or bounty commitments. Reports and disclosure
 are coordinated through the private GitHub advisory.

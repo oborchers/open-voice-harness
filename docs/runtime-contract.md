@@ -8,12 +8,11 @@ first-agent setup.
 
 ## Run
 
-Use Bun 1.4.5. Install Python 3.9 or later, `gitleaks`, `oasdiff` and `openssl` using your package manager, then:
+Use Bun 1.4.5 to install dependencies and build the web client.
 
 ```sh
 bun install --frozen-lockfile
 bun run build
-bun run check
 bun run ovh --port 7878
 ```
 
@@ -23,11 +22,8 @@ It resumes that folder's most recent session. `--new` creates a new session.
 To install the local command, run `bun link` in `apps/cli`. Then run `ovh` from
 your project folder. This is a local link, not a package release.
 
-`bun install` activates the committed pre-push hook through the root `prepare`
-lifecycle script. A normal `git push` runs exactly `bun run check`. The check
-installs dependencies with `--ignore-scripts`, so it never reinstalls its own hook.
-GitHub Actions runs the same check on Linux and macOS for pull requests and
-pushes to main. See [check.yml](../.github/workflows/check.yml).
+See the [contribution guide](../CONTRIBUTING.md#verify-changes) for focused tests,
+the required GitHub checks, and the optional local pre-push hook.
 
 ## Configuration
 

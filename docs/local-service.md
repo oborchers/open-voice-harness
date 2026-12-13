@@ -9,8 +9,10 @@ listener stays on `127.0.0.1:7879`.
 ## Prepare the service
 
 Use Python 3.9 or later and curl for the service examples, a
-[standalone OVH archive](distribution.md#build-and-verify-locally) for your
-platform, and an installed cloudflared. Run the setup below from a checkout.
+standalone OVH archive for your platform, and an installed cloudflared. Get the
+archive and its checksum from [GitHub Releases](https://github.com/oborchers/open-voice-harness/releases/latest)
+or [build it locally](distribution.md#build-and-verify-locally). Run the setup
+below from a checkout.
 Keep the service files in your home directory so the service can run with
 your local profile and agent credentials.
 
