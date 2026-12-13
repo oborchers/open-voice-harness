@@ -114,21 +114,18 @@ export function planLiveInstructions(
   let delivery: Delivery;
   const inventory = (includeReader: boolean) =>
     callInventory(input, resolved, catalog, includeReader);
-  const compose = (prefix: Part[], stamp?: Part, forBackend?: boolean) =>
+  const compose = (prefix: Part[], stamp?: Part, overflow = { deferred, delivery }) =>
     composeLivePrompt(prefix, sources, {
-      deferred,
-      delivery,
+      ...overflow,
       catalogGuide,
       inventory: inventory(delivery === 'reference').text,
       stamp,
-      forBackend,
     });
   const measured = () => size(compose(core, timestamp) + (boundary?.text ?? ''));
   if (instructionLimit !== undefined && measured() > instructionLimit) {
     // The setup also carries delegation instructions and tool declarations.
     // Leave room for those fields and the resumed conversation.
     const estimate = measured() + instructionLimit + size(backend?.text ?? '');
-    // Both models can retrieve a deferred catalog through the same reader.
     delivery = overflowDelivery(canAppend, canRead, hasCatalog, estimate, appendBudget);
     if (delivery) deferLargeSources(sources, { deferred, measured, size, limit: instructionLimit });
     if (measured() > instructionLimit)
@@ -156,8 +153,7 @@ export function planLiveInstructions(
     }));
   return {
     instructions: compose(core, timestamp),
-    // A configured backend prompt remains the Responses startup field.
-    backendInstructions: composeBackend(core, backend, delivery, compose),
+    backendInstructions: composeBackend(input, sources, resolved, { deferred, delivery }, compose),
     instructionOverflow:
       delivery === 'append'
         ? deferredSources
@@ -170,6 +166,34 @@ export function planLiveInstructions(
   };
 }
 
+function composeBackend(
+  { adapter, core, backend, timestamp }: ReturnType<typeof instructionCore>,
+  sources: Part[],
+  resolved: ResolvedLive,
+  { deferred, delivery }: { deferred: Set<number>; delivery: Delivery },
+  compose: (
+    prefix: Part[],
+    stamp?: Part,
+    overflow?: { deferred: Set<number>; delivery: Delivery },
+  ) => string,
+): string | undefined {
+  const prefix = backend ? [backend, ...core.slice(1)] : core;
+  // Live appends reach only the voice model.
+  if (delivery === 'append')
+    return compose(prefix, undefined, { deferred: new Set(), delivery: undefined });
+  // Responses has a separate startup field without the voice instruction cap.
+  const catalog = sources.findIndex(({ source }) => source === catalogSource);
+  if (adapter === 'gpt-live' && resolved.delegationSelection && deferred.has(catalog)) {
+    const references = new Set(deferred);
+    references.delete(catalog);
+    return compose(prefix, backend ? undefined : timestamp, {
+      deferred: references,
+      delivery: references.size ? delivery : undefined,
+    });
+  }
+  if (backend) return compose(prefix);
+}
+
 function composeLivePrompt(
   prefix: Part[],
   sources: Part[],
@@ -179,37 +203,21 @@ function composeLivePrompt(
     catalogGuide: string;
     inventory: string;
     stamp?: Part | undefined;
-    forBackend?: boolean | undefined;
   },
 ): string {
-  const { deferred, delivery, catalogGuide, inventory, stamp, forBackend } = options;
-  // Appends go to the speaking model. Its delegate needs the original text
-  // when the call cannot offer a reader for deferred sources.
-  const inlineForBackend = forBackend && delivery === 'append';
+  const { deferred, delivery, catalogGuide, inventory, stamp } = options;
   return [
     ...prefix.map(({ text }) => text),
     catalogGuide,
     ...sources.map(({ source, text }, index) =>
-      deferred.has(index) && !inlineForBackend
-        ? `[Instruction source ${index + 1}: ${source}]`
-        : text,
+      deferred.has(index) ? `[Instruction source ${index + 1}: ${source}]` : text,
     ),
-    deliveryGuide(inlineForBackend ? undefined : delivery),
+    deliveryGuide(delivery),
     inventory,
     stamp?.text,
   ]
     .filter(Boolean)
     .join('\n');
-}
-
-function composeBackend(
-  core: Part[],
-  backend: Part | undefined,
-  delivery: Delivery,
-  compose: (prefix: Part[], stamp?: Part, forBackend?: boolean) => string,
-) {
-  if (backend || delivery === 'append')
-    return compose(backend ? [backend, ...core.slice(1)] : core, undefined, true);
 }
 
 function skillGuide(tools: readonly LiveTool[], adapter: string, resolved: ResolvedLive): string {

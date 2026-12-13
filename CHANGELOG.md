@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- GPT-Live sends the full skill and agent catalog to its Responses backend at startup, removing catalog paging before delegated tasks.
+
 ## v0.4.0
 
 A new settings page, a selectable reasoning model, and steadier voice calls on phones.

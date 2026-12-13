@@ -56,6 +56,7 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Context window | [128000 tokens by default][openai-context] | 128000 tokens | Profile can set an explicit context limit. |
 | Context message size | [500 content tokens][openai-context] | 500 content tokens | Larger updates are split without shortening the content. |
 | Startup instructions | [16384 tokens in session.instructions][openai-context] | 16384 tokens | GPT-Live 1 and 1.1 share this API limit on WebSocket and WebRTC. OVH uses a 15564-token startup budget, 5% below the provider cap, with the local OpenAI o200k_base tokenizer. Overflow can use instruction appends. |
+| Responses startup instructions | [Separate backend instructions][openai-create] | No separate field limit documented | Checked on 2026-12-13. The 16,384-token cap is documented for the voice field. The selected Responses model still has a context window, for example [1,050,000 tokens for GPT-6 Luna][openai-luna]. That window is shared with the rest of the model input and output. |
 | Keep the same provider session | [Attach controls to an active session][openai-sideband] | Unsupported | WebRTC reattaches to the active media session after losing its control connection. Only the control channel reconnects. |
 | Fork a stored provider session | [Fork a finalized recording][openai-fork] | Supported | GPT-Live 1 and 1.1 use the [WebSocket][openai-fork-ws] or [WebRTC][openai-fork-rtc] fork endpoint when storage is enabled and settings can be inherited or overridden. |
 | Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. |
@@ -177,8 +178,11 @@ end of that answer.
 OVH checks the composed startup prompt before opening a provider connection.
 The profile prompt, back-channel and agent-task handling stay inline.
 When a call with a skill or agent catalog exceeds the inline budget, OVH
-prefers paged references when the call can use the reader. Both the voice
-model and its Responses delegate can retrieve the same catalog.
+prefers paged references for the voice model when the call can use the reader.
+With Responses delegation, OVH includes the complete catalog metadata in
+`delegation.responses.instructions` even when the voice field uses a reference.
+If other instruction sources still use references, the backend can read them
+through the same tool.
 For other GPT-Live calls with room in the context budget, OVH sends trusted
 continuation packets after `session.started` using
 [`session.instructions.append`][openai-context]. Each packet stays within 500 tokens.
