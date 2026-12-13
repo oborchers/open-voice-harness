@@ -10,6 +10,8 @@
 - The start page no longer shows the working folder. Settings show the folder and profile.
 - The app can no longer be shown inside a frame on another page, because keys are entered in it.
 
+- With GPT-Live WebRTC standby enabled (`profile.idle.policy = "auto"`), inference now waits for speech at startup and after standby. OVH sends `wake_policy.type = "speech"` even when the threshold uses the provider default.
+
 ### Added
 
 - Say “later” to defer a back-channel question or notice. Ask what is still open to hear deferred items.
@@ -19,6 +21,7 @@
 ### Fixed
 
 - The silent state brief carries back-channel references without the quotes. A question or notice interrupted by the caller speaking is offered once more at the next pause.
+- GPT-Live now receives instructions to wait until the caller finishes and avoid spoken listening cues on WebRTC and WebSocket. The voice settings identify speech sensitivity as a local control.
 - Switching between Models and Voice & audio during a save preserves both changes.
 - Settings return to the right page after sign-in, and Back to app works after opening a direct link.
 - Resizing keeps the default Models view and preserves focus on controls that stay visible.

@@ -216,7 +216,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       minimum: 0,
       maximum: 1,
       description:
-        'Start WebRTC inference on speech at this threshold. Blank uses provider startup defaults.',
+        'Set how much speech starts or wakes WebRTC inference. Blank uses provider defaults.',
       visibleWhen: { key: 'transport', value: 'webrtc' },
     },
     choice('typedInput', 'Typed messages during a call', [
@@ -225,8 +225,10 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
     ]),
     { ...choice('interruptionSource', 'Interruption source', [local]), group: 'detection' },
     {
-      ...choice('startSensitivity', 'Start sensitivity', sensitivityOptions, 'high'),
+      ...choice('startSensitivity', 'Local speech sensitivity', sensitivityOptions, 'high'),
       group: 'detection',
+      description:
+        'Controls how readily your device detects speech for local playback interruption.',
     },
     sessionTime,
     costLimit,
