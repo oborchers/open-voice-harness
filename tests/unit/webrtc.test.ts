@@ -354,6 +354,12 @@ test('session creation retains profile authority and exposes no frontend command
     wake_policy: { type: 'speech', vad_threshold: 0 },
     client: { data_channel: { allowed_client_events: [] } },
   });
+  expect(
+    webRtcSession({ ...input, idle: { policy: 'auto', standbyAfterSeconds: 5 } }),
+  ).toMatchObject({ idle_timeout_s: 5, wake_policy: { type: 'speech' } });
+  expect(
+    webRtcSession({ ...input, idle: { policy: 'auto', standbyAfterSeconds: 5 } }),
+  ).not.toHaveProperty('wake_policy.vad_threshold');
   expect(webRtcSession(input)).not.toHaveProperty('wake_policy');
   expect(
     webRtcSession({ ...input, options: { ...input.options, wakeThreshold: 1 } }),

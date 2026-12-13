@@ -64,7 +64,8 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
         ...(variant === 'configured'
           ? {
               voice: 'nuri',
-              ...(transport === 'webrtc' ? { wakeThreshold: 0 } : { audioFormat: 'pcm24' }),
+              wakeThreshold: 0,
+              ...(transport === 'websocket' ? { audioFormat: 'pcm24' } : {}),
             }
           : {}),
         responsesModel: 'gpt-6-luna',
@@ -321,8 +322,10 @@ async function verifyWire(
       expect(startup).toHaveProperty('session.audio.output.voice', 'nuri');
       if (transport === 'webrtc')
         expect(startup).toHaveProperty('session.wake_policy', { type: 'speech', vad_threshold: 0 });
-      else
+      else {
         expect(startup).toHaveProperty('session.audio.format', { type: 'audio/pcm', rate: 24000 });
+        expect(startup).not.toHaveProperty('session.wake_policy');
+      }
     } else {
       expect(startup).not.toHaveProperty('session.audio');
       expect(startup).not.toHaveProperty('session.wake_policy');

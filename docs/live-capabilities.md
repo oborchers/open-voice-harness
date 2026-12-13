@@ -38,10 +38,12 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Audio input | [PCM at 24 or 16 kHz, G.711 μ-law or A-law at 8 kHz][openai-audio] | Mono PCM16LE at 24000 Hz | This is the internal relay format. WebSocket converts to the chosen provider format. WebRTC negotiates browser audio directly. |
 | Audio output | [The same format as input on WebSocket][openai-audio] | Mono PCM16LE at 24000 Hz | The relay converts to its internal format. WebRTC uses the negotiated media track. |
 | Audio format conversion | Bidirectional | Bidirectional | |
-| WebRTC speech wake | [Optional threshold between 0 and 1][openai-create] | Optional threshold between 0 and 1 | |
+| Speech wake and standby | [WebRTC speech wake and idle timeout][openai-context] | WebRTC sends the configured threshold (0 to 1) and pairs enabled standby with a speech wake policy. The threshold is omitted when unset. | The [primary WebSocket start event][openai-wire] has no wake policy or provider idle timeout. Wake controls when inference starts or resumes, independently of active turn detection. |
+| Active turn detection | [Built into full-duplex GPT-Live][openai-live] | GPT-Live 1 and 1.1 on WebRTC and WebSocket receive profile instructions to wait for the caller to finish. | The [create-session][openai-create] and [primary WebSocket][openai-wire] schemas expose no active speech threshold, end-of-speech silence, eagerness or automatic interruption setting. |
+| Local speech sensitivity | Browser speech detector | The `startSensitivity` setting adjusts the browser's detector for local playback interruption on either transport. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
 | Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | The provider acknowledges the context append. It does not correlate a spoken output turn to that append. |
-| Interruption | [Full-duplex speech][openai-live] | Local | OVH detects speech locally so the browser can stop playback. Provider output alone cannot establish what the caller heard. |
+| Interruption | [Full-duplex speech and prompt guidance][openai-prompting] | Local | The browser detects speech to stop local playback. The instructions ask GPT-Live to yield, with no guarantee of precise provider stop timing. Provider output alone cannot establish what the caller heard. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
 | Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On WebRTC and WebSocket, the model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. Client delegation keeps its own backend. |
@@ -85,7 +87,9 @@ leaves live acceptance of `max` unconfirmed.
 The [GPT-Live conversation guide][openai-context] and [sideband reference][openai-sideband]
 describe `session.output_transcript.delta` as a fragment with approximate session
 times. The fragment has no documented response ID, and the stream has no final
-transcript event per answer. Reflected sideband audio has session timestamps,
+transcript event per answer. The input delta likewise has no input ID. The
+conversation view uses the provider's fragment timestamps when available.
+Reflected sideband audio has session timestamps,
 but no completed answer range or link to rendered browser samples.
 `session.paused` reports inference standby. Nested `response.event` messages
 describe delegated backend work. The server buffer events
@@ -240,7 +244,11 @@ Call duration and cost limits are OVH settings. Leave either setting blank or
 set it to zero to disable it. WebRTC also has an optional standby policy.
 Use the active policy to leave standby off.
 
-OpenAI references for GPT-Live session options were checked on 2026-12-12.
+OpenAI references for GPT-Live speech wake, active turn detection and interruption
+were checked on 2026-12-13. The GPT-Live voice prompt discourages spoken listening
+cues and replies during unfinished speech. Override it with
+`gpt_live_turn_instructions` in `[profile.strings]`. An empty string disables
+this default instruction.
 The [delegation guide][openai-tools] and [GPT-6 Luna model page][openai-luna]
 were checked on 2026-12-13 for the backend model and its reasoning settings.
 
@@ -297,6 +305,7 @@ delegation.
 [openai-wire]: https://developers.openai.com/api/reference/resources/live/primary-websocket#client-events
 [openai-create]: https://developers.openai.com/api/reference/resources/live/methods/create
 [openai-audio]: https://developers.openai.com/api/docs/guides/voice-websockets#choose-the-audio-format
+[openai-prompting]: https://developers.openai.com/api/docs/guides/live-prompting
 [openai-live]: https://developers.openai.com/api/docs/guides/live
 [openai-context]: https://developers.openai.com/api/docs/guides/live-conversations
 [openai-context-ack]: https://developers.openai.com/api/docs/guides/live-conversations#understand-when-context-reaches-the-model

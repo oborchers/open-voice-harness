@@ -33,5 +33,6 @@ export { searchChoices, hostedSearch } from './search-choices';
 export {
   liveCanReadInstructions,
   liveInstructionMeasurement,
+  liveTurnInstruction,
   startupInstructionBudget,
 } from './instruction-budget';

@@ -374,7 +374,7 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
     [24000, 2],
   ]);
   expect(s.events.filter((e) => e.type === 'transcript')).toEqual([
-    { type: 'transcript', providerGen: 1, role: 'user', text: 'Hallo' },
+    { type: 'transcript', providerGen: 1, role: 'user', text: 'Hallo', inputId: 'gemini_1_0_in' },
     {
       type: 'transcript',
       providerGen: 1,
@@ -383,6 +383,8 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
       responseId: 'gemini_1_0',
     },
   ]);
+  s.receive({ serverContent: { inputTranscription: { text: 'Noch eine Frage' } } });
+  expect(s.events.at(-1)).toMatchObject({ role: 'user', inputId: 'gemini_1_1_in' });
   s.receive({
     serverContent: {
       interrupted: true,
@@ -397,11 +399,35 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
   ]);
   s.receive({ serverContent: { outputTranscription: { text: 'Neu' } } });
   expect(s.events.at(-1)).toMatchObject({ responseId: 'gemini_1_1' });
+  s.receive({ serverContent: { inputTranscription: { text: 'Neue Frage' } } });
+  expect(s.events.at(-1)).toMatchObject({ role: 'user', inputId: 'gemini_1_2_in' });
   s.live.reportPlayed({} as never);
   s.live.cancelResponse();
   s.live.submitToolResult('unknown', {} as never);
   s.live.close();
   expect(s.live.sendAudio(packet())).toBe(false);
+});
+
+test('Gemini separates interrupted input from the preceding question before turnComplete', () => {
+  const s = fixture();
+  s.start();
+  s.receive({ serverContent: { inputTranscription: { text: 'Original question.' } } });
+  s.receive({ serverContent: { outputTranscription: { text: 'Original answer' } } });
+  s.receive({
+    serverContent: { interrupted: true, inputTranscription: { text: 'Wait' } },
+  });
+  s.receive({ serverContent: { turnComplete: true } });
+  s.receive({ serverContent: { inputTranscription: { text: ', please.' } } });
+  s.live.activity(true);
+  s.live.activity(false);
+  s.receive({ serverContent: { inputTranscription: { text: 'Next question.' } } });
+  expect(s.events.filter((e) => e.type === 'transcript' && e.role === 'user')).toMatchObject([
+    { inputId: 'gemini_1_0_in', text: 'Original question.' },
+    { inputId: 'gemini_1_1_in', text: 'Wait' },
+    { inputId: 'gemini_1_1_in', text: ', please.' },
+    { inputId: 'gemini_1_2_in', text: 'Next question.' },
+  ]);
+  s.live.close();
 });
 
 test('streaming resampling keeps duration, polarity and carry across packet boundaries', () => {

@@ -2019,6 +2019,10 @@ and strictly below `idle.closeAfterSeconds`. The default is five seconds. Invali
 before the relay reserves an opening, and are checked again at connect.
 The default `policy = "active"` omits this timeout and disables standby. Set
 `policy = "auto"` under `[profile.idle]` to opt into cost-saving standby.
+Standby sends `wake_policy.type = "speech"` so inference waits for speech at
+startup and after an idle pause. Set `wakeThreshold` under
+`[profile.live.adapters.gpt-live]` to pass an optional WebRTC wake threshold
+from 0 to 1. Leave it unset to use the provider threshold.
 Speech wake keeps the microphone active. `power("standby")` confirms configuration, sends no invented command,
 and waits for `session.paused` to observe standby. `session.resumed` observes
 active inference. A tool result during standby is delivered without claiming
@@ -2070,8 +2074,9 @@ The same operations are available on the [MCP Tasks server](backchannel.md#mcp-a
 `ovh report [session-id] [--home <path>] [--profile <name>] [--as-of <ISO timestamp>] [--json]` reads the
 retained SQLite event log without starting a server, contacting a provider,
 recovering state, pruning events or initializing the schema. Without an ID it selects
-the latest session for the canonical working folder. An explicit ID selects that
-session across folders. Text output includes a chronological event timeline.
+the latest session for the canonical working folder, or the latest in the configured
+database if that folder has no sessions. An explicit ID selects that session across
+folders. Text output includes a chronological event timeline.
 JSON output includes the timeline, findings, thresholds, costs and observation
 availability. Findings return exit status 1. No detected violations returns 0.
 A missing database or session is an error. Reporting does not store audio.
@@ -2745,6 +2750,11 @@ capabilities and the settings catalog. Profile Live values and the existing Live
 browser override carry `interruptionSource`, `startSensitivity`, `endSensitivity`,
 `prefixPaddingMs` and `silenceDurationMs`. The welcome frame carries the selected
 source so provider detection does not also trigger a local hard stop.
+
+In GPT-Live settings, **Local speech sensitivity** (`startSensitivity`) adjusts
+the browser's speech detector for local playback interruption. It applies to
+WebRTC and WebSocket independently of the provider's WebRTC speech wake
+threshold. GPT-Live handles active turn detection internally on both transports.
 
 Gemini `outputTurn` events identify a source audio range
 `[startPosition, endPosition)` at 24 kHz. Transcript entries may carry the

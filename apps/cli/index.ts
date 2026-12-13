@@ -41,7 +41,7 @@ Commands:
   mcp logout <server>            Remove saved OAuth credentials from this computer
   setup                         Choose a Live provider and enter its key without echo
   doctor                        Check configuration, credentials, connectivity, and ports
-  report [session-id]           Report a session (defaults to this folder's latest)
+  report [session-id]           Report the folder's latest session, or the latest in this home
 
 Options:
   --home <path>       Configuration directory (default: ~/.ovh)

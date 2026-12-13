@@ -10,6 +10,8 @@
 - The start page no longer shows the working folder. Settings show the folder and profile.
 - The app can no longer be shown inside a frame on another page, because keys are entered in it.
 
+- With GPT-Live WebRTC standby enabled (`profile.idle.policy = "auto"`), inference now waits for speech at startup and after standby. OVH sends `wake_policy.type = "speech"` even when the threshold uses the provider default.
+
 ### Added
 
 - Choose the GPT-Live reasoning model and effort in Models settings or beside the message field. The choice is saved for the profile, and an active call reports whether OpenAI applied the update.
@@ -19,6 +21,9 @@
 
 ### Fixed
 
+- Conversation history joins streamed fragments of each voice contribution, including in saved calls. The sidebar and conversation title use the complete opening contribution.
+- `ovh report` without a session ID uses the latest session in the configured home when the current folder has no sessions.
+- GPT-Live now receives instructions to wait until the caller finishes and avoid spoken listening cues on WebRTC and WebSocket. The voice settings identify speech sensitivity as a local control.
 - Switching between Models and Voice & audio during a save preserves both changes.
 - Settings return to the right page after sign-in, and Back to app works after opening a direct link.
 - Resizing keeps the default Models view and preserves focus on controls that stay visible.

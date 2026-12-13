@@ -367,15 +367,21 @@ export function webRtcSession(
   const startup = { ...session };
   delete startup.audio;
   const timeout = webRtcIdleTimeout(input.idle);
+  const standby = (input.idle?.policy ?? 'active') !== 'active';
   const { wakeThreshold } = gptConnectionOptions(input.options);
   return {
     ...startup,
     ...(input.voice ? { audio: voiceOutput(input.voice) } : {}),
     client: webRtcClient,
-    ...((input.idle?.policy ?? 'active') === 'active' ? {} : { idle_timeout_s: timeout }),
-    ...(wakeThreshold === undefined
-      ? {}
-      : { wake_policy: { type: 'speech', vad_threshold: wakeThreshold } }),
+    ...(standby ? { idle_timeout_s: timeout } : {}),
+    ...(standby || wakeThreshold !== undefined
+      ? {
+          wake_policy: {
+            type: 'speech',
+            ...(wakeThreshold === undefined ? {} : { vad_threshold: wakeThreshold }),
+          },
+        }
+      : {}),
   };
 }
 export function webRtcIdleTimeout(idle?: IdleConfig): number {
