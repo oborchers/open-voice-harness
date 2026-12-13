@@ -84,7 +84,7 @@ function ConfigurationSection({
   );
 }
 
-export function EffectiveConfiguration({ api }: { api: Api }) {
+export function EffectiveConfiguration({ api, signIn }: { api: Api; signIn: string }) {
   const { state, retry } = useEffectiveConfig(api);
   return (
     <div className="space-y-5">
@@ -105,7 +105,7 @@ export function EffectiveConfiguration({ api }: { api: Api }) {
         </p>
       ) : state.status === 'signed-out' ? (
         <a
-          href="/auth/login"
+          href={signIn}
           className="inline-flex min-h-11 items-center text-sm text-accent underline underline-offset-4"
         >
           Sign in to view the configuration

@@ -80,6 +80,31 @@ test('a full sign-in queue replaces only its oldest transaction and expired call
   }
 });
 
+test('sign-in returns to the settings page that started it', async () => {
+  const f = fixture();
+  try {
+    const locationAfterSignIn = async (target: string) => {
+      const login = await f.auth.route(
+        f.request(`/auth/login?returnTo=${encodeURIComponent(target)}`),
+      );
+      const result = await f.auth.route(
+        f.request('/auth/callback?state=fixture-state', login!.headers.get('set-cookie')!),
+      );
+      return result?.headers.get('location');
+    };
+    for (const path of ['/settings', '/settings/voice']) {
+      const page = await f.auth.authorize(f.request(path))!.text();
+      expect(page).toContain(`href="/auth/login?returnTo=${encodeURIComponent(path)}"`);
+      expect(await locationAfterSignIn(path)).toBe(path);
+    }
+    expect(await locationAfterSignIn('https://example.net/settings')).toBe('/');
+    expect(await locationAfterSignIn('/auth/session')).toBe('/');
+  } finally {
+    f.auth.close();
+    f.store.close();
+  }
+});
+
 test('cookie readers enforce the audio host and origin boundary and close on logout', async () => {
   const f = fixture();
   const login = await f.auth.route(f.request('/auth/login'));

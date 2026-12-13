@@ -75,7 +75,13 @@ export function LiveOptions({
           disabled={status.busy}
         />
       )}
-      <AdapterFields part={part} settings={current} disabled={status.busy} change={change} />
+      <AdapterFields
+        key={part}
+        part={part}
+        settings={current}
+        disabled={status.busy}
+        change={change}
+      />
       <SettingsFooter
         status={status}
         reset={reset}

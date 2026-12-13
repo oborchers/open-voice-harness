@@ -103,8 +103,10 @@ function KeyList({ initial, api }: { initial: SecretSlotList; api: Api }) {
   );
 }
 
-export function ApiKeys({ api }: { api: Api }) {
+export function ApiKeys({ api, signIn }: { api: Api; signIn: string }) {
   return (
-    <Loaded load={() => api.secrets()}>{(list) => <KeyList initial={list} api={api} />}</Loaded>
+    <Loaded load={() => api.secrets()} signIn={signIn}>
+      {(list) => <KeyList initial={list} api={api} />}
+    </Loaded>
   );
 }

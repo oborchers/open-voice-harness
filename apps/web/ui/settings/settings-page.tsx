@@ -1,10 +1,10 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Folder, UserRound } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { narrowQuery, type BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
 import { cn } from '../cn';
 import { useMedia } from '../hooks';
-import { PageContent, type ContentProps } from './content';
+import { LiveContent, PageContent, type ContentProps } from './content';
 import { groups, pageOf, pathOf, root, type PageId } from './pages';
 
 /** The folder comes with the conversation, the profile with the effective configuration. */
@@ -75,16 +75,16 @@ function Nav({
   );
 }
 
-/** Moves focus to the heading of the view that appeared, after a closing menu has let go of it. */
-function useHeadingFocus({ later }: BrowserEnv, key: string) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => later(() => heading.current?.focus({ preventScroll: true })), [later, key]);
-  return heading;
-}
-
-function PageHead({ env, page, title }: { env: BrowserEnv; page: PageId; title: boolean }) {
+function PageHead({
+  page,
+  title,
+  heading,
+}: {
+  page: PageId;
+  title: boolean;
+  heading: Ref<HTMLHeadingElement>;
+}) {
   const { label, description, chips } = pageOf(page);
-  const heading = useHeadingFocus(env, page);
   return (
     <div className="mb-6 space-y-2">
       <h2
@@ -129,20 +129,28 @@ type Props = Omit<ContentProps, 'profile'> & {
   status: ReactNode;
 };
 
-function PhoneBar({ env, page }: { env: BrowserEnv; page: PageId | '' }) {
-  const list = useHeadingFocus(env, page);
+function PhoneBar({
+  env,
+  page,
+  heading,
+}: {
+  env: BrowserEnv;
+  page: PageId | '';
+  heading: Ref<HTMLHeadingElement>;
+}) {
+  const { route } = env;
   return (
     <div className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line px-3">
       <Button
         variant="ghost"
         size="sm"
         className="px-2"
-        onClick={() => env.route.back(page ? root : '/')}
+        onClick={() => (page ? route.back(root) : route.home())}
       >
         <ChevronLeft className="size-5" aria-hidden="true" /> Back
       </Button>
       <h1
-        ref={page ? undefined : list}
+        ref={heading}
         tabIndex={-1}
         className="flex-1 truncate pr-16 text-center text-base font-semibold outline-none"
       >
@@ -157,7 +165,7 @@ function SideBar({ env, page }: { env: BrowserEnv; page: PageId }) {
   return (
     <aside className="flex w-72 shrink-0 flex-col border-r border-line bg-side">
       <div className="px-3 pt-3">
-        <Button variant="ghost" size="sm" onClick={() => route.back('/')}>
+        <Button variant="ghost" size="sm" onClick={route.home}>
           <ArrowLeft className="size-4" aria-hidden="true" /> Back to app
         </Button>
       </div>
@@ -170,37 +178,62 @@ function SideBar({ env, page }: { env: BrowserEnv; page: PageId }) {
   );
 }
 
-/**
- * One tree for both widths: resizing keeps the page mounted, with what was typed into it and a
- * token that is shown only once.
- */
+/** Keep focus on controls that survive resizing. Focus the heading if their view goes away. */
+function useSettingsFocus({ later }: BrowserEnv, page: PageId | '', phone: boolean) {
+  const container = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const previous = useRef<PageId | '' | undefined>(undefined);
+  useEffect(() => {
+    const changed = previous.current !== page;
+    previous.current = page;
+    if (changed && main.current) main.current.scrollTop = 0;
+    return later(() => {
+      const current = container.current;
+      if (changed || !current?.contains(current.ownerDocument.activeElement))
+        heading.current?.focus({ preventScroll: true });
+    });
+  }, [later, page, phone]);
+  return { container, heading, main };
+}
+
+/** One tree for both widths, including the default Models view behind the phone list. */
 export function SettingsPage({ page, folder, status, ...content }: Props) {
-  const { env } = content.ports;
+  const { api, env } = content.ports;
   const phone = useMedia(content.ports, narrowQuery);
   const profile = useProfile(content.ports);
-  const shown = page || (phone ? '' : 'models');
+  const shown = page || 'models';
+  const list = phone && !page;
+  const { container, heading, main } = useSettingsFocus(env, list ? '' : shown, phone);
   const workspace = <Workspace folder={folder} profile={profile} />;
   return (
-    <div className={cn('fixed inset-0 z-20 flex bg-bg text-ink', phone && 'flex-col')}>
-      {phone ? <PhoneBar env={env} page={page} /> : <SideBar env={env} page={shown || 'models'} />}
+    <div
+      ref={container}
+      className={cn('fixed inset-0 z-20 flex bg-bg text-ink', phone && 'flex-col')}
+    >
+      {phone ? (
+        <PhoneBar env={env} page={page} heading={heading} />
+      ) : (
+        <SideBar env={env} page={shown} />
+      )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {status}
-        <main key={shown} className="min-h-0 flex-1 overflow-y-auto">
+        <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
           <div
-            className={phone ? cn('py-4', shown ? 'px-4' : 'px-3') : 'mx-auto max-w-3xl px-8 py-8'}
+            className={phone ? cn('py-4', list ? 'px-3' : 'px-4') : 'mx-auto max-w-3xl px-8 py-8'}
           >
             {!phone && <div className="mb-7">{workspace}</div>}
-            {shown ? (
-              <>
-                <PageHead env={env} page={shown} title={!phone} />
-                <PageContent {...content} page={shown} profile={profile} />
-              </>
-            ) : (
+            {list && (
               <div className="space-y-3">
                 {workspace}
                 <Nav page="" phone select={(next) => env.route.go(pathOf(next))} />
               </div>
             )}
+            <div hidden={list}>
+              <PageHead page={shown} title={!phone} heading={phone ? null : heading} />
+              <LiveContent api={api} env={env} page={shown} visible={!list} />
+              {!list && <PageContent key={shown} {...content} page={shown} profile={profile} />}
+            </div>
           </div>
         </main>
       </div>

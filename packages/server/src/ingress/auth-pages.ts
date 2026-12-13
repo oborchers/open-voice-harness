@@ -1,7 +1,10 @@
 // Texts of the sign-in pages. None of them reveals who may sign in.
 import { timeHtml } from './html-page';
 
-const signInLink = (label: string) => `<a class="action" href="/auth/login">${label}</a>`;
+const signInLink = (label: string, returnTo?: string) => {
+  const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
+  return `<a class="action" href="/auth/login${query}">${label}</a>`;
+};
 
 /** The button names the provider only where the issuer identifies it beyond doubt. */
 export function signInLabel(issuer: string): string {
@@ -9,15 +12,15 @@ export function signInLabel(issuer: string): string {
 }
 
 export const pages = {
-  signIn: (label: string) => ({
+  signIn: (label: string, returnTo?: string) => ({
     title: 'Sign in',
     heading: 'Open Voice Harness',
-    body: `<p>Talk with your computer and manage agents by voice.</p>${signInLink(label)}`,
+    body: `<p>Talk with your computer and manage agents by voice.</p>${signInLink(label, returnTo)}`,
   }),
-  sessionExpired: (label: string) => ({
+  sessionExpired: (label: string, returnTo?: string) => ({
     title: 'Sign-in expired',
     heading: 'Sign-in expired',
-    body: `<p>Sign in again to continue.</p>${signInLink(label)}`,
+    body: `<p>Sign in again to continue.</p>${signInLink(label, returnTo)}`,
   }),
   attemptExpired: (label: string) => ({
     title: 'Sign-in expired',

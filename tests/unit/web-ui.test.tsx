@@ -679,6 +679,32 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   expect(combo('Voice').dataset['value']).toBe('nuri');
 });
 
+test('switching between Models and Voice & audio waits for the current save', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  initial.adapters[0]!.descriptor.settings[0] = field('model', 'Live model', [
+    'gpt-live-1.1',
+    'next-model',
+  ]);
+  const save = app.ports.api.saveLiveSettings;
+  const pending = Promise.withResolvers<void>();
+  app.ports.api.saveLiveSettings = async (input) => {
+    await pending.promise;
+    return save(input);
+  };
+  await settings(app);
+  await choose('Live model', 'next-model');
+  await click('Voice & audio');
+  expect(combo('Voice').hasAttribute('disabled')).toBe(true);
+  await push(() => pending.resolve());
+  expect(combo('Voice').hasAttribute('disabled')).toBe(false);
+  await choose('Voice', 'juni');
+  expect(saves).toEqual([
+    changed({ model: 'next-model' }),
+    changed({ model: 'next-model', voice: 'juni' }),
+  ]);
+});
+
 test('Settings renders and saves a string field from the Echo adapter descriptor', async () => {
   const value = fakes();
   const { initial, saves } = voiceSettings(value);
@@ -1289,7 +1315,9 @@ test('effective configuration supports retry and offers sign-in for an expired s
   await openMenu(get('Settings'));
   await click('Voice and preferences');
   await click('Diagnostics');
-  expect(get('Sign in to view the configuration').getAttribute('href')).toBe('/auth/login');
+  expect(get('Sign in to view the configuration').getAttribute('href')).toBe(
+    '/auth/login?returnTo=%2Fsettings%2Fdiagnostics',
+  );
 });
 
 test('effective configuration keeps loading feedback in its own tab', async () => {
@@ -1412,7 +1440,9 @@ test('a page that may not load says why', async () => {
   app.ports.api.secrets = () => Promise.reject(new ApiError(401));
   await settings(app);
   await click('API keys');
-  expect(get('Sign in to view these settings').getAttribute('href')).toBe('/auth/login');
+  expect(get('Sign in to view these settings').getAttribute('href')).toBe(
+    '/auth/login?returnTo=%2Fsettings%2Fapi-keys',
+  );
   app.ports.api.secrets = () => Promise.reject(new ApiError(403));
   await click('Models');
   await click('API keys');

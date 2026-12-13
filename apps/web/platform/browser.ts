@@ -1,5 +1,9 @@
 import { microphoneMeter, type MicrophoneMeter } from './microphone-meter';
 
+export function signInPath(path: string): string {
+  return path === '/' ? '/auth/login' : `/auth/login?returnTo=${encodeURIComponent(path)}`;
+}
+
 export interface SoundPreview {
   play(): Promise<void>;
   stop(): void;

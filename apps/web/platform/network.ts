@@ -1,3 +1,4 @@
+import { signInPath } from './browser';
 import type { ClientPorts } from '../client/ports';
 import type { ClientLink } from '@ovh/core/contracts';
 
@@ -11,7 +12,7 @@ export function connectBrowser(
   } = {
     href: location.href,
     Socket: WebSocket,
-    signIn: () => location.assign('/auth/login'),
+    signIn: () => location.assign(signInPath(location.pathname)),
     checkAuth: async () => (await fetch('/auth/session', { credentials: 'same-origin' })).status,
   },
 ): ClientLink {

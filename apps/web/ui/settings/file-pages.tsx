@@ -91,11 +91,13 @@ export function McpServers({ profile }: { profile: string }) {
 export function Account({
   auth,
   calling,
+  signIn,
 }: {
   auth: 'none' | 'signed-in' | 'signed-out' | undefined;
   calling: boolean;
+  signIn: string;
 }) {
-  const link = auth === 'signed-in' ? '/auth/session' : '/auth/login';
+  const link = auth === 'signed-in' ? '/auth/session' : signIn;
   return (
     <Files
       entries={[

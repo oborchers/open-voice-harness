@@ -6,7 +6,9 @@ import { Button } from '../button';
 export function Loaded<T>({
   load,
   children,
+  signIn,
 }: {
+  signIn: string;
   load: () => Promise<T>;
   children: (value: T, reload: () => void) => ReactNode;
 }) {
@@ -29,10 +31,7 @@ export function Loaded<T>({
   const reload = () => setAttempt((previous) => previous + 1);
   if (failed?.status === 401)
     return (
-      <a
-        href="/auth/login"
-        className="inline-flex min-h-11 items-center text-sm text-accent underline"
-      >
+      <a href={signIn} className="inline-flex min-h-11 items-center text-sm text-accent underline">
         Sign in to view these settings
       </a>
     );
