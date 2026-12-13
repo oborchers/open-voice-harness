@@ -17,6 +17,7 @@ import { Header } from './header';
 import { Home, type HomeAuth } from './home';
 import { useAuth, useMedia, usePreference } from './hooks';
 import type { Ports } from './hooks';
+import { useLivePreferences, type LivePreferences } from './live-preferences';
 import { SetupGate, type Theme } from './setup';
 import { sectionOf } from './settings/pages';
 import { SettingsPage } from './settings/settings-page';
@@ -103,7 +104,7 @@ function HomeContent({
   );
 }
 
-function Content({ ws, panels, ports, answer, auth }: ContentProps) {
+function Content({ ws, panels, ports, answer, auth, livePreferences }: ContentProps) {
   const { state, call, viewed, live, calling } = ws;
   const { draft, attach, asked } = useInput(ports, ws, answer);
   const [stopError, setStopError] = useState<string>();
@@ -119,6 +120,7 @@ function Content({ ws, panels, ports, answer, auth }: ContentProps) {
     draft,
     ...(asked ? { asked } : {}),
     touch: useMedia(ports, touchQuery),
+    livePreferences,
   };
   const finish = () => call.finish();
   const elsewhere = calling && live && <CallElsewhere back={() => ws.open(live)} finish={finish} />;
@@ -166,6 +168,7 @@ interface ContentProps {
   panels: Panels;
   ports: Ports;
   answer: Answer | undefined;
+  livePreferences: LivePreferences;
 }
 function emptyText(ws: Workspace, here: boolean): string {
   if (ws.historyFailed) return 'This conversation could not be loaded.';
@@ -280,6 +283,11 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
   const auth = useAuth(ports);
   const settings = useSettingsEntry(ports, panels.close);
   const inSettings = settings.section !== undefined;
+  const connected = ws.state.phase === 'active' && ws.state.status !== 'reconnecting';
+  const livePreferences = useLivePreferences(ports.api, ports.env, {
+    calling: ws.calling,
+    refreshKey: `${ws.live ?? ws.viewed ?? ''}:${connected}`,
+  });
   const sendAnswer: Answer = async (value) => {
     setAnswerNotice(undefined);
     try {
@@ -329,7 +337,14 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
             </div>
           )}
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
-          <Content ws={ws} panels={panels} ports={ports} answer={answer} auth={auth} />
+          <Content
+            ws={ws}
+            panels={panels}
+            ports={ports}
+            answer={answer}
+            auth={auth}
+            livePreferences={livePreferences}
+          />
         </main>
         <Activity ws={ws} panels={panels} answer={answer} />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
@@ -341,6 +356,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
           auth={auth}
           calling={ws.calling}
           folder={ws.folder}
+          livePreferences={livePreferences}
           status={<SettingsStatus ws={ws} leave={ports.env.route.home} />}
         />
       )}

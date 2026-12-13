@@ -4,6 +4,7 @@ import { narrowQuery, type BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
 import { cn } from '../cn';
 import { useMedia } from '../hooks';
+import type { LivePreferences } from '../live-preferences';
 import { LiveContent, PageContent, type ContentProps } from './content';
 import { groups, pageOf, pathOf, root, type PageId } from './pages';
 
@@ -125,6 +126,7 @@ function useProfile(ports: ContentProps['ports']) {
 type Props = Omit<ContentProps, 'profile'> & {
   page: PageId | '';
   folder: string | undefined;
+  livePreferences: LivePreferences;
   /** What the user must not miss while the conversation is out of view. */
   status: ReactNode;
 };
@@ -198,8 +200,8 @@ function useSettingsFocus({ later }: BrowserEnv, page: PageId | '', phone: boole
 }
 
 /** One tree for both widths, including the default Models view behind the phone list. */
-export function SettingsPage({ page, folder, status, ...content }: Props) {
-  const { api, env } = content.ports;
+export function SettingsPage({ page, folder, status, livePreferences, ...content }: Props) {
+  const { env } = content.ports;
   const phone = useMedia(content.ports, narrowQuery);
   const profile = useProfile(content.ports);
   const shown = page || 'models';
@@ -231,7 +233,7 @@ export function SettingsPage({ page, folder, status, ...content }: Props) {
             )}
             <div hidden={list}>
               <PageHead page={shown} title={!phone} heading={phone ? null : heading} />
-              <LiveContent api={api} env={env} page={shown} visible={!list} />
+              <LiveContent preferences={livePreferences} env={env} page={shown} />
               {!list && <PageContent key={shown} {...content} page={shown} profile={profile} />}
             </div>
           </div>

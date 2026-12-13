@@ -182,11 +182,11 @@ const responsesFields = {
 
 const responsesSettings: LiveAdapterDescriptor['settings'] = [
   {
-    ...choice(
-      'responsesModel',
-      'Model',
-      responsesModels.map(({ id, label }) => ({ value: id, label })),
-    ),
+    key: 'responsesModel',
+    label: 'Model',
+    kind: 'choice',
+    writable: 'browser',
+    options: responsesModels.map(({ id, label }) => ({ value: id, label })),
     ...responsesFields,
     customChoice: true,
   },

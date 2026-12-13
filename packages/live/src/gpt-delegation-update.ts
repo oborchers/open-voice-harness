@@ -57,7 +57,7 @@ export class GptDelegationUpdate {
     return {
       ...input,
       options: {
-        ...options,
+        ...input.options,
         backendModel: startup.model,
         backendEffort: startup.reasoningEffort ?? 'provider-default',
       },

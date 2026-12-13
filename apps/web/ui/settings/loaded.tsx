@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../platform/api';
 import { Button } from '../button';
 
-export function useLoaded<T>(load: () => Promise<T>, enabled = true) {
+export function useLoaded<T>(load: () => Promise<T>, enabled = true, refreshKey = '') {
   const loader = useRef(load);
   const [data, setData] = useState<{ value: T }>();
   const [failed, setFailed] = useState<{ status: number | undefined }>();
@@ -19,9 +19,10 @@ export function useLoaded<T>(load: () => Promise<T>, enabled = true) {
     return () => {
       current = false;
     };
-  }, [attempt, enabled]);
+  }, [attempt, enabled, refreshKey]);
   const reload = () => setAttempt((previous) => previous + 1);
-  return { data, failed, reload };
+  const replace = useCallback((value: T) => setData({ value }), []);
+  return { data, failed, reload, replace };
 }
 
 type LoadProps<T> = {
