@@ -733,7 +733,7 @@ test('Settings saves language tags and resets the profile override with the voic
   const options = ['en', 'de', 'fr'];
   let language: NonNullable<LiveSettings['language']> = { options, overridden: false };
   initial.language = language;
-  const save = app.ports.api.saveLiveSettings;
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
   app.ports.api.saveLiveSettings = async (input) => {
     if (input.language !== undefined)
       language = {
@@ -753,8 +753,7 @@ test('Settings saves language tags and resets the profile override with the voic
   const input = activePanel().querySelector<HTMLInputElement>('input[placeholder=de-DE]')!;
   expect(input.value).toBe('');
   await push(() => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    set!.call(input, 'de-AT');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'de-AT');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await push(() =>
