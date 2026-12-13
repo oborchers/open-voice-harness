@@ -39,11 +39,11 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Audio output | [The same format as input on WebSocket][openai-audio] | Mono PCM16LE at 24000 Hz | The relay converts to its internal format. WebRTC uses the negotiated media track. |
 | Audio format conversion | Bidirectional | Bidirectional | |
 | Speech wake and standby | [WebRTC speech wake and idle timeout][openai-context] | WebRTC sends the configured threshold (0 to 1) and pairs enabled standby with a speech wake policy. The threshold is omitted when unset. | The [primary WebSocket start event][openai-wire] has no wake policy or provider idle timeout. Wake controls when inference starts or resumes, independently of active turn detection. |
-| Active turn detection | [Built into full-duplex GPT-Live][openai-live] | GPT-Live 1 and 1.1 on WebRTC and WebSocket receive profile instructions to wait for the caller to finish. | The [create-session][openai-create] and [primary WebSocket][openai-wire] schemas expose no active speech threshold, end-of-speech silence, eagerness or automatic interruption setting. |
+| Active turn detection | [Built into full-duplex GPT-Live][openai-live] | GPT-Live 1 and 1.1 handle active turns on WebRTC and WebSocket. | The [create-session][openai-create] and [primary WebSocket][openai-wire] schemas expose no active speech threshold, end-of-speech silence, eagerness or automatic interruption setting. |
 | Local speech sensitivity | Browser speech detector | The `startSensitivity` setting adjusts the browser's detector for local playback interruption on either transport. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
 | Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | The provider acknowledges the context append. It does not correlate a spoken output turn to that append. |
-| Interruption | [Full-duplex speech and prompt guidance][openai-prompting] | Local | The browser detects speech to stop local playback. The instructions ask GPT-Live to yield, with no guarantee of precise provider stop timing. Provider output alone cannot establish what the caller heard. |
+| Interruption | [Full-duplex speech][openai-live] | Local | The browser detects speech to stop local playback. Provider output alone cannot establish what the caller heard. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
 | Responses backend | [Model-specific reasoning effort][openai-tools] | GPT-6 Luna at setup on WebRTC and WebSocket | [GPT-6 Luna][openai-luna] supports `none`, `low`, `medium`, `high`, `xhigh`, and `max`. Profiles can select another Responses model. |
@@ -222,10 +222,7 @@ set it to zero to disable it. WebRTC also has an optional standby policy.
 Use the active policy to leave standby off.
 
 OpenAI references for GPT-Live speech wake, active turn detection and interruption
-were checked on 2026-12-13. The GPT-Live voice prompt discourages spoken listening
-cues and replies during unfinished speech. Override it with
-`gpt_live_turn_instructions` in `[profile.strings]`. An empty string disables
-this default instruction.
+were checked on 2026-12-13.
 The [delegation guide][openai-tools] and [GPT-6 Luna model page][openai-luna]
 were checked on 2026-12-13 for the backend model and its reasoning settings.
 
@@ -282,7 +279,6 @@ delegation.
 [openai-wire]: https://developers.openai.com/api/reference/resources/live/primary-websocket#client-events
 [openai-create]: https://developers.openai.com/api/reference/resources/live/methods/create
 [openai-audio]: https://developers.openai.com/api/docs/guides/voice-websockets#choose-the-audio-format
-[openai-prompting]: https://developers.openai.com/api/docs/guides/live-prompting
 [openai-live]: https://developers.openai.com/api/docs/guides/live
 [openai-context]: https://developers.openai.com/api/docs/guides/live-conversations
 [openai-context-ack]: https://developers.openai.com/api/docs/guides/live-conversations#understand-when-context-reaches-the-model
