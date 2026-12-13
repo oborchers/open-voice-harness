@@ -2755,6 +2755,7 @@ In GPT-Live settings, **Local speech sensitivity** (`startSensitivity`) adjusts
 the browser's speech detector for local playback interruption. It applies to
 WebRTC and WebSocket independently of the provider's WebRTC speech wake
 threshold. GPT-Live handles active turn detection internally on both transports.
+The runtime adds no provider-specific instruction to suppress spoken listening cues.
 
 Gemini `outputTurn` events identify a source audio range
 `[startPosition, endPosition)` at 24 kHz. Transcript entries may carry the

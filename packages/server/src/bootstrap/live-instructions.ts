@@ -9,7 +9,6 @@ import type {
 import {
   liveCanReadInstructions,
   liveInstructionMeasurement,
-  liveTurnInstruction,
   startupInstructionBudget,
 } from '@ovh/live';
 import { definition, sourceMetadata } from '@ovh/tools';
@@ -56,20 +55,17 @@ export function instructionSources(sources: ResolvedSources): Part[] {
 
 export function instructionCore(loaded: Workspace, timestamp?: string) {
   const { profile } = loaded.config.values;
-  const line = (name: string, defaultText = '') =>
-    setting(loaded, `profile.strings.${name}`, profile.strings[name] ?? defaultText);
+  const line = (name: string) =>
+    setting(loaded, `profile.strings.${name}`, profile.strings[name] ?? '');
   const adapter = profile.live.adapter ?? '';
-  const turn = liveTurnInstruction(adapter);
-  const shared = [line('backchannel_instructions'), line('agent_task_instructions')];
   return {
     adapter,
     renewalRatio: profile.recovery?.contextRenewalRatio,
     core: [
       setting(loaded, 'profile.prompt', profile.prompt ?? ''),
-      ...shared,
-      ...(turn ? [line(turn.key, turn.defaultText)] : []),
+      line('backchannel_instructions'),
+      line('agent_task_instructions'),
     ],
-    shared,
     backend: profile.backend_prompt
       ? setting(loaded, 'profile.backend_prompt', profile.backend_prompt)
       : undefined,
@@ -86,7 +82,7 @@ export function planLiveInstructions(
   resolved: ResolvedLive,
   tools: readonly LiveTool[],
 ) {
-  const { adapter, core, shared, timestamp, boundary, backend } = input;
+  const { adapter, core, timestamp, boundary, backend } = input;
   const { instructionLimit: limit } = resolved.capabilities;
   const instructionLimit =
     limit === undefined
@@ -136,7 +132,7 @@ export function planLiveInstructions(
   return {
     instructions: compose(core, timestamp),
     // A configured backend prompt remains the Responses startup field.
-    backendInstructions: backend ? compose([backend, ...shared]) : undefined,
+    backendInstructions: backend ? compose([backend, ...core.slice(1)]) : undefined,
     instructionOverflow:
       delivery === 'append'
         ? deferredSources
