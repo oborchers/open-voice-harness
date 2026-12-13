@@ -93,6 +93,7 @@ export function conversationRuntimes<T extends OwnedRuntime>(options: {
     busy: () => busyAcross(options.store, runtimes, reservations.size),
     id: () => selected,
     load,
+    peek: (id: SessionId) => runtimes.get(id),
     use: reserveRuntime(load, reservations, deferReap),
     relay,
     select(this: void, id: SessionId) {

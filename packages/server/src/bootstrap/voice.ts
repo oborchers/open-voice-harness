@@ -90,14 +90,14 @@ export function voiceRelay(
     summary: !resolved.summary
       ? undefined
       : conversationSummary(store, sessionId, config.profile, undefined, tools.summarySecrets),
-    ...(tools.attention && resolved.summary ? { attention: tools.attention } : {}),
+    ...(tools.attention ? { attention: tools.attention } : {}),
     ...(tools.endSession ? { endSession: tools.endSession } : {}),
     ...(tools.expireVoiceMessages ? { expireVoiceMessages: tools.expireVoiceMessages } : {}),
     ...(tools.callState ? { callState: tools.callState } : {}),
     input: () => ({
       instructions: profileText(
         !resolved.summary
-          ? (config.profile.prompt ?? '')
+          ? prompt
           : `${prompt}\n${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
       ),
       providerGen: 0,

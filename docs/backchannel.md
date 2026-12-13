@@ -127,10 +127,15 @@ MCP Tasks, poll `tasks/get` or subscribe to task updates.
 
 ## Voice presence and conditional delivery
 
-Use `GET /v1/voice/status` or call `voice_status` with no arguments. Both use
-the back-channel permissions for local agent and remote OAuth client tokens.
-They report only the selected conversation's voice presence. The result is
-`{"active":false}` or `{"active":true,"active_since":"2026-01-01T12:00:00.000Z"}`.
+Use `GET /v1/voice/status` or call `voice_status`. Both use the back-channel
+permissions for local agent and remote OAuth client tokens. Pass `task_id`
+or `conversation_id` as a REST query parameter or MCP argument to use the same
+target rules as message delivery. With no arguments, the caller's owning
+conversation takes precedence over the selected conversation.
+
+The result contains `active`, `state` and, while active, `active_since`.
+The states `connecting`, `idle` and `ready` indicate an active call.
+`inactive` indicates that no voice client is attached to the target.
 MCP returns this object in `structuredContent` and as JSON text.
 
 Voice is active after the harness accepts the client's audio handshake and
@@ -144,13 +149,13 @@ server restart.
 Set `only_if_active: true` on `notify` or `ask` to require an attached
 client in the message's destination conversation. The harness checks presence
 inside the transaction that accepts the message. An inactive destination
-returns HTTP 412 with `code: "voice_inactive"` in REST, or an MCP tool result
+returns HTTP 409 with `code: "voice_inactive"` in REST, or an MCP tool result
 with `isError: true` and that code in `structuredContent`. The rejection
 creates no message, pending question, idempotency entry or task handle.
 
-The condition also applies to retries. Use the existing handle to look up an
-accepted message while voice is inactive. Omit the option or set it to
-`false` for normal durable queuing.
+A retry with the same idempotency key and content returns the existing result
+even after the call ends. Changing the option under the same key is an
+idempotency conflict. Omit it or set it to `false` for normal durable queuing.
 
 A conditional message belongs to the call that accepted it. If that call
 ends before confirmed speech, the message becomes `expired`. For silent

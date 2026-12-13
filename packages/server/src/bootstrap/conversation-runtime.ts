@@ -5,7 +5,7 @@ import { replaceableLive } from './replaceable-live';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import { agentRuntime } from './agents';
-import type { AgentPorts } from './agents';
+import type { AgentPorts, MessageRouting } from './agents';
 import { builtinPorts } from './builtin';
 import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
@@ -13,7 +13,7 @@ import { liveAdapter, voiceRelay } from './voice';
 import { liveSecrets, summarySecrets } from './secrets';
 import type { configuration } from './configuration';
 import { externalEnvelope } from '@ovh/core';
-import type { Store, EffectGate, Messages } from '@ovh/core';
+import type { Store, EffectGate } from '@ovh/core';
 import type {
   HearingCapture,
   LiveSocketFactory,
@@ -108,7 +108,7 @@ export function prepareVoice(
   sessionId: import('@ovh/core/contracts').SessionId,
   context: {
     files: AttachmentFiles;
-    messageRouting?: Pick<Messages['ports'], 'owner' | 'route' | 'current'>;
+    messageRouting?: MessageRouting;
   },
 ) {
   const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
@@ -136,7 +136,7 @@ function assembleVoice(
   sessionId: SessionId,
   context: {
     files: AttachmentFiles;
-    messageRouting?: Pick<Messages['ports'], 'owner' | 'route' | 'current'>;
+    messageRouting?: MessageRouting;
     services: ReturnType<typeof toolServices>;
     gate: EffectGate;
     tools: ReturnType<ReturnType<typeof toolServices>['bind']>;

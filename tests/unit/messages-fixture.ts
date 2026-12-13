@@ -12,7 +12,19 @@ export function messagesFixture() {
     summary: '',
   }));
   const inputs = new PendingInputs({ ...h, sessionId, ...time, attention });
-  const ports = { ...h, ...time, sessionId, attention, inputs };
+  const ports = {
+    ...h,
+    ...time,
+    sessionId,
+    attention,
+    inputs,
+    readVoiceStatus(id: typeof sessionId) {
+      const since = h.store.voice.since(id);
+      return since === undefined
+        ? undefined
+        : { active: true, state: 'ready' as const, active_since: since };
+    },
+  };
   const messages = new Messages(ports);
   const delivery = new MessageDelivery(messages);
   attention.bindDelivery(delivery);

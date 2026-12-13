@@ -4860,11 +4860,14 @@
     },
     "VoiceStatus": {
       "type": "object",
-      "description": "Voice client presence in the selected conversation.",
+      "description": "Voice client presence in the conversation resolved for this caller.",
       "additionalProperties": false,
       "properties": {
         "active": {
           "type": "boolean"
+        },
+        "state": {
+          "enum": ["inactive", "connecting", "idle", "ready"]
         },
         "active_since": {
           "type": "string",
@@ -4872,12 +4875,19 @@
           "description": "When the current continuous client attachment began. Omitted while inactive."
         }
       },
-      "required": ["active"]
+      "required": ["active", "state"]
     },
     "VoiceStatusInput": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/ConversationId"
+        }
+      }
     },
     "VoiceInactiveError": {
       "type": "object",
@@ -4891,6 +4901,9 @@
         }
       },
       "required": ["error", "code"]
+    },
+    "MessageConflict": {
+      "oneOf": [{ "$ref": "#/$defs/Error" }, { "$ref": "#/$defs/VoiceInactiveError" }]
     },
     "NotifyInput": {
       "type": "object",
@@ -8336,7 +8349,19 @@
     },
     "/v1/voice/status": {
       "get": {
-        "response": "VoiceStatus"
+        "response": "VoiceStatus",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "task_id",
+            "schema": { "$ref": "#/$defs/TaskId" }
+          },
+          {
+            "in": "query",
+            "name": "conversation_id",
+            "schema": { "$ref": "#/$defs/ConversationId" }
+          }
+        ]
       }
     },
     "/v1/session/connections": {
@@ -8375,7 +8400,7 @@
         "request": "NotifyInput",
         "response": "MessageView",
         "errors": {
-          "412": "VoiceInactiveError"
+          "409": "MessageConflict"
         }
       }
     },
@@ -8384,7 +8409,7 @@
         "request": "AskInput",
         "response": "MessageView",
         "errors": {
-          "412": "VoiceInactiveError"
+          "409": "MessageConflict"
         }
       }
     },
@@ -8821,7 +8846,7 @@
   "x-message-tools": {
     "voice_status": {
       "input": "VoiceStatusInput",
-      "description": "Read whether the selected conversation has an attached voice client and when it attached."
+      "description": "Read voice presence for the conversation resolved for this caller."
     },
     "notify": {
       "input": "McpNotifyInput",

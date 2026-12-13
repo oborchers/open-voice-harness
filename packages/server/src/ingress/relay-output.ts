@@ -207,6 +207,24 @@ export function recordInactiveProviderEvent(store: Store, id: SessionId, event: 
     store.recordEvent(id, `live.${event.type}`, event);
 }
 
+export function powerSignal(power: string, providerGen: number): string {
+  return JSON.stringify({ type: 'connection', reason: 'power', power, providerGen });
+}
+
+export function voicePresence(
+  since: string | undefined,
+  power: string,
+  ready: boolean,
+): import('@ovh/core/contracts').VoiceStatus {
+  if (since === undefined) return { state: 'inactive', active: false };
+  const idle = power === 'closed' || power === 'standby';
+  return {
+    state: idle ? 'idle' : ready && power === 'active' ? 'ready' : 'connecting',
+    active: true,
+    active_since: since,
+  };
+}
+
 export function canReplay(
   claim: { resumed: boolean },
   providerGen: number,

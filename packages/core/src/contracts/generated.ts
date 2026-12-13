@@ -568,6 +568,11 @@ export type ApprovalScope = "once" | "task" | "session";
 export type MessagePriority = "now" | "pause" | "silent";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "MessageConflict".
+ */
+export type MessageConflict = Error | VoiceInactiveError;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProviderCloseReason".
  */
 export type ProviderCloseReason =
@@ -2720,13 +2725,14 @@ export interface RequestAnswerToolInput {
   scope: "once" | "task" | "session" | null;
 }
 /**
- * Voice client presence in the selected conversation.
+ * Voice client presence in the conversation resolved for this caller.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "VoiceStatus".
  */
 export interface VoiceStatus {
   active: boolean;
+  state: "inactive" | "connecting" | "idle" | "ready";
   /**
    * When the current continuous client attachment began. Omitted while inactive.
    */
@@ -2736,7 +2742,10 @@ export interface VoiceStatus {
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "VoiceStatusInput".
  */
-export interface VoiceStatusInput {}
+export interface VoiceStatusInput {
+  task_id?: TaskId;
+  conversation_id?: ConversationId;
+}
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "VoiceInactiveError".

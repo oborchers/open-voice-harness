@@ -299,6 +299,22 @@
     "/v1/voice/status": {
       "get": {
         "operationId": "get__v1_voice_status",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "task_id",
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            }
+          },
+          {
+            "in": "query",
+            "name": "conversation_id",
+            "schema": {
+              "$ref": "#/components/schemas/ConversationId"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -1015,7 +1031,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/MessageConflict"
                 }
               }
             }
@@ -1026,16 +1042,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "412": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VoiceInactiveError"
                 }
               }
             }
@@ -1132,7 +1138,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/MessageConflict"
                 }
               }
             }
@@ -1143,16 +1149,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "412": {
-            "description": "Request rejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VoiceInactiveError"
                 }
               }
             }
@@ -9606,11 +9602,19 @@
       },
       "VoiceStatus": {
         "type": "object",
-        "description": "Voice client presence in the selected conversation.",
+        "description": "Voice client presence in the conversation resolved for this caller.",
         "additionalProperties": false,
         "properties": {
           "active": {
             "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "inactive",
+              "connecting",
+              "idle",
+              "ready"
+            ]
           },
           "active_since": {
             "type": "string",
@@ -9619,13 +9623,21 @@
           }
         },
         "required": [
-          "active"
+          "active",
+          "state"
         ]
       },
       "VoiceStatusInput": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {}
+        "properties": {
+          "task_id": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "conversation_id": {
+            "$ref": "#/components/schemas/ConversationId"
+          }
+        }
       },
       "VoiceInactiveError": {
         "type": "object",
@@ -9641,6 +9653,16 @@
         "required": [
           "error",
           "code"
+        ]
+      },
+      "MessageConflict": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "$ref": "#/components/schemas/VoiceInactiveError"
+          }
         ]
       },
       "NotifyInput": {

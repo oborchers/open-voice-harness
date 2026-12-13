@@ -19,8 +19,10 @@ export async function callMessageTool(
   const args = { ...object(params['arguments']) };
   const name = params['name'];
   if (name === 'voice_status') {
-    parseVoiceStatusInput(params['arguments'] === undefined ? {} : params['arguments']);
-    return toolResult(messages.voiceStatus());
+    const input = parseVoiceStatusInput(
+      params['arguments'] === undefined ? {} : params['arguments'],
+    );
+    return toolResult(messages.voiceStatus(input, context.sender, context.backend));
   }
   if (name === 'messages/get' || name === 'messages/cancel') {
     const id = parseMessageLookup(args).message_id;

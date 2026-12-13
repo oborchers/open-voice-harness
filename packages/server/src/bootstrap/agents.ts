@@ -52,7 +52,7 @@ export function agentRuntime(ports: {
     ids: import('@ovh/core/contracts').AttachmentId[],
   ) => import('@ovh/core/contracts').AttachmentContent[];
   beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
-  messageRouting?: Pick<import('@ovh/core').Messages['ports'], 'owner' | 'route' | 'current'>;
+  messageRouting?: MessageRouting;
 }) {
   const { store, sessionId } = ports;
   let closed = false;
@@ -120,6 +120,10 @@ export function agentRuntime(ports: {
     },
   };
 }
+export type MessageRouting = Pick<
+  Messages['ports'],
+  'owner' | 'route' | 'voiceTarget' | 'readVoiceStatus'
+>;
 function runtimeInputs(
   ports: Parameters<typeof agentRuntime>[0],
   attention: StateAttention,

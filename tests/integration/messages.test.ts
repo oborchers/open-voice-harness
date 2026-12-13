@@ -4,10 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
+import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { rpc } from './mcp-helper';
 import { virtualTime } from '../unit/time';
-import type { MessageView, ExternalInput, LiveSocketEvents } from '@ovh/core/contracts';
+import type {
+  MessageView,
+  ExternalInput,
+  LiveConnect,
+  LiveSocketEvents,
+} from '@ovh/core/contracts';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -64,12 +70,15 @@ test('local agent presence and conditional delivery share the audio attachment l
   ];
   expect((await fetch(runtime.url + 'v1/session', { headers: auth })).status).toBe(403);
   expect((await status()).headers.get('cache-control')).toBe('no-store');
-  expect(await (await status()).json()).toEqual({ active: false });
-  expect((await call('voice_status')).result['structuredContent']).toEqual({ active: false });
+  expect(await (await status()).json()).toEqual({ active: false, state: 'inactive' });
+  expect((await call('voice_status')).result['structuredContent']).toEqual({
+    active: false,
+    state: 'inactive',
+  });
   expect((await call('voice_status', { conversation_id: 'any' })).error?.code).toBe(-32602);
   for (const { name, input } of jobs) {
     const response = await send(name, input);
-    expect(response.status).toBe(412);
+    expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: 'voice_inactive' });
     const rejected = await call(name, { ...input, only_if_active: true });
     expect(rejected.result).toMatchObject({
@@ -84,7 +93,7 @@ test('local agent presence and conditional delivery share the audio attachment l
 
   const socket = await openAudio(runtime.url);
   const active = await (await status()).json();
-  expect(active).toEqual({ active: true, active_since: expect.any(String) });
+  expect(active).toEqual({ active: true, state: 'ready', active_since: expect.any(String) });
   expect((await call('voice_status')).result['structuredContent']).toEqual(active);
   for (const { name, input } of jobs) {
     const response = await send(name, input);
@@ -98,8 +107,65 @@ test('local agent presence and conditional delivery share the audio attachment l
     socket.onclose = () => closed();
     socket.send(JSON.stringify({ type: 'finish' }));
   });
-  expect(await (await status()).json()).toEqual({ active: false });
-  expect((await send('notify', notice)).status).toBe(412);
+  expect(await (await status()).json()).toEqual({ active: false, state: 'inactive' });
+  for (const { name, input } of jobs) {
+    const retried = await send(name, input);
+    expect(retried.status).toBe(200);
+    expect((await read(retried)).message.state).toBe('expired');
+    const changed = await post(runtime.url + 'v1/messages/' + name, input, auth);
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toEqual({
+      error: 'Idempotency key reused for a different request',
+    });
+  }
+});
+
+test('conditional notifications reach a connecting call with summary disabled', async () => {
+  const options = setup();
+  writeFileSync(
+    join(options.home, 'config.toml'),
+    'config_version=1\n[profile.live]\nadapter="no-summary"\n',
+  );
+  const fake = liveAdapterDefinitions()[0]!;
+  let connect!: () => void;
+  const live = new (class extends FakeLive {
+    override connect(input: LiveConnect) {
+      connect = () => super.connect(input);
+    }
+  })();
+  const runtime = launch(options, {
+    liveDefinitions: [
+      {
+        descriptor: { ...fake.descriptor, id: 'no-summary' },
+        select(input) {
+          const selection = fake.select(input);
+          return {
+            ...selection,
+            resolved: { ...selection.resolved, summary: false },
+            create: () => live,
+          };
+        },
+      },
+    ],
+  });
+  await openAudio(runtime.url);
+  const presence = () => fetch(runtime.url + 'v1/voice/status').then((response) => response.json());
+  const active = await presence();
+  expect(active).toEqual({ active: true, state: 'connecting', active_since: expect.any(String) });
+  const response = await post(runtime.url + 'v1/messages/notify', {
+    ...notice,
+    priority: 'now',
+    only_if_active: true,
+  });
+  expect(response.status).toBe(200);
+  expect(live.received).toEqual([]);
+  connect();
+  expect(await presence()).toEqual({ ...active, state: 'ready' });
+  expect(
+    live.received.some(
+      (envelope) => envelope.kind === 'notify' && envelope.text.includes(notice.text),
+    ),
+  ).toBe(true);
 });
 
 for (const end of ['finish', 'disconnect'] as const) {

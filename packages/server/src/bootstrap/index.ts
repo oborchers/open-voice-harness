@@ -328,7 +328,8 @@ function assembleRuntime(
         {
           attachments,
           routing: {
-            current: () => routing.current(),
+            voiceTarget: (...args) => routing.voiceTarget(...args),
+            readVoiceStatus: (id) => routing.readVoiceStatus(id),
             owner: (ownerId) => routing.owner(ownerId),
             route: (...args) => routing.route(...args),
             status: (taskId, principal) => routing.status(taskId, principal),
@@ -349,6 +350,7 @@ function assembleRuntime(
     folder: loaded.cwd,
     current: runtimes.id,
     load: runtimes.load,
+    readVoiceStatus: (id) => runtimes.peek(id)?.audio.voiceStatus,
     use: runtimes.use,
   });
   const jobs = agentJobs({

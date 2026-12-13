@@ -2,9 +2,15 @@
 export const messageTools = [
   {
     name: 'voice_status',
-    description:
-      'Read whether the selected conversation has an attached voice client and when it attached.',
-    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+    description: 'Read voice presence for the conversation resolved for this caller.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        task_id: { type: 'string', pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$' },
+        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+      },
+    },
   },
   {
     name: 'notify',

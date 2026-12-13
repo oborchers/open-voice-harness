@@ -89,6 +89,7 @@ export function MessagePriority(data: unknown): data is import('../contracts/gen
 export function VoiceStatus(data: unknown): data is import('../contracts/generated').VoiceStatus;
 export function VoiceStatusInput(data: unknown): data is import('../contracts/generated').VoiceStatusInput;
 export function VoiceInactiveError(data: unknown): data is import('../contracts/generated').VoiceInactiveError;
+export function MessageConflict(data: unknown): data is import('../contracts/generated').MessageConflict;
 export function NotifyInput(data: unknown): data is import('../contracts/generated').NotifyInput;
 export function AskInput(data: unknown): data is import('../contracts/generated').AskInput;
 export function MessageData(data: unknown): data is import('../contracts/generated').MessageData;

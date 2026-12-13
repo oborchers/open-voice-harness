@@ -34,6 +34,8 @@ import {
   recordOutput,
   recordReplayGap,
   canReplay,
+  powerSignal,
+  voicePresence,
   recordInactiveProviderEvent,
   connectionSignal,
   recordPlaybackControl,
@@ -149,20 +151,18 @@ export class VoiceRelay implements AudioRelay {
         this.finish('silence_timeout');
       },
       openProvider: () => this.openProvider(true, undefined, true),
-      signal: (power) =>
-        this.send(
-          JSON.stringify({
-            type: 'connection',
-            reason: 'power',
-            power,
-            providerGen: this.session.providerGen,
-          }),
-        ),
+      signal: (power) => this.send(powerSignal(power, this.session.providerGen)),
     });
     this.unsubscribe = options.live.subscribe((event) => this.event(event));
   }
   get callActive(): boolean {
     return this.active || (this.claimed && !this.stopped);
+  }
+  get voiceStatus() {
+    const attached =
+      this.started && !this.stopped && this.options.lease.current && this.awayAt === undefined;
+    const since = attached ? this.options.store.voice.since(this.session.id) : undefined;
+    return voicePresence(since, this.idle.power, this.active && this.ready);
   }
   attach(link: ClientLink): void {
     this.pending.set(link, this.options.store.session(this.session.id).clientGen);

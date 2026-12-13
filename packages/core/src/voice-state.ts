@@ -1,4 +1,4 @@
-import type { Clock, DatabasePort, SessionId, Digest, VoiceStatus } from './contracts';
+import type { Clock, DatabasePort, SessionId, Digest } from './contracts';
 
 interface VoiceData {
   token: string;
@@ -28,9 +28,8 @@ export class VoiceState {
   detached(id: SessionId): void {
     this.attachedSince.delete(id);
   }
-  status(id: SessionId): VoiceStatus {
-    const since = this.attachedSince.get(id);
-    return since === undefined ? { active: false } : { active: true, active_since: since };
+  since(id: SessionId): string | undefined {
+    return this.attachedSince.get(id);
   }
   private read(id: SessionId): VoiceData {
     const row = this.db.query('SELECT value FROM voice_state WHERE session_id=?').get(id) as {

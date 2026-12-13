@@ -20,6 +20,7 @@ import type {
   TranscriptInput,
   VoiceInactiveError,
   VoiceStatus,
+  VoiceStatusInput,
 } from './contracts';
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
@@ -34,7 +35,8 @@ export interface MessagePorts {
   scheduler: Scheduler;
   inputs: PendingInputs;
   attention: AttentionSignal;
-  current?: () => SessionId;
+  readVoiceStatus?: (id: SessionId) => VoiceStatus | undefined;
+  voiceTarget?: (input: VoiceStatusInput, principal: string, backend?: string) => SessionId;
   owner?: (id: SessionId) => Messages;
   route?: (
     input: NotifyInput | AskInput,
@@ -90,16 +92,13 @@ export class Messages {
   private scope(kind: 'notify' | 'ask', principal: string): string {
     return messageScope(this.ports.store.session(this.ports.sessionId).folder, kind, principal);
   }
-  voiceStatus(): VoiceStatus {
-    return this.ports.store.voice.status(this.ports.current?.() ?? this.ports.sessionId);
+  voiceStatus(input: VoiceStatusInput, principal: string, backend?: string): VoiceStatus {
+    const id = this.ports.voiceTarget?.(input, principal, backend) ?? this.ports.sessionId;
+    return this.ports.readVoiceStatus?.(id) ?? { active: false, state: 'inactive' };
   }
-  private accept<T>(input: NotifyInput | AskInput, save: () => T): T {
-    if (!input.only_if_active) return save();
-    const { store, sessionId } = this.ports;
-    return store.transaction(() => {
-      if (!store.voice.status(sessionId).active) throw new VoiceInactive();
-      return save();
-    });
+  private requireActive(input: NotifyInput | AskInput): void {
+    if (input.only_if_active && !this.ports.readVoiceStatus?.(this.ports.sessionId)?.active)
+      throw new VoiceInactive();
   }
   private view(message: Message): MessageView {
     return {
@@ -114,36 +113,35 @@ export class Messages {
     return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
   }
   private notifyInSession(input: NotifyInput, principal: string): MessageView {
-    const id = this.accept(input, () =>
-      this.ports.store.mutate(
-        this.scope('notify', principal),
-        input.idempotency_key ?? this.ports.ids.next('msg'),
-        JSON.stringify(input),
-        () => {
-          if (input.key) {
-            for (const prior of this.list('queued')) {
-              if (
-                prior.details.principal === principal &&
-                prior.details.key === input.key &&
-                ['queued', 'uncertain'].includes(prior.message.state) &&
-                !prior.attempts.some((attempt) => attempt.state === 'pending')
-              )
-                this.save(prior, 'superseded');
-            }
+    const id = this.ports.store.mutate(
+      this.scope('notify', principal),
+      input.idempotency_key ?? this.ports.ids.next('msg'),
+      JSON.stringify(input),
+      () => {
+        this.requireActive(input);
+        if (input.key) {
+          for (const prior of this.list('queued')) {
+            if (
+              prior.details.principal === principal &&
+              prior.details.key === input.key &&
+              ['queued', 'uncertain'].includes(prior.message.state) &&
+              !prior.attempts.some((attempt) => attempt.state === 'pending')
+            )
+              this.save(prior, 'superseded');
           }
-          return this.create({
-            type: 'notify',
-            sender: input.sender,
-            principal,
-            priority: input.priority,
-            requestedPriority: input.priority,
-            text: input.text,
-            createdAt: this.ports.clock.now(),
-            ...(input.only_if_active ? { only_if_active: true } : {}),
-            ...(input.key ? { key: input.key } : {}),
-          });
-        },
-      ),
+        }
+        return this.create({
+          type: 'notify',
+          sender: input.sender,
+          principal,
+          priority: input.priority,
+          requestedPriority: input.priority,
+          text: input.text,
+          createdAt: this.ports.clock.now(),
+          ...(input.only_if_active ? { only_if_active: true } : {}),
+          ...(input.key ? { key: input.key } : {}),
+        });
+      },
     );
     const result = this.get(id);
     this.ports.attention.ready(result.details.priority);
@@ -158,37 +156,36 @@ export class Messages {
     // A changed wait duration is a retry of the same question, not a second question.
     const content = { ...input };
     delete content.wait_seconds;
-    const id = this.accept(input, () =>
-      this.ports.store.mutate(
-        this.scope('ask', principal),
-        input.idempotency_key,
-        JSON.stringify(content),
-        () => {
-          const requestId = parseId('req', this.ports.ids.next('req'));
-          return this.create(
-            {
-              type: 'ask',
-              sender: input.sender,
-              principal,
-              priority: 'pause',
-              text: input.question,
-              idempotency_key: input.idempotency_key,
-              options: input.options ?? [],
-              createdAt: this.ports.clock.now(),
-              requestId,
-              ...(input.only_if_active ? { only_if_active: true } : {}),
-              ...(input.expires_in === undefined
-                ? {}
-                : {
-                    expiresAt: new Date(
-                      Date.parse(this.ports.clock.now()) + input.expires_in * 1000,
-                    ).toISOString(),
-                  }),
-            },
-            input,
-          );
-        },
-      ),
+    const id = this.ports.store.mutate(
+      this.scope('ask', principal),
+      input.idempotency_key,
+      JSON.stringify(content),
+      () => {
+        this.requireActive(input);
+        const requestId = parseId('req', this.ports.ids.next('req'));
+        return this.create(
+          {
+            type: 'ask',
+            sender: input.sender,
+            principal,
+            priority: 'pause',
+            text: input.question,
+            idempotency_key: input.idempotency_key,
+            options: input.options ?? [],
+            createdAt: this.ports.clock.now(),
+            requestId,
+            ...(input.only_if_active ? { only_if_active: true } : {}),
+            ...(input.expires_in === undefined
+              ? {}
+              : {
+                  expiresAt: new Date(
+                    Date.parse(this.ports.clock.now()) + input.expires_in * 1000,
+                  ).toISOString(),
+                }),
+          },
+          input,
+        );
+      },
     );
     const result = this.get(id);
     if (!this.terminal(result.message)) this.restore(result);
