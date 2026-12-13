@@ -13,12 +13,13 @@ and locally dispatched `web_search` in calls, typed conversations and built-in
 agent tasks. Commands can change local or remote state.
 File tools change file contents. Local web tools transmit a URL or search query
 to another service. File reads (`read`, `glob`, `grep`) and saved-result reads
-run without an approval. Provider-hosted search runs inside the provider.
+run without an approval. Ask first does not cover provider-hosted web search.
 
 The browser shows the pending command or tool arguments. During a call, the
 voice reads the same request and waits for your response. If you maintain an
 explicit `profile.tools.enabled` list, include `request_answer` for spoken answers.
-You can answer from an authorized browser. Each approval applies to the exact
+You can answer from an authorized browser. The typed model has no request-answering
+tools. Each approval applies to the exact
 arguments shown for one call. An invocation without an interactive question
 channel is denied in Ask first mode.
 

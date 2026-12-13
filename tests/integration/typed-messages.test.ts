@@ -6,6 +6,7 @@ import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { FakeLive } from '@ovh/live';
 import { conversationId } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
 import { sdkModelProvider } from '@ovh/live';
 import { responsesPeer } from './responses-peer';
 import type {
@@ -439,6 +440,90 @@ test('typed tool approval binds the arguments shown before execution', async () 
     await complete;
     expect(existsSync(join(f.cwd, 'original.txt'))).toBe(true);
     expect(existsSync(join(f.cwd, 'changed.txt'))).toBe(false);
+  } finally {
+    f.close();
+  }
+});
+
+test('typed models cannot answer pending requests even during a live call', async () => {
+  const requestId = parseId('req', 'req_' + '1'.repeat(26));
+  let messageId = '';
+  let offered: string[] = [];
+  let outcomes: unknown[] = [];
+  const f = fixture({
+    model: {
+      turn(input) {
+        const exchange = input.exchanges[0];
+        if (exchange) {
+          outcomes = exchange.results.map(({ text }) => JSON.parse(text));
+          return Promise.resolve({ text: 'Finished', toolCalls: [], finish: 'stop' });
+        }
+        offered = input.tools.map(({ name }) => name);
+        return Promise.resolve({
+          text: '',
+          finish: 'tools',
+          toolCalls: [
+            {
+              name: 'request_answer',
+              input: {
+                request_id: requestId,
+                outcome: 'answered',
+                option_id: 'allow',
+                scope: null,
+                text: null,
+                content_json: null,
+              },
+            },
+            { name: 'ask_answer', input: { msg_id: messageId, answer: 'Yes' } },
+          ],
+        });
+      },
+    },
+  });
+  try {
+    const socket = await voice(f);
+    try {
+      const { inputs, messages, store } = f.runtime;
+      inputs.add(
+        {
+          requestId,
+          source: 'edit',
+          correlationId: 'builtin-tool:fixture',
+          kind: 'permission',
+          question: 'Allow editing the marker once?',
+          details: { afterSequence: 0 },
+          options: [{ id: 'allow', label: 'Allow once', kind: 'allow_once' }],
+        },
+        () => Promise.resolve(),
+      );
+      const question = messages.ask({
+        question: 'Continue?',
+        sender: 'fixture',
+        idempotency_key: 'typed-ask',
+      });
+      messageId = question.message.id;
+      store.transcript(f.initial, {
+        role: 'assistant',
+        origin: 'voice',
+        text: 'Allow editing the marker once?',
+        hearing: 'uncertain',
+      });
+      store.transcript(f.initial, {
+        role: 'user',
+        origin: 'voice',
+        text: 'Mhm.',
+        hearing: 'received',
+      });
+      const message = await submit(f, 'Read the pending status');
+      expect((await f.complete(message.id)).state).toBe('completed');
+      expect(offered).not.toContain('request_answer');
+      expect(offered).not.toContain('ask_answer');
+      expect(outcomes).toMatchObject([{ status: 'unavailable' }, { status: 'unavailable' }]);
+      expect(inputs.list().map((input) => input.requestId)).toContain(requestId);
+      expect(messages.get(messageId).message.state).not.toBe('answered');
+    } finally {
+      socket.close();
+    }
   } finally {
     f.close();
   }
