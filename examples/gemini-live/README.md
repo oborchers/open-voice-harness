@@ -18,15 +18,10 @@ Use a separate configuration directory so existing agents, tools, credentials an
 saved browser settings do not enter the test. The browser settings catalog offers
 Google Gemini Live when its profile and provider key slot are available.
 
-Supply `GEMINI_API_KEY` through your existing secret consumer. The repository's
-[secret runner](../../experiments/hands-on/README.md#local-configuration) passes it
-only to the child process. Configure `OVH_SECRETS_PROJECT`, `OVH_SECRETS_MODULE`
-and `OVH_SECRETS_ENVIRONMENT` for your installation, then run:
+Supply `GEMINI_API_KEY` in the server process environment, then run:
 
 ```sh
-uv run --project "$OVH_SECRETS_PROJECT" python experiments/hands-on/drivers/with_secrets.py \
-  "$OVH_SECRETS_ENVIRONMENT" GEMINI_API_KEY -- \
-  bun run ovh --home "$OVH_GEMINI_TEST_HOME" --new --port 0 --open
+bun run ovh --home "$OVH_GEMINI_TEST_HOME" --new --port 0 --open
 ```
 
 Allow the browser's microphone prompt and press Start. Speak German. Press End

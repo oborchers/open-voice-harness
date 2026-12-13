@@ -20,11 +20,11 @@ begrenzen die gesamte offene Anbieterzeit, einschließlich Wiederverbindungen.
 Server nach der Probe beenden. Ohne Start-Tipp entsteht keine Anbietersitzung.
 Keine automatische Wiederholung eines fehlgeschlagenen bezahlten Laufs.
 
-Beide Server mit genau einem Befehl aus dem Repository starten. Die vorhandenen
-Secret-Provider-Zeiger müssen in der Shell gesetzt sein:
+Beide Server mit einem Befehl aus dem Repository starten. Der Prozess braucht
+`OPENAI_API_KEY` in seiner Umgebung.
 
 ```sh
-uv run --offline --frozen --no-sync --project "$OVH_SECRETS_PROJECT" python experiments/hands-on/drivers/with_secrets.py "$OVH_SECRETS_ENVIRONMENT" OPENAI_API_KEY -- bun run test:webrtc-owner
+bun run test:webrtc-owner
 ```
 
 Der Befehl baut den Browser, legt zwei isolierte Profile an und druckt beide
@@ -116,7 +116,7 @@ Diesen getrennten bezahlten Lauf erst nach ausdrücklicher Freigabe starten.
 Er ist unabhängig vom Hörvergleich und öffnet höchstens eine Anbietersitzung:
 
 ```sh
-uv run --offline --frozen --no-sync --project "$OVH_SECRETS_PROJECT" python experiments/hands-on/drivers/with_secrets.py "$OVH_SECRETS_ENVIRONMENT" OPENAI_API_KEY -- bun run test:webrtc-billing
+bun run test:webrtc-billing
 ```
 
 Die gedruckte Loopback-Adresse in Chrome öffnen und genau einmal

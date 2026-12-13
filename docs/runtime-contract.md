@@ -352,9 +352,8 @@ the socket, microphone, model and audio context.
 The API credential stays in the server process. A reference such as
 `api_key = "env:OPENAI_API_KEY"` under `[profile.live.adapters.gpt-live.secrets]` selects an environment variable. The platform reads it
 through `environment()` in `packages/server/src/platform/runtime.ts`. Do not put
-its value in profile files, the browser, URLs or logs. For the existing local
-secret-provider runner, follow `experiments/feasibility-gate/OWNER-TEST.md` and
-pass the normal `bun run ovh --profile german` command to that runner.
+its value in profile files, the browser, URLs or logs. Supply the credential to
+the process environment when launching `bun run ovh --profile german`.
 
 A network drop retains capture, the AudioContext and the loaded detector. The
 browser shows “Restoring connection” and “Cancel reconnecting”. It retries

@@ -23,8 +23,8 @@ provider recognizes the first word, or measure acoustic latency.
 
 ## Owner test
 
-Use the existing launch recipe in
-`experiments/feasibility-gate/OWNER-TEST.md` and the German example profile.
+Start the German example on loopback with `bun run ovh --profile german`.
+Supply the provider credential to the server through its environment.
 The example now defaults to `active`. First confirm 30 seconds of silence
 produce no standby tone. For the cost-saving wake tests below, explicitly set
 `policy = "auto"` under `[profile.idle]`.

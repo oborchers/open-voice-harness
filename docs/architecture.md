@@ -188,6 +188,5 @@ conversation data remains available through paged APIs. See
 ## Design history and evidence
 
 [Core requirements](core-requirements.md) records the original product and
-engineering decisions. The [architecture design history](../research/architecture-design-history.md)
-records earlier transport, idle and playback design work. Use the capability
-and recovery matrices above for the current implementation.
+engineering decisions. Use the capability and recovery matrices above for the
+current implementation.

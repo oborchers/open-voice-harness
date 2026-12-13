@@ -25,10 +25,9 @@ Run `bun run check` with Bun 1.4.5. The check includes:
 
 ## Owner test on a foreground laptop
 
-Use the existing secret-provider launch instructions in
-`experiments/feasibility-gate/OWNER-TEST.md`. Never copy a credential into a
-profile or browser. Select `examples/german/profile.toml` and run the voice client
-on loopback. Keep each paid session short. End it explicitly after each group.
+Start the German example on loopback with `bun run ovh --profile german`.
+Supply the provider credential to the server through its environment. Never copy
+a credential into a profile or browser. Keep each paid session short. End it explicitly after each group.
 
 1. Start once and ask a short question. Interrupt the reply. Confirm that the
    microphone still works and that the reply stops locally.

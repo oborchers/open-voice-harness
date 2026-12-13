@@ -5,3 +5,5 @@ dist/
 *.sqlite*
 .DS_Store
 /scratch/
+/experiments/
+/research/
