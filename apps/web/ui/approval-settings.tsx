@@ -118,45 +118,40 @@ export function ApprovalOptions({
       setConfirm(false);
     });
   return (
-    <section aria-labelledby="approval-settings-heading" className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
-        <div>
-          <h3 id="approval-settings-heading" className="font-medium">
-            Agent approvals
-          </h3>
-          <p className="mt-1 text-sm text-muted">Applies immediately to this working folder.</p>
-        </div>
-        <RadioGroup.Root
-          aria-label="Approval mode"
-          value={mode}
-          disabled={status.busy}
-          onValueChange={(next) => {
-            if (next === 'auto' && mode !== 'auto') setConfirm(true);
-            else if (next === 'ask' && mode !== 'ask') void save('ask');
-          }}
-          className="space-y-3"
+    <section aria-labelledby="approval-settings-heading" className="space-y-4">
+      <h3 id="approval-settings-heading" className="sr-only">
+        Agent approvals
+      </h3>
+      <RadioGroup.Root
+        aria-label="Approval mode"
+        value={mode}
+        disabled={status.busy}
+        onValueChange={(next) => {
+          if (next === 'auto' && mode !== 'auto') setConfirm(true);
+          else if (next === 'ask' && mode !== 'ask') void save('ask');
+        }}
+        className="space-y-3"
+      >
+        <ModeCard
+          value="ask"
+          title="Ask first"
+          description="Review agent actions before they run."
+          recommended
+        />
+        <ModeCard
+          value="auto"
+          title="Approve automatically"
+          description="Allow agent actions without asking."
+        />
+      </RadioGroup.Root>
+      {mode === 'auto' && (
+        <p
+          role="status"
+          className="rounded-xl border border-warn/30 bg-warn/10 p-4 text-sm text-warn"
         >
-          <ModeCard
-            value="ask"
-            title="Ask first"
-            description="Review agent actions before they run."
-            recommended
-          />
-          <ModeCard
-            value="auto"
-            title="Approve automatically"
-            description="Allow agent actions without asking."
-          />
-        </RadioGroup.Root>
-        {mode === 'auto' && (
-          <p
-            role="status"
-            className="rounded-xl border border-warn/30 bg-warn/10 p-4 text-sm text-warn"
-          >
-            Automatic approval is on. Agents act without asking.
-          </p>
-        )}
-      </div>
+          Automatic approval is on. Agents act without asking.
+        </p>
+      )}
       <SettingsFooter status={status} />
       <ConfirmAuto
         open={confirm}

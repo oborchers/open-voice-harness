@@ -30,13 +30,15 @@ export function SettingsFooter({
   status,
   reset,
   disabled = false,
+  resetLabel = 'Reset to defaults',
 }: {
   status: { busy: boolean; notice: string; failed: boolean };
   reset?: () => void;
   disabled?: boolean;
+  resetLabel?: string;
 }) {
   return (
-    <footer className="flex min-h-18 shrink-0 items-center justify-between gap-3 border-t border-line px-6 py-4">
+    <footer className="flex min-h-14 items-center justify-between gap-3 border-t border-line pt-3">
       <p
         role={status.failed ? 'alert' : 'status'}
         className={`min-w-0 text-xs ${status.failed ? 'text-bad' : 'text-muted'}`}
@@ -45,7 +47,7 @@ export function SettingsFooter({
       </p>
       {reset && (
         <Button variant="ghost" size="sm" disabled={status.busy || disabled} onClick={reset}>
-          Reset to defaults
+          {resetLabel}
         </Button>
       )}
     </footer>

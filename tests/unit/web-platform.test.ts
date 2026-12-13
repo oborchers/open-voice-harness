@@ -328,3 +328,67 @@ test('a hidden sound preview preserves volume and releases playback on stop', as
   expect(audio.onended).toBeNull();
   expect(audio.volume).toBe(0.23);
 });
+
+test('keys are listed as JSON and saved through the existing form route', async () => {
+  const { sent, api } = server((path) =>
+    path === '/settings/secrets' ? new Response('Set.') : Response.json({ keys: [] }),
+  );
+  expect(await api.secrets()).toEqual({ keys: [] });
+  await api.saveSecret('live.key', 'a value');
+  expect(sent.map((item) => [item.path, item.method])).toEqual([
+    ['/v1/settings/secrets', 'GET'],
+    ['/settings/secrets', 'POST'],
+  ]);
+  const refused = server(() => new Response('Local operator required', { status: 403 }));
+  const failure = await refused.api.saveSecret('live.key', 'x').catch((error: unknown) => error);
+  expect(failure).toMatchObject({ status: 403 });
+});
+
+test('the route changes the address without a reload and goes back only within the app', () => {
+  const states: unknown[] = [null];
+  const paths = ['/'];
+  const popped = new Set<() => void>();
+  let went = 0;
+  const view = {
+    location: {
+      get pathname() {
+        return paths.at(-1)!;
+      },
+    },
+    history: {
+      get state() {
+        return states.at(-1);
+      },
+      pushState(state: unknown, _title: string, path: string) {
+        states.push(state);
+        paths.push(path);
+      },
+      replaceState(state: unknown, _title: string, path: string) {
+        states[states.length - 1] = state;
+        paths[paths.length - 1] = path;
+      },
+      back: () => void went++,
+      go: (delta: number) => void (went -= delta),
+    },
+    addEventListener: (_name: string, work: () => void) => popped.add(work),
+    removeEventListener: (_name: string, work: () => void) => popped.delete(work),
+  };
+  const { route } = browserEnv(view as unknown as Window);
+  let changes = 0;
+  const unwatch = route.watch(() => changes++);
+  route.back('/settings');
+  expect([route.path(), went]).toEqual(['/settings', 0]);
+  route.go('/settings/tools');
+  route.replace('/settings/agents');
+  expect(route.path()).toBe('/settings/agents');
+  route.back('/');
+  expect([went, changes]).toEqual([1, 3]);
+  popped.forEach((work) => work());
+  expect(changes).toBe(4);
+  route.go('/settings/mcp');
+  route.home();
+  // The first visit was inside settings, so there is no start view to step back to.
+  expect([route.path(), went]).toEqual(['/', 1]);
+  unwatch();
+  expect(popped.size).toBe(0);
+});

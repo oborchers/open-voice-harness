@@ -20,7 +20,7 @@ afterEach(async () => {
 async function settle() {
   for (let i = 0; i < 3; i++) await act(() => Bun.sleep(1));
 }
-async function render(app: Fakes) {
+async function render(app: Fakes, pageName = 'Tools') {
   document.body.innerHTML = '<div id="root"></div>';
   await act(async () => {
     const root = mountApp(document, app.ports);
@@ -30,7 +30,7 @@ async function render(app: Fakes) {
   await settle();
   await key(control('Settings'));
   await click('Voice and preferences');
-  await key(control('Unlock more'));
+  await click(pageName);
 }
 /** Radix menus and tabs open from the keyboard in a DOM without pointer events. */
 async function key(node: HTMLElement) {
@@ -80,7 +80,7 @@ test('reading tools switch on at once, writing and shell tools ask first', async
 
 test('agents are added, allowed to receive work and removed', async () => {
   const app = fakes();
-  await render(app);
+  await render(app, 'Agents');
   expect(page()).toContain('Not found on this computer');
   await click('Add agent Claude Code');
   expect(changes(app)).toEqual([{ agents: { claude: true } }]);
@@ -92,7 +92,7 @@ test('agents are added, allowed to receive work and removed', async () => {
     ],
     otherAgents: ['local'],
   };
-  await click('Read files');
+  await click('Add agent Claude Code');
   expect(page()).toContain('Also configured in your profile: local');
   expect(page()).toContain('Added in your profile file');
   await click('Let connected agents hand work to Claude Code');
@@ -113,7 +113,7 @@ test('search saves the chosen option, with a URL where the service needs one', a
   expect(page()).toContain('Not with this provider.');
   expect((control('Hosted by your voice provider') as HTMLInputElement).disabled).toBe(true);
   await click('Your own search service');
-  expect(page()).toContain('Manage keys');
+  expect(page()).toContain('API keys');
   await click('Save search');
   expect(changes(app)).toEqual([{ search: { mode: 'builtin', provider: 'first' } }]);
   await click('Off');
@@ -179,7 +179,7 @@ test('hosted and custom search name what the profile file configures', async () 
 
 test('a new token is shown once with commands that keep it out of the files', async () => {
   const app = fakes();
-  await render(app);
+  await render(app, 'Agents');
   await click('Create token');
   expect(app.log).toContain('token {"action":"create","sender":"coding-agent","submit":false}');
   expect(page()).toContain('fixture-token');
@@ -194,7 +194,7 @@ test('a new token is shown once with commands that keep it out of the files', as
     ...app.capabilities,
     tokens: [{ id: 'tok_1', sender: 'laptop', submit: true }],
   };
-  await click('Read files');
+  await click('Add agent Claude Code');
   await click('Renew token for laptop');
   await click('Revoke token for laptop');
   expect(app.log).toContain('token {"action":"revoke","id":"tok_1"}');

@@ -190,10 +190,18 @@ next call. The key stays in the server process.
 The [standalone distribution guide](docs/distribution.md)
 explains how to build and install a single executable with its browser assets.
 
-### Unlock more
+### Settings
+
+**Settings** is a page of its own at `/settings`. Its navigation groups
+preferences (models, voice and audio, personalization), connections and
+permissions (agents, tools, MCP servers, approvals, API keys) and system pages
+(device, account, advanced, diagnostics). Pages for things that are only set in
+files name those files. A running call continues while you use the settings.
+
+### Add tools and agents
 
 First-run setup starts a voice profile without tools. Open **Settings**, then
-**Unlock more**, to add what you want:
+**Tools** or **Agents**, to add what you want:
 
 - **Tools on this computer.** Reading, web fetch, writing and shell access are
   separate switches. Writing and shell access ask for confirmation when you
@@ -332,7 +340,7 @@ client's environment, never printed or saved in configuration files.
 ## Connect your coding agent
 
 A running OVH server exposes its Model Context Protocol (MCP) endpoint at `/mcp`.
-On the computer that runs OVH, [Unlock more](#unlock-more) creates the token and
+On the computer that runs OVH, **Settings > Agents** creates the token and
 shows these commands. The steps below do the same from a terminal.
 Coding agents can list its tools, send a `notify` update, and queue an `ask`
 question. The [OVH skill](skills/ovh/SKILL.md) explains the tools and profile
@@ -480,7 +488,7 @@ directory (`~/.pi/agent/auth.json`). If your provider key comes from the
 environment, add only its variable name to `env_allow` in the Pi agent profile.
 OVH passes the value from its environment when it starts the adapter and does
 not store it.
-Add Pi under **Settings > Unlock more**, or use the example below.
+Add Pi under **Settings > Agents**, or use the example below.
 From the checkout, append one agent example to the German voice profile:
 
 ```sh

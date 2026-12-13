@@ -121,6 +121,37 @@ interface FakeEnv extends BrowserEnv {
   failSound: boolean;
   change: () => void;
 }
+function fakeRoute(): BrowserEnv['route'] {
+  const stack = ['/'];
+  const watchers = new Set<() => void>();
+  const changed = () => watchers.forEach((work) => work());
+  const replace = (path: string) => {
+    stack[stack.length - 1] = path;
+    changed();
+  };
+  return {
+    path: () => stack.at(-1)!,
+    go: (path) => {
+      stack.push(path);
+      changed();
+    },
+    replace,
+    home: () => {
+      stack.length = 1;
+      replace('/');
+    },
+    back: (fallback) => {
+      if (stack.length === 1) return replace(fallback);
+      stack.pop();
+      changed();
+    },
+    watch: (work) => {
+      watchers.add(work);
+      return () => watchers.delete(work);
+    },
+  };
+}
+
 function fakeEnv(queries: string[] = []): FakeEnv {
   const hidden = new Set<() => void>();
   const watchers = new Set<() => void>();
@@ -147,6 +178,7 @@ function fakeEnv(queries: string[] = []): FakeEnv {
       };
     },
     values: new Map(),
+    route: fakeRoute(),
     queries: new Set(queries),
     dark: false,
     stored: (key) => env.values.get(key),
@@ -163,6 +195,13 @@ function fakeEnv(queries: string[] = []): FakeEnv {
     released: 0,
     uuid: () => `key-${++ids}`,
     copy: (text) => Promise.resolve(void env.values.set('clipboard', text)),
+    later(work) {
+      let cancelled = false;
+      queueMicrotask(() => !cancelled && work());
+      return () => {
+        cancelled = true;
+      };
+    },
     every(_milliseconds, work) {
       intervals.add(work);
       return () => intervals.delete(work);
@@ -299,8 +338,18 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
   };
   const api: Api = {
     setupStatus: () => Promise.resolve({ status: 'ready' }),
+    secrets: () =>
+      run('secrets', () => ({
+        keys: [
+          { reference: 'key', name: 'saved-key', store: 'file', set: false, writable: true },
+          { reference: 'env', name: 'OPENAI_API_KEY', store: 'env', set: true, writable: false },
+        ],
+      })),
+    saveSecret: (reference, key) =>
+      run('secret', () => void value.log.push(`secret ${reference} ${key.length}`)),
     effectiveConfig: () =>
       run('effective', () => ({
+        profile: 'work',
         voice: {
           provider: { label: 'Provider', value: 'OpenAI GPT-Live', source: 'profile' },
           model: { label: 'Model', value: 'gpt-live-1.1', source: 'defaults' },

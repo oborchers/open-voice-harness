@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Changed
+
+- Settings are a page of their own at `/settings` with a new navigation, replacing the dialog. On phones it is a list, then one page with Back. A running call continues while you use it.
+- API keys are entered on the settings page. `/settings/secrets` redirects there, and `POST /settings/secrets` keeps the same access rules.
+- "Unlock more" is split into the Tools and Agents pages, and Sounds moved to Voice & audio.
+- The start page no longer shows the working folder. Settings show the folder and profile.
+- The app can no longer be shown inside a frame on another page, because keys are entered in it.
+
+### Added
+
+- `GET /v1/settings/secrets` lists key references and whether they are set, without values.
+- `GET /v1/settings/effective` reports the profile name.
+
 ## v0.3.0
 
 Sign in to OAuth-protected MCP servers from the terminal, and calls start even with long rule files.

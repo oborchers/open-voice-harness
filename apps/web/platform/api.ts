@@ -18,6 +18,7 @@ import type {
   ConversationView,
   SetupInput,
   SetupResult,
+  SecretSlotList,
   SetupStatus,
   TranscriptEntry,
 } from '@ovh/core/contracts';
@@ -28,6 +29,9 @@ export interface Api {
   applyCapabilities(): Promise<CapabilitySettings>;
   codingAgentToken(change: CodingAgentTokenChange): Promise<CodingAgentTokenResult>;
   setupStatus(): Promise<SetupStatus>;
+  /** The key references of the profile. Stored values are never returned. */
+  secrets(): Promise<SecretSlotList>;
+  saveSecret(reference: string, value: string): Promise<void>;
   effectiveConfig(): Promise<BrowserEffectiveConfig>;
   saveSetup(input: SetupInput): Promise<SetupResult>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
@@ -100,6 +104,16 @@ async function saveSetup(fetch: typeof globalThis.fetch, input: SetupInput): Pro
   return (await response.json()) as SetupResult;
 }
 
+async function saveSecret(fetch: typeof globalThis.fetch, reference: string, value: string) {
+  const response = await fetch('/settings/secrets', {
+    method: 'POST',
+    credentials: 'same-origin',
+    body: new URLSearchParams({ reference, value }),
+  });
+  // The body is a page meant for a form post; the status says what happened.
+  if (!response.ok) throw new ApiError(response.status);
+}
+
 type Json = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 
 function capabilityApi(
@@ -110,6 +124,16 @@ function capabilityApi(
     changeCapabilities: (change) => json('/v1/settings/capabilities', 'PUT', change),
     applyCapabilities: () => json('/v1/settings/capabilities/apply', 'POST', {}),
     codingAgentToken: (change) => json('/v1/settings/coding-agents', 'POST', change),
+  };
+}
+
+function secretApi(
+  fetch: typeof globalThis.fetch,
+  json: Json,
+): Pick<Api, 'secrets' | 'saveSecret'> {
+  return {
+    secrets: () => json('/v1/settings/secrets'),
+    saveSecret: (reference, value) => saveSecret(fetch, reference, value),
   };
 }
 
@@ -136,6 +160,7 @@ export function httpApi(
   }
   return {
     ...capabilityApi(json),
+    ...secretApi(fetch, json),
     setupStatus: () => json('/v1/setup'),
     effectiveConfig: () => json('/v1/settings/effective'),
     saveSetup: (input) => saveSetup(fetch, input),

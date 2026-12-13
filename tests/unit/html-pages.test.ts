@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { pages, signInLabel } from '../../packages/server/src/ingress/auth-pages';
 import { htmlPage, styleHash } from '../../packages/server/src/ingress/html-page';
-import { secretForm } from '../../packages/server/src/ingress/secret-form';
 
 const every = [
   ...[pages.signIn, pages.sessionExpired, pages.attemptExpired, pages.failed].map((page) =>
@@ -12,7 +11,6 @@ const every = [
   pages.signedOut('Sign in'),
   pages.notAllowed('https://example.org/'),
   pages.account(0),
-  secretForm([{ reference: 'a', name: 'A', store: 'keychain', set: true, time: 0 }]),
 ];
 
 test('every server page loads nothing and allows only its own style', async () => {

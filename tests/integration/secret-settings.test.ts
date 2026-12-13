@@ -34,9 +34,12 @@ test('loopback settings writes only a profile reference and never returns its va
     },
   );
   try {
-    const page = await fetch(runtime.url + 'settings/secrets');
-    expect(page.status).toBe(200);
-    expect(await page.text()).toContain('Not set');
+    const page = await fetch(runtime.url + 'settings/secrets', { redirect: 'manual' });
+    expect(page.status).toBe(303);
+    expect(page.headers.get('location')).toBe('/settings/api-keys');
+    const listed = await fetch(runtime.url + 'v1/settings/secrets');
+    expect(listed.status).toBe(200);
+    expect(await listed.text()).toContain('"set":false');
     expect((await fetch(runtime.url)).status).toBe(200);
     expect(
       (await fetch(runtime.url + 'settings/secrets', { headers: { Forwarded: 'for=127.0.0.1' } }))
@@ -126,13 +129,13 @@ test('sentinel stays out of responses, console, report log and report after succ
         body: new URLSearchParams({ reference: 'live.gpt-live.api_key', value: sentinel }),
       });
     const responses = [
-      await call('settings/secrets'),
+      await call('v1/settings/secrets'),
       await write(),
-      await call('settings/secrets'),
+      await call('v1/settings/secrets'),
       await call('v1/config/effective'),
     ];
     failed = true;
-    responses.push(await write(), await call('settings/secrets'));
+    responses.push(await write(), await call('v1/settings/secrets'));
     expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 200, 500, 500]);
     for (const response of responses) {
       expect(await response.text()).not.toContain(sentinel);
@@ -219,8 +222,10 @@ api_key = "secret:VOICE_TOKEN"
       headers: { Host: 'harness.example', ...Object.fromEntries(new Headers(headers)) },
     });
   try {
-    expect((await call('settings/secrets')).status).toBe(401);
-    expect((await call('settings/secrets', { Authorization: `Bearer ${token}` })).status).toBe(401);
+    for (const path of ['settings/secrets', 'v1/settings/secrets']) {
+      expect((await call(path)).status).toBe(401);
+      expect((await call(path, { Authorization: `Bearer ${token}` })).status).toBe(401);
+    }
     const login = await call('auth/login');
     const provider = await fetch(login.headers.get('location')!, { redirect: 'manual' });
     const callback = new URL(provider.headers.get('location')!);
@@ -231,7 +236,7 @@ api_key = "secret:VOICE_TOKEN"
     const cookie = signedIn.headers
       .getSetCookie()
       .find((item) => item.startsWith('__Host-ovh-session='))!;
-    expect((await call('settings/secrets', { Cookie: cookie })).status).toBe(200);
+    expect((await call('v1/settings/secrets', { Cookie: cookie })).status).toBe(200);
     expect((await call('v1/settings/approvals')).status).toBe(401);
     expect(await (await call('v1/settings/approvals', { Cookie: cookie })).json()).toEqual({
       mode: 'ask',

@@ -170,6 +170,7 @@ export function browserEffectiveConfig(
     return [setting(label, adapterDisplayValue(field, settings[key]!), prefix + key)];
   });
   return {
+    profile: config.values.default_profile,
     voice,
     sections: [
       {

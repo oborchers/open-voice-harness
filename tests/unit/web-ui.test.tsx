@@ -40,7 +40,7 @@ async function render(value: Fakes) {
 }
 const all = () =>
   [...document.querySelectorAll<HTMLElement>('button, a, [role=menuitem], summary')].filter(
-    (node) => !node.closest('[role=tabpanel][data-state=inactive]'),
+    (node) => !node.closest('[inert]'),
   );
 const named = (name: string) =>
   all().find((node) => (node.getAttribute('aria-label') ?? node.textContent.trim()) === name);
@@ -82,7 +82,7 @@ test('start, interrupt and end run one call and failures are explained', async (
   const app = fakes();
   await render(app);
   expect(page()).toContain('What can I do for you?');
-  expect(page()).toContain('Working in inventory');
+  expect(page()).not.toContain('Working in');
   await click('Start conversation');
   expect(app.log).toContain('create');
   expect(page()).toContain('Listening');
@@ -350,7 +350,7 @@ test('a signed-in browser answers approvals and finds settings in one menu', asy
   await openMenu(get('Settings'));
   expect(named('Manage sign-in')!.getAttribute('href')).toBe('/auth/session');
   await click('Voice and preferences');
-  expect(named('Manage keys')!.getAttribute('href')).toBe('/settings/secrets');
+  expect(get('API keys').getAttribute('href')).toBe('/settings/api-keys');
 });
 test('without a sign-in the card leaves the answer to the voice', async () => {
   const app = fakes();
@@ -615,8 +615,7 @@ function voiceSettings(value: Fakes) {
   };
   return { initial, saves };
 }
-const activePanel = () =>
-  document.querySelector<HTMLElement>('[role=tabpanel][data-state=active]')!;
+const activePanel = () => [...document.querySelectorAll('main')].at(-1)!;
 function combo(label: string): HTMLElement {
   const node = [...activePanel().querySelectorAll<HTMLElement>('[role=combobox]')].find(
     (item) => item.getAttribute('aria-label') === label,
@@ -648,9 +647,10 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   const value = fakes();
   const { saves } = voiceSettings(value);
   await settings(value);
-  expect(document.activeElement).toBe(get('Voice'));
   expect(activePanel().textContent).toContain('GPT-Live 1.1');
   expect(activePanel().textContent).toContain('Only option for this provider');
+  await click('Voice & audio');
+  expect(document.activeElement?.textContent).toBe('Voice & audio');
   expect(combo('Voice').textContent).toContain('Nuri');
   expect(saves).toEqual([]);
   await choose('Voice', 'nuri');
@@ -667,12 +667,14 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   expect(combo('Transport').textContent).toContain('WebRTC');
   await choose('Transport', 'websocket');
   expect(saves.at(-1)).toEqual(changed({ voice: 'juni', transport: 'websocket' }));
-  await choose('Provider', 'fake');
+  await click('Models');
+  await choose('Voice provider', 'fake');
   expect(saves.at(-1)).toEqual({ adapter: 'fake' });
-  await choose('Provider', 'gpt-live');
+  await choose('Voice provider', 'gpt-live');
   expect(saves.at(-1)).toEqual({ adapter: 'gpt-live' });
+  await click('Voice & audio');
   expect(combo('Voice').dataset['value']).toBe('juni');
-  await click('Reset to defaults');
+  await click('Reset voice');
   expect(saves.at(-1)).toEqual(changed({}));
   expect(combo('Voice').dataset['value']).toBe('nuri');
 });
@@ -696,8 +698,9 @@ test('Settings renders and saves a string field from the Echo adapter descriptor
     selectable: true,
   });
   await settings(value);
-  await choose('Provider', 'echo');
+  await choose('Voice provider', 'echo');
   expect(saves.at(-1)).toEqual({ adapter: 'echo' });
+  await click('Voice & audio');
   const control = activePanel().querySelector<HTMLInputElement>('input[type=text]')!;
   expect(control.closest('label')?.textContent).toContain('Echo label');
   expect(control.value).toBe('initial');
@@ -722,6 +725,7 @@ test('Settings explains load failures, retains the old choice on failed writes a
   expect(page()).toContain('Settings could not be loaded');
   value.ports.api.liveSettings = load;
   await click('Try again');
+  await click('Voice & audio');
   value.ports.api.saveLiveSettings = () => Promise.reject(new Error('offline'));
   await choose('Voice', 'juni');
   expect(combo('Voice').dataset['value']).toBe('nuri');
@@ -806,7 +810,7 @@ test('Sounds saves choices and switch changes immediately, previews one clip at 
     });
   };
   await settings(value);
-  await click('Sounds');
+  await click('Voice & audio');
   await click('Preview call started');
   expect(value.env.sounds.at(-1)?.path).toBe('/earcons/custom/fixture.wav');
   await click('Stop preview of call started');
@@ -834,7 +838,7 @@ test('Sounds saves choices and switch changes immediately, previews one clip at 
   await click('Play sounds during calls');
   expect(saves.at(-1)).toEqual({ enabled: false });
   expect((combo('Call started') as HTMLButtonElement).disabled).toBe(true);
-  await click('Reset to defaults');
+  await click('Reset sounds');
   expect(saves.at(-1)).toEqual({});
   expect(get('Play sounds during calls').getAttribute('aria-checked')).toBe('true');
   value.ports.api.saveEarconSettings = () => Promise.reject(new Error('offline'));
@@ -842,11 +846,11 @@ test('Sounds saves choices and switch changes immediately, previews one clip at 
   expect(combo('Call started').dataset['value']).toBe('profile');
   expect(activePanel().textContent).toContain('Sounds could not be saved');
   await click('Preview call started');
-  await click('Voice');
+  await click('Models');
   expect(value.env.sounds.at(-1)?.stopped).toBe(true);
-  await click('Sounds');
+  await click('Voice & audio');
   await click('Preview call started');
-  await click('Close settings');
+  await click('Back to app');
   expect(value.env.sounds.at(-1)?.stopped).toBe(true);
 });
 
@@ -856,7 +860,7 @@ for (const narrow of [false, true]) {
     if (narrow) await click('Show conversations');
     await openMenu(get('Settings'));
     await click('Voice and preferences');
-    await click('Close settings');
+    await click(narrow ? 'Back' : 'Back to app');
     expect(document.activeElement).toBe(get(narrow ? 'Show conversations' : 'Settings'));
   });
 }
@@ -873,7 +877,9 @@ test('adapter-reported choices render a current profile value outside the catalo
   ]);
   await settings(value);
   expect(combo('Live model').textContent).toContain('future-model');
+  await click('Voice & audio');
   expect(combo('Voice').textContent).toContain('future-voice');
+  await click('Models');
   await choose('Live model', 'future-next');
   expect(saves.at(-1)).toEqual(changed({ model: 'future-next' }));
 });
@@ -941,6 +947,7 @@ test('descriptor renders conditional choices, integers, text and switches and pr
       cost: 0,
     });
   await settings(value);
+  await click('Voice & audio');
   await choose('End sensitivity', 'low');
   expect(saves.at(-1)).toEqual(changed({ endSensitivity: 'low' }));
   await choose('Detection', 'local');
@@ -948,8 +955,6 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   expect(activePanel().textContent).not.toContain('End sensitivity');
   await choose('Detection', 'provider');
   expect(combo('End sensitivity').dataset['value']).toBe('low');
-  expect(activePanel().textContent).toContain('Restarting the server resets the total.');
-  expect(activePanel().querySelector('input[placeholder=Unlimited]')).toBeDefined();
   const [prefix, text, toggle] = activePanel().querySelectorAll<HTMLInputElement>('input');
   expect(prefix!.value).toBe('10');
   expect(text!.type).toBe('text');
@@ -969,6 +974,12 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   expect(saves.at(-1)?.adapters?.['gpt-live']?.values.prefix).toBe(200);
   await saveInput('Example text', 'new text');
   expect(saves.at(-1)?.adapters?.['gpt-live']?.values.text).toBe('new text');
+  const voicePage = activePanel().textContent;
+  expect(voicePage.indexOf('Voice')).toBeLessThan(voicePage.indexOf('Turn detection'));
+  expect(voicePage).not.toContain('Live cost limit');
+  await click('Models');
+  expect(activePanel().textContent).toContain('Restarting the server resets the total.');
+  expect(activePanel().querySelector('input[placeholder=Unlimited]')).toBeDefined();
   await saveInput('Live cost limit', '0.5');
   expect(saves.at(-1)?.adapters?.['gpt-live']?.values.cost).toBe(0.5);
   await saveInput('Live cost limit', '');
@@ -979,8 +990,8 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   await saveInput('Call time limit', '2.5');
   expect(saves.at(-1)?.adapters?.['gpt-live']?.values.time).toBe(150);
   const panel = activePanel().textContent;
-  expect(panel.indexOf('Model and voice')).toBeLessThan(panel.indexOf('Limits'));
-  expect(panel.indexOf('Limits')).toBeLessThan(panel.indexOf('Turn detection'));
+  expect(panel.indexOf('Live model')).toBeLessThan(panel.indexOf('Limits'));
+  expect(panel).not.toContain('Turn detection');
 });
 
 test('Device settings keep test recording local and let the user disable the screen lock', async () => {
@@ -1104,7 +1115,7 @@ test('setup keeps the workspace idle until the home is ready and offers recovery
   expect(app.log).not.toContain('subscribe');
   await click('Try again');
   expect(page()).toContain('Open the server’s local address');
-  expect(get('Manage keys').getAttribute('href')).toBe('/settings/secrets');
+  expect(get('API keys').getAttribute('href')).toBe('/settings/api-keys');
 });
 
 test('setup validates the chosen source and optional limit then starts the regular call', async () => {
@@ -1252,7 +1263,7 @@ test('home keeps the central voice action and configuration is only in Settings'
   expect(named('Signed in')).toBeUndefined();
   await openMenu(get('Settings'));
   await click('Voice and preferences');
-  await click('Effective configuration');
+  await click('Diagnostics');
   const panel = activePanel();
   expect(panel.querySelector('input, select, textarea, button')).toBeNull();
   expect(panel.textContent).toContain('OpenAI GPT-Live');
@@ -1260,7 +1271,7 @@ test('home keeps the central voice action and configuration is only in Settings'
   expect(panel.textContent).toContain('WebRTC');
   expect(panel.textContent).toContain('Source: Browser settings');
   expect(panel.textContent).toContain('Source: unlock.toml');
-  await click('Close settings');
+  await click('Back to app');
   expect(document.activeElement).toBe(get('Settings'));
 });
 
@@ -1268,16 +1279,16 @@ test('effective configuration supports retry and offers sign-in for an expired s
   const app = fakes();
   app.fail.add('effective');
   await settings(app);
-  await click('Effective configuration');
+  await click('Diagnostics');
   expect(page()).toContain('Configuration could not be loaded');
   app.fail.delete('effective');
   await click('Try again');
   expect(activePanel().textContent).toContain('OpenAI GPT-Live');
-  await click('Close settings');
+  await click('Back to app');
   app.ports.api.effectiveConfig = () => Promise.reject(new ApiError(401));
   await openMenu(get('Settings'));
   await click('Voice and preferences');
-  await click('Effective configuration');
+  await click('Diagnostics');
   expect(get('Sign in to view the configuration').getAttribute('href')).toBe('/auth/login');
 });
 
@@ -1285,7 +1296,7 @@ test('effective configuration keeps loading feedback in its own tab', async () =
   const app = fakes();
   app.ports.api.effectiveConfig = () => new Promise(() => {});
   await settings(app);
-  await click('Effective configuration');
+  await click('Diagnostics');
   expect(activePanel().textContent).toContain('Loading configuration');
 });
 
@@ -1295,7 +1306,7 @@ test('a provider failure before the first audio keeps Home available for retry',
   await render(app);
   await click('Start conversation');
   expect(page()).toContain('The voice provider refused the connection');
-  expect(page()).toContain('Manage keys');
+  expect(page()).toContain('Settings > API keys');
   expect(page()).not.toContain('Ready to start');
   expect(named('Interrupt')).toBeUndefined();
   expect(named('Mute microphone')).toBeUndefined();
@@ -1306,4 +1317,107 @@ test('a provider failure before the first audio keeps Home available for retry',
   await click('New conversation');
   expect(get('Start conversation').closest('[role=group]')).toBeNull();
   expect(page()).toContain('Ready to start');
+});
+
+test('a running call and the address survive the settings page', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  await openMenu(get('Settings'));
+  await click('Voice and preferences');
+  expect(app.ports.env.route.path()).toBe('/settings');
+  expect(page()).toContain('Call in progress');
+  await click('API keys');
+  expect(app.ports.env.route.path()).toBe('/settings/api-keys');
+  expect(app.log).not.toContain('finish');
+  await click('Back to call');
+  expect(app.ports.env.route.path()).toBe('/');
+  expect(get('End conversation')).toBeDefined();
+});
+
+test('API keys replaces a stored key and explains the ones it cannot change', async () => {
+  const app = fakes();
+  await settings(app);
+  await click('API keys');
+  expect(activePanel().textContent).toContain('saved-keyNot set');
+  expect(activePanel().textContent).toContain('Change it where it is stored');
+  expect(activePanel().querySelectorAll('form')).toHaveLength(1);
+  const submit = async () => {
+    const form = activePanel().querySelector('form')!;
+    form.querySelector('input')!.value = 'secret';
+    await push(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  };
+  await submit();
+  expect(app.log).toContain('secret key 6');
+  expect(activePanel().textContent).toContain('Saved');
+  expect(activePanel().querySelector('input')!.value).toBe('');
+  app.ports.api.saveSecret = () => Promise.reject(new ApiError(429));
+  await submit();
+  expect(activePanel().textContent).toContain('Too many writes.');
+  app.ports.api.saveSecret = () => Promise.reject(new ApiError(500, 'internal'));
+  await submit();
+  expect(activePanel().textContent).toContain(
+    'Key could not be saved. Check the configured store.',
+  );
+});
+
+test('a phone shows the list first, then one page with Back', async () => {
+  const app = fakes([narrowQuery]);
+  await render(app);
+  await click('Show conversations');
+  await openMenu(get('Settings'));
+  await click('Voice and preferences');
+  expect(activePanel().textContent).toContain('Profile: work');
+  await click('MCP servers');
+  expect(activePanel().textContent).toContain('~/.ovh/mcp.toml');
+  expect(activePanel().textContent).toContain('~/.ovh/profiles/work/profile.toml');
+  await click('Back');
+  expect(app.ports.env.route.path()).toBe('/settings');
+  for (const [name, text] of [
+    ['Personalization', '~/.ovh/AGENTS.md'],
+    ['Account & session', 'No sign-in'],
+    ['Advanced', '~/.ovh/hooks.toml'],
+    ['Device', 'no device settings'],
+  ] as const) {
+    await click(name);
+    expect(activePanel().textContent).toContain(text);
+    await click('Back');
+  }
+  await click('Back');
+  expect(app.ports.env.route.path()).toBe('/');
+});
+
+test('the account page warns that signing out leaves a running call', async () => {
+  const app = fakes();
+  app.auth = 'signed-in';
+  await render(app);
+  await click('Start conversation');
+  await openMenu(get('Settings'));
+  await click('Voice and preferences');
+  await click('Account & session');
+  expect(get('Manage sign-in').getAttribute('href')).toBe('/auth/session');
+  expect(activePanel().textContent).toContain('Opening this page ends your call.');
+});
+
+test('keys stay repairable while the profile cannot talk yet', async () => {
+  const app = fakes();
+  app.ports.api.setupStatus = () => Promise.resolve({ status: 'setup_required' });
+  app.ports.env.route.go('/settings/api-keys');
+  await render(app);
+  expect(page()).toContain('saved-key');
+});
+
+test('a page that may not load says why', async () => {
+  const app = fakes();
+  app.ports.api.secrets = () => Promise.reject(new ApiError(401));
+  await settings(app);
+  await click('API keys');
+  expect(get('Sign in to view these settings').getAttribute('href')).toBe('/auth/login');
+  app.ports.api.secrets = () => Promise.reject(new ApiError(403));
+  await click('Models');
+  await click('API keys');
+  expect(activePanel().textContent).toContain('This browser may not view these settings.');
+  app.ports.api.secrets = () => Promise.resolve({ keys: [] });
+  await click('Try again');
+  expect(activePanel().textContent).toContain('Your profile refers to no keys.');
 });

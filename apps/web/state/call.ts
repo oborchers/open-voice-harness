@@ -24,7 +24,7 @@ const notices: Record<string, string> = {
   instructions_too_long: 'Live instructions exceed the startup budget. Run ovh doctor for details.',
   provider_ended: 'The voice provider ended the conversation.',
   provider_unavailable:
-    'The voice provider refused the connection. Check your API key under Settings > Manage keys, then try again.',
+    'The voice provider refused the connection. Check your API key under Settings > API keys, then try again.',
   lost: 'The connection was lost. Start again to continue.',
   error: 'The conversation could not continue. Check microphone access and start again.',
   setup_required:

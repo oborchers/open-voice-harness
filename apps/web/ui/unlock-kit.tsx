@@ -10,6 +10,8 @@ export interface Unlock {
   /** A new token, held only while this panel is open. */
   secret: string | undefined;
   change(change: CapabilityChange): void;
+  /** Shows the API keys page. */
+  openKeys: () => void;
   token(change: CodingAgentTokenChange): void;
 }
 

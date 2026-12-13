@@ -124,6 +124,8 @@ export function ModelStep(data: unknown): data is import('../contracts/generated
 export function ModelExchange(data: unknown): data is import('../contracts/generated').ModelExchange;
 export function ModelTurn(data: unknown): data is import('../contracts/generated').ModelTurn;
 export function ModelConfig(data: unknown): data is import('../contracts/generated').ModelConfig;
+export function SecretSlotStatus(data: unknown): data is import('../contracts/generated').SecretSlotStatus;
+export function SecretSlotList(data: unknown): data is import('../contracts/generated').SecretSlotList;
 export function SecretWrite(data: unknown): data is import('../contracts/generated').SecretWrite;
 export function SecretAudit(data: unknown): data is import('../contracts/generated').SecretAudit;
 export function TaskEffectCall(data: unknown): data is import('../contracts/generated').TaskEffectCall;

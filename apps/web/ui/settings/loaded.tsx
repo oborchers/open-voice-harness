@@ -1,0 +1,57 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ApiError } from '../../platform/api';
+import { Button } from '../button';
+
+/** Loads what one page needs, so a failed request never blocks the other pages. */
+export function Loaded<T>({
+  load,
+  children,
+}: {
+  load: () => Promise<T>;
+  children: (value: T, reload: () => void) => ReactNode;
+}) {
+  const loader = useRef(load);
+  const [data, setData] = useState<{ value: T }>();
+  const [failed, setFailed] = useState<{ status: number | undefined }>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setFailed(undefined);
+    void loader.current().then(
+      (value) => current && setData({ value }),
+      (error: unknown) =>
+        current && setFailed({ status: error instanceof ApiError ? error.status : undefined }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [attempt]);
+  const reload = () => setAttempt((previous) => previous + 1);
+  if (failed?.status === 401)
+    return (
+      <a
+        href="/auth/login"
+        className="inline-flex min-h-11 items-center text-sm text-accent underline"
+      >
+        Sign in to view these settings
+      </a>
+    );
+  if (failed)
+    return (
+      <div className="space-y-3">
+        <p role="alert" className="text-sm text-bad">
+          {failed.status === 403
+            ? 'This browser may not view these settings.'
+            : 'Settings could not be loaded.'}
+        </p>
+        <Button onClick={reload}>Try again</Button>
+      </div>
+    );
+  if (!data)
+    return (
+      <p role="status" className="text-sm text-muted">
+        Loading settings…
+      </p>
+    );
+  return children(data.value, reload);
+}

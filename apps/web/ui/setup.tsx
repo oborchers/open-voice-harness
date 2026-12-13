@@ -9,6 +9,8 @@ import { SetupFrame } from './setup-frame';
 import { SetupKey } from './setup-key';
 import { SetupMicrophone } from './setup-microphone';
 import { SetupProviders, type SetupProvider } from './setup-provider';
+import { ApiKeys } from './settings/api-keys';
+import { pathOf } from './settings/pages';
 
 export type Theme = ReturnType<typeof useTheme>;
 
@@ -97,10 +99,10 @@ function SetupStatusScreen({
           its configured key.
         </p>
         <a
-          href="/settings/secrets"
+          href="/settings/api-keys"
           className="mt-4 inline-block text-sm font-medium text-accent underline"
         >
-          Manage keys
+          API keys
         </a>
       </SetupFrame>
     );
@@ -142,6 +144,16 @@ export function SetupGate({
   );
   const finish = useCallback(() => update(), [update]);
 
+  // A missing key must stay repairable while the profile is not ready to talk.
+  if (status && status.status !== 'ready' && ports.env.route.path() === pathOf('api-keys'))
+    return (
+      <SetupFrame title="API keys" theme={theme}>
+        <ApiKeys api={api} />
+        <a href="/" className="mt-4 inline-block text-sm font-medium text-accent underline">
+          Back to setup
+        </a>
+      </SetupFrame>
+    );
   if (status?.status === 'ready') {
     if (progress === 'microphone')
       return (

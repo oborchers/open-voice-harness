@@ -3225,6 +3225,27 @@ export interface ModelTurn {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SecretSlotStatus".
+ */
+export interface SecretSlotStatus {
+  reference: string;
+  name: string;
+  store: string;
+  set: boolean;
+  /**
+   * Whether this request may replace the key with POST /settings/secrets.
+   */
+  writable: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SecretSlotList".
+ */
+export interface SecretSlotList {
+  keys: SecretSlotStatus[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SecretWrite".
  */
 export interface SecretWrite {
@@ -4132,6 +4153,10 @@ export interface EffectiveSetting {
  * via the `definition` "BrowserEffectiveConfig".
  */
 export interface BrowserEffectiveConfig {
+  /**
+   * Name of the profile in use.
+   */
+  profile?: string;
   voice: {
     provider: EffectiveSetting;
     model?: EffectiveSetting;
