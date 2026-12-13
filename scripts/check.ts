@@ -6,18 +6,29 @@ import { run } from './run';
 import { fixtures } from './fixtures';
 import { coverageFailures, coverageReport } from './coverage';
 import { withoutGitEnvironment } from './environment';
-import { assertCurrentSchema, oasdiffExceptions } from './contract-policy';
+import { assertOperationRemovals, oasdiffExceptions } from './contract-policy';
+import { checkBase } from './check-base';
 
 scanTracked();
 if (Bun.version !== '1.4.5') throw new Error('Use Bun 1.4.5');
 run(['python3', 'tests/local-service/test_service.py']);
-assertCurrentSchema(await Bun.file('schemas/runtime.json').text());
-const ignore = oasdiffExceptions(
-  await Bun.file('scripts/oasdiff-errors.txt').text(),
-  new Date().toISOString().slice(0, 10),
-);
+const base = await checkBase();
+const baseline = Bun.spawnSync(['git', 'show', `${base}:schemas/openapi.json`], {
+  env: withoutGitEnvironment(),
+  stdout: 'pipe',
+  stderr: 'pipe',
+});
+if (baseline.exitCode !== 0)
+  throw new Error(`OpenAPI baseline unavailable at ${base}: ${baseline.stderr.toString().trim()}`);
+const today = new Date().toISOString().slice(0, 10);
+const ignore = oasdiffExceptions(await Bun.file('scripts/oasdiff-errors.txt').text(), today);
 run(['bun', 'install', '--frozen-lockfile', '--ignore-scripts']);
 run(['bun', 'scripts/generate.ts', '--check']);
+assertOperationRemovals(
+  baseline.stdout.toString(),
+  await Bun.file('schemas/openapi.json').text(),
+  today,
+);
 run([
   'bun',
   '--bun',
@@ -137,13 +148,7 @@ run([
 run(['gitleaks', 'dir', 'packages', '--no-banner', '--redact', '--config', '.gitleaks.toml']);
 for (const path of ['apps', 'schemas', 'scripts', 'tests', 'coverage'])
   run(['gitleaks', 'dir', path, '--no-banner', '--redact', '--config', '.gitleaks.toml']);
-run(['gitleaks', 'git', '--no-banner', '--redact', '--log-opts=origin/main..HEAD']);
-const baseline = Bun.spawnSync(['git', 'show', 'origin/main:schemas/openapi.json'], {
-  env: withoutGitEnvironment(),
-  stdout: 'pipe',
-  stderr: 'pipe',
-});
-if (baseline.exitCode !== 0) throw new Error('OpenAPI baseline unavailable on origin/main');
+run(['gitleaks', 'git', '--no-banner', '--redact', `--log-opts=${base}..HEAD`]);
 await Bun.write('coverage/openapi-base.json', baseline.stdout);
 await Bun.write('coverage/oasdiff-errors.txt', ignore);
 run([
@@ -157,5 +162,5 @@ run([
   '--err-ignore',
   'coverage/oasdiff-errors.txt',
 ]);
-console.log('OpenAPI checked against origin/main');
+console.log(`OpenAPI and commit history checked against ${base}`);
 console.log('All runtime checks passed.');

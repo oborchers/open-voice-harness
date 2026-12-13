@@ -1,34 +1,3 @@
-# Format: TICKET-ID YYYY-MM-DD <exact oasdiff ignore entry>
+# Format: ISSUE-ID YYYY-MM-DD <exact oasdiff ignore message>
+# Add a comment with the public issue or pull request link and rationale.
 # The UTC expiry date is the last day the entry is valid.
-# DR-1242 (Alte API-Route, parallele Agentenschnittstellen und interne Werkzeugaliase im Open Voice Harness entfernen).
-DR-1242 2027-01-12 POST /v1/session API removed without deprecation
-# DR-1258 (GPT-Live im Open Voice Harness voll nutzen: parallele Werkzeuge, Client-Delegation, getippter Text und Anbieteroptionen).
-DR-1258 2027-01-12 POST /v1/conversations/{id}/messages added the new `sent` enum value to the `state` response property for the response status `200`
-DR-1258 2027-01-12 GET /v1/conversations/{id}/messages/{message} added the new `sent` enum value to the `state` response property for the response status `200`
-DR-1258 2027-01-12 POST /v1/conversations/{id}/messages/{message}/cancel added the new `sent` enum value to the `state` response property for the response status `200`
-# DR-1259 (Textgespräche, eingebauten Agenten und Zusammenfassung im Open Voice Harness ohne künstliche Runden, Fristen und Kürzungen betreiben).
-DR-1259 2027-01-12 POST /v1/conversations/{id}/messages the `input/text` response property's maxLength was unset from `32000` for the response status `200`
-DR-1259 2027-01-12 GET /v1/conversations/{id}/messages/{message} the `input/text` response property's maxLength was unset from `32000` for the response status `200`
-# DR-1252 (MCP-Zugang des Open Voice Harness optional von außen per OAuth erreichbar machen, standardmäßig aus).
-DR-1252 2027-01-12 GET /v1/config/effective added the new `loopback` enum value to the `values/server/api_scope` response property for the response status `200`
-# DR-1281 (Abgeschnittenes Satzende in der Sprachausgabe des Open Voice Harness mit Gemini Live untersuchen).
-DR-1281 2027-01-12 GET /v1/conversations/{id} added the new `played` enum value to the `entries/items/hearing` response property for the response status `200`
-# DR-1280 (Markierung "May not have been heard" im Open Voice Harness bei unterbrochenen Antworten klären).
-DR-1280 2027-01-12 GET /v1/conversations/{id} added the new `interrupted` enum value to the `entries/items/hearing` response property for the response status `200`
-# DR-1286 (Einrichtungsseite im Browser des Open Voice Harness bauen: Anbieter, Key-Prüfung, Mikrofontest und erster Anruf).
-# Pasted-key inputs stay valid. Environment-backed setup adds a distinct outcome.
-DR-1286 2027-01-12 POST /v1/setup the request body was restructured into a oneOf, so a payload that was previously valid may no longer be accepted
-DR-1286 2027-01-12 POST /v1/setup added the new `env` enum value to the `store` response property for the response status `200`
-DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `400`
-DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `409`
-DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `413`
-DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `415`
-DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `422`
-DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `500`
-DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `502`
-# DR-1308 (Pi als dritten Coding-Agenten im Open Voice Harness unterstützen).
-# The settings responses include Pi in the list of built-in agents.
-DR-1308 2027-01-12 GET /v1/settings/capabilities added the new `pi` enum value to the `agents/items/name` response property for the response status `200`
-DR-1308 2027-01-12 PUT /v1/settings/capabilities added the new `pi` enum value to the `agents/items/name` response property for the response status `200`
-DR-1308 2027-01-12 POST /v1/settings/capabilities/apply added the new `pi` enum value to the `agents/items/name` response property for the response status `200`
-DR-1308 2027-01-12 POST /v1/settings/coding-agents added the new `pi` enum value to the `settings/agents/items/name` response property for the response status `200`

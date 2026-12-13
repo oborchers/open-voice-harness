@@ -34,6 +34,14 @@ combinations are unavailable.
   uses a counted, capped allowlist with a zero-violation baseline. HTTP routes are allowed.
 - Core packages contain no owner-specific names, home paths or service hosts.
 
+## API deprecations
+
+Mark deprecated operations in `schemas/runtime.json`.
+Announce the replacement and earliest removal date in the release notes.
+Publish the deprecation before removing the operation. Removal is allowed
+from the `x-sunset` date (UTC) on. Follow the [runtime contract](docs/runtime-contract.md#api-deprecations)
+for sunset annotations and exceptions.
+
 ## Tests
 
 `bun run test` blocks network APIs and subprocess escapes. Real loopback listeners

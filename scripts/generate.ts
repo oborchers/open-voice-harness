@@ -1,6 +1,7 @@
 import { providerContracts } from './provider-contracts';
 import { openApiValue } from './openapi';
 import { artifact } from './artifacts';
+import { operationDeprecation } from './contract-policy';
 import { format, resolveConfig } from 'prettier';
 import type { JSONSchema4 } from 'json-schema';
 import { compile } from 'json-schema-to-typescript';
@@ -10,6 +11,8 @@ import type { AnySchema } from 'ajv';
 import standaloneCode from 'ajv/dist/standalone/index.js';
 
 interface Route {
+  deprecated?: boolean;
+  'x-sunset'?: string;
   request?: string;
   response: string;
   stream?: boolean;
@@ -182,6 +185,7 @@ const paths = Object.fromEntries(
         method,
         {
           operationId: `${method}_${path.replaceAll('/', '_')}`,
+          ...operationDeprecation(route, `${method.toUpperCase()} ${path}`),
           ...(route.parameters ? { parameters: route.parameters } : {}),
           ...(route.idempotent
             ? {
