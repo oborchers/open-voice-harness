@@ -1,3 +1,4 @@
+import { plainMcpServer } from '@ovh/core/contracts';
 import type { ActiveVoiceTool, Request, Task } from '@ovh/core/contracts';
 import { approvalView } from './approvals';
 import type { ApprovalView } from './approvals';
@@ -94,13 +95,39 @@ function taskView(task: Task, approvals: ApprovalView[]): TaskView {
     approvals,
   };
 }
+const builtinToolLabels = new Map([
+  ['bash', 'Run command'],
+  ['read', 'Read file'],
+  ['write', 'Write file'],
+  ['edit', 'Edit file'],
+  ['glob', 'Find files'],
+  ['grep', 'Search files'],
+  ['web_fetch', 'Open web page'],
+  ['web_search', 'Search the web'],
+  ['mcp_discover', 'Discover tools'],
+  ['mcp_list', 'List tool servers'],
+  ['mcp_result', 'Read tool result'],
+]);
+
+export type VoiceToolView = ActiveVoiceTool & { label: string };
+
+function words(name: string): string {
+  return name.replace(/_+/g, ' ');
+}
+
+function voiceToolLabel(name: string): string {
+  const server = plainMcpServer(name);
+  if (server) return `${words(server)}: ${words(name.slice(server.length + 2))}`;
+  return builtinToolLabels.get(name) ?? words(name);
+}
+
 export interface Board {
   tasks: TaskView[];
   /** Open requests that belong to no task. */
   loose: ApprovalView[];
   waiting: number;
   summary: string;
-  voiceTools: ActiveVoiceTool[];
+  voiceTools: VoiceToolView[];
 }
 function summary(tasks: TaskView[], approvals: ApprovalView[]): string {
   const [first] = approvals;
@@ -131,10 +158,13 @@ export function taskBoard(
       ),
     )
     .sort((a, b) => Number(b.tone === 'needs') - Number(a.tone === 'needs'));
-  const voiceTools = Object.values(activeVoiceTools);
+  const voiceTools = Object.values(activeVoiceTools).map((tool) => ({
+    ...tool,
+    label: voiceToolLabel(tool.name),
+  }));
   const toolStatus =
     voiceTools.length === 1
-      ? `Running ${voiceTools[0]!.name}`
+      ? `Running ${voiceTools[0]!.label}`
       : voiceTools.length > 1
         ? `${voiceTools.length} voice tools are running`
         : '';

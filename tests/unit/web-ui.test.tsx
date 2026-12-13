@@ -1672,7 +1672,7 @@ test('a page that may not load says why', async () => {
   expect(activePanel().textContent).toContain('Your profile refers to no keys.');
 });
 
-test('running voice tools show their elapsed time after reconnect and disappear when done', async () => {
+test('running voice tools show readable labels, raw names and elapsed time after reconnect', async () => {
   const app = fakes();
   await render(app);
   const startedAt = new Date(Date.now() - 15000).toISOString();
@@ -1680,13 +1680,16 @@ test('running voice tools show their elapsed time after reconnect and disappear 
   await push(() =>
     app.events().snapshot({
       ...snapshot(1),
-      activeVoiceTools: [{ id, name: 'catalog__lookup', startedAt }],
+      activeVoiceTools: [{ id, name: 'catalog__check_availability', startedAt }],
     }),
   );
   expect(named('Tasks, 1 running')).toBeDefined();
   if (!page().includes('Running voice tools')) await click('Tasks, 1 running');
   const list = document.querySelector('[aria-label="Running voice tools"]');
-  expect(list?.textContent).toContain('catalog__lookup');
+  expect(list?.querySelector('[title="catalog__check_availability"]')?.textContent).toBe(
+    'catalog: check availability',
+  );
+  expect(list?.textContent).not.toContain('catalog__check_availability');
   expect(list?.textContent).toMatch(/1[5-9] s/);
   await push(() => app.env.tick());
 
@@ -1701,7 +1704,7 @@ test('running voice tools show their elapsed time after reconnect and disappear 
       }),
     ),
   );
-  expect(document.querySelector('[aria-label="Running voice tools"]')?.textContent).toContain(
-    'read',
-  );
+  expect(
+    document.querySelector('[aria-label="Running voice tools"] [title="read"]')?.textContent,
+  ).toBe('Read file');
 });
