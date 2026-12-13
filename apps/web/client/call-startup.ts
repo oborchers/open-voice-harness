@@ -22,6 +22,11 @@ export class CallStartup {
   newProvider(): void {
     this.phases.clear();
   }
+  socketOpened(): void {
+    // The replacement socket cannot send controls until its hello is accepted.
+    this.enabled = false;
+    this.mark('socket_open');
+  }
   mark(phase: CallStartMark['phase'], detail?: StartupDetail): void {
     const atMs = this.clock?.();
     if (atMs === undefined || this.clickedAt === undefined || this.phases.has(phase)) return;

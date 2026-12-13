@@ -259,6 +259,17 @@ test('the initial ready tone requires active ICE and records its actual scheduli
   expect(marks.at(-1)).toMatchObject({ sinceClickMs: 200 });
   f.audio.mediaReady?.();
   expect(f.plays).toEqual(['ready']);
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'provider_generation', providerGen: 2 }),
+  );
+  await settle();
+  f.network.closed();
+  f.time.advance(500);
+  const before = f.sent.length;
+  f.network.open();
+  expect(
+    f.sent.slice(before).map((raw) => parseAudioControl(JSON.parse(String(raw))).type),
+  ).toEqual(['hello']);
   await f.client.finish();
 });
 

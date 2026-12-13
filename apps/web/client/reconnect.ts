@@ -1,5 +1,5 @@
 import { retryDelay } from '@ovh/core/contracts';
-import type { ClientLink, Scheduler } from '@ovh/core/contracts';
+import type { AudioWelcome, ClientLink, Scheduler } from '@ovh/core/contracts';
 import type { ClientPorts } from './ports';
 
 /** Socket generations suppress late close/data callbacks from replaced links. */
@@ -63,4 +63,18 @@ export class Reconnect {
     this.link?.close();
     this.link = undefined;
   }
+}
+
+export function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | undefined): boolean {
+  return (
+    [
+      'client_outdated',
+      'provider_unavailable',
+      'instructions_too_long',
+      'invalid_audio_control',
+      'taken_over',
+      'provider_ended',
+    ].includes(reason) ||
+    (!welcome && ['cost_limit', 'limit', 'provider_limit', 'wake_limit'].includes(reason))
+  );
 }

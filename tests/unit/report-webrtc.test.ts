@@ -20,12 +20,12 @@ const sample = (seq: number, data: JsonValue, type = 'playback.webrtc_stats') =>
   });
 
 test('startup reports browser time, server time and only observed connection phases', () => {
-  const mark: CallStartMark = {
+  const mark = {
     phase: 'ice_pair_selected',
     atMs: Date.parse('2026-12-11T12:00:03.250Z'),
     sinceClickMs: 1800,
     selectedPair: { local: { kind: 'relay', relayProtocol: 'tls' }, remote: { kind: 'host' } },
-  };
+  } satisfies CallStartMark;
   const control = {
     type: 'call_start' as const,
     clientGen: 1,

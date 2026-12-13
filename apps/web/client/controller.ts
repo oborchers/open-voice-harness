@@ -9,7 +9,7 @@ import type {
 } from '@ovh/core/contracts';
 import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
-import { Reconnect } from './reconnect';
+import { Reconnect, terminalBeforeWelcome } from './reconnect';
 import { CallStartup } from './call-startup';
 import type { ClientPorts, DeviceEvents, VoiceDevice } from './ports';
 
@@ -193,7 +193,7 @@ export class VoiceClient {
   private opened(token: number): void {
     if (token !== this.token) return;
     this.socketReady = true;
-    this.startup.mark('socket_open');
+    this.startup.socketOpened();
     this.diagnosticCount = 0;
     const played = this.lastProgress;
     this.send({
@@ -256,9 +256,7 @@ export class VoiceClient {
   }
   private async liveEvent(event: LiveEvent, token: number): Promise<void> {
     if (event.providerGen !== this.welcome?.providerGen) return;
-    if (event.type === 'transcript' && event.role === 'user')
-      this.ports.record?.('received words', event.text);
-    if (confirmsUser(event)) this.device?.confirmUser?.();
+    this.observeLiveActivity(event);
     if (event.type === 'transportRenewed') this.transportReady(event.phase === 'completed');
     else if (event.type === 'rtc.offer_requested') await this.offer(token);
     else if (event.type === 'rtc.close_requested') {
@@ -272,6 +270,11 @@ export class VoiceClient {
     this.providerReady = ready;
     if (this.phase === 'active') this.ports.status(ready ? 'active' : 'reconnecting');
     else if (ready) this.ready();
+  }
+  private observeLiveActivity(event: LiveEvent): void {
+    if (event.type === 'transcript' && event.role === 'user')
+      this.ports.record?.('received words', event.text);
+    if (confirmsUser(event)) this.device?.confirmUser?.();
   }
   private async offer(token: number): Promise<void> {
     const generation = this.welcome?.providerGen;
@@ -589,19 +592,5 @@ function confirmsUser(event: LiveEvent): boolean {
   return (
     event.type === 'userActivity' ||
     (event.type === 'transcript' && event.role === 'user' && !!event.text.trim())
-  );
-}
-
-function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | undefined): boolean {
-  return (
-    [
-      'client_outdated',
-      'provider_unavailable',
-      'instructions_too_long',
-      'invalid_audio_control',
-      'taken_over',
-      'provider_ended',
-    ].includes(reason) ||
-    (!welcome && ['cost_limit', 'limit', 'provider_limit', 'wake_limit'].includes(reason))
   );
 }

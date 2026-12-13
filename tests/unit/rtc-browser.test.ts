@@ -53,6 +53,7 @@ export function rtcFixture(source?: MediaStream) {
   const order: string[] = [];
   const controls: AudioControl[] = [];
   const states: DeviceState[] = [];
+  const startup: string[] = [];
   let errors = 0;
   const began = Date.parse(time.clock.now());
   const now = () => Date.parse(time.clock.now()) - began + 100;
@@ -107,7 +108,10 @@ export function rtcFixture(source?: MediaStream) {
       sender,
       getSenders: () => [sender],
       iceGatheringState: 'complete',
+      iceConnectionState: 'new',
       connectionState: 'new',
+      onicecandidate: null as RTCPeerConnection['onicecandidate'],
+      oniceconnectionstatechange: null as (() => void) | null,
       localDescription: { type: 'offer', sdp: 'offer' },
       ontrack: null as
         | ((event: {
@@ -200,6 +204,8 @@ export function rtcFixture(source?: MediaStream) {
       controls.push(c);
     },
     state: (s: DeviceState) => states.push(s),
+    startup: (phase: string) => startup.push(phase),
+    mediaReady: () => startup.push('media_ready'),
     audio() {},
     speech() {},
     error() {
@@ -208,6 +214,7 @@ export function rtcFixture(source?: MediaStream) {
   };
   const rtc = new RtcMedia(welcome, events, environment);
   return {
+    startup,
     rtc,
     peers,
     audios,
@@ -257,6 +264,26 @@ export function rtcFixture(source?: MediaStream) {
     },
   };
 }
+test('ICE alone is observed separately from media readiness', async () => {
+  const f = rtcFixture();
+  await f.open();
+  const peer = f.peers[0]!;
+  peer.onicecandidate?.call(
+    peer as unknown as RTCPeerConnection,
+    { candidate: { candidate: 'candidate' } } as RTCPeerConnectionIceEvent,
+  );
+  peer.iceConnectionState = 'connected';
+  peer.oniceconnectionstatechange?.();
+  expect(f.rtc.connected()).toBe(false);
+  expect(f.startup).toContain('ice_first_candidate');
+  expect(f.startup).toContain('ice_connected');
+  expect(f.startup).not.toContain('media_ready');
+  peer.connectionState = 'connected';
+  peer.onconnectionstatechange?.();
+  expect(f.rtc.connected()).toBe(true);
+  expect(f.startup.slice(-2)).toEqual(['peer_connected', 'media_ready']);
+  f.rtc.closePeer();
+});
 
 test('RTC adds the shared processed microphone before the empty channel and uses remote srcObject', async () => {
   const f = rtcFixture();

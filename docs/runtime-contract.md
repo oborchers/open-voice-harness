@@ -1902,7 +1902,7 @@ The existing authenticated `/v1/audio` WebSocket carries signaling:
    through the peer connection. `sendAudio` returns false for this adapter.
    Reflected sideband audio establishes activity only. It is not relayed as PCM
    and cannot establish rendered delivery or a `heard` receipt. The browser
-   plays its ready tone after the media connection, server readiness and local
+   plays its ready tone after the peer connection, server readiness and local
    audio setup are all ready.
 
 The provider data channel has an empty `allowed_client_events` list.

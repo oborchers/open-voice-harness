@@ -131,14 +131,17 @@ export class RtcMedia {
       }
     };
     peer.oniceconnectionstatechange = () => {
-      if (this.peer === peer && this.connected()) {
+      if (this.peer === peer && ['connected', 'completed'].includes(peer.iceConnectionState)) {
         this.metrics?.connected(this.environment.now());
         this.events.startup?.('ice_connected');
-        this.events.mediaReady?.();
       }
     };
     peer.onconnectionstatechange = () => {
-      if (this.peer === peer && peer.connectionState === 'failed')
+      if (this.peer !== peer) return;
+      if (peer.connectionState === 'connected') {
+        this.events.startup?.('peer_connected');
+        this.events.mediaReady?.();
+      } else if (peer.connectionState === 'failed')
         this.send({ type: 'webrtc_failed', ...this.generations() });
     };
     const offer = await peer.createOffer();
@@ -197,7 +200,7 @@ export class RtcMedia {
     }
   }
   connected(): boolean {
-    return ['connected', 'completed'].includes(this.peer?.iceConnectionState ?? '');
+    return this.peer?.connectionState === 'connected';
   }
   private schedule(peer: RTCPeerConnection): void {
     this.cancel?.();
