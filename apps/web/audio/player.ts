@@ -13,7 +13,6 @@ export interface PlayerMetrics {
   concealed: number;
   underruns: number;
   rebufferings: number;
-  backlogFaults: number;
 }
 export interface LocalStop {
   sampleRate: number;
@@ -33,7 +32,6 @@ export class Player {
   private readonly startupMs: number;
   private readonly trimBacklogSilence: boolean;
   private readonly output: OutputActivity;
-  private catchingUp = false;
   private deviceQuietTrimmed = 0;
   get playing(): boolean {
     return this.output.playing;
@@ -47,8 +45,10 @@ export class Player {
     concealed: 0,
     underruns: 0,
     rebufferings: 0,
-    backlogFaults: 0,
   };
+  renderDelayMs = 0;
+  private nextRenderFrame: number | undefined;
+  private relayClockOffset = Infinity;
   private buffering = true;
   private firstQueuedAt = -1;
   private cleanSince = 0;
@@ -95,6 +95,9 @@ export class Player {
     this.ledger.clear(true);
     this.buffering = true;
     this.firstQueuedAt = -1;
+    this.nextRenderFrame = undefined;
+    this.renderDelayMs = 0;
+    this.relayClockOffset = Infinity;
     this.expectedPosition = undefined;
     this.suppression = false;
     this.speaking = false;
@@ -103,7 +106,6 @@ export class Player {
     this.lastRenderMs = -Infinity;
     this.deviceRendered = 0;
     this.deviceQuietTrimmed = 0;
-    this.catchingUp = false;
     this.output.reset();
     this.ducking.reset();
     this.lastOutput = 0;
@@ -136,8 +138,23 @@ export class Player {
     this.ring.push(samples);
     this.ledger.queued(this.resampler.sourceStart, samples.length, 24000 / this.rate);
     if (this.firstQueuedAt < 0 && this.ring.size) this.firstQueuedAt = now;
-    if ((this.ring.size / this.rate) * 1000 > this.backlogMs) this.metrics.backlogFaults++;
+    const expectedAt = this.expectedArrival(now, h.relayReceivedAtMs);
+    if (this.buffering && this.ring.size) this.scheduleStart(expectedAt);
     return true;
+  }
+  private expectedArrival(now: number, relayTime: number | undefined): number {
+    if (relayTime === undefined) return now;
+    // The fastest observed delivery establishes the offset between clocks.
+    this.relayClockOffset = Math.min(this.relayClockOffset, now - relayTime);
+    return relayTime + this.relayClockOffset;
+  }
+  private scheduleStart(expectedAt: number): void {
+    const readyAt =
+      this.ring.size >= (this.rate * this.targetMs) / 1000
+        ? expectedAt
+        : expectedAt + this.startupMs;
+    const frame = Math.ceil((readyAt * this.rate) / 1000);
+    this.nextRenderFrame = Math.min(this.nextRenderFrame ?? frame, frame);
   }
   private release(samples: Int16Array): boolean {
     const rms = Math.sqrt(
@@ -173,13 +190,15 @@ export class Player {
     this.ledger.clear();
     this.buffering = true;
     this.firstQueuedAt = -1;
+    this.nextRenderFrame = undefined;
+    this.renderDelayMs = 0;
+    this.relayClockOffset = Infinity;
     this.suppression = true;
     this.quietSamples = 0;
     this.audibleAt = -Infinity;
     this.epoch++;
     this.fadeLeft = Math.ceil(this.rate * 0.005);
     this.fading = true;
-    this.catchingUp = false;
     this.output.reset();
     return {
       sampleRate: this.rate,
@@ -193,9 +212,12 @@ export class Player {
     this.lastRenderMs = (frame / this.rate) * 1000;
     const stop = this.flush(frame);
     const output = channels[0];
-    if (!output) return stop;
+    if (!output) {
+      this.measureRenderDelay(frame, 0);
+      return stop;
+    }
     const now = (frame / this.rate) * 1000;
-    this.recoverBacklog();
+    this.recoverBacklog(frame);
     if (
       this.buffering &&
       this.ring.size &&
@@ -221,6 +243,7 @@ export class Player {
         if (Math.abs(sample) > 0.005) this.audibleAt = (frame / this.rate) * 1000;
       }
     }
+    this.measureRenderDelay(frame, consumed);
     this.record(consumed, output.length, now);
     // Activity measures source output, before local attenuation.
     if (!this.suppression) this.output.render(output);
@@ -229,17 +252,27 @@ export class Player {
     channels.slice(1).forEach((channel) => channel.set(output));
     return stop;
   }
-  private recoverBacklog(): void {
+  private measureRenderDelay(frame: number, consumed: number): void {
+    const due = this.nextRenderFrame;
+    this.renderDelayMs = (this.lateFrames(frame) * 1000) / this.rate;
+    if (!this.ring.size) this.nextRenderFrame = undefined;
+    else if (due !== undefined) this.nextRenderFrame = due + consumed;
+  }
+  private lateFrames(frame: number): number {
+    return Math.max(0, frame - (this.nextRenderFrame ?? frame));
+  }
+  private recoverBacklog(frame: number): void {
     if (!this.trimBacklogSilence) return;
-    if (this.ring.size > (this.rate * this.backlogMs) / 1000) this.catchingUp = true;
-    if (!this.catchingUp) return;
-    const excess = Math.max(0, this.ring.size - Math.ceil((this.rate * this.targetMs) / 1000));
-    const skipped = this.ring.trimSilence(excess, Math.round(this.rate / 100));
+    const late = this.lateFrames(frame);
+    if (late <= (this.rate * this.backlogMs) / 1000) return;
+    const reserve = Math.ceil((this.rate * this.targetMs) / 1000);
+    const excess = Math.max(0, this.ring.size - reserve);
+    const skipped = this.ring.trimSilence(Math.min(late, excess), Math.round(this.rate / 100));
     this.ledger.consume(skipped, false);
     const before = this.quietTrimmed();
     this.deviceQuietTrimmed += skipped;
+    if (this.nextRenderFrame !== undefined) this.nextRenderFrame += skipped;
     this.metrics.discarded += this.quietTrimmed() - before;
-    if (skipped === excess) this.catchingUp = false;
   }
   private quietTrimmed(): number {
     return Math.floor((this.deviceQuietTrimmed * 24000) / this.rate);

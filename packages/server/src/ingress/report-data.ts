@@ -29,7 +29,7 @@ const timelineFields = new Set([
   'details',
   'queueSamples',
   'sampleRate',
-  'backlogFaults',
+  'renderDelayMs',
   'playing',
   'speaking',
   'rtcMutedOutputMs',

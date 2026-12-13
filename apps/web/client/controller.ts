@@ -465,7 +465,7 @@ export class VoiceClient {
       targetMs: event.targetMs,
       underruns: event.metrics.underruns,
       rebufferings: event.metrics.rebufferings,
-      backlogFaults: event.metrics.backlogFaults,
+      renderDelayMs: event.renderDelayMs,
     });
     this.send({
       type: 'media_output',
@@ -476,7 +476,7 @@ export class VoiceClient {
     this.latency(event, welcome.player.backlogMs ?? 500);
   }
   private latency(event: Extract<WorkletEvent, { type: 'progress' }>, backlogMs: number): void {
-    const fault = event.queue > (event.rate * backlogMs) / 1000;
+    const fault = event.renderDelayMs > backlogMs;
     if (!this.replayGap && (fault || this.latencyFault))
       this.ports.status(fault ? 'playback_latency_fault' : this.phase);
     this.latencyFault = fault;

@@ -38,11 +38,12 @@ const start = () => [event('connection.client'), event('connection.provider')];
 const checks = (events: Event[], overrides = {}) =>
   sessionReport(events, { ...profile, report: overrides }).findings.map((f) => f.check);
 
-test('owner-log excerpts detect restart output and persistent backlog; second listening test passes', () => {
+test('owner-log excerpts detect restart output and idle failures without treating queue depth as delay', () => {
   const failed = sessionReport(faulty.map(parseEvent), profile);
   expect(failed.status).toBe('FAIL');
-  for (const check of ['unsolicited_output', 'sustained_backlog', 'missing_idle_close'])
-    expect(failed.findings.map((f) => f.check)).toContain(check);
+  expect(new Set(failed.findings.map((f) => f.check))).toEqual(
+    new Set(['unsolicited_output', 'missing_idle_close']),
+  );
   const passed = sessionReport(healthy.map(parseEvent), profile);
   expect(passed.status).toBe('PASS');
   expect(passed.findings).toEqual([]);
@@ -88,30 +89,43 @@ test('fresh speech, provider user activity and spoken delivery allow output; sil
     ]),
   ).toEqual(['unsolicited_output']);
 });
-test('transient backlog, drained queue and new epochs do not accumulate a sustained fault', () => {
-  const q = (s: number, samples: number, epoch = 1, rate = 24000) =>
-    event('playback.diagnostic', s, {
-      queueSamples: samples,
-      sampleRate: rate,
-      playbackEpoch: epoch,
-    });
+test('Gemini-sized buffers and GPT-Live cadence report no delay while audio renders on time', () => {
+  for (const queueSamples of [30865, 2880]) {
+    const observations = Array.from({ length: 8 }, (_, s) =>
+      event('playback.diagnostic', s, {
+        time: s * 1000,
+        queueSamples,
+        sampleRate: 24000,
+        playbackEpoch: 1,
+        renderDelayMs: 0,
+      }),
+    );
+    expect(checks([...start(), ...observations])).toEqual([]);
+  }
+});
+test('sustained playback delay requires timed observations in the same playback epoch', () => {
+  const observation = (time: number, renderDelayMs: number, playbackEpoch = 1) =>
+    event('playback.diagnostic', 0, { time, renderDelayMs, playbackEpoch, queueSamples: 120 });
   expect(
     checks([
       ...start(),
-      q(1, 24000),
-      q(5, 24000),
-      q(6, 0),
-      q(7, 24000),
-      q(11, 24000, 2),
-      q(12, 24000, 2),
-      q(13, 1, 2, 0),
+      observation(1000, 700),
+      observation(5000, 700),
+      observation(6000, 0),
+      observation(7000, 700),
+      observation(11000, 700, 2),
+      observation(12000, 700, 2),
+      observation(0, 700, 2),
+      observation(4000, 700, 2),
     ]),
   ).toEqual([]);
-  expect(checks([...start(), q(1, 24000), q(6, 24000)])).toEqual(['sustained_backlog']);
+  const delayed = Array.from({ length: 6 }, (_, s) => observation(s * 1000, 700));
+  expect(checks([...start(), ...delayed])).toEqual(['sustained_playback_delay']);
+  expect(checks([...start(), ...delayed], { backlogMs: 700 })).toEqual([]);
   expect(
     checks([
       ...start(),
-      event('playback.diagnostic', 1, { queueSamples: 4 }),
+      event('playback.diagnostic', 1, { renderDelayMs: 800 }),
       event('playback.diagnostic'),
     ]),
   ).toEqual([]);

@@ -25,6 +25,7 @@ export type WorkletEvent =
       frame: number;
       quantum: number;
       queue: number;
+      renderDelayMs: number;
       targetMs: number;
       playing: boolean;
     }

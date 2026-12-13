@@ -431,11 +431,13 @@ These are software defaults, not a measured audibility guarantee for every devic
 The configured idle interval starts after the client observes output end.
 Provider arrivals use the same RMS floor and cannot establish rendered delivery.
 
-The WebSocket player grows its queue to keep provider bursts in order. Above
-`profile.player.backlogMs` (default 500 ms), it can catch up by skipping whole
-10 ms blocks containing only zero samples. Nonzero samples and partial blocks
-remain queued. Set `profile.player.trimBacklogSilence = false` to keep every
-silent block as well. Playback reports trimmed silence separately in
+The WebSocket player grows its queue to keep provider bursts in order. If
+measured render delay exceeds `profile.player.backlogMs` (default 500 ms),
+it can catch up by skipping whole 10 ms blocks containing only zero samples.
+It skips at most the observed delay and keeps its target reserve. Nonzero
+samples and partial blocks remain queued. Set
+`profile.player.trimBacklogSilence = false` to keep every silent block as well.
+Playback reports trimmed silence separately in
 `quietTrimmed` and includes it in `discarded`. Rendered sample counts reflect
 device output.
 `idle.active`, `idle.away`, `idle.standby`, `idle.closed` and `idle.waking`
@@ -514,7 +516,17 @@ The provisional release rule needs local speech end and 200 ms of quiet provider
 PCM. Silence does not prove a semantic response boundary.
 
 The adaptive player starts at 120 ms and stays within the profile's bounds,
-normally 60 to 240 ms. It reports underruns, rebuffering and backlog above 500 ms.
+normally 60 to 240 ms. It reports underruns, rebuffering, queue depth and
+`renderDelayMs`. This delay compares the worklet clock with the next scheduled
+sample of available audio. The schedule starts when the buffer reaches its
+target or the startup wait expires. After an underrun, relay timestamps
+distinguish packets delayed in transit from a fresh provider burst. It
+advances with the samples played or skipped and resets when the queue drains
+or playback stops. Early audio can fill the queue while playback stays on
+schedule. The browser warns when render delay exceeds
+`profile.player.backlogMs` (default 500 ms). This measurement uses the
+AudioContext clock and cannot observe a suspended context or drift at the
+output device. First output and underruns have separate diagnostics.
 Receipts distinguish source samples at 24 kHz from concealed device-rate samples.
 `renderSampleRate` identifies the latter clock. Earcons use the same context but
 do not enter the content ledger. Receipts include evidence flags. Primary Live
@@ -1971,7 +1983,9 @@ unknown. Missing usage is unknown, never a zero-cost connection. Dispatcher mode
 tool costs and unknown summary outcomes are not measured by this estimate.
 It is not a provider invoice or a complete session total.
 
-Configure thresholds in any trusted profile:
+The report uses `backlogMs` and `sustainedBacklogSeconds` to check observed
+render delay. Reports without render-delay observations have no evidence for
+this check. Configure report thresholds in any trusted profile:
 
 ```toml
 [profile.report]

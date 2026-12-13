@@ -50,7 +50,7 @@ const numbers = [
   'sampleRate',
   'queueSamples',
   'targetMs',
-  'backlogFaults',
+  'renderDelayMs',
   'underruns',
   'probability',
   'rtcMutedOutputMs',

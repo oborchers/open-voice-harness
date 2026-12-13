@@ -535,7 +535,7 @@ export class VoiceRelay implements AudioRelay {
     });
   }
   private output(event: Extract<LiveEvent, { type: 'audio' }>): void {
-    const packet = outputPacket(event, this.session);
+    const packet = outputPacket(event, this.session, this.now());
     if (
       !this.options.live.negotiate &&
       audiblePacket(packet, this.options.profile.player?.outputSilenceRms ?? 0.001)

@@ -7,13 +7,15 @@ function header(value: unknown): AudioHeader {
   if (!value || typeof value !== 'object') throw new Error('Invalid audio header');
   const record = value as { [key: string]: unknown };
   const properties = audioSpec.header.properties;
-  if (Object.keys(record).length !== Object.keys(properties).length)
+  const required: readonly string[] = audioSpec.header.required;
+  if (Object.keys(record).some((key) => !Object.hasOwn(properties, key)))
     throw new Error('Invalid audio header fields');
   for (const [key, rule] of Object.entries(properties)) {
+    if (!Object.hasOwn(record, key) && !required.includes(key)) continue;
     const n = record[key];
     if (typeof n !== 'number' || !Number.isSafeInteger(n)) throw new Error('Invalid audio number');
     if ('const' in rule && n !== rule.const) throw new Error('Invalid audio constant');
-    if ('minimum' in rule && (n < rule.minimum || n > rule.maximum))
+    if (('minimum' in rule && n < rule.minimum) || ('maximum' in rule && n > rule.maximum))
       throw new Error('Invalid audio range');
   }
   return value as AudioHeader;

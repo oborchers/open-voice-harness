@@ -20,7 +20,7 @@ export class ReportChecks {
   private speaking = false;
   private playing = false;
   private speechAt = -Infinity;
-  private backlogAt: number | undefined;
+  private delayedAt: number | undefined;
   private epoch: unknown;
   private readonly reported = new Set<string>();
   private readonly calls = new Set<string>();
@@ -42,7 +42,7 @@ export class ReportChecks {
     this.input(e);
     this.output(e);
     this.measure(e);
-    if (e.type === 'playback.diagnostic') this.backlog(e);
+    if (e.type === 'playback.diagnostic') this.renderDelay(e);
     this.inactivity(e);
     if (e.type === 'live.closed' || e.type === 'provider.close_requested') this.open = false;
   }
@@ -143,14 +143,14 @@ export class ReportChecks {
       this.paid = true;
       this.quietAt = now;
       this.speaking = this.playing = false;
-      this.backlogAt = undefined;
+      this.delayedAt = undefined;
       this.reported.clear();
     }
     if (e.type === 'connection.client' && e.clientGen !== this.client) {
       this.client = e.clientGen;
       this.prompted = false;
       this.speechAt = -Infinity;
-      this.backlogAt = undefined;
+      this.delayedAt = undefined;
     }
   }
   private work(e: Event): void {
@@ -170,30 +170,25 @@ export class ReportChecks {
     if (e.type === 'wake.first_output' && typeof n === 'number' && n > this.t.firstWordMs)
       this.flag('slow_first_word', e, `${n} ms until first observed output after wake.`);
   }
-  private backlog(e: Event): void {
+  private renderDelay(e: Event): void {
     const d = eventData(e);
-    if (
-      typeof d['queueSamples'] !== 'number' ||
-      typeof d['sampleRate'] !== 'number' ||
-      d['sampleRate'] <= 0
-    )
-      return;
+    const ms = d['renderDelayMs'];
+    const now = d['time'];
+    if (typeof ms !== 'number' || typeof now !== 'number') return;
     if (this.epoch !== d['playbackEpoch']) {
-      this.backlogAt = undefined;
+      this.delayedAt = undefined;
       this.epoch = d['playbackEpoch'];
     }
-    const ms = (d['queueSamples'] * 1000) / d['sampleRate'];
     if (ms <= this.t.backlogMs) {
-      this.backlogAt = undefined;
+      this.delayedAt = undefined;
       return;
     }
-    const now = Date.parse(e.time);
-    this.backlogAt ??= now;
-    if (now - this.backlogAt >= this.t.sustainedBacklogSeconds * 1000)
+    if (this.delayedAt === undefined || now < this.delayedAt) this.delayedAt = now;
+    if (now - this.delayedAt >= this.t.sustainedBacklogSeconds * 1000)
       this.flag(
-        'sustained_backlog',
+        'sustained_playback_delay',
         e,
-        `${ms.toFixed(0)} ms queued for at least ${this.t.sustainedBacklogSeconds} seconds.`,
+        `Playback was ${ms.toFixed(0)} ms behind schedule after at least ${this.t.sustainedBacklogSeconds} seconds of observed delay.`,
       );
   }
 }

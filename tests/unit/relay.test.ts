@@ -37,7 +37,9 @@ test('relay negotiates generations, transports PCM and logs metadata only', () =
   f.relay.receive(c.link, encodeAudio(stale));
   expect(f.live.audio).toHaveLength(1);
   f.output();
-  expect(decodeAudio(c.sent.at(-1) as Uint8Array).samples).toEqual(packet.samples);
+  const output = decodeAudio(c.sent.at(-1) as Uint8Array);
+  expect(output.samples).toEqual(packet.samples);
+  expect(output.header.relayReceivedAtMs).toBe(Date.parse(f.time.clock.now()));
   f.emit({
     type: 'audio',
     providerGen: 0,

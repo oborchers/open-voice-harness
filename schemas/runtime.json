@@ -2300,6 +2300,11 @@
         "sampleRate": {
           "const": 24000
         },
+        "relayReceivedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Relay clock timestamp for provider PCM. Absent on microphone packets."
+        },
         "samples": {
           "type": "integer",
           "minimum": 1,
@@ -2677,9 +2682,10 @@
               "type": "number",
               "minimum": 0
             },
-            "backlogFaults": {
+            "renderDelayMs": {
               "type": "number",
-              "minimum": 0
+              "minimum": 0,
+              "description": "Time by which available PCM is behind its local render schedule, independent of queue depth."
             },
             "captureRate": {
               "type": "number",

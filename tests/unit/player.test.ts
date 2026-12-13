@@ -210,16 +210,14 @@ test('startup reserve absorbs 50 ms jitter while 150 and 350 ms stalls cause dis
     expect(p.progress().status).toBe('uncertain');
   }
 });
-test('backlog and missing ranges are visible without dropping excess packets or repeating duplicates', () => {
+test('growing the queue preserves excess packets and missing ranges without repeating duplicates', () => {
   const p = player();
   expect(p.receive(packet(24000), 0)).toBe(true);
-  expect(p.metrics.backlogFaults).toBe(1);
   expect(p.receive(packet(24000), 0)).toBe(false);
   expect(p.receive(packet(24000, 24000), 0)).toBe(true);
   expect(p.receive(packet(2400, 48000), 0)).toBe(true);
   expect(p.metrics.discarded).toBe(0);
   expect(p.queuedSamples).toBe(50400);
-  expect(p.metrics.backlogFaults).toBe(3);
   p.configure(1, 1, 2);
   const later = packet(2400, 1000);
   later.header.playbackEpoch = 2;
@@ -228,6 +226,56 @@ test('backlog and missing ranges are visible without dropping excess packets or 
   p.receive(later, 0);
   expect(p.metrics.missing).toBe(600);
   expect(() => new Player(24000, { minMs: 200, startupMs: 120 })).toThrow('targets');
+});
+test.each([
+  { provider: 'Gemini Live', packetsPerArrival: 10, leadPackets: 4, peakQueue: 33600 },
+  { provider: 'GPT-Live', packetsPerArrival: 1, leadPackets: 0, peakQueue: 4800 },
+])(
+  '$provider on-time playback follows the render schedule regardless of queue depth',
+  ({ packetsPerArrival, leadPackets, peakQueue }) => {
+    const p = player();
+    const out = channels(240);
+    let peak = 0;
+    let position = 0;
+    for (let ms = 0; ms < 8000; ms += 10) {
+      if (ms % (100 * packetsPerArrival) === 0) {
+        const count = packetsPerArrival + (ms === 0 ? leadPackets : 0);
+        for (let i = 0; i < count; i++) {
+          const audio = packet(2400, position, position % 9600 === 0 ? 0 : 8192);
+          audio.header.relayReceivedAtMs = 1800000000000 + ms;
+          p.receive(audio, ms);
+          position += 2400;
+        }
+        peak = Math.max(peak, p.queuedSamples);
+      }
+      p.render(out, ms * 24);
+      expect(p.renderDelayMs).toBe(0);
+    }
+    expect(peak).toBe(peakQueue);
+    expect(p.metrics.underruns).toBe(0);
+    expect(p.progress().quietTrimmed).toBe(0);
+    expect(p.metrics.rendered).toBeGreaterThan(180000);
+    p.render(out, 8700 * 24);
+    expect(p.renderDelayMs).toBeGreaterThan(500);
+  },
+);
+test('audio that was ready during a render stall stays late until the queue drains', () => {
+  const p = player();
+  p.receive(packet(4800), 0);
+  p.render(channels(2400), 0);
+  p.render([], 14400);
+  expect(p.renderDelayMs).toBe(500);
+  expect(p.queuedSamples).toBe(2400);
+  p.receive(packet(2400, 4800), 800);
+  p.render(channels(2400), 19200);
+  expect(p.renderDelayMs).toBe(700);
+  p.render(channels(2400), 21600);
+  expect(p.renderDelayMs).toBe(700);
+  p.render(channels(2400), 24000);
+  expect(p.renderDelayMs).toBe(0);
+  p.receive(packet(4800, 7200), 3000);
+  p.render(channels(2400), 72000);
+  expect(p.renderDelayMs).toBe(0);
 });
 test('device-rate render accounting does not mistake 48 kHz samples for 24 kHz source content', () => {
   const p = player(48000);
@@ -279,20 +327,20 @@ test('rendered quiet needs 600 ms, preserves low-level tails and follows profile
   expect(custom.playing).toBe(false);
 });
 
-test('quiet catch-up never renders discarded samples or skips audible backlog at either device rate', () => {
+test('quiet catch-up after a render stall skips only silence at either device rate', () => {
   for (const rate of [24000, 48000]) {
     const p = player(rate);
     const speech = packet(2400);
     p.receive(speech, 0);
-    p.receive(packet(24000, 2400, 0), 100);
+    p.receive(packet(24000, 2400, 0), 0);
     const out = channels(rate / 10);
     p.render(out, 0);
     expect(p.metrics.discarded).toBe(0);
     expect(p.metrics.rendered).toBeGreaterThan(2300);
-    p.render(out, rate / 10);
-    p.render(out, rate / 5);
+    p.render(out, rate * 0.8);
+    p.render(out, rate * 0.9);
     expect(p.queuedSamples).toBeLessThanOrEqual(rate * 0.12);
-    expect(p.metrics.discarded).toBeGreaterThan(18000);
+    expect(p.metrics.discarded).toBeGreaterThan(15000);
     expect(p.progress().quietTrimmed).toBe(p.metrics.discarded);
     expect(p.progress().evidence?.uninterrupted).toBe(false);
     expect(p.progress().evidence?.endConfirmed).toBe(false);

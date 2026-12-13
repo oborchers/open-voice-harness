@@ -18,7 +18,6 @@
         "sampleRate": 24000,
         "queueSamples": 0,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -145,7 +144,6 @@
         "sampleRate": 24000,
         "queueSamples": 3456,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -290,7 +288,6 @@
         "sampleRate": 24000,
         "queueSamples": 3392,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -435,7 +432,6 @@
         "sampleRate": 24000,
         "queueSamples": 3328,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -580,7 +576,6 @@
         "sampleRate": 24000,
         "queueSamples": 3264,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -725,7 +720,6 @@
         "sampleRate": 24000,
         "queueSamples": 3200,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -870,7 +864,6 @@
         "sampleRate": 24000,
         "queueSamples": 3136,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -1015,7 +1008,6 @@
         "sampleRate": 24000,
         "queueSamples": 3072,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -1160,7 +1152,6 @@
         "sampleRate": 24000,
         "queueSamples": 3008,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -1305,7 +1296,6 @@
         "sampleRate": 24000,
         "queueSamples": 2944,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -1450,7 +1440,6 @@
         "sampleRate": 24000,
         "queueSamples": 2880,
         "targetMs": 120,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -1595,7 +1584,6 @@
         "sampleRate": 24000,
         "queueSamples": 2816,
         "targetMs": 110,
-        "backlogFaults": 0,
         "underruns": 0
       }
     },
@@ -1701,7 +1689,6 @@
         "sampleRate": 24000,
         "queueSamples": 7072,
         "targetMs": 150,
-        "backlogFaults": 2,
         "underruns": 1
       }
     },
@@ -1859,7 +1846,6 @@
         "sampleRate": 24000,
         "queueSamples": 9408,
         "targetMs": 150,
-        "backlogFaults": 8,
         "underruns": 1
       }
     },
@@ -2004,7 +1990,6 @@
         "sampleRate": 24000,
         "queueSamples": 9344,
         "targetMs": 150,
-        "backlogFaults": 15,
         "underruns": 1
       }
     },
@@ -2162,7 +2147,6 @@
         "sampleRate": 24000,
         "queueSamples": 11680,
         "targetMs": 150,
-        "backlogFaults": 21,
         "underruns": 1
       }
     },
@@ -2307,7 +2291,6 @@
         "sampleRate": 24000,
         "queueSamples": 11616,
         "targetMs": 150,
-        "backlogFaults": 28,
         "underruns": 1
       }
     },
@@ -2452,7 +2435,6 @@
         "sampleRate": 24000,
         "queueSamples": 11552,
         "targetMs": 150,
-        "backlogFaults": 35,
         "underruns": 1
       }
     },
@@ -2610,7 +2592,6 @@
         "sampleRate": 24000,
         "queueSamples": 13888,
         "targetMs": 150,
-        "backlogFaults": 45,
         "underruns": 1
       }
     },
@@ -2768,7 +2749,6 @@
         "sampleRate": 24000,
         "queueSamples": 13824,
         "targetMs": 150,
-        "backlogFaults": 54,
         "underruns": 1
       }
     },
@@ -2913,7 +2893,6 @@
         "sampleRate": 24000,
         "queueSamples": 16160,
         "targetMs": 150,
-        "backlogFaults": 65,
         "underruns": 1
       }
     },
@@ -3058,7 +3037,6 @@
         "sampleRate": 24000,
         "queueSamples": 16096,
         "targetMs": 150,
-        "backlogFaults": 74,
         "underruns": 1
       }
     },
@@ -3190,7 +3168,6 @@
         "sampleRate": 24000,
         "queueSamples": 13632,
         "targetMs": 140,
-        "backlogFaults": 83,
         "underruns": 1
       }
     },

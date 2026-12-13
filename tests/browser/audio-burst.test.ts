@@ -4,7 +4,6 @@ import { chromium, type Browser } from 'playwright';
 
 const burstSamples = 192_000;
 const silenceSamples = 28_800;
-const trimmedSamples = 28_560;
 
 interface ProbeUrls {
   url: string;
@@ -110,14 +109,13 @@ async function verifyBurst(browser: Browser, urls: ProbeUrls, trim: boolean): Pr
     expect(first.data.progress.rendered).toBeGreaterThan(0);
     expect(first.data.progress.samplePosition).toBeLessThan(burstSamples);
     expect(Date.parse(complete.time)).toBeGreaterThan(Date.parse(first.time));
-    const discarded = trim ? trimmedSamples : 0;
     expect(complete.data.progress).toMatchObject({
       samplePosition: burstSamples,
       positionConfidence: 'exact',
       received: burstSamples,
-      rendered: burstSamples - discarded,
-      discarded,
-      quietTrimmed: discarded,
+      rendered: burstSamples,
+      discarded: 0,
+      quietTrimmed: 0,
       missing: 0,
     });
   } finally {
@@ -125,7 +123,7 @@ async function verifyBurst(browser: Browser, urls: ProbeUrls, trim: boolean): Pr
   }
 }
 
-test('plays a provider burst through the browser with and without digital silence trimming', async () => {
+test('plays every sample of an early provider burst with silence trimming enabled or disabled', async () => {
   const browser = await chromium.launch({ timeout: 5_000 });
   const children: ReturnType<typeof startProbe>[] = [];
   try {

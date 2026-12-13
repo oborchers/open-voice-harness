@@ -18,6 +18,7 @@ import type {
 export function outputPacket(
   event: Extract<LiveEvent, { type: 'audio' }>,
   session: Session,
+  relayReceivedAtMs: number,
 ): AudioPacket {
   const raw = atob(event.audio);
   const samples = Int16Array.from({ length: raw.length / 2 }, (_, i) => {
@@ -33,6 +34,7 @@ export function outputPacket(
       segment: event.segment,
       position: event.position,
       sampleRate: 24000,
+      relayReceivedAtMs,
       samples: samples.length,
     },
     samples,

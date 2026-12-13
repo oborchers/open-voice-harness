@@ -282,7 +282,10 @@ export type AudioControl =
       targetMs?: number;
       underruns?: number;
       rebufferings?: number;
-      backlogFaults?: number;
+      /**
+       * Time by which available PCM is behind its local render schedule, independent of queue depth.
+       */
+      renderDelayMs?: number;
       captureRate?: number;
       channels?: number;
       baseLatencyMs?: number;
@@ -2218,6 +2221,10 @@ export interface AudioHeader {
   segment: number;
   position: number;
   sampleRate: 24000;
+  /**
+   * Relay clock timestamp for provider PCM. Absent on microphone packets.
+   */
+  relayReceivedAtMs?: number;
   samples: number;
 }
 /**

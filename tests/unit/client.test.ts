@@ -283,7 +283,8 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
     rate: 24000,
     frame: 24000,
     quantum: 128,
-    queue: 13000,
+    queue: 120,
+    renderDelayMs: 650,
     targetMs: 120,
     playing: false,
     progress: { ...progress, playbackEpoch: 2 },
@@ -295,7 +296,6 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
       concealed: 20,
       underruns: 1,
       rebufferings: 1,
-      backlogFaults: 1,
     },
   });
   const controls = f.sent
@@ -319,7 +319,10 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
   expect(
     controls.some(
       (control) =>
-        control.type === 'diagnostic' && control.time === 1000 && control.underruns === 1,
+        control.type === 'diagnostic' &&
+        control.time === 1000 &&
+        control.underruns === 1 &&
+        control.renderDelayMs === 650,
     ),
   ).toBe(true);
   expect(controls).toContainEqual({
@@ -337,7 +340,8 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
     rate: 24000,
     frame: 48000,
     quantum: 128,
-    queue: 120,
+    queue: 30865,
+    renderDelayMs: 0,
     targetMs: 120,
     playing: false,
     progress: { ...progress, playbackEpoch: 2 },
@@ -349,7 +353,6 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
       concealed: 20,
       underruns: 1,
       rebufferings: 1,
-      backlogFaults: 1,
     },
   });
   expect(f.states.at(-1)).toBe('active');
@@ -454,6 +457,7 @@ test('network reconnect keeps one device and sends rotated token with actual las
     frame: 100,
     quantum: 128,
     queue: 0,
+    renderDelayMs: 0,
     targetMs: 120,
     playing: false,
     progress: { ...progress, samplePosition: 4 },
@@ -465,7 +469,6 @@ test('network reconnect keeps one device and sends rotated token with actual las
       concealed: 20,
       underruns: 0,
       rebufferings: 0,
-      backlogFaults: 0,
     },
   });
   const stale = f.network;

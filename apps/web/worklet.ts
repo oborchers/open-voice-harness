@@ -96,6 +96,7 @@ class VoiceAudio extends AudioWorkletProcessor {
         frame: currentFrame,
         quantum: channels[0]?.length ?? 0,
         queue: this.player.queuedSamples,
+        renderDelayMs: this.player.renderDelayMs,
         targetMs: this.player.targetMs,
         playing: this.player.playing,
       });
