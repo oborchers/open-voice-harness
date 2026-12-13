@@ -57,7 +57,10 @@ test('RTC analyser uses existing context upstream of a permanently silent branch
   expect(meter.rms()).toBe(0);
   level = 0.5;
   expect(meter.rms()).toBe(0.5);
-  expect(meter.playback?.().value).toBe(0);
+  const playbackGain = meter.playback?.();
+  expect(playbackGain?.value).toBe(0);
+  expect(meter.playback?.()).toBe(playbackGain);
+  expect(connections).toHaveLength(5);
   expect(connections.slice(-2)).toEqual([silent, destination]);
   meter.close();
   expect(closed).toEqual(['source', 'analyser', 'gain', 'gain']);
