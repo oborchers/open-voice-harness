@@ -109,7 +109,7 @@ export class GptWebRtc extends GptLive {
   override connect(input: LiveConnect, recording?: LiveRecording): void {
     webRtcIdleTimeout(input.idle);
     super.connect(input, recording);
-    this.input = input;
+    this.input = this.startupInput;
     this.seen.clear();
     this.abort = new AbortController();
     this.emit({ type: 'rtc.offer_requested', providerGen: input.providerGen });

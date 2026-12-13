@@ -1,3 +1,4 @@
+import { GptDelegationUpdate } from './gpt-delegation-update';
 import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
 import { gptConnectionOptions } from './adapter-settings';
 import { audioSpec, LiveConnectionRejected } from '@ovh/core/contracts';
@@ -10,6 +11,8 @@ import type {
   LiveAdapter,
   LiveCapabilities,
   LiveConnect,
+  LiveDelegationSelection,
+  LiveSelectionStatus,
   LiveEvent,
   LiveRecording,
   LiveRecordingHistory,
@@ -98,6 +101,7 @@ export class GptLive implements LiveAdapter {
   private expiresAt: number | undefined;
   private injection = 0;
   private contextUsed = 0;
+  protected startupInput: LiveConnect | undefined;
   protected startupFrame: ReturnType<typeof startupContext>['event'] | undefined;
   private readonly injections = new Map<string, PendingInjection>();
   private responses: Responses | undefined;
@@ -108,6 +112,7 @@ export class GptLive implements LiveAdapter {
   private admitted: LiveRecordingHistory | undefined;
   private omittedOnFallback = 0;
   private startupInstructions: string[] = [];
+  private readonly delegationUpdate: GptDelegationUpdate;
   constructor(
     private readonly factory: LiveSocketFactory,
     private readonly scheduler?: Scheduler,
@@ -116,6 +121,10 @@ export class GptLive implements LiveAdapter {
     private readonly forkSocket?: (id: string) => LiveSocketFactory,
   ) {
     this.capabilities = clientPorts ? { ...capabilities, toolMode: 'client' } : capabilities;
+    this.delegationUpdate = new GptDelegationUpdate(
+      (event) => this.ready && (this.socket?.send(JSON.stringify(event)) ?? false),
+      scheduler,
+    );
   }
   subscribe(listener: (event: LiveEvent) => void): () => void {
     this.listeners.add(listener);
@@ -133,7 +142,15 @@ export class GptLive implements LiveAdapter {
     if (delegation === 'client' && (!this.clientPorts || !this.scheduler))
       throw new LiveConnectionRejected('Client delegation requires a dispatcher and scheduler');
   }
+  updateDelegation(
+    selection: LiveDelegationSelection,
+    changeId: string,
+    report: (status: LiveSelectionStatus) => void,
+  ): Promise<LiveSelectionStatus['status']> {
+    return this.delegationUpdate.update(selection, changeId, report);
+  }
   connect(input: LiveConnect, recording?: LiveRecording): void {
+    input = this.delegationUpdate.connect(input);
     const connection = gptConnectionOptions(input.options);
     this.validate(input, connection);
     const { delegation, audioFormat } = connection;
@@ -142,7 +159,8 @@ export class GptLive implements LiveAdapter {
       : [];
     const context = startupContext(input, this.capabilities.contextLimit!, overflow);
 
-    this.close();
+    this.close('replacing');
+    this.startupInput = input;
     this.startupFrame = context.event;
     this.startupInstructions = overflow;
     this.contextUsed = context.used;
@@ -277,6 +295,7 @@ export class GptLive implements LiveAdapter {
       this.started(event);
       return;
     }
+    if (this.delegationUpdate.event(type, event)) return;
     this.client?.event(event);
     if (type === gptProviderEvents.usageUpdated) this.usage(event);
     else if (this.powerEvent(type)) return;
@@ -302,6 +321,7 @@ export class GptLive implements LiveAdapter {
     this.client?.event({ ...event, session: { ...session, id: this.connectionId } });
     this.recordingStarted(session);
     if (!this.sendStartupInstructions()) return;
+    this.delegationUpdate.ready();
     const source = this.forked ? this.recording?.port.source : undefined;
     if (source) {
       this.forkContextId = source.context.id;
@@ -600,6 +620,12 @@ export class GptLive implements LiveAdapter {
     this.client?.suspend();
   }
   close(reason = 'close_requested'): void {
+    if (
+      !['replacing', 'renewal', 'error', 'idle_policy', 'client_away', 'client_replaced'].includes(
+        reason,
+      )
+    )
+      this.delegationUpdate.reset();
     this.responses?.close();
     this.client?.close();
     if (!this.active) return;

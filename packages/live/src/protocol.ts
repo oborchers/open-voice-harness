@@ -1,4 +1,5 @@
 import { gptConnectionOptions } from './adapter-settings';
+import { responsesSelection } from './responses-selection';
 import { gptProviderEvents } from './provider-events';
 import type { ExternalEnvelope, LiveConnect, ProfileText } from '@ovh/core/contracts';
 
@@ -25,11 +26,14 @@ export const wireAudio = {
 } as const;
 
 export function gptDelegation(input: LiveConnect) {
-  const { backendModel, delegation, provider } = gptConnectionOptions(input.options);
+  const connection = gptConnectionOptions(input.options);
+  const { backendModel, delegation, provider } = connection;
   const { acknowledgement_delay_ms, functionStrict, responses } = provider ?? {};
   const settings = acknowledgement_delay_ms === undefined ? {} : { acknowledgement_delay_ms };
   if (delegation === 'client') return { ...settings, type: 'client' as const };
-  const { hostedTools, ...options } = responses ?? {};
+  const { hostedTools, reasoning, ...options } = responses ?? {};
+  const effort = responsesSelection(connection)?.reasoningEffort;
+  const summary = reasoning?.summary;
   const instructions = input.backendInstructions ?? input.instructions;
   const tools = [
     ...(input.tools ?? []).map(({ name, description, parameters }) => ({
@@ -49,6 +53,9 @@ export function gptDelegation(input: LiveConnect) {
       model: backendModel,
       ...(instructions ? { instructions } : {}),
       ...options,
+      ...(effort || summary
+        ? { reasoning: { ...(summary ? { summary } : {}), ...(effort ? { effort } : {}) } }
+        : {}),
       ...(tools.length ? { tools } : {}),
     },
   };

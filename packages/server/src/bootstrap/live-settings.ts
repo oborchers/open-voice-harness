@@ -2,6 +2,8 @@ import { earconSettings, applyEarcons } from './earcon-settings';
 import { InputError } from '@ovh/core/contracts';
 import type {
   AdapterSettingValue,
+  AdapterProfile,
+  LiveSelectionStatus,
   AdapterSettingsBlock,
   EarconSettingsInput,
   EffectiveConfig,
@@ -19,6 +21,7 @@ import { liveModels } from './live-models';
 import type { LiveRegistry } from './live-registry';
 
 type Profile = RuntimeConfig['profile'];
+type AfterSave = (before: Profile, after: Profile) => Promise<LiveSelectionStatus | undefined>;
 type ModelList = (definition: RegisteredLiveAdapter) => Promise<string[]>;
 type DefinitionMap = ReadonlyMap<string, RegisteredLiveAdapter>;
 
@@ -78,7 +81,7 @@ export function liveSettings(
         return sounds.get(config, soundOverrides);
       },
     },
-    async set(value: LiveSettingsInput): Promise<LiveSettings> {
+    async set(value: LiveSettingsInput, afterSave?: AfterSave): Promise<LiveSettings> {
       const changes = Object.entries(value.adapters ?? {});
       await Promise.all(
         changes.map(async ([id, block]) => {
@@ -106,14 +109,17 @@ export function liveSettings(
         adapters: Object.fromEntries(versioned),
       };
       const target = mergedProfile(base.values.profile, next);
-      for (const id of new Set([target.live.adapter!, ...changes.map(([id]) => id)]))
-        if (selectionIssue(registry, target, id))
-          throw new InputError(`Unavailable Live adapter: ${id}`);
+      for (const id of new Set([target.live.adapter!, ...changes.map(([id]) => id)])) {
+        const issue = selectionIssue(registry, target, id);
+        if (issue) throw new InputError(`Unavailable Live adapter: ${id}. ${issue}`);
+      }
+      const before = config.values.profile;
       writeLayer(path, { live: next, earcons: soundOverrides });
       overrides = next;
       for (const [id] of changes) issues.delete(id);
       apply();
-      return get();
+      const call = await afterSave?.(before, target);
+      return { ...(await get()), ...(call ? { call } : {}) };
     },
   };
 }
@@ -166,11 +172,11 @@ function publicAdapter(
   const { base, config, models, block, issues, selectable } = options;
   const rawDefaults = adapterValues(
     descriptor,
-    profileValues(base.values.profile.live.adapters?.[id]),
+    publicProfileValues(base.values.profile.live.adapters?.[id], descriptor.settings),
   );
   const rawValues = adapterValues(
     descriptor,
-    profileValues(config.values.profile.live.adapters?.[id]),
+    publicProfileValues(config.values.profile.live.adapters?.[id], descriptor.settings),
   );
   const published = browserFields(descriptor.settings, rawValues);
   const publicValues = (source: Record<string, AdapterSettingValue>) =>
@@ -206,6 +212,26 @@ function publicAdapter(
     issues,
     selectable,
   };
+}
+
+function publicProfileValues(
+  block: AdapterProfile | undefined,
+  fields: RegisteredLiveAdapter['descriptor']['settings'],
+) {
+  const values = profileValues(block);
+  if (!fields.some(({ key }) => key === 'responsesEffort')) return values;
+  const responses = block?.options?.['responses'];
+  const reasoning =
+    responses && typeof responses === 'object' && !Array.isArray(responses)
+      ? responses['reasoning']
+      : undefined;
+  if (reasoning && typeof reasoning === 'object' && !Array.isArray(reasoning)) {
+    const effort = reasoning['effort'];
+    const field = fields.find(({ key }) => key === 'responsesEffort')!;
+    if (typeof effort === 'string' && validField(field, effort))
+      values['responsesEffort'] ??= effort;
+  }
+  return values;
 }
 
 function browserFields(
@@ -273,7 +299,8 @@ function selectionIssue(registry: LiveRegistry, profile: Profile, id: string): s
       )
     )
       return 'Configure the required credentials in the profile.';
-  } catch {
+  } catch (error) {
+    if (error instanceof InputError) return error.message;
     return 'Complete this adapter’s configuration in the profile.';
   }
 }

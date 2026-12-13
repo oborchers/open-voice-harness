@@ -24,6 +24,8 @@ export const gptProviderEvents = {
   sessionResumed: 'session.resumed',
   startSession: 'session.start',
   sessionStarted: 'session.started',
+  updateSession: 'session.update',
+  sessionUpdated: 'session.updated',
   appendThinking: 'session.thinking.append',
   thinkingAppended: 'session.thinking.appended',
   usageUpdated: 'session.usage.updated',

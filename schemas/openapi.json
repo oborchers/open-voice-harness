@@ -13208,6 +13208,51 @@
           "store"
         ]
       },
+      "LiveSelectionStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "changeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "pending",
+              "rejected",
+              "next-call"
+            ]
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reasoningEffort": {
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "previousModel": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "changeId",
+          "status",
+          "model"
+        ]
+      },
       "LiveSettings": {
         "type": "object",
         "additionalProperties": false,
@@ -13223,6 +13268,9 @@
             "items": {
               "$ref": "#/components/schemas/LiveAdapterSettings"
             }
+          },
+          "call": {
+            "$ref": "#/components/schemas/LiveSelectionStatus"
           },
           "applies": {
             "const": "next-call"
@@ -13767,6 +13815,40 @@
               "string",
               "number",
               "boolean"
+            ]
+          },
+          "applies": {
+            "enum": [
+              "next-call",
+              "next-response"
+            ]
+          },
+          "optionsBy": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "options": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "defaults": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "key",
+              "options"
             ]
           },
           "visibleWhen": {

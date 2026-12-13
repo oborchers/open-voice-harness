@@ -1,3 +1,4 @@
+import { liveSelectionChanges } from './live-selection-changes';
 import { approvalSettings, auditConfig, auditedSettings } from './config-audit';
 import { version } from '../version';
 import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
@@ -475,7 +476,13 @@ function runtimeApi(
     browserEffectiveConfig: () =>
       browserEffectiveConfig(loaded.config, ports.liveRegistry, access.settings.earcons.get()),
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
-    ...auditedSettings(access.settings, loaded.config, store, runtimes.id),
+    ...auditedSettings(
+      access.settings,
+      loaded.config,
+      store,
+      runtimes.id,
+      liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity),
+    ),
     approvals: approvalSettings(store, loaded, runtimes.id),
     ...browserPages(loaded, ports.secrets, {
       ...browser,
