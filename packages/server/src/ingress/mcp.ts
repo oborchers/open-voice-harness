@@ -5,7 +5,7 @@ import type { Messages } from '@ovh/core';
 import { McpDispatch } from './mcp-dispatch';
 import { classicHandshake, parseMcpRequest, rpcError, type McpRequest } from './mcp-framing';
 import { McpError, object } from './mcp-task';
-import { JobAccessError, type AgentJobs, type JobAccess } from './mcp-jobs';
+import { JobAccessError, type AgentJobs, type McpAccess } from './mcp-jobs';
 import { taskSubscription } from './mcp-subscriptions';
 
 interface McpTransport {
@@ -18,7 +18,7 @@ interface McpTransport {
 interface RequestContext {
   sender: string;
   display: string;
-  access?: JobAccess;
+  access: McpAccess;
   backend?: string;
 }
 
@@ -42,19 +42,20 @@ export class MessageMcp {
   async handle(
     request: Request,
     sender: string,
-    access?: JobAccess,
+    access?: McpAccess,
     display = sender,
     backend?: string,
   ): Promise<Response> {
     if (request.method !== 'POST')
       return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+    if (!access || access.valid?.() === false) return expiredResponse();
     let body: unknown;
     try {
       body = await request.json();
     } catch {
       return Response.json(rpcError(null, new McpError(-32700, 'Parse error')), { status: 400 });
     }
-    if (access?.valid?.() === false) return expiredResponse();
+    if (access.valid?.() === false) return expiredResponse();
     let call: McpRequest;
     try {
       const handshake = classicHandshake(request, body);
@@ -66,7 +67,7 @@ export class MessageMcp {
     return this.serve(request, call, {
       sender,
       display,
-      ...(access ? { access } : {}),
+      access,
       ...(backend ? { backend } : {}),
     });
   }
@@ -75,7 +76,7 @@ export class MessageMcp {
     const subscription = call.method === 'subscriptions/listen';
     const transport = this.transport(subscription);
     const lifetime = new AbortController();
-    const valid = () => context.access?.valid?.() !== false && !lifetime.signal.aborted;
+    const valid = () => context.access.valid?.() !== false && !lifetime.signal.aborted;
     let unsubscribe = () => {};
     let unwatch = () => {};
     let status = 200;
@@ -90,7 +91,7 @@ export class MessageMcp {
     };
     this.active.add(stop);
     request.signal.addEventListener('abort', stop, { once: true });
-    unwatch = context.access?.watch?.(stop) ?? (() => {});
+    unwatch = context.access.watch?.(stop) ?? (() => {});
     if (request.signal.aborted || !valid()) {
       stop();
       unwatch();
@@ -107,7 +108,7 @@ export class MessageMcp {
     const subscribe = async () => {
       unsubscribe = await taskSubscription(this.messages, call, context.sender, send, {
         ...(this.jobs ? { jobs: this.jobs } : {}),
-        ...(context.access ? { access: context.access } : {}),
+        access: context.access,
       });
       if (!valid()) unsubscribe();
     };
@@ -190,7 +191,9 @@ export function handleMcp(mcp: MessageMcp, request: Request, identity: RequestId
   return mcp.handle(
     request,
     principal(identity),
-    jobCredential(identity),
+    identity.kind === 'local'
+      ? { owner: '', submit: false, loopback: true }
+      : jobCredential(identity),
     identity.sender,
     backendSender(identity),
   );

@@ -6,6 +6,12 @@
 
 - Sessions can answer questions from a voice call later. The response goes to the original conversation and can be heard during the call or when it next resumes. Ask which sessions still owe an answer to see the open questions.
 
+### Security
+
+- MCP rejects requests without an access context. Local requests retain their explicit permissions.
+- OpenID Connect prefers configured account subjects and keeps existing verified email allowlists working with the configured issuer.
+- Remote OAuth limits requests to authorization, registration, token and revocation endpoints, removes expired registrations periodically and supports optional expiration for newly issued confidential client secrets. Confidential client secrets keep their existing no-expiration default. Unused registrations still expire.
+
 ### Fixed
 
 - Ask first now pauses built-in voice calls that run commands, change files or send local web requests. You can allow or deny each call by voice or in the browser.

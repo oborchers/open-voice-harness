@@ -1,6 +1,8 @@
 import { AgentTasks, effectiveConfig } from '@ovh/core';
 import { agentJobs } from '../../packages/server/src/bootstrap/agent-jobs';
 import { expect, test } from 'bun:test';
+import { allowedMcpTool } from '../../packages/server/src/ingress/access';
+import { requireCurrent } from '../../packages/server/src/ingress/mcp-jobs';
 import { MessageMcp } from '../../packages/server/src/ingress/mcp';
 import { messageApi } from '../../packages/server/src/ingress/message-api';
 import { watchToken } from '../../packages/server/src/platform/runtime';
@@ -9,6 +11,21 @@ import { messagesFixture } from './messages-fixture';
 const request = (path: string, body: object) =>
   new Request(`http://localhost${path}`, { method: 'POST', body: JSON.stringify(body) });
 const ping = () => request('/mcp', { jsonrpc: '2.0', id: 1, method: 'ping' });
+
+test('MCP rejects a missing access context before dispatch', async () => {
+  const f = messagesFixture();
+  const mcp = new MessageMcp(f.messages, () => {
+    throw new Error('Uncredentialed request reached the transport');
+  });
+  try {
+    expect(allowedMcpTool('notify', undefined)).toBe(false);
+    expect(() => requireCurrent(undefined)).toThrow('Credential expired or revoked');
+    expect((await mcp.handle(ping(), 'fixture', undefined)).status).toBe(401);
+  } finally {
+    mcp.close();
+    f.close();
+  }
+});
 
 test('MCP rejects a credential before dispatch if its watcher expires during registration', async () => {
   const f = messagesFixture();

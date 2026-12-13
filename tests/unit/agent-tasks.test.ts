@@ -707,7 +707,13 @@ test('recorded ACP activity reaches voice status, REST, MCP and the session repo
       attention: s.attention,
     });
     const mcp = new McpDispatch(messages, (id, principal) => s.agents.statusFor(id, principal));
-    const context = { sender: 'worker', key: '', signal: new AbortController().signal };
+    const context = {
+      sender: 'worker',
+      backend: 'worker',
+      key: '',
+      signal: new AbortController().signal,
+      access: { owner: '', submit: false, loopback: true } as const,
+    };
     expect(await mcp.call('tools/list', {}, context)).toMatchObject({
       tools: expect.arrayContaining([
         expect.objectContaining({ name: 'agent_status' }) as unknown,
@@ -885,7 +891,13 @@ test('voice status is compact and active-first while canonical records and MCP r
       attention: s.attention,
     });
     const mcp = new McpDispatch(messages, (id, principal) => s.agents.statusFor(id, principal));
-    const context = { sender: 'worker', key: '', signal: new AbortController().signal };
+    const context = {
+      sender: 'worker',
+      backend: 'worker',
+      key: '',
+      signal: new AbortController().signal,
+      access: { owner: '', submit: false, loopback: true } as const,
+    };
     const full = (await mcp.call(
       'tools/call',
       { name: 'agent_status', arguments: { task_id: taskId } },
@@ -898,7 +910,7 @@ test('voice status is compact and active-first while canonical records and MCP r
       mcp.call(
         'tools/call',
         { name: 'agent_status', arguments: { task_id: taskId } },
-        { ...context, sender: 'other' },
+        { ...context, sender: 'other', backend: 'other' },
       ),
     ).rejects.toThrow('Task not found');
     messages.close();

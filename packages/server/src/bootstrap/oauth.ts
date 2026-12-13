@@ -1,5 +1,6 @@
 import type { DatabasePort, RuntimeConfig } from '@ovh/core/contracts';
 import type { BrowserAuth } from '../ingress/browser-auth';
+import { oauthLimit } from '../ingress/oauth-limit';
 import { oauthConsent } from '../ingress/oauth-consent';
 import { oauthHttp } from '../platform/oauth/http';
 import { authorizationScope, HarnessOAuthProvider } from '../platform/oauth/provider';
@@ -26,9 +27,13 @@ export function remoteOAuth(
     );
   const issuer = new URL(config.server.public_url);
   const redirects = oauthRedirects(settings.redirect_uris);
-  const store = new OAuthStore(db, settings.encryption_key_env, () =>
-    Math.floor(Date.now() / 1000),
+  const store = new OAuthStore(
+    db,
+    settings.encryption_key_env,
+    () => Math.floor(Date.now() / 1000),
+    settings,
   );
+  const limit = oauthLimit(settings, Date.now);
   const consent = oauthConsent(
     browser,
     { origin: issuer.origin, random: newToken, now: Date.now },
@@ -48,23 +53,28 @@ export function remoteOAuth(
       resourceName: 'Open Voice Harness',
       scopesSupported: [authorizationScope],
       authorizationOptions: { rateLimit: false },
-      clientRegistrationOptions: { rateLimit: false, clientSecretExpirySeconds: 0 },
+      clientRegistrationOptions: {
+        rateLimit: false,
+        clientSecretExpirySeconds: settings.client_secret_seconds ?? 0,
+      },
       revocationOptions: { rateLimit: false },
       tokenOptions: { rateLimit: false },
     },
     store,
     redirects,
   );
+  const stopCleanup = store.startCleanup();
   return {
     challenge: (invalid: boolean) => http.challenge(invalid),
     credential: (token: string) => tokens.credential(token),
-    route(request: Request) {
+    async route(request: Request) {
       const path = new URL(request.url).pathname;
       return path === '/oauth/consent' || path === '/oauth/login'
         ? consent.route(request)
-        : http.route(request);
+        : (limit(path) ?? http.route(request));
     },
     close() {
+      stopCleanup();
       consent.close();
       tokens.close();
       http.close();
