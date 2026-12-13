@@ -477,9 +477,14 @@ test('messages and task status keep their principal and owner across selection, 
     const startup = liveA.inputs.at(-1)!;
     const brief = startup.stateBrief;
     if (!brief || typeof brief === 'string') throw new Error('Expected an external state brief');
-    expect(JSON.parse(brief.text)).toMatchObject({
-      requests: expect.arrayContaining([{ id: mcpView.details.requestId, kind: 'input' }]),
-      messages: expect.arrayContaining([{ id: mcpView.message.id, state: 'queued' }]),
+    const state = JSON.parse(brief.text) as {
+      requests: { id: string; kind: string }[];
+      messages: { id: string; state: string }[];
+    };
+    expect(state.requests).toContainEqual({ id: mcpView.details.requestId, kind: 'input' });
+    expect(state.messages).toContainEqual({
+      id: mcpView.message.id,
+      state: 'queued',
     });
     expect(JSON.stringify(startup)).not.toContain('MCP question for A?');
     const spoken: ExternalEnvelope[] = [];
