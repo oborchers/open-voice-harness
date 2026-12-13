@@ -346,6 +346,60 @@ test('WebRTC durable attention receives relay receipts and finishes uncertain wi
   f.done();
 });
 
+test('GPT-Live transcript stays uncertain after WebRTC silence and local stop', async () => {
+  const f = fixture();
+  const c = f.client();
+  c.hello();
+  c.offer();
+  await settle();
+  const media = rtcFixture();
+  media.rtc.configure(
+    c.sent.find((event) => event['type'] === 'welcome') as unknown as AudioWelcome,
+  );
+  media.events.control = (control) => {
+    media.controls.push(control);
+    c.send(control);
+  };
+  await media.open();
+
+  const fragment = (eventId: string, delta: string, startMs: number, endMs: number) =>
+    f.peers[0]!.message(
+      JSON.stringify({
+        type: 'session.output_transcript.delta',
+        event_id: eventId,
+        delta,
+        start_ms: startMs,
+        end_ms: endMs,
+      }),
+    );
+  fragment('first', 'The answer', 0, 100);
+  await media.tick(true);
+  for (let i = 0; i < 6; i++) await media.tick();
+
+  expect(media.controls.filter((control) => control.type === 'media_output')).toMatchObject([
+    { playing: true },
+    { playing: false },
+  ]);
+  expect(media.controls.at(-1)).toMatchObject({
+    type: 'receipt',
+    progress: { status: 'uncertain', evidence: { endConfirmed: false } },
+  });
+  expect(f.store.conversations.history(f.id)).toMatchObject([
+    { role: 'assistant', text: 'The answer', hearing: 'uncertain' },
+  ]);
+
+  fragment('second', ' continues.', 700, 800);
+  await media.tick(true);
+  media.rtc.stop();
+  expect(f.store.events(0).some((event) => event.type === 'playback.clear')).toBe(true);
+  expect(f.store.conversations.history(f.id)).toMatchObject([
+    { role: 'assistant', text: 'The answer', hearing: 'uncertain' },
+    { role: 'assistant', text: ' continues.', hearing: 'uncertain' },
+  ]);
+  media.rtc.closePeer();
+  f.done();
+});
+
 test('RTC device output end releases idle and standby speech wake measures device first output, never sideband reflection', async () => {
   const f = fixture({ idle: { policy: 'auto', standbyAfterSeconds: 5, closeAfterSeconds: 8 } });
   const c = f.client();

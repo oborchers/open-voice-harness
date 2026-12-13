@@ -78,10 +78,11 @@ there is no complete playback evidence. Voice assistant text and agent results a
 initially stored as uncertain. `played` confirms uninterrupted device rendering
 through the end of the provider's correlated audio range. The correspondence
 between words and samples remains unknown. GPT-Live exposes no completed
-response audio range for this check, so its entries stay `uncertain`. Text
-answers without a call use `received` when the runtime stores them. The contract
-reserves `heard` for full content and playback evidence. Agent message delivery
-has separate evidence rules.
+response audio range for this check, so its entries stay `uncertain`.
+See [GPT-Live playback evidence](live-capabilities.md#gpt-live-playback-evidence).
+Text answers without a call use `received` when the runtime stores them. The
+contract reserves `heard` for full content and playback evidence. Agent message
+delivery has separate evidence rules.
 
 The existing `/v1/events` stream publishes `conversation.transcript` with the
 same `TranscriptEntry` returned by REST. The existing `record.changed` events

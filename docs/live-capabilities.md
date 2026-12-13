@@ -55,6 +55,44 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Fork a stored provider session | [Fork a finalized recording][openai-fork] | Supported | GPT-Live 1 and 1.1 use the [WebSocket][openai-fork-ws] or [WebRTC][openai-fork-rtc] fork endpoint when storage is enabled and settings can be inherited or overridden. |
 | Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. |
 
+### GPT-Live playback evidence
+
+The [GPT-Live conversation guide][openai-context] and [sideband reference][openai-sideband]
+describe `session.output_transcript.delta` as a fragment with approximate session
+times. The fragment has no documented response ID, and the stream has no final
+transcript event per answer. Reflected sideband audio has session timestamps,
+but no completed answer range or link to rendered browser samples.
+`session.paused` reports inference standby. Nested `response.event` messages
+describe delegated backend work. The server buffer events
+`output_audio_buffer.stopped` and `output_audio_buffer.cleared` belong to the
+[separate Realtime API][openai-realtime-events] and report server state. Live's
+fixture completion event also reports a server mixer drain, for audio supplied
+by the application.
+
+The [GPT-Live WebRTC guide][openai-live-webrtc] puts audio on a media track and
+events on the data channel. OVH reads transcript fragments from the sideband.
+The [session creation request][openai-create] permits transcript events on the
+browser data channel, which OVH opens without a message handler. OVH observes
+remote audio activity and local interruptions. Neither provides an end sample
+for an answer.
+
+[WebRTC receiver statistics][webrtc-inbound] count samples across the track.
+`totalSamplesReceived` includes `concealedSamples`, which replace missing or
+late audio. `audioLevel` measures recent signal strength. OVH's Web Audio meter
+taps the remote track before local muting, and only the audio element plays
+sound. Even an [audio output timestamp][web-audio-timestamp] would need a known
+final sample tied to the answer. A speech pause, delayed tail audio, and
+completed speech can all produce the same quiet reading.
+
+GPT-Live transcript entries stay `uncertain`. To mark an answer `played`, OVH
+needs a documented, answer-specific audio boundary and evidence that the
+device rendered through it without interruption.
+
+[openai-live-webrtc]: https://developers.openai.com/api/docs/guides/voice-webrtc?voice-api=live
+[openai-realtime-events]: https://developers.openai.com/api/reference/resources/realtime/server-events
+[webrtc-inbound]: https://www.w3.org/TR/webrtc-stats/#inboundrtpstats-dict*
+[web-audio-timestamp]: https://www.w3.org/TR/webaudio/#dom-audiocontext-getoutputtimestamp
+
 ## gemini-live
 
 | Capability | Provider can | OVH uses | Reason for any difference |
