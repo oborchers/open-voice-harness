@@ -577,7 +577,7 @@ export type CapabilityTool = "read" | "glob" | "grep" | "web_fetch" | "write" | 
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CodingAgentKind".
  */
-export type CodingAgentKind = "claude" | "codex";
+export type CodingAgentKind = "claude" | "codex" | "pi";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CapabilitySearchSelection".
@@ -3719,10 +3719,12 @@ export interface CapabilityChange {
   agents?: {
     claude?: boolean;
     codex?: boolean;
+    pi?: boolean;
   };
   handWork?: {
     claude?: boolean;
     codex?: boolean;
+    pi?: boolean;
   };
   search?: CapabilitySearchSelection;
 }

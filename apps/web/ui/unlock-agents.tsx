@@ -3,7 +3,7 @@ import { Button } from './button';
 import { Section, SwitchRow } from './unlock-kit';
 import type { Unlock } from './unlock-kit';
 
-const names = { claude: 'Claude Code', codex: 'Codex' };
+const names = { claude: 'Claude Code', codex: 'Codex', pi: 'Pi' };
 
 function state({ configured, detected, runner }: CapabilityAgent): string {
   if (configured === 'unlock') return 'Added';

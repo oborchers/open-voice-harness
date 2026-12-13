@@ -11865,7 +11865,8 @@
       "CodingAgentKind": {
         "enum": [
           "claude",
-          "codex"
+          "codex",
+          "pi"
         ]
       },
       "CapabilitySearchChoice": {
@@ -11977,6 +11978,9 @@
               },
               "codex": {
                 "type": "boolean"
+              },
+              "pi": {
+                "type": "boolean"
               }
             }
           },
@@ -11988,6 +11992,9 @@
                 "type": "boolean"
               },
               "codex": {
+                "type": "boolean"
+              },
+              "pi": {
                 "type": "boolean"
               }
             }

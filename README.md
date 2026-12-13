@@ -69,7 +69,7 @@ changing how you work.
 ## One process, your voice
 
 1. Start `ovh` in a project folder. That folder is the working folder, as with
-   Claude Code or Codex. The harness prints one local address.
+   Claude Code, Codex or Pi. The harness prints one local address.
 2. Open the address in a browser. The tab is the voice client: it holds the
    microphone and the loudspeaker.
 3. Speak. With the default WebRTC transport, the tab exchanges audio directly
@@ -90,7 +90,7 @@ changing how you work.
 
 - **Full duplex voice.** Talk over the model. The browser tab stops playback
   locally, without a round trip.
-- **Agents by voice.** Start and steer Claude Code and Codex through ACP, run the
+- **Agents by voice.** Delegate to Claude Code, Codex and Pi through ACP, run the
   built-in task loop with the model of your choice, or connect other ACP agents
   such as Gemini, OpenCode and Qwen from the [ACP examples](examples/acp/README.md).
 - **Local tools you control.** MCP servers, HTTP tools declared in a profile,
@@ -166,7 +166,7 @@ First-run setup starts a voice profile without tools. Open **Settings**, then
   separate switches. Writing and shell access ask for confirmation when you
   switch them on. Tools run with the server's operating system permissions and
   do not ask before each call. Only the tool hooks you configure can block one.
-- **Coding agents.** **Add agent** appears for Claude Code and Codex when OVH
+- **Coding agents.** **Add agent** appears for Claude Code, Codex and Pi when OVH
   finds them on its PATH. They need Node.js (`npx`) and their own sign-in.
   Their tasks follow the Approvals setting and their own permission rules.
 - **Web search.** Use hosted search with GPT-Live Responses delegation, or your
@@ -427,17 +427,25 @@ Homebrew tap are not required for either local installation method.
 ## Agents
 
 Choose an agent before starting the server. Agent names are the table names in
-`profile.agents`. Ask for that name explicitly, such as `claude`, `codex` or
+`profile.agents`. Ask for that name explicitly, such as `claude`, `codex`, `pi` or
 `local`. The voice checks configured names and asks before switching agents.
 
-For **Claude Code or Codex through ACP** (Agent Client Protocol), authenticate
+For **Claude Code, Codex or Pi through ACP** (Agent Client Protocol), authenticate
 that CLI separately. Install Node.js and npm for the example launch commands.
+For Pi, install [Pi](https://pi.dev/) and use Node.js 22 or later. Run `pi`
+and use `/login` to connect a provider. Pi uses the login it saved in your home
+directory (`~/.pi/agent/auth.json`). If your provider key comes from the
+environment, add only its variable name to `env_allow` in the Pi agent profile.
+OVH passes the value from its environment when it starts the adapter and does
+not store it.
+Add Pi under **Settings > Unlock more**, or use the example below.
 From the checkout, append one agent example to the German voice profile:
 
 ```sh
 # Choose one. Skip its config_version line because the voice profile has one.
 sed '1d' examples/acp/claude.toml >> ~/.ovh/profiles/german/profile.toml
 # Or: sed '1d' examples/acp/codex.toml >> ~/.ovh/profiles/german/profile.toml
+# Or: sed '1d' examples/acp/pi.toml >> ~/.ovh/profiles/german/profile.toml
 ```
 
 Append each agent only once. The first task can download the pinned ACP adapter

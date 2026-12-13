@@ -80,3 +80,22 @@ and [admission tests](../tests/unit/acp-pool.test.ts) cover capacity and cancell
 [acp-modes]: https://agentclientprotocol.com/protocol/v1/session-modes
 [acp-prompt]: https://agentclientprotocol.com/protocol/v1/prompt-turn
 [acp-tools]: https://agentclientprotocol.com/protocol/v1/tool-calls
+
+### Pi through pi-acp
+
+The Pi profile uses the Agent Client Protocol (ACP) v1 endpoint over standard
+input and output of `pi-acp@0.0.36`. The adapter starts the installed Pi in
+[remote procedure call mode][pi-rpc]. Pi selects its own configured provider and model
+unless the profile selects a model advertised by the adapter. See the
+[pinned adapter source and documentation][pi-adapter].
+
+| Capability | Pi through pi-acp |
+| --- | --- |
+| Start, status, result and cancel | Standard ACP session creation, prompt, streamed updates and cancellation. OVH exposes these through its agent tools. |
+| Model, thinking and resume | The adapter advertises available session settings and `loadSession`. OVH can apply explicit settings and load a settled session with `resume_task_id`. Omit settings to use Pi defaults. |
+| Questions and approvals | The adapter forwards extension choice and confirmation dialogs as ACP permission requests. The adapter cancels extension text entry and editor dialogs. Custom terminal dialogs require Pi's interactive terminal. Pi's native tools can run without requesting OVH approval. |
+| Tools and context | Pi reads files and runs tools locally. The adapter lacks ACP filesystem and terminal delegation. MCP server declarations sent via ACP are not connected by the adapter. Configure those servers in Pi. |
+| Follow-ups | Use an explicit follow-up after the turn settles. The adapter's experimental mid-turn steering method is outside OVH's ACP support. |
+
+[pi-adapter]: https://github.com/svkozak/pi-acp/tree/0f7cafcf761949d6b9a5d2d8e9a4d90a279066f1
+[pi-rpc]: https://github.com/earendil-works/pi/blob/v1.9.0/packages/coding-agent/docs/rpc.md

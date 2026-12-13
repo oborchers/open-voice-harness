@@ -26,3 +26,9 @@ DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum v
 DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `422`
 DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `500`
 DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `502`
+# DR-1308 (Pi als dritten Coding-Agenten im Open Voice Harness unterstützen).
+# The settings responses include Pi in the list of built-in agents.
+DR-1308 2027-01-12 GET /v1/settings/capabilities added the new `pi` enum value to the `agents/items/name` response property for the response status `200`
+DR-1308 2027-01-12 PUT /v1/settings/capabilities added the new `pi` enum value to the `agents/items/name` response property for the response status `200`
+DR-1308 2027-01-12 POST /v1/settings/capabilities/apply added the new `pi` enum value to the `agents/items/name` response property for the response status `200`
+DR-1308 2027-01-12 POST /v1/settings/coding-agents added the new `pi` enum value to the `settings/agents/items/name` response property for the response status `200`

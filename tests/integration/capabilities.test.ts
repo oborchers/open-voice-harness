@@ -85,24 +85,29 @@ test('switching off one tool of an unrestricted profile writes an explicit list'
   expect(f.toolNames()).toContain('agent_list');
 });
 
-test('adding an agent offers it to the voice and removing it takes everything back', async () => {
-  const f = fixture();
-  await f.change({ agents: { claude: true }, handWork: { claude: true } });
-  const added = await f.settings();
-  expect(added.agents[0]).toMatchObject({ configured: 'unlock', handWork: true });
-  expect(f.toolNames()).toContain('agent_submit');
-  expect(f.runtime.config.values.profile.agents?.['claude']?.harness).toBe('claude-code');
-  await f.change({ agents: { claude: false } });
-  expect((await f.settings()).agents[0]?.configured).toBeUndefined();
-  expect(f.toolNames()).toEqual([]);
-  expect(f.runtime.config.values.profile.agent_jobs?.agents).toEqual([]);
-});
+for (const name of ['claude', 'pi'] as const) {
+  test(`adding ${name} offers it to the voice and removing it takes everything back`, async () => {
+    const f = fixture(starter, [name, 'npx']);
+    const entry = async () => (await f.settings()).agents.find((agent) => agent.name === name);
+    expect(await entry()).toMatchObject({ detected: true, runner: true });
+    const added = await f.change({ agents: { [name]: true }, handWork: { [name]: true } });
+    expect(await entry()).toMatchObject({ configured: 'unlock', handWork: true });
+    expect(added.otherAgents).not.toContain(name);
+    expect(f.toolNames()).toContain('agent_submit');
+    expect(f.runtime.config.values.profile.agents?.[name]?.backend).toBe('acp');
+    await f.change({ agents: { [name]: false } });
+    expect((await entry())?.configured).toBeUndefined();
+    expect(f.toolNames()).toEqual([]);
+    expect(f.runtime.config.values.profile.agent_jobs?.agents).toEqual([]);
+  });
+}
 
 test('unusable requests are refused with a reason and change nothing', async () => {
   const f = fixture(starter, ['claude']);
   for (const body of [
     { agents: { claude: true } },
     { agents: { codex: true } },
+    { agents: { pi: true } },
     { handWork: { codex: true } },
     { search: { mode: 'builtin', provider: 'searxng' } },
   ] satisfies CapabilityChange[]) {

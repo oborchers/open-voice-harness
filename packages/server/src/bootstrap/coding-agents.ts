@@ -22,4 +22,12 @@ export const codingAgents = {
     effect_guarantee: 'opaque',
     startTimeoutMs: 120000,
   },
+  pi: {
+    backend: 'acp',
+    command: 'npx',
+    args: ['--yes', 'pi-acp@0.0.36'],
+    env_allow: [],
+    effect_guarantee: 'opaque',
+    startTimeoutMs: 120000,
+  },
 } satisfies Record<string, AgentProfile>;

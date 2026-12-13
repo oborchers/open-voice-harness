@@ -69,7 +69,13 @@ test('every example profile validates and leaves agent task and question deadlin
   }
 });
 
-for (const agent of ['claude', 'codex']) {
+const adapters = {
+  claude: '@agentclientprotocol/claude-agent-acp@0.117.1',
+  codex: '@agentclientprotocol/codex-acp@2.14.0',
+  pi: 'pi-acp@0.0.36',
+};
+
+for (const [agent, adapter] of Object.entries(adapters)) {
   test(`README setup reaches a first ${agent} task with copied profiles and offline ports`, async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-onboarding-')));
     const home = join(root, '.ovh');
@@ -101,9 +107,7 @@ for (const agent of ['claude', 'codex']) {
             launched = true;
             expect(launch.cwd).toBe(cwd);
             expect(launch.command).toBe('npx');
-            expect(launch.args?.join(' ')).toContain(
-              `/${agent === 'claude' ? 'claude-agent' : 'codex'}-acp@`,
-            );
+            expect(launch.args).toEqual(['--yes', adapter]);
             return Promise.resolve({
               close: () => {},
               send: (line) => {
@@ -159,10 +163,13 @@ for (const agent of ['claude', 'codex']) {
       expect(submitted.status).toBe('succeeded');
       const taskId = parseId('task', submitted.result.taskId);
       await waitAgentTask(runtime.store, taskId, 'completed');
-      expect(runtime.agents.result(taskId)).toMatchObject({
-        state: 'completed',
-        output: 'A short onboarding probe.',
-      });
+      for (const tool of ['agent_status', 'agent_result']) {
+        const response = await runtime.tools.invoke(tool, { task_id: taskId });
+        expect(JSON.parse(response.text)).toMatchObject({
+          status: 'succeeded',
+          result: { state: 'completed', output: 'A short onboarding probe.' },
+        });
+      }
       expect(launched).toBe(true);
       expect(prompted).toBe(true);
       expect(read(join(cwd, 'probe.txt'))).toBe('A short onboarding probe.');

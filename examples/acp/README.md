@@ -17,6 +17,7 @@ Node.js and npm must be on PATH for these commands.
 | ----------- | --------------------------------------------------------- | ---------------------------------------------------- |
 | Claude Code | `npx --yes @agentclientprotocol/claude-agent-acp@0.117.1` | ACP startup passed; spoken acceptance remains manual |
 | Codex       | `npx --yes @agentclientprotocol/codex-acp@2.14.0`         | ACP session startup passed on macOS                  |
+| Pi          | `npx --yes pi-acp@0.0.36`                                 | Real read-only task through OVH with Pi 1.9.0        |
 | OpenCode    | `opencode acp`                                            | Untested                                             |
 | Gemini      | `gemini --acp`                                            | Untested                                             |
 | Qwen Code   | `qwen --acp`                                              | Untested; confirm the installed CLI's flag           |
@@ -32,6 +33,24 @@ inside the platform. Unselected values are absent. `OVH_*` (including
 case-insensitively. The base environment contains login/runtime paths, locale and
 temporary-directory settings. An allowlist does not isolate files or credentials
 already accessible to the CLI.
+
+For Pi, install [Pi](https://pi.dev/) on PATH and use Node.js 22 or later.
+Run `pi` and use `/login` to connect a provider. Pi uses its saved login from
+`~/.pi/agent/auth.json`. For a key from the environment, start OVH with the
+variable set and add only its name to `env_allow` in `[profile.agents.pi]`,
+for example `env_allow = ["DEEPSEEK_API_KEY"]`.
+OVH passes the value to the adapter at launch and does not store it.
+The pinned [pi-acp adapter][pi-acp] launches the installed `pi` in remote
+procedure call mode. Pi keeps its model, permissions and native settings.
+
+The Pi profile supports the standard OVH task tools. Ask the voice to send a
+task to `pi`, check its status, read its result or cancel it. Pi extensions
+that offer a choice or confirmation appear as requests in OVH. Pi can run
+its own tools directly. See the [Pi capability matrix][pi-matrix] for the
+adapter's dialog and transport limits.
+
+[pi-acp]: https://github.com/svkozak/pi-acp/tree/0f7cafcf761949d6b9a5d2d8e9a4d90a279066f1
+[pi-matrix]: ../../docs/protocol-capabilities.md#pi-through-pi-acp
 
 The Claude profile respects the CLI's normal user settings by default, including
 its model, instructions, skills, hooks and MCP servers. An empty working folder

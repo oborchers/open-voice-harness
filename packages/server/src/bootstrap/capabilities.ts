@@ -12,6 +12,7 @@ import type {
 } from '@ovh/core/contracts';
 import { hostedSearch, searchChoices } from '@ovh/live';
 import { requireEffectGuarantee } from '@ovh/core';
+import { codingAgents } from './coding-agents';
 import { RuntimeLost } from './active-runtime';
 import { CapabilityConflict, type CapabilityControl } from '../ingress/capabilities';
 import { findProgram, newToken, readLayer, writeLayer } from '../platform/runtime';
@@ -119,7 +120,7 @@ function search(profile: Profile, registry: LiveRegistry): CapabilitySearch {
 
 function agents(config: EffectiveConfig, has: (name: string) => boolean): CapabilityAgent[] {
   const { profile } = config.values;
-  return (['claude', 'codex'] as CodingAgentKind[]).map((name) => {
+  return (Object.keys(codingAgents) as CodingAgentKind[]).map((name) => {
     const origin = config.origins[`profile.agents.${name}.backend`];
     return {
       name,
@@ -157,7 +158,7 @@ function current(options: CapabilityOptions): CapabilitySettings {
     allTools: !enabled,
     agents: agents(config, has),
     otherAgents: Object.keys(profile.agents ?? {}).filter(
-      (name) => name !== 'claude' && name !== 'codex',
+      (name) => !Object.hasOwn(codingAgents, name),
     ),
     search: search(profile, options.registry),
     locked: locked(config),

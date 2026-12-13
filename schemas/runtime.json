@@ -6972,7 +6972,7 @@
       "enum": ["read", "glob", "grep", "web_fetch", "write", "edit", "bash"]
     },
     "CodingAgentKind": {
-      "enum": ["claude", "codex"]
+      "enum": ["claude", "codex", "pi"]
     },
     "CapabilitySearchChoice": {
       "type": "object",
@@ -7068,6 +7068,9 @@
             },
             "codex": {
               "type": "boolean"
+            },
+            "pi": {
+              "type": "boolean"
             }
           }
         },
@@ -7079,6 +7082,9 @@
               "type": "boolean"
             },
             "codex": {
+              "type": "boolean"
+            },
+            "pi": {
               "type": "boolean"
             }
           }
