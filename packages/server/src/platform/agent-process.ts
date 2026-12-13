@@ -43,7 +43,7 @@ export class AgentProcesses implements AgentProcess {
       cwd,
       detached: process.platform !== 'win32',
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: this.launchEnvironment(launch, commandEnvironment(), process.env, {
+      env: this.launchEnvironment({ ...launch, cwd }, commandEnvironment(), process.env, {
         readRule: (path) => readFileSync(resolve(cwd, path), 'utf8'),
         skillPath: (path) => realpathSync(resolve(cwd, path)),
       }),

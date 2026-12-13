@@ -6,6 +6,10 @@
 
 - Sessions can answer questions from a voice call later. The response goes to the original conversation and can be heard during the call or when it next resumes. Ask which sessions still owe an answer to see the open questions.
 
+### Fixed
+
+- Codex inherits workspace trust for the Open Voice Harness working folder and for explicitly trusted agent folders, including folders without Git.
+
 ## v0.4.0
 
 A new settings page, a selectable reasoning model, and steadier voice calls on phones.

@@ -159,6 +159,7 @@ function assembleVoice(
     sessionId: sessionId,
     config: loaded.config.values,
     cwd: loaded.cwd,
+    trustedAgentFolders: loaded.trustedAgentFolders,
     adapters,
     beforePermission: services.beforePermission,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
