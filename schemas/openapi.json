@@ -6744,17 +6744,24 @@
           "ducking": {
             "$ref": "#/components/schemas/DuckingConfig"
           },
+          "stopConfirmation": {
+            "enum": [
+              "transcript",
+              "none"
+            ],
+            "description": "Wait for a provider user transcript or 2500 ms of continuous local detector activity by default. None stops immediately at local speech onset."
+          },
           "rtcSpeechEndReleaseMs": {
             "type": "number",
             "minimum": 0,
             "maximum": 2000,
-            "description": "Maximum mute after local speech end without provider confirmation, default 400 ms."
+            "description": "Mute hold after local speech ends or after a late transcript confirms speech, default 400 ms. A 20 ms floor lets the stop fade complete."
           },
           "rtcFalseStopMs": {
             "type": "number",
             "minimum": 200,
             "maximum": 5000,
-            "description": "Maximum mute after a stop without sustained local speech or provider confirmation, default 1200 ms."
+            "description": "Window after local speech end in which a provider transcript can confirm a WebRTC stop, default 1200 ms."
           }
         },
         "required": []
@@ -6814,6 +6821,13 @@
           "position",
           "sampleRate",
           "samples"
+        ]
+      },
+      "SpeechStopEvidence": {
+        "enum": [
+          "transcript",
+          "sustained",
+          "local"
         ]
       },
       "PlaybackProgress": {
@@ -6912,6 +6926,10 @@
               },
               "uninterrupted": {
                 "type": "boolean"
+              },
+              "rtcSamples": {
+                "const": true,
+                "description": "Receiver sample counts. Rendered and discarded estimate playout disposition from jitter-buffer emissions and the local playback state."
               }
             },
             "required": [
@@ -6947,7 +6965,7 @@
           "state",
           "status"
         ],
-        "description": "received/rendered/discarded/missing count source samples at 24000 Hz. concealed counts render samples at renderSampleRate. Evidence never establishes human perception."
+        "description": "PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception."
       },
       "AudioControl": {
         "oneOf": [
@@ -7144,6 +7162,10 @@
                   "manual",
                   "device"
                 ]
+              },
+              "speechEvidence": {
+                "$ref": "#/components/schemas/SpeechStopEvidence",
+                "description": "Evidence that triggered this local speech clear."
               }
             },
             "required": [

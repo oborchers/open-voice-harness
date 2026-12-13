@@ -32,6 +32,7 @@ export interface VoiceDevice {
   confirmUser?(): void;
   disconnect?(): void;
   position?(): Promise<PlaybackProgress | undefined>;
+  finalPosition?(): Promise<PlaybackProgress> | undefined;
   say?(text: string): Promise<void>;
   power?(state: string): void;
   stop(): void;

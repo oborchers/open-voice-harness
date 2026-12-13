@@ -4,9 +4,10 @@ import type { SpeechEvent } from './detector';
 import type { LocalStop, PlayerMetrics } from './player';
 
 export type WorkletControl =
-  | { type: 'configure'; welcome: AudioWelcome }
+  | { type: 'configure'; welcome: AudioWelcome; warmupUntil?: number }
   | { type: 'packet'; packet: AudioPacket; time: number }
   | { type: 'speech'; event: SpeechEvent }
+  | { type: 'confirm-speech'; time: number }
   | { type: 'duck-policy'; allowed: boolean }
   | { type: 'duck'; speaking: boolean; time: number }
   | { type: 'stop'; requestedFrame: number }

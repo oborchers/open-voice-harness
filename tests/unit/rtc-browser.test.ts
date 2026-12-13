@@ -1,233 +1,7 @@
 import { expect, test } from 'bun:test';
-import type { AudioControl, AudioWelcome } from '@ovh/core/contracts';
-import type { DeviceState } from '../../apps/web/client/ports';
-import { RtcMedia, rtcEnvironment } from '../../apps/web/platform/rtc';
-import type { RtcEnvironment } from '../../apps/web/platform/rtc';
-import { virtualTime } from './time';
-
-const settle = async () => {
-  for (let i = 0; i < 30; i++) await Promise.resolve();
-};
-const welcome: AudioWelcome = {
-  type: 'welcome',
-  clientGen: 1,
-  providerGen: 1,
-  playbackEpoch: 1,
-  transport: 'webrtc',
-  detector: { implementation: 'manual' },
-  player: {},
-  earcons: false,
-  strings: {},
-};
-export function rtcFixture(source?: MediaStream) {
-  const time = virtualTime();
-  const order: string[] = [];
-  const controls: AudioControl[] = [];
-  const states: DeviceState[] = [];
-  let errors = 0;
-  const began = Date.parse(time.clock.now());
-  const now = () => Date.parse(time.clock.now()) - began + 100;
-  let energy = 0;
-  let duration = 0;
-  let level = 0;
-  let erle: number | undefined;
-  let rejectMeter = false;
-  let frozenEnergy = false;
-  let metersClosed = 0;
-  let failStats = false;
-  let rejectPlay = false;
-  let pendingStats: Promise<RTCStatsReport> | undefined;
-  const peers: ReturnType<typeof makePeer>[] = [];
-  const audios: ReturnType<typeof makeAudio>[] = [];
-  const track = source?.getAudioTracks()[0] ?? ({ kind: 'audio' } as MediaStreamTrack);
-  const stream = source ?? ({ getAudioTracks: () => [track] } as unknown as MediaStream);
-  function stats() {
-    return new Map<string, object>([
-      [
-        'audio',
-        {
-          id: 'audio',
-          type: 'inbound-rtp',
-          kind: 'audio',
-          totalAudioEnergy: energy,
-          totalSamplesDuration: duration,
-          codecId: 'codec',
-          jitter: 0.02,
-          concealedSamples: 123,
-          concealmentEvents: 2,
-          packetsLost: 1,
-        },
-      ],
-      ['codec', { type: 'codec', mimeType: 'audio/opus' }],
-      [
-        'source',
-        { id: 'source', type: 'media-source', kind: 'audio', echoReturnLossEnhancement: erle },
-      ],
-      ['video', { type: 'inbound-rtp', kind: 'video' }],
-    ]) as unknown as RTCStatsReport;
-  }
-  function makePeer() {
-    const sender = {
-      track,
-      replaceTrack(value: MediaStreamTrack) {
-        sender.track = value;
-        return Promise.resolve();
-      },
-    };
-    const peer = {
-      sender,
-      getSenders: () => [sender],
-      iceGatheringState: 'complete',
-      connectionState: 'new',
-      localDescription: { type: 'offer', sdp: 'offer' },
-      ontrack: null as
-        | ((event: {
-            track: MediaStreamTrack;
-            streams: MediaStream[];
-            receiver?: RTCRtpReceiver;
-          }) => void)
-        | null,
-      onconnectionstatechange: null as (() => void) | null,
-      onicegatheringstatechange: null as (() => void) | null,
-      receiver: { jitterBufferTarget: null } as RTCRtpReceiver,
-      closes: 0,
-      remote: '',
-      addTrack(value: MediaStreamTrack, source: MediaStream) {
-        expect(value).toBe(track);
-        expect(source).toBe(stream);
-        order.push('track');
-      },
-      createDataChannel(name: string) {
-        order.push(name);
-      },
-      createOffer() {
-        order.push('offer');
-        return Promise.resolve({ type: 'offer' as const, sdp: 'offer' });
-      },
-      setLocalDescription() {
-        return Promise.resolve();
-      },
-      setRemoteDescription(value: RTCSessionDescriptionInit) {
-        peer.remote = value.sdp!;
-        return Promise.resolve();
-      },
-      getStats() {
-        return failStats
-          ? Promise.reject(new Error('stats'))
-          : (pendingStats ?? Promise.resolve(stats()));
-      },
-      close() {
-        peer.closes++;
-      },
-    };
-    return peer;
-  }
-  function makeAudio() {
-    const audio = {
-      autoplay: false,
-      muted: false,
-      volume: 1,
-      paused: true,
-      srcObject: null as MediaStream | null,
-      setAttribute(name: string, value: string) {
-        expect([name, value]).toEqual(['playsinline', '']);
-      },
-      play() {
-        audio.paused = false;
-        return rejectPlay ? Promise.reject(new Error('autoplay')) : Promise.resolve();
-      },
-      pause() {
-        audio.paused = true;
-      },
-    };
-    return audio;
-  }
-  const environment: RtcEnvironment = {
-    peer() {
-      const p = makePeer();
-      peers.push(p);
-      return p as unknown as RTCPeerConnection;
-    },
-    audio() {
-      const a = makeAudio();
-      audios.push(a);
-      return a as unknown as HTMLAudioElement;
-    },
-    meter() {
-      if (rejectMeter) throw new Error('meter');
-      return {
-        rms: () => level,
-        close() {
-          metersClosed++;
-        },
-      };
-    },
-    stream: () => stream,
-    scheduler: time.scheduler,
-    now,
-  };
-  const events = {
-    control: (c: AudioControl): void => {
-      controls.push(c);
-    },
-    state: (s: DeviceState) => states.push(s),
-    audio() {},
-    speech() {},
-    error() {
-      errors++;
-    },
-  };
-  const rtc = new RtcMedia(welcome, events, environment);
-  return {
-    rtc,
-    peers,
-    audios,
-    controls,
-    states,
-    time,
-    order,
-    stream,
-    track,
-    environment,
-    events,
-    get metersClosed() {
-      return metersClosed;
-    },
-    get errors() {
-      return errors;
-    },
-    async tick(sound = false, rms = 0.1) {
-      level = sound ? rms : 0;
-      energy += sound && !frozenEnergy ? rms * rms * 0.1 : 0;
-      duration += 0.1;
-      time.advance(100);
-      await settle();
-    },
-    erle(value: number | undefined) {
-      erle = value;
-    },
-    freezeEnergy() {
-      frozenEnergy = true;
-    },
-    rejectMeter() {
-      rejectMeter = true;
-    },
-    failStats() {
-      failStats = true;
-    },
-    rejectPlay() {
-      rejectPlay = true;
-    },
-    pendingStats(value: Promise<RTCStatsReport>) {
-      pendingStats = value;
-    },
-    async open() {
-      expect(await rtc.offer(stream)).toBe('offer');
-      peers.at(-1)!.ontrack?.({ track, streams: [stream], receiver: peers.at(-1)!.receiver });
-      await rtc.answer('answer');
-    },
-  };
-}
+import type { AudioControl } from '@ovh/core/contracts';
+import { rtcEnvironment } from '../../apps/web/platform/rtc';
+import { rtcFixture, rtcWelcome as welcome, settleRtc as settle } from './rtc-fixture';
 
 test('RTC adds the shared processed microphone before the empty channel and uses remote srcObject', async () => {
   const f = rtcFixture();
@@ -244,7 +18,7 @@ test('RTC adds the shared processed microphone before the empty channel and uses
   expect(f.peers[0]!.closes).toBe(1);
   expect(f.metersClosed).toBe(2);
 });
-test('RTC observes remote PCM, debounces silence and records codec and jitter without invented render counts', async () => {
+test('RTC observes remote PCM and reports receiver samples without a source cursor', async () => {
   const f = rtcFixture();
   await f.open();
   await f.tick();
@@ -259,8 +33,10 @@ test('RTC observes remote PCM, debounces silence and records codec and jitter wi
     type: 'receipt',
     progress: {
       status: 'uncertain',
-      rendered: 0,
-      evidence: { attribution: 'unknown', endConfirmed: false },
+      received: 38400,
+      rendered: 38400,
+      discarded: 0,
+      evidence: { attribution: 'unknown', endConfirmed: false, rtcSamples: true },
     },
   });
   expect(f.rtc.position().samplePosition).toBeUndefined();
@@ -273,12 +49,32 @@ test('RTC observes remote PCM, debounces silence and records codec and jitter wi
   });
   f.rtc.closePeer();
 });
+test('recorded local speech without user transcript ducks RTC without clearing the response', async () => {
+  const f = rtcFixture();
+  await f.open();
+  await f.tick(true);
+  const epoch = f.rtc.position().playbackEpoch;
+  // Replay the local onset and end, 992 ms apart in the recorded call.
+  f.rtc.suspect(true);
+  f.rtc.speech();
+  for (let i = 0; i < 10; i++) await f.tick(true);
+  f.rtc.suspect(false);
+  f.rtc.speech(false);
+  for (let i = 0; i < 14; i++) await f.tick(true);
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+  expect(f.controls.filter((c) => c.type === 'media_output').map((c) => c.playing)).toEqual([true]);
+  expect(f.rtc.position()).toMatchObject({ playbackEpoch: epoch, discarded: 0 });
+  expect(f.audios[0]).toMatchObject({ muted: false, volume: 1 });
+  f.rtc.closePeer();
+});
 test('RTC interruption stays muted through a gap and delayed old audio while the user speaks', async () => {
   const f = rtcFixture();
   await f.open();
   await f.tick();
   await f.tick(true);
   f.rtc.speech();
+  expect(f.controls.find((c) => c.type === 'clear')).toBeUndefined();
+  f.rtc.confirmUser();
   // Stop control is immediate; only the final 15 ms fade locally.
   expect(f.controls.find((c) => c.type === 'clear')).toBeDefined();
   f.time.advance(15);
@@ -286,12 +82,17 @@ test('RTC interruption stays muted through a gap and delayed old audio while the
   expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
     playbackEpoch: 2,
     reason: 'speech',
-    rendered: 0,
+    rendered: 9600,
     discarded: 0,
+    speechEvidence: 'transcript',
   });
   for (let i = 0; i < 10; i++) await f.tick();
   await f.tick(true);
   expect(f.audios[0]!.muted).toBe(true);
+  expect(f.rtc.position()).toMatchObject({ received: 62400, rendered: 9600, discarded: 52800 });
+  expect(f.controls.filter((c) => c.type === 'receipt').at(-1)?.progress.discarded).toBeGreaterThan(
+    0,
+  );
   expect(f.controls.filter((c) => c.type === 'media_output').at(-1)).toMatchObject({
     playing: false,
   });
@@ -452,6 +253,9 @@ test('provider-confirmed interruption releases continuous new output at local sp
   for (let i = 0; i < 30; i++) await f.tick(true);
   expect(f.audios[0]!.muted).toBe(true);
   f.rtc.speech(false);
+  f.time.advance(399);
+  expect(f.audios[0]!.muted).toBe(true);
+  f.time.advance(1);
   expect(f.audios[0]!.muted).toBe(false);
   expect(f.audios[0]!.volume).toBe(0);
   f.time.advance(20);
@@ -465,39 +269,89 @@ test('provider-confirmed interruption releases continuous new output at local sp
   f.rtc.closePeer();
 });
 
-test('false stop and missing provider confirmation have bounded recovery without a remote gap', async () => {
+test('a late transcript confirms short speech once, while an expired candidate does not clear', async () => {
   const f = rtcFixture();
   await f.open();
   await f.tick(true);
   f.rtc.speech();
-  // The provider continues the same answer. No fresh user transcript arrives.
-  for (let i = 0; i < 8; i++) await f.tick(true);
   f.rtc.speech(false);
-  f.time.advance(399);
-  expect(f.audios[0]!.muted).toBe(true);
-  f.time.advance(1);
-  expect(f.audios[0]!.muted).toBe(false);
-  f.time.advance(40);
-  expect(f.audios[0]!.volume).toBe(1);
+  for (let i = 0; i < 13; i++) await f.tick(true);
+  f.rtc.confirmUser();
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+  f.rtc.speech();
+  f.rtc.speech(false);
   await f.tick(true);
-  expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(true);
-  expect(f.controls.filter((c) => c.type === 'interruption_released')).toEqual([
-    { type: 'interruption_released', clientGen: 1, providerGen: 1, playbackEpoch: 2 },
-  ]);
+  f.rtc.confirmUser();
+  f.time.advance(15);
+  expect(f.audios[0]!.muted).toBe(true);
+  for (let i = 0; i < 5; i++) await f.tick(true);
+  expect(f.audios[0]!.muted).toBe(false);
+  f.rtc.confirmUser();
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(1);
   f.rtc.closePeer();
 });
 
-test('sustained speech without a provider transcript never reports a false-stop release', async () => {
+test('continuous local speech stops RTC after 2500 ms when no provider transcript arrives', async () => {
   const f = rtcFixture();
   await f.open();
   await f.tick(true);
   f.rtc.speech();
-  for (let i = 0; i < 5; i++) f.rtc.probability(0.9);
-  f.rtc.speech(false);
-  f.time.advance(400);
-  expect(f.audios[0]!.muted).toBe(false);
-  expect(f.controls.filter((c) => c.type === 'interruption_released')).toEqual([]);
+  for (let i = 0; i < 24; i++) await f.tick(true);
+  f.time.advance(99);
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+  f.time.advance(1);
+  expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
+    reason: 'speech',
+    speechEvidence: 'sustained',
+  });
+  f.time.advance(15);
+  expect(f.audios[0]!.muted).toBe(true);
   f.rtc.closePeer();
+});
+
+test('mobile echo warm-up allows a transcript stop and blocks the local fallback', async () => {
+  const f = rtcFixture(undefined, true);
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  for (let i = 0; i < 26; i++) await f.tick(true);
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+  f.rtc.confirmUser();
+  expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
+    speechEvidence: 'transcript',
+  });
+  f.rtc.closePeer();
+});
+
+test('none restores an immediate local speech stop', async () => {
+  const f = rtcFixture(undefined, true);
+  f.rtc.configure({ ...welcome, player: { stopConfirmation: 'none' } });
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({ speechEvidence: 'local' });
+  f.rtc.closePeer();
+});
+
+test('release and close report the final mute interval between periodic samples', async () => {
+  const f = rtcFixture();
+  f.rtc.configure({ ...welcome, player: { rtcSpeechEndReleaseMs: 20 } });
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  f.rtc.confirmUser();
+  f.rtc.speech(false);
+  f.addReceiverAudio(20);
+  f.time.advance(20);
+  await settle();
+  const receipts = () => f.controls.filter((c) => c.type === 'receipt');
+  expect(receipts().at(-1)?.progress.discarded).toBe(960);
+  f.rtc.stop();
+  f.addReceiverAudio(30);
+  f.time.advance(30);
+  f.rtc.closePeer();
+  await settle();
+  expect(receipts().at(-1)?.progress).toMatchObject({ discarded: 2400, received: 7200 });
 });
 
 test('RTC renewed speech invalidates an armed gap and manual stop also waits for a new onset', async () => {
@@ -542,6 +396,8 @@ test('RTC still interrupts playback during the silence hold after the last sound
   await f.tick(true);
   for (let i = 0; i < 3; i++) await f.tick();
   f.rtc.speech();
+  expect(f.controls.find((c) => c.type === 'clear')).toBeUndefined();
+  f.rtc.confirmUser();
   // Stop control is immediate; only the final 15 ms fade locally.
   expect(f.controls.find((c) => c.type === 'clear')).toBeDefined();
   f.time.advance(15);
@@ -614,6 +470,7 @@ test('RTC suspicion retains playback and meter activity while getStats ERLE cont
   f.rtc.suspect(true);
   await f.tick(true);
   f.rtc.speech();
+  f.rtc.confirmUser();
   expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(false);
   f.time.advance(15);
   expect(f.audios[0]!.muted).toBe(true);
@@ -635,6 +492,7 @@ test('microphone replacement ends a held speech interruption without releasing m
   await f.tick(true);
   expect(f.audios[0]!.muted).toBe(true);
   await f.rtc.replaceMicrophone(f.stream);
+  f.time.advance(400);
   expect(f.audios[0]!.muted).toBe(false);
   f.time.advance(40);
   expect(f.audios[0]!.volume).toBe(1);
@@ -663,11 +521,36 @@ test('device policy clears RTC attenuation and cannot release a confirmed stop',
   await f.tick(true);
   expect(f.audios[0]!.volume).toBe(1);
   f.rtc.speech();
+  f.rtc.confirmUser();
   f.time.advance(15);
   f.rtc.allowDucking(true);
   f.rtc.allowDucking(false);
   f.time.advance(100);
   expect(f.audios[0]!.muted).toBe(true);
   expect(f.audios[0]!.volume).toBe(0);
+  f.rtc.closePeer();
+});
+
+test('RTC uses upstream Web Audio gain when the browser ignores element volume', async () => {
+  const f = rtcFixture();
+  f.fixedElementVolume();
+  await f.open();
+  expect(f.audios[0]).toMatchObject({ muted: true, volume: 1 });
+  expect(f.graphGain.value).toBe(1);
+  await f.tick(true);
+  f.rtc.suspect(true);
+  await f.tick(true);
+  expect(f.graphGain.value).toBe(0.25);
+  expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(true);
+  expect(f.rtc.position().discarded).toBe(0);
+  f.rtc.speech();
+  f.rtc.confirmUser();
+  await f.tick(true);
+  expect(f.graphGain.value).toBe(0);
+  expect(f.rtc.position().discarded).toBeGreaterThan(0);
+  f.rtc.speech(false);
+  f.time.advance(440);
+  expect(f.graphGain.value).toBe(1);
+  expect(f.audios[0]!.muted).toBe(true);
   f.rtc.closePeer();
 });

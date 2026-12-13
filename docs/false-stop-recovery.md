@@ -1,5 +1,9 @@
 # Interruption recovery and false alarms
 
+> Historical evidence for the earlier local-stop recovery behavior. Current
+> browsers wait for a user transcript before stopping. See
+> [the current playback contract](runtime-contract.md#confirmed-speech-interruption).
+
 A brief local speech spike previously stopped RTC output for the rest of a
 response. A real interruption could also lose the next answer when the provider
 started it without a 600 ms silence gap. Both failures occurred in the same

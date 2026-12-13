@@ -30,15 +30,9 @@ class VoiceAudio extends AudioWorkletProcessor {
   }
   private control(control: WorkletControl): void {
     switch (control.type) {
-      case 'configure': {
-        const w = control.welcome;
-        this.player = new Player(sampleRate, w.player);
-        this.player.configure(w.clientGen, w.providerGen, w.playbackEpoch);
-        this.interruptionSource = w.interruptionSource ?? 'local';
-        this.configured = true;
-        this.hearingCapture = w.hearingCapture === true && w.transport !== 'webrtc';
+      case 'configure':
+        this.configure(control);
         break;
-      }
       case 'packet':
         this.player.receive(control.packet, control.time);
         break;
@@ -51,6 +45,9 @@ class VoiceAudio extends AudioWorkletProcessor {
       case 'speech':
         if (this.interruptionSource === 'local')
           this.player.speech(control.event.speaking, control.event.time, control.event.mode);
+        break;
+      case 'confirm-speech':
+        this.player.confirmSpeech(control.time);
         break;
       case 'stop':
         this.player.stop(control.requestedFrame);
@@ -82,6 +79,16 @@ class VoiceAudio extends AudioWorkletProcessor {
         this.post({ type: 'prefix', samples: this.prefix.snapshot() });
         break;
     }
+  }
+  private configure({
+    welcome,
+    warmupUntil,
+  }: Extract<WorkletControl, { type: 'configure' }>): void {
+    this.player = new Player(sampleRate, welcome.player, warmupUntil);
+    this.player.configure(welcome.clientGen, welcome.providerGen, welcome.playbackEpoch);
+    this.interruptionSource = welcome.interruptionSource ?? 'local';
+    this.configured = true;
+    this.hearingCapture = welcome.hearingCapture === true && welcome.transport !== 'webrtc';
   }
   override process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const input = inputs[0]?.[0];

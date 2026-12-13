@@ -1,4 +1,4 @@
-import type { Event } from '@ovh/core/contracts';
+import type { Event, PlaybackProgress } from '@ovh/core/contracts';
 import { reportDefaults } from '@ovh/core';
 import { eventData } from './report-data';
 import { firstResponses } from './report-timings';
@@ -90,6 +90,7 @@ export function reportWebrtc(events: Event[], thresholds: Thresholds) {
   const negotiation = negotiated(samples);
   return {
     samples: samples.length,
+    output: reportOutput(events),
     firstResponses: firstResponses(events),
     status: overallStatus(metrics, thresholds),
     referenceNote: 'Referenz, nicht selbst gemessen',
@@ -105,6 +106,25 @@ export function reportWebrtc(events: Event[], thresholds: Thresholds) {
     metrics,
     negotiation,
     outliers: outliers.sort((a, b) => a.seq - b.seq),
+  };
+}
+
+function reportOutput(events: Event[]) {
+  const peers = new Map<string, PlaybackProgress>();
+  for (const event of events) {
+    if (event.type !== 'playback.receipt') continue;
+    const progress = eventData(event)['progress'] as PlaybackProgress | undefined;
+    if (!progress?.evidence?.rtcSamples) continue;
+    peers.set(`${event.clientGen}:${event.providerGen}:${progress.segment}`, progress);
+  }
+  if (!peers.size) return null;
+  const peersWithSamples = [...peers.values()];
+  return {
+    received: peersWithSamples.reduce((total, p) => total + p.received, 0),
+    rendered: peersWithSamples.reduce((total, p) => total + p.rendered, 0),
+    discarded: peersWithSamples.reduce((total, p) => total + p.discarded, 0),
+    concealed: peersWithSamples.reduce((total, p) => total + p.concealed, 0),
+    note: 'Native receiver samples. Rendered and discarded estimate playout disposition from jitter-buffer emissions and the local playback state.',
   };
 }
 

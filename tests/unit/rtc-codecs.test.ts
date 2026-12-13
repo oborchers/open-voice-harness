@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { rtcFixture } from './rtc-browser.test';
+import { rtcFixture } from './rtc-fixture';
 import { preferRed } from '../../apps/web/platform/rtc-codecs';
 
 const opus = {

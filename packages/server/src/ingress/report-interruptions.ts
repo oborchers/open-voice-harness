@@ -91,14 +91,7 @@ class UnconfirmedInputs {
       for (const input of this.pending) input.ended = this.speaking ? undefined : now;
     }
     if (e.type === 'live.transcript' && d['role'] === 'user') this.pending = [];
-    if (e.type === 'playback.clear') {
-      this.pending = this.pending.filter((input) => {
-        if (input.check !== 'stop_without_user_transcript') return true;
-        this.report(input, 'next stop');
-        return false;
-      });
-      if (d['reason'] === 'speech') this.add(e, 'stop_without_user_transcript');
-    }
+    if (e.type === 'playback.clear') this.clear(e);
     if (e.type === 'playback.diagnostic' && d['ducking'] === true)
       this.add(e, 'duck_without_user_transcript');
     if (
@@ -106,6 +99,19 @@ class UnconfirmedInputs {
       (e.type === 'session.voice' && d['state'] === 'detached')
     )
       this.finish('session or provider ended');
+  }
+  private clear(event: Event): void {
+    this.pending = this.pending.filter((input) => {
+      if (input.check !== 'stop_without_user_transcript') return true;
+      this.report(input, 'next stop');
+      return false;
+    });
+    const data = eventData(event);
+    if (
+      data['reason'] === 'speech' &&
+      !['transcript', 'sustained'].includes(String(data['speechEvidence']))
+    )
+      this.add(event, 'stop_without_user_transcript');
   }
   private release(e: Event): void {
     this.pending = this.pending.filter((input) => {

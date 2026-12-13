@@ -45,6 +45,7 @@ export function LiveTool(data: unknown): data is import('../contracts/generated'
 export function DetectorConfig(data: unknown): data is import('../contracts/generated').DetectorConfig;
 export function PlayerConfig(data: unknown): data is import('../contracts/generated').PlayerConfig;
 export function AudioHeader(data: unknown): data is import('../contracts/generated').AudioHeader;
+export function SpeechStopEvidence(data: unknown): data is import('../contracts/generated').SpeechStopEvidence;
 export function PlaybackProgress(data: unknown): data is import('../contracts/generated').PlaybackProgress;
 export function AudioControl(data: unknown): data is import('../contracts/generated').AudioControl;
 export function LiveEvent(data: unknown): data is import('../contracts/generated').LiveEvent;

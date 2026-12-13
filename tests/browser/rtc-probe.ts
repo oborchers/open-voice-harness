@@ -151,6 +151,7 @@ async function run() {
     const epoch = media.position().playbackEpoch;
     const clears = controls.filter((c) => c.type === 'clear').length;
     media.suspect(true);
+    media.speech();
     await wait(100);
     assert(
       element.volume > 0 && element.volume <= 0.25 && !element.muted,
@@ -163,6 +164,7 @@ async function run() {
       'Suspicion keeps playing, epoch and clear count unchanged',
     );
     media.suspect(false);
+    media.speech(false);
     await wait(400);
     assert(element.volume < 1, 'Minimum duck duration holds');
     await until(() => element.volume === 1, 'False alarm returns to full volume', 2000);
@@ -185,6 +187,12 @@ async function run() {
     );
     await wait(350);
     assert(element.muted, 'Mute holds through continued remote output');
+    assert(
+      media.position().received > 0 &&
+        media.position().rendered > 0 &&
+        media.position().discarded > 0,
+      'Receiver samples distinguish continued reception, playout and muted output',
+    );
     gain.gain.value = 0;
     await wait(800);
     assert(element.muted, 'Silence during user speech cannot unmute');
@@ -195,14 +203,6 @@ async function run() {
     await until(
       () => !element.muted && element.volume === 1 && latest() === true,
       'Provider-confirmed new response plays without a remote silence gap',
-    );
-    media.speech();
-    await until(() => element.muted, 'False stop initially mutes', 200);
-    media.speech(false);
-    await until(
-      () => !element.muted && element.volume === 1 && latest() === true,
-      'Unconfirmed false stop recovers continuous provider output within deadline',
-      900,
     );
     media.stop();
     await until(() => element.muted, 'Manual stop still mutes', 200);

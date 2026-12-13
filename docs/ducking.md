@@ -1,18 +1,21 @@
 # Speech-suspicion ducking
 
 A separate suspicion detector observes the same Silero probabilities as the
-barge-in detector. It starts after two consecutive frames at 0.5 and ends after
-three consecutive frames below 0.2 (96 ms at the model cadence). It shares one
-inference per frame, not the confirmation state. Hard stops independently require
-two consecutive frames at 0.65. Both durations and thresholds are profile values.
-A probability between the suspicion and confirmation thresholds can lower playback
-without clearing it.
+local speech detector. It starts after two consecutive frames at 0.5 and ends
+after three consecutive frames below 0.2 (96 ms at the model cadence). The local
+speech detector requires at least two consecutive frames. The default local
+speech threshold is 0.65. The low-sensitivity preset uses 0.8. Both detectors
+share one inference per 32 ms frame. The default attack sizes stay at 64 ms to
+keep ducking responsive. In the recorded call, false local onsets reached 1.0,
+so increasing the threshold alone could still cut playback.
 
-Both PCM and RTC apply an output-only gain envelope. RTC uses the audio element's
-`volume`: this preserves browser RTC playback, default output selection and the
-upstream `rtc-meter` tap. The meter remains independent of attenuation and mute.
-PCM measures output activity before attenuation and preserves its source ledger.
-No equalization, compression, reverb or voice postprocessing is applied.
+Both PCM and WebRTC apply the same gain envelope. WebRTC uses the audio element
+on browsers that support programmatic element volume. When the property is fixed,
+as on [iPhone Safari](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/Using_HTML5_Audio_Video/Device-SpecificConsiderations/Device-SpecificConsiderations.html),
+the remote stream plays through a gain node in the existing audio context.
+The audio element stays muted on that path to avoid double playback. The
+remote meter runs upstream of gain on both paths. PCM also measures output
+activity before attenuation and preserves its source ledger.
 
 ## Profile
 
@@ -67,21 +70,35 @@ a running hold or return, which avoids gain jumps between statistics. No ERLE
 value is inferred from silence or
 packet energy. Existing RTC statistics and `ovh report` retain their meaning.
 
-Confirmed barge-in and the stop button immediately signal clear/stop and fence
-the old response. In hidden documents RTC mutes synchronously, without timers.
-Visible documents apply the first attenuation synchronously, then fade over
-15 ms based on elapsed time. The first overdue timer mutes immediately instead
-of continuing a sequence of delayed steps. RTC holds mute through confirmed speech, then releases on provider user-turn
-confirmation or a 400 ms speech-end deadline. An unconfirmed false stop also
-expires after 1200 ms. A complete remote silence gap and new onset remain an
-earlier release trigger. Manual stops retain the gap rule. See
-[interruption recovery](false-stop-recovery.md) for profile values and limits.
-Ducking return cannot release that mute. PCM flushes at the next render block
-and fades its last sample to zero over 5 ms, without retaining queued speech.
-Its existing speech-end and remote-quiet release policy remains intact.
-Accepted residual risk: this PCM fade uses `lastOutput`, the last stored sample,
-rather than continuing the original waveform. Its transition samples do not
-add to the rendered source ledger.
+A local speech onset during playback arms a stop. The first nonempty user
+transcript fragment from the current provider confirms it. Confirmation can
+arrive while local speech continues or within 1200 ms after it ends. The player
+consumes the confirmation once and clears only if output is still active.
+A brief local alarm without a transcript leaves the response on the same epoch.
+After 2500 ms of continuous local detector activity, the player stops even if
+the transcript is unavailable. This gives a sustained interruption a bounded
+fallback. Set `profile.player.stopConfirmation = "none"` for immediate local
+stops. Provider-native interruption continues separately.
+
+A confirmed stop and the Stop button immediately signal clear and fence the old
+response. WebRTC fades over 15 ms in visible documents and mutes synchronously
+in hidden documents. A speech stop holds mute through local speech plus a 400 ms
+release delay, measured from speech end or from a late confirmation. A complete
+remote silence gap and new onset can release it sooner. Manual stops retain the
+gap rule. PCM flushes at the next render block and fades its last sample to zero
+over 5 ms without retaining queued speech. The fade samples do not add to the
+rendered source ledger.
+
+The microphone requests echo cancellation, noise suppression and automatic gain
+control through ordinary constraints. The report retains the settings the track
+actually returns. The recorded phone call reported echo cancellation enabled.
+It supplied no noise suppression or automatic gain control settings. Reports
+from [OpenAI's community](https://community.openai.com/t/realtimeapi-echo-cancellation-doesn-t-work-for-the-first-10-seconds-of-session/1252805)
+and [LiveKit users](https://github.com/livekit/agents/issues/3758) describe echo
+during early playback. On iOS and iPadOS, the default allows only transcript-
+confirmed stops for local onsets within the first 10 seconds. Echo can still
+reach provider transcription. Acoustic suppression and the gain path on a
+physical iPhone still need listening verification.
 
 ## Verification
 
@@ -106,7 +123,14 @@ Owner listening acceptance after the conversation-feel changes are combined:
    feedback and false stops manually. Existing report counters alone cannot
    classify a noise event as a false stop.
 
-No speaker listening test or reduction in false stops is claimed by this PR.
+The offline replay exercises a recorded false onset. One bounded GPT-Live
+WebRTC call used synthetic German speech. A local-only detector input caused
+ducking without a clear. On the genuine interruption, output became inactive
+520 ms after the sample began. The first nonempty user transcript delta arrived
+1315 ms after sample start, or 1222 ms after local speech onset. GPT-Live had
+already yielded, so the browser left the following answer intact. The offline
+probe separately checks the local stop when output keeps coming. The live
+session reported 27 seconds, estimated at $0.0225 for Live audio.
 
 The [device-policy Chromium evidence](ducking-device-evidence.json) comes from
 `bun run test:device-change-browser`. Native RTC peers, playback, capture worklets

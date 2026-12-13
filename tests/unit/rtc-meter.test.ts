@@ -32,7 +32,7 @@ test('RTC analyser uses existing context upstream of a permanently silent branch
   const source = {
     connect(to: object) {
       connections.push(to);
-      return analyser;
+      return to;
     },
     disconnect() {
       closed.push('source');
@@ -57,8 +57,13 @@ test('RTC analyser uses existing context upstream of a permanently silent branch
   expect(meter.rms()).toBe(0);
   level = 0.5;
   expect(meter.rms()).toBe(0.5);
+  const playbackGain = meter.playback?.();
+  expect(playbackGain?.value).toBe(0);
+  expect(meter.playback?.()).toBe(playbackGain);
+  expect(connections).toHaveLength(5);
+  expect(connections.slice(-2)).toEqual([silent, destination]);
   meter.close();
-  expect(closed).toEqual(['source', 'analyser', 'gain']);
+  expect(closed).toEqual(['source', 'analyser', 'gain', 'gain']);
 });
 
 test('the optional RTC tap receives track PCM and can fail without changing the meter', () => {

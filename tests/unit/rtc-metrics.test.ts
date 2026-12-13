@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { RtcMetrics, negotiatedAudio } from '../../apps/web/platform/rtc-metrics';
-import { rtcFixture } from './rtc-browser.test';
+import { rtcFixture } from './rtc-fixture';
 
 const answer = [
   'v=0',
