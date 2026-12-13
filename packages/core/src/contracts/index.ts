@@ -12,6 +12,12 @@ export type * from './model';
 export type * from './http';
 
 export { textPage } from './text';
+export {
+  joinsVoiceContribution,
+  transcriptTitle,
+  voiceContributionId,
+  voiceOverlapOpen,
+} from './transcript';
 
 export { InputError } from './input-error';
 

@@ -1,4 +1,5 @@
 import type { TranscriptEntry, TypedMessage } from '@ovh/core/contracts';
+import { joinsVoiceContribution, voiceContributionId } from '@ovh/core/contracts';
 
 export type Playback = 'unconfirmed' | 'interrupted';
 export interface ThreadItem {
@@ -21,24 +22,11 @@ function playback(entry: TranscriptEntry): { playback?: Playback } {
   if (entry.hearing === 'interrupted') return { playback: 'interrupted' };
   return entry.hearing === 'uncertain' ? { playback: 'unconfirmed' } : {};
 }
-/** Provider transcripts arrive as fragments. A longer pause starts a new message. */
-const fragmentGapMs = 20_000;
-
 /** What an agent entry is: the runtime marks its own announcements. */
 function source(entry: TranscriptEntry): NonNullable<ThreadItem['source']> {
   if (entry.kind === 'input_request') return 'Agent request';
   if (entry.kind === 'task_notice') return 'Task update';
   return entry.messageId ? 'Agent message' : 'Agent result';
-}
-function continues(previous: TranscriptEntry, next: TranscriptEntry): boolean {
-  return (
-    previous.role === next.role &&
-    previous.origin === 'voice' &&
-    previous.responseId === next.responseId &&
-    previous.providerGen === next.providerGen &&
-    next.origin === 'voice' &&
-    Date.parse(next.time) - Date.parse(previous.time) <= fragmentGapMs
-  );
 }
 function extras(entry: TranscriptEntry, typed: Record<string, TypedMessage>) {
   const message = entry.role === 'user' ? typed[entry.typedMessageId ?? ''] : undefined;
@@ -86,6 +74,21 @@ function threadItem(
   };
 }
 
+type VoiceItem = { entry: TranscriptEntry; item: ThreadItem };
+
+function voiceKey(entry: TranscriptEntry): string | undefined {
+  const id = voiceContributionId(entry);
+  if (id !== undefined) return JSON.stringify([entry.role, entry.providerGen, id]);
+}
+
+function appendFragment(item: ThreadItem, entry: TranscriptEntry, fresh: boolean): void {
+  item.text += entry.text;
+  item.fresh ||= fresh;
+  if (item.playback === 'interrupted') return;
+  // Every fragment must be confirmed before dropping the playback hint.
+  Object.assign(item, playback(entry));
+}
+
 export function threadItems(
   history: readonly TranscriptEntry[],
   live: Record<number, TranscriptEntry>,
@@ -102,16 +105,24 @@ export function threadItems(
       .map((entry) => entry.typedMessageId),
   );
   const items: ThreadItem[] = [];
+  const identified = new Map<string, ThreadItem>();
+  const recent = new Map<TranscriptEntry['role'], VoiceItem>();
   let previous: TranscriptEntry | undefined;
   for (const entry of [...bySequence.values()].sort((a, b) => a.sequence - b.sequence)) {
-    const last = items.at(-1);
+    const key = voiceKey(entry);
+    const prior = recent.get(entry.role);
+    const match = key
+      ? identified.get(key)
+      : prior && joinsVoiceContribution(prior.entry, entry, prior.entry === previous)
+        ? prior.item
+        : undefined;
     const fresh = !known.has(entry.sequence) && entry.origin !== 'typed';
-    if (last && previous && continues(previous, entry)) {
-      last.text += entry.text;
-      last.fresh ||= fresh;
-      // A cut answer stays cut, whatever its other fragments say.
-      if (last.playback !== 'interrupted') Object.assign(last, playback(entry));
-    } else items.push(threadItem(entry, fresh, typed));
+    const item = match ?? threadItem(entry, fresh, typed);
+    if (match) appendFragment(match, entry, fresh);
+    else items.push(item);
+    if (key) identified.set(key, item);
+    if (entry.origin === 'voice') recent.set(entry.role, { entry, item });
+    else recent.clear();
     const draft = pendingAnswer(entry, typed, answered);
     if (draft) items.push(draft);
     previous = entry;

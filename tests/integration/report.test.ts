@@ -29,10 +29,12 @@ test('report command selects latest folder session or explicit ID, works offline
     );
     const first = store.create(cwd).id;
     const latest = store.create(cwd).id;
+    const otherFolder = store.create(home).id;
     const insertEvent = db.query('INSERT INTO events(session_id,time,value) VALUES(?,?,?)');
     for (const [id, events] of [
       [first, faulty],
       [latest, healthy],
+      [otherFolder, healthy],
     ] as const) {
       for (const event of events)
         insertEvent.run(id, event.time, JSON.stringify({ ...event, sessionId: id }));
@@ -63,11 +65,10 @@ test('report command selects latest folder session or explicit ID, works offline
       output.mockRestore();
       process.exitCode = 0;
     }
-    expect(() => main(['report', '--home', home])).toThrow('Session not found');
-    expect(report({ home, cwd }).status).toBe('PASS');
+    expect(report({ home, cwd: root }).sessionId).toBe(otherFolder);
+    expect(report({ home, cwd })).toMatchObject({ status: 'PASS', sessionId: latest });
     expect(report({ home, cwd }, first).status).toBe('FAIL');
     expect(() => report({ home, cwd }, 'missing')).toThrow('Session not found');
-    expect(() => report({ home, cwd: home })).toThrow('Session not found');
     for (const [id, code, status] of [
       [first, 1, 'FAIL'],
       [latest, 0, 'PASS'],
@@ -81,6 +82,11 @@ test('report command selects latest folder session or explicit ID, works offline
     const plain = Bun.spawnSync([process.execPath, cli, 'report', '--home', home], { cwd });
     expect(plain.exitCode).toBe(0);
     expect(plain.stdout.toString()).toContain('Timeline:');
+    const outside = Bun.spawnSync([process.execPath, cli, 'report', '--home', home, '--json'], {
+      cwd: root,
+    });
+    expect(outside.exitCode).toBe(0);
+    expect(JSON.parse(outside.stdout.toString())).toMatchObject({ sessionId: otherFolder });
     for (const field of ['stop_1_1_3', 'steer_1', 'rejected', 'providerAcceptance'])
       expect(plain.stdout.toString()).toContain(field);
     const linkedJson = Bun.spawnSync(

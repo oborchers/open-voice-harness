@@ -7,7 +7,9 @@ export function readReportLog(path: string, folder: string, sessionId?: string):
   try {
     const row = sessionId
       ? db.query('SELECT id FROM sessions WHERE id=?').get(sessionId)
-      : db.query('SELECT id FROM sessions WHERE folder=? ORDER BY rowid DESC LIMIT 1').get(folder);
+      : (db
+          .query('SELECT id FROM sessions WHERE folder=? ORDER BY rowid DESC LIMIT 1')
+          .get(folder) ?? db.query('SELECT id FROM sessions ORDER BY rowid DESC LIMIT 1').get());
     if (!row) throw new Error('Session not found');
     const id = (row as { id: string }).id;
     return (

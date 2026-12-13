@@ -2074,8 +2074,9 @@ The same operations are available on the [MCP Tasks server](backchannel.md#mcp-a
 `ovh report [session-id] [--home <path>] [--profile <name>] [--as-of <ISO timestamp>] [--json]` reads the
 retained SQLite event log without starting a server, contacting a provider,
 recovering state, pruning events or initializing the schema. Without an ID it selects
-the latest session for the canonical working folder. An explicit ID selects that
-session across folders. Text output includes a chronological event timeline.
+the latest session for the canonical working folder, or the latest in the configured
+database if that folder has no sessions. An explicit ID selects that session across
+folders. Text output includes a chronological event timeline.
 JSON output includes the timeline, findings, thresholds, costs and observation
 availability. Findings return exit status 1. No detected violations returns 0.
 A missing database or session is an error. Reporting does not store audio.
