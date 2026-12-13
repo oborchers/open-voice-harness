@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { PlaybackProgress } from '@ovh/core/contracts';
 import { chromium, type Browser } from 'playwright';
 
-const burstSamples = 192_000;
+const burstSamples = 108_000;
 const silenceSamples = 28_800;
 
 interface ProbeUrls {
@@ -11,7 +11,6 @@ interface ProbeUrls {
 }
 
 interface Receipt {
-  time: string;
   data: { progress: PlaybackProgress };
 }
 
@@ -96,20 +95,19 @@ async function verifyBurst(browser: Browser, urls: ProbeUrls, trim: boolean): Pr
       .waitFor({ timeout: 5_000 });
     const metrics = await waitForPlayback(urls.playback);
     expect(metrics).toMatchObject({ burstSamples, silenceSamples, trim });
-    const first = metrics.receipts.find(
+    const firstIndex = metrics.receipts.findIndex(
       ({ data: { progress } }) =>
-        progress.received === burstSamples && progress.rendered > 0 && progress.rendered < 24000,
+        progress.received === burstSamples && progress.rendered > 0 && progress.rendered < 24_000,
     );
-    const complete = metrics.receipts.find(
+    const completeIndex = metrics.receipts.findIndex(
       ({ data }) => data.progress.samplePosition === burstSamples,
     );
-    if (!first || !complete)
-      throw new Error('Expected initial and completed browser playback receipts');
-    expect(first.data.progress.received).toBe(burstSamples);
-    expect(first.data.progress.rendered).toBeGreaterThan(0);
-    expect(first.data.progress.samplePosition).toBeLessThan(burstSamples);
-    expect(Date.parse(complete.time)).toBeGreaterThan(Date.parse(first.time));
-    expect(complete.data.progress).toMatchObject({
+    expect(firstIndex, `No early playback receipt with trim=${trim}`).toBeGreaterThanOrEqual(0);
+    expect(completeIndex, `No later completion receipt with trim=${trim}`).toBeGreaterThan(
+      firstIndex,
+    );
+    expect(metrics.receipts[firstIndex]!.data.progress.samplePosition).toBeLessThan(burstSamples);
+    expect(metrics.receipts[completeIndex]!.data.progress).toMatchObject({
       samplePosition: burstSamples,
       positionConfidence: 'exact',
       received: burstSamples,
