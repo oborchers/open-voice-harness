@@ -2,7 +2,7 @@ import { InputError } from '@ovh/core/contracts';
 import { readJson } from './request-json';
 import { conversationInputApi } from './conversation-input-api';
 import type { ConversationInputControl } from './conversation-input-api';
-import { conversationApi, isConversationPath, ConversationBusy } from './conversation-api';
+import { conversationApi, ConversationBusy } from './conversation-api';
 import type { ConversationControl } from './conversation-api';
 import type { BrowserAuth } from './browser-auth';
 import { agentJobApi } from './agent-job-api';
@@ -13,6 +13,7 @@ import {
   RequestAnswerConflict,
   CursorExpired,
   ConversationMissing,
+  ownsResource,
   parseConnection,
   parseAgentEvent,
   parseUserRequestAnswer,
@@ -30,9 +31,24 @@ import type {
   ApprovalSettings,
   ResolvedLive,
 } from '@ovh/core/contracts';
-import { checkWebBoundary } from './security';
-import { browserAccess, listenerRejection, oauthRoute, remoteOperation } from './access';
-import { credential, jobCredential, type RequestIdentity, type RemoteOAuth } from './credentials';
+import { checkWebBoundary, isLoopback } from './security';
+import {
+  allowed,
+  listenerRejection,
+  oauthRoute,
+  operationFor,
+  remoteOperation,
+  type Operation,
+} from './access';
+import {
+  backendSender,
+  credential,
+  jobCredential,
+  principal,
+  validIdentity,
+  type RequestIdentity,
+  type RemoteOAuth,
+} from './credentials';
 import type { ListenerAccess } from './access';
 import { eventStream } from './events';
 
@@ -42,6 +58,7 @@ export interface ApiOptions {
   conversations?: ConversationControl;
   conversationInputs?: ConversationInputControl;
   tokens: Tokens;
+  watchToken?: (valid: () => boolean, expired: () => void) => () => void;
   config: EffectiveConfig;
   publicConfig?: () => PublicConfig;
   resolveLive(): Pick<ResolvedLive, 'transport'>;
@@ -68,7 +85,11 @@ export interface ApiOptions {
   };
   approvals?: { get(): ApprovalSettings; set(value: ApprovalSettings): ApprovalSettings };
   browserAuth?: BrowserAuth;
-  settings?: (request: Request, peer?: string) => Promise<Response | undefined>;
+  settings?: (
+    request: Request,
+    peer?: string,
+    valid?: () => boolean,
+  ) => Promise<Response | undefined>;
   assets?: (request: Request) => Promise<Response | undefined>;
 }
 class ServiceUnavailable extends Error {}
@@ -76,7 +97,7 @@ const json = (value: unknown, status = 200) => Response.json(value, { status });
 export function rejection(request: Request, options: ApiOptions): Response | undefined {
   const boundary = boundaryRejection(request, options);
   if (boundary) return boundary;
-  const result = authenticate(request, options);
+  const result = authenticatedOperation(request, options, 'operator');
   if (result instanceof Response) return result;
 }
 
@@ -93,35 +114,56 @@ function boundaryRejection(request: Request, options: ApiOptions): Response | un
   )
     return json({ error: 'Unauthenticated proxy requests are forbidden' }, 403);
 }
-function authenticate(request: Request, options: ApiOptions): RequestIdentity | Response {
-  const access = credential(request, options);
-  if (access) return access;
-  if (options.access === 'browser' && options.remoteOAuth && remoteOperation(request)) {
-    const challenge = options.remoteOAuth.challenge(request.headers.has('authorization'));
+function authenticate(
+  request: Request,
+  options: ApiOptions,
+  operation: Operation,
+): RequestIdentity | Response {
+  const bearer = request.headers.has('authorization');
+  if (bearer) {
+    const access = credential(request, operation, options);
+    if (access) return access;
+  }
+  const auth = options.browserAuth;
+  const remote =
+    options.access === 'browser' && options.remoteOAuth && remoteOperation(operation)
+      ? options.remoteOAuth
+      : undefined;
+  if (remote && (bearer || !auth?.authenticatedSession(request))) {
     return Response.json(
       { error: 'OAuth access token required' },
       {
         status: 401,
-        headers: { 'WWW-Authenticate': challenge, 'Cache-Control': 'no-store' },
+        headers: { 'WWW-Authenticate': remote.challenge(bearer), 'Cache-Control': 'no-store' },
       },
     );
   }
-  if (options.browserAuth && browserAccess(request)) {
-    const session = options.browserAuth.authenticate(request);
-    return session instanceof Response
-      ? session
-      : { kind: 'operator', sender: `${session.claim}:${session.value}` };
-  }
-  if (options.config.values.auth.mode !== 'none')
-    return json({ error: 'Bearer token required' }, 401);
-  return { kind: 'local', sender: 'local' };
+  if (bearer) return json({ error: 'Invalid bearer token' }, 401);
+  if (auth && options.access !== 'api') return browserIdentity(auth, request);
+  if (options.config.values.auth.mode === 'none' && isLoopback(options.config.values.server.host))
+    return { kind: 'local', sender: 'local' };
+  return json({ error: 'Bearer token required' }, 401);
 }
 
-function routeSender(request: Request, identity: RequestIdentity): string {
-  return identity.kind === 'operator' && !isConversationPath(new URL(request.url).pathname)
-    ? 'local'
-    : identity.sender;
+function browserIdentity(auth: BrowserAuth, request: Request): RequestIdentity | Response {
+  const session = auth.authenticate(request);
+  if (session instanceof Response) return session;
+  return {
+    kind: 'operator',
+    sender: `${session.claim}:${session.value}`,
+    valid: () => Boolean(auth.authenticatedSession(request)),
+    watch: (expired) => auth.watch(request, expired),
+  };
 }
+
+function authenticatedOperation(request: Request, options: ApiOptions, operation: Operation) {
+  const identity = authenticate(request, options, operation);
+  if (identity instanceof Response) return identity;
+  if (!allowed(identity.kind, operation, options.access))
+    return json({ error: 'Operation forbidden' }, 403);
+  return identity;
+}
+
 function cursor(request: Request, url: URL, watermark: number): number {
   const raw =
     request.headers.get('last-event-id') ?? url.searchParams.get('after') ?? String(watermark);
@@ -133,11 +175,13 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
   const inputs = options.conversationInputs
     ? conversationInputApi(options.store, state.folder, options.conversationInputs)
     : undefined;
-  const conversations = async (request: Request, sender: string) =>
-    (await inputs?.(request, sender)) ?? state.conversations(request, sender);
+  const conversations = async (request: Request, identity: RequestIdentity) =>
+    (await inputs?.(request, {
+      principal: identity.sender,
+      valid: () => validIdentity(identity),
+    })) ?? state.conversations(request, identity.sender);
   async function route(request: Request, identity: RequestIdentity): Promise<Response> {
-    const sender = routeSender(request, identity);
-    const conversation = await conversations(request, sender);
+    const conversation = await conversations(request, identity);
     if (conversation) return conversation;
     const session = state.current();
     const folder = state.folder;
@@ -154,32 +198,20 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return json(options.store.snapshot(state.read(identity), true));
       case 'POST /v1/session/connections': {
         const input = parseConnection(await readJson(request));
+        if (!validIdentity(identity)) return revoked();
         return json(
           options.store.mutate(
-            `${sender}:${url.pathname}:${folder}`,
+            `${principal(identity)}:${url.pathname}:${folder}`,
             key,
             JSON.stringify(input),
             () => options.store.connect(session, input.kind),
           ),
         );
       }
-      case 'POST /v1/agents/events': {
-        if (!options.agentEvents) throw new ServiceUnavailable('Agent ingress unavailable');
-        const event = parseAgentEvent(await readJson(request));
-        return json(
-          options.store.mutate(
-            `${sender}:agent-event:${session}`,
-            key,
-            JSON.stringify(event),
-            () => {
-              options.agentEvents!(event, sender);
-              return { accepted: true };
-            },
-          ),
-        );
-      }
+      case 'POST /v1/agents/events':
+        return acceptAgentEvent(request, options, identity, folder);
       case 'POST /v1/requests/answer':
-        return answerRequest(request, options);
+        return answerRequest(request, options, identity);
       case 'GET /v1/events':
         return readEvents(request, url, options, identity, state.current);
       default:
@@ -223,22 +255,22 @@ function readEvents(
   identity: RequestIdentity,
   current: () => SessionId,
 ): Response {
-  const auth = identity.kind === 'operator' ? options.browserAuth : undefined;
-  return eventStream(
-    options.store,
-    cursor(request, url, options.store.watermark()),
-    request.signal,
-    {
-      limit: options.config.values.profile.event_replay_limit ?? 10000,
-      ...(auth
-        ? {
-            currentSession: options.conversations ? current : () => options.sessionId,
-            watch: (expired: () => void) => auth.watch(request, expired),
-          }
-        : {}),
-    },
-  );
+  const store = options.store;
+  const folder = store.session(options.sessionId).folder;
+  const own =
+    identity.kind === 'local-token'
+      ? { owner: identity.owner, principal: principal(identity) }
+      : undefined;
+  return eventStream(store, cursor(request, url, store.watermark()), request.signal, {
+    limit: options.config.values.profile.event_replay_limit ?? 10000,
+    scope: { folder, ...(own ? { own } : {}) },
+    ...(identity.kind === 'operator'
+      ? { currentSession: options.conversations ? current : () => options.sessionId }
+      : {}),
+    ...(identity.kind !== 'local' ? { valid: identity.valid, watch: identity.watch } : {}),
+  });
 }
+
 function apiHandler(
   options: ApiOptions,
   route: (request: Request, identity: RequestIdentity) => Promise<Response>,
@@ -247,22 +279,87 @@ function apiHandler(
     try {
       const boundary = boundaryRejection(request, options);
       if (boundary) return boundary;
-      const special = await specialRoute(request, options, peer);
-      if (special) return special;
-      const identity = authenticate(request, options);
+      const operation = operationFor(request)!;
+      if (!request.headers.has('authorization') && (operation === 'login' || operation === 'oauth'))
+        return await publicRoute(request, operation, options);
+      const identity = authenticatedOperation(request, options, operation);
       if (identity instanceof Response) return identity;
-      return (
-        (await earconSettingsRoute(request, options)) ??
-        (await liveSettingsRoute(request, options)) ??
-        (await approvalSettingsRoute(request, options)) ??
-        (await jobsRoute(request, options, identity)) ??
-        (await messagesRoute(request, options, identity)) ??
-        (await route(request, identity))
-      );
+      return await protectedRoute(request, options, identity, operation, { route, peer });
     } catch (error) {
       return apiError(error);
     }
   };
+}
+
+async function publicRoute(request: Request, operation: Operation, options: ApiOptions) {
+  return (
+    (await (oauthRoute(request, operation)
+      ? options.remoteOAuth?.route(request)
+      : options.browserAuth?.route(request))) ?? json({ error: 'Route not found' }, 404)
+  );
+}
+
+async function protectedRoute(
+  request: Request,
+  options: ApiOptions,
+  identity: RequestIdentity,
+  operation: Operation,
+  handlers: { route: Parameters<typeof apiHandler>[1]; peer: string | undefined },
+) {
+  if (
+    operation === 'login' ||
+    operation === 'oauth' ||
+    operation === 'account' ||
+    operation === 'consent'
+  )
+    return await publicRoute(request, operation, options);
+  const response =
+    (await (operation === 'secrets'
+      ? options.settings?.(request, handlers.peer, () => validIdentity(identity))
+      : undefined)) ??
+    (await earconSettingsRoute(request, options, identity)) ??
+    (await liveSettingsRoute(request, options, identity)) ??
+    (await approvalSettingsRoute(request, options, identity)) ??
+    (await jobsRoute(request, options, identity)) ??
+    (await messagesRoute(request, options, identity)) ??
+    (await handlers.route(request, identity));
+  if (validIdentity(identity)) return response;
+  void response.body?.cancel().catch(() => {});
+  return revoked();
+}
+
+function revoked(): Response {
+  return json({ error: 'Credential expired or revoked' }, 401);
+}
+
+async function acceptAgentEvent(
+  request: Request,
+  options: ApiOptions,
+  identity: RequestIdentity,
+  folder: string,
+): Promise<Response> {
+  if (!options.agentEvents) throw new ServiceUnavailable('Agent ingress unavailable');
+  const event = parseAgentEvent(await readJson(request));
+  if (!validIdentity(identity)) return revoked();
+  const task = options.store.record(event.taskId);
+  if (
+    !task ||
+    !('conversationId' in task) ||
+    !ownsResource(backendSender(identity), task.data['principal']) ||
+    options.store.session(task.sessionId).folder !== folder
+  )
+    return json({ error: 'Task not found' }, 404);
+  return json(
+    options.store.mutate(
+      `${principal(identity)}:agent-event:${event.taskId}`,
+      request.headers.get('idempotency-key') ?? '',
+      JSON.stringify(event),
+      () => {
+        options.agentEvents!(event, identity.sender);
+        return { accepted: true };
+      },
+    ),
+  );
 }
 
 function apiError(error: unknown): Response {
@@ -299,12 +396,19 @@ async function messagesRoute(
   const paths = ['/v1/messages/notify', '/v1/messages/ask', '/v1/messages/get'];
   if (request.method !== 'POST' || !paths.includes(new URL(request.url).pathname)) return;
   if (!options.messages) throw new ServiceUnavailable('Back-channel unavailable');
-  return messageApi(request, options.messages, routeSender(request, identity));
+  return messageApi(
+    request,
+    options.messages,
+    principal(identity),
+    jobCredential(identity),
+    backendSender(identity),
+  );
 }
 
 async function approvalSettingsRoute(
   request: Request,
   options: ApiOptions,
+  identity: RequestIdentity,
 ): Promise<Response | undefined> {
   if (
     new URL(request.url).pathname !== '/v1/settings/approvals' ||
@@ -314,6 +418,7 @@ async function approvalSettingsRoute(
   if (!options.approvals) throw new ServiceUnavailable('Approval settings unavailable');
   if (request.method === 'GET') return json(options.approvals.get());
   const value = parseApprovalSettings(await readJson(request));
+  if (!validIdentity(identity)) return revoked();
   if (value.mode === 'auto' && !operatorRequest(request, options))
     return json({ error: 'Browser confirmation required for automatic approval' }, 403);
   return json(options.approvals.set(value));
@@ -324,9 +429,14 @@ function operatorRequest(request: Request, options: ApiOptions): boolean {
   if (request.headers.has('authorization') || !origin || !options.origins.has(origin)) return false;
   return options.config.values.auth.mode === 'none' || Boolean(options.browserAuth?.actor(request));
 }
-async function answerRequest(request: Request, options: ApiOptions): Promise<Response> {
+async function answerRequest(
+  request: Request,
+  options: ApiOptions,
+  identity: RequestIdentity,
+): Promise<Response> {
   if (!options.requestAnswer) throw new ServiceUnavailable('Request answers unavailable');
   const answer = parseUserRequestAnswer(await readJson(request));
+  if (!validIdentity(identity)) return revoked();
   const record = options.store.record(answer.requestId);
   const data = record?.data as { input?: { correlationId?: string } } | undefined;
   if (
@@ -342,23 +452,15 @@ function jobsRoute(request: Request, options: ApiOptions, identity: RequestIdent
   const access = jobCredential(identity);
   return agentJobApi(request, {
     ...(options.jobs ? { jobs: options.jobs } : {}),
-    sender: routeSender(request, identity),
+    sender: identity.sender,
     ...(access ? { access } : {}),
   });
-}
-
-async function specialRoute(
-  request: Request,
-  options: ApiOptions,
-  peer?: string,
-): Promise<Response | undefined> {
-  if (oauthRoute(request)) return options.remoteOAuth?.route(request);
-  return (await options.settings?.(request, peer)) ?? (await options.browserAuth?.route(request));
 }
 
 async function liveSettingsRoute(
   request: Request,
   options: ApiOptions,
+  identity: RequestIdentity,
 ): Promise<Response | undefined> {
   if (
     new URL(request.url).pathname !== '/v1/settings/live' ||
@@ -369,12 +471,15 @@ async function liveSettingsRoute(
   if (request.method === 'GET') return json(await options.liveSettings.get());
   if (!operatorRequest(request, options))
     return json({ error: 'Browser confirmation required for Live settings' }, 403);
-  return json(await options.liveSettings.set(parseLiveSettingsInput(await readJson(request))));
+  const input = parseLiveSettingsInput(await readJson(request));
+  if (!validIdentity(identity)) return revoked();
+  return json(await options.liveSettings.set(input));
 }
 
 async function earconSettingsRoute(
   request: Request,
   options: ApiOptions,
+  identity: RequestIdentity,
 ): Promise<Response | undefined> {
   if (
     new URL(request.url).pathname !== '/v1/settings/earcons' ||
@@ -385,5 +490,7 @@ async function earconSettingsRoute(
   if (request.method === 'GET') return json(options.earconSettings.get());
   if (!operatorRequest(request, options))
     return json({ error: 'Browser confirmation required for sound settings' }, 403);
-  return json(options.earconSettings.set(parseEarconSettingsInput(await readJson(request))));
+  const input = parseEarconSettingsInput(await readJson(request));
+  if (!validIdentity(identity)) return revoked();
+  return json(options.earconSettings.set(input));
 }

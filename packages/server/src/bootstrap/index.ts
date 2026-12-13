@@ -19,12 +19,17 @@ import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import { browserPages } from './secret-settings';
 import openapi from '../../../../schemas/openapi.json';
 import { openDatabase } from '../platform/database';
-import { clock, digest, environment, identity, newToken } from '../platform/runtime';
+import { clock, digest, environment, identity, newToken, watchToken } from '../platform/runtime';
 import { runtimeListeners } from './listeners';
 import { rejection, type ApiOptions } from '../ingress/api';
 import { MessageMcp } from '../ingress/mcp';
 import { mcpTransport } from '../platform/mcp-transport';
-import { jobCredential, type RequestIdentity } from '../ingress/credentials';
+import {
+  backendSender,
+  jobCredential,
+  principal,
+  type RequestIdentity,
+} from '../ingress/credentials';
 import { remoteOAuth } from './oauth';
 import { bindPolicy } from '../ingress/security';
 import { configuration } from './configuration';
@@ -187,6 +192,16 @@ function createOwnedRuntime(
   };
 }
 
+function handleMcp(mcp: MessageMcp, request: Request, identity: RequestIdentity) {
+  return mcp.handle(
+    request,
+    principal(identity),
+    jobCredential(identity),
+    identity.sender,
+    backendSender(identity),
+  );
+}
+
 function runtimeApi(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,
@@ -210,9 +225,7 @@ function runtimeApi(
   };
   return {
     mcp: (request: Request, identity: RequestIdentity) =>
-      runtimes.use(runtimes.id(), (runtime) =>
-        runtime.mcp.handle(request, identity.sender, jobCredential(identity)),
-      ),
+      runtimes.use(runtimes.id(), (runtime) => handleMcp(runtime.mcp, request, identity)),
     conversations: {
       current: runtimes.id,
       select: runtimes.select,
@@ -238,6 +251,7 @@ function runtimeApi(
     },
     store,
     tokens,
+    watchToken,
     jobs: state.jobs,
     config: loaded.config,
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
@@ -301,30 +315,52 @@ function closeRuntime(
     }
   };
 }
-export function createToken(options: LaunchOptions, sender: string, agentSubmit = false): string {
-  const loaded = configuration(options);
-  const db = openDatabase(loaded.statePath);
+function withTokens<T>(options: LaunchOptions, run: (tokens: Tokens) => T): T {
+  const db = openDatabase(configuration(options).statePath);
   const store = new Store(db, clock, identity);
-  const token = newToken();
   try {
-    new Tokens(db, digest).register(token, sender, agentSubmit);
-    return token;
+    return run(new Tokens(db, digest, identity));
   } finally {
     store.close();
   }
 }
 
+export function createToken(options: LaunchOptions, sender: string, agentSubmit = false): string {
+  const token = newToken();
+  withTokens(options, (tokens) => tokens.register(token, sender, agentSubmit));
+  return token;
+}
+
+export function listTokens(options: LaunchOptions): ReturnType<Tokens['list']> {
+  return withTokens(options, (tokens) => tokens.list());
+}
+
+export function revokeToken(options: LaunchOptions, id: string): void {
+  withTokens(options, (tokens) => tokens.revoke(id));
+}
+
+export function rotateToken(options: LaunchOptions, id: string): string {
+  const token = newToken();
+  withTokens(options, (tokens) => tokens.rotate(id, token));
+  return token;
+}
+
 function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean) {
   const db = openDatabase(loaded.statePath);
   const store = new Store(db, clock, identity);
-  const tokens = new Tokens(db, digest);
+  const tokens = new Tokens(db, digest, identity);
   const auth = loaded.config.values.auth;
   const token = auth?.token_env ? environment(auth.token_env) : undefined;
   if (auth?.token_env && !token) {
     store.close();
     throw new Error('Configured token environment variable is missing');
   }
-  if (token) tokens.register(token, 'configured');
+  try {
+    tokens.configure(token);
+  } catch (error) {
+    store.close();
+    throw error;
+  }
   for (const recovered of store.typed.recover())
     store.recordEvent(recovered.session, 'conversation.message', recovered.message);
   const session = store.resume(loaded.cwd, fresh);

@@ -185,7 +185,7 @@ test('transport rejects protocols, IPv6 loopback and aborted requests, and pins 
   expect(result.status).toBe(200);
 });
 
-test('HTTP tools reach the authenticated MCP endpoint and builtin/voice catalogs with shared journal and paged results', async () => {
+test('HTTP tools reach the loopback operator and builtin/voice catalogs with shared journal and paged results', async () => {
   const { start, createToken } = await import('@ovh/server');
   const { mkdirSync, writeFileSync } = await import('node:fs');
   const { join } = await import('node:path');
@@ -198,7 +198,7 @@ test('HTTP tools reach the authenticated MCP endpoint and builtin/voice catalogs
   mkdirSync(join(home, 'tools'), { recursive: true });
   writeFileSync(
     join(home, 'config.toml'),
-    'config_version=1\n[auth]\nmode="token"\n[profile]\nsecret_store="env"\n[profile.tools]\nhttp_page_chars=1000',
+    'config_version=1\n[profile]\nsecret_store="env"\n[profile.tools]\nhttp_page_chars=1000',
   );
   writeFileSync(
     join(home, 'tools/rest.json'),
@@ -210,9 +210,8 @@ test('HTTP tools reach the authenticated MCP endpoint and builtin/voice catalogs
     }),
   );
   const opts = { cwd: h.root, home, port: 0 };
-  const alice = createToken(opts, 'alice');
   const bob = createToken(opts, 'bob');
-  const headers = { Authorization: `Bearer ${alice}` };
+  const headers = {};
   const app = start(opts, {
     secrets: {
       registry: new Map([

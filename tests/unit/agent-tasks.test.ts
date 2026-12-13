@@ -676,7 +676,7 @@ test('recorded ACP activity reaches voice status, REST, MCP and the session repo
         ]) as unknown,
       },
     });
-    const tokens = new Tokens(s.db, { hash: (text) => text });
+    const tokens = new Tokens(s.db, { hash: (text) => text }, s.ids);
     tokens.register('x'.repeat(32), 'reader');
     const config = effectiveConfig([], false);
     const route = api({
@@ -690,7 +690,7 @@ test('recorded ACP activity reaches voice status, REST, MCP and the session repo
     });
     const response = await route(
       new Request('http://localhost/v1/session', {
-        headers: { host: 'localhost', authorization: 'Bearer ' + 'x'.repeat(32) },
+        headers: { host: 'localhost' },
       }),
     );
     expect(response.status).toBe(200);

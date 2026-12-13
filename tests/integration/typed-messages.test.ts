@@ -41,8 +41,6 @@ function fixture(
   writeFileSync(
     join(home, 'config.toml'),
     `config_version=1
-[auth]
-mode="token"
 ${options.client ? '[profile.live]\nadapter="fake"\n[profile.live.adapters.fake]\ndelegation="client"\n[profile.dispatcher]\nadapter="openai-compatible"\nmodel="test"\nbase_url="http://127.0.0.1:1"' : ''}
 ${options.limits ?? ''}
 `,
@@ -89,7 +87,6 @@ exit 2
     fetch(new URL(path, runtime.url), {
       method,
       headers: {
-        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
         'Idempotency-Key': key,
       },
@@ -152,14 +149,10 @@ async function submit(
   return (await response.json()) as TypedMessage;
 }
 async function voice(f: ReturnType<typeof fixture>) {
-  // The token is a local test credential, never a production credential.
-  const Socket = WebSocket as typeof WebSocket & {
-    new (url: URL, options: Bun.WebSocketOptions): WebSocket;
-  };
-  const socket = new Socket(new URL('/v1/audio', f.runtime.url.replace(/^http/, 'ws')), {
-    protocols: ['ovh.audio.v1'],
-    headers: { Authorization: `Bearer ${f.token}` },
-  });
+  const socket = new WebSocket(
+    new URL('/v1/audio', f.runtime.url.replace(/^http/, 'ws')),
+    'ovh.audio.v1',
+  );
   await new Promise<void>((resolve, reject) => {
     socket.onopen = () =>
       socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
@@ -318,7 +311,13 @@ test('uploads are scoped, bounded, authenticated and passed as real image/file c
       (await f.request(`/v1/conversations/${other.conversation.id}/attachments/${image.id}`))
         .status,
     ).toBe(400);
-    expect((await fetch(new URL(image.reference, f.runtime.url))).status).toBe(401);
+    expect(
+      (
+        await fetch(new URL(image.reference, f.runtime.url), {
+          headers: { Authorization: `Bearer ${f.token}` },
+        })
+      ).status,
+    ).toBe(403);
     for (const [data, mediaType] of [
       ['', 'image/png'],
       ['????', 'image/png'],
@@ -467,7 +466,7 @@ test('message and upload HTTP validation rejects malformed, empty, missing-key a
     ).toBe(400);
     const raw = await fetch(new URL(`${f.base}/messages`, f.runtime.url), {
       method: 'POST',
-      headers: { Authorization: `Bearer ${f.token}`, 'Idempotency-Key': 'raw' },
+      headers: { 'Idempotency-Key': 'raw' },
       body: '{invalid',
     });
     expect(raw.status).toBe(400);

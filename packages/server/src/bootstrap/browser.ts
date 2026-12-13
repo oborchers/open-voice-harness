@@ -17,7 +17,10 @@ export function browserAssets(
 }
 export function browserWatch(browserAuth: BrowserAuth | undefined) {
   if (!browserAuth) return {};
-  return { watch: (request: Request, expired: () => void) => browserAuth.watch(request, expired) };
+  return {
+    valid: (request: Request) => Boolean(browserAuth.authenticatedSession(request)),
+    watch: (request: Request, expired: () => void) => browserAuth.watch(request, expired),
+  };
 }
 
 export function browserLogin(config: RuntimeConfig) {

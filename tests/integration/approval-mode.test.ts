@@ -90,36 +90,32 @@ test('REST mode survives restart, rejects invalid and foreign requests, and publ
   }
 });
 
-test('profile auto is the initial mode and bearer authentication protects reads and writes', async () => {
+test('a local token cannot read approval settings or answer an ordinary request', async () => {
   const s = setup('[auth]\nmode="token"\n[profile.approvals]\nmode="auto"\n');
   try {
     expect((await fetch(s.runtime.url + 'v1/settings/approvals')).status).toBe(401);
-    expect(
-      (
-        await fetch(s.runtime.url + 'v1/settings/approvals', {
-          method: 'PUT',
-          body: '{"mode":"ask"}',
-        })
-      ).status,
-    ).toBe(401);
-    expect(await (await s.request()).json()).toEqual({ mode: 'auto' });
-    expect((await s.request({ mode: 'auto' })).status).toBe(403);
-    await s.request({ mode: 'ask' });
-    const prepared = await s.runtime.tools.invoke('approval_mode', { mode: 'auto' });
-    const question = (JSON.parse(prepared.text) as { result: { request: PendingInput } }).result
-      .request;
+    expect((await s.request()).status).toBe(403);
+    expect((await s.request({ mode: 'ask' })).status).toBe(403);
+    const session = s.runtime.store.resume(s.cwd);
+    expect(s.runtime.store.approvals.get(session.folder, 'auto')).toBe('auto');
+    const requestId = parseId('req', 'req_' + '1'.repeat(26));
+    const input = {
+      requestId,
+      correlationId: 'selection',
+      source: 'fixture',
+      kind: 'input' as const,
+      question: 'Choose a name',
+      options: [],
+      details: {},
+    };
+    s.runtime.inputs.add(input, () => Promise.resolve());
     const denied = await fetch(s.runtime.url + 'v1/requests/answer', {
       method: 'POST',
       headers: { Origin: new URL(s.runtime.url).origin, Authorization: `Bearer ${s.token}` },
-      body: JSON.stringify({
-        requestId: question.requestId,
-        outcome: 'answered',
-        optionId: 'confirm-auto',
-      }),
+      body: JSON.stringify({ requestId, outcome: 'answered', text: 'Confirmed' }),
     });
     expect(denied.status).toBe(403);
-    s.restart();
-    expect(await (await s.request()).json()).toEqual({ mode: 'ask' });
+    expect(s.runtime.store.record(requestId)?.state).toBe('open');
   } finally {
     s.close();
   }

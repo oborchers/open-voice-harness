@@ -160,7 +160,6 @@ test('authenticated sender, not display name, owns replacements, results and the
     ),
   );
   expect(limited.details).toMatchObject({
-    principal: 'agent:a',
     priority: 'pause',
     requestedPriority: 'now',
   });
@@ -175,7 +174,7 @@ test('authenticated sender, not display name, owns replacements, results and the
   expect(
     (await read(await post(runtime.url + 'v1/messages/get', { message_id: id }, authA))).details
       .principal,
-  ).toBe('agent:a');
+  ).toBe(limited.details.principal);
 });
 test('one Live dispatcher exposes ask_answer, returns the spoken answer and does not execute incoming external text', async () => {
   const options = setup();

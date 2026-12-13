@@ -29,7 +29,7 @@ function fixture(live?: RuntimeConfig['profile']['live']) {
   const route = api({
     resolveLive: () => resolvedLive(config.values.profile),
     store: h.store,
-    tokens: new Tokens(h.db, { hash: (s) => s }),
+    tokens: new Tokens(h.db, { hash: (s) => s }, h.ids),
     config,
     sessionId: first.id,
     origins: new Set(['http://localhost']),

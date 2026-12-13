@@ -602,43 +602,58 @@ answer forwarding returns 409. An unknown answer-forwarding outcome remains 500,
 since the server cannot prove whether the backend received the answer.
 Normal browser page requests still receive the HTML sign-in page.
 
-Server-sent events carry `id: <seq>` and a JSON event in `data`. `Last-Event-ID`
-takes precedence over the query cursor. Without either cursor, a new connection
-starts live at the current watermark without replaying the backlog. The server replays committed events and
-then streams live events. A reconnect uses the last processed sequence. Consumers
-must discard already processed sequences. A snapshot's watermark is the initial
-cursor. Malformed or future cursors return 400. A pruned cursor returns 410 and
-requires a fresh snapshot. `profile.event_replay_limit` defaults to 10000 and
-limits replay for every client. Cookie replay counts only events for the audio
-session. Bearer and unauthenticated API streams retain global event scope.
-Exceeding the replay limit returns 410. Exactly the limit is allowed.
-After 410, agents fetch `GET /v1/session` and reconnect to `/v1/events` with the
-snapshot's `watermark` as `Last-Event-ID` (or `after`). The browser reloads. The browser starts from a snapshot watermark and reconnects with
-`Last-Event-ID`, dropping already applied sequences. Its independent event view
-shows transcript lines and updates without replaying audio or audio controls.
-Cookie readers use the audio session binding, the configured Host and Origin,
-and require `Sec-Fetch-Site: same-origin` when a GET omits Origin. Bearer readers
-retain their authentication. Cookie logout/expiry closes the event subscription.
-The browser stops retrying on 401 or 403 and shows a sign-in hint. A 400 cursor
-error also requires a reload. Other failures retry with exponential delays from
-one second up to 30 seconds, reset after a received event.
-Retention is 30 days and is pruned on startup.
+Server-sent events carry `id: <seq>` and a JSON event in `data`. The
+`Last-Event-ID` header takes precedence over the `after` query value. Reconnect
+with the last processed sequence. A connection without a cursor starts live at
+the current watermark. Malformed or future cursors return 400. A pruned cursor
+or a replay larger than `profile.event_replay_limit` returns 410. The default
+limit is 10000 visible events.
+
+The operator starts with the watermark from `GET /v1/session`. OIDC operator
+events follow the selected audio session. The unauthenticated loopback operator
+sees events from the current working folder. On a shared loopback listener,
+local agent tokens receive only updates for their own messages and submitted
+tasks. Both replay and live updates use that projection. Task events carry an
+output excerpt. Retrieve the full output through the paginated result endpoint.
+
+After 410, a browser loads a fresh snapshot. An agent opens a stream without a
+cursor, then retrieves its known message and job IDs through their direct
+endpoints. Use the stream to reconcile changes during those lookups. The browser
+stops on 401 or 403 and shows a sign-in hint. It requires a reload after a 400
+cursor error and retries other failures with exponential backoff. Event
+retention is 30 days.
 
 The default listener binds to `127.0.0.1`. Unauthenticated mode rejects public
 bind addresses, public URLs, foreign Host and Origin headers, and proxy forwarding
 headers. Loopback aliases are allowed with the actual listener port.
 
-For authenticated access, create one token per sender:
+Create a local token for each client and pass it in the Authorization header.
 
 ```sh
 bun run ovh token create example-agent
+bun run ovh token list
+bun run ovh token revoke <id>
+bun run ovh token rotate <id>
 ```
 
-The command prints the bearer once. Store it in your credential manager. Only its
-SHA-256 digest and sender are stored in SQLite. Set `auth.mode = "token"` and send
-`Authorization: Bearer <token>`. Optional `auth.token_env` names an environment
-variable that enrolls a bearer at startup. Effective configuration exposes the
-variable name, never its value. Database files use mode 600.
+Create and rotate print the bearer once. SQLite stores a random token ID,
+its SHA-256 digest, sender and submission grant. List displays the ID and
+permissions. Rotation changes the digest and retains the ID. The replacement
+can continue existing jobs and read earlier messages. The create command
+warns if the sender name is already in use. Reissue keys created before token
+IDs were introduced. An invalid bearer
+returns 401, including on an unauthenticated loopback server and when the
+request also carries a valid browser cookie.
+
+Optional `auth.token_env` enrolls one configured local token at startup.
+Change the environment value and restart to replace it. Revoking the
+`configured` token disables the current value across restarts. Effective
+configuration exposes the variable name. Database files use mode 600.
+
+Revocation takes effect on the next authorization check. Active streams
+verify the credential before sending data. A single process-wide check runs
+every 100 milliseconds for idle local streams and closes revoked connections. Bytes already sent can still
+arrive. The same rules apply to losing an OAuth access token after refresh.
 
 A non-loopback listener requires authentication and a separate loopback API
 port. A public browser uses OpenID Connect (OIDC). Its advertised origin must use
@@ -731,17 +746,19 @@ Browser operations on the agent port return 404. Local scope requires
 Browser exceptions are explicit method/path pairs:
 
 - `GET /v1/audio`, `GET /v1/session`, `GET /v1/events`.
-- `GET /v1/settings/approvals`, `PUT /v1/settings/approvals`.
+- `GET` and `PUT` for `/v1/settings/approvals`, `/v1/settings/earcons` and `/v1/settings/live`.
 - `POST /v1/requests/answer`.
 - `GET /v1/conversations`, `POST /v1/conversations`.
 - `GET /v1/conversations/:id`, `DELETE /v1/conversations/:id`.
 - `POST /v1/conversations/:id/resume`.
-- `POST /v1/conversations/:id/messages`, `GET /v1/conversations/:id/messages/:message`.
+- `POST /v1/conversations/:id/messages`, `GET /v1/conversations/:id/messages/:message`, and `POST /v1/conversations/:id/messages/:message/cancel`.
 - `POST /v1/conversations/:id/attachments`, `GET /v1/conversations/:id/attachments/:attachment`.
 
-All other `/v1` paths and `/mcp` paths are agent API paths, including future
-endpoints. Browser exceptions keep their existing OIDC, Origin and operator
-confirmation checks. They do not become local API endpoints.
+The request catalog explicitly registers each method and path. Unknown
+operations return 404. The public browser requires an OIDC session for operator
+actions. Local agent tokens and OAuth clients can use their own messages and
+jobs. Configured HTTP tools are available through voice and through MCP on a
+shared loopback server in the explicit unauthenticated mode.
 
 `api_port` defaults to 0, selecting an available port. Startup prints the resulting
 address, and `GET /v1/config/effective` on the agent port reports the actual
@@ -864,7 +881,8 @@ and 512 confirmed registrations. Confirmed registrations expire after 30 days
 without a successful authorization-code or refresh exchange. Authorization
 codes last up to two minutes and work once. A repeated exchange with valid proof
 revokes the grant created by the original exchange. Access tokens last up to five minutes.
-Refresh tokens rotate after each successful exchange. A grant expires after
+A successful refresh replaces the previous access and refresh tokens. It also
+closes subscriptions authenticated with the previous access token. A grant expires after
 seven days without refresh or 30 days after authorization, whichever comes first.
 Reusing a rotated refresh token revokes the grant and its access tokens. Clients
 request `refresh_token` in the registration's grant types to receive refresh tokens.

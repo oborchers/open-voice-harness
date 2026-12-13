@@ -58,7 +58,13 @@ const schema = `
   END;
   CREATE TABLE IF NOT EXISTS retention (singleton INTEGER PRIMARY KEY CHECK(singleton=1), floor INTEGER NOT NULL);
   INSERT INTO retention VALUES(1,0) ON CONFLICT(singleton) DO NOTHING;
-  CREATE TABLE IF NOT EXISTS tokens (digest TEXT PRIMARY KEY, sender TEXT NOT NULL, agent_submit INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE IF NOT EXISTS issued_tokens (
+    id TEXT PRIMARY KEY, digest TEXT NOT NULL UNIQUE,
+    sender TEXT NOT NULL, agent_submit INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS issued_tokens_sender ON issued_tokens(sender);
+  CREATE TABLE IF NOT EXISTS configured_token (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL, digest TEXT NOT NULL,
+    enabled INTEGER NOT NULL, revoked INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS voice_state (session_id TEXT PRIMARY KEY REFERENCES sessions(id), value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS browser_sessions (digest TEXT PRIMARY KEY, context TEXT NOT NULL, claim TEXT NOT NULL, value TEXT NOT NULL, expires INTEGER NOT NULL, deadline INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS conversation_entries (sequence INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id), role TEXT NOT NULL, text TEXT NOT NULL);

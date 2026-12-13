@@ -11,7 +11,7 @@ function fixture(extra: Partial<ApiOptions> = {}) {
   const route = api({
     resolveLive: () => ({ transport: 'websocket' }),
     store: h.store,
-    tokens: new Tokens(h.db, { hash: (s) => s }),
+    tokens: new Tokens(h.db, { hash: (s) => s }, h.ids),
     sessionId: session.id,
     config: effectiveConfig([], false),
     origins: new Set(['http://localhost']),
@@ -62,7 +62,7 @@ test('invalid JSON, schema, IDs, pagination, missing keys and event cursors rema
 test('unknown exceptions are logged and concealed even before route dispatch', async () => {
   const log = spyOn(console, 'error').mockImplementation(() => {});
   try {
-    for (const stage of ['settings', 'assets', 'requestAnswer', 'agentEvents'] as const) {
+    for (const stage of ['settings', 'assets', 'requestAnswer'] as const) {
       for (const failure of [
         new Error('private database detail'),
         new SyntaxError('internal parser'),
@@ -82,18 +82,7 @@ test('unknown exceptions are logged and concealed even before route dispatch', a
                   'POST',
                   JSON.stringify({ requestId: 'req_' + '1'.repeat(26), outcome: 'declined' }),
                 )
-              : stage === 'agentEvents'
-                ? await f.request(
-                    '/v1/agents/events',
-                    'POST',
-                    JSON.stringify({
-                      type: 'completed',
-                      agentId: 'agt_' + '1'.repeat(26),
-                      taskId: 'task_' + '1'.repeat(26),
-                      backendGen: 1,
-                    }),
-                  )
-                : await f.request('/v1/unknown');
+              : await f.request(stage === 'settings' ? '/settings/secrets' : '/client.js');
           expect(response.status).toBe(500);
           expect(await response.json()).toEqual({ error: 'Internal server error' });
           expect(log).toHaveBeenLastCalledWith('Internal API error', failure);

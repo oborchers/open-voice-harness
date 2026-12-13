@@ -47,6 +47,36 @@ import { AcpOutput } from './acp-output';
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
 type Row = { value: string };
+export interface EventScope {
+  folder: string;
+  own?: { owner: string; principal: string };
+}
+
+function eventQuery(after: number, sessionId?: SessionId, scope?: EventScope) {
+  const conditions = ['events.seq>?'];
+  const values: (string | number)[] = [after];
+  if (sessionId) {
+    conditions.push('events.session_id=?');
+    values.push(sessionId);
+  }
+  if (scope) {
+    conditions.push('EXISTS (SELECT 1 FROM sessions WHERE id=events.session_id AND folder=?)');
+    values.push(scope.folder);
+  }
+  if (scope?.own) {
+    conditions.push(`
+      json_extract(events.value,'$.type')='record.changed' AND (
+        (substr(json_extract(events.value,'$.data.id'),1,5)='task_' AND
+         json_extract(events.value,'$.data.data.requester')=?) OR
+        (substr(json_extract(events.value,'$.data.id'),1,4)='msg_' AND
+         json_extract(events.value,'$.data.data.principal')=?)
+      )
+    `);
+    values.push(scope.own.owner, scope.own.principal);
+  }
+  return { where: conditions.join(' AND '), values };
+}
+
 export class Store {
   readonly typed: TypedInputs;
   readonly approvals: ApprovalModes;
@@ -502,26 +532,26 @@ export class Store {
       throw new InputError('Invalid event cursor');
     if (after < floor) throw new CursorExpired('Event cursor expired; take a new snapshot');
   }
-  replayExceeds(after: number, limit: number, sessionId?: SessionId): boolean {
-    return !!(sessionId
-      ? this.db
-          .query('SELECT 1 FROM events WHERE session_id=? AND seq>? ORDER BY seq LIMIT 1 OFFSET ?')
-          .get(sessionId, after, limit)
-      : this.db
-          .query('SELECT 1 FROM events WHERE seq>? ORDER BY seq LIMIT 1 OFFSET ?')
-          .get(after, limit));
+  replayExceeds(after: number, limit: number, sessionId?: SessionId, scope?: EventScope): boolean {
+    const { where, values } = eventQuery(after, sessionId, scope);
+    return Boolean(
+      this.db
+        .query(`SELECT 1 FROM events WHERE ${where} ORDER BY seq LIMIT 1 OFFSET ?`)
+        .get(...values, limit),
+    );
   }
-  events(after: number, limit = Number.MAX_SAFE_INTEGER, sessionId?: SessionId): Event[] {
+  events(
+    after: number,
+    limit = Number.MAX_SAFE_INTEGER,
+    sessionId?: SessionId,
+    scope?: EventScope,
+  ): Event[] {
     this.validateCursor(after);
-    return (
-      (sessionId
-        ? this.db
-            .query('SELECT value FROM events WHERE seq>? AND session_id=? ORDER BY seq LIMIT ?')
-            .all(after, sessionId, limit)
-        : this.db
-            .query('SELECT value FROM events WHERE seq>? ORDER BY seq LIMIT ?')
-            .all(after, limit)) as Row[]
-    ).map((row) => parseEvent(JSON.parse(row.value)));
+    const { where, values } = eventQuery(after, sessionId, scope);
+    const rows = this.db
+      .query(`SELECT value FROM events WHERE ${where} ORDER BY seq LIMIT ?`)
+      .all(...values, limit) as Row[];
+    return rows.map((row) => parseEvent(JSON.parse(row.value)));
   }
   prune(limit = 512): boolean {
     const cutoff = new Date(Date.parse(this.clock.now()) - 30 * 24 * 60 * 60 * 1000).toISOString();

@@ -1,64 +1,108 @@
 export type ListenerAccess = 'shared' | 'browser' | 'api';
+export type Operation =
+  | 'operator'
+  | 'events'
+  | 'local-operator'
+  | 'service-info'
+  | 'backend-event'
+  | 'agent'
+  | 'submit'
+  | 'mcp'
+  | 'assets'
+  | 'secrets'
+  | 'login'
+  | 'account'
+  | 'oauth'
+  | 'consent';
 
-// Only existing browser operations are exceptions. New API paths stay private.
-const browserOperations = new Set([
-  'GET /v1/session',
-  'GET /v1/events',
-  'GET /v1/audio',
-  'GET /v1/settings/earcons',
-  'PUT /v1/settings/earcons',
-  'GET /v1/settings/live',
-  'PUT /v1/settings/live',
-  'GET /v1/settings/approvals',
-  'PUT /v1/settings/approvals',
-  'POST /v1/requests/answer',
-  'GET /v1/conversations',
-  'POST /v1/conversations',
+const operations = new Map<string, Operation>([
+  ['GET /v1/session', 'operator'],
+  ['GET /v1/events', 'events'],
+  ['GET /v1/audio', 'operator'],
+  ['GET /v1/settings/earcons', 'operator'],
+  ['PUT /v1/settings/earcons', 'operator'],
+  ['GET /v1/settings/live', 'operator'],
+  ['PUT /v1/settings/live', 'operator'],
+  ['GET /v1/settings/approvals', 'operator'],
+  ['PUT /v1/settings/approvals', 'operator'],
+  ['POST /v1/requests/answer', 'operator'],
+  ['GET /v1/conversations', 'operator'],
+  ['POST /v1/conversations', 'operator'],
+  ['GET /v1/openapi.json', 'service-info'],
+  ['GET /v1/config/effective', 'service-info'],
+  ['POST /v1/session/connections', 'local-operator'],
+  ['POST /v1/agents/events', 'backend-event'],
+  ['POST /v1/messages/notify', 'agent'],
+  ['POST /v1/messages/ask', 'agent'],
+  ['POST /v1/messages/get', 'agent'],
+  ['POST /v1/agents/status', 'agent'],
+  ['POST /v1/agents/result', 'agent'],
+  ['POST /v1/agents/cancel', 'agent'],
+  ['POST /v1/agents/submit', 'submit'],
+  ['POST /mcp', 'mcp'],
+  ['GET /mcp', 'mcp'],
+  ['GET /settings/secrets', 'secrets'],
+  ['POST /settings/secrets', 'secrets'],
+  ['GET /auth/login', 'login'],
+  ['GET /auth/callback', 'login'],
+  ['GET /auth/session', 'account'],
+  ['POST /auth/logout', 'login'],
+  ['GET /oauth/login', 'login'],
+  ['GET /oauth/consent', 'consent'],
+  ['POST /oauth/consent', 'consent'],
+  ['GET /authorize', 'oauth'],
+  ['POST /authorize', 'oauth'],
+  ['POST /register', 'oauth'],
+  ['POST /token', 'oauth'],
+  ['POST /revoke', 'oauth'],
+  ['GET /.well-known/oauth-authorization-server', 'oauth'],
+  ['GET /.well-known/oauth-protected-resource/mcp', 'oauth'],
 ]);
-export function browserAccess(request: Request): boolean {
-  const path = new URL(request.url).pathname;
-  if (browserOperations.has(`${request.method} ${path}`)) return true;
-  if (['GET', 'DELETE'].includes(request.method) && /^\/v1\/conversations\/[^/]+$/.test(path))
-    return true;
-  if (
-    request.method === 'POST' &&
-    /^\/v1\/conversations\/[^/]+\/(resume|messages(\/[^/]+\/cancel)?|attachments)$/.test(path)
-  )
-    return true;
-  if (
-    request.method === 'GET' &&
-    /^\/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/.test(path)
-  )
-    return true;
-  return !(
-    path === '/v1' ||
-    path.startsWith('/v1/') ||
-    path === '/mcp' ||
-    path.startsWith('/mcp/')
-  );
+
+const patterns: readonly [RegExp, Operation][] = [
+  [/^(GET|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
+  [/^POST \/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/, 'operator'],
+  [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],
+  [/^POST \/v1\/conversations\/[^/]+\/messages\/[^/]+\/cancel$/, 'operator'],
+  [/^GET \/(?:index\.html|client\.(?:js|css)|worklet\.js|ASSET-LICENSES\.txt)?$/, 'assets'],
+  [/^GET \/vad\/silero_vad_v6\.3\.onnx$/, 'assets'],
+  [/^GET \/ort\/ort-wasm-simd-threaded\.(mjs|wasm)$/, 'assets'],
+  [
+    /^GET \/earcons\/(?:custom\/[a-f0-9]{64}|ready|ended|lost|restored|standby|wake)\.wav$/,
+    'assets',
+  ],
+];
+
+export function operationFor(request: Request): Operation | undefined {
+  const operation = `${request.method} ${new URL(request.url).pathname}`;
+  return operations.get(operation) ?? patterns.find(([pattern]) => pattern.test(operation))?.[1];
 }
-const remoteOperations = new Set([
-  'POST /v1/messages/notify',
-  'POST /v1/messages/ask',
-  'POST /v1/messages/get',
-  'POST /v1/agents/submit',
-  'POST /v1/agents/status',
-  'POST /v1/agents/result',
-  'POST /v1/agents/cancel',
+
+const browserOperations = new Set<Operation>([
+  'operator',
+  'events',
+  'assets',
+  'secrets',
+  'login',
+  'account',
+]);
+const remoteOperations = new Set<Operation>(['agent', 'submit', 'mcp']);
+const localOperations = new Set<Operation>([
+  'service-info',
+  'local-operator',
+  'backend-event',
+  ...remoteOperations,
 ]);
 
-export function remoteOperation(request: Request): boolean {
-  const path = new URL(request.url).pathname;
-  return path === '/mcp' || remoteOperations.has(`${request.method} ${path}`);
+export function remoteOperation(operation: Operation): boolean {
+  return remoteOperations.has(operation);
 }
 
-export function oauthRoute(request: Request): boolean {
-  const path = new URL(request.url).pathname;
+export function oauthRoute(request: Request, operation: Operation): boolean {
   return (
-    path === '/oauth' ||
-    path.startsWith('/oauth/') ||
-    path.startsWith('/.well-known/oauth-') ||
-    /^\/(authorize|register|token|revoke)(?:\/|$)/.test(path)
+    operation === 'oauth' ||
+    operation === 'consent' ||
+    new URL(request.url).pathname === '/oauth/login'
   );
 }
 
@@ -67,14 +111,61 @@ export function listenerRejection(
   access: ListenerAccess = 'shared',
   remote = false,
 ): Response | undefined {
-  const oauth = oauthRoute(request);
-  if (oauth ? access === 'browser' && remote : access === 'shared') return;
-  if (!oauth && access === 'api' && !browserAccess(request)) return;
-  if (
-    !oauth &&
-    access === 'browser' &&
-    (browserAccess(request) || (remote && remoteOperation(request)))
-  )
-    return;
+  const operation = operationFor(request);
+  if (operation !== undefined) {
+    if (oauthRoute(request, operation)) {
+      if (access === 'browser' && remote) return;
+    } else if (access === 'shared') return;
+    else if (access === 'api' && localOperations.has(operation)) return;
+    else if (
+      access === 'browser' &&
+      (browserOperations.has(operation) || (remote && remoteOperation(operation)))
+    )
+      return;
+  }
   return Response.json({ error: 'Route not found' }, { status: 404 });
+}
+
+const agentTools = new Set([
+  'notify',
+  'ask',
+  'messages/get',
+  'messages/cancel',
+  'agent_status',
+  'agent_result',
+  'agent_cancel',
+]);
+
+export function allowedMcpTool(name: unknown, access?: { submit: boolean }): boolean {
+  if (typeof name !== 'string') return false;
+  if (name === 'agent_submit') return access?.submit === true;
+  return !access || agentTools.has(name);
+}
+
+export function allowed(
+  kind: 'operator' | 'local' | 'local-token' | 'oauth-client',
+  operation: Operation,
+  listener: ListenerAccess = 'shared',
+): boolean {
+  switch (kind) {
+    case 'operator':
+      return listener !== 'api' && (browserOperations.has(operation) || operation === 'consent');
+    case 'local':
+      return (
+        listener === 'shared' &&
+        operation !== 'submit' &&
+        operation !== 'consent' &&
+        operation !== 'oauth'
+      );
+    case 'local-token':
+      return localAgentAllowed(operation, listener);
+    case 'oauth-client':
+      return listener === 'browser' && remoteOperation(operation);
+  }
+}
+
+function localAgentAllowed(operation: Operation, listener: ListenerAccess): boolean {
+  if (listener === 'browser') return false;
+  if (operation === 'events') return listener === 'shared';
+  return localOperations.has(operation) && operation !== 'local-operator';
 }

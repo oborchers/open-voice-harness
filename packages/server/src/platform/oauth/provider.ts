@@ -143,6 +143,7 @@ export class HarnessOAuthProvider implements OAuthServerProvider {
       this.revoke(updated.revoked);
       throw new InvalidGrantError('Reused refresh token');
     }
+    this.revoke(updated.replaced);
     return Promise.resolve(updated.tokens);
   }
   verifyAccessToken(token: string) {
@@ -174,6 +175,7 @@ export class HarnessOAuthProvider implements OAuthServerProvider {
       owner: sender,
       submit: this.canSubmit(grant.clientId),
       remote: true as const,
+      valid: () => Boolean(this.access(token)),
       watch: (expired: () => void) => this.watch(token, grant, expired),
     };
   }

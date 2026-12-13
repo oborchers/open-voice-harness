@@ -253,7 +253,7 @@ function publicAudioRejected(app: App, token: string): Promise<boolean> {
 test('disabled OAuth hides discovery, authorization and both public APIs', async () => {
   const f = fixture(false);
   delete process.env[keyName];
-  const local = createToken(f.options, 'local');
+  const local = createToken(f.options, 'local-agent');
   const app = launch(f);
   for (const [path, method] of [
     [discovery, 'GET'],
@@ -338,7 +338,7 @@ test('only the signed-in browser operator can cancel a running text response', a
 
 test('one OAuth access token reaches MCP and REST through discovery, registration, OIDC, consent and PKCE', async () => {
   const f = fixture();
-  const local = createToken(f.options, 'local');
+  const local = createToken(f.options, 'local-agent');
   const app = launch(f);
   const denied = await post(app.base, 'server/discover', {}, true, { Host: new URL(origin).host });
   expect(denied.status).toBe(401);
@@ -360,7 +360,14 @@ test('one OAuth access token reaches MCP and REST through discovery, registratio
     code_challenge_methods_supported: ['S256'],
   });
   const primary = await client(app);
-  const exchange = await authorize(app, primary);
+  const { exchange, session } = await authorizeOperator(app, primary);
+  for (const path of ['/v1/messages/notify', '/mcp', '/v1/agents/status']) {
+    const operator = await app.request(path, {
+      method: 'POST',
+      headers: { Cookie: session, Origin: origin },
+    });
+    expect(operator.status).toBe(403);
+  }
   for (const invalid of [
     { ...exchange, code_verifier: '' },
     { ...exchange, code_verifier: randomBytes(32).toString('base64url') },
@@ -429,6 +436,20 @@ test('one OAuth access token reaches MCP and REST through discovery, registratio
   expect(
     (await rpc(app.base, 'tasks/get', { taskId: id }, true, mcpAuth(foreign.access_token))).error,
   ).toBeDefined();
+  const otherMessage = await rest(app, '/v1/messages/ask', foreign.access_token, {
+    question: 'Which client?',
+    sender: 'Fixture client',
+    idempotency_key: 'remote-ask',
+  });
+  expect(otherMessage.status).toBe(200);
+  const otherId = ((await otherMessage.json()) as { message: { id: string } }).message.id;
+  expect(otherId).not.toBe(id);
+  expect(
+    (await rest(app, '/v1/messages/get', issued.access_token, { message_id: otherId })).status,
+  ).toBe(400);
+  expect(
+    (await rest(app, '/v1/messages/get', foreign.access_token, { message_id: otherId })).status,
+  ).toBe(200);
   const foreignStream = await post(
     app.base,
     'subscriptions/listen',
@@ -441,8 +462,22 @@ test('one OAuth access token reaches MCP and REST through discovery, registratio
   expect(
     (await app.request('/token', refresh(primary, issued.refresh_token, origin + '/other'))).status,
   ).toBe(400);
+  const replacedStream = await post(
+    app.base,
+    'subscriptions/listen',
+    { notifications: { taskIds: [id] } },
+    true,
+    remote,
+  );
+  const replacedReader = replacedStream.body!.getReader();
+  expect(new TextDecoder().decode((await replacedReader.read()).value)).toContain('acknowledged');
   const rotated = await tokens(await app.request('/token', refresh(primary, issued.refresh_token)));
   expect(rotated.refresh_token).not.toBe(issued.refresh_token);
+  expect((await replacedReader.read()).done).toBe(true);
+  expect((await post(app.base, 'server/discover', {}, true, remote)).status).toBe(401);
+  expect(
+    (await post(app.base, 'server/discover', {}, true, mcpAuth(foreign.access_token))).status,
+  ).toBe(200);
   const stream = await post(
     app.base,
     'subscriptions/listen',

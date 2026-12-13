@@ -1,7 +1,8 @@
 export { Store, Conflict, CursorExpired } from './store';
+export type { EventScope } from './store';
 export { effectiveConfig, idleDefaults, reportDefaults, requiresLocalApi } from './config';
 export type { Layer } from './config';
-export { Tokens } from './auth';
+export { Tokens, ownsResource, jobPrincipal } from './auth';
 export {
   externalEnvelope,
   internalEnvelope,

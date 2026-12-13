@@ -1,5 +1,15 @@
 #!/usr/bin/env bun
-import { launch, createToken, trust, setSecret, report, formatReport } from '@ovh/server';
+import {
+  launch,
+  createToken,
+  listTokens,
+  revokeToken,
+  rotateToken,
+  trust,
+  setSecret,
+  report,
+  formatReport,
+} from '@ovh/server';
 import type { LaunchOptions } from '@ovh/server';
 
 const help = `Usage: ovh [options]
@@ -10,6 +20,9 @@ Start the voice server in the current folder and print its browser URL.
 Commands:
   trust                         Trust this folder's project configuration and sources
   token create <sender> [--agent-submit]  Create a sender token, optionally allowing agent jobs
+  token list                    List active token IDs and permissions
+  token revoke <id>             Revoke a token by its listed ID
+  token rotate <id>             Replace an issued token and print the new value
   secrets set <name> [--stdin]  Store a secret from hidden terminal input or stdin
   report [session-id]           Report a session (defaults to this folder's latest)
 
@@ -75,6 +88,37 @@ function printReport(args: string[], cwd: string): void {
   console.log(json ? JSON.stringify(result) : formatReport(result));
   if (result.status === 'FAIL') process.exitCode = 1;
 }
+function tokenCommand(args: string[]): void {
+  const [action, target, ...rest] = args;
+  const options = (values: string[]) => argumentsFor(values, process.cwd());
+  if (action === 'list') {
+    for (const token of listTokens(options(args.slice(1))))
+      console.log(`${token.id}	${token.sender}${token.submit ? '\tagent-submit' : ''}`);
+    return;
+  }
+  if (!action || !target || target.startsWith('--'))
+    throw new Error('Usage: ovh token create <sender> | list | revoke <id> | rotate <id>');
+  switch (action) {
+    case 'create': {
+      const config = options(rest.filter((arg) => arg !== '--agent-submit'));
+      if (listTokens(config).some((entry) => entry.sender === target))
+        console.warn(
+          'This sender already has a token. Each token owns separate messages and jobs.',
+        );
+      console.log(createToken(config, target, rest.includes('--agent-submit')));
+      return;
+    }
+    case 'revoke':
+      revokeToken(options(rest), target);
+      return;
+    case 'rotate':
+      console.log(rotateToken(options(rest), target));
+      return;
+    default:
+      throw new Error('Unknown token command');
+  }
+}
+
 export function main(args = process.argv.slice(2)): void | Promise<void> {
   if (args.includes('--help') || args.includes('-h')) {
     console.log(help);
@@ -88,20 +132,8 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
   } else if (command === 'trust') {
     trust(argumentsFor(args.slice(1), process.cwd()));
     console.log('Project configuration trusted.');
-  } else if (command === 'token' && args[1] === 'create') {
-    const sender = args[2];
-    if (!sender || sender.startsWith('--')) throw new Error('Usage: ovh token create <sender>');
-    const rest = args.slice(3);
-    console.log(
-      createToken(
-        argumentsFor(
-          rest.filter((arg) => arg !== '--agent-submit'),
-          process.cwd(),
-        ),
-        sender,
-        rest.includes('--agent-submit'),
-      ),
-    );
+  } else if (command === 'token') {
+    tokenCommand(args.slice(1));
   } else {
     return launch(
       argumentsFor(

@@ -171,8 +171,8 @@ attention path.
 | Accepted silent injection                                                                                                                                  | `context_accepted`                                                  |
 | Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                                             |
 | Manual clear or speech clear confirmed by a subsequent user transcript                                                                                     | Attempt `interrupted`, message `uncertain`, no automatic redelivery |
-| Unconfirmed device interruption | Attempt `interrupted`, message available for a later eligible pause |
-| Playback ends or the connection is lost before hearing is proven | Attempt and message `uncertain`, eligible in a later call |
+| Unconfirmed device interruption                                                                                                                            | Attempt `interrupted`, message available for a later eligible pause |
+| Playback ends or the connection is lost before hearing is proven                                                                                           | Attempt and message `uncertain`, eligible in a later call           |
 
 GPT-Live does not supply reliable content-to-audio attribution or a content-end
 signal. Its production delivery therefore remains `uncertain`. Transcript text,
@@ -236,7 +236,6 @@ Die automatischen Tests benötigen keinen bezahlten Dienst.
    Werkzeug laufen. Prüfe bei GPT-Live nach der Ansage `uncertain`. Ein grüner
    Abspielpuffer oder vollständiger Text darf daraus kein `heard` machen.
 
-
 ## Agent jobs
 
 Work submission uses the same durable tasks as voice submission. It is separate
@@ -245,15 +244,16 @@ create a sender token with `ovh token create <sender> --agent-submit`. Existing
 tokens, the generic configured API token and unauthenticated local callers have
 no submission grant. The profile defaults to allowing no targets.
 
-| MCP tool | REST endpoint (POST) | Input |
-| --- | --- | --- |
-| `agent_submit` | `/v1/agents/submit` | `agent`, `prompt`, `idempotency_key`, optional `conversation_id` and `resume_task_id` |
-| `agent_status` | `/v1/agents/status` | `task_id` |
-| `agent_result` | `/v1/agents/result` | `task_id`, optional `offset`, `length` and `view` |
-| `agent_cancel` | `/v1/agents/cancel` | `task_id` |
+| MCP tool       | REST endpoint (POST) | Input                                                                                 |
+| -------------- | -------------------- | ------------------------------------------------------------------------------------- |
+| `agent_submit` | `/v1/agents/submit`  | `agent`, `prompt`, `idempotency_key`, optional `conversation_id` and `resume_task_id` |
+| `agent_status` | `/v1/agents/status`  | `task_id`                                                                             |
+| `agent_result` | `/v1/agents/result`  | `task_id`, optional `offset`, `length` and `view`                                     |
+| `agent_cancel` | `/v1/agents/cancel`  | `task_id`                                                                             |
 
-Use the same bearer token for every operation. The result belongs to that exact
-token, independently of its display name or the target agent's callback identity.
+A local job belongs to the exact submitting token, regardless of its display
+name. An OAuth job belongs to the authenticated client and remains available
+after that client refreshes its access token.
 Each result is scoped to the job owner. Results carry
 `contentKind: "external"` and include the job state and its output page.
 `agent_result` returns up to 16000 characters, `total`, `nextOffset` and
@@ -272,8 +272,9 @@ same token, working folder and key return the same task across MCP, REST,
 conversation changes and server restarts. Changing the agent, prompt or
 continuation reference causes a conflict. With `resume_task_id`, the earlier
 task must have a confirmed ACP session and belong to the same token and agent.
-A supplied `conversation_id` must match that task's conversation. Without a
-continuation or an explicit conversation, new work targets the selected one.
+A supplied `conversation_id` must match the continuation. For new work, a
+client can target the current conversation or one with a message or job it
+already owns. Conversation and attachment views require the operator.
 
 For example, after putting the token in `OVH_SENDER_TOKEN`:
 
@@ -317,7 +318,6 @@ REST rejects a missing submission grant with HTTP 403 and `Agent submission forb
 An unknown task or a task owned by another token returns HTTP 404 and `Task not found`.
 MCP uses the same fixed messages with application codes `-32003` and `-32004`.
 These rejections contain no task, conversation or configuration details.
-
 
 With `server.api_scope = "local"`, use the separately printed API URL for agent
 jobs and MCP. The browser listener returns 404 for all `/v1/agents` operations

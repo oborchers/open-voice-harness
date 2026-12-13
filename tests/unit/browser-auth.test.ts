@@ -6,7 +6,7 @@ import { api } from '../../packages/server/src/ingress/api';
 import { harness } from './helpers';
 
 function fixture() {
-  const { db, store } = harness();
+  const { db, store, ids } = harness();
   let now = 0;
   let sequence = 0;
   const origin = 'https://example.org';
@@ -39,6 +39,7 @@ function fixture() {
   return {
     auth,
     db,
+    ids,
     request,
     store,
     advance: (ms: number) => {
@@ -134,7 +135,7 @@ test('cookie snapshot and SSE stay bound to the audio session and never expose a
     f.request('/auth/callback?state=fixture-state', login!.headers.get('set-cookie')!),
   );
   const cookie = callback!.headers.get('set-cookie')!.split(';')[0]!;
-  const tokens = new Tokens(f.db, { hash: (value) => value });
+  const tokens = new Tokens(f.db, { hash: (value) => value }, f.ids);
   const route = api({
     resolveLive: () => ({ transport: 'websocket' }),
     store: f.store,
@@ -161,7 +162,7 @@ test('cookie snapshot and SSE stay bound to the audio session and never expose a
       },
     }),
   );
-  expect(created.status).toBe(200);
+  expect(created.status).toBe(403);
   const claim = f.store.claimVoice(
     session.id,
     session.clientGen,
@@ -199,7 +200,7 @@ test('conversation reads and mutations require browser authentication and same O
   const route = api({
     resolveLive: () => ({ transport: 'websocket' }),
     store: f.store,
-    tokens: new Tokens(f.db, { hash: (s) => s }),
+    tokens: new Tokens(f.db, { hash: (s) => s }, f.ids),
     sessionId: initial.id,
     config: effectiveConfig([], false),
     browserAuth: f.auth,

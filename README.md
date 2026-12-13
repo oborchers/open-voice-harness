@@ -192,13 +192,11 @@ Coding agents can list its tools, send a `notify` update, and queue an `ask`
 question. The [OVH skill](skills/ovh/SKILL.md) explains the tools and profile
 configuration. Installing a skill does not register an MCP connection.
 
-Use the home directory and URL of your running server. Set token authentication
-in that home's `config.toml` before starting the server:
-
-```toml
-[auth]
-mode = "token"
-```
+Use the home directory and URL of your running server. A local agent token
+works with the default loopback setup, including when you use the browser on
+the same machine. Set `auth.mode = "token"` for a loopback service that only
+accepts authenticated agent traffic. Use OpenID Connect (OIDC) for a signed-in
+browser on a shared or remote installation.
 
 In the shell where you will launch your coding agent, capture a sender token in
 memory. Do not enable shell tracing or print the variable:
@@ -210,18 +208,17 @@ export OVH_SENDER_TOKEN="$(ovh token create coding-agent --home "$OVH_CONFIG_DIR
 
 From a checkout without an installed `ovh`, replace `ovh token create` with
 `bun run ovh token create`. Keep using the same home as the server. The token
-identifies the sender and owns its messages. For a remote server, create the
-token on that server and provide it through your client's environment. Use a
-reachable HTTPS endpoint for remote connections.
+identifies the caller and owns its messages. Two tokens with the same sender
+name have separate messages. Use `ovh token list` to find the ID of an issued
+token. `ovh token revoke <id>` disables it. `ovh token rotate <id>` replaces it
+and prints the new token once. Rotate credentials in the client before sending
+new work. Keep the token ID and the message or job IDs separately.
 
-The `127.0.0.1:7878/mcp` examples below use the original single listener without
-`server.public_url`. With an authenticated `public_url`, API scope defaults to
-`local`: use the separate `Local API` address printed at startup and append `mcp`.
-For stable client configuration, set `server.api_port = 7879` and replace every
-MCP URL below with `http://127.0.0.1:7879/mcp`. Only the browser port goes through
-the HTTPS proxy. Explicit `server.api_scope = "public"` keeps a single listener
-and allows API access through the public HTTPS URL with a bearer token.
-See [API listener configuration](docs/runtime-contract.md#separate-local-api-listener).
+The loopback MCP examples below use the shared listener without
+`server.public_url`. For a public browser, use the separate Local API address
+printed at startup. Set `server.api_port = 7879` to make that address stable,
+then use `http://127.0.0.1:7879/mcp`. Enable remote OAuth explicitly when agents
+need access from outside the host. See the [API listener configuration](docs/runtime-contract.md#separate-local-api-listener).
 
 ### Claude Code
 

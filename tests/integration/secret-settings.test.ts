@@ -75,7 +75,7 @@ test('settings denies token binding on loopback and public interfaces even with 
           headers: { Host: new URL(runtime.url).host, Authorization: `Bearer ${token}` },
         },
       );
-      expect(response.status).toBe(403);
+      expect(response.status).toBe(host === '127.0.0.1' ? 403 : 401);
     } finally {
       runtime.close();
       rmSync(root, { recursive: true, force: true });

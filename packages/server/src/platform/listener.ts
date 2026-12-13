@@ -1,19 +1,28 @@
 import type { AudioRelay, ClientLink } from '@ovh/core/contracts';
 
+interface AudioListener {
+  relay: AudioRelay;
+  authorize(request: Request): Response | undefined;
+  valid?(request: Request): boolean;
+  watch?(request: Request, expired: () => void): () => void;
+}
+type Links = Map<
+  Bun.ServerWebSocket<Request>,
+  {
+    link: ClientLink;
+    cancel: () => void;
+    drain: () => void;
+    valid: () => boolean;
+  }
+>;
+
 export function listen(
   hostname: string,
   port: number,
   fetch: (request: Request, peer?: string) => Promise<Response>,
-  audio?: {
-    relay: AudioRelay;
-    authorize: (request: Request) => Response | undefined;
-    watch?: (request: Request, expired: () => void) => () => void;
-  },
+  audio?: AudioListener,
 ) {
-  const links = new Map<
-    Bun.ServerWebSocket<Request>,
-    { link: ClientLink; cancel: () => void; drain: () => void }
-  >();
+  const links: Links = new Map();
   return Bun.serve<Request>({
     hostname,
     port,
@@ -45,25 +54,15 @@ export function listen(
       backpressureLimit: 192000,
       closeOnBackpressureLimit: true,
       open(socket) {
-        let revoked = false;
-        const { link, drain } = audioLink(socket, () => (revoked ? 4401 : 1000));
-        const cancel =
-          audio!.watch?.(socket.data, () => {
-            revoked = true;
-            audio!.relay.revoke(link);
-            socket.close(4401, 'Sign-in expired');
-          }) ?? (() => {});
-        links.set(socket, { link, cancel, drain });
-        audio!.relay.attach(link);
+        openAudio(socket, audio!, links);
       },
       drain(socket) {
         links.get(socket)?.drain();
       },
       message(socket, data) {
-        audio!.relay.receive(
-          links.get(socket)!.link,
-          typeof data === 'string' ? data : new Uint8Array(data),
-        );
+        const entry = links.get(socket);
+        if (!entry?.valid()) return;
+        audio!.relay.receive(entry.link, typeof data === 'string' ? data : new Uint8Array(data));
       },
       close(socket) {
         const entry = links.get(socket);
@@ -77,12 +76,41 @@ export function listen(
   });
 }
 
+function openAudio(socket: Bun.ServerWebSocket<Request>, audio: AudioListener, links: Links) {
+  let revoked = false;
+  const revoke = () => {
+    if (revoked) return;
+    revoked = true;
+    const active = links.get(socket);
+    if (active) audio.relay.revoke(active.link);
+    socket.close(4401, 'Sign-in expired');
+  };
+  const valid = () => {
+    if (!revoked && audio.valid?.(socket.data) !== false) return true;
+    revoke();
+    return false;
+  };
+  const { link, drain } = audioLink(socket, () => (revoked ? 4401 : 1000), valid);
+  const cancel = audio.watch?.(socket.data, revoke) ?? (() => {});
+  if (!valid()) {
+    cancel();
+    return;
+  }
+  links.set(socket, { link, cancel, drain, valid });
+  audio.relay.attach(link);
+}
+
 /** Bun has accepted a negative send result and will flush it before the next drain. */
-function audioLink(socket: Bun.ServerWebSocket<Request>, closeCode: () => number) {
+function audioLink(
+  socket: Bun.ServerWebSocket<Request>,
+  closeCode: () => number,
+  valid: () => boolean,
+) {
   const backlog: { data: string | Uint8Array; bytes: number }[] = [];
   let queuedBytes = 0;
   const canSend = () => socket.getBufferedAmount() <= 96000;
   const drain = () => {
+    if (!valid()) return;
     let sent = 0;
     for (const { data, bytes } of backlog) {
       if (!canSend()) break;
@@ -97,7 +125,7 @@ function audioLink(socket: Bun.ServerWebSocket<Request>, closeCode: () => number
   };
   const link: ClientLink = {
     send(data) {
-      if (socket.readyState !== WebSocket.OPEN) return false;
+      if (socket.readyState !== WebSocket.OPEN || !valid()) return false;
       if (!backlog.length && canSend()) return socket.send(data) !== 0;
       const bytes = typeof data === 'string' ? data.length * 3 : data.byteLength;
       if (queuedBytes + bytes > 16 * 1024 * 1024) return false;

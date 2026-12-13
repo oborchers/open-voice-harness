@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { CursorExpired, effectiveConfig, Tokens } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
 import { api } from '../../packages/server/src/ingress/api';
 import { eventStream } from '../../packages/server/src/ingress/events';
 import { connectEvents } from '../../apps/web/platform/events';
@@ -10,13 +11,13 @@ const settle = async () => {
 };
 
 test('browser reconnect replays a mid-sequence gap exactly once and then streams live session events', async () => {
-  const { store, db } = harness();
+  const { store, db, ids } = harness();
   const session = store.resume('/project');
   const foreign = store.create('/other');
   const route = api({
     resolveLive: () => ({ transport: 'websocket' }),
     store,
-    tokens: new Tokens(db, { hash: (value) => value }),
+    tokens: new Tokens(db, { hash: (value) => value }, ids),
     sessionId: session.id,
     config: effectiveConfig([], false),
     origins: new Set(['http://localhost']),
@@ -233,68 +234,76 @@ test('default browser retry is cancelled when the page closes after a network fa
   close();
 });
 
-test('bearer and unauthenticated streams enforce the replay limit and recover through a snapshot', async () => {
-  for (const bearer of [false, true]) {
-    const { store, db } = harness();
-    const session = store.resume('/project');
-    const tokens = new Tokens(db, { hash: (value) => value });
-    const token = 'synthetic'.repeat(8);
-    tokens.register(token, 'test-agent');
-    const route = api({
-      resolveLive: () => ({ transport: 'websocket' }),
-      store,
-      tokens,
+function scopedReplay(bearer: boolean) {
+  const { store, db, ids } = harness();
+  const session = store.resume('/project');
+  const tokens = new Tokens(db, { hash: (value) => value }, ids);
+  const token = 'synthetic'.repeat(8);
+  const owner = tokens.register(token, 'test-agent');
+  const config = effectiveConfig([], false);
+  config.values.auth.mode = bearer ? 'token' : 'none';
+  config.values.profile.event_replay_limit = 1;
+  const route = api({
+    resolveLive: () => ({ transport: 'websocket' }),
+    store,
+    tokens,
+    config,
+    sessionId: session.id,
+    origins: new Set(['http://localhost']),
+    openapi: {},
+  });
+  const request = (path: string, last?: number) =>
+    route(
+      new Request('http://localhost' + path, {
+        headers: {
+          Host: 'localhost',
+          ...(bearer ? { Authorization: `Bearer ${token}` } : {}),
+          ...(last === undefined ? {} : { 'Last-Event-ID': String(last) }),
+        },
+      }),
+    );
+  function record(text: string) {
+    const id = parseId('msg', ids.next('msg'));
+    store.putRecord({
+      id,
       sessionId: session.id,
-      origins: new Set(['http://localhost']),
-      openapi: {},
-      config: effectiveConfig(
-        [
-          {
-            name: 'test',
-            value: {
-              config_version: 1,
-              auth: { mode: bearer ? 'token' : 'none' },
-              profile: { event_replay_limit: 1 },
-            },
-          },
-        ],
-        false,
-      ),
+      state: 'queued',
+      data: { principal: `token:${owner}`, type: 'notify', text },
     });
-    store.recordEvent(session.id, 'first', {});
-    store.recordEvent(session.id, 'second', {});
-    const headers = { Host: 'localhost', ...(bearer ? { Authorization: `Bearer ${token}` } : {}) };
-    const response = await route(new Request('http://localhost/v1/events?after=0', { headers }));
-    expect(response.status).toBe(410);
-    expect(await response.json()).toEqual({
-      error:
-        'Event replay limit exceeded; GET /v1/session for a new snapshot, then reconnect with its watermark',
-    });
-    const snapshot = await route(new Request('http://localhost/v1/session', { headers }));
-    const { watermark } = (await snapshot.json()) as { watermark: number };
-    const foreign = store.create('/foreign');
-    const replay = await route(
-      new Request('http://localhost/v1/events', {
-        headers: { ...headers, 'Last-Event-ID': String(watermark) },
-      }),
-    );
-    expect(replay.status).toBe(200);
-    const reader = replay.body!.getReader();
+    return id;
+  }
+  return { store, request, record, session };
+}
+
+test('replay limits count only visible events and a reconnect can recover at the current watermark', async () => {
+  for (const bearer of [false, true]) {
+    const { store, request, record, session } = scopedReplay(bearer);
+    const start = store.watermark();
+    store.recordEvent(store.create('/foreign').id, 'private', {});
+    const first = record('first');
+    const exact = await request('/v1/events', start);
+    expect(exact.status).toBe(200);
+    const reader = exact.body!.getReader();
     await reader.read();
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain(foreign.id);
-    const created = await route(
-      new Request('http://localhost/v1/conversations', {
-        method: 'POST',
-        headers: { ...headers, 'Idempotency-Key': 'new-session' },
-      }),
-    );
-    expect(created.status).toBe(200);
-    const next = (await created.json()) as { conversation: { sessionId: string } };
-    expect(next.conversation.sessionId).not.toBe(session.id);
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain(
-      next.conversation.sessionId,
-    );
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(first);
     await reader.cancel();
+    record('second');
+    const response = await request('/v1/events', start);
+    expect(response.status).toBe(410);
+    const snapshot = await request('/v1/session');
+    expect(snapshot.status).toBe(bearer ? 403 : 200);
+    const watermark = bearer
+      ? undefined
+      : ((await snapshot.json()) as { watermark: number }).watermark;
+    const replay = await request('/v1/events', watermark);
+    expect(replay.status).toBe(200);
+    const current = replay.body!.getReader();
+    await current.read();
+    store.recordEvent(session.id, 'private', {});
+    const live = record('live');
+    const expected = bearer ? live : 'event: private';
+    expect(new TextDecoder().decode((await current.read()).value)).toContain(expected);
+    await current.cancel();
     store.close();
   }
 });
@@ -383,43 +392,21 @@ test('authentication rejection on reconnect stops the event stream and shows sig
   store.close();
 });
 
-test('new global connections start live without a cursor even when backlog exceeds the limit', async () => {
+test('a stream without a cursor starts live even when visible backlog exceeds the limit', async () => {
   for (const bearer of [false, true]) {
-    const { store, db } = harness();
-    const session = store.resume('/project');
-    const tokens = new Tokens(db, { hash: (value) => value });
-    const token = 'synthetic'.repeat(8);
-    tokens.register(token, 'test-agent');
-    const config = effectiveConfig([], false);
-    config.values.auth.mode = bearer ? 'token' : 'none';
-    config.values.profile.event_replay_limit = 1;
-    store.recordEvent(session.id, 'old', {});
-    store.recordEvent(session.id, 'old', {});
-    const route = api({
-      resolveLive: () => ({ transport: 'websocket' }),
-      store,
-      tokens,
-      sessionId: session.id,
-      config,
-      origins: new Set(['http://localhost']),
-      openapi: {},
-    });
-    const headers = { Host: 'localhost', ...(bearer ? { Authorization: `Bearer ${token}` } : {}) };
-    const response = await route(new Request('http://localhost/v1/events', { headers }));
+    const { store, request, record } = scopedReplay(bearer);
+    record('older');
+    record('old');
+    const response = await request('/v1/events');
     expect(response.status).toBe(200);
     const reader = response.body!.getReader();
     expect(new TextDecoder().decode((await reader.read()).value)).toBe(': connected\n\n');
-    const other = store.create('/foreign');
+    const id = record('new');
     const frame = new TextDecoder().decode((await reader.read()).value);
-    expect(frame).toContain(other.id);
-    expect(frame).not.toContain('event: old\n');
+    expect(frame).toContain(id);
+    expect(frame).not.toContain('older');
     await reader.cancel();
-    const expired = await route(
-      new Request('http://localhost/v1/events', {
-        headers: { ...headers, 'Last-Event-ID': '0' },
-      }),
-    );
-    expect(expired.status).toBe(410);
+    expect((await request('/v1/events', 0)).status).toBe(410);
     store.close();
   }
 });

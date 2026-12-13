@@ -1,5 +1,13 @@
+import { allowedMcpTool } from './access';
 import { agentJobTools } from './generated/agent-job-tools';
-import { callJobTool, jobState, JobAccessError, type AgentJobs, type JobAccess } from './mcp-jobs';
+import {
+  callJobTool,
+  jobState,
+  JobAccessError,
+  requireCurrent,
+  type AgentJobs,
+  type JobAccess,
+} from './mcp-jobs';
 import { parseId } from '@ovh/core/contracts';
 import { agentStatusTool } from './generated/agent-status';
 import type { AgentResult, TaskId, HttpMcpBridge, JsonValue } from '@ovh/core/contracts';
@@ -9,28 +17,12 @@ import { McpError, complete, requireTasks, taskState, tasksExtension } from './m
 
 interface ToolContext {
   sender: string;
+  display?: string;
+  backend?: string;
   key: string;
   signal: AbortSignal;
   correlation?: string;
   access?: JobAccess;
-}
-
-const remoteTools = new Set([
-  'notify',
-  'ask',
-  'messages/get',
-  'messages/cancel',
-  'agent_status',
-  'agent_result',
-  'agent_cancel',
-]);
-
-function allowedTool(name: unknown, access?: JobAccess): boolean {
-  if (!access?.remote) return true;
-  return (
-    typeof name === 'string' &&
-    (remoteTools.has(name) || (name === 'agent_submit' && access.submit))
-  );
 }
 
 export class McpDispatch {
@@ -45,6 +37,7 @@ export class McpDispatch {
     params: Record<string, unknown>,
     context: ToolContext,
   ): Promise<Record<string, unknown>> {
+    requireCurrent(context.access);
     switch (method) {
       case 'server/discover':
         return complete({
@@ -73,27 +66,27 @@ export class McpDispatch {
     return [
       ...messageTools,
       ...(this.jobs ? agentJobTools : this.agentStatus && !access?.remote ? [agentStatusTool] : []),
-      ...(access?.remote
+      ...(access
         ? []
         : (this.http?.definitions().map((tool) => ({
             name: tool.name,
             description: tool.description,
             inputSchema: tool.parameters,
           })) ?? [])),
-    ].filter((tool) => allowedTool(tool.name, access));
+    ].filter((tool) => allowedMcpTool(tool.name, access));
   }
   private async taskCall(
     method: string,
     params: Record<string, unknown>,
-    context: { sender: string; access?: JobAccess },
+    context: ToolContext,
   ): Promise<Record<string, unknown>> {
     requireTasks(params);
     const id = params['taskId'];
     if (typeof id !== 'string') throw new McpError(-32602, 'taskId required');
     if (id.startsWith('task_') && this.jobs) {
-      const owner = context.access?.owner ?? '';
-      if (method === 'tasks/cancel') await this.jobs.cancel(id, owner);
-      const result = await this.jobs.read(id, owner);
+      const access = context.access ?? { owner: '', submit: false };
+      if (method === 'tasks/cancel') await this.jobs.cancel(id, access);
+      const result = await this.jobs.read(id, access);
       return method === 'tasks/get' ? complete(jobState(result)) : complete();
     }
     const view = this.messages.get(id, context.sender);
@@ -109,27 +102,32 @@ export class McpDispatch {
     params: Record<string, unknown>,
     context: ToolContext,
   ): Promise<Record<string, unknown>> {
-    if (context.access?.remote) return this.remoteTool(params, context);
-    const sessionTaskStatus =
-      params['name'] === 'agent_status' &&
-      !this.jobs?.external(
-        String((params['arguments'] as { task_id?: string } | undefined)?.task_id),
-      );
-    if (
-      this.jobs &&
-      !sessionTaskStatus &&
-      agentJobTools.some((tool) => tool.name === params['name'])
-    ) {
-      return callJobTool(this.jobs, params, context);
+    if (!allowedMcpTool(params['name'], context.access)) {
+      if (params['name'] === 'agent_submit') throw new JobAccessError(403);
+      throw new McpError(-32602, 'Unknown tool');
     }
+    const name = params['name'];
+    if (name === 'agent_status' && this.backendStatus(params, context)) {
+      const backend = context.access ? context.backend : context.sender;
+      if (!backend || !this.agentStatus) throw new JobAccessError(404);
+      return this.statusResult(params['arguments'], backend);
+    }
+    if (this.jobs && agentJobTools.some((tool) => tool.name === name))
+      return callJobTool(this.jobs, params, {
+        ...context,
+        sender: context.display ?? context.sender,
+      });
     const http = this.http;
-    if (http?.definitions().some((tool) => tool.name === params['name']))
+    if (!context.access && http?.definitions().some((tool) => tool.name === name))
       return this.callHttp(http, params, context);
-    if (params['name'] === 'agent_status' && this.agentStatus) {
-      return this.statusResult(params['arguments'], context.sender);
-    }
     return callMessageTool(this.messages, params, context);
   }
+  private backendStatus(params: Record<string, unknown>, context: ToolContext): boolean {
+    if (context.access?.remote) return false;
+    const id = (params['arguments'] as { task_id?: string } | undefined)?.task_id;
+    return !this.jobs?.external(String(id));
+  }
+
   private async callHttp(
     http: HttpMcpBridge,
     params: Record<string, unknown>,
@@ -146,18 +144,6 @@ export class McpDispatch {
       content: [{ type: 'text', text: JSON.stringify(result) }],
       isError: (JSON.parse(result.text) as { status: string }).status !== 'succeeded',
     });
-  }
-  private remoteTool(
-    params: Record<string, unknown>,
-    context: ToolContext,
-  ): Promise<Record<string, unknown>> {
-    if (!allowedTool(params['name'], context.access)) {
-      if (params['name'] === 'agent_submit') throw new JobAccessError(403);
-      throw new McpError(-32602, 'Unknown tool');
-    }
-    if (this.jobs && agentJobTools.some((tool) => tool.name === params['name']))
-      return callJobTool(this.jobs, params, context);
-    return callMessageTool(this.messages, params, context);
   }
   private async statusResult(args: unknown, principal: string): Promise<Record<string, unknown>> {
     if (

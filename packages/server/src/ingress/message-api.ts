@@ -2,25 +2,39 @@ import { InputError } from '@ovh/core/contracts';
 import { readJson } from './request-json';
 import { parseAsk, parseMessageLookup } from '@ovh/core';
 import type { Messages } from '@ovh/core';
+import type { CredentialLifetime } from './credentials';
 
 /** A short call always returns the durable handle; waiting never owns the question. */
 export async function messageApi(
   request: Request,
   messages: Messages,
-  sender: string,
+  owner: string,
+  credential?: CredentialLifetime,
+  backend?: string,
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
   const body: unknown = await readJson(request);
+  if (credential?.valid() === false) return expiredResponse();
   if (path === '/v1/messages/get')
-    return Response.json(messages.get(parseMessageLookup(body).message_id, sender));
+    return Response.json(messages.get(parseMessageLookup(body).message_id, owner));
   const value = withKey(body, request.headers.get('idempotency-key') ?? '');
-  if (path === '/v1/messages/notify') return Response.json(messages.notify(value, sender));
+  if (path === '/v1/messages/notify') return Response.json(messages.notify(value, owner, backend));
   const input = parseAsk(value);
-  const view = messages.ask(input, sender);
-  return Response.json(
-    await messages.wait(view.message.id, input.wait_seconds ?? 0, request.signal),
-  );
+  const view = messages.ask(input, owner, backend);
+  const expired = new AbortController();
+  const unwatch = credential?.watch(() => expired.abort());
+  try {
+    const signal = AbortSignal.any([request.signal, expired.signal]);
+    const answer = await messages.wait(view.message.id, input.wait_seconds ?? 0, signal);
+    return credential?.valid() === false ? expiredResponse() : Response.json(answer);
+  } finally {
+    unwatch?.();
+  }
 }
+function expiredResponse(): Response {
+  return Response.json({ error: 'Credential expired or revoked' }, { status: 401 });
+}
+
 function withKey(value: unknown, key: string): unknown {
   if (!key || !value || typeof value !== 'object' || Array.isArray(value)) return value;
   if ('idempotency_key' in value && value.idempotency_key !== key)

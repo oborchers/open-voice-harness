@@ -175,30 +175,81 @@ test('fake agent retries preserve task identity, cancellation remains requested'
   expect(() => new EmptyTools().invoke('bash', null)).toThrow('unavailable');
 });
 test('tokens store only digests and bind each bearer to a sender', () => {
-  const { store, db } = harness();
-  const tokens = new Tokens(db, { hash: (text) => `digest:${text.length}` });
+  const { store, db, ids } = harness();
+  const tokens = new Tokens(db, { hash: (text) => `digest:${text.length}` }, ids);
   expect(() => tokens.register('short', 'sender')).toThrow('32');
   expect(() => tokens.register('x'.repeat(32), '')).toThrow('sender');
   tokens.register('x'.repeat(32), 'agent:test');
   expect(tokens.sender('x'.repeat(32))).toBe('agent:test');
   expect(tokens.sender('unknown')).toBeUndefined();
-  expect(db.query('SELECT digest FROM tokens').get()).toEqual({ digest: 'digest:32' });
+  expect(db.query('SELECT digest FROM issued_tokens').get()).toEqual({ digest: 'digest:32' });
   store.close();
 });
 
 test('token submission grants are explicit and default to no submission', () => {
-  const { db, store } = harness();
-  const tokens = new Tokens(db, { hash: (text) => `digest:${text.length}` });
-  tokens.register('x'.repeat(32), 'sender');
-  expect(tokens.access('x'.repeat(32))).toEqual({ owner: 'digest:32', submit: false });
+  const { db, store, ids } = harness();
+  const tokens = new Tokens(db, { hash: (text) => `digest:${text.length}` }, ids);
+  const reader = tokens.register('x'.repeat(32), 'sender');
+  expect(tokens.access('x'.repeat(32))).toEqual({ owner: reader, submit: false });
   expect(tokens.access('unknown')).toBeUndefined();
   expect(() => tokens.register('x'.repeat(32), 'oauth:client')).toThrow('reserved');
-  tokens.register('y'.repeat(33), 'sender', true);
-  expect(tokens.access('y'.repeat(33))).toEqual({ owner: 'digest:33', submit: true });
-  const rows = db.query('SELECT digest,sender,agent_submit FROM tokens ORDER BY digest').all();
+  expect(() => tokens.register('x'.repeat(32), 'local')).toThrow('reserved');
+  const writer = tokens.register('y'.repeat(33), 'sender', true);
+  expect(tokens.access('y'.repeat(33))).toEqual({ owner: writer, submit: true });
+  const rows = db
+    .query('SELECT digest,sender,agent_submit FROM issued_tokens ORDER BY digest')
+    .all();
   expect(rows).toEqual([
     { digest: 'digest:32', sender: 'sender', agent_submit: 0 },
     { digest: 'digest:33', sender: 'sender', agent_submit: 1 },
   ]);
   store.close();
+});
+
+test('only the active configured token is accepted and a revoked value stays disabled at restart', () => {
+  const { db, store, ids } = harness();
+  const hash = (text: string) => `digest:${text[0]}`;
+  const previous = 'a'.repeat(32);
+  const replacement = 'b'.repeat(32);
+  const tokens = new Tokens(db, { hash }, ids);
+  db.exec('CREATE TABLE tokens (digest TEXT PRIMARY KEY, sender TEXT, agent_submit INTEGER)');
+  db.query('INSERT INTO tokens(digest,sender,agent_submit) VALUES(?,?,?)').run(
+    hash(previous),
+    'configured',
+    0,
+  );
+  expect(tokens.credential(previous)).toBeUndefined();
+  tokens.configure(previous);
+  expect(tokens.credential(previous)?.submit).toBe(false);
+  tokens.configure(replacement);
+  expect(tokens.credential(previous)).toBeUndefined();
+  expect(tokens.credential(replacement)?.sender).toBe('configured');
+  tokens.revoke('configured');
+  const restarted = new Tokens(db, { hash }, ids);
+  restarted.configure(replacement);
+  expect(restarted.credential(replacement)).toBeUndefined();
+  expect(restarted.list()).toEqual([]);
+  store.close();
+});
+
+test('token administration rejects invalid targets and preserves the active token on a failed rotation', () => {
+  const { db, store, ids } = harness();
+  const tokens = new Tokens(db, { hash: (text) => `digest:${text[0]}` }, ids);
+  const issued = 'z'.repeat(32);
+  try {
+    expect(() => tokens.configure('short')).toThrow('32 characters');
+    tokens.configure('c'.repeat(32));
+    expect(tokens.list()).toEqual([{ id: 'configured', sender: 'configured', submit: false }]);
+    expect(() => tokens.rotate('configured', 'r'.repeat(32))).toThrow('Token ID not found');
+    expect(() => tokens.revoke('missing')).toThrow('Token ID not found');
+    tokens.register(issued, 'sender', true);
+    const id = tokens.list().find((entry) => entry.sender === 'sender')!.id;
+    expect(() => tokens.rotate(id, issued)).toThrow('Invalid replacement token');
+    expect(() => tokens.rotate(id, 'short')).toThrow('Invalid replacement token');
+    expect(tokens.credential(issued)?.submit).toBe(true);
+    tokens.configure(undefined);
+    expect(tokens.list().map((entry) => entry.id)).toEqual([id]);
+  } finally {
+    store.close();
+  }
 });

@@ -49,7 +49,7 @@ function fixture(variant = 'full', settings = '') {
     join(home, 'config.toml'),
     `config_version=1
 [auth]
-mode="token"
+mode="none"
 [profile]
 agent_process_limit=0
 [profile.agent_jobs]
@@ -191,9 +191,15 @@ test('external REST and MCP continue only an owned session, preserve history sep
   const first = (await response.json()) as ExternalAgentResult;
   await waitAgentTask(f.app.store, first.taskId, 'completed');
   const firstSession = f.app.store.record(first.taskId)!.sessionId;
-  const created = await fetch(new URL('/v1/conversations', f.app.url), {
+  const path = new URL('/v1/conversations', f.app.url);
+  const denied = await fetch(path, {
     method: 'POST',
     headers: { ...f.auth, 'Idempotency-Key': 'select-another-conversation' },
+  });
+  expect(denied.status).toBe(403);
+  const created = await fetch(path, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'select-another-conversation' },
   });
   expect(created.status).toBe(200);
   expect(f.app.store.conversations.selected(f.options.cwd)).not.toBe(firstSession);

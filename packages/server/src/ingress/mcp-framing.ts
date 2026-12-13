@@ -96,7 +96,18 @@ export function classicHandshake(request: Request, body: unknown): Response | nu
   });
 }
 function classicOneWay(value: Record<string, unknown>): boolean {
-  if (typeof value['method'] === 'string') return value['id'] === undefined;
+  if (typeof value['method'] === 'string') {
+    if (value['id'] !== undefined) return false;
+    if (
+      ![
+        'notifications/initialized',
+        'notifications/cancelled',
+        'notifications/roots/list_changed',
+      ].includes(value['method'])
+    )
+      throw new McpError(-32601, 'Method not found');
+    return true;
+  }
   if (value['method'] !== undefined || !['string', 'number'].includes(typeof value['id']))
     return false;
   const error = object(value['error']);

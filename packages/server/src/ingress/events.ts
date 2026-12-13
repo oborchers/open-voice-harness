@@ -1,12 +1,55 @@
-import { CursorExpired } from '@ovh/core';
-import type { Store } from '@ovh/core';
-import type { Event, SessionId } from '@ovh/core/contracts';
+import { CursorExpired, ownsResource } from '@ovh/core';
+import type { EventScope, Store } from '@ovh/core';
+import { textPage, type Event, type JsonValue, type SessionId } from '@ovh/core/contracts';
 
 interface StreamOptions {
   limit?: number;
   sessionId?: SessionId;
   currentSession?: () => SessionId;
+  scope?: EventScope;
+  valid?: () => boolean;
   watch?: (expired: () => void) => () => void;
+}
+
+function fields(value: JsonValue | undefined): Record<string, JsonValue> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function project(event: Event, own: NonNullable<EventScope['own']>): Event | undefined {
+  if (event.type !== 'record.changed') return;
+  const record = fields(event.data);
+  const detail = fields(record['data']);
+  const id = record['id'];
+  if (typeof id !== 'string') return;
+  if (id.startsWith('task_') && ownsResource(own.owner, detail['requester'])) {
+    const output = typeof detail['output'] === 'string' ? detail['output'] : '';
+    return {
+      ...event,
+      data: {
+        id,
+        state: record['state'] ?? null,
+        data: {
+          agent: detail['agent'] ?? null,
+          title: detail['title'] ?? null,
+          output: textPage(output, 0, 16000).text,
+          outputTruncated: output.length > 16000,
+        },
+      },
+    };
+  }
+  if (id.startsWith('msg_') && ownsResource(own.principal, detail['principal']))
+    return {
+      ...event,
+      data: {
+        id,
+        state: record['state'] ?? null,
+        data: {
+          type: detail['type'] ?? null,
+          text: detail['text'] ?? null,
+          answer: detail['answer'] ?? null,
+        },
+      },
+    };
 }
 
 function eventFrame(event: Event): string {
@@ -20,12 +63,29 @@ export function eventStream(
   signal: AbortSignal,
   options: StreamOptions = {},
 ): Response {
-  const session = () => options.currentSession?.() ?? options.sessionId;
+  const session = options.currentSession?.() ?? options.sessionId;
   store.validateCursor(after);
-  if (options.limit !== undefined && store.replayExceeds(after, options.limit, session()))
+  if (
+    options.limit !== undefined &&
+    store.replayExceeds(after, options.limit, session, options.scope)
+  )
     throw new CursorExpired(
-      'Event replay limit exceeded; GET /v1/session for a new snapshot, then reconnect with its watermark',
+      options.scope?.own
+        ? 'Event replay limit exceeded; reconnect without a cursor and reconcile known messages and tasks'
+        : 'Event replay limit exceeded; GET /v1/session for a new snapshot, then reconnect with its watermark',
     );
+  const stream = eventBody(store, after, signal, options);
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+}
+
+function eventBody(store: Store, after: number, signal: AbortSignal, options: StreamOptions) {
+  const session = () => options.currentSession?.() ?? options.sessionId;
   const encoder = new TextEncoder();
   let cursor = after;
   let connected = false;
@@ -42,7 +102,7 @@ export function eventStream(
     if (abort) signal.removeEventListener('abort', abort);
     wake?.();
   };
-  const stream = new ReadableStream<Uint8Array>(
+  return new ReadableStream<Uint8Array>(
     {
       start(controller) {
         abort = () => {
@@ -53,9 +113,13 @@ export function eventStream(
         signal.addEventListener('abort', abort, { once: true });
         unwatch = options.watch?.(abort);
         if (closed) unwatch?.();
-        else if (signal.aborted) abort();
+        else if (signal.aborted || options.valid?.() === false) abort();
       },
       async pull(controller) {
+        if (options.valid?.() === false) {
+          abort?.();
+          return;
+        }
         if (!connected) {
           connected = true;
           controller.enqueue(encoder.encode(': connected\n\n'));
@@ -63,10 +127,17 @@ export function eventStream(
         }
         while (!closed) {
           try {
-            const event = store.events(cursor, 1, session())[0];
+            const event = store.events(cursor, 1, session(), options.scope)[0];
             if (event) {
               cursor = event.seq;
-              controller.enqueue(encoder.encode(eventFrame(event)));
+              const own = options.scope?.own;
+              const visible = own ? project(event, own) : event;
+              if (!visible) continue;
+              if (options.valid?.() === false) {
+                abort?.();
+                return;
+              }
+              controller.enqueue(encoder.encode(eventFrame(visible)));
               return;
             }
             cursor = store.watermark();
@@ -86,11 +157,4 @@ export function eventStream(
     },
     { highWaterMark: 0 },
   );
-  return new Response(stream, {
-    headers: {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      'X-Accel-Buffering': 'no',
-    },
-  });
 }

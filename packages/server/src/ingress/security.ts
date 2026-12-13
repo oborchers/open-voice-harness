@@ -1,7 +1,7 @@
 import { requiresLocalApi } from '@ovh/core';
 import type { ConfigLayer } from '@ovh/core/contracts';
 
-function isLoopback(host: string): boolean {
+export function isLoopback(host: string): boolean {
   return ['127.0.0.1', '::1', '[::1]', 'localhost'].includes(host);
 }
 export function bindPolicy(config: ConfigLayer): void {

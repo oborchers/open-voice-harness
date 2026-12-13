@@ -6,7 +6,13 @@ export { messageTools } from './generated/message-tools';
 export async function callMessageTool(
   messages: Messages,
   params: Record<string, unknown>,
-  context: { sender: string; key: string; signal: AbortSignal },
+  context: {
+    sender: string;
+    key: string;
+    signal: AbortSignal;
+    display?: string;
+    backend?: string;
+  },
 ): Promise<Record<string, unknown>> {
   const args = { ...object(params['arguments']) };
   const name = params['name'];
@@ -17,14 +23,16 @@ export async function callMessageTool(
   }
   if (name !== 'notify' && name !== 'ask') throw new McpError(-32602, 'Unknown tool');
   // The token supplies the principal and default attribution. An explicit sender is display only.
-  args['sender'] ??= context.sender;
+  args['sender'] ??= context.display ?? context.sender;
   if (context.key) {
     if (args['idempotency_key'] !== undefined && args['idempotency_key'] !== context.key)
       throw new McpError(-32602, 'Idempotency keys differ');
     args['idempotency_key'] = context.key;
   }
   let view =
-    name === 'notify' ? messages.notify(args, context.sender) : messages.ask(args, context.sender);
+    name === 'notify'
+      ? messages.notify(args, context.sender, context.backend)
+      : messages.ask(args, context.sender, context.backend);
   if (supportsTasks(params)) return { ...taskState(view), resultType: 'task' };
   if (name === 'ask')
     view = await messages.wait(view.message.id, parseAsk(args).wait_seconds ?? 0, context.signal);

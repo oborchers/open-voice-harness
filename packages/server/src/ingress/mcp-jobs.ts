@@ -7,19 +7,27 @@ import type {
 import { complete, McpError, supportsTasks } from './mcp-task';
 
 export class JobAccessError extends McpError {
-  constructor(readonly status: 403 | 404) {
-    super(
-      status === 403 ? -32003 : -32004,
-      status === 403 ? 'Agent submission forbidden' : 'Task not found',
-    );
+  constructor(readonly status: 401 | 403 | 404) {
+    const message = {
+      401: 'Credential expired or revoked',
+      403: 'Agent submission forbidden',
+      404: 'Task not found',
+    }[status];
+    super(-32000 - (status - 400), message);
   }
 }
 export interface JobAccess {
   owner: string;
   submit: boolean;
   remote?: true;
+  valid?(): boolean;
   watch?(expired: () => void): () => void;
 }
+
+export function requireCurrent(access: Pick<JobAccess, 'valid'> | undefined): void {
+  if (access?.valid?.() === false) throw new JobAccessError(401);
+}
+
 export interface AgentJobs {
   external(id: string): boolean;
   submit(
@@ -29,12 +37,12 @@ export interface AgentJobs {
   ): Promise<ExternalAgentResult>;
   read(
     id: string,
-    owner: string,
+    access: JobAccess,
     page?: AgentResultInput,
     operation?: 'agent_status' | 'agent_result',
   ): Promise<ExternalAgentResult>;
   snapshot(id: string, owner: string): ExternalAgentResult;
-  cancel(id: string, owner: string): Promise<void>;
+  cancel(id: string, access: JobAccess): Promise<void>;
 }
 const jobResult = (result: ExternalAgentResult) =>
   complete({
@@ -74,6 +82,7 @@ export async function callJobTool(
   },
 ): Promise<Record<string, unknown>> {
   const access = context.access ?? { owner: '', submit: false };
+  requireCurrent(access);
   const name = params['name'];
   if (name === 'agent_submit') {
     if (!access.submit) throw new JobAccessError(403);
@@ -90,9 +99,9 @@ export async function callJobTool(
   }
   if (name === 'agent_result') {
     const input = parseAgentResultInput(params['arguments']);
-    return jobResult(await jobs.read(input.task_id, access.owner, input, 'agent_result'));
+    return jobResult(await jobs.read(input.task_id, access, input, 'agent_result'));
   }
   const input = parseAgentTaskInput(params['arguments']);
-  if (name === 'agent_cancel') await jobs.cancel(input.task_id, access.owner);
-  return jobResult(await jobs.read(input.task_id, access.owner));
+  if (name === 'agent_cancel') await jobs.cancel(input.task_id, access);
+  return jobResult(await jobs.read(input.task_id, access));
 }

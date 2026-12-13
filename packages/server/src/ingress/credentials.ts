@@ -1,15 +1,19 @@
-import { requiresLocalApi } from '@ovh/core';
-import type { Tokens } from '@ovh/core';
-import type { RuntimeConfig } from '@ovh/core/contracts';
-import { remoteOperation, type ListenerAccess } from './access';
+import { jobPrincipal, type Tokens } from '@ovh/core';
+import { remoteOperation, type ListenerAccess, type Operation } from './access';
 import type { JobAccess } from './mcp-jobs';
 
-interface LocalCredential extends JobAccess {
-  kind: 'local-token';
-  sender: string;
+export interface CredentialLifetime {
+  valid: () => boolean;
+  watch: (expired: () => void) => () => void;
 }
 
-interface OAuthCredential extends JobAccess {
+interface LocalCredential extends Omit<JobAccess, 'valid' | 'watch'>, CredentialLifetime {
+  kind: 'local-token';
+  sender: string;
+  ownsSender(): boolean;
+}
+
+interface OAuthCredential extends Omit<JobAccess, 'valid' | 'watch'>, CredentialLifetime {
   kind: 'oauth-client';
   sender: string;
   remote: true;
@@ -17,7 +21,9 @@ interface OAuthCredential extends JobAccess {
 
 export type ApiCredential = LocalCredential | OAuthCredential;
 export type RequestIdentity =
-  ApiCredential | { kind: 'operator'; sender: string } | { kind: 'local'; sender: 'local' };
+  | ApiCredential
+  | ({ kind: 'operator'; sender: string } & CredentialLifetime)
+  | { kind: 'local'; sender: 'local' };
 
 export interface RemoteOAuth {
   route(request: Request): Promise<Response>;
@@ -27,21 +33,51 @@ export interface RemoteOAuth {
 
 export function credential(
   request: Request,
+  operation: Operation,
   options: {
     tokens: Tokens;
     remoteOAuth?: RemoteOAuth | undefined;
     access?: ListenerAccess | undefined;
-    config: { values: RuntimeConfig };
+    watchToken?: (valid: () => boolean, expired: () => void) => () => void;
   },
 ): ApiCredential | undefined {
   const token = /^Bearer ([^\s,]+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
   if (!token) return;
-  if (options.access === 'browser' && requiresLocalApi(options.config.values.server))
-    return remoteOperation(request) ? options.remoteOAuth?.credential(token) : undefined;
+  if (options.access === 'browser')
+    return remoteOperation(operation) ? options.remoteOAuth?.credential(token) : undefined;
   const local = options.tokens.credential(token);
-  return local && { ...local, kind: 'local-token' };
+  if (!local) return;
+  const valid = () => {
+    const current = options.tokens.credential(token);
+    return current?.owner === local.owner && current.submit === local.submit;
+  };
+  return {
+    ...local,
+    kind: 'local-token',
+    valid,
+    ownsSender: () => options.tokens.ownsSender(local.owner, local.sender),
+    watch: (expired) => options.watchToken?.(valid, expired) ?? (() => {}),
+  };
 }
 
 export function jobCredential(identity: RequestIdentity): ApiCredential | undefined {
   return identity.kind === 'oauth-client' || identity.kind === 'local-token' ? identity : undefined;
+}
+
+export function principal(identity: RequestIdentity): string {
+  if (identity.kind === 'local') return identity.sender;
+  return identity.kind === 'local-token'
+    ? jobPrincipal(identity.owner)
+    : identity.kind === 'operator'
+      ? `operator:${identity.sender}`
+      : identity.owner;
+}
+
+export function validIdentity(identity: RequestIdentity): boolean {
+  return identity.kind === 'local' || identity.valid();
+}
+
+export function backendSender(identity: RequestIdentity): string | undefined {
+  if (identity.kind === 'local') return identity.sender;
+  return identity.kind === 'local-token' && identity.ownsSender() ? identity.sender : undefined;
 }

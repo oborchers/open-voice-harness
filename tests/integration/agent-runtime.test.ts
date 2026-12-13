@@ -129,7 +129,7 @@ test('external session events require matching authenticated sender and deduplic
         body: JSON.stringify(event),
       });
     expect((await send('invalid')).status).toBe(401);
-    expect((await send(wrong)).status).toBe(400);
+    expect((await send(wrong)).status).toBe(404);
     expect((await send(token)).status).toBe(200);
     expect((await send(token)).status).toBe(200);
     expect(runtime.inputs.list()).toHaveLength(1);
@@ -195,7 +195,7 @@ test('unconfigured ingress returns 503 and malformed wire payloads never enter s
   const handler = api({
     resolveLive: () => ({ transport: 'websocket' }),
     store: h.store,
-    tokens: new Tokens(h.db, digest),
+    tokens: new Tokens(h.db, digest, h.ids),
     config: effectiveConfig([], false),
     sessionId: session.id,
     origins: new Set(['http://localhost']),

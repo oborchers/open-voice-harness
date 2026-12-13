@@ -174,7 +174,7 @@ test('tokens cannot change browser settings and split listeners keep browser ope
     const token = f.token();
     expect(
       (await f.request(patch({ voice: 'juni' }), { Authorization: `Bearer ${token}` })).status,
-    ).toBe(403);
+    ).toBe(401);
     expect((await f.request()).status).toBe(401);
     expect(
       (
@@ -343,7 +343,7 @@ test('sound writes require the browser operator and remain isolated from the API
   const f = fixtureRuntime('[auth]\nmode="token"\n[server]\napi_scope="local"');
   try {
     const headers = { Authorization: `Bearer ${f.token()}` };
-    expect((await f.sound({ enabled: false }, headers)).status).toBe(403);
+    expect((await f.sound({ enabled: false }, headers)).status).toBe(401);
     expect((await f.sound()).status).toBe(401);
     expect(
       (await fetch(new URL('/v1/settings/earcons', f.runtime.apiUrl), { headers })).status,

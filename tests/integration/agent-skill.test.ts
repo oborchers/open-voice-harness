@@ -143,7 +143,10 @@ test('skill MCP tools match discovery, send an offline notice, ask and read a JS
   expect(documentedTools).toContain('messages/cancel');
   expect(documentedTools).toContain('agent_status');
   expect(documentedTools).toContain('http_result');
-  for (const name of documentedTools) expect(catalog.map((tool) => tool.name)).toContain(name);
+  for (const name of documentedTools.filter((tool) => !tool.startsWith('http_')))
+    expect(catalog.map((tool) => tool.name)).toContain(name);
+  expect(catalog.map((tool) => tool.name)).not.toContain('http_result');
+  expect(catalog.map((tool) => tool.name)).not.toContain('read_reference');
   const payloads = texts.flatMap((text) =>
     [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(
       (match) => JSON.parse(match[1]!) as Record<string, unknown>,

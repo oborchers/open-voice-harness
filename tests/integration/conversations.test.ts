@@ -237,8 +237,8 @@ test('agent work and its result stay with the original conversation across voice
         output: 'Unknown result',
       }),
     });
-    expect(unknownTask.status).toBe(400);
-    expect(await unknownTask.json()).toMatchObject({ error: 'Unknown agent sender' });
+    expect(unknownTask.status).toBe(404);
+    expect(await unknownTask.json()).toMatchObject({ error: 'Task not found' });
     const initial = (await (await f.request('/v1/session')).json()) as Snapshot;
     const id = initial.session.id,
       conv = conversationId(id);
@@ -467,10 +467,14 @@ test('messages and task status keep their principal and owner across selection, 
     expect(held.message.sessionId).toBe(id);
     await f.runtime.messages.answer(originalAsk.message.id, 'Confirmed');
     for (const question of [mcpView]) {
-      const answer = await post('/v1/requests/answer', {
-        requestId: question.details.requestId,
-        outcome: 'answered',
-        text: 'Confirmed',
+      const answer = await fetch(new URL('/v1/requests/answer', f.runtime.url), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          requestId: question.details.requestId,
+          outcome: 'answered',
+          text: 'Confirmed',
+        }),
       });
       expect(answer.status).toBe(200);
     }

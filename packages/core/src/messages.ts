@@ -1,3 +1,4 @@
+import { ownsResource } from './auth';
 import { InputError } from './contracts';
 import { parseId } from './contracts';
 import type {
@@ -37,6 +38,7 @@ export interface MessagePorts {
     principal: string,
     kind: 'notify' | 'ask',
     operation: (owner: Messages) => MessageView,
+    backend?: string,
   ) => MessageView;
 }
 /** Durable application identity is shared by REST, ordinary tools and MCP Tasks. */
@@ -56,12 +58,12 @@ export class Messages {
   get(id: string, principal?: string): MessageView {
     const record = this.ports.store.record(parseId('msg', id));
     if (!record || !record.id.startsWith('msg_')) throw new InputError('Message not found');
+    const message = record as Message;
+    if (principal && !ownsResource(principal, parseMessageData(message.data).principal))
+      throw new InputError('Message not found');
     if (record.sessionId !== this.ports.sessionId)
       return this.owner(record.sessionId).get(id, principal);
-    const result = this.view(record as Message);
-    if (principal && result.details.principal !== principal)
-      throw new InputError('Message not found');
-    return result;
+    return this.view(message);
   }
   private owner(id: SessionId): Messages {
     if (
@@ -82,10 +84,10 @@ export class Messages {
       attempts: this.ports.store.deliveryAttempts(this.ports.sessionId, message.id),
     };
   }
-  notify(value: unknown, principal = 'local'): MessageView {
+  notify(value: unknown, principal = 'local', backend?: string): MessageView {
     const input = parseNotify(value);
     const deliver = (owner: Messages) => owner.notifyInSession(input, principal);
-    return this.ports.route?.(input, principal, 'notify', deliver) ?? deliver(this);
+    return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
   }
   private notifyInSession(input: NotifyInput, principal: string): MessageView {
     const id = this.ports.store.mutate(
@@ -122,10 +124,10 @@ export class Messages {
     this.ports.attention.ready(result.details.priority);
     return result;
   }
-  ask(value: unknown, principal = 'local'): MessageView {
+  ask(value: unknown, principal = 'local', backend?: string): MessageView {
     const input = parseAsk(value);
     const deliver = (owner: Messages) => owner.askInSession(input, principal);
-    return this.ports.route?.(input, principal, 'ask', deliver) ?? deliver(this);
+    return this.ports.route?.(input, principal, 'ask', deliver, backend) ?? deliver(this);
   }
   private askInSession(input: AskInput, principal: string): MessageView {
     // A changed wait duration is a retry of the same question, not a second question.

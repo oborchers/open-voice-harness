@@ -88,7 +88,12 @@ async function input(request: Request) {
 }
 export function secretSettings(options: Options) {
   const limit = new SecretWriteLimit(() => options.now());
-  async function write(request: Request, actor: string, peer: string | undefined) {
+  async function write(
+    request: Request,
+    actor: string,
+    peer: string | undefined,
+    valid: () => boolean,
+  ) {
     if (
       request.headers.get('content-type')?.split(';')[0]?.trim() !==
       'application/x-www-form-urlencoded'
@@ -106,6 +111,7 @@ export function secretSettings(options: Options) {
         ? result('Request body too large', 413)
         : result('Invalid key form', 400);
     }
+    if (!valid()) return result('Sign-in expired', 401);
     const slot = options.slots.get(body.reference);
     if (!slot) return result('Unknown profile reference', 400);
     if (slot.store === 'env') return result('Environment store is read-only', 400);
@@ -117,11 +123,15 @@ export function secretSettings(options: Options) {
       return result('Key could not be saved. Check the configured store.', 500);
     }
   }
-  return async (request: Request, peer?: string): Promise<Response | undefined> => {
+  return async (
+    request: Request,
+    peer?: string,
+    valid = () => true,
+  ): Promise<Response | undefined> => {
     if (new URL(request.url).pathname !== '/settings/secrets') return;
     const actor = permitted(request, options);
     if (actor instanceof Response) return actor;
-    if (request.method === 'POST') return write(request, actor, peer);
+    if (request.method === 'POST') return write(request, actor, peer, valid);
     if (request.method !== 'GET') return result('Method not allowed', 405);
     try {
       const entries = [];

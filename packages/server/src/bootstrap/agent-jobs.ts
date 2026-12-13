@@ -1,4 +1,11 @@
-import { taskText, type AgentTasks, type Messages, type Store } from '@ovh/core';
+import {
+  jobPrincipal,
+  ownsResource,
+  taskText,
+  type AgentTasks,
+  type Messages,
+  type Store,
+} from '@ovh/core';
 import { InputError, parseId, textPage } from '@ovh/core/contracts';
 import type {
   AgentAcceptance,
@@ -10,7 +17,12 @@ import type {
   SessionId,
   Task,
 } from '@ovh/core/contracts';
-import { JobAccessError, type AgentJobs, type JobAccess } from '../ingress/mcp-jobs';
+import {
+  JobAccessError,
+  requireCurrent,
+  type AgentJobs,
+  type JobAccess,
+} from '../ingress/mcp-jobs';
 
 interface Owner {
   services: {
@@ -39,23 +51,28 @@ export function agentJobs(options: JobOptions): AgentJobs {
     },
     snapshot: (id, requester) => project(owned(options, id, requester)),
     submit: (input, sender, access) => submitJob(options, input, sender, access),
-    async read(id, requester, page, operation = 'agent_status') {
-      const task = owned(options, id, requester);
+    async read(id, access, page, operation = 'agent_status') {
+      requireCurrent(access);
+      const task = owned(options, id, access.owner);
       return options.use(task.sessionId, async (runtime) => {
         await authorize(runtime, operation, { task_id: id, ...page });
+        requireCurrent(access);
         await runtime.agentControl.agents.status(task.id);
+        requireCurrent(access);
         return {
-          ...project(owned(options, id, requester), page),
+          ...project(owned(options, id, access.owner), page),
           ...(page?.view === 'acp'
             ? store.acpOutput.page(task.id, page.offset ?? 0, page.length ?? 16000)
             : {}),
         };
       });
     },
-    async cancel(id, requester) {
-      const task = owned(options, id, requester);
+    async cancel(id, access) {
+      requireCurrent(access);
+      const task = owned(options, id, access.owner);
       await options.use(task.sessionId, async (runtime) => {
         await authorize(runtime, 'agent_cancel', { task_id: id });
+        requireCurrent(access);
         await runtime.agentControl.agents.cancel(task.id);
       });
     },
@@ -95,9 +112,8 @@ function owned(options: JobOptions, id: string, requester: string): Task {
   }
   if (
     !task ||
-    !requester ||
     !('conversationId' in task) ||
-    task.data['requester'] !== requester ||
+    !ownsResource(requester, task.data['requester']) ||
     store.session(task.sessionId).folder !== options.folder
   )
     throw new JobAccessError(404);
@@ -111,6 +127,7 @@ async function submitJob(
   access: JobAccess,
 ): Promise<ExternalAgentResult> {
   const { store } = options;
+  requireCurrent(access);
   if (!access.submit || !access.owner) throw new JobAccessError(403);
   if (!agentJobTargetAllowed(options.profile, input.agent)) throw new JobAccessError(403);
   const scope = JSON.stringify([options.folder, 'agent-job', access.owner]);
@@ -123,6 +140,7 @@ async function submitJob(
     input.conversation_id,
     prior ? owned(options, prior.taskId, access.owner).sessionId : undefined,
     previous?.sessionId,
+    access.owner,
   );
   return options.use(sessionId, async (runtime) => {
     await authorize(runtime, 'agent_submit', {
@@ -131,6 +149,7 @@ async function submitJob(
       idempotency_key: input.idempotency_key,
       ...(input.resume_task_id ? { resume_task_id: input.resume_task_id } : {}),
     });
+    requireCurrent(access);
     const owner = runtime.agentControl;
     const accepted = owner.agents.submit(
       input.agent,
@@ -143,7 +162,6 @@ async function submitJob(
         ...(previous ? { resumeTaskId: previous.id } : {}),
       },
     );
-    const task = owned(options, accepted.taskId, access.owner);
     owner.messages.notify(
       {
         text: (options.profile.strings['agent_job_received'] ?? '').replaceAll('{sender}', sender),
@@ -152,7 +170,7 @@ async function submitJob(
         task_id: accepted.taskId,
         idempotency_key: `agent-job-notice:${accepted.taskId}`,
       },
-      asText(task.data['principal']),
+      jobPrincipal(access.owner),
     );
     return project(owned(options, accepted.taskId, access.owner));
   });
@@ -163,10 +181,20 @@ function jobSession(
   conversation: ExternalAgentSubmitInput['conversation_id'],
   prior: SessionId | undefined,
   previous: SessionId | undefined,
+  owner: string,
 ): SessionId {
   const selected =
     conversation && options.store.conversations.get(options.folder, conversation).sessionId;
-  const session = prior ?? selected ?? previous ?? options.current();
+  const current = options.current();
+  if (
+    selected &&
+    selected !== current &&
+    selected !== prior &&
+    selected !== previous &&
+    !options.store.conversations.hasOwner(selected, jobPrincipal(owner), owner)
+  )
+    throw new JobAccessError(404);
+  const session = prior ?? selected ?? previous ?? current;
   if ((selected && selected !== session) || (previous && previous !== session))
     throw new InputError('Task and conversation differ');
   return session;

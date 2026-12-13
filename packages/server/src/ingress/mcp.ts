@@ -2,9 +2,9 @@ import { Conflict } from '@ovh/core';
 import type { AgentResult, TaskId, HttpMcpBridge } from '@ovh/core/contracts';
 import type { Messages } from '@ovh/core';
 import { McpDispatch } from './mcp-dispatch';
-import { classicHandshake, parseMcpRequest, rpcError } from './mcp-framing';
+import { classicHandshake, parseMcpRequest, rpcError, type McpRequest } from './mcp-framing';
 import { McpError, object } from './mcp-task';
-import type { AgentJobs, JobAccess } from './mcp-jobs';
+import { JobAccessError, type AgentJobs, type JobAccess } from './mcp-jobs';
 import { taskSubscription } from './mcp-subscriptions';
 
 interface McpTransport {
@@ -13,6 +13,16 @@ interface McpTransport {
   handleRequest(request: Request, parsedBody: object): Promise<Response>;
   close(): Promise<void>;
 }
+
+interface RequestContext {
+  sender: string;
+  display: string;
+  access?: JobAccess;
+  backend?: string;
+}
+
+const expiredResponse = () =>
+  Response.json({ error: 'Credential expired or revoked' }, { status: 401 });
 
 /** One stateless SDK transport per POST; application task lifetime belongs to Messages. */
 export class MessageMcp {
@@ -27,7 +37,14 @@ export class MessageMcp {
   ) {
     this.dispatch = new McpDispatch(messages, agentStatus, http, jobs);
   }
-  async handle(request: Request, sender: string, access?: JobAccess): Promise<Response> {
+
+  async handle(
+    request: Request,
+    sender: string,
+    access?: JobAccess,
+    display = sender,
+    backend?: string,
+  ): Promise<Response> {
     if (request.method !== 'POST')
       return new Response(null, { status: 405, headers: { Allow: 'POST' } });
     let body: unknown;
@@ -36,7 +53,8 @@ export class MessageMcp {
     } catch {
       return Response.json(rpcError(null, new McpError(-32700, 'Parse error')), { status: 400 });
     }
-    let call;
+    if (access?.valid?.() === false) return expiredResponse();
+    let call: McpRequest;
     try {
       const handshake = classicHandshake(request, body);
       if (handshake) return handshake;
@@ -44,12 +62,25 @@ export class MessageMcp {
     } catch (error) {
       return Response.json(rpcError(object(body)['id'], error), { status: 400 });
     }
+    return this.serve(request, call, {
+      sender,
+      display,
+      ...(access ? { access } : {}),
+      ...(backend ? { backend } : {}),
+    });
+  }
+
+  private async serve(request: Request, call: McpRequest, context: RequestContext) {
     const subscription = call.method === 'subscriptions/listen';
     const transport = this.transport(subscription);
+    const lifetime = new AbortController();
+    const valid = () => context.access?.valid?.() !== false && !lifetime.signal.aborted;
     let unsubscribe = () => {};
     let unwatch = () => {};
     let status = 200;
     const stop = () => {
+      if (lifetime.signal.aborted) return;
+      lifetime.abort();
       unsubscribe();
       unwatch();
       request.signal.removeEventListener('abort', stop);
@@ -58,74 +89,98 @@ export class MessageMcp {
     };
     this.active.add(stop);
     request.signal.addEventListener('abort', stop, { once: true });
+    unwatch = context.access?.watch?.(stop) ?? (() => {});
+    if (request.signal.aborted || !valid()) {
+      stop();
+      unwatch();
+      return expiredResponse();
+    }
+
+    const send = async (value: object) => {
+      if (!valid()) {
+        stop();
+        throw new JobAccessError(401);
+      }
+      await transport.send(value, { relatedRequestId: call.id });
+    };
+    const subscribe = async () => {
+      unsubscribe = await taskSubscription(this.messages, call, context.sender, send, {
+        ...(this.jobs ? { jobs: this.jobs } : {}),
+        ...(context.access ? { access: context.access } : {}),
+      });
+      if (!valid()) unsubscribe();
+    };
     transport.onmessage = () => {
       const respond = async () => {
         try {
-          if (subscription) {
-            unsubscribe = await taskSubscription(
-              this.messages,
-              call,
-              sender,
-              (notification) => transport.send(notification, { relatedRequestId: call.id }),
-              {
-                ...(this.jobs ? { jobs: this.jobs } : {}),
-                ...(access ? { owner: access.owner } : {}),
-              },
-            );
-            if (!this.active.has(stop)) unsubscribe();
-            return;
-          }
+          if (!valid()) return;
+          if (subscription) return await subscribe();
           const result = await this.dispatch.call(call.method, call.params, {
-            sender,
-            ...(access ? { access } : {}),
+            ...context,
             key: request.headers.get('idempotency-key') ?? '',
-            signal: request.signal,
+            signal: lifetime.signal,
             correlation: crypto.randomUUID(),
           });
-          await transport.send({ jsonrpc: '2.0', id: call.id, result });
+          await send({ jsonrpc: '2.0', id: call.id, result });
         } catch (error) {
-          status =
-            error instanceof Conflict
-              ? 409
-              : error instanceof McpError && error.code === -32601
-                ? 404
-                : 200;
-          await transport.send(rpcError(call.id, error));
+          status = responseStatus(error);
+          if (valid()) await send(rpcError(call.id, error));
         }
       };
       void respond().catch(stop);
     };
-    const response = await transport.handleRequest(request, call);
-    if (!subscription || !response.headers.get('content-type')?.includes('text/event-stream')) {
-      stop();
-      return new Response(response.body, {
-        status: response.status === 200 ? status : response.status,
-        headers: response.headers,
-      });
-    }
-    unwatch = access?.watch?.(stop) ?? (() => {});
-    return this.stream(response, stop, request.signal);
-  }
-  private stream(response: Response, stop: () => void, signal: AbortSignal): Response {
-    // A body cancellation must release the Store subscription as well as the SDK stream.
-    const reader = response.body!.getReader();
-    const stream = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        const chunk = await reader.read();
-        if (chunk.done) {
-          controller.close();
-          stop();
-        } else controller.enqueue(chunk.value);
-      },
-      async cancel() {
-        stop();
-        await reader.cancel();
-      },
+    const aborted = new Promise<Response>((resolve) => {
+      lifetime.signal.addEventListener('abort', () => resolve(expiredResponse()), { once: true });
     });
-    if (signal.aborted) stop();
+    const response = await Promise.race([transport.handleRequest(request, call), aborted]).catch(
+      (error: unknown) => {
+        stop();
+        throw error;
+      },
+    );
+    if (!valid()) {
+      stop();
+      void response.body?.cancel().catch(() => {});
+      return expiredResponse();
+    }
+    if (subscription && response.headers.get('content-type')?.includes('text/event-stream'))
+      return this.stream(response, stop, valid);
+    stop();
+    return new Response(response.body, {
+      status: response.status === 200 ? status : response.status,
+      headers: response.headers,
+    });
+  }
+
+  private stream(response: Response, stop: () => void, valid: () => boolean): Response {
+    const reader = response.body!.getReader();
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          const chunk = await reader.read();
+          if (chunk.done || !valid()) {
+            controller.close();
+            stop();
+            await reader.cancel();
+          } else controller.enqueue(chunk.value);
+        },
+        async cancel() {
+          stop();
+          await reader.cancel();
+        },
+      },
+      { highWaterMark: 0 },
+    );
     return new Response(stream, { headers: response.headers });
   }
+
   close(): void {
     this.active.forEach((stop) => stop());
   }
+}
+
+function responseStatus(error: unknown): number {
+  if (error instanceof Conflict) return 409;
+  if (error instanceof McpError && error.code === -32601) return 404;
+  return 200;
 }

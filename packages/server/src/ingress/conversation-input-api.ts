@@ -51,7 +51,10 @@ export function conversationInputApi(
   folder: string,
   control: ConversationInputControl,
 ) {
-  return async (request: Request, principal: string): Promise<Response | undefined> => {
+  return async (
+    request: Request,
+    identity: { principal: string; valid(): boolean },
+  ): Promise<Response | undefined> => {
     const path = new URL(request.url).pathname;
     const match =
       /^\/v1\/conversations\/([^/]+)\/(messages|attachments)(?:\/([^/]+))?(\/cancel)?$/.exec(path);
@@ -69,13 +72,14 @@ export function conversationInputApi(
     if (request.method !== 'POST' || item) return;
     const key = request.headers.get('idempotency-key') ?? '';
     if (!key.trim()) throw new Conflict('Idempotency-Key required');
-    if (match[2] === 'messages') return postMessage(request, control, { id, principal, key });
+    if (match[2] === 'messages') return postMessage(request, control, { id, identity, key });
     const input = parseAttachmentUpload(
       await boundedJson(request, Math.ceil(control.attachments.policy.maxBytes! / 3) * 4 + 8192),
     );
+    if (!identity.valid()) return revoked();
     return Response.json(
       store.mutate(
-        `${principal}:upload:${id}`,
+        `${identity.principal}:upload:${id}`,
         key,
         control.digest.hash(JSON.stringify(input)),
         () => control.attachments.upload(id, input),
@@ -110,7 +114,7 @@ function readItem(
 async function postMessage(
   request: Request,
   control: ConversationInputControl,
-  target: { id: SessionId; principal: string; key: string },
+  target: { id: SessionId; identity: { principal: string; valid(): boolean }; key: string },
 ) {
   const limit = Math.max(150_000, control.attachments.policy.maxBytes!);
   const input = parseTypedMessageInput(await boundedJson(request, limit));
@@ -119,5 +123,10 @@ async function postMessage(
     throw new InputError('Too many attachments');
   for (const attachment of input.attachments ?? [])
     control.attachments.metadata(target.id, attachment);
-  return Response.json(control.submit(target.id, input, target.principal, target.key));
+  if (!target.identity.valid()) return revoked();
+  return Response.json(control.submit(target.id, input, target.identity.principal, target.key));
+}
+
+function revoked(): Response {
+  return Response.json({ error: 'Credential expired or revoked' }, { status: 401 });
 }

@@ -15,7 +15,7 @@ interface Reply {
 function fixture() {
   const options = workspace('[auth]\nmode="token"');
   const token = createToken(options, 'classic-client');
-  const other = createToken(options, 'other-client');
+  const other = createToken(options, 'classic-client');
   const app = launch(options);
   async function post(
     method: string,
@@ -61,7 +61,7 @@ test('classic revisions negotiate and use durable messages through the authentic
         version,
       )
     ).json()) as Reply;
-    expect(notify.result.structuredContent.details.principal).toBe('classic-client');
+    expect(notify.result.structuredContent.details.sender).toBe('classic-client');
     const ask = (await (
       await post(
         'tools/call',
@@ -160,7 +160,6 @@ test('classic one-way messages acknowledge notifications and client replies with
     { method: 'notifications/initialized' },
     { method: 'notifications/cancelled', params: { requestId: 7, reason: 'Done' } },
     { method: 'notifications/roots/list_changed' },
-    { method: 'notifications/custom' },
     { id: 7, result: {} },
     { id: 'reply', error: { code: -32601, message: 'Method not found' } },
   ];
@@ -174,6 +173,7 @@ test('classic one-way messages acknowledge notifications and client replies with
     expect(await response.text()).toBe('');
   }
   for (const body of [
+    { method: 'notifications/custom' },
     { id: 7 },
     { id: null, result: {} },
     { id: 7, result: [] },

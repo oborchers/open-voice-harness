@@ -178,16 +178,18 @@ export class OAuthStore {
         return { revoked: family.id };
       }
       if (token.expires <= this.now() || !allowed(family)) throw invalidGrant();
-      this.db.query('UPDATE oauth_tokens SET used=1 WHERE id=?').run(id);
+      this.db
+        .query("UPDATE oauth_tokens SET used=1 WHERE id=? OR (family=? AND kind='access')")
+        .run(id, family.id);
       this.db
         .query('UPDATE oauth_families SET expires=? WHERE id=?')
         .run(Math.min(family.deadline, this.now() + refreshSeconds), family.id);
-      return { tokens: this.issueTokens(family) };
+      return { tokens: this.issueTokens(family), replaced: family.id };
     });
   }
   access(value: string): (Family & { expires: number }) | undefined {
     const token = this.token(digest.hash(value));
-    if (token?.kind !== 'access' || token.expires <= this.now()) return;
+    if (token?.kind !== 'access' || token.used || token.expires <= this.now()) return;
     const family = this.family(token.family);
     if (family && this.client(family.clientId)) return { ...family, expires: token.expires };
   }

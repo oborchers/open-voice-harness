@@ -11,10 +11,10 @@ import {
 import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import { join, resolve } from 'node:path';
-import { start, createToken } from '@ovh/server';
+import { start, createToken, listTokens, rotateToken } from '@ovh/server';
 import { taskText } from '@ovh/core';
 import type { TaskId } from '@ovh/core/contracts';
-import { rpc } from './mcp-helper';
+import { post, rpc } from './mcp-helper';
 import { waitAgentTask } from './agent-wait';
 
 const cleanup: (() => void)[] = [];
@@ -30,6 +30,7 @@ function fixture(
   hook = '',
   peer = 'acp-pool-peer.mjs',
   mode = 'ask',
+  authMode = 'token',
 ) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-jobs-'))),
     home = join(cwd, 'home');
@@ -39,7 +40,7 @@ function fixture(
     join(home, 'config.toml'),
     `config_version=1
 [auth]
-mode="token"
+mode="${authMode}"
 [profile]
 agent_process_limit=1
 [profile.agent_jobs]
@@ -198,13 +199,13 @@ test('MCP Tasks use the same ID, defer during a call, cancel without a process, 
 });
 
 test('idempotency and profile capacity survive conversation switches and changed content conflicts', async () => {
-  const f = fixture(true);
+  const f = fixture(true, undefined, undefined, undefined, undefined, 'none');
   const firstSession = f.app.store.resume(f.options.cwd).id;
   f.app.store.connect(firstSession, 'client');
   const id = await f.submit('once');
   const created = await fetch(f.app.url + 'v1/conversations', {
     method: 'POST',
-    headers: { ...f.a, 'Idempotency-Key': 'new-conversation' },
+    headers: { 'Idempotency-Key': 'new-conversation' },
   });
   expect(created.status).toBe(200);
   const secondSession = f.app.store.conversations.selected(f.options.cwd)!;
@@ -236,20 +237,27 @@ test('idempotency and profile capacity survive conversation switches and changed
 });
 
 test('a job submitted to an inactive conversation survives asynchronous authorization', async () => {
-  const f = fixture(false, 20, 'await Bun.stdin.text();');
+  const f = fixture(false, 20, 'await Bun.stdin.text();', undefined, undefined, 'none');
   const background = f.app.store.resume(f.options.cwd);
+  const notice = await f.call('notify', {
+    text: 'Bind the earlier conversation to this client',
+    priority: 'silent',
+  });
+  expect(notice.error).toBeUndefined();
   const created = await fetch(f.app.url + 'v1/conversations', {
     method: 'POST',
-    headers: { ...f.a, 'Idempotency-Key': 'select-another-conversation' },
+    headers: { 'Idempotency-Key': 'select-another-conversation' },
   });
   expect(created.status).toBe(200);
   expect(f.app.store.conversations.selected(f.options.cwd)).not.toBe(background.id);
-  const submitted = await f.call('agent_submit', {
+  const input = {
     agent: 'worker',
     prompt: 'Run in the earlier conversation',
     idempotency_key: 'submit-in-background',
     conversation_id: background.conversationId,
-  });
+  };
+  expect((await f.call('agent_submit', input, false, f.same)).error?.code).toBe(-32004);
+  const submitted = await f.call('agent_submit', input);
   expect(submitted.error).toBeUndefined();
   const { taskId } = submitted.result['structuredContent'] as { taskId: TaskId };
   expect(f.app.store.record(taskId)?.sessionId).toBe(background.id);
@@ -570,7 +578,7 @@ test('REST and MCP return fixed forbidden and not-found errors without task deta
 });
 
 test('abrupt browser loss releases held work after recovery grace without session.voice events', async () => {
-  const f = fixture(true);
+  const f = fixture(true, undefined, undefined, undefined, undefined, 'none');
   const original = f.app.store.voiceStatus.bind(f.app.store);
   f.app.store.voiceStatus = () => {};
   cleanup.push(() => {
@@ -600,7 +608,6 @@ test('abrupt browser loss releases held work after recovery grace without sessio
           'Sec-WebSocket-Version: 13',
           'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==',
           'Sec-WebSocket-Protocol: ovh.audio.v1',
-          `Authorization: ${f.a.Authorization}`,
           '',
           '',
         ].join('\r\n'),
@@ -683,7 +690,7 @@ test('isolated API listener accepts jobs while the browser listener keeps all ag
     expect(await browser.json()).toEqual({ error: 'Route not found' });
   }
   expect((await rpc(app.url, 'server/discover', {}, true, f.a)).error).toBeDefined();
-  expect((await fetch(app.url + 'v1/conversations', { headers: f.a })).status).toBe(200);
+  expect((await fetch(app.url + 'v1/conversations', { headers: f.a })).status).toBe(401);
   expect((await fetch(app.apiUrl + 'v1/conversations', { headers: f.a })).status).toBe(404);
   expect(
     (
@@ -696,4 +703,215 @@ test('isolated API listener accepts jobs while the browser listener keeps all ag
       )
     ).error,
   ).toBeUndefined();
+});
+
+test('two tokens with one sender see their own message, task result and replay only', async () => {
+  const f = fixture();
+  const watermark = f.app.store.watermark();
+  const ids = [];
+  const outputs = [];
+  for (const [headers, text] of [
+    [f.a, 'First private message'],
+    [f.same, 'Second private message'],
+  ] as const) {
+    const message = await f.call(
+      'notify',
+      {
+        text,
+        priority: 'silent',
+        idempotency_key: 'shared-notice-key',
+      },
+      false,
+      headers,
+    );
+    const id = (message.result['structuredContent'] as { message: { id: string } }).message.id;
+    const job = await f.call(
+      'agent_submit',
+      {
+        agent: 'worker',
+        prompt: text,
+        idempotency_key: 'shared-job-key',
+      },
+      true,
+      headers,
+    );
+    const taskId = job.result['taskId'] as ReturnType<typeof f.app.agents.submit>['taskId'];
+    await waitAgentTask(f.app.store, taskId, 'waiting_input');
+    const pending = f.app.inputs.list().find((item) => item.taskId === taskId)!;
+    await f.app.inputs.answer({ requestId: pending.requestId, outcome: 'declined' });
+    await waitAgentTask(f.app.store, taskId, 'completed');
+    const result = await f.call('agent_result', { task_id: taskId }, false, headers);
+    const output = (result.result['structuredContent'] as { output: string }).output;
+    expect(output).toContain('Output ');
+    ids.push({ id, taskId, text });
+    outputs.push(output);
+  }
+  expect(ids[0]!.taskId).not.toBe(ids[1]!.taskId);
+  expect(ids[0]!.id).not.toBe(ids[1]!.id);
+  expect(outputs[0]).not.toBe(outputs[1]);
+
+  for (const [index, headers] of [f.a, f.same].entries()) {
+    const own = ids[index]!,
+      other = ids[1 - index]!;
+    const request = (path: string, method = 'GET', body?: object) =>
+      fetch(f.app.url + path, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) });
+    expect(
+      await (await request('v1/messages/get', 'POST', { message_id: own.id })).text(),
+    ).toContain(own.text);
+    expect((await request('v1/messages/get', 'POST', { message_id: other.id })).status).toBe(400);
+    expect(
+      await (await request('v1/agents/result', 'POST', { task_id: own.taskId })).text(),
+    ).toContain(outputs[index]!);
+    expect((await request('v1/agents/result', 'POST', { task_id: other.taskId })).status).toBe(404);
+    expect(
+      (await rpc(f.app.url, 'tasks/get', { taskId: own.taskId }, true, headers)).result,
+    ).toMatchObject({ status: 'completed', taskId: own.taskId });
+    expect(
+      (await rpc(f.app.url, 'tasks/get', { taskId: other.taskId }, true, headers)).error?.code,
+    ).toBe(-32004);
+    expect((await request('v1/session')).status).toBe(403);
+    expect((await request('v1/conversations')).status).toBe(403);
+    const reader = (await request(`v1/events?after=${watermark}`)).body!.getReader();
+    try {
+      let seen = new TextDecoder().decode((await reader.read()).value);
+      const last = await f.call(
+        'notify',
+        {
+          text: 'End of replay',
+          priority: 'silent',
+          idempotency_key: 'replay-end',
+        },
+        false,
+        headers,
+      );
+      const end = (last.result['structuredContent'] as { message: { id: string } }).message.id;
+      while (!seen.includes(end)) {
+        const part = await reader.read();
+        if (part.done) throw new Error('Event stream ended before the live marker');
+        seen += new TextDecoder().decode(part.value);
+      }
+      expect(seen).toContain(own.id);
+      expect(seen).toContain(outputs[index]!);
+      expect(seen).not.toContain(other.id);
+      expect(seen).not.toContain(other.taskId);
+      expect(seen).not.toContain(outputs[1 - index]!);
+    } finally {
+      await reader.cancel();
+    }
+  }
+});
+
+test('local rotation and CLI revocation stop both open stream types and leave another token usable', async () => {
+  const f = fixture(true);
+  const sessionId = f.app.store.resume(f.options.cwd).id;
+  f.app.store.connect(sessionId, 'client');
+  const original = createToken(f.options, 'rotating', true);
+  const headers = { Authorization: `Bearer ${original}` };
+  const entry = listTokens(f.options).find((token) => token.sender === 'rotating')!;
+  expect(entry.id).not.toBe(original);
+  const ask = await f.call(
+    'ask',
+    {
+      question: 'Pending for rotation?',
+      idempotency_key: 'rotation-question',
+    },
+    true,
+    headers,
+  );
+  const message = ask.result['taskId'] as string;
+  const accepted = await f.call(
+    'agent_submit',
+    {
+      agent: 'worker',
+      prompt: 'Keep ownership',
+      idempotency_key: 'rotation-task',
+    },
+    true,
+    headers,
+  );
+  const taskId = accepted.result['taskId'] as TaskId;
+  expect(f.app.store.record(taskId)?.sessionId).toBe(sessionId);
+  const response = await post(
+    f.app.url,
+    'subscriptions/listen',
+    { notifications: { taskIds: [message] } },
+    true,
+    headers,
+  );
+  const subscription = response.body!.getReader();
+  expect(new TextDecoder().decode((await subscription.read()).value)).toContain('acknowledged');
+  const eventReader = (await fetch(f.app.url + 'v1/events', { headers })).body!.getReader();
+  await eventReader.read();
+  const replacement = rotateToken(f.options, entry.id);
+  const rotated = { Authorization: `Bearer ${replacement}` };
+  expect((await fetch(f.app.url + 'v1/events', { headers })).status).toBe(401);
+  expect((await eventReader.read()).done).toBe(true);
+  expect((await subscription.read()).done).toBe(true);
+  expect((await f.call('agent_status', { task_id: taskId }, false, rotated)).result).toMatchObject({
+    structuredContent: { taskId, state: 'queued' },
+  });
+  expect((await f.call('agent_result', { task_id: taskId }, false, rotated)).result).toMatchObject({
+    structuredContent: { taskId },
+  });
+  expect((await f.call('agent_cancel', { task_id: taskId }, false, rotated)).result).toMatchObject({
+    structuredContent: { taskId, state: 'cancelled' },
+  });
+  const retained = await fetch(f.app.url + 'v1/messages/get', {
+    method: 'POST',
+    headers: rotated,
+    body: JSON.stringify({ message_id: message }),
+  });
+  expect(await retained.json()).toMatchObject({ message: { id: message } });
+  const entered = Promise.withResolvers<void>();
+  const unwatch = f.app.store.subscribe((event) => {
+    if (
+      event.type === 'record.changed' &&
+      JSON.stringify(event.data).includes('Waiting on revocation?')
+    )
+      entered.resolve();
+  });
+  cleanup.push(unwatch);
+  const waiting = fetch(f.app.url + 'v1/messages/ask', {
+    method: 'POST',
+    headers: rotated,
+    body: JSON.stringify({
+      question: 'Waiting on revocation?',
+      sender: 'rotating',
+      idempotency_key: 'wait-for-revocation',
+      wait_seconds: 25,
+    }),
+  });
+  await entered.promise;
+  unwatch();
+  const unaffected = (await fetch(f.app.url + 'v1/events', { headers: f.a })).body!.getReader();
+  cleanup.push(() => {
+    void unaffected.cancel();
+  });
+  await unaffected.read();
+  const active = (await fetch(f.app.url + 'v1/events', { headers: rotated })).body!.getReader();
+  await active.read();
+  const next = listTokens(f.options).find((token) => token.sender === 'rotating')!;
+  expect(next.id).toBe(entry.id);
+  const revoked = Bun.spawnSync(
+    [process.execPath, 'run', 'ovh', 'token', 'revoke', next.id, '--home', f.options.home],
+    { cwd: process.cwd() },
+  );
+  expect(revoked.exitCode).toBe(0);
+  expect((await waiting).status).toBe(401);
+  expect((await active.read()).done).toBe(true);
+  expect((await fetch(f.app.url + 'v1/events', { headers: rotated })).status).toBe(401);
+  expect(
+    (await f.call('notify', { text: 'Still connected', priority: 'silent' })).error,
+  ).toBeUndefined();
+  expect(new TextDecoder().decode((await unaffected.read()).value)).toContain('Still connected');
+});
+
+test('an invalid bearer cannot fall back to the unauthenticated loopback operator', async () => {
+  const f = fixture(false, undefined, undefined, undefined, undefined, 'none');
+  const invalid = { Authorization: 'Bearer fixture-invalid' };
+  const request = (headers?: HeadersInit) =>
+    fetch(f.app.url + 'v1/session', headers ? { headers } : {});
+  expect((await request(invalid)).status).toBe(401);
+  expect((await request(f.a)).status).toBe(403);
+  expect((await request()).status).toBe(200);
 });

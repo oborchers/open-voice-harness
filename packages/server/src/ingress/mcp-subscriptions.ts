@@ -1,4 +1,4 @@
-import { jobState, type AgentJobs } from './mcp-jobs';
+import { jobState, requireCurrent, type AgentJobs, type JobAccess } from './mcp-jobs';
 import type { Messages } from '@ovh/core';
 import type { McpRequest } from './mcp-framing';
 import { McpError, object, requireTasks, taskState } from './mcp-task';
@@ -13,17 +13,18 @@ export async function taskSubscription(
   request: McpRequest,
   sender: string,
   send: (notification: Notification) => Promise<void>,
-  access: { jobs?: AgentJobs; owner?: string } = {},
+  options: { jobs?: AgentJobs; access?: JobAccess } = {},
 ): Promise<() => void> {
   requireTasks(request.params);
   const ids = object(request.params['notifications'])['taskIds'] ?? [];
   if (!Array.isArray(ids) || ids.some((id: unknown) => typeof id !== 'string'))
     throw new McpError(-32602, 'taskIds must be strings');
-  const { jobs, owner = '' } = access;
-  for (const id of ids as string[]) if (id.startsWith('task_') && jobs) await jobs.read(id, owner);
+  const { jobs, access = { owner: '', submit: false } } = options;
+  for (const id of ids as string[]) if (id.startsWith('task_') && jobs) await jobs.read(id, access);
+  requireCurrent(access);
   const stateFor = (id: string) =>
     id.startsWith('task_') && jobs
-      ? jobState(jobs.snapshot(id, owner))
+      ? jobState(jobs.snapshot(id, access.owner))
       : taskState(messages.get(id, sender));
   const states = new Map<string, string>();
   for (const id of ids as string[]) states.set(id, JSON.stringify(stateFor(id)));
@@ -34,6 +35,7 @@ export async function taskSubscription(
     params: { _meta, notifications: { taskIds: [...states.keys()] } },
   });
   const unsubscribe = messages.ports.store.subscribe((event) => {
+    if (access.valid?.() === false) return unsubscribe();
     for (const id of states.keys()) {
       if (!event.refs.includes(id)) continue;
       const state = stateFor(id);

@@ -41,3 +41,39 @@ export function writeLayer(path: string, value: object): void {
 export function environment(name: string): string | undefined {
   return process.env[name];
 }
+
+const tokenWatches = new Set<{ valid: () => boolean; expire: () => void }>();
+let tokenTimer: ReturnType<typeof setInterval> | undefined;
+
+function checkTokenWatches(): void {
+  for (const watch of tokenWatches) {
+    if (!watch.valid()) watch.expire();
+  }
+}
+
+export function watchToken(valid: () => boolean, expired: () => void): () => void {
+  if (!valid()) {
+    expired();
+    return () => {};
+  }
+  const watch = {
+    valid,
+    expire: () => {
+      remove();
+      expired();
+    },
+  };
+  const remove = () => {
+    tokenWatches.delete(watch);
+    if (tokenWatches.size === 0 && tokenTimer !== undefined) {
+      clearInterval(tokenTimer);
+      tokenTimer = undefined;
+    }
+  };
+  tokenWatches.add(watch);
+  if (!tokenTimer) {
+    tokenTimer = setInterval(checkTokenWatches, 100);
+    tokenTimer.unref();
+  }
+  return remove;
+}

@@ -281,7 +281,7 @@ test('known forwarding conflicts remain 409 through REST instead of becoming unk
   const route = api({
     resolveLive: () => ({ transport: 'websocket' }),
     store: s.store,
-    tokens: new Tokens(s.db, { hash: (value) => value }),
+    tokens: new Tokens(s.db, { hash: (value) => value }, s.ids),
     sessionId: s.session.id,
     config: effectiveConfig([], false),
     origins: new Set(['http://localhost']),
@@ -314,7 +314,7 @@ test('REST repeats the accepted answer with 200 and returns 409 for a different 
   const route = api({
     resolveLive: () => ({ transport: 'websocket' }),
     store: s.store,
-    tokens: new Tokens(s.db, { hash: (value) => value }),
+    tokens: new Tokens(s.db, { hash: (value) => value }, s.ids),
     sessionId: s.session.id,
     config: effectiveConfig([], false),
     origins: new Set(['http://localhost']),

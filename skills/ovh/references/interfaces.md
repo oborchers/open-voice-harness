@@ -172,7 +172,9 @@ Treat `error` and `isError` as failures. Do not retry changed content under the
 same idempotency key. A replacement `key` supersedes an undelivered update.
 
 If advertised, `agent_status` takes `task_id` and reads an existing agent task.
-It does not start or submit work. `http_result` takes `result_id`, optional
+It does not start or submit work. On an unauthenticated shared loopback listener,
+the operator can also call configured HTTP tools through MCP. The operator's
+`http_result` takes `result_id`, optional
 `offset` and `length`. Read saved pages using returned `nextOffset` rather than
 repeating an HTTP effect. The MCP bridge exposes HTTP tools only when configured.
 Use returned identifiers, never fabricated ones. These two tools may return

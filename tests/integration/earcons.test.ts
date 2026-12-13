@@ -15,10 +15,6 @@ test('configured local audio reaches the welcome frame and shares the asset Orig
   writeFileSync(
     join(home, 'config.toml'),
     `config_version=1
-[server]
-api_scope="local"
-[auth]
-mode="token"
 [profile.earcon_assets]
 ready="earcons/custom.wav"
 ended=""
@@ -33,7 +29,6 @@ ended=""
   };
   const socket = new Socket(new URL('/v1/audio', runtime.url.replace(/^http/, 'ws')).toString(), {
     protocols: ['ovh.audio.v1'],
-    headers,
   });
   try {
     const welcome = await new Promise<AudioWelcome>((resolve, reject) => {
@@ -49,19 +44,19 @@ ended=""
     const path = welcome.earconAssets?.['ready'];
     expect(path).toMatch(/^\/earcons\/custom\/[a-f0-9]{64}\.wav$/);
     expect(welcome.earconAssets?.['ended']).toBe('');
-    const response = await fetch(new URL(path!, runtime.url), { headers });
+    const response = await fetch(new URL(path!, runtime.url));
     expect(response.status).toBe(200);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
-    expect((await fetch(new URL(path!, runtime.apiUrl), { headers })).status).toBe(404);
+    expect((await fetch(new URL(path!, runtime.url), { headers })).status).toBe(403);
     const foreign = await fetch(new URL(path!, runtime.url), {
       headers: { ...headers, Origin: 'https://foreign.invalid' },
     });
     expect(foreign.status).toBe(403);
     const config = (await (
-      await fetch(new URL('/v1/config/effective', runtime.apiUrl), { headers })
+      await fetch(new URL('/v1/config/effective', runtime.url), { headers })
     ).json()) as PublicConfig;
     expect(config.values.profile.earcon_assets?.['ready']).toBe('earcons/custom.wav');
-    const stock = await fetch(new URL('/earcons/ended.wav', runtime.url), { headers });
+    const stock = await fetch(new URL('/earcons/ended.wav', runtime.url));
     expect(stock.status).toBe(200);
     const actual = new Uint8Array(await stock.arrayBuffer());
     expect(actual).toEqual(await Bun.file('apps/web/earcons/ended.wav').bytes());

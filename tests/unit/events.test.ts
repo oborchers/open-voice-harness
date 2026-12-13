@@ -127,3 +127,27 @@ test('a stream with a closed event store reports the underlying read error', asy
   expect(read?.status).toBe('rejected');
   if (read?.status === 'rejected') expect(String(read.reason)).toContain('closed');
 });
+
+test('a stream checks the credential before pulling and again before putting stored data on the wire', async () => {
+  for (const expiresDuringRead of [false, true]) {
+    const { store } = harness();
+    store.resume('/project');
+    let valid = true;
+    const stream = eventStream(store, 0, new AbortController().signal, {
+      valid: () => valid,
+    });
+    const reader = stream.body!.getReader();
+    await reader.read();
+    if (expiresDuringRead) {
+      const events = store.events.bind(store);
+      store.events = (...args) => {
+        valid = false;
+        return events(...args);
+      };
+    } else {
+      valid = false;
+    }
+    expect((await reader.read()).done).toBe(true);
+    store.close();
+  }
+});

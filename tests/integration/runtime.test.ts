@@ -157,17 +157,17 @@ test('rejects unauthenticated public binds and tunnels before opening a listener
   expect(() => start(options)).toThrow('Authentication');
 });
 
-test('tokens authenticate the loopback API and bind idempotency to sender', async () => {
+test('tokens authenticate the loopback API and bind idempotency to the credential', async () => {
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
     'config_version=1\n[auth]\nmode="token"\n[server]\npublic_url="https://example.org"\n',
   );
   const a = createToken(options, 'agent:a');
-  const b = createToken(options, 'agent:b');
+  const b = createToken(options, 'agent:a');
   const runtime = start({ ...options, host: '0.0.0.0' });
   cleanup.push(() => runtime.close());
-  const path = '/v1/session/connections';
+  const path = '/v1/messages/notify';
   const publicUrl = `http://127.0.0.1:${new URL(runtime.url).port}${path}`;
   expect(
     (
@@ -178,19 +178,22 @@ test('tokens authenticate the loopback API and bind idempotency to sender', asyn
     ).status,
   ).toBe(404);
   const localUrl = new URL(path, runtime.apiUrl);
-  expect((await fetch(localUrl)).status).toBe(401);
-  expect((await fetch(localUrl, { headers: { Authorization: 'Bearer invalid' } })).status).toBe(
-    401,
-  );
+  expect((await fetch(localUrl, { method: 'POST' })).status).toBe(401);
+  expect(
+    (await fetch(localUrl, { method: 'POST', headers: { Authorization: 'Bearer invalid' } }))
+      .status,
+  ).toBe(401);
+  const ids = [];
   for (const token of [a, b]) {
-    const request = body('client');
     const response = await fetch(localUrl, {
-      ...request,
-      headers: { ...request.headers, Authorization: `Bearer ${token}` },
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': 'same-key' },
+      body: JSON.stringify({ text: 'Ready', sender: 'agent:a', priority: 'silent' }),
     });
     expect(response.status).toBe(200);
+    ids.push(((await response.json()) as { message: { id: string } }).message.id);
   }
-  expect(runtime.store.events(0)).toHaveLength(3);
+  expect(ids[0]).not.toBe(ids[1]);
 });
 
 test('profile loading rejects interruption instructions beyond the encoded append bound', async () => {
@@ -270,3 +273,57 @@ test('multi-event HTTP replay has no gaps or duplicate sequences after a partial
     await reader.cancel();
   }
 }, 10000);
+
+test('a configured token replaces the previous value across server restarts', async () => {
+  const options = setup();
+  const key = 'OVH_CONFIGURED_TOKEN_FIXTURE';
+  writeFileSync(
+    join(options.home, 'config.toml'),
+    `config_version=1\n[auth]\nmode="token"\ntoken_env="${key}"\n`,
+  );
+  const first = 'before-rotation-fixture'.repeat(2);
+  const next = 'after-rotation-fixture'.repeat(2);
+  const previous = process.env[key];
+  try {
+    process.env[key] = first;
+    const endpoint = 'v1/config/effective';
+    const original = start(options);
+    let originalStream: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      expect(
+        (await fetch(original.url + endpoint, { headers: { Authorization: `Bearer ${first}` } }))
+          .status,
+      ).toBe(200);
+      const events = await fetch(original.url + 'v1/events', {
+        headers: { Authorization: `Bearer ${first}` },
+      });
+      expect(events.status).toBe(200);
+      originalStream = events.body!.getReader();
+      expect((await originalStream.read()).done).toBe(false);
+    } finally {
+      original.close();
+    }
+    const completed = await originalStream.read().then(
+      (chunk) => chunk.done,
+      () => true,
+    );
+    expect(completed).toBe(true);
+    process.env[key] = next;
+    const replacement = start(options);
+    try {
+      expect(
+        (await fetch(replacement.url + endpoint, { headers: { Authorization: `Bearer ${first}` } }))
+          .status,
+      ).toBe(401);
+      expect(
+        (await fetch(replacement.url + endpoint, { headers: { Authorization: `Bearer ${next}` } }))
+          .status,
+      ).toBe(200);
+    } finally {
+      replacement.close();
+    }
+  } finally {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+  }
+});

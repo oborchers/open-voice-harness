@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 import { effectiveConfig, parseConfig } from '@ovh/core';
-import { browserAccess, listenerRejection } from '../../packages/server/src/ingress/access';
+import {
+  allowed,
+  listenerRejection,
+  operationFor,
+  type ListenerAccess,
+} from '../../packages/server/src/ingress/access';
 import { bindPolicy } from '../../packages/server/src/ingress/security';
 
 const request = (path: string, method = 'GET') =>
@@ -88,16 +93,20 @@ test('only explicit browser methods and paths escape API isolation', () => {
     ['GET', '/v1/conversations/conv_id/attachments/upl_id'],
   ];
   const agent = [
-    ['GET', '/v1'],
-    ['GET', '/v1/'],
     ['GET', '/mcp'],
     ['POST', '/mcp'],
-    ['GET', '/mcp/new'],
-    ['POST', '/v1/session'],
     ['GET', '/v1/config/effective'],
     ['GET', '/v1/openapi.json'],
-    ['POST', '/v1/agents/jobs'],
+    ['POST', '/v1/session/connections'],
+    ['POST', '/v1/agents/events'],
     ...['submit', 'status', 'result', 'cancel'].map((name) => ['POST', `/v1/agents/${name}`]),
+  ];
+  const unknown = [
+    ['GET', '/v1'],
+    ['GET', '/v1/'],
+    ['GET', '/mcp/new'],
+    ['POST', '/v1/session'],
+    ['POST', '/v1/agents/jobs'],
     ['PATCH', '/v1/conversations/conv_id'],
     ['GET', '/v1/conversations/conv_id/resume'],
     ['POST', '/v1/conversations/conv_id/new'],
@@ -115,11 +124,59 @@ test('only explicit browser methods and paths escape API isolation', () => {
   ] as const) {
     for (const [method, path] of cases) {
       const req = request(path!, method);
-      expect(browserAccess(req)).toBe(expected);
+      expect(operationFor(req)).toBeDefined();
       expect(listenerRejection(req, 'shared')).toBeUndefined();
       expect(listenerRejection(req)).toBeUndefined();
       expect(listenerRejection(req, expected ? 'browser' : 'api')).toBeUndefined();
       expect(listenerRejection(req, expected ? 'api' : 'browser')?.status).toBe(404);
     }
   }
+  for (const [method, path] of unknown)
+    for (const listener of ['shared', 'browser', 'api'] as const)
+      expect(listenerRejection(request(path!, method), listener)?.status).toBe(404);
+});
+
+test('authorization matrix covers every role and operation on each listener', () => {
+  const operations = [
+    'operator',
+    'events',
+    'local-operator',
+    'service-info',
+    'backend-event',
+    'agent',
+    'submit',
+    'mcp',
+    'assets',
+    'secrets',
+    'login',
+    'account',
+    'oauth',
+    'consent',
+  ] as const;
+  type Rule = (typeof operations)[number];
+  const operator: Rule[] = [
+    'operator',
+    'events',
+    'assets',
+    'secrets',
+    'login',
+    'account',
+    'consent',
+  ];
+  const agent: Rule[] = ['service-info', 'backend-event', 'agent', 'submit', 'mcp'];
+  const local = operations.filter(
+    (operation) => !['submit', 'oauth', 'consent'].includes(operation),
+  );
+  const matrix = {
+    shared: { operator, local, 'local-token': [...agent, 'events'], 'oauth-client': [] },
+    browser: { operator, local: [], 'local-token': [], 'oauth-client': ['agent', 'submit', 'mcp'] },
+    api: { operator: [], local: [], 'local-token': agent, 'oauth-client': [] },
+  } satisfies Record<ListenerAccess, Record<Parameters<typeof allowed>[0], Rule[]>>;
+  for (const [listener, identities] of Object.entries(matrix))
+    for (const [identity, rights] of Object.entries(identities))
+      for (const operation of operations) {
+        expect(
+          allowed(identity as keyof typeof identities, operation, listener as ListenerAccess),
+        ).toBe((rights as Rule[]).includes(operation));
+      }
 });
