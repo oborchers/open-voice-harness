@@ -179,7 +179,7 @@ async function capture(browser: Browser, name: string, device: BrowserContextOpt
     reducedMotion: 'reduce',
   });
   try {
-    page.setDefaultTimeout(10_000);
+    page.setDefaultTimeout(30_000);
     // The task panel is a side bar on wide screens. Phones keep it behind the Tasks button.
     await page.addInitScript(() => localStorage.setItem('ovh.tasks', 'true'));
     await page.addInitScript(fakeMicrophone);
