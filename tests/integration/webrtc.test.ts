@@ -11,6 +11,7 @@ import type { AudioWelcome, LiveConnect, LiveSocketEvents } from '@ovh/core/cont
 import { gptSignaling } from '../live/transport';
 import { configuredLive } from '../live/configured-adapter';
 import { liveInstructionSize } from '../../packages/live/src/instruction-budget';
+import { splitForAppend } from '../../packages/live/src/gpt-injection';
 
 const offer =
   'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=ice-pwd:synthetic-offer-password\r\n';
@@ -154,8 +155,19 @@ function peer() {
     commands,
     sockets,
     finalized,
-    wait(type: string) {
-      return new Promise<Record<string, unknown>>((resolve) => waiting.set(type, resolve));
+    wait(type: string, accepted = () => true) {
+      return new Promise<Record<string, unknown>>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiting.delete(type);
+          reject(new Error('WebRTC peer did not receive expected ' + type));
+        }, 3000);
+        waiting.set(type, (command) => {
+          if (!accepted()) return;
+          clearTimeout(timer);
+          waiting.delete(type);
+          resolve(command);
+        });
+      });
     },
     noCloseAck() {
       confirmClose = false;
@@ -186,6 +198,12 @@ test('WebRTC posts bounded startup instructions when a rule is oversized', async
   b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
   const welcome = (await b.until('welcome')) as unknown as AudioWelcome;
   await b.until('rtc.offer_requested');
+  const expected = '[Instruction source 1]\n' + rules + '\n[End of startup instructions]';
+  const append = 'session.instructions.append';
+  const packets = () => p.commands.filter((value) => value['type'] === append);
+  const count = splitForAppend(expected, (part) => part).length;
+  // Browser readiness and peer receipt travel over separate sockets.
+  const received = p.wait(append, () => packets().length === count);
   b.send({
     type: 'webrtc_offer',
     sdp: offer,
@@ -193,7 +211,7 @@ test('WebRTC posts bounded startup instructions when a rule is oversized', async
     providerGen: welcome.providerGen,
     playbackEpoch: welcome.playbackEpoch,
   });
-  await b.until('ready');
+  await Promise.all([b.until('ready'), received]);
   const { instructions, delegation } = (
     p.requests[0]!.body as {
       session: { instructions: string; delegation: { responses: { tools: { name: string }[] } } };
@@ -204,12 +222,12 @@ test('WebRTC posts bounded startup instructions when a rule is oversized', async
   expect(delegation.responses.tools.map(({ name }) => name)).not.toContain(
     'read_live_instructions',
   );
+  expect(packets()).toHaveLength(count);
   expect(
-    p.commands
-      .filter((value) => value['type'] === 'session.instructions.append')
+    packets()
       .map((value) => value['content'])
       .join(''),
-  ).toBe('[Instruction source 1]\n' + rules + '\n[End of startup instructions]');
+  ).toBe(expected);
 });
 
 test('real signaling creates one server-authorized session, attaches before answer, and never logs SDP', async () => {
