@@ -102,7 +102,7 @@ async function nextCommand(peer: ReturnType<typeof provider>, count: number) {
 
 test('overlapping PUTs keep the latest saved pair and ignore stale provider results', async () => {
   const f = fixture();
-  const cleanup = [f.close];
+  const cleanup = [() => f.close()];
   try {
     await f.connect(cleanup);
     const first = f.read({ responsesModel: 'gpt-6.1-terra', responsesEffort: 'low' });

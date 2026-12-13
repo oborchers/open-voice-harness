@@ -1,7 +1,5 @@
-import { conversationId } from '@ovh/core';
-import type { LiveSocketFactory } from '@ovh/core/contracts';
+import { encodeAudio, type AudioWelcome, type LiveSocketFactory } from '@ovh/core/contracts';
 import { gptAuthorization, gptSocketOptions } from '@ovh/live';
-import type { start } from '@ovh/server';
 import { liveSockets } from '../../packages/server/src/platform/provider';
 
 const targetBackend = 'gpt-6.1-terra';
@@ -15,7 +13,7 @@ interface ProviderEvent {
   };
   event?: {
     type?: string;
-    response?: { model?: string; status?: string; reasoning?: { effort?: string } };
+    response?: { id?: string; model?: string; status?: string; reasoning?: { effort?: string } };
   };
   error?: { code?: string; client_event_id?: string; message?: string };
   delta?: string;
@@ -29,10 +27,14 @@ export function evidence() {
   const closed = Promise.withResolvers<void>();
   const errors: NonNullable<ProviderEvent['error']>[] = [];
   let voice = '';
+  let input = '';
+  const providerEvents = new Set<string>();
+  const responses = new Map<string, NonNullable<NonNullable<ProviderEvent['event']>['response']>>();
   let billedLiveSeconds: number | undefined;
   let updated = false;
   function observe(raw: string) {
     const next = JSON.parse(raw) as ProviderEvent;
+    if (updated) providerEvents.add(next.event?.type ?? next.type);
     if (next.type === 'session.updated') {
       updated = true;
       update.resolve({
@@ -53,15 +55,19 @@ export function evidence() {
         ...(message && { message }),
       });
     }
+    if (next.type === 'session.input_transcript.delta' && next.delta) input += next.delta;
     const backend = next.event?.response;
+    if (updated && backend?.id && next.event?.type === 'response.created')
+      responses.set(backend.id, backend);
     if (updated && next.type === 'response.event' && next.event?.type === 'response.completed') {
+      const first = responses.get(backend?.id ?? '');
+      const model = backend?.model ?? first?.model;
       delegated.resolve({
         type: next.event.type,
-        model: backend?.model,
-        effort: backend?.reasoning?.effort,
+        model,
+        effort: backend?.reasoning?.effort ?? first?.reasoning?.effort,
         status: backend?.status,
-        matchesRequestedModel:
-          backend?.model === targetBackend || backend?.model?.startsWith(targetBackend + '-'),
+        matchesRequestedModel: model === targetBackend || model?.startsWith(targetBackend + '-'),
       });
     }
     if (updated && next.type === 'session.output_transcript.delta' && next.delta) {
@@ -78,7 +84,13 @@ export function evidence() {
     delegated: delegated.promise,
     spoken: spoken.promise,
     closed: closed.promise,
-    report: () => ({ errors, voice, billedLiveSeconds }),
+    report: () => ({
+      errors,
+      input,
+      voice,
+      providerEvents: [...providerEvents],
+      billedLiveSeconds,
+    }),
   };
 }
 
@@ -113,23 +125,35 @@ export function beforeDeadline<T>(promise: Promise<T>, signal: AbortSignal): Pro
   );
 }
 
-export async function askForAnswer(runtime: ReturnType<typeof start>, signal: AbortSignal) {
-  const sessionId = runtime.store.events(0)[0]!.sessionId;
-  const url = new URL(`/v1/conversations/${conversationId(sessionId)}/messages`, runtime.url);
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Origin: url.origin,
-      'Content-Type': 'application/json',
-      'Idempotency-Key': crypto.randomUUID(),
-    },
-    body: JSON.stringify({
-      text: 'Ask your reasoning backend to compute 17 plus 25. Say only the result.',
-    }),
-    signal,
-  });
-  if (!response.ok)
-    throw new Error(
-      `The typed question returned HTTP ${response.status}: ${await response.text()}`,
+export async function sendQuestion(
+  socket: WebSocket,
+  welcome: AudioWelcome,
+  samples: Int16Array,
+  signal: AbortSignal,
+) {
+  const size = 480;
+  const silence = 24000;
+  for (let position = 0; position < samples.length + silence; position += size) {
+    signal.throwIfAborted();
+    if (socket.readyState !== WebSocket.OPEN)
+      throw new Error('Audio relay closed during the question');
+    const frame = new Int16Array(size);
+    frame.set(samples.subarray(position, position + size));
+    socket.send(
+      encodeAudio({
+        header: {
+          version: 1,
+          clientGen: welcome.clientGen,
+          providerGen: welcome.providerGen,
+          playbackEpoch: welcome.playbackEpoch,
+          segment: position / size,
+          position,
+          sampleRate: 24000,
+          samples: size,
+        },
+        samples: frame,
+      }),
     );
+    await Bun.sleep(20);
+  }
 }

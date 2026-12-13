@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { LiveSettings } from '@ovh/core/contracts';
+import type { AudioWelcome, LiveSettings } from '@ovh/core/contracts';
 import { start } from '@ovh/server';
-import { askForAnswer, beforeDeadline, connectOnce, evidence } from './reasoning-evidence';
+import { beforeDeadline, connectOnce, evidence, sendQuestion } from './reasoning-evidence';
+import { pcmWave } from './pcm-wave';
 
 const profile = `config_version=1
 [profile]
@@ -24,7 +25,8 @@ tool_choice="none"
 `;
 
 function ready(socket: WebSocket, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<AudioWelcome>((resolve, reject) => {
+    let welcome: AudioWelcome | undefined;
     socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1 }));
     socket.onerror = () => reject(new Error('Audio relay failed'));
     socket.onclose = () => reject(new Error('Audio relay closed before becoming ready'));
@@ -35,7 +37,8 @@ function ready(socket: WebSocket, signal: AbortSignal) {
         message?: string;
         providerMessage?: string;
       };
-      if (event.type === 'ready') resolve();
+      if (event.type === 'welcome') welcome = JSON.parse(data) as AudioWelcome;
+      if (event.type === 'ready' && welcome) resolve(welcome);
       if (event.type === 'error')
         reject(new Error(event.providerMessage ?? event.message ?? 'Live error'));
     };
@@ -69,8 +72,11 @@ async function change(runtime: ReturnType<typeof start>, signal: AbortSignal) {
   return initial;
 }
 
-export async function probeReasoning(reportPath: string): Promise<number> {
-  if (!reportPath) throw new Error('Usage: bun run test:live --reasoning-update <report.json>');
+export async function probeReasoning(reportPath: string, questionPath: string): Promise<number> {
+  if (!reportPath || !questionPath)
+    throw new Error('Usage: bun run test:live --reasoning-update <report.json> <question.wav>');
+  const samples = await pcmWave(questionPath);
+  if (samples.length > 24000 * 6) throw new Error('Use a WAV with at most six seconds of audio');
   if (!process.env['OPENAI_API_KEY'])
     throw new Error('Run through the existing secret-provider wrapper');
   const root = mkdtempSync(join(tmpdir(), 'ovh-live-reasoning-'));
@@ -100,11 +106,11 @@ export async function probeReasoning(reportPath: string): Promise<number> {
       socket.close();
     });
     const signal = AbortSignal.timeout(15000);
-    await ready(socket, signal);
+    const welcome = await ready(socket, signal);
     outcome.initial = await change(runtime, signal);
     if (outcome.initial.status === 'applied') {
       outcome.acknowledgment = await beforeDeadline(provider.update, signal);
-      await askForAnswer(runtime, signal);
+      await sendQuestion(socket, welcome, samples, signal);
       outcome.delegated = await beforeDeadline(provider.delegated, signal);
       await beforeDeadline(provider.spoken, AbortSignal.timeout(1800)).catch(() => {});
     }

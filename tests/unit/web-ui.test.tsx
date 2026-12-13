@@ -798,8 +798,8 @@ function reasoningFixture(app: Fakes, defaults: AdapterSettingsValues = {}) {
   let result: LiveSelectionStatus | undefined;
   let reads = 0;
   let fail = false;
-  const read = app.ports.api.liveSettings;
-  const save = app.ports.api.saveLiveSettings;
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
   app.ports.api.liveSettings = async () => {
     reads++;
     if (fail) throw new Error('Temporary GET failure');
@@ -851,7 +851,7 @@ test('the composer exposes reasoning only for Responses and saves compatible mod
       ?.getAttribute('aria-disabled'),
   ).toBe('true');
   expect(page()).toContain('Not supported by GPT-6.3 Astra');
-  await act(async () => {
+  await act(() => {
     document.activeElement?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     );
@@ -859,7 +859,7 @@ test('the composer exposes reasoning only for Responses and saves compatible mod
   await settle();
   await chooseFrom(reasonSelect('Model'), 'custom-model');
   const input = document.querySelector<HTMLInputElement>('[role=dialog] input')!;
-  await act(async () => {
+  await act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
       input,
       'custom-responses',

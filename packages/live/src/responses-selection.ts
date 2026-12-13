@@ -13,10 +13,17 @@ export function responsesSelection(
   };
 }
 
-export function responsesReasoning(options: GptConnectionOptions) {
-  const effort = responsesSelection(options)?.reasoningEffort;
-  const summary = options.provider?.responses?.reasoning?.summary;
-  return effort || summary
-    ? { reasoning: { ...(summary ? { summary } : {}), ...(effort ? { effort } : {}) } }
-    : {};
+export function responsesProviderSettings(connection: GptConnectionOptions) {
+  const { hostedTools, reasoning, ...options } = connection.provider?.responses ?? {};
+  const effort = responsesSelection(connection)?.reasoningEffort;
+  const summary = reasoning?.summary;
+  return {
+    hostedTools,
+    options: {
+      ...options,
+      ...(effort || summary
+        ? { reasoning: { ...(summary ? { summary } : {}), ...(effort ? { effort } : {}) } }
+        : {}),
+    },
+  };
 }
