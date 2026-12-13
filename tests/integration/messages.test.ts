@@ -95,7 +95,8 @@ test('local agent presence and conditional delivery share the audio attachment l
 
   const socket = await openAudio(runtime.url);
   const active = (await (await status()).json()) as VoiceStatus;
-  expect(active).toEqual({ active: true, state: 'ready', active_since: expect.any(String) });
+  expect(active).toEqual({ active: true, state: 'ready', active_since: active.active_since });
+  expect(active.active_since).toBeString();
   expect((await call('voice_status')).result['structuredContent']).toEqual(active);
   for (const { name, input } of jobs) {
     const response = await send(name, input);
@@ -154,7 +155,8 @@ test('conditional notifications reach a connecting call with summary disabled', 
   const presence = async () =>
     (await (await fetch(runtime.url + 'v1/voice/status')).json()) as VoiceStatus;
   const active = await presence();
-  expect(active).toEqual({ active: true, state: 'connecting', active_since: expect.any(String) });
+  expect(active).toEqual({ active: true, state: 'connecting', active_since: active.active_since });
+  expect(active.active_since).toBeString();
   const response = await post(runtime.url + 'v1/messages/notify', {
     ...notice,
     priority: 'now',
