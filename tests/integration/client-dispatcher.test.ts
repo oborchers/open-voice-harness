@@ -17,7 +17,6 @@ import { client } from './live-tool-helper';
 import { clientToolAllowed } from '../../packages/server/src/bootstrap/client-policy';
 import { effectiveConfig } from '@ovh/core';
 import { provider } from './live-tool-helper';
-import { virtualTime } from '../unit/time';
 
 test('client policy grants declared reads and requires an explicit grant for other effects', () => {
   const profile = effectiveConfig([], false).values.profile;
@@ -50,7 +49,6 @@ test('client delegation can finish a model round while a write awaits browser ap
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-client-approval-'));
   const marker = join(cwd, 'approved.txt');
   const peer = provider();
-  const time = virtualTime();
   const decided = Promise.withResolvers<string>();
   const cleanup: (() => void)[] = [];
   writeFileSync(
@@ -77,7 +75,6 @@ base_url="http://127.0.0.1:1/v1"
     { cwd, home: cwd, port: 0 },
     {
       liveSockets: peer.factory,
-      liveScheduler: time.scheduler,
       dispatcherModel: {
         turn(turn): Promise<ModelStep> {
           const result = turn.exchanges[0]?.results[0];
@@ -107,9 +104,6 @@ base_url="http://127.0.0.1:1/v1"
       delegation: { id: 'approval-round', target: 'client' },
       offset_ms: 1000,
     });
-    time.advance(600);
-    await Promise.resolve();
-    time.advance(600);
     expect(JSON.parse(await decided.promise)).toMatchObject({ status: 'approval_required' });
     expect(existsSync(marker)).toBe(false);
     const { requestId } = runtime.inputs.list()[0]!;
