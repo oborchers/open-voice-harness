@@ -50,8 +50,8 @@ pause. A manual stop suppresses automatic delivery. The voice state brief keeps
 references without any message text. After a disconnect, unknown hearing
 prevents automatic retry within the same call.
 See [brief task notices](start-quiet.md) for the refined startup behavior.
-Unconfirmed speech clears remain uncertain. Other interruptions permit at most
-three total attempts. The profile loader rejects instructions over 500 UTF-8
+Unconfirmed speech clears remain uncertain. The profile loader rejects
+instructions over 500 UTF-8
 bytes, and runtime steering rejects them without closing the session.
 
 Repeated confirmed stops append the same behavioral instruction more than once.
@@ -67,8 +67,7 @@ bun run replay run tests/fixtures/replay/repeated-result.json
 
 The parrot replay verifies that confirmed speech sends a provider correction.
 The repeated-result replay verifies that one retry is allowed and the third
-delivery is blocked. Both use recorded timing. Fake providers receive the
-original event sequence with synthetic text.
+delivery is blocked. Both use recorded timing and synthetic transcript text.
 
 ## Listening acceptance
 
