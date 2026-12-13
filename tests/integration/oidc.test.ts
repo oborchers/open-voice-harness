@@ -5,7 +5,7 @@ import { recoveryProcess } from './recovery-helper';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createToken, trust } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { parseId } from '@ovh/core/contracts';
@@ -599,7 +599,9 @@ agents=["claude"]
   expect(text).not.toContain('fixture-codex');
   expect(text).not.toContain('fixture-claude');
   const { capabilities } = JSON.parse(text) as import('@ovh/core/contracts').BrowserEffectiveConfig;
-  expect(capabilities?.profileFile).toBe('./home/profiles/default/profile.toml');
+  expect(capabilities?.profileFile).toBe(
+    `./${basename(s.options.home)}/profiles/default/profile.toml`,
+  );
   expect(capabilities?.tools).toContainEqual({ label: 'read', value: true, source: 'unlock' });
   expect(capabilities?.tools).toContainEqual({ label: 'bash', value: false, source: 'unlock' });
   expect(capabilities?.agents).toEqual([
