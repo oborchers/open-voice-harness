@@ -140,12 +140,6 @@ base_url="http://127.0.0.1:1"
         return;
       }
       expect(runtime.store.typed.get(direct.id)?.state).toBe('sent');
-      expect(peer.requests.slice(before)).toContainEqual(
-        expect.objectContaining({
-          type: 'session.instructions.append',
-          delegation_id: null,
-        }),
-      );
       const append = peer.requests
         .slice(before)
         .find((event) => event['type'] === 'session.thinking.append')!;
@@ -155,6 +149,7 @@ base_url="http://127.0.0.1:1"
       const instruction = peer.requests
         .slice(before)
         .find((event) => event['type'] === 'session.instructions.append')!;
+      expect(instruction).toMatchObject({ delegation_id: null });
       expect(String(instruction['content'])).toEndWith(reply);
       expect(String(instruction['content'])).not.toContain('Can you hear this typed question?');
       peer.receive({
