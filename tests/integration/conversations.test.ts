@@ -493,6 +493,9 @@ test('messages and task status keep their principal and owner across selection, 
           if (input.text.includes(mcpView.message.id)) questionDelivered();
         });
       };
+      // The relay can start the first queued notice while announcing ready.
+      for (const attempt of f.runtime.store.pendingDelivery(id))
+        f.runtime.attention.settle?.(attempt.id, { outcome: 'uncertain' });
     });
     await Bun.sleep(750);
     expect(spoken.filter((input) => input.text.includes('MCP question for A?'))).toHaveLength(1);
