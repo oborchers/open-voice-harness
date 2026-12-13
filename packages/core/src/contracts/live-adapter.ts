@@ -116,6 +116,8 @@ export interface LiveModelCatalogPorts {
 }
 
 export interface LiveSetupDefaults {
+  keyUrl: string;
+  costNote: string;
   language?: string;
   prompt?: string;
   settings: Readonly<Record<string, AdapterSettingValue>>;

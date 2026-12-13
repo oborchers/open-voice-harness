@@ -1,5 +1,5 @@
 import { Dialog, Tabs } from 'radix-ui';
-import { X } from 'lucide-react';
+import { KeyRound, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { LiveSettings, EarconSettings } from '@ovh/core/contracts';
 import type { Api } from '../platform/api';
@@ -143,6 +143,14 @@ export function SettingsDialog({
             </Dialog.Close>
           </div>
           <SettingsContent api={api} env={env} device={device} />
+          <div className="shrink-0 border-t border-line px-6">
+            <a
+              href="/settings/secrets"
+              className="inline-flex min-h-11 items-center gap-2 text-sm text-accent underline underline-offset-4"
+            >
+              <KeyRound aria-hidden="true" className="size-4" /> Manage keys
+            </a>
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

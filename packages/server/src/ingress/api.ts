@@ -322,12 +322,9 @@ async function authorizedSetup(
   peer: string | undefined,
 ) {
   if (!options.setup) return json({ error: 'Route not found' }, 404);
-  if (
-    operation === 'setup-write' &&
-    !localOperatorRequest(request, options.config.values.server, peer, identity.kind)
-  )
-    return json({ error: 'Local operator required' }, 403);
-  const response = await setupRoute(request, options.setup);
+  const local = localOperatorRequest(request, options.config.values.server, peer, identity.kind);
+  if (operation === 'setup-write' && !local) return json({ error: 'Local operator required' }, 403);
+  const response = await setupRoute(request, options.setup, local);
   return validIdentity(identity) ? response : revoked();
 }
 

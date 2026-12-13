@@ -128,19 +128,25 @@ the voice runtime starts. Live entry points return HTTP 503 with code
 `setup_required` until the configuration can start a call. Offline test
 installations can explicitly select the `fake` adapter in their profile.
 
-`GET /v1/setup` returns only `{"status":"setup_required"}` or
-`{"status":"ready"}`. The local operator and signed-in public operators can
-read it. `POST /v1/setup` accepts JSON with `provider` (`gpt-live` or
-`gemini-live`) and `key`. Submit the request directly to the shared loopback
+`GET /v1/setup` returns `setup_required` or `ready`. The local operator and
+signed-in public operators can read the status. On the local operator connection,
+when a new default profile can be created, the response also lists setup
+providers and names any available provider key variables. It never includes
+their values.
+
+`POST /v1/setup` accepts JSON with `provider` (`gpt-live` or `gemini-live`) and
+either `key` or `"useEnvironment": true`. Optionally pass `maxCostUsd` to set the
+adapter's estimated Live cost limit. Omit it for no limit. Submit directly to the shared loopback
 listener with no configured public URL. Use a matching Origin for a browser
 request. The separate agent listener and bearer credentials have no setup access.
 
-The server checks whether the key can list the selected Live model. It saves
-the key as an installation-scoped secret reference and creates
+The server checks whether the key can list the selected Live model. It saves a
+pasted key as an installation-scoped secret. A key from the server environment
+stays in its variable, and the profile stores an `env:VAR` reference. Setup creates
 `profiles/default/profile.toml` in the server home. The new profile enables
 voice with an empty tool and external tool server list and with search disabled.
-The success response reports whether the key was stored in the keychain
-(`bun`) or in a mode-0600 file (`file`). The file option is the fallback
+The success response identifies the environment (`env`), keychain (`bun`), or
+a mode-0600 file (`file`). The file option is the fallback
 when the Linux keychain is unavailable.
 
 Complete setup locally with the same server home before enabling a public URL

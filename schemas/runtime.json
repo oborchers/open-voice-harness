@@ -6985,13 +6985,28 @@
       "required": []
     },
     "SetupInput": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "provider": { "$ref": "#/$defs/AdapterName" },
-        "key": { "type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[!-~]+$" }
-      },
-      "required": ["provider", "key"]
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": { "$ref": "#/$defs/AdapterName" },
+            "key": { "type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[!-~]+$" },
+            "maxCostUsd": { "type": "number", "minimum": 0 }
+          },
+          "required": ["provider", "key"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": { "$ref": "#/$defs/AdapterName" },
+            "useEnvironment": { "const": true },
+            "maxCostUsd": { "type": "number", "minimum": 0 }
+          },
+          "required": ["provider", "useEnvironment"]
+        }
+      ]
     },
     "SetupIssue": {
       "enum": [
@@ -7013,6 +7028,7 @@
             "body_too_large",
             "invalid_input",
             "setup_failed",
+            "environment_key_missing",
             "invalid_key",
             "model_list_forbidden",
             "provider_unavailable",
@@ -7036,7 +7052,22 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "status": { "enum": ["setup_required", "ready"] }
+        "status": { "enum": ["setup_required", "ready"] },
+        "providers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/AdapterName" },
+              "label": { "type": "string" },
+              "costNote": { "type": "string" },
+              "keyUrl": { "type": "string" },
+              "environmentVariable": { "type": "string" }
+            },
+            "required": ["id", "label", "costNote", "keyUrl"]
+          }
+        }
       },
       "required": ["status"]
     },
@@ -7045,7 +7076,7 @@
       "additionalProperties": false,
       "properties": {
         "status": { "const": "ready" },
-        "store": { "enum": ["bun", "file"] },
+        "store": { "enum": ["bun", "file", "env"] },
         "warning": { "type": "string" }
       },
       "required": ["status", "store"]

@@ -9,6 +9,7 @@ import type {
 
 export interface SetupControl {
   issue(): Promise<SetupIssue | undefined>;
+  providers(): NonNullable<SetupStatus['providers']>;
   write(input: SetupInput): Promise<SetupResult>;
 }
 
@@ -58,9 +59,19 @@ async function setupInput(request: Request): Promise<SetupInput> {
   );
 }
 
-export async function setupRoute(request: Request, control: SetupControl): Promise<Response> {
-  if (request.method === 'GET')
-    return setupJson({ status: (await control.issue()) ? 'setup_required' : 'ready' });
+export async function setupRoute(
+  request: Request,
+  control: SetupControl,
+  local: boolean,
+): Promise<Response> {
+  if (request.method === 'GET') {
+    if (!(await control.issue())) return setupJson({ status: 'ready' });
+    const providers = local ? control.providers() : [];
+    return setupJson({
+      status: 'setup_required',
+      ...(providers.length ? { providers } : {}),
+    });
+  }
   if (
     request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
   )

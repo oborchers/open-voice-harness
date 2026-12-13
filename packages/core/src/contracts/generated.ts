@@ -556,6 +556,21 @@ export type ProviderCloseReason =
   | "cost_limit";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SetupInput".
+ */
+export type SetupInput =
+  | {
+      provider: AdapterName;
+      key: string;
+      maxCostUsd?: number;
+    }
+  | {
+      provider: AdapterName;
+      useEnvironment: true;
+      maxCostUsd?: number;
+    };
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SetupIssue".
  */
 export type SetupIssue =
@@ -3738,14 +3753,6 @@ export interface AdapterSettingsValues {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "SetupInput".
- */
-export interface SetupInput {
-  provider: AdapterName;
-  key: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SetupError".
  */
 export interface SetupError {
@@ -3756,6 +3763,7 @@ export interface SetupError {
     | "body_too_large"
     | "invalid_input"
     | "setup_failed"
+    | "environment_key_missing"
     | "invalid_key"
     | "model_list_forbidden"
     | "provider_unavailable"
@@ -3777,6 +3785,13 @@ export interface SetupError {
  */
 export interface SetupStatus {
   status: "setup_required" | "ready";
+  providers?: {
+    id: AdapterName;
+    label: string;
+    costNote: string;
+    keyUrl: string;
+    environmentVariable?: string;
+  }[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3784,7 +3799,7 @@ export interface SetupStatus {
  */
 export interface SetupResult {
   status: "ready";
-  store: "bun" | "file";
+  store: "bun" | "file" | "env";
   warning?: string;
 }
 /**

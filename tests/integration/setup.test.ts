@@ -172,7 +172,10 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
     const blocked = await fetch(new URL('/v1/audio', f.runtime.url));
     expect(blocked.status).toBe(503);
     expect(await blocked.json()).toMatchObject({ code: 'setup_required' });
-    expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
+    expect(await (await fetch(f.route())).json()).toMatchObject({
+      status: 'setup_required',
+      providers: [{ id: 'gpt-live' }, { id: 'gemini-live' }],
+    });
     expect(() => f.runtime.live).toThrow('Live setup required');
     const headers = provider === 'gemini-live' ? { Origin: f.route().origin } : undefined;
     const saved = await f.post(provider, headers);
@@ -191,6 +194,8 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
     const profile = readFileSync(f.profile, 'utf8');
     expect(profile).toContain(`secret:${provider}.setup.`);
     expect(profile).not.toContain(key);
+    expect(profile).not.toMatch(/^language\s*=/m);
+    expect(profile).toContain('Reply in the language the user speaks');
     expect(lstatSync(f.profile).mode & 0o777).toBe(0o600);
     expect(f.runtime.tools.definitions()).toEqual([]);
     expect(f.runtime.sources.mcpServers).toEqual([]);
@@ -198,7 +203,9 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
       await client(f.runtime.url, cleanup);
       expect(peer.payloads[0]?.setup).toMatchObject({ model: 'models/gemini-4-live' });
       expect(peer.payloads[0]?.setup?.tools).toBeUndefined();
-      expect(f.runtime.config.values.profile.language).toBe('de-DE');
+      expect(JSON.stringify(peer.payloads[0]?.setup)).toContain(
+        'Reply in the language the user speaks',
+      );
       expect(f.runtime.config.values.profile.live.adapters?.[provider]).toMatchObject({
         voice: 'Kore',
         interruptionSource: 'provider',
@@ -211,6 +218,7 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
       await gptCall(f.runtime.url);
       expect(rtc.sessions).toHaveLength(1);
       expect(rtc.sessions[0]).toMatchObject({ model: 'gpt-live-1.1' });
+      expect(JSON.stringify(rtc.sessions[0])).toContain('Reply in the language the user speaks');
       expect(JSON.stringify(rtc.sessions[0])).not.toContain(key);
     }
     expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
@@ -293,7 +301,7 @@ test('profile creation failure rolls back the new key and setup can retry with a
   const response = await f.post();
   expect(response.status).toBe(500);
   expect(await response.json()).toMatchObject({ code: 'profile_save_failed' });
-  expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
+  expect(await (await fetch(f.route())).json()).toMatchObject({ status: 'setup_required' });
   expect(f.keys.size).toBe(0);
   unlinkSync(blocker);
   const replacement = 'fixture-setup-replacement';
@@ -467,7 +475,7 @@ test('a stale saved adapter selection cannot redirect the setup profile', async 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, '[live]\nadapter="fake"\n');
   const f = fixture(options);
-  expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
+  expect(await (await fetch(f.route())).json()).toMatchObject({ status: 'setup_required' });
   const result = await f.post();
   expect(result.status).toBe(409);
   expect(await result.json()).toMatchObject({ code: 'profile_conflict' });
@@ -545,4 +553,50 @@ test('file fallback removes its key when profile creation fails', async () => {
   expect(await response.json()).toMatchObject({ code: 'profile_save_failed' });
   unlinkSync(blocker);
   expect((await f.post('gpt-live', undefined, 'fixture-different-key')).status).toBe(200);
+});
+
+test('only the local operator can discover and use the provider environment key', async () => {
+  const variable = 'OPENAI_API_KEY';
+  const previous = process.env[variable];
+  delete process.env[variable];
+  try {
+    const f = fixture(home(), { live: () => new FakeLive() });
+    const post = (body: object) =>
+      fetch(f.route(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'gpt-live', ...body }),
+      });
+    const missing = await post({ useEnvironment: true });
+    expect(missing.status).toBe(422);
+    expect(await missing.json()).toMatchObject({ code: 'environment_key_missing' });
+    process.env[variable] = key;
+    const local = await (await fetch(f.route())).text();
+    expect(JSON.parse(local)).toMatchObject({
+      providers: [{ id: 'gpt-live', environmentVariable: variable }, { id: 'gemini-live' }],
+    });
+    expect(local).not.toContain(key);
+    const forwarded = await fetch(f.route(), { headers: { 'X-Forwarded-For': '127.0.0.1' } });
+    expect(forwarded.status).toBe(403);
+    const forwardedBody = await forwarded.text();
+    expect(forwardedBody).not.toContain(variable);
+    expect(forwardedBody).not.toContain(key);
+    expect((await post({ useEnvironment: true, key })).status).toBe(400);
+    expect((await post({ useEnvironment: true, maxCostUsd: -1 })).status).toBe(400);
+
+    const saved = await post({ useEnvironment: true, maxCostUsd: 2.5 });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ status: 'ready', store: 'env' });
+    expect(f.calls).toEqual(['https://api.openai.com/v1/models']);
+    expect(f.keys.size).toBe(0);
+    const profile = readFileSync(f.profile, 'utf8');
+    expect(profile).not.toContain(key);
+    expect(profile).toContain(`api_key = "env:${variable}"`);
+    expect(profile).toContain('maxCostUsd = 2.5');
+    expect(f.restart().config.values.profile.live.adapters?.['gpt-live']?.maxCostUsd).toBe(2.5);
+    expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
+  } finally {
+    if (previous === undefined) delete process.env[variable];
+    else process.env[variable] = previous;
+  }
 });

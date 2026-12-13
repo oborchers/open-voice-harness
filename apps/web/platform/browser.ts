@@ -1,10 +1,17 @@
+import { microphoneMeter, type MicrophoneMeter } from './microphone-meter';
+
 export interface SoundPreview {
   play(): Promise<void>;
   stop(): void;
 }
+export type SetupProgress = 'microphone' | 'call';
+const setupProgressKey = 'ovh.setup-progress';
 
 /** Small browser facts the interface needs, kept behind one injectable surface. */
 export interface BrowserEnv {
+  microphoneMeter(signal: AbortSignal): Promise<MicrophoneMeter>;
+  readSetupProgress(): SetupProgress | undefined;
+  writeSetupProgress(step?: SetupProgress): void;
   sound(path: string, ended: () => void): SoundPreview;
   stored(key: string): string | undefined;
   store(key: string, value: string): void;
@@ -23,6 +30,23 @@ export const darkQuery = '(prefers-color-scheme: dark)';
 
 export function browserEnv(view: Window = window): BrowserEnv {
   return {
+    microphoneMeter,
+    readSetupProgress() {
+      try {
+        const step = view.sessionStorage.getItem(setupProgressKey);
+        if (step === 'microphone' || step === 'call') return step;
+      } catch {
+        // Setup still works for the current page when browser storage is unavailable.
+      }
+    },
+    writeSetupProgress(step) {
+      try {
+        if (step) view.sessionStorage.setItem(setupProgressKey, step);
+        else view.sessionStorage.removeItem(setupProgressKey);
+      } catch {
+        // Setup still works for the current page when browser storage is unavailable.
+      }
+    },
     sound(path, ended) {
       const audio = view.document.createElement('audio');
       audio.src = path;

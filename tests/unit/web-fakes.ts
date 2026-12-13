@@ -12,7 +12,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import type { Api } from '../../apps/web/platform/api';
-import type { BrowserEnv } from '../../apps/web/platform/browser';
+import type { BrowserEnv, SetupProgress } from '../../apps/web/platform/browser';
 import { createCall } from '../../apps/web/platform/call';
 import type { EventConsumer } from '../../apps/web/platform/events';
 import type { Phase } from '../../apps/web/state/call';
@@ -125,7 +125,13 @@ function fakeEnv(queries: string[] = []): FakeEnv {
   const watchers = new Set<() => void>();
   const intervals = new Set<() => void>();
   let ids = 0;
+  let setupProgress: SetupProgress | undefined;
   const env: FakeEnv = {
+    microphoneMeter: () => Promise.resolve({ level: () => 0.4 }),
+    readSetupProgress: () => setupProgress,
+    writeSetupProgress: (step) => {
+      setupProgress = step;
+    },
     sounds: [],
     failSound: false,
     sound(path, ended) {
@@ -263,6 +269,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     applies: 'next-call',
   };
   const api: Api = {
+    setupStatus: () => Promise.resolve({ status: 'ready' }),
+    saveSetup: () => Promise.resolve({ status: 'ready', store: 'env' }),
     earconSettings: () => Promise.resolve(sounds),
     saveEarconSettings: (overrides) => {
       const values = {

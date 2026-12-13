@@ -1,15 +1,6 @@
 import type { Ref } from 'react';
 import { DropdownMenu } from 'radix-ui';
-import {
-  Ellipsis,
-  KeyRound,
-  PanelLeftClose,
-  Plus,
-  Settings,
-  Trash2,
-  UserRound,
-  X,
-} from 'lucide-react';
+import { Ellipsis, PanelLeftClose, Plus, Settings, Trash2, UserRound, X } from 'lucide-react';
 import type { Conversation } from '@ovh/core/contracts';
 import { IconButton } from './button';
 import { cn } from './cn';
@@ -108,11 +99,6 @@ function Footer({
           >
             <DropdownMenu.Item className={entry} onSelect={settings}>
               <Settings className="size-4 text-muted" /> Voice and preferences
-            </DropdownMenu.Item>
-            <DropdownMenu.Item asChild>
-              <a className={entry} href="/settings/secrets">
-                <KeyRound className="size-4 text-muted" /> Manage keys
-              </a>
             </DropdownMenu.Item>
             {signedIn && (
               <DropdownMenu.Item asChild>

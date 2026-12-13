@@ -350,6 +350,7 @@ test('a signed-in browser answers approvals and finds settings in one menu', asy
   });
   await openMenu(get('Settings'));
   expect(named('Manage sign-in')!.getAttribute('href')).toBe('/auth/session');
+  await click('Voice and preferences');
   expect(named('Manage keys')!.getAttribute('href')).toBe('/settings/secrets');
 });
 test('without a sign-in the card leaves the answer to the voice', async () => {
@@ -518,7 +519,7 @@ test('the shipped entry mounts on real browser adapters', async () => {
     await Promise.resolve();
   });
   await settle();
-  expect(page()).toContain('Conversations could not be loaded.');
+  expect(page()).toContain('Setup status is unavailable.');
 });
 test('the bundle entry mounts the app and stops its stream when the page goes', async () => {
   document.body.innerHTML = '<div id="root"></div>';
@@ -526,7 +527,7 @@ test('the bundle entry mounts the app and stops its stream when the page goes', 
     await import('../../apps/web/client');
   });
   await settle();
-  expect(named('Start conversation')).toBeDefined();
+  expect(named('Try again')).toBeDefined();
   await push(() => window.dispatchEvent(new Event('pagehide')));
 });
 
@@ -1065,4 +1066,174 @@ test('browser ports show test controls on iPhone or by request and report the la
     window.localStorage.removeItem('ovh.keepAwake');
     window.history.replaceState(null, '', '/');
   }
+});
+
+const setupOptions = [
+  {
+    id: 'gpt-live',
+    label: 'Voice One',
+    keyUrl: 'https://example.com/one',
+    costNote: 'Usage is billed.',
+  },
+  {
+    id: 'gemini-live',
+    label: 'Voice Two',
+    keyUrl: 'https://example.com/two',
+    costNote: 'Check your plan.',
+    environmentVariable: 'VOICE_KEY',
+  },
+];
+
+async function submitSetup(key?: string, cost?: string) {
+  const form = document.querySelector<HTMLFormElement>('main form')!;
+  if (key !== undefined) form.querySelector<HTMLInputElement>('[name=key]')!.value = key;
+  if (cost !== undefined) form.querySelector<HTMLInputElement>('[name=cost]')!.value = cost;
+  await push(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+}
+
+test('setup keeps the workspace idle until the home is ready and offers recovery if status fails', async () => {
+  const app = fakes();
+  let requests = 0;
+  app.ports.api.setupStatus = () => {
+    requests++;
+    return requests === 1
+      ? Promise.reject(new Error('network'))
+      : Promise.resolve({ status: 'setup_required' });
+  };
+  await render(app);
+  expect(page()).toContain('Check that the server is running');
+  expect(app.log).not.toContain('subscribe');
+  await click('Try again');
+  expect(page()).toContain('Open the server’s local address');
+  expect(get('Manage keys').getAttribute('href')).toBe('/settings/secrets');
+});
+
+test('setup validates the chosen source and optional limit then starts the regular call', async () => {
+  const app = fakes();
+  const result = Promise.withResolvers<import('@ovh/core/contracts').SetupResult>();
+  const signals: AbortSignal[] = [];
+  app.ports.api.setupStatus = () =>
+    Promise.resolve({ status: 'setup_required', providers: setupOptions });
+  app.ports.api.saveSetup = (input) => {
+    expect(input).toEqual({ provider: 'gemini-live', useEnvironment: true, maxCostUsd: 3.25 });
+    return result.promise;
+  };
+  app.env.microphoneMeter = (signal) => {
+    signals.push(signal);
+    return signals.length === 1
+      ? Promise.reject(new DOMException('Denied', 'NotAllowedError'))
+      : Promise.resolve({ level: () => 0.4 });
+  };
+  await render(app);
+  expect(document.querySelector<HTMLInputElement>('input[value=gpt-live]')!.checked).toBe(true);
+  await click('Use dark theme');
+  await push(() => document.querySelector<HTMLInputElement>('input[value=gemini-live]')!.click());
+  await click('Continue');
+  expect(page()).toContain('VOICE_KEY');
+  await click('Back');
+  expect(document.querySelector<HTMLInputElement>('input[value=gemini-live]')!.checked).toBe(true);
+  await click('Continue');
+  await push(() => document.querySelector<HTMLInputElement>('input[name=useEnvironment]')!.click());
+  expect(document.querySelector('input[type=password]')).toBeDefined();
+  expect(document.querySelector('input[type=password]')?.getAttribute('autocomplete')).toBe(
+    'new-password',
+  );
+  await push(() => document.querySelector<HTMLInputElement>('input[name=useEnvironment]')!.click());
+  const cost = document.querySelector<HTMLInputElement>('input[name=cost]')!;
+  await push(() => cost.dispatchEvent(new Event('invalid', { cancelable: true })));
+  expect(page()).toContain('Enter a number of 0 or more');
+  await push(() => cost.dispatchEvent(new Event('input', { bubbles: true })));
+  expect(page()).not.toContain('Enter a number of 0 or more');
+  await submitSetup(undefined, '3.25');
+  expect(get('Checking…').hasAttribute('disabled')).toBe(true);
+  await push(() => result.resolve({ status: 'ready', store: 'env' }));
+  expect(page()).toContain('Using the server environment');
+  expect(app.env.readSetupProgress()).toBe('microphone');
+  expect(page()).toContain('Step 3 of 4');
+  await click('Test microphone');
+  expect(page()).toContain('Allow it in your browser’s site settings');
+  await click('Try microphone again');
+  await push(app.env.tick);
+  expect(document.querySelector('[role=meter]')!.getAttribute('aria-valuenow')).toBe('40');
+  await click('Continue');
+  expect(signals.every((signal) => signal.aborted)).toBe(true);
+  expect(app.env.readSetupProgress()).toBe('call');
+  expect(page()).toContain('Start your first conversation');
+  const pending = Promise.withResolvers<void>();
+  app.gate = pending.promise;
+  await click('Start conversation');
+  expect(page()).toContain('Connecting…');
+  await click('Cancel');
+  await click('Start conversation');
+  await push(app.env.tick);
+  expect(page()).toContain('The connection took too long');
+  app.gate = Promise.resolve();
+  await click('Start conversation');
+  expect(get('End conversation')).toBeDefined();
+  expect(app.env.readSetupProgress()).toBeUndefined();
+  await click('End conversation');
+  expect(page()).not.toContain('Start your first conversation');
+  await push(() => pending.resolve());
+});
+
+test('setup allows retrying a pasted key and shows the file warning and microphone help', async () => {
+  const app = fakes();
+  let saves = 0;
+  app.ports.api.setupStatus = () =>
+    Promise.resolve({ status: 'setup_required', providers: setupOptions });
+  app.ports.api.saveSetup = (input) => {
+    expect(input).toEqual({ provider: 'gpt-live', key: 'fixture-key' });
+    saves++;
+    if (saves === 1) return Promise.reject(new ApiError(403));
+    if (saves === 2) return Promise.reject(new ApiError(422, undefined, 'invalid_key'));
+    if (saves === 3) return Promise.reject(new Error('network'));
+    return Promise.resolve({
+      status: 'ready',
+      store: 'file',
+      warning: 'The key is stored in a private file.',
+    });
+  };
+  let captures = 0;
+  app.env.microphoneMeter = () => {
+    captures++;
+    if (captures === 1) return Promise.reject(new DOMException('Absent', 'NotFoundError'));
+    if (captures === 2) return Promise.reject(new Error('Device unavailable'));
+    return Promise.resolve({ level: () => 0.1 });
+  };
+  await render(app);
+  await click('Continue');
+  await submitSetup(' fixture-key ');
+  expect(page()).toContain('Open the server’s local address');
+  await submitSetup('fixture-key');
+  expect(page()).toContain('The provider rejected the key');
+  await submitSetup('fixture-key');
+  expect(page()).toContain('Check that the server is running');
+  await submitSetup('fixture-key');
+  expect(page()).toContain('The key is stored in a private file.');
+  await click('Test microphone');
+  expect(page()).toContain('Connect a microphone');
+  await click('Try microphone again');
+  expect(page()).toContain('Check your device and browser permissions');
+  await click('Try microphone again');
+  await click('Continue');
+  app.fail.add('start');
+  await click('Start conversation');
+  expect(page()).toContain('The call did not connect');
+  await click('Skip for now');
+  expect(page()).toContain('What can I do for you?');
+  expect(app.env.readSetupProgress()).toBeUndefined();
+});
+
+test('a resumed microphone step can be skipped after a capture failure', async () => {
+  const app = fakes();
+  app.env.writeSetupProgress('microphone');
+  app.env.microphoneMeter = () => Promise.reject(new Error('Device unavailable'));
+  await render(app);
+  expect(page()).toContain('API key verified.');
+  const status = document.querySelector('main [role=status]');
+  await click('Test microphone');
+  expect(document.querySelector('main [role=status]')).toBe(status);
+  await click('Skip for now');
+  expect(page()).toContain('What can I do for you?');
+  expect(app.env.readSetupProgress()).toBeUndefined();
 });

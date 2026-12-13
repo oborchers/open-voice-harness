@@ -11568,22 +11568,50 @@
         "required": []
       },
       "SetupInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "provider": {
-            "$ref": "#/components/schemas/AdapterName"
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "provider": {
+                "$ref": "#/components/schemas/AdapterName"
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "^[!-~]+$"
+              },
+              "maxCostUsd": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "provider",
+              "key"
+            ]
           },
-          "key": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096,
-            "pattern": "^[!-~]+$"
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "provider": {
+                "$ref": "#/components/schemas/AdapterName"
+              },
+              "useEnvironment": {
+                "const": true
+              },
+              "maxCostUsd": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "provider",
+              "useEnvironment"
+            ]
           }
-        },
-        "required": [
-          "provider",
-          "key"
         ]
       },
       "SetupIssue": {
@@ -11608,6 +11636,7 @@
               "body_too_large",
               "invalid_input",
               "setup_failed",
+              "environment_key_missing",
               "invalid_key",
               "model_list_forbidden",
               "provider_unavailable",
@@ -11641,6 +11670,36 @@
               "setup_required",
               "ready"
             ]
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/AdapterName"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "costNote": {
+                  "type": "string"
+                },
+                "keyUrl": {
+                  "type": "string"
+                },
+                "environmentVariable": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "costNote",
+                "keyUrl"
+              ]
+            }
           }
         },
         "required": [
@@ -11657,7 +11716,8 @@
           "store": {
             "enum": [
               "bun",
-              "file"
+              "file",
+              "env"
             ]
           },
           "warning": {

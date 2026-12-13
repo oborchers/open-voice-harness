@@ -15,3 +15,14 @@ DR-1252 2027-01-12 GET /v1/config/effective added the new `loopback` enum value 
 DR-1281 2027-01-12 GET /v1/conversations/{id} added the new `played` enum value to the `entries/items/hearing` response property for the response status `200`
 # DR-1280 (Markierung "May not have been heard" im Open Voice Harness bei unterbrochenen Antworten klären).
 DR-1280 2027-01-12 GET /v1/conversations/{id} added the new `interrupted` enum value to the `entries/items/hearing` response property for the response status `200`
+# DR-1286 (Einrichtungsseite im Browser des Open Voice Harness bauen: Anbieter, Key-Prüfung, Mikrofontest und erster Anruf).
+# Pasted-key inputs stay valid. Environment-backed setup adds a distinct outcome.
+DR-1286 2027-01-12 POST /v1/setup the request body was restructured into a oneOf, so a payload that was previously valid may no longer be accepted
+DR-1286 2027-01-12 POST /v1/setup added the new `env` enum value to the `store` response property for the response status `200`
+DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `400`
+DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `409`
+DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `413`
+DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `415`
+DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `422`
+DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `500`
+DR-1286 2027-01-12 POST /v1/setup added the new `environment_key_missing` enum value to the `code` response property for the response status `502`

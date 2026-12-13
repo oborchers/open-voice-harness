@@ -106,6 +106,26 @@ test('file previews are released again and identifiers are unique', () => {
   preview.release();
   expect(env.uuid()).not.toBe(env.uuid());
 });
+test('setup sends JSON and preserves the safe error code for user guidance', async () => {
+  const sent: RequestInit[] = [];
+  const fetch = ((_path: string, init: RequestInit) => {
+    sent.push(init);
+    if (init.method === 'GET') return Promise.resolve(Response.json({ status: 'setup_required' }));
+    if (sent.length === 2) return Promise.resolve(Response.json({ status: 'ready', store: 'env' }));
+    return Promise.resolve(Response.json({ code: 'environment_key_missing' }, { status: 422 }));
+  }) as unknown as typeof globalThis.fetch;
+  const api = httpApi(fetch);
+  const input = { provider: 'gpt-live', useEnvironment: true, maxCostUsd: 2 } as const;
+  expect(await api.setupStatus()).toEqual({ status: 'setup_required' });
+  expect(await api.saveSetup(input)).toMatchObject({ store: 'env' });
+  expect(sent[1]).toMatchObject({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const failure: unknown = await api.saveSetup(input).catch((error: unknown) => error);
+  expect(failure).toMatchObject({ status: 422, code: 'environment_key_missing' });
+});
 test('the default client key and the event stream call fetch on the global object', async () => {
   const original = globalThis.fetch;
   const receivers: unknown[] = [];
@@ -137,8 +157,9 @@ test('the default client key and the event stream call fetch on the global objec
 test('browser facts survive refused storage and report media and page changes', () => {
   const stored = new Map<string, string>();
   let refuse = false;
-  const listeners = new Map<string, () => void>();
-  const listen = (name: string, work: () => void) => listeners.set(name, work);
+  const listeners = new Map<string, (event: { persisted: boolean }) => void>();
+  const listen = (name: string, work: (event: { persisted: boolean }) => void) =>
+    listeners.set(name, work);
   const unlisten = (name: string) => listeners.delete(name);
   const root = { dataset: {} as Record<string, string> };
   const timers: string[] = [];
@@ -172,8 +193,14 @@ test('browser facts survive refused storage and report media and page changes', 
   expect(env.stored('a')).toBeUndefined();
   expect(env.matches('yes')).toBe(true);
   const stop = env.watch('yes', () => {});
-  const leave = env.onPageHide(() => {});
+  let left = 0;
+  const leave = env.onPageHide(() => {
+    left++;
+  });
   expect([...listeners.keys()]).toEqual(['change', 'pagehide']);
+  listeners.get('pagehide')!({ persisted: true });
+  listeners.get('pagehide')!({ persisted: false });
+  expect(left).toBe(1);
   stop();
   leave();
   expect(listeners.size).toBe(0);
@@ -183,6 +210,27 @@ test('browser facts survive refused storage and report media and page changes', 
   expect(root.dataset['theme']).toBe('dark');
   env.theme(false);
   expect(root.dataset['theme']).toBe('light');
+});
+test('setup progress persists per tab and ignores unavailable or unrelated session data', () => {
+  const values = new Map<string, string>();
+  const sessionStorage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  } as unknown as Storage;
+  const env = browserEnv({ sessionStorage } as Window);
+  expect(env.readSetupProgress()).toBeUndefined();
+  env.writeSetupProgress('microphone');
+  expect(browserEnv({ sessionStorage } as Window).readSetupProgress()).toBe('microphone');
+  env.writeSetupProgress('call');
+  expect(env.readSetupProgress()).toBe('call');
+  sessionStorage.setItem('ovh.setup-progress', 'provider');
+  expect(env.readSetupProgress()).toBeUndefined();
+  env.writeSetupProgress();
+  expect([...values]).toEqual([]);
+  const unavailable = browserEnv({} as Window);
+  expect(unavailable.readSetupProgress()).toBeUndefined();
+  unavailable.writeSetupProgress('call');
 });
 test('only a selection change passes from another session', async () => {
   const frame = (seq: number, sessionId: string, type: string) =>

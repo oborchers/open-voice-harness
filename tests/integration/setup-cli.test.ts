@@ -158,7 +158,9 @@ test('empty homes start without a browser in a pipe and open it at an interactiv
     const timeout = setTimeout(() => ready.reject(new Error(output || 'No startup output')), 3000);
     try {
       const url = await ready.promise;
-      expect(await (await fetch(url + '/v1/setup')).json()).toEqual({ status: 'setup_required' });
+      expect(await (await fetch(url + '/v1/setup')).json()).toMatchObject({
+        status: 'setup_required',
+      });
       if (flags.length) {
         expect(output).not.toContain('Setup needed, opening');
         expect(existsSync(marker)).toBe(false);
@@ -195,7 +197,9 @@ test('interactive startup path prints the setup URL before launching the browser
     await main(['--home', path, '--port', '0']);
     const opened = readFileSync(marker, 'utf8').trim();
     expect(output()).toBe(`Setup needed, opening ${opened}`);
-    expect(await (await fetch(opened + '/v1/setup')).json()).toEqual({ status: 'setup_required' });
+    expect(await (await fetch(opened + '/v1/setup')).json()).toMatchObject({
+      status: 'setup_required',
+    });
   } finally {
     if (tty) Object.defineProperty(process.stdout, 'isTTY', tty);
     else Reflect.deleteProperty(process.stdout, 'isTTY');
@@ -310,7 +314,9 @@ test('terminal setup reports errors from the shared API and refuses to open a se
   const active = start({ cwd: path, home: path, port: 0 });
   cleanup.push(() => active.close());
   await setupFails(path, 'Stop it, then rerun ovh setup');
-  expect(await (await fetch(active.url + 'v1/setup')).json()).toEqual({ status: 'setup_required' });
+  expect(await (await fetch(active.url + 'v1/setup')).json()).toMatchObject({
+    status: 'setup_required',
+  });
 });
 
 test('doctor checks an empty home, the microphone hint, and the bind ports without a key', async () => {

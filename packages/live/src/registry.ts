@@ -100,7 +100,11 @@ type GptConfig = LiveAdapterInput & {
 const gptDefinition: LiveAdapterDefinition<GptConfig> = {
   descriptor: gptDescriptor,
   listModels: listGptLiveModels,
-  setup: { settings: { responsesModel: 'gpt-5.6-luna' } },
+  setup: {
+    keyUrl: 'https://platform.openai.com/api-keys',
+    costNote: 'OpenAI bills for audio and text usage on your account.',
+    settings: { responsesModel: 'gpt-5.6-luna' },
+  },
   validateOptions: validateGptOptions,
   validate(input) {
     const detection = detectionSettings(input);
@@ -203,9 +207,8 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   descriptor: geminiDescriptor,
   listModels: listGeminiLiveModels,
   setup: {
-    language: 'de-DE',
-    prompt:
-      'Führe ein natürliches Gespräch. Antworte direkt und bleibe still, wenn niemand spricht.',
+    keyUrl: 'https://aistudio.google.com/api-keys',
+    costNote: 'Usage charges depend on your Google AI Studio plan.',
     settings: {
       transport: 'websocket',
       voice: 'Kore',

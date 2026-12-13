@@ -1,7 +1,7 @@
 import { SettingsDialog } from './settings-dialog';
 import { ShieldQuestion } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { narrowQuery, touchQuery } from '../platform/browser';
 import { ApiError } from '../platform/api';
@@ -16,8 +16,10 @@ import { Drawer } from './drawer';
 import { DropZone } from './drop-zone';
 import { Header } from './header';
 import { Home } from './home';
-import { useAuth, useMedia, usePreference, useTheme } from './hooks';
+import { useAuth, useMedia, usePreference } from './hooks';
 import type { Ports } from './hooks';
+import { SetupGate, type Theme } from './setup';
+import { SetupCall } from './setup-call';
 import { TasksPanel } from './tasks-panel';
 import { Thread } from './thread';
 import { useInput } from './use-input';
@@ -210,14 +212,12 @@ interface ActivityProps {
   answer: Answer | undefined;
 }
 
-export function App({ ports }: { ports: Ports }) {
+function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
   const [settings, setSettings] = useState(false);
   const [answerNotice, setAnswerNotice] = useState<string>();
   const settingsButton = useRef<HTMLButtonElement>(null);
   const conversationsButton = useRef<HTMLButtonElement>(null);
-  const ws = useWorkspace(ports);
   const panels = usePanels(ports);
-  const theme = useTheme(ports);
   const auth = useAuth(ports);
   const sendAnswer: Answer = async (value) => {
     setAnswerNotice(undefined);
@@ -284,5 +284,39 @@ export function App({ ports }: { ports: Ports }) {
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
     </Tooltip.Provider>
+  );
+}
+
+function WorkspaceApp({
+  ports,
+  firstCall,
+  theme,
+  finishSetup,
+}: {
+  ports: Ports;
+  firstCall: boolean;
+  theme: Theme;
+  finishSetup: () => void;
+}) {
+  const ws = useWorkspace(ports);
+  const active = ws.state.phase === 'active';
+  useEffect(() => {
+    if (firstCall && active) finishSetup();
+  }, [firstCall, active, finishSetup]);
+  return firstCall && !active ? (
+    <SetupCall ports={ports} theme={theme} ws={ws} skip={finishSetup} />
+  ) : (
+    <WorkspaceView ports={ports} theme={theme} ws={ws} />
+  );
+}
+
+export function App({ ports }: { ports: Ports }) {
+  return (
+    <SetupGate
+      ports={ports}
+      workspace={(firstCall, theme, finishSetup) => (
+        <WorkspaceApp ports={ports} firstCall={firstCall} theme={theme} finishSetup={finishSetup} />
+      )}
+    />
   );
 }

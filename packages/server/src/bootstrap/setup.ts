@@ -8,43 +8,49 @@ import type {
   SetupResult,
 } from '@ovh/core/contracts';
 import { SetupFailure, type SetupControl } from '../ingress/setup';
-import { validateLiveModel } from './model-check';
-import { createLayer, digest } from '../platform/runtime';
+import { createLayer, digest, environment } from '../platform/runtime';
 import { LinuxKeychainUnavailable, secretStore, type SecretOptions } from '../platform/secrets';
 import { configuration, type LaunchOptions } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
 import type { LiveRegistry } from './live-registry';
+import { validateLiveModel } from './model-check';
 import { dispatcherSecrets, liveSecrets } from './secrets';
 
 type Loaded = ReturnType<typeof configuration>;
 type Profile = RuntimeConfig['profile'];
 type StoreName = SetupResult['store'];
+type Starter = {
+  provider: string;
+  reference: string;
+  defaults: LiveSetupDefaults;
+  maxCostUsd?: number;
+};
 
 export function setupSecretName(home: string, provider: string): string {
   return `${provider}.setup.${digest.hash(home)}`;
 }
 
 function starterProfile(
-  input: { provider: string; name: string; defaults: LiveSetupDefaults },
+  { provider, reference, defaults, maxCostUsd }: Starter,
   store: StoreName,
   model?: string,
 ): ConfigLayer {
-  const { provider, name, defaults } = input;
   return {
     config_version: 1,
     profile: {
-      language: defaults.language ?? 'en',
+      ...(defaults.language ? { language: defaults.language } : {}),
       prompt:
         defaults.prompt ??
-        'Have a natural conversation. Answer the user directly, and stay quiet when no one is speaking.',
-      secret_store: store,
+        'Have a natural conversation. Reply in the language the user speaks. Answer the user directly, and stay quiet when no one is speaking.',
+      ...(store === 'env' ? {} : { secret_store: store }),
       live: {
         adapter: provider,
         adapters: {
           [provider]: {
             ...(model ? { model } : {}),
             ...defaults.settings,
-            secrets: { api_key: `secret:${name}` },
+            ...(maxCostUsd === undefined ? {} : { maxCostUsd }),
+            secrets: { api_key: reference },
           },
         },
       },
@@ -87,7 +93,8 @@ async function liveIssue(
 }
 
 type SetupCandidate = {
-  starter: { provider: string; name: string; defaults: LiveSetupDefaults };
+  starter: Starter;
+  credential: Credential;
   model: string;
   definition: RegisteredLiveAdapter;
 };
@@ -97,7 +104,9 @@ interface SavedKey {
   rollback?: () => Promise<void>;
 }
 
-async function persistKey(options: SecretOptions, name: string, key: string): Promise<SavedKey> {
+async function persistKey(options: SecretOptions, credential: Credential): Promise<SavedKey> {
+  if (credential.kind === 'env') return { store: 'env' };
+  const { name, key } = credential;
   try {
     return await writeKey(secretStore('bun', options), { name, key, store: 'bun' });
   } catch (error) {
@@ -124,6 +133,8 @@ async function writeKey(
 }
 
 async function profileSaveFailure(saved: SavedKey): Promise<SetupFailure> {
+  if (saved.store === 'env')
+    return new SetupFailure('profile_save_failed', 500, 'Profile creation failed. Retry setup.');
   if (saved.rollback) {
     try {
       await saved.rollback();
@@ -153,15 +164,66 @@ interface SetupOptions {
   open(): boolean;
 }
 
+type Credential = { kind: 'secret' | 'env'; name: string; key: string };
+
+function environmentVariable({ descriptor }: RegisteredLiveAdapter) {
+  return descriptor.secrets.find(({ slot }) => slot === 'api_key')?.defaultEnv;
+}
+
+function setupProviders({ registry, launch }: SetupOptions): ReturnType<SetupControl['providers']> {
+  if (!configuration(launch).canCreateDefault) return [];
+  return registry.setupProviders.flatMap((definition) => {
+    if (!definition.setup || !definition.listModels) return [];
+    const { id, label } = definition.descriptor;
+    const { keyUrl, costNote } = definition.setup;
+    const variable = environmentVariable(definition);
+    return [
+      {
+        id,
+        label,
+        keyUrl,
+        costNote,
+        ...(variable && environment(variable) ? { environmentVariable: variable } : {}),
+      },
+    ];
+  });
+}
+
+function setupCredential(
+  input: SetupInput,
+  definition: RegisteredLiveAdapter,
+  home: string,
+): Credential {
+  if ('key' in input)
+    return { kind: 'secret', name: setupSecretName(home, input.provider), key: input.key };
+  const name = environmentVariable(definition);
+  const key = name && environment(name);
+  if (!name || !key)
+    throw new SetupFailure(
+      'environment_key_missing',
+      422,
+      'The provider environment key is missing',
+    );
+  return { kind: 'env', name, key };
+}
+
 function setupCandidate(input: SetupInput, options: SetupOptions): SetupCandidate {
-  const definition = options.registry.definitions.find(
+  const definition = options.registry.setupProviders.find(
     ({ descriptor }) => descriptor.id === input.provider,
   );
   if (!definition?.setup || !definition.listModels)
     throw new SetupFailure('unsupported_provider', 400, 'This Live adapter does not support setup');
-  const name = setupSecretName(options.home, input.provider);
-  const starter = { provider: input.provider, name, defaults: definition.setup };
-  const candidate = configuration(options.launch, starterProfile(starter, 'bun'));
+  const credential = setupCredential(input, definition, options.home);
+  const starter = {
+    provider: input.provider,
+    reference: `${credential.kind}:${credential.name}`,
+    defaults: definition.setup,
+    ...(input.maxCostUsd === undefined ? {} : { maxCostUsd: input.maxCostUsd }),
+  };
+  const candidate = configuration(
+    options.launch,
+    starterProfile(starter, credential.kind === 'env' ? 'env' : 'bun'),
+  );
   options.prepare(candidate);
   const profile = candidate.config.values.profile;
   const { descriptor, resolved } = options.registry.resolveLive(profile);
@@ -173,6 +235,7 @@ function setupCandidate(input: SetupInput, options: SetupOptions): SetupCandidat
     );
   return {
     starter,
+    credential,
     model: resolved.connection.model,
     definition,
   };
@@ -212,15 +275,18 @@ async function completeSetup(
       'Setup requires an unconfigured default profile. Repair an existing profile through its configured credential reference.',
     );
   const candidate = setupCandidate(input, options);
-  await validateLiveModel(input.key, candidate.definition, candidate.model, ports.liveModelGet);
+  await validateLiveModel(
+    candidate.credential.key,
+    candidate.definition,
+    candidate.model,
+    ports.liveModelGet,
+  );
   if (!options.open() || !configuration(launch).canCreateDefault)
     throw new SetupFailure('profile_conflict', 409, 'The setup target changed');
-  const saved = await persistKey(secrets, candidate.starter.name, input.key).catch(
-    (error: unknown) => {
-      if (error instanceof SetupFailure) throw error;
-      throw new SetupFailure('key_save_failed', 500, 'The API key could not be saved');
-    },
-  );
+  const saved = await persistKey(secrets, candidate.credential).catch((error: unknown) => {
+    if (error instanceof SetupFailure) throw error;
+    throw new SetupFailure('key_save_failed', 500, 'The API key could not be saved');
+  });
   const { store } = saved;
   try {
     if (!options.open()) throw new Error('Server is closing');
@@ -246,6 +312,7 @@ export function setupControl(options: SetupOptions): SetupControl {
 
   return {
     issue: () => liveIssue(options.profile(), registry, secrets, ports),
+    providers: () => setupProviders(options),
     async write(input) {
       if (writing) throw new SetupFailure('setup_in_progress', 409, 'Setup is already in progress');
       writing = true;

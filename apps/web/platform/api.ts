@@ -8,10 +8,15 @@ import type {
   ConversationPage,
   ConversationSelection,
   ConversationView,
+  SetupInput,
+  SetupResult,
+  SetupStatus,
   TranscriptEntry,
 } from '@ovh/core/contracts';
 
 export interface Api {
+  setupStatus(): Promise<SetupStatus>;
+  saveSetup(input: SetupInput): Promise<SetupResult>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
   saveEarconSettings(
     value: import('@ovh/core/contracts').EarconSettingsInput,
@@ -48,6 +53,7 @@ export class ApiError extends Error {
     readonly status: number,
     /** The server's own explanation, when it gave one. */
     readonly reason?: string,
+    readonly code?: string,
   ) {
     super(reason ?? `Request failed with status ${status}`);
   }
@@ -55,10 +61,11 @@ export class ApiError extends Error {
 const base = '/v1/conversations';
 
 async function failure(response: Response): Promise<ApiError> {
-  const body = (await response.json().catch(() => ({}))) as { error?: unknown };
+  const body = (await response.json().catch(() => ({}))) as { error?: unknown; code?: unknown };
   return new ApiError(
     response.status,
     typeof body.error === 'string' && response.status < 500 ? body.error : undefined,
+    typeof body.code === 'string' ? body.code : undefined,
   );
 }
 async function base64(file: Blob): Promise<string> {
@@ -67,6 +74,17 @@ async function base64(file: Blob): Promise<string> {
   for (let start = 0; start < bytes.length; start += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
   return btoa(binary);
+}
+
+async function saveSetup(fetch: typeof globalThis.fetch, input: SetupInput): Promise<SetupResult> {
+  const response = await fetch('/v1/setup', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw await failure(response);
+  return (await response.json()) as SetupResult;
 }
 
 export function httpApi(
@@ -91,6 +109,8 @@ export function httpApi(
     return (await response.json()) as T;
   }
   return {
+    setupStatus: () => json('/v1/setup'),
+    saveSetup: (input) => saveSetup(fetch, input),
     earconSettings: () => json('/v1/settings/earcons'),
     saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),
     liveSettings: () => json('/v1/settings/live'),
