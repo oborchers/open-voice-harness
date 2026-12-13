@@ -281,8 +281,8 @@ as speakable context, with the original result available in the conversation.
 Each append stays within the 500-token provider limit.
 
 The [Create session reference][openai-create] allows 0 to 800 ms for the
-automatic acknowledgement delay in both modes. OVH uses 800 ms when spoken
-progress is enabled unless the profile supplies another value. This controls
+automatic acknowledgement delay in both modes. OVH forwards the setting when the profile
+supplies it and otherwise uses the provider default. The setting controls
 when OpenAI requests an acknowledgement. The model may speak earlier, and a
 commentary or thinking append cancels pending acknowledgements. Sources
 checked on 2026-12-13.

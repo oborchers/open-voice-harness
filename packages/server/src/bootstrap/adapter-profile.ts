@@ -83,7 +83,6 @@ export function adapterInput(
     explicitSettings,
     ...(options === undefined ? {} : { options }),
     hasPrompt: Boolean(profile.prompt),
-    toolProgress: profile.tools?.live_progress_ms !== 0,
     idle: profile.idle,
     localDetector: profile.detector,
     renewalMinSeconds: profile.recovery?.renewalMinSeconds,

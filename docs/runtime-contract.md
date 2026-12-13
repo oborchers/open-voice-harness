@@ -1390,8 +1390,10 @@ an explicit external-content marker. Success, denial, unavailable tools, invalid
 arguments, errors and timeouts all use this boundary. Sources use `tool:<name>`,
 `file:<absolute-path>`, `web:<final-url>` and `hook:<command>`.
 
-Voice tools send a pending result after `live_wait_ms` while the effect keeps
-running. The original tool deadline, authorization and ordering still apply.
+Both Live timers start when the authorized tool begins running. Time spent
+waiting for approval or for an earlier tool does not count. After
+`live_wait_ms`, the provider gets a pending result and later tools can start.
+The original effect continues under its existing execution deadline.
 Set `live_wait_ms = 0` to leave the provider waiting for the normal result.
 Set `live_progress_ms = 0` to disable the spoken progress update. Profiles can
 override `tool_progress` and `tool_pending` under `profile.strings`. German
@@ -1399,9 +1401,10 @@ language profiles use the corresponding keys ending in `_de`.
 
 The journal and the back-channel record the deferred outcome together. The
 back-channel delivers it during a pause, or the conversation retains it if
-the caller hangs up. If speech might have reached the caller before a
-disconnect, the transcript keeps the result available without automatically
-speaking it again. A process restart still marks an unfinished effect unknown.
+the caller hangs up. If the transport leaves delivery uncertain, OVH attempts
+to speak the result at most once and keeps it available in the transcript.
+An unfinished detached effect cannot resume after a server restart. Its
+journal entry becomes `unknown`, and its result is no longer available.
 
 **Hosted search boundary.** The provider automatically delivers search content to
 its Dispatcher as tool output, before OVH can wrap it. OVH logs completed

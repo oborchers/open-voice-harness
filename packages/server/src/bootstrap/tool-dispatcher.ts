@@ -23,6 +23,7 @@ interface PendingCall {
   event: ToolRequest;
   abort: AbortController;
   deferred?: true;
+  slot: PromiseWithResolvers<void>;
   clearTimers?: () => void;
 }
 
@@ -103,7 +104,12 @@ export class ToolDispatcher {
   private request(event: ToolRequest): void {
     const key = JSON.stringify([event.providerGen, event.callScope, event.callId]);
     if (this.pending.has(key)) return;
-    const pending = { key, event, abort: new AbortController() };
+    const pending = {
+      key,
+      event,
+      abort: new AbortController(),
+      slot: Promise.withResolvers<void>(),
+    };
     this.pending.set(key, pending);
     if (!event.batchSize) {
       void this.run([pending]);
@@ -157,7 +163,6 @@ export class ToolDispatcher {
       event,
       abort: { signal },
     } = entry;
-    this.watch(entry);
     return this.options.gate.run(
       {
         ...correlation(event),
@@ -168,7 +173,8 @@ export class ToolDispatcher {
       () => !this.closed && !signal.aborted,
       {
         signal,
-        schedule,
+        schedule: (run) => schedule(run, entry.slot.promise),
+        onStarted: () => this.watch(entry),
         onFinished: (result) => {
           if (entry.deferred)
             this.options.background?.result(voiceToolName(event.name, input), result);
@@ -218,6 +224,7 @@ export class ToolDispatcher {
     if (this.generation !== event.providerGen || entry.abort.signal.aborted) return;
     if (!this.options.gate.defer(correlation(event))) return;
     entry.deferred = true;
+    entry.slot.resolve();
     const result = this.envelope(
       `pending:${event.callId}`,
       JSON.stringify({ status: 'pending', message: instruction }),

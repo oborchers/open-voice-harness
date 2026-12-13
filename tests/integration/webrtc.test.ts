@@ -740,9 +740,7 @@ test('a slow WebRTC tool reports progress and unblocks Responses over the sideba
   });
   await b.until('connection', 'webrtc_answer');
   await b.until('ready');
-  expect(p.requests[0]?.body).toMatchObject({
-    session: { delegation: { acknowledgement_delay_ms: 800 } },
-  });
+  expect(p.requests[0]?.body).not.toHaveProperty('session.delegation.acknowledgement_delay_ms');
   const progress = p.wait('session.commentary.append');
   const pending = p.wait('response.item.create');
   const continued = p.wait('response.create');

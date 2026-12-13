@@ -39,10 +39,6 @@ export function gptConnection(input: LiveAdapterInput): LiveConnectionConfig {
     audioFormat,
     wakeThreshold,
   } = input.settings;
-  // OpenAI allows up to 800 ms. Explicit values take precedence.
-  const provider = input.toolProgress
-    ? { acknowledgement_delay_ms: 800, ...input.options }
-    : input.options;
   const options = {
     ...(typeof responsesModel === 'string' ? { backendModel: responsesModel } : {}),
     ...(typeof responsesEffort === 'string' ? { backendEffort: responsesEffort } : {}),
@@ -55,7 +51,7 @@ export function gptConnection(input: LiveAdapterInput): LiveConnectionConfig {
       ? { audioFormat }
       : {}),
     ...(typeof wakeThreshold === 'number' ? { wakeThreshold } : {}),
-    ...(provider === undefined ? {} : { provider }),
+    ...(input.options === undefined ? {} : { provider: input.options }),
   };
   return { ...modelAndVoice(input), options };
 }

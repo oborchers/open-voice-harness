@@ -103,6 +103,7 @@ export class EffectGate {
           onStart: () => {
             if (!this.journal.running(call, this.options.boundary.now()))
               throw new Error('Tool execution interrupted');
+            options.onStarted?.();
           },
         });
       } catch (error) {

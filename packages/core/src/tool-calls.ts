@@ -45,7 +45,11 @@ export class ToolCalls {
   }
   running(call: Call, startedAt: string): boolean {
     const current = this.store.record(call.id) as Call | undefined;
-    if (current?.state !== 'requested' && current?.state !== 'waiting_input') return false;
+    if (
+      current?.sessionId !== this.sessionId ||
+      (current.state !== 'requested' && current.state !== 'waiting_input')
+    )
+      return false;
     const data = this.data(current);
     this.store.putRecord({
       ...current,
@@ -58,7 +62,7 @@ export class ToolCalls {
   }
   defer(input: Pick<ToolCallData, 'scope' | 'providerCallId'>): boolean {
     const call = this.store.callByKey(this.sessionId, input);
-    if (!call || !interruptedState(call.state)) return false;
+    if (call?.state !== 'running') return false;
     call.data = { ...(call.data as Record<string, JsonValue>), deferred: true };
     this.store.putRecord(call);
     return true;
