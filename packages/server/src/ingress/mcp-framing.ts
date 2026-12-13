@@ -1,3 +1,4 @@
+import { version as buildVersion } from '../version';
 import { McpError, object, requireTasks } from './mcp-task';
 
 export interface McpRequest {
@@ -91,7 +92,7 @@ export function classicHandshake(request: Request, body: unknown): Response | nu
     result: {
       protocolVersion: classicVersions.includes(requested) ? requested : classicVersions[0],
       capabilities: { tools: {} },
-      serverInfo: { name: 'open-voice-harness', version: '0.0.0' },
+      serverInfo: { name: 'open-voice-harness', version: buildVersion },
     },
   });
 }

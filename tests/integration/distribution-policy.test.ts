@@ -62,9 +62,9 @@ test('PR checks cover Linux and macOS, Bun and dependency caches, cancellation a
   expect(job.steps.some((step) => step.run === 'bun run check')).toBe(true);
 });
 
-test('platform builds cover all targets and only manual tag dispatch can create a draft', async () => {
+test('tag pushes publish after all platform and Homebrew checks', async () => {
   const builds = await workflow('platform-builds');
-  expect(builds.on).toEqual({ push: { tags: ['v*'] }, workflow_dispatch: null });
+  expect(builds.on).toEqual({ push: { tags: ['v*'] } });
   expect(builds.permissions).toEqual({ contents: 'read' });
   const job = builds.jobs.build!;
   expect(job.strategy?.matrix.include?.map((item) => item.target).sort()).toEqual([
@@ -80,14 +80,28 @@ test('platform builds cover all targets and only manual tag dispatch can create 
   expect(job.steps.some((step) => step.uses?.startsWith('actions/upload-artifact@'))).toBe(true);
   expect(job.steps.every((step) => !step.run?.includes('gh release'))).toBe(true);
   expect(job.permissions).toBeUndefined();
-  const caches = job.steps.filter((step) => step.uses?.startsWith('actions/cache@'));
-  expect(caches).toHaveLength(2);
-  expect(caches.every((step) => step.if === "github.ref_type != 'tag'")).toBe(true);
-  const release = builds.jobs.release!;
-  expect(release.needs).toBe('build');
-  expect(release.if).toBe(
-    "github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')",
+  expect(job.strategy?.matrix.include?.find((item) => item.target === 'darwin-x64')?.runner).toBe(
+    'macos-15-intel',
   );
+  expect(
+    job.steps.find((step) => step.run?.startsWith('bun scripts/distribution-smoke.ts'))?.if,
+  ).toBeUndefined();
+  expect(job.steps.find((step) => step.run?.includes('docker run --rm --network=none'))?.if).toBe(
+    "runner.os == 'Linux'",
+  );
+  const homebrew = builds.jobs.homebrew!;
+  expect(homebrew.needs).toBe('build');
+  expect(homebrew.permissions).toBeUndefined();
+  const brewGate = homebrew.steps.find((step) => step.run?.includes('render-formula.py'))?.run;
+  for (const command of [
+    'brew style',
+    'brew audit --formula',
+    'brew install --formula',
+    'brew test',
+  ])
+    expect(brewGate).toContain(command);
+  const release = builds.jobs.release!;
+  expect(release.needs).toBe('homebrew');
   expect(release.permissions).toEqual({
     contents: 'write',
     'id-token': 'write',
@@ -102,13 +116,11 @@ test('platform builds cover all targets and only manual tag dispatch can create 
     'release-assets/ovh-linux-arm64.tar.gz',
     'release-assets/ovh-linux-x64.tar.gz',
   ]);
-  expect(release.steps.some((step) => step.run?.includes('render-formula.py'))).toBe(true);
-  expect(
-    release.steps.some(
-      (step) =>
-        step.run?.includes('gh release create') && step.run.includes('--draft --verify-tag'),
-    ),
-  ).toBe(true);
+  expect(release.steps.some((step) => step.run?.includes('release-notes.py'))).toBe(true);
+  const publish = release.steps.find((step) => step.run?.includes('gh release create'))?.run;
+  expect(publish).toContain('--verify-tag --notes-file ../release-notes.md');
+  expect(publish).not.toContain('--draft');
+  expect(publish).not.toContain('--generate-notes');
 });
 
 test('active workflows pin every action to a commit and Go to an exact version', async () => {
@@ -122,4 +134,19 @@ test('active workflows pin every action to a commit and Go to an exact version',
       }
     }
   }
+});
+
+test('release notes stop at the next version and require a matching section', () => {
+  const extract = (tag: string) =>
+    Bun.spawnSync(['python3', 'packaging/release-notes.py', tag, '/dev/stdin'], {
+      stdin: Buffer.from(
+        '# Changelog\n\n## v1.2.3\n\n### Changes\n\nFix startup.\n\n## v1.2.2\n\nPrior release.\n',
+      ),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+  const notes = extract('v1.2.3');
+  expect(notes.exitCode).toBe(0);
+  expect(notes.stdout.toString()).toBe('### Changes\n\nFix startup.\n');
+  expect(extract('v1.2').exitCode).toBe(1);
 });

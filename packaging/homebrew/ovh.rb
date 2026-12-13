@@ -1,8 +1,6 @@
-# Render with render-formula.py using the archives from one release.
 class Ovh < Formula
   desc "Headless voice harness for local tools and coding agents"
   homepage "https://github.com/oborchers/open-voice-harness"
-  version "@VERSION@"
   license "MIT"
 
   on_macos do
@@ -36,8 +34,8 @@ class Ovh < Formula
     end
     begin
       sleep 2
-      assert_match '"session"', shell_output("curl --fail http://127.0.0.1:17878/v1/session")
-      assert_match "<!doctype html>", shell_output("curl --fail http://127.0.0.1:17878/")
+      assert_equal "ok #{version}", shell_output("curl --fail --silent http://127.0.0.1:17878/healthz").strip
+      assert_match "<!doctype html>", shell_output("curl --fail --silent http://127.0.0.1:17878/")
     ensure
       Process.kill("TERM", pid)
       Process.wait(pid)

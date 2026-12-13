@@ -1,13 +1,12 @@
-name: Platform builds and release draft
+name: Platform builds and release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: builds-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
     strategy:
@@ -17,7 +16,7 @@ jobs:
           - target: darwin-arm64
             runner: macos-latest
           - target: darwin-x64
-            runner: macos-latest
+            runner: macos-15-intel
           - target: linux-x64
             runner: ubuntu-latest
           - target: linux-arm64
@@ -25,31 +24,22 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
-      OVH_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      OVH_RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: github.ref_type != 'tag'
-        with:
-          path: ~/.bun
-          key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.5
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: github.ref_type != 'tag'
-        with:
-          path: |
-            node_modules
-            apps/*/node_modules
-            packages/*/node_modules
-          key: dependencies-${{ runner.os }}-${{ runner.arch }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
       - run: bun run build:distribution --target=${{ matrix.target }}
-      - if: matrix.target == 'darwin-arm64' || startsWith(matrix.target, 'linux-')
-        run: bun scripts/distribution-smoke.ts dist/distribution/ovh-${{ matrix.target }}.tar.gz
+      - run: bun scripts/distribution-smoke.ts dist/distribution/ovh-${{ matrix.target }}.tar.gz
+      - name: Test the Linux installer and archive without network access
+        if: runner.os == 'Linux'
+        run: |
+          docker build -f tests/distribution/Dockerfile -t ovh-distribution-smoke .
+          docker run --rm --network=none -e "OVH_EXPECTED_VERSION=${OVH_RELEASE_TAG#v}" ovh-distribution-smoke
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ovh-${{ matrix.target }}
@@ -57,9 +47,47 @@ jobs:
             dist/distribution/ovh-${{ matrix.target }}.tar.gz
             dist/distribution/ovh-${{ matrix.target }}.tar.gz.sha256
           if-no-files-found: error
-  release:
-    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+  homebrew:
     needs: build
+    runs-on: macos-latest
+    timeout-minutes: 10
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ovh-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify the archives and test the rendered formula
+        env:
+          TAG: ${{ github.ref_name }}
+          HOMEBREW_CACHE: ${{ runner.temp }}/ovh-brew-cache
+        run: |
+          tap=ovh-ci/validation
+          brew tap-new --no-git "$tap"
+          formula="$(brew --repository "$tap")/Formula/ovh.rb"
+          python3 packaging/homebrew/render-formula.py "$TAG" release-assets > "$formula"
+          brew style "$formula"
+          brew trust --formula "$tap/ovh"
+          brew audit --formula "$tap/ovh"
+          # Preload the candidate because its public download URL does not exist yet.
+          cache_path=$(brew --cache --build-from-source --formula "$tap/ovh")
+          mkdir -p "$(dirname "$cache_path")"
+          cp release-assets/ovh-darwin-arm64.tar.gz "$cache_path"
+          brew install --formula "$tap/ovh"
+          brew test "$tap/ovh"
+          cp "$formula" ovh.rb
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: homebrew-formula
+          path: ovh.rb
+          if-no-files-found: error
+  release:
+    needs: homebrew
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -75,12 +103,11 @@ jobs:
           pattern: ovh-*
           path: release-assets
           merge-multiple: true
-      - name: Verify the archives and render the tap formula
+      - name: Read the release notes and verify the installer syntax
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          mkdir -p tap/Formula
-          python3 packaging/homebrew/render-formula.py "$TAG" release-assets > tap/Formula/ovh.rb
+          python3 packaging/release-notes.py "$TAG" CHANGELOG.md > release-notes.md
           sh -n install/ovh-installer.sh
           cp install/ovh-installer.sh release-assets/
       - name: Attest the four distribution archives
@@ -91,12 +118,7 @@ jobs:
             release-assets/ovh-darwin-x64.tar.gz
             release-assets/ovh-linux-arm64.tar.gz
             release-assets/ovh-linux-x64.tar.gz
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: homebrew-formula
-          path: tap/Formula/ovh.rb
-          if-no-files-found: error
-      - name: Create the draft for the existing tag
+      - name: Publish the release
         working-directory: release-assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -108,4 +130,4 @@ jobs:
             assets+=("$asset" "$asset.sha256")
           done
           gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
-            --draft --verify-tag --generate-notes --title "Open Voice Harness $TAG"
+            --verify-tag --notes-file ../release-notes.md --title "Open Voice Harness $TAG"
