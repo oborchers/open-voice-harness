@@ -23,6 +23,7 @@ interface Call {
 }
 interface Update {
   sessionUpdate: string;
+  currentModeId?: string;
   content: { type: string; text: string; resource: { text: string; blob: string } };
   entries: { content: string }[];
 }
@@ -275,9 +276,15 @@ test('external REST and MCP continue only an owned session, preserve history sep
   expect(
     result.filter((entry) => entry.phase === 'history').map((entry) => entry.update!.content.text),
   ).toEqual(['Prior user prompt', 'Prior answer']);
-  expect(result.find((entry) => entry.phase === 'turn')!.update!.content.text).toBe(
-    'Neue Antwort 🔊',
+  const updates = result
+    .filter((entry) => entry.phase === 'turn')
+    .flatMap((entry) => (entry.update ? [entry.update] : []));
+  const mode = updates.find((update) => update.sessionUpdate === 'current_mode_update');
+  expect(mode?.currentModeId).toBe('ask');
+  const answer = updates.find(
+    (update) => update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text',
   );
+  expect(answer?.content.text).toBe('Neue Antwort 🔊');
   expect(f.messages()).toEqual(calls);
 });
 

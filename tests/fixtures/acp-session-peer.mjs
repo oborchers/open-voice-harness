@@ -3,6 +3,7 @@ import { appendFileSync } from 'node:fs';
 
 const [log, variant = 'full'] = process.argv.slice(2);
 let sessionId = `session-${process.pid}`;
+let pendingModeUpdate = false;
 const send = (payload) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...payload }) + '\n');
 const update = (payload) => send({ method: 'session/update', params: { sessionId, update: payload } });
 const block = (content, sessionUpdate = 'agent_message_chunk') => update({ sessionUpdate, content });
@@ -75,7 +76,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       block({ type: 'text', text: 'Prior answer' });
     }
     reply(settings());
-    update({ sessionUpdate: 'current_mode_update', currentModeId: 'ask' });
+    pendingModeUpdate = true;
   } else if (method === 'session/set_config_option') {
     if (variant === 'setter-error') {
       send({ id, error: { code: -32602, message: 'Cannot set option' } });
@@ -88,5 +89,12 @@ for await (const line of createInterface({ input: process.stdin })) {
     reply({ configOptions: configs });
     update({ sessionUpdate: 'config_option_update', configOptions: configs });
   } else if (method === 'session/set_model' || method === 'session/set_mode') reply({});
-  else if (method === 'session/prompt') turn(params.prompt, reply);
+  else if (method === 'session/prompt') {
+    // Deliver the notification queued at load or resume after the next prompt arrives.
+    if (pendingModeUpdate) {
+      pendingModeUpdate = false;
+      update({ sessionUpdate: 'current_mode_update', currentModeId: 'ask' });
+    }
+    turn(params.prompt, reply);
+  }
 }
