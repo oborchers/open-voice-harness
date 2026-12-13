@@ -778,6 +778,10 @@ export interface AttemptData {
   transportAccepted?: boolean;
   accepted?: boolean;
   interruptionReason?: "speech" | "manual";
+  /**
+   * This attempt predates the caller's request to hear deferred items.
+   */
+  beforeResume?: true;
   progress?: PlaybackProgress;
 }
 /**
@@ -3056,6 +3060,10 @@ export interface MessageData {
   requestId?: RequestId;
   answer?: RequestAnswer;
   originId?: string;
+  /**
+   * The caller set this item aside. It will be offered again only at the caller's request.
+   */
+  deferred?: true;
   idempotency_key?: string;
   requestedPriority?: MessagePriority;
   options?: AgentOption[];
@@ -3084,6 +3092,16 @@ export interface MessageLookup {
 export interface AskAnswerInput {
   msg_id: string;
   answer: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "MessageDeferInput".
+ */
+export interface MessageDeferInput {
+  /**
+   * Exact messageId from the back channel, or null only if the caller asks to defer all open back-channel items.
+   */
+  msg_id: string | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

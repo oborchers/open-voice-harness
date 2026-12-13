@@ -47,7 +47,7 @@ import { AcpOutput } from './acp-output';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
-const deliverableMessages = `${queuedMessages} AND json_extract(value,'$.data.callEnded') IS NULL`;
+const deliverableMessages = `${queuedMessages} AND json_extract(value,'$.data.callEnded') IS NULL AND json_extract(value,'$.data.deferred') IS NULL`;
 type Row = { value: string };
 export interface EventScope {
   folder: string;

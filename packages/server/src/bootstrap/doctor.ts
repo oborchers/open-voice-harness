@@ -101,7 +101,11 @@ function startupCatalog(
     const services = toolServices(store, store.resume(loaded.cwd).id, structuredClone(loaded));
     const bound = services.bind(services.createGate());
     try {
-      for (const definition of agentToolCatalog({ approvalMode: true, askAnswer: true }))
+      for (const definition of agentToolCatalog({
+        approvalMode: true,
+        askAnswer: true,
+        backchannel: true,
+      }))
         bound.register(definition, () => Promise.reject(new Error('Doctor does not invoke tools')));
       const catalog = voiceToolCatalog(loaded.config.values.profile, {
         ...services.voiceTools,

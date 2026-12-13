@@ -146,6 +146,29 @@ export const agentDefinitions: LiveTool[] = [
     },
   },
   {
+    name: 'message_defer',
+    description:
+      'Set aside an open back-channel message or question when the caller says ignore it, later, or not now. Use its exact msg_id. Use null only when the caller asks to set aside all open items.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        msg_id: {
+          type: ['string', 'null'],
+          description:
+            'Exact messageId from the back channel, or null only if the caller asks to defer all open back-channel items.',
+        },
+      },
+      required: ['msg_id'],
+    },
+  },
+  {
+    name: 'message_resume',
+    description:
+      'Schedule deferred messages and questions for spoken delivery at a pause. Call only when the caller asks what is still open or asks to hear deferred items. Let delivery speak them.',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
+  },
+  {
     name: 'agent_tasks',
     description:
       'Read up to 10 session tasks with observed status, agent and title. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list.',

@@ -39,7 +39,17 @@ export function taskState(view: MessageView): Record<string, unknown> {
     (view.details.type === 'notify' && ['heard', 'context_accepted'].includes(state))
   )
     return { ...base, status: 'completed', result: toolResult(view) };
-  return { ...base, status: 'working' };
+  const last = view.attempts.at(-1);
+  const interrupted = last?.state === 'interrupted' && !last.data.beforeResume;
+  return {
+    ...base,
+    status: 'working',
+    ...(view.details.deferred
+      ? { statusMessage: 'Deferred by the caller' }
+      : interrupted
+        ? { statusMessage: 'Voice delivery interrupted' }
+        : {}),
+  };
 }
 export function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
