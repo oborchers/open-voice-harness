@@ -104,8 +104,8 @@ changing how you work.
 
 ## Install and start
 
-These commands will be available after the first GitHub release. The installer
-supports macOS and Linux on arm64 and x64.
+Install the latest [GitHub release](https://github.com/oborchers/open-voice-harness/releases/latest).
+The installer supports macOS and glibc-based Linux on arm64 and x64.
 
 ```sh
 curl -LsSf https://github.com/oborchers/open-voice-harness/releases/latest/download/ovh-installer.sh | sh
@@ -554,7 +554,7 @@ The offline checks replace voice providers and agent processes with fakes. They
 verify setup and task delivery without paid calls. Real speech, provider logins
 and acoustic playback still require a manual check.
 
-For development, install Python 3.9 or later, `gitleaks` and `oasdiff`, then run `bun run check`.
+See the [contribution guide](CONTRIBUTING.md) to set up a fork and run the checks.
 See the [lean test strategy](docs/test-strategy.md) and required
 [release listening checklist](docs/release-listening-checklist.md).
 The [neutrality evidence](docs/neutrality.md) describes the isolated process test,
