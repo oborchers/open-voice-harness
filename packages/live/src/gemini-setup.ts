@@ -1,5 +1,6 @@
 import type { LiveConnect } from '@ovh/core/contracts';
 import { geminiDeclarations } from './gemini-tools';
+import { quoted } from './protocol';
 
 function activityDetection(input: LiveConnect) {
   if (input.interruptionSource === 'local') return { disabled: true };
@@ -16,7 +17,7 @@ function activityDetection(input: LiveConnect) {
   };
 }
 
-export function geminiSetup(input: LiveConnect) {
+export function geminiSetup(input: LiveConnect, handle?: string) {
   const declarations = geminiDeclarations(input.tools);
   const automaticActivityDetection = activityDetection(input);
   const { voice, language } = input;
@@ -34,7 +35,14 @@ export function geminiSetup(input: LiveConnect) {
             }
           : {}),
       },
-      systemInstruction: { parts: [{ text: input.instructions }] },
+      systemInstruction: {
+        parts: [
+          { text: input.instructions },
+          ...(!handle && input.historyBoundary ? [{ text: input.historyBoundary }] : []),
+        ],
+      },
+      sessionResumption: handle ? { handle } : {},
+      contextWindowCompression: { slidingWindow: {} },
       inputAudioTranscription: {},
       outputAudioTranscription: {},
       ...(Object.keys(automaticActivityDetection).length
@@ -43,4 +51,20 @@ export function geminiSetup(input: LiveConnect) {
       ...(declarations.length ? { tools: [{ functionDeclarations: declarations }] } : {}),
     },
   };
+}
+
+export function geminiRestoration(input: LiveConnect) {
+  const parts = [input.stateBrief, input.summaryBrief, input.historyBrief].flatMap((brief) =>
+    brief ? [{ text: quoted(brief) }] : [],
+  );
+  const turns = input.history.map((item) => ({
+    role: item.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: JSON.stringify({ history: item }) }],
+  }));
+  if (parts.length) {
+    const first = turns[0];
+    if (first?.role === 'user') first.parts.unshift(...parts);
+    else turns.unshift({ role: 'user', parts });
+  }
+  return turns.length ? { clientContent: { turns, turnComplete: false } } : undefined;
 }

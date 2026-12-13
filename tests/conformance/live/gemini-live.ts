@@ -73,6 +73,9 @@ export const geminiCases: LiveCase[] = detectionCases.map(
           },
         });
       });
+      await probe('context:compression', () => {
+        expect(setup).toHaveProperty('contextWindowCompression', { slidingWindow: {} });
+      });
       await probe('tools:native', () => verifyNativeTools(f, setup));
       await probe('audio', () => verifyAudio(f, source === 'local'));
       await probe('interruption:' + source, () => {
@@ -114,9 +117,51 @@ export const geminiCases: LiveCase[] = detectionCases.map(
         },
       });
       verifyUsage(f);
+      await probe('resume', () => verifyResumption(f));
     },
   }),
 );
+
+async function verifyResumption(f: LiveFixture): Promise<void> {
+  const { peer, events, live } = f;
+  expect(JSON.parse(peer.sent[0]!) as object).toMatchObject({
+    setup: { sessionResumption: {} },
+  });
+  peer.receive({ goAway: { timeLeft: '10s' } });
+  expect(peer.sockets).toHaveLength(1);
+  peer.receive({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } });
+  peer.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
+  peer.receive({ sessionResumptionUpdate: { resumable: true, newHandle: 'boundary' } });
+  expect(peer.sockets).toHaveLength(2);
+  await Promise.resolve();
+  expect(JSON.parse(peer.sent.at(-1)!) as object).toMatchObject({
+    setup: { sessionResumption: { handle: 'boundary' } },
+  });
+  const sent = peer.sent.length;
+  peer.receive({ setupComplete: {} });
+  expect(peer.sent).toHaveLength(sent);
+  expect(events.at(-1)).toMatchObject({
+    type: 'transportRenewed',
+    phase: 'completed',
+    providerGen: 7,
+  });
+  expect(events.filter(({ type }) => type === 'ready')).toHaveLength(1);
+  expect(events.some(({ type }) => type === 'closed')).toBe(false);
+  expect(live.sendText?.(f.envelope('New user turn.'))).toBe(true);
+  peer.receive({ sessionResumptionUpdate: { resumable: true, newHandle: 'unsafe' } });
+  peer.sockets[1]!.events.closed(1008);
+  expect(peer.sockets).toHaveLength(2);
+  expect(events.slice(-2)).toMatchObject([
+    {
+      type: 'transportRenewed',
+      phase: 'failed',
+      failure: 'unsafe_boundary',
+      providerGen: 7,
+      closeCode: 1008,
+    },
+    { type: 'closed', providerGen: 7, closeCode: 1008 },
+  ]);
+}
 
 function verifyNativeTools(f: LiveFixture, setup: object) {
   expect(f.live.capabilities.toolMode).toBe('native');

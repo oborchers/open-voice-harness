@@ -75,6 +75,7 @@ export class VoiceRelay implements AudioRelay {
   private started = false;
   private active = false;
   private ready = false;
+  private renewingTransport = false;
   private readonly context: VoiceRefresh;
   private stopped = false;
   private claimed = false;
@@ -133,7 +134,7 @@ export class VoiceRelay implements AudioRelay {
       stopPlayback: () => {
         this.session = options.store.connect(this.session.id, 'playback');
         this.interrupt();
-        this.welcomeTokenless();
+        this.signal('provider_generation');
       },
       pause: () => this.context.bridge(),
       closeProvider: () => this.closeProvider('idle_policy'),
@@ -205,7 +206,7 @@ export class VoiceRelay implements AudioRelay {
         const { clientGen, providerGen, playbackEpoch } = frame.header;
         if (this.idle.input(frame)) return;
         if (
-          this.ready &&
+          (this.ready || this.renewingTransport) &&
           this.options.store.accepts(this.session.id, { clientGen, providerGen, playbackEpoch })
         )
           this.options.live.sendAudio(frame);
@@ -264,7 +265,7 @@ export class VoiceRelay implements AudioRelay {
   private recordControl(control: AudioControl): void {
     if (control.type === 'activity') {
       this.idle.activity(control.speaking);
-      if (this.ready) this.options.live.activity?.(control.speaking);
+      if (this.ready || this.renewingTransport) this.options.live.activity?.(control.speaking);
     }
     this.idle.playback(control);
     recordPlaybackControl(this.options.store, this.session.id, control, this.options.live);
@@ -392,7 +393,7 @@ export class VoiceRelay implements AudioRelay {
     if (update) {
       this.signal('reconnecting');
       this.session = this.options.store.connect(this.session.id, 'playback');
-      this.welcomeTokenless();
+      this.signal('provider_generation');
     }
     before?.();
     const providerGen = this.session.providerGen;
@@ -405,17 +406,6 @@ export class VoiceRelay implements AudioRelay {
   private providerUnavailable(): void {
     this.signal('provider_unavailable');
     this.finish();
-  }
-  private welcomeTokenless(): void {
-    // Provider replacement changes generations without rotating client ownership.
-    this.send(
-      JSON.stringify({
-        type: 'connection',
-        reason: 'provider_generation',
-        providerGen: this.session.providerGen,
-        playbackEpoch: this.session.playbackEpoch,
-      }),
-    );
   }
   private retry(): void {
     this.closeProvider('error');
@@ -435,6 +425,7 @@ export class VoiceRelay implements AudioRelay {
     const active = this.active;
     this.active = false;
     this.ready = false;
+    this.renewingTransport = false;
     this.idle.providerClosed();
     if (active) {
       this.options.live.activity?.(false);
@@ -475,6 +466,16 @@ export class VoiceRelay implements AudioRelay {
     }
     this.idle.deliveryEvent(event);
     this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
+    if (event.type === 'transportRenewed') {
+      this.renewingTransport = event.phase === 'started';
+      this.ready = event.phase === 'completed';
+      if (this.ready) this.readyWaiters.settle(true);
+      this.send(JSON.stringify(event));
+      return;
+    }
+    this.relayEvent(event);
+  }
+  private relayEvent(event: LiveEvent): void {
     this.rtc.event(event);
     if (event.type === 'transcript') {
       rememberTranscript(this.options.store, this.session.id, event);
@@ -489,7 +490,7 @@ export class VoiceRelay implements AudioRelay {
     if (event.type === 'outputInterrupted') {
       this.session = this.options.store.connect(this.session.id, 'playback');
       this.interrupt();
-      this.welcomeTokenless();
+      this.signal('provider_generation');
     }
     const failure = providerFailure(event);
     if (failure) return this.handleFailure(failure);

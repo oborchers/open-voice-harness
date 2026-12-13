@@ -84,9 +84,9 @@ function openSocket(options: LiveSocketOptions, events: LiveSocketEvents, key: s
       event instanceof ErrorEvent && /Expected 101 status code: 4\d\d$/.test(event.message);
     events.error(rejected ? 'rejected' : undefined);
   };
-  ws.onclose = () => {
+  ws.onclose = ({ code }) => {
     cancelClose?.();
-    events.closed();
+    events.closed(code);
   };
   return {
     send(data) {

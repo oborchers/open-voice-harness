@@ -218,13 +218,19 @@ export class VoiceClient {
   private async liveEvent(event: LiveEvent, token: number): Promise<void> {
     if (event.providerGen !== this.welcome?.providerGen) return;
     this.observeLiveActivity(event);
-    if (event.type === 'rtc.offer_requested') await this.offer(token);
+    if (event.type === 'transportRenewed') this.transportReady(event.phase === 'completed');
+    else if (event.type === 'rtc.offer_requested') await this.offer(token);
     else if (event.type === 'rtc.close_requested') {
       this.rtcReady = false;
       this.device?.disconnect?.();
     } else if (event.type === 'paused') this.power('standby');
     else if (event.type === 'resumed') this.power('active');
     else if (event.type === 'error') await this.finish('lost');
+  }
+  private transportReady(ready: boolean): void {
+    this.providerReady = ready;
+    if (this.phase === 'active') this.ports.status(ready ? 'active' : 'reconnecting');
+    else if (ready) this.ready();
   }
   private observeLiveActivity(event: LiveEvent): void {
     if (event.type === 'transcript' && event.role === 'user')

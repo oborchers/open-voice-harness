@@ -1628,6 +1628,10 @@
             "injection": {
               "enum": ["unsupported", "acknowledged", "unacknowledged"]
             },
+            "compression": {
+              "type": "boolean",
+              "description": "Whether the adapter enables native provider context compression."
+            },
             "windowTokens": {
               "type": "integer",
               "minimum": 1
@@ -1760,6 +1764,10 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "contextCompression": {
+          "type": "boolean",
+          "description": "Whether the adapter enables native provider context compression."
         },
         "autoRollover": {
           "type": "string",
@@ -2993,6 +3001,22 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "type": { "const": "transportRenewed" },
+            "providerGen": { "type": "integer", "minimum": 0 },
+            "phase": { "enum": ["started", "completed", "failed"] },
+            "reason": { "enum": ["go_away", "transport_closed", "transport_error"] },
+            "droppedInputMs": { "type": "number", "minimum": 0 },
+            "closeCode": { "type": "integer", "minimum": 0 },
+            "failure": {
+              "enum": ["unsafe_boundary", "setup_timeout", "setup_failed", "closed"]
+            }
+          },
+          "required": ["type", "providerGen", "phase", "reason", "droppedInputMs"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "type": {
               "const": "contextOmitted"
             },
@@ -3232,6 +3256,10 @@
             },
             "reason": {
               "type": "string"
+            },
+            "closeCode": {
+              "type": "integer",
+              "minimum": 0
             },
             "expiresAt": {
               "type": "integer",

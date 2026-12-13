@@ -1,8 +1,7 @@
-# Experimental Gemini hearing test
+# Google Gemini Live
 
-The experimental adapter uses `gemini-4-live` over the WebSocket relay.
-It supports native tools, agent approvals and context updates at turn boundaries.
-This profile is for listening and testing. Session restoration remains experimental work.
+This example uses `gemini-4-live` over the WebSocket relay. It supports native
+tools, agent approvals, context updates and session resumption at safe turn boundaries.
 
 ## Start
 
@@ -12,13 +11,12 @@ Use Bun 1.4.5. From the repository root:
 bun install --frozen-lockfile
 bun run build
 OVH_GEMINI_TEST_HOME="$(mktemp -d "${TMPDIR:-/tmp}/ovh-gemini.XXXXXX")"
-cp examples/gemini-experimental/profile.toml "$OVH_GEMINI_TEST_HOME/config.toml"
+cp examples/gemini-live/profile.toml "$OVH_GEMINI_TEST_HOME/config.toml"
 ```
 
 Use a separate configuration directory so existing agents, tools, credentials and
 saved browser settings do not enter the test. The browser settings catalog offers
-Gemini only for a Gemini profile, with an experimental label. Other profiles do
-not offer Gemini because their credential belongs to another provider.
+Google Gemini Live when its profile and provider key slot are available.
 
 Supply `GEMINI_API_KEY` through your existing secret consumer. The repository's
 [secret runner](../../experiments/hands-on/README.md#local-configuration) passes it
@@ -35,12 +33,8 @@ Allow the browser's microphone prompt and press Start. Speak German. Press End
 when finished. Stop the server with Ctrl+C. Do not copy a secret into a profile,
 command argument, log or a second credential file.
 
-## Limits and known behavior
+## Usage and recovery
 
-- This test profile sets `maxSessionSeconds = 600` and `maxCostUsd = 1`.
-  Provider-open time counts across renewals in a call. Estimated cost counts
-  across calls while the limit is configured. Restarting the server clears the
-  cost counter.
 - `ovh report` includes token counts and estimated USD per provider generation
   and for the retained session. `live.usage` records raw usage, modality counts
   and the per-report `details.estimatedTurnUsd`.
@@ -48,8 +42,6 @@ command argument, log or a second credential file.
   4.5 and 12 USD for output. Missing modality details and thought tokens use the
   higher audio rate. Usage reports can include billed history. Delayed or missing
   reports can allow spending beyond the estimate.
-- `live.sessionLimit` records `cost_limit` or `time_limit`. The relay ends the
-  call without retrying.
 - Browser input stays PCM16LE mono at 24 kHz. A streaming area resampler converts
   it to 16 kHz for Gemini. Gemini output stays at 24 kHz. Large output chunks are
   split to fit the relay's one-second packet limit.
@@ -68,9 +60,11 @@ command argument, log or a second credential file.
   or behavioral update. The log therefore reports steering as unaccepted. Speech
   can still interrupt the provider through automatic detection. A manual stop
   alone does not prove provider cancellation.
-- After a connection failure, a fresh Gemini conversation starts. Old history is
-  not restored or replayed. Input/output transcripts can arrive independently.
-  No transcript proves which audio was heard.
+- Google compresses the context using its default sliding window. Google can
+  request a socket change during a long call. At a safe turn boundary, the
+  adapter resumes the same session using Google's handle. If it cannot resume,
+  it opens a fresh session and sends retained conversation context. The report
+  records the reason, outcome and any microphone audio dropped during renewal.
 - Plain text typed during a call goes into Gemini's live text stream. The
   conversation records it as typed input and marks it `delivered` when the
   WebSocket accepts the send. Gemini speaks its response in the same call.
@@ -85,17 +79,22 @@ Pricing and protocol were checked on 2026-12-12:
 ## Listen and inspect
 
 Use the same German prompts, device, room and volume for GPT-Live over WebSocket.
-Start with headphones, then try speakers. Keep the whole Gemini test under ten
-minutes. Try short questions, names and numbers, self-corrections, pauses, and
-several interruptions during a long answer. Check for echoed user words and any
-unrequested continuation after a new question. These are listening observations,
-not automated quality scores.
+Start with headphones, then try speakers. Keep one call going for at least 12
+minutes. Introduce a name or number early and ask for it again after a transport
+renewal. Check whether the model follows its original instructions and whether
+an open agent approval remains reachable in the web interface and status tools.
+Ask for a story of at least 60 seconds. Try pauses and interruptions during a
+long answer. Observe any echoed words or unrequested continuation.
 
 Export the report after ending the call:
 
 ```sh
 bun run ovh report --home "$OVH_GEMINI_TEST_HOME" --json > "$OVH_GEMINI_TEST_HOME/report.json"
 ```
+
+Check `transportRenewals` for the outcome and `context.observedContextReductions`
+for signs of compression. Twelve minutes can exercise socket renewal.
+Compression depends on prompt usage, so record whether it was observed.
 
 The report timeline retains provider interruption events, local `playback.clear`,
 `playback.activity`, `playback.media_output` and usage details. Its existing

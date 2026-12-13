@@ -72,7 +72,7 @@ function fixture(
   const cleanup: (() => void)[] = [];
   const time = virtualTime();
   const provider = peer();
-  const profile = readFileSync('examples/gemini-experimental/profile.toml', 'utf8');
+  const profile = readFileSync('examples/gemini-live/profile.toml', 'utf8');
   writeFileSync(join(root, 'config.toml'), profile + extra);
   prepare?.(root);
   const runtime = start(
@@ -251,6 +251,82 @@ test('native shell and read calls stay ordered across packets and report shell o
   }
 });
 
+test('GoAway during a Gemini tool effect falls back once and never submits the stale result', async () => {
+  const queries: string[] = [];
+  let started!: () => void;
+  let finish!: (value: Response) => void;
+  const handlerStarted = new Promise<void>((resolve) => (started = resolve));
+  const s = fixture(
+    '\n[profile.recovery]\nrenewalMinSeconds = 1\n[profile.tools.search]\nprovider="searxng"\nbase_url="http://127.0.0.1:8080"',
+    undefined,
+    {
+      searchHttp(url) {
+        const query = new URL(url).searchParams.get('q')!;
+        queries.push(query);
+        if (query === 'running') {
+          started();
+          return new Promise((resolve) => (finish = resolve));
+        }
+        return Promise.resolve(Response.json({ results: [] }));
+      },
+    },
+  );
+  const { provider, runtime, time } = s;
+  try {
+    await s.audio();
+    const id = runtime.store.events(0)[0]!.sessionId;
+    const gen = runtime.store.snapshot(id).session.providerGen;
+    const ready = new Promise<void>((resolve) => {
+      const unsubscribe = runtime.store.subscribe((event) => {
+        if (event.type !== 'live.ready' || event.providerGen !== gen + 1) return;
+        unsubscribe();
+        resolve();
+      });
+    });
+    provider.emit({ sessionResumptionUpdate: { resumable: true, newHandle: 'idle' } });
+    provider.emit({ serverContent: { inputTranscription: { text: 'Suchen und merken.' } } });
+    const running = { id: 'running', name: 'web_search', args: { query: 'running', count: null } };
+    provider.call(running, running);
+    await handlerStarted;
+    provider.emit({ goAway: { timeLeft: '10s' } });
+    time.advance(7999);
+    expect(provider.frames.filter((frame) => frame.setup)).toHaveLength(1);
+    await Bun.sleep(1050);
+    time.advance(251);
+    await ready;
+    finish(Response.json({ results: [] }));
+    const fresh = provider.result('fresh');
+    provider.call({ id: 'fresh', name: 'web_search', args: { query: 'fresh', count: null } });
+    expect(await fresh).toMatchObject({ response: { output: { status: 'succeeded' } } });
+    expect(queries).toEqual(['running', 'fresh']);
+    expect(runtime.store.calls(id).map(({ state }) => state)).toEqual(['unknown', 'succeeded']);
+    const setups = provider.frames.filter((frame) => frame.setup);
+    expect(setups).toMatchObject([
+      { setup: { sessionResumption: {} } },
+      { setup: { sessionResumption: {} } },
+    ]);
+    const afterFallback = provider.frames.slice(provider.frames.indexOf(setups[1]!) + 1);
+    const restored = afterFallback.filter((frame) => frame.clientContent);
+    expect(restored).toMatchObject([{ clientContent: { turnComplete: false } }]);
+    expect(JSON.stringify(restored[0])).toContain('Suchen und merken.');
+    expect(
+      afterFallback
+        .flatMap((frame) => frame.toolResponse?.functionResponses ?? [])
+        .map(({ id }) => id),
+    ).toEqual(['fresh']);
+    const events = runtime.store.events(0);
+    expect(events.filter((event) => event.type === 'live.closed')).toHaveLength(1);
+    expect(events.filter((event) => event.type === 'connection.provider')).toHaveLength(2);
+    expect(events.find((event) => event.type === 'live.transportRenewed')?.data).toMatchObject({
+      phase: 'failed',
+      reason: 'go_away',
+      failure: 'unsafe_boundary',
+    });
+  } finally {
+    s.close();
+  }
+});
+
 class ApprovalAgent extends FakeAgent {
   private listener: ((event: AgentEvent) => void) | undefined;
   readonly answers: RequestAnswer[] = [];
@@ -319,7 +395,9 @@ test('native approval is sent at the boundary, stays uncertain and forwards the 
     } as const;
     agent.ask(agentId, { ...request, options: [...request.options] });
     time.advance(0);
-    expect(provider.frames.some((frame) => frame.clientContent)).toBe(false);
+    expect(provider.frames.filter((frame) => frame.clientContent)).toMatchObject([
+      { clientContent: { turnComplete: false } },
+    ]);
 
     provider.emit({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
     time.advance(0);

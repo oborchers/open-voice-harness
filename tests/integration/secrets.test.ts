@@ -356,7 +356,7 @@ test('bootstrap sends the resolved key only in the provider header and sanitizes
     bufferedAmount = 0;
     onopen?: () => void;
     onerror?: () => void;
-    onclose?: () => void;
+    onclose?: (event: { code: number }) => void;
     onmessage?: (message: { data: string }) => void;
     constructor(_url: string, init: { headers: Record<string, string> }) {
       expect(init.headers['Authorization']).toBe(`Bearer ${sentinel}`);
@@ -371,7 +371,7 @@ test('bootstrap sends the resolved key only in the provider header and sanitizes
     }
     close() {
       this.readyState = 3;
-      this.onclose?.();
+      this.onclose?.({ code: 1000 });
     }
   }
   globalThis.WebSocket = Socket as unknown as typeof WebSocket;

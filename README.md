@@ -466,6 +466,15 @@ The [neutrality evidence](docs/neutrality.md) describes the isolated process tes
 the scan and their limits. See also [runtime setup and contracts](docs/runtime-contract.md),
 [architecture](docs/architecture.md) and [requirements](docs/core-requirements.md).
 
+## Voice models
+
+GPT-Live supports WebSocket and WebRTC. Google Gemini Live supports WebSocket
+with native tools, turn-boundary session resumption, and Google's default
+context compression for long calls. Start with the [Gemini Live example](examples/gemini-live).
+See the [capability matrix](docs/live-capabilities.md) for what each adapter
+supports and the [credential guide](docs/runtime-contract.md#provider-secret-references)
+for the separate provider keys.
+
 ## Contributing and license
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and pull request guidance

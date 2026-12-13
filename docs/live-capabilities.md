@@ -75,7 +75,8 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Context updates | [Client content updates][gemini-wire] | Unacknowledged | Silent updates wait for an idle turn. Sending the update gives OVH no confirmation that Gemini used it. |
 | Context window | [Gemini Live context and session limits][gemini-resume] | 131072 tokens | OVH uses this value to estimate when context is full. Connection lifetime is a separate limit. |
 | Context message size | [Client content messages][gemini-wire] | 131072 content tokens | OVH declares the model window as the context budget. |
-| Keep the same provider session | [Provider resumption handle][gemini-resume] | Unsupported | Gap: DR-1254 (Wiederaufnahme, Kompression und Freigabe von Gemini Live als stabilen Anbieter im Open Voice Harness). |
+| Keep the same provider session | [Provider resumption handle][gemini-resume] | Supported | Resumption can lose data during generation or tool calls. OVH resumes at an idle turn boundary with a current handle and otherwise restores context in a fresh session. Google documentation checked 2026-12-12. |
+| Context compression | [Native sliding window][gemini-resume] | Native sliding window | Google sets the trigger and target. Google documentation checked 2026-12-12. |
 | Usage | [Per-message token metadata][gemini-wire] | Delta tokens | OVH derives its cost estimate from the reported token counts. |
 
 ## Text inference

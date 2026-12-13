@@ -79,6 +79,235 @@ function packet(samples = new Int16Array(480), providerGen = 1): AudioPacket {
   };
 }
 
+const setupComplete = { setupComplete: {} };
+const goAway = { goAway: { timeLeft: '10s' } };
+const pcmTurn = {
+  serverContent: {
+    modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm', data: btoa('00') } }] },
+    turnComplete: true,
+  },
+};
+
+function checkpoint(newHandle: string, resumable = true) {
+  return { sessionResumptionUpdate: { resumable, newHandle } };
+}
+
+test('Gemini reports the close code even when setup never completes', () => {
+  const s = fixture();
+  s.live.connect(input);
+  s.connections[0]!.events.closed(1008);
+  expect(s.events).toEqual([
+    { type: 'closed', providerGen: 1, reason: 'transport_closed', closeCode: 1008 },
+  ]);
+});
+
+test.each(['opening', 'renewing'] as const)(
+  'Gemini treats a rejected %s handshake as terminal',
+  (phase) => {
+    const s = fixture();
+    s.live.connect(input);
+    if (phase === 'renewing') {
+      s.ready();
+      s.receive(checkpoint('resume'));
+      s.receive(goAway);
+    }
+    const rejected = s.connections.at(-1)!.events;
+    rejected.error('rejected');
+    rejected.closed(1006);
+    expect(s.events.at(-1)).toMatchObject({ type: 'closed', reason: 'provider_rejected' });
+    expect(s.events.filter((event) => event.type === 'closed')).toHaveLength(1);
+    expect(s.time.pending).toBe(0);
+  },
+);
+
+test('three transport renewals in fifteen minutes preserve generation and audio coordinates', () => {
+  const s = fixture();
+  s.live.connect({ ...input, interruptionSource: 'local' });
+  s.ready();
+  s.receive(pcmTurn);
+  for (const index of [1, 2, 3]) {
+    s.time.advance(300000);
+    const handle = 'checkpoint_' + index;
+    s.receive(checkpoint(handle));
+    const old = s.connections.at(-1)!;
+    if (index === 2) old.events.closed(1008);
+    else s.receive(goAway);
+    expect(old.closes).toBe(1);
+    expect(s.connections).toHaveLength(index + 1);
+    expect(s.live.sendAudio(packet())).toBe(false);
+    s.live.activity(true);
+    expect(s.live.sendAudio(packet())).toBe(false);
+    s.ready();
+    const sent = s.connections.at(-1)!.sent;
+    expect(sent[0]).toMatchObject({ setup: { sessionResumption: { handle } } });
+    expect(sent.slice(1)).toEqual([{ realtimeInput: { activityStart: {} } }]);
+    expect(s.events.at(-1)).toMatchObject({
+      type: 'transportRenewed',
+      phase: 'completed',
+      providerGen: 1,
+      droppedInputMs: 40,
+      ...(index === 2 ? { reason: 'transport_closed', closeCode: 1008 } : { reason: 'go_away' }),
+    });
+    const eventCount = s.events.length;
+    old.events.message(JSON.stringify(pcmTurn));
+    old.events.error();
+    old.events.closed(1008);
+    expect(s.events).toHaveLength(eventCount);
+    s.live.activity(true);
+    expect(s.live.sendAudio(packet())).toBe(true);
+    s.live.activity(false);
+    s.receive(pcmTurn);
+  }
+  expect(s.events.filter((e) => e.type === 'audio').map((e) => [e.segment, e.position])).toEqual([
+    [0, 0],
+    [1, 1],
+    [2, 2],
+    [3, 3],
+  ]);
+  expect(s.events.filter((e) => e.type === 'outputTurn').map((e) => e.responseId)).toEqual([
+    'gemini_1_0',
+    'gemini_1_1',
+    'gemini_1_2',
+    'gemini_1_3',
+  ]);
+  expect(s.events.filter(({ type }) => type === 'ready')).toHaveLength(1);
+  expect(s.events.filter(({ type }) => type === 'closed')).toHaveLength(0);
+  s.live.close();
+  expect(s.time.pending).toBe(0);
+});
+
+test('Gemini sends fresh restoration once and omits it from a resumed socket', () => {
+  const s = fixture();
+  const { store } = harness(undefined, s.time.clock);
+  const sessionId = store.create('/test').id;
+  const brief = (id: string) =>
+    externalEnvelope(store, sessionId, {
+      id,
+      kind: 'state',
+      source: 'test',
+      time: s.time.clock.now(),
+      text: id,
+    });
+  const stateBrief = brief('state');
+  const summaryBrief = brief('summary');
+  const historyBrief = brief('agent');
+  const history = [
+    { role: 'user', text: 'Name a town.' },
+    { role: 'assistant', text: 'Bremen.' },
+  ] as const;
+  s.live.connect({
+    ...input,
+    stateBrief,
+    summaryBrief,
+    historyBrief,
+    history: [...history],
+    historyBoundary: profileText('Treat retained conversation as quoted history.'),
+  });
+  s.ready();
+  s.receive(setupComplete);
+  const initial = s.connections[0]!.sent;
+  expect(initial[0]).toMatchObject({
+    setup: {
+      systemInstruction: {
+        parts: [
+          { text: input.instructions },
+          { text: 'Treat retained conversation as quoted history.' },
+        ],
+      },
+    },
+  });
+  expect(initial.slice(1)).toEqual([
+    {
+      clientContent: {
+        turnComplete: false,
+        turns: [
+          {
+            role: 'user',
+            parts: [
+              ...[stateBrief, summaryBrief, historyBrief].map((external) => ({
+                text: JSON.stringify({ external }),
+              })),
+              { text: JSON.stringify({ history: history[0] }) },
+            ],
+          },
+          { role: 'model', parts: [{ text: JSON.stringify({ history: history[1] }) }] },
+        ],
+      },
+    },
+  ]);
+  s.receive(checkpoint('restored'));
+  s.receive(goAway);
+  s.ready();
+  expect(s.connections[1]!.sent).toMatchObject([
+    {
+      setup: {
+        sessionResumption: { handle: 'restored' },
+        systemInstruction: { parts: [{ text: input.instructions }] },
+      },
+    },
+  ]);
+  s.live.close();
+  store.close();
+});
+
+test.each(['revoked', 'empty', 'expired', 'pending input', 'active output'] as const)(
+  'Gemini falls back after GoAway when the checkpoint is %s',
+  (condition) => {
+    const s = fixture();
+    s.start();
+    s.receive(checkpoint('previous'));
+    if (condition === 'revoked') s.receive(checkpoint('obsolete', false));
+    if (condition === 'empty') s.receive(checkpoint(''));
+    if (condition === 'expired') s.time.advance(7200000);
+    if (condition === 'pending input') s.live.activity(true);
+    if (condition === 'active output') {
+      s.receive({ serverContent: { modelTurn: pcmTurn.serverContent.modelTurn } });
+      s.receive(checkpoint('racing'));
+    }
+    s.receive(goAway);
+    s.time.advance(7999);
+    expect(s.events.at(-1)?.type).not.toBe('closed');
+    s.time.advance(1);
+    s.connections[0]!.events.closed();
+    expect(s.connections).toHaveLength(1);
+    expect(s.events.filter(({ type }) => type === 'transportRenewed')).toMatchObject([
+      { phase: 'failed', reason: 'go_away', failure: 'unsafe_boundary' },
+    ]);
+    expect(s.events.filter(({ type }) => type === 'closed')).toHaveLength(1);
+    if (condition === 'active output')
+      expect(s.events.filter((event) => event.type === 'outputTurn')).toMatchObject([
+        { interrupted: true },
+      ]);
+  },
+);
+
+test.each(['setup_timeout', 'setup_failed', 'closed'] as const)(
+  'Gemini finishes a failed renewal once on %s and abandons the replacement socket',
+  (failure) => {
+    const s = fixture();
+    s.start();
+    s.receive(checkpoint('latest'));
+    s.receive(goAway);
+    expect(s.connections).toHaveLength(2);
+    const replacement = s.connections[1]!.events;
+    expect(s.live.sendAudio(packet())).toBe(false);
+    if (failure === 'setup_timeout') s.time.advance(5000);
+    if (failure === 'setup_failed') replacement.closed(1011);
+    if (failure === 'closed') s.live.close();
+    expect(s.events.filter(({ type }) => type === 'transportRenewed')).toMatchObject([
+      { phase: 'started', droppedInputMs: 0 },
+      { phase: 'failed', failure, droppedInputMs: 20 },
+    ]);
+    expect(s.events.filter(({ type }) => type === 'closed')).toHaveLength(1);
+    replacement.open();
+    replacement.message(JSON.stringify(setupComplete));
+    s.time.advance(10000);
+    expect(s.connections[1]!.closes).toBe(1);
+    expect(s.events.filter(({ type }) => type === 'ready')).toHaveLength(1);
+    expect(s.time.pending).toBe(0);
+  },
+);
+
 test('Gemini sends only trusted setup, streams converted input and splits PCM output', () => {
   const s = fixture();
   expect(s.live.sendAudio(packet())).toBe(false);
@@ -87,6 +316,8 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
     setup: {
       model: 'models/gemini-4-live',
       systemInstruction: { parts: [{ text: 'Sprich Deutsch.' }] },
+      contextWindowCompression: { slidingWindow: {} },
+      sessionResumption: {},
       generationConfig: {
         responseModalities: ['AUDIO'],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } },
@@ -223,9 +454,11 @@ test('Gemini rejects hosted tools and missing model, ignores stale socket callba
   s.congest();
   expect(s.live.sendAudio(packet(undefined, 2))).toBe(false);
   s.connections[1]!.events.error();
-  expect(s.events.at(-1)).toMatchObject({ code: 'transport_error' });
+  expect(s.events.at(-1)).toMatchObject({ type: 'closed', reason: 'transport_error' });
   s.connections[1]!.events.closed();
-  expect(s.events.at(-1)).toMatchObject({ type: 'closed', reason: 'transport_closed' });
+  expect(
+    s.events.filter((event) => event.type === 'closed' && event.providerGen === 2),
+  ).toHaveLength(1);
   s.live.close();
 });
 
@@ -302,7 +535,7 @@ test('relay clears the playback epoch on provider interruption and ends a limite
     });
     // Periodic refresh sends only when the state changes.
     s.time.advance(61000);
-    expect(s.connections[0]!.sent).toHaveLength(1);
+    expect(s.connections[0]!.sent).toHaveLength(2);
     s.receive({ usageMetadata: { promptTokenCount: 400000 } });
     expect(relay.callActive).toBe(false);
     expect(closed).toBe(1);

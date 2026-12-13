@@ -384,6 +384,15 @@ export type AudioControl =
  */
 export type LiveEvent =
   | {
+      type: "transportRenewed";
+      providerGen: number;
+      phase: "started" | "completed" | "failed";
+      reason: "go_away" | "transport_closed" | "transport_error";
+      droppedInputMs: number;
+      closeCode?: number;
+      failure?: "unsafe_boundary" | "setup_timeout" | "setup_failed" | "closed";
+    }
+  | {
       type: "contextOmitted";
       providerGen: number;
       id: string;
@@ -456,6 +465,7 @@ export type LiveEvent =
       type: "closed";
       providerGen: number;
       reason: string;
+      closeCode?: number;
       expiresAt?: number;
     }
   | {
@@ -1932,6 +1942,10 @@ export interface LiveAdapterDescriptor {
   };
   context: {
     injection: "unsupported" | "acknowledged" | "unacknowledged";
+    /**
+     * Whether the adapter enables native provider context compression.
+     */
+    compression?: boolean;
     windowTokens?: number;
     appendTokens?: number;
   };
@@ -2026,6 +2040,10 @@ export interface LiveCapabilities {
   cancel?: "supported" | "unsupported" | "unverified";
   resume?: "supported" | "unsupported" | "unverified";
   contextLimit?: number;
+  /**
+   * Whether the adapter enables native provider context compression.
+   */
+  contextCompression?: boolean;
   autoRollover?: "supported" | "unsupported" | "unverified";
   idleCapabilities?: IdleCapabilities;
   imageInput?: boolean;

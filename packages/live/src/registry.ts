@@ -204,7 +204,7 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   validate(input) {
     validateDetection(detectionSettings(input), geminiLiveCapabilities);
     if (input.settings['transport'] !== 'websocket' || !input.hasPrompt)
-      throw new Error('Experimental Gemini requires websocket, a prompt and no delegation');
+      throw new Error('Gemini requires websocket and a prompt');
     return input;
   },
   resolve: (input) => ({

@@ -12,8 +12,6 @@ adapter = "gemini-live"
 model = "gemini-4-live"
 # Keep the hearing-test voice explicit. Blank settings use Gemini defaults.
 voice = "Kore"
-maxSessionSeconds = 600
-maxCostUsd = 1
 transport = "websocket"
 interruptionSource = "provider"
 # Keep the hearing-test detection settings explicit to reduce interruptions from short sounds.
@@ -35,7 +33,7 @@ adapter = "none"
 # base_url = "http://127.0.0.1:8080"
 
 [profile.strings]
-ready = "Experimenteller Gemini-Hörtest bereit."
-session_limit = "Das Zeitlimit für diesen Hörtest ist erreicht."
-provider_limit = "Die Verbindung zum experimentellen Sprachanbieter ist beendet."
+ready = "Google Gemini Live ist bereit."
+session_limit = "Das Zeitlimit für dieses Gespräch ist erreicht."
+provider_limit = "Die Verbindung zu Google Gemini Live ist beendet."
 interruption_instructions = "Der Nutzer hat unterbrochen. Höre auf zu sprechen und höre zu. Wiederhole seine Worte nicht."

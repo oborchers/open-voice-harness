@@ -7,7 +7,7 @@ import type { Event, RuntimeConfig } from '@ovh/core/contracts';
 import { reportBuiltin } from './report-builtin';
 import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
-import { reportTimeline, interruptedOutput } from './report-data';
+import { reportTimeline, interruptedOutput, eventData } from './report-data';
 import { ReportChecks } from './report-checks';
 
 export function sessionReport(
@@ -41,6 +41,9 @@ export function sessionReport(
     findings: checks.findings,
     information: interruptions.information,
     context: reportContext(events),
+    transportRenewals: events
+      .filter((event) => event.type === 'live.transportRenewed')
+      .map((event) => ({ seq: event.seq, time: event.time, ...eventData(event) })),
     builtinTasks: reportBuiltin(events),
     costs: reportCosts(events, profile.report, context.metadataRate),
     evidence: {

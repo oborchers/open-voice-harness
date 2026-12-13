@@ -2,7 +2,7 @@ import type { LiveUsageModality, LiveUsageTokens } from '@ovh/core/contracts';
 import { number, object } from './protocol';
 
 // USD per million tokens, Gemini 4 Live standard pricing, checked 2026-12-12.
-// Pricing source and estimate limitations: examples/gemini-experimental/README.md.
+// Pricing source and estimate limitations: examples/gemini-live/README.md.
 export const geminiPricing = {
   version: '2026-12-12',
   rates: {
@@ -37,9 +37,10 @@ function estimatedUsd(tokens: LiveUsageTokens, extra: number): number {
   );
 }
 
-export function geminiUsage(value: unknown) {
+export function geminiUsage(value: unknown, contextLimit?: number) {
   const usage = object(value);
-  const input = number(usage['promptTokenCount']) ?? 0;
+  const prompt = number(usage['promptTokenCount']);
+  const input = prompt ?? 0;
   const output = number(usage['responseTokenCount']) ?? 0;
   const thoughts = number(usage['thoughtsTokenCount']) ?? 0;
   const extra = Math.max(0, (number(usage['totalTokenCount']) ?? 0) - input - output - thoughts);
@@ -51,6 +52,9 @@ export function geminiUsage(value: unknown) {
   return {
     reporting: 'delta' as const,
     tokens,
+    ...(prompt !== undefined && contextLimit
+      ? { contextUsageRatio: Math.min(1, prompt / contextLimit) }
+      : {}),
     estimatedUsd: estimatedUsd(tokens, extra),
     estimate: true,
     priceVersion: geminiPricing.version,

@@ -534,6 +534,33 @@ test('context report retains per-generation maxima and labels large drops as obs
   ).toBeNull();
 });
 
+test('report records same-generation renewal and labels a prompt ratio drop with compression enabled', () => {
+  const renewal = {
+    type: 'transportRenewed',
+    providerGen: 1,
+    reason: 'transport_closed',
+    closeCode: 1008,
+  };
+  const events = [
+    ...start(),
+    event('provider.opened', 0, { contextCompression: true }),
+    event('live.usage', 1, { contextUsageRatio: 0.81 }),
+    event('live.transportRenewed', 2, { ...renewal, phase: 'started', droppedInputMs: 0 }),
+    event('live.transportRenewed', 3, { ...renewal, phase: 'completed', droppedInputMs: 40 }),
+    event('live.usage', 4, { contextUsageRatio: 0.41 }),
+  ];
+  const report = sessionReport(events, profile);
+  expect(report.transportRenewals).toMatchObject([
+    { ...renewal, phase: 'started', droppedInputMs: 0 },
+    { ...renewal, phase: 'completed', droppedInputMs: 40 },
+  ]);
+  expect(report.context).toMatchObject({
+    observedContextReductions: [{ providerGen: 1, from: 0.81, to: 0.41, kind: 'compression' }],
+    possibleProviderSwitches: 0,
+  });
+  expect(formatReport(report)).toContain('Transport renewals:');
+});
+
 test('session report exposes the latest builtin task context and compaction metrics once', () => {
   const usage = {
     contextWindowTokens: 1000,

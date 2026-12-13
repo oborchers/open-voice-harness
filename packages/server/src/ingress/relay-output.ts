@@ -116,6 +116,7 @@ export function recordProviderOpened(
         }
       : {}),
     ...(connection.model ? { model: connection.model } : {}),
+    ...(live.capabilities.contextCompression ? { contextCompression: true } : {}),
     usdPerMinute:
       billing?.usdPerMinute ?? live.capabilities.idleCapabilities?.activeBilling.perMinute ?? null,
   });
@@ -156,11 +157,16 @@ export function controlGeneration(control: Exclude<AudioControl, { type: 'hello'
 }
 
 export function connectionSignal(session: Session, reason: string): AudioSignal {
-  return { type: 'connection', reason, providerGen: session.providerGen };
+  return {
+    type: 'connection',
+    reason,
+    providerGen: session.providerGen,
+    ...(reason === 'provider_generation' ? { playbackEpoch: session.playbackEpoch } : {}),
+  };
 }
 
 export function recordInactiveProviderEvent(store: Store, id: SessionId, event: LiveEvent): void {
-  if (['usage', 'closed', 'rtc.close_requested'].includes(event.type))
+  if (['usage', 'closed', 'rtc.close_requested', 'transportRenewed'].includes(event.type))
     store.recordEvent(id, `live.${event.type}`, event);
 }
 
@@ -212,10 +218,12 @@ export function providerFailure(
     if (event.code === 'provider_command_rejected') return 'command';
     return event.code === 'provider_rejected' ? 'rejected' : 'retry';
   }
-  if (event.type === 'closed')
+  if (event.type === 'closed') {
+    if (event.reason === 'provider_rejected') return 'rejected';
     return ['content', 'remote_hangup', 'close_requested'].includes(event.reason ?? '')
       ? 'ended'
       : 'retry';
+  }
 }
 
 export function recordOutput(store: Store, session: Session, packet: AudioPacket): void {

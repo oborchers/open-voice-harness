@@ -72,11 +72,14 @@ function typedReply(ws: ServerWebSocket<undefined>): void {
   );
 }
 
-test('experimental profile connects through local Gemini socket, clears playback and terminates on usage cutoff', async () => {
+test('Gemini example profile connects through local Gemini socket, clears playback and terminates on usage cutoff', async () => {
   const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-'));
   const home = join(root, 'home');
   mkdirSync(home);
-  const profile = readFileSync('examples/gemini-experimental/profile.toml', 'utf8');
+  const profile = readFileSync('examples/gemini-live/profile.toml', 'utf8').replace(
+    '[profile.live.adapters.gemini-live]',
+    '[profile.live.adapters.gemini-live]\nmaxCostUsd = 1',
+  );
   writeFileSync(join(home, 'config.toml'), profile);
   const requests: { [key: string]: unknown }[] = [];
   let remote: ServerWebSocket<undefined> | undefined;
@@ -291,7 +294,9 @@ test('experimental profile connects through local Gemini socket, clears playback
     expect(requests.filter((r) => (r['realtimeInput'] as { text?: string })?.text)).toEqual([
       { realtimeInput: input },
     ]);
-    expect(requests.filter((r) => r['clientContent'])).toEqual([]);
+    const restoration = requests.filter((r) => r['clientContent']);
+    expect(restoration).toHaveLength(1);
+    expect(restoration[0]).toMatchObject({ clientContent: { turnComplete: false } });
     const sent = nextMessage(connection.ws, (value) => isType(value, 'injectSent'));
     const answerAudio = nextMessage(
       connection.ws,
@@ -302,7 +307,7 @@ test('experimental profile connects through local Gemini socket, clears playback
     );
     expect(await sent).toMatchObject({ mode: 'spoken' });
     await answerAudio;
-    const batches = requests.flatMap((r) =>
+    const batches = requests.slice(requests.indexOf(restoration[0]!) + 1).flatMap((r) =>
       r['clientContent']
         ? [
             r['clientContent'] as {
@@ -336,7 +341,7 @@ test('typed Gemini input queues through slow startup and reconnect, and fails on
   const { virtualTime } = await import('../unit/time');
   const time = virtualTime();
   const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-typed-ready-'));
-  const profile = readFileSync('examples/gemini-experimental/profile.toml', 'utf8').replace(
+  const profile = readFileSync('examples/gemini-live/profile.toml', 'utf8').replace(
     'language = "de-DE"\n',
     '',
   );
@@ -384,8 +389,30 @@ test('typed Gemini input queues through slow startup and reconnect, and fails on
     expect((await delivered).state).toBe('delivered');
     expect(requests.at(-1)).toEqual({ realtimeInput: input });
 
+    const renewed = observeSetup();
+    socket.message(
+      JSON.stringify({
+        serverContent: { turnComplete: true, interactionStatus: 'IDLE' },
+        sessionResumptionUpdate: { resumable: true, newHandle: 'typed-resume' },
+        goAway: { timeLeft: '10s' },
+      }),
+    );
+    const resumedSocket = await renewed;
+    expect(requests.at(-1)).toMatchObject({
+      setup: { sessionResumption: { handle: 'typed-resume' } },
+    });
+    const duringRenewal = { text: 'Sende nach Wiederaufnahme' };
+    const waitingForRenewal = (await (
+      await post(messages.href, 'renewal', duringRenewal)
+    ).json()) as TypedMessage;
+    expect(runtime.store.typed.get(waitingForRenewal.id)?.state).toBe('queued');
+    const deliveredAfterRenewal = terminalMessage(runtime.store, waitingForRenewal.id);
+    resumedSocket.message('{"setupComplete":{}}');
+    expect((await deliveredAfterRenewal).state).toBe('delivered');
+    expect(requests.at(-1)).toEqual({ realtimeInput: duringRenewal });
+
     const replacement = observeSetup();
-    socket.closed();
+    resumedSocket.closed();
     time.advance(1000);
     const second = await replacement;
     const retry = { text: 'Neu verbinden' };
@@ -416,6 +443,7 @@ test('typed Gemini input queues through slow startup and reconnect, and fails on
     });
     expect(requests.filter((value) => value['realtimeInput'])).toEqual([
       { realtimeInput: input },
+      { realtimeInput: duringRenewal },
       { realtimeInput: retry },
     ]);
   } finally {
@@ -432,13 +460,11 @@ for (const limit of ['time_limit', 'cost_limit'] as const) {
     const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-budget-'));
     writeFileSync(
       join(root, 'config.toml'),
-      readFileSync('examples/gemini-experimental/profile.toml', 'utf8')
-        .replace(/^maxSessionSeconds = .*\n/m, '')
+      readFileSync('examples/gemini-live/profile.toml', 'utf8')
         .replace(
           '[profile.live.adapters.gemini-live]',
-          '[profile.live.adapters.gemini-live]\nmaxSessionSeconds = 600',
+          '[profile.live.adapters.gemini-live]\nmaxSessionSeconds = 600\nmaxCostUsd = 1',
         )
-        .replace(/^safetyCloseAfterSeconds = .*\n/m, '')
         .replace('[profile.idle]', '[profile.idle]\nsafetyCloseAfterSeconds = 900'),
     );
     const connections: {

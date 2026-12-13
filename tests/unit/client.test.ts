@@ -855,6 +855,30 @@ test('WebSocket provider recovery accepts reconnecting for next generation befor
   await f.client.finish();
 });
 
+test('a provider socket renewal shows reconnecting while microphone frames keep flowing', async () => {
+  const f = fixture();
+  await f.start();
+  const renewal = {
+    type: 'transportRenewed',
+    providerGen: 1,
+    reason: 'go_away',
+    droppedInputMs: 0,
+  };
+  f.network.data(JSON.stringify({ ...renewal, phase: 'started' }));
+  expect(f.client.phase).toBe('active');
+  expect(callLabel({ phase: f.client.phase, status: f.states.at(-1)! })).toBe(
+    'Restoring connection',
+  );
+  const sent = f.sent.length;
+  f.audio.audio({ type: 'mic', samples: new Int16Array(2), segment: 0, position: 0 });
+  expect(f.sent.slice(sent)).toHaveLength(1);
+  expect(f.sent.at(-1)).toBeInstanceOf(Uint8Array);
+  f.network.data(JSON.stringify({ ...renewal, phase: 'completed', droppedInputMs: 1 }));
+  expect(callLabel({ phase: f.client.phase, status: f.states.at(-1)! })).toBe('Listening');
+  expect(f.plays).toEqual(['ready']);
+  await f.client.finish();
+});
+
 test('the browser shows that a conversation is being restored without ending startup', async () => {
   const f = fixture();
   await f.client.start();

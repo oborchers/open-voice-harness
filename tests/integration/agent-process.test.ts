@@ -75,18 +75,16 @@ test('agent process frames partial lines, bounds stderr and enforces process lim
   expect(alive(t.pid())).toBe(false);
   t.processes.close();
   const err = tracked();
-  const ch = await err.processes.open(launch('stderr'), { line: () => {}, lost: () => {} });
-  ch.send('{}');
-  // Wait for stdout to prove the peer processed its initial stderr first.
-  const done = tracked();
-  const process2 = await done.processes.open(launch('exit'), { line: () => {}, lost: () => {} });
-  process2.send('{}');
-  await done.closed;
+  const written = Promise.withResolvers<void>();
+  const ch = await err.processes.open(launch('stderr'), {
+    line: () => written.resolve(),
+    lost: () => {},
+  });
+  await written.promise;
   ch.close();
   await err.closed;
-  expect(err.stderr().length).toBeLessThanOrEqual(8192);
+  expect(err.stderr()).toBe('e'.repeat(8192));
   err.processes.close();
-  done.processes.close();
 });
 test('process shutdown terminates a group even when the child ignores TERM', async () => {
   const t = tracked();

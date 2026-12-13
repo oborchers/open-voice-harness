@@ -2606,4 +2606,49 @@ batch asks the model to respond. Silent context waits for the next input.
 with only this evidence remains `uncertain`. Open approvals remain available
 through the task status tools and the web interface.
 
+### Gemini transport renewal and context compression
+
+Gemini setup enables `sessionResumption` and `contextWindowCompression` with
+`slidingWindow: {}`. Google sets the compression trigger at 80% of the model
+window and defaults the target to half of that trigger. The provider keeps the
+system instructions. Without compression Google limits audio-only sessions to
+15 minutes. A socket usually lasts around 10 minutes, independently of the
+logical session. Sources checked 2026-12-12.
+[Session management](https://aistudio.google.com/docs/live-api/session-management)
+[Compression settings](https://aistudio.google.com/api-reference/live#ContextWindowCompressionConfig)
+[Sliding window](https://aistudio.google.com/api-reference/live#SlidingWindow)
+
+The adapter needs a nonempty, current handle marked resumable and an observed
+turn boundary with no speech, pending turn, output, or open tool call.
+Google documents data loss when an older handle is used during generation
+or tool execution. Google keeps handles valid for two hours after termination.
+OVH drops a cached handle after two hours without a new update.
+On `GoAway`, OVH waits for a safe boundary up to two seconds before the
+advertised disconnect. It then uses the existing recovery path if no safe
+boundary is available. If the socket closes first, OVH checks the same
+conditions. It tries the new socket once and waits up to five seconds for
+`setupComplete`. A close code records what the socket reported. Code 1008 can
+occur on client inactivity without a prior `GoAway`. OVH applies the same
+resumption rules to that close.
+[Resumption updates](https://aistudio.google.com/api-reference/live#SessionResumptionUpdate)
+[Inactivity timeout](https://aistudio.google.com/docs/live-api/session-management#inactivity-timeout)
+
+`live.transportRenewed` records the phase, reason, and milliseconds of
+microphone audio dropped during the gap. This measure covers microphone audio
+only. Plain typed input stays queued until the connection is ready, the
+message is cancelled, or the call ends. A failure includes its cause. The
+session report lists them under `transportRenewals`. The same provider generation,
+response IDs, audio segments and positions continue after a successful renewal.
+The adapter sends the current local speech start once if the caller is speaking
+when the socket returns. There is no second `ready` event.
+
+A fresh session adds the trusted history boundary to its system instructions.
+After setup it sends the state brief, summary, agent history and retained
+conversation as quoted material in one `clientContent` update. It sets
+`turnComplete: false` so restoration alone does not request speech. With a
+resumption handle it sends no restoration update. A ratio drop in Gemini prompt
+usage can indicate compression. The report labels this inference `compression`.
+[Client content](https://aistudio.google.com/api-reference/live#BidiGenerateContentClientContent)
+[Prompt usage](https://aistudio.google.com/api-reference/live#LiveUsageMetadata)
+
 `profile.summary.api_key = "env:OPENAI_API_KEY"` selects an independent OpenAI summary credential.

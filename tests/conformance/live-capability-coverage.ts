@@ -13,6 +13,7 @@ export function requireLiveCapabilities(
     ...tools.modes.map((mode) => 'tools:' + mode),
     ...tools.hostedTools.map((tool) => 'hosted:' + tool),
     'context:' + context.injection,
+    ...(context.compression ? ['context:compression'] : []),
     'usage:' + (usage.reporting ?? usage.unit),
     ...(interruption.manualStop === 'supported' ? ['manual-stop'] : []),
     ...(resume === 'supported' ? ['resume'] : []),

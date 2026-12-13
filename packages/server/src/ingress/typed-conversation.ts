@@ -3,6 +3,7 @@ import type { EffectGate, Messages, Store } from '@ovh/core';
 import { InputError, parseId } from '@ovh/core/contracts';
 import type {
   LiveAdapter,
+  LiveEvent,
   LiveTool,
   ModelExchange,
   ModelProvider,
@@ -13,11 +14,16 @@ import type {
   TypedMessageInput,
   TypedMessageId,
   JsonValue,
-  LiveEvent,
 } from '@ovh/core/contracts';
 import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
 import { TypedContext } from './typed-context';
+
+function voiceReady(event: LiveEvent): boolean {
+  return (
+    event.type === 'ready' || (event.type === 'transportRenewed' && event.phase === 'completed')
+  );
+}
 
 export interface TypedConversationOptions {
   store: Store;
@@ -50,7 +56,7 @@ export class TypedConversation {
     this.unsubscribe = options.live.subscribe((event) => {
       this.typedReceipt(event);
       if (
-        event.type === 'ready' &&
+        voiceReady(event) &&
         this.active?.inject &&
         options.store.accepts(options.session, { providerGen: event.providerGen })
       )

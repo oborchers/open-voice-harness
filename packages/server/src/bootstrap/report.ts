@@ -41,6 +41,7 @@ export function formatReport(result: SessionReport): string {
     result.costs.note,
     `Rate assumptions: ${JSON.stringify(result.costs.rateAssumptions)}`,
     `Context: ${JSON.stringify(result.context)}`,
+    `Transport renewals: ${JSON.stringify(result.transportRenewals)}`,
     `Log tail: ${JSON.stringify(result.tail)}`,
     `Evidence: ${JSON.stringify(result.evidence)}`,
     `Thresholds: ${JSON.stringify(result.thresholds)}`,

@@ -67,6 +67,7 @@ function descriptorRows(descriptor: LiveAdapterDescriptor) {
     'How tools run': list(tools.modes),
     'Provider-run tools': tools.hostedTools.join(', ') || 'None',
     'Context updates': label[context.injection],
+    ...(context.compression ? { 'Context compression': 'Native sliding window' } : {}),
     'Context window': tokens(context.windowTokens),
     'Context message size':
       context.appendTokens === Number.MAX_SAFE_INTEGER

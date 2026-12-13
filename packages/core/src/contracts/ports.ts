@@ -105,7 +105,7 @@ export interface LiveSocket {
 export interface LiveSocketEvents {
   open(): void;
   message(data: string): void;
-  closed(): void;
+  closed(code?: number): void;
   error(failure?: 'rejected'): void;
 }
 export interface LiveSocketFactory {

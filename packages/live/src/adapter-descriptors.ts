@@ -293,8 +293,8 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
 
 export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   id: 'gemini-live',
-  label: 'Gemini Live (experimental)',
-  status: 'experimental',
+  label: 'Google Gemini Live',
+  status: 'stable',
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: geminiLiveCapabilities.protocolRevision,
@@ -336,8 +336,9 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
     injection: 'unacknowledged',
     windowTokens: geminiLiveCapabilities.contextLimit!,
     appendTokens: geminiLiveCapabilities.contextLimit!,
+    compression: geminiLiveCapabilities.contextCompression!,
   },
-  resume: 'unsupported',
+  resume: geminiLiveCapabilities.resume!,
   usage: { unit: 'tokens', reporting: 'delta', pricing: geminiPricing },
 };
 
