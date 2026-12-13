@@ -179,6 +179,7 @@ export class ToolDispatcher {
           if (entry.deferred)
             this.options.background?.result(voiceToolName(event.name, input), result);
         },
+        voice: true,
         ...(this.options.canonical?.() ? { canonical: true, retainResultSource: true } : {}),
         ...(this.options.allowed && !this.options.allowed(event.name, input)
           ? { allowedTools: [] }

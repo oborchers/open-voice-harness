@@ -40,11 +40,13 @@ export function agentToolCatalog(options: {
   approvalMode: boolean;
   askAnswer: boolean;
   backchannel?: boolean;
+  sessionQuestions?: boolean;
 }) {
   return agentDefinitions.filter(
     ({ name }) =>
       (name !== 'approval_mode' || options.approvalMode) &&
       (name !== 'ask_answer' || options.askAnswer) &&
+      (name !== 'session_questions' || options.sessionQuestions) &&
       (!['message_defer', 'message_resume'].includes(name) || options.backchannel),
   );
 }
@@ -56,6 +58,7 @@ export function registerAgentTools(ports: {
   pending?: () => PendingInput[];
   approvalMode?: (mode: 'get' | 'ask' | 'auto') => JsonValue;
   askAnswer?: (id: string, text: string) => Promise<RequestAnswer>;
+  sessionQuestions?: (offset: number) => JsonValue;
   backchannel?: {
     defer(id: MessageDeferInput['msg_id']): { deferred: number };
     resume(): { scheduled: number };
@@ -65,19 +68,7 @@ export function registerAgentTools(ports: {
     approval_mode: (args) =>
       Promise.resolve(ports.approvalMode!(args['mode'] as 'get' | 'ask' | 'auto')),
     agent_list: () => Promise.resolve(ports.agents.list()),
-    agent_tasks: async (args) => {
-      const page = await ports.agents.tasks(
-        typeof args['offset'] === 'number' ? args['offset'] : 0,
-      );
-      const pending = ports.pending?.() ?? [];
-      return {
-        ...page,
-        tasks: page.tasks.map((result) => ({
-          ...resultData(result, 240),
-          ...taskRequests(pending, result.taskId),
-        })),
-      };
-    },
+    agent_tasks: (args) => listTasks(ports, Number(args['offset'] ?? 0)),
     agent_start: (args) => ports.agents.start(text(args['agent'])),
     agent_submit: (args) =>
       Promise.resolve({
@@ -119,14 +110,31 @@ export function registerAgentTools(ports: {
         ports.backchannel!.defer(args['msg_id'] === null ? null : text(args['msg_id'])),
       ),
     message_resume: () => Promise.resolve(ports.backchannel!.resume()),
+    session_questions: (args) =>
+      Promise.resolve(ports.sessionQuestions!(Number(args['offset'] ?? 0))),
     request_answer: async (args) => ({ ...(await ports.answer(requestAnswer(args))) }),
   };
   for (const definition of agentToolCatalog({
     approvalMode: Boolean(ports.approvalMode),
     askAnswer: Boolean(ports.askAnswer),
     backchannel: Boolean(ports.backchannel),
+    sessionQuestions: Boolean(ports.sessionQuestions),
   }))
     ports.registry.register(definition, (input) => handlers[definition.name]!(object(input)));
+}
+async function listTasks(
+  ports: { agents: AgentToolService; pending?: () => PendingInput[] },
+  offset: number,
+): Promise<JsonValue> {
+  const page = await ports.agents.tasks(offset);
+  const pending = ports.pending?.() ?? [];
+  return {
+    ...page,
+    tasks: page.tasks.map((result) => ({
+      ...resultData(result, 240),
+      ...taskRequests(pending, result.taskId),
+    })),
+  };
 }
 function attachmentIds(value: JsonValue | undefined) {
   const ids = (value ?? []) as string[];

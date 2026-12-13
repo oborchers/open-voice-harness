@@ -23,6 +23,7 @@ import type {
   VoiceStatusInput,
 } from './contracts';
 import type { Store } from './store';
+import { Conflict } from './store';
 import type { PendingInputs } from './pending-input';
 import { parseAsk, parseMessageData, parseNotify, parsePendingInput } from './validation';
 
@@ -35,6 +36,7 @@ export interface MessagePorts {
   scheduler: Scheduler;
   inputs: PendingInputs;
   attention: AttentionSignal;
+  replyBridgeTokenId?: string;
   readVoiceStatus?: (id: SessionId) => VoiceStatus | undefined;
   voiceTarget?: (input: VoiceStatusInput, principal: string, backend?: string) => SessionId;
   owner?: (id: SessionId) => Messages;
@@ -109,12 +111,55 @@ export class Messages {
   }
   notify(value: unknown, principal = 'local', backend?: string): MessageView {
     const input = parseNotify(value);
+    if (input.in_reply_to) {
+      this.requireReplySender(input, principal, backend);
+      const deliver = (owner: Messages) => owner.receiveSessionReply(input, principal, backend);
+      return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
+    }
     const deliver = (owner: Messages) => owner.notifyInSession(input, principal);
     return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
   }
   toolResult(name: string, result: import('./contracts').ExternalEnvelope): void {
     this.announcement(result.id, name, result.text, { text: result.text });
     this.ports.attention.ready('pause');
+  }
+  private requireReplySender(input: NotifyInput, principal: string, backend?: string) {
+    const { store, replyBridgeTokenId } = this.ports;
+    const question = store.sessionQuestions.get(input.in_reply_to!);
+    const fromToken = principal.startsWith('token:') && backend === question?.sender;
+    const fromBridge = replyBridgeTokenId && principal === `token:${replyBridgeTokenId}`;
+    if (!question?.sender || input.sender !== question.sender || (!fromToken && !fromBridge))
+      throw new InputError('Session question not found');
+    return question;
+  }
+  private receiveSessionReply(
+    input: NotifyInput,
+    principal: string,
+    backend?: string,
+  ): MessageView {
+    const { store, sessionId, clock, attention } = this.ports;
+    const id = store.transaction(() => {
+      const question = this.requireReplySender(input, principal, backend);
+      if (question.sessionId !== sessionId) throw new InputError('Session question not found');
+      if (question.replyId) {
+        if (this.get(question.replyId).details.text !== input.text)
+          throw new Conflict('Session question already answered');
+        return question.replyId;
+      }
+      const replyId = this.create({
+        type: 'notify',
+        sender: question.sender,
+        principal,
+        priority: 'pause',
+        text: input.text,
+        createdAt: clock.now(),
+        in_reply_to: question.reference,
+      });
+      store.sessionQuestions.answer(question.reference, replyId);
+      return replyId;
+    });
+    attention.ready('pause');
+    return this.get(id);
   }
   private notifyInSession(input: NotifyInput, principal: string): MessageView {
     const id = this.ports.store.mutate(

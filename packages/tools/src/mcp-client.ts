@@ -278,11 +278,17 @@ export class McpClient {
       return this.readError(error);
     }
   }
-  async call(name: string, input: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+  async call(
+    name: string,
+    input: JsonValue,
+    signal?: AbortSignal,
+    dispatching?: () => void,
+  ): Promise<JsonValue> {
     let client: Client | undefined;
     try {
       client = await this.connect(signal);
       signal?.throwIfAborted();
+      dispatching?.();
       return this.redact(
         await client.callTool(
           { name, arguments: input as Record<string, unknown> },

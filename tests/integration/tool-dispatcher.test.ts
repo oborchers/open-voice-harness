@@ -658,7 +658,9 @@ for (const transition of ['active call', 'browser reconnect', 'provider reconnec
     const remote = httpPeer({
       callGate: release.promise,
       onCall: () => entered.resolve(),
-      onList: () => listed.resolve(),
+      onMethod: (method) => {
+        if (method === 'tools/list') listed.resolve();
+      },
     });
     put(
       join(opts.home, 'mcp.toml'),

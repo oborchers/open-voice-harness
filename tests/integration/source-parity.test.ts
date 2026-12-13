@@ -235,9 +235,9 @@ base_url="${peer.url}"
   },
 );
 
-test('GPT-Live offers a paged catalog to both models when it exceeds the startup budget', async () => {
+function largeCatalog(backendPrompt?: string) {
   const opts = workspace(`[profile]
-backend_prompt="Delegation fixture"
+${backendPrompt ? `backend_prompt=${JSON.stringify(backendPrompt)}` : ''}
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
@@ -250,31 +250,74 @@ enabled=["agent_list", "agent_submit", "read_live_instructions"]
   const description = 'Review the sample repository and summarize the findings. '.repeat(16);
   for (let index = 0; index < 220; index++)
     skill(join(opts.home, 'skills'), `fixture-${index}`, description);
+  put(
+    join(opts.root, '.claude/agents/reviewer.md'),
+    '---\nname: complete-catalog-reviewer\ndescription: Review a change\n---\nLAZY_AGENT_BODY',
+  );
+  return opts;
+}
+
+test.each(['', 'Delegation fixture'])(
+  'GPT-Live keeps the full catalog in the Responses startup payload (backend prompt: %j)',
+  async (backendPrompt) => {
+    const opts = largeCatalog(backendPrompt);
+    const voice = voicePeer();
+    const app = start(opts, { liveSockets: voice.factory });
+    close.push(() => app.close());
+    await voiceConnect(app.url);
+    const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
+    expect(instructions).toContain('Delegate questions about available capabilities');
+    expect(instructions).not.toContain('follow nextOffset until null');
+    expect(instructions).not.toContain('fixture-219');
+    const backend = delegation.responses.instructions;
+    expect(backend).not.toContain('[Instruction source');
+    expect(backend).not.toContain('follow nextOffset until null');
+    expect(backend).toContain('Do not call read_live_instructions for instruction source 1');
+    expect(backend).toContain('This call has no usable read tool.');
+    expect(backend).toContain('You can use skills only through a configured agent');
+    expect(backend).not.toContain('LAZY_AGENT_BODY');
+    if (backendPrompt) expect(backend).toStartWith(backendPrompt);
+    const names = delegation.responses.tools.map(({ name }) => name);
+    expect(names).toContain('read_live_instructions');
+    expect(names).not.toContain('read');
+    let catalog = '';
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const page = await app.tools.invoke('read_live_instructions', { source: 1, offset });
+      const result = outcome(page).result as { text: string; nextOffset: number | null };
+      catalog += result.text;
+      offset = result.nextOffset;
+    }
+    expect(backend.includes(catalog)).toBe(true);
+    expect(catalog).toContain('complete-catalog-reviewer');
+    const parsed = JSON.parse(catalog) as { skill_catalog: { skills: { name: string }[] } };
+    expect(parsed.skill_catalog.skills).toHaveLength(220);
+    expect(parsed.skill_catalog.skills.map(({ name }) => name)).toContain('fixture-219');
+  },
+);
+
+test('GPT-Live delegates catalog questions and pages only deferred rule files', async () => {
+  const opts = largeCatalog();
+  put(
+    join(opts.home, 'AGENTS.md'),
+    'Use the established workflow for this workspace.\n'.repeat(2200),
+  );
   const voice = voicePeer();
   const app = start(opts, { liveSockets: voice.factory });
   close.push(() => app.close());
   await voiceConnect(app.url);
   const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
-  for (const prompt of [instructions, delegation.responses.instructions]) {
-    expect(prompt).toContain('[Instruction source 1: skill and agent catalog]');
-    expect(prompt).toContain('This call has no usable read tool.');
-    expect(prompt).toContain('You can use skills only through a configured agent');
-    expect(prompt).not.toContain('fixture-219');
-  }
-  const names = delegation.responses.tools.map(({ name }) => name);
-  expect(names).toContain('read_live_instructions');
-  expect(names).not.toContain('read');
-  let catalog = '';
-  let offset: number | null = 0;
-  while (offset !== null) {
-    const page = await app.tools.invoke('read_live_instructions', { source: 1, offset });
-    const result = outcome(page).result as { text: string; nextOffset: number | null };
-    catalog += result.text;
-    offset = result.nextOffset;
-  }
-  const parsed = JSON.parse(catalog) as { skill_catalog: { skills: { name: string }[] } };
-  expect(parsed.skill_catalog.skills).toHaveLength(220);
-  expect(parsed.skill_catalog.skills.map(({ name }) => name)).toContain('fixture-219');
+  expect(instructions).toContain('Delegate questions about available capabilities');
+  expect(instructions).toContain('Do not page through the skill and agent catalog');
+  expect(instructions).not.toContain('skill and agent catalog]');
+  expect(instructions).toContain('[Instruction source 1:');
+  expect(instructions).toContain('read the referenced rule files using read_live_instructions');
+  expect(instructions).toContain('follow nextOffset until null');
+  expect(delegation.responses.instructions).toContain(
+    'Do not call read_live_instructions for instruction source 2',
+  );
+  expect(delegation.responses.instructions).toContain('[Instruction source 1:');
+  expect(delegation.responses.instructions).toContain('complete-catalog-reviewer');
 });
 
 test('trust excludes native project sources and permits ancestor discovery only inside a trusted boundary', () => {

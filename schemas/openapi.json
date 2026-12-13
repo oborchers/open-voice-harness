@@ -5091,6 +5091,11 @@
               "token_env": {
                 "type": "string"
               },
+              "reply_bridge_token_id": {
+                "type": "string",
+                "pattern": "^tok_[0-9A-HJKMNP-TV-Z]{26}$",
+                "description": "Issued token trusted to attest the session sender of a correlated reply."
+              },
               "oidc": {
                 "$ref": "#/components/schemas/OidcConfig"
               },
@@ -5526,6 +5531,11 @@
               },
               "token_env": {
                 "type": "string"
+              },
+              "reply_bridge_token_id": {
+                "type": "string",
+                "pattern": "^tok_[0-9A-HJKMNP-TV-Z]{26}$",
+                "description": "Issued token trusted to attest the session sender of a correlated reply."
               },
               "oidc": {
                 "$ref": "#/components/schemas/OidcConfig"
@@ -10158,10 +10168,18 @@
           }
         ]
       },
+      "SessionReplyReference": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,128}$",
+        "description": "Opaque reference supplied to the session when Open Voice Harness asked a question on a call."
+      },
       "NotifyInput": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "in_reply_to": {
+            "$ref": "#/components/schemas/SessionReplyReference"
+          },
           "text": {
             "type": "string",
             "minLength": 1
@@ -10257,6 +10275,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "in_reply_to": {
+            "$ref": "#/components/schemas/SessionReplyReference"
+          },
           "type": {
             "enum": [
               "notify",
@@ -12595,6 +12616,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "in_reply_to": {
+            "$ref": "#/components/schemas/SessionReplyReference"
+          },
           "text": {
             "type": "string",
             "minLength": 1

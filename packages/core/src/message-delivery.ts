@@ -23,6 +23,8 @@ export class MessageDelivery implements AttentionDelivery {
     const claimed = store.transaction(() => this.claim(priority));
     if (!claimed) return;
     const { view, batch, attempts } = claimed;
+    const reference = view.details.in_reply_to;
+    const replyTo = reference ? store.sessionQuestions.get(reference) : undefined;
     const envelope = externalEnvelope(store, sessionId, {
       id: attempts[0]!,
       source: view.details.sender,
@@ -52,6 +54,7 @@ export class MessageDelivery implements AttentionDelivery {
             quote: view.details.text,
             options: view.details.options ?? [],
             requestId: requestId(view) ?? null,
+            ...(replyTo ? { replyToQuestion: replyTo.question } : {}),
           }),
     });
     return {
