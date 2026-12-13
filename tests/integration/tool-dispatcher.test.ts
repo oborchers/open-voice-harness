@@ -642,7 +642,7 @@ test('one live voice connection discovers and calls same-name MCP tools on disti
   expect(remote.counts.call).toBe(1);
 });
 
-for (const transition of ['active call', 'browser reconnect', 'hangup']) {
+for (const transition of ['active call', 'browser reconnect', 'provider reconnect', 'hangup']) {
   test(`a detached MCP call delivers one result after ${transition}`, async () => {
     const { httpPeer, put, cleanup: mcpCleanup } = await import('./mcp-helpers');
     cleanup.push(() =>
@@ -708,6 +708,11 @@ for (const transition of ['active call', 'browser reconnect', 'hangup']) {
       voice.ws.close();
       await voice.closed;
       await client(runtime.url, cleanup);
+    } else if (transition === 'provider reconnect') {
+      peer.disconnect();
+      time.advance(5000);
+      await Bun.sleep(0);
+      expect(peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(2);
     }
     const delivered = Promise.withResolvers<void>();
     cleanup.push(
@@ -733,5 +738,47 @@ for (const transition of ['active call', 'browser reconnect', 'hangup']) {
     );
     expect(results).toHaveLength(transition === 'hangup' ? 0 : 1);
     expect(remote.counts.call).toBe(1);
+    if (transition === 'active call') {
+      voice.ws.send(JSON.stringify({ type: 'finish' }));
+      await voice.closed;
+      await client(runtime.url, cleanup);
+      await Bun.sleep(550);
+      time.advance(1000);
+      expect(
+        peer.requests.filter(
+          ({ type, content }) =>
+            type === 'session.commentary.append' && String(content).includes('late answer'),
+        ),
+      ).toHaveLength(1);
+    }
   });
 }
+
+test('zero wait and progress keep the existing synchronous tool reply and provider defaults', async () => {
+  const peer = provider();
+  const time = virtualTime();
+  const runtime = start(options('[profile.tools]\nlive_wait_ms=0\nlive_progress_ms=0'), {
+    liveSockets: peer.factory,
+    liveScheduler: time.scheduler,
+  });
+  cleanup.push(() => runtime.close());
+  const began = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<JsonValue>();
+  runtime.tools.register(definition('manual_tool', 'Manual tool', {}), () => {
+    began.resolve();
+    return finish.promise;
+  });
+  await client(runtime.url, cleanup);
+  expect(peer.requests[0]?.['session']).toMatchObject({ delegation: { type: 'responses' } });
+  const reply = peer.result('manual-tool');
+  peer.call('manual-tool', 'manual_tool', {});
+  await began.promise;
+  time.advance(13000);
+  expect(
+    peer.requests.filter(
+      ({ type }) => type === 'session.commentary.append' || type === 'response.item.create',
+    ),
+  ).toHaveLength(0);
+  finish.resolve('finished normally');
+  expect(outcome(await reply)).toMatchObject({ status: 'succeeded', result: 'finished normally' });
+});

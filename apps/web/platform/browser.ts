@@ -70,7 +70,7 @@ export interface BrowserEnv {
   watch(query: string, changed: () => void): () => void;
   theme(dark: boolean): void;
   onPageHide(work: () => void): () => void;
-  every(milliseconds: number, work: () => void): () => void;
+  every(this: void, milliseconds: number, work: () => void): () => void;
   /** Runs the work once, after what is already queued. */
   later: (work: () => void) => () => void;
   /** A local address for showing a file before it is uploaded. */

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { GptLive, GptWebRtc, webRtcSession } from '@ovh/live';
+import { definition } from '@ovh/tools';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type { AudioWelcome, LiveConnect, LiveSocketEvents } from '@ovh/core/contracts';
@@ -715,6 +716,60 @@ test('WebRTC uses the existing tool dispatcher during standby and acknowledgment
   b.send({ type: 'finish' });
   await b.closed;
   await p.finalized;
+});
+
+test('a slow WebRTC tool reports progress and unblocks Responses over the sideband', async () => {
+  const p = peer();
+  const app = start(options('[profile.tools]\nlive_progress_ms=50\nlive_wait_ms=150'), {
+    webRtc: p.provider,
+  });
+  cleanup.push(() => app.close());
+  const release = Promise.withResolvers<string>();
+  app.tools.register(definition('slow_tool', 'Slow tool', {}), () => release.promise);
+  const b = browser(app.url);
+  await b.opened;
+  b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
+  const welcome = await b.until('welcome');
+  await b.until('rtc.offer_requested');
+  b.send({
+    type: 'webrtc_offer',
+    clientGen: welcome['clientGen'],
+    providerGen: welcome['providerGen'],
+    playbackEpoch: welcome['playbackEpoch'],
+    sdp: offer,
+  });
+  await b.until('connection', 'webrtc_answer');
+  await b.until('ready');
+  expect(p.requests[0]?.body).toMatchObject({
+    session: { delegation: { acknowledgement_delay_ms: 800 } },
+  });
+  const progress = p.wait('session.commentary.append');
+  const pending = p.wait('response.item.create');
+  const continued = p.wait('response.create');
+  const event = (event: object) =>
+    p.sockets[0]!.send(
+      JSON.stringify({ type: 'response.event', delegation_id: 'slow-delegation', event }),
+    );
+  event({
+    type: 'response.output_item.done',
+    response_id: 'slow-response',
+    item: { type: 'function_call', call_id: 'slow', name: 'slow_tool', arguments: '{}' },
+  });
+  event({ type: 'response.completed', response: { id: 'slow-response' } });
+  expect(await progress).toMatchObject({
+    delegation_id: null,
+    content: 'I am still waiting for a tool to finish.',
+  });
+  const item = (await pending)['item'] as { call_id: string; output: string };
+  expect(item.call_id).toBe('slow');
+  expect(item.output).toContain('pending');
+  await continued;
+  event({ type: 'response.created', response: { id: 'continuation' } });
+  event({ type: 'response.completed', response: { id: 'continuation' } });
+  const result = p.wait('session.commentary.append');
+  release.resolve('sideband slow result');
+  expect((await result)['content']).toContain('sideband slow result');
+  expect(p.commands.filter(({ type }) => type === 'response.item.create')).toHaveLength(1);
 });
 
 test('close-only retries report unconfirmed finalization when the provider never acknowledges closure', async () => {

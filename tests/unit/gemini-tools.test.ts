@@ -113,3 +113,34 @@ test('native calls keep their identity, suppress duplicates and discard cancelle
     store.close();
   }
 });
+
+test('legacy Gemini omits non-blocking declarations and models without scheduling omit it', () => {
+  const legacy = 'gemini-3.1-flash-live-preview';
+  const tools = [{ name: 'read', description: 'Read', parameters }];
+  expect(
+    geminiSetup({ ...input, model: legacy, tools }).setup.tools?.[0]?.functionDeclarations[0],
+  ).not.toHaveProperty('behavior');
+  const { store } = harness();
+  try {
+    const id = store.create('/test').id;
+    const result = externalEnvelope(store, id, {
+      id: 'pending',
+      source: 'fixture',
+      time: '2026-12-11T00:00:00Z',
+      kind: 'tool_result',
+      text: '{"status":"pending"}',
+    });
+    const adapter = new GeminiTools(() => {});
+    for (const model of [legacy, 'gemini-3.8-live-extended-thinking']) {
+      adapter.open({ ...input, model });
+      expect(adapter.canSpeakWhilePending).toBe(model !== legacy);
+      adapter.request({ functionCalls: [{ id: 'read', name: 'read' }] }, 7, 'turn');
+      const reply = adapter.result('read', result)?.toolResponse.functionResponses[0];
+      expect(reply).toMatchObject({ response: { output: { status: 'pending' } } });
+      expect(reply).not.toHaveProperty('scheduling');
+      expect(reply?.response).not.toHaveProperty('error');
+    }
+  } finally {
+    store.close();
+  }
+});
