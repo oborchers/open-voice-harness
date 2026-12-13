@@ -1,3 +1,4 @@
+import { liveSelectionChanges } from './live-selection-changes';
 import { approvalSettings, auditConfig, auditedSettings } from './config-audit';
 import { version } from '../version';
 import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
@@ -29,14 +30,9 @@ import {
   startListeners,
 } from './listeners';
 import type { ApiOptions } from '../ingress/api';
-import { MessageMcp } from '../ingress/mcp';
+import { handleMcp, MessageMcp } from '../ingress/mcp';
 import { mcpTransport } from '../platform/mcp-transport';
-import {
-  backendSender,
-  jobCredential,
-  principal,
-  type RequestIdentity,
-} from '../ingress/credentials';
+import { type RequestIdentity } from '../ingress/credentials';
 import { remoteOAuth } from './oauth';
 import { discardHearingCapture, startHearingCapture } from '../platform/hearing-capture';
 import { bindPolicy, isLoopback } from '../ingress/security';
@@ -412,16 +408,6 @@ function createOwnedRuntime(
   }
 }
 
-function handleMcp(mcp: MessageMcp, request: Request, identity: RequestIdentity) {
-  return mcp.handle(
-    request,
-    principal(identity),
-    jobCredential(identity),
-    identity.sender,
-    backendSender(identity),
-  );
-}
-
 function runtimeApi(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,
@@ -475,7 +461,13 @@ function runtimeApi(
     browserEffectiveConfig: () =>
       browserEffectiveConfig(loaded.config, ports.liveRegistry, access.settings.earcons.get()),
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
-    ...auditedSettings(access.settings, loaded.config, store, runtimes.id),
+    ...auditedSettings(
+      access.settings,
+      loaded.config,
+      store,
+      runtimes.id,
+      liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity),
+    ),
     approvals: approvalSettings(store, loaded, runtimes.id),
     ...browserPages(loaded, ports.secrets, {
       ...browser,

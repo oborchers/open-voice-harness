@@ -200,6 +200,7 @@ function assembleVoice(
       return owned.audio;
     },
     liveProvider: provider.current,
+    liveAdapterId: provider.adapterId,
   };
 }
 function profileRevision(

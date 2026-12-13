@@ -1,8 +1,10 @@
+import { gptDescriptor } from '../../packages/live/src/adapter-descriptors';
 import type {
   AdapterSettingsValues,
   LiveAdapterDescriptor,
   LiveSettings,
   LiveSettingsInput,
+  LiveSelectionStatus,
 } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
@@ -641,7 +643,10 @@ function combo(label: string): HTMLElement {
   return node;
 }
 async function choose(label: string, value: string) {
-  await openMenu(combo(label));
+  return chooseFrom(combo(label), value);
+}
+async function chooseFrom(trigger: HTMLElement, value: string) {
+  await openMenu(trigger);
   await act(() => Bun.sleep(20));
   const item = [...document.querySelectorAll<HTMLElement>('[role=option]')].find(
     (node) => node.dataset['value'] === value,
@@ -795,6 +800,141 @@ test('Settings explains load failures, retains the old choice on failed writes a
     }),
   );
   expect(combo('Voice').dataset['value']).toBe('juni');
+});
+
+function reasoningFixture(app: Fakes, defaults: AdapterSettingsValues = {}) {
+  const { initial, saves } = voiceSettings(app);
+  const adapter = initial.adapters[0]!;
+  const fields = gptDescriptor.settings.flatMap(({ visibleWhen: _, ...field }) =>
+    field.applies === 'next-response' ? [field] : [],
+  );
+  adapter.descriptor.settings.push(...fields);
+  const values = { responsesModel: 'gpt-6-luna', ...defaults };
+  Object.assign(adapter.values, values);
+  Object.assign(adapter.defaults, values);
+  let result: LiveSelectionStatus | undefined;
+  let reads = 0;
+  let fail = false;
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async () => {
+    reads++;
+    if (fail) throw new Error('Temporary GET failure');
+    return { ...(await read()), ...(result && { call: result }) };
+  };
+  app.ports.api.saveLiveSettings = async (input) => ({
+    ...(await save(input)),
+    ...(result && { call: result }),
+  });
+  return {
+    saves,
+    reads: () => reads,
+    set: (item: LiveSelectionStatus) => {
+      result = item;
+    },
+    fail: (value: boolean) => {
+      fail = value;
+    },
+  };
+}
+
+function reasonSelect(label: string) {
+  return document.querySelector<HTMLElement>(`[role=dialog] [aria-label="${label}"]`)!;
+}
+
+test('the composer exposes reasoning only for Responses and saves compatible model and effort choices', async () => {
+  const app = fakes();
+  const f = reasoningFixture(app, { responsesEffort: 'none' });
+  await render(app);
+  expect(page()).toContain('GPT-6 Luna · None');
+  await click('Choose reasoning model and effort');
+  expect(page()).toContain('Applies to the next call');
+  await chooseFrom(reasonSelect('Model'), 'model:gpt-6.3-astra');
+  expect(f.saves.at(-1)).toEqual(
+    changed({
+      responsesModel: 'gpt-6.3-astra',
+      responsesEffort: 'provider-default',
+    }),
+  );
+  await openMenu(reasonSelect('Reasoning effort'));
+  await act(() => Bun.sleep(20));
+  const options = [...document.querySelectorAll<HTMLElement>('[role=option]')];
+  expect(
+    options.find((node) => node.dataset['value'] === 'none')?.getAttribute('aria-disabled'),
+  ).toBe('true');
+  expect(
+    options
+      .find((node) => node.dataset['value'] === 'inherit-profile')
+      ?.getAttribute('aria-disabled'),
+  ).toBe('true');
+  expect(page()).toContain('Not supported by GPT-6.3 Astra');
+  act(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+  });
+  await settle();
+  await chooseFrom(reasonSelect('Model'), 'custom-model');
+  const input = document.querySelector<HTMLInputElement>('[role=dialog] input')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      input,
+      'custom-responses',
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('Use model');
+  expect(f.saves.at(-1)?.adapters?.['gpt-live']?.values['responsesModel']).toBe('custom-responses');
+  await chooseFrom(reasonSelect('Reasoning effort'), 'inherit-profile');
+  expect(f.saves.at(-1)).toEqual(changed({ responsesModel: 'custom-responses' }));
+});
+
+test('the call picker polls briefly, reads provider status again after reconnect and displays rejection details', async () => {
+  const app = fakes();
+  const f = reasoningFixture(app);
+  const change = {
+    model: 'gpt-6.1-terra',
+    changeId: 'reasoning-test',
+    reasoningEffort: 'high',
+    status: 'pending',
+  } as const;
+  f.set(change);
+  await render(app);
+  await click('Start conversation');
+  expect(page()).toContain('Switching…');
+  await click('Choose reasoning model and effort');
+  expect(page()).toContain('Applies from the next answer');
+  expect(page()).toContain('A running answer may finish with the previous model.');
+  f.fail(true);
+  await push(() => app.env.tick());
+  f.fail(false);
+  f.set({ ...change, status: 'applied' });
+  await push(() => app.env.tick());
+  expect(page()).not.toContain('Switching…');
+  f.set({
+    ...change,
+    status: 'rejected',
+    message: 'Fixture rejected the model.',
+    previousModel: 'gpt-6-luna',
+  });
+  await push(() => app.env.tick());
+  expect(page()).toContain('OpenAI rejected the change: Fixture rejected the model.');
+  expect(page()).toContain('This call keeps GPT-6 Luna.');
+  f.set({ ...change, status: 'rejected', message: 'Fixture validation failed.' });
+  await push(() => app.status('reconnecting', 'reconnecting'));
+  await push(() => app.status('ready', 'active'));
+  expect(page()).toContain('Delegated answers may fail for the rest of this call.');
+  f.set({ ...change, status: 'next-call' });
+  await push(() => app.status('reconnecting', 'reconnecting'));
+  await push(() => app.status('ready', 'active'));
+  expect(page()).toContain('The saved setting applies from the next call.');
+  f.set({ ...change, status: 'pending' });
+  await push(() => app.status('reconnecting', 'reconnecting'));
+  await push(() => app.status('ready', 'active'));
+  for (let i = 0; i < 15; i++) await push(() => app.env.tick());
+  const reads = f.reads();
+  await push(() => app.env.tick());
+  expect(f.reads()).toBe(reads);
 });
 
 test('automatic approval stays unselected until the focused Cancel confirmation is accepted', async () => {

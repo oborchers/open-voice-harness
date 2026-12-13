@@ -25,6 +25,7 @@ export interface HttpsJsonSchemaOrgOvhLiveProviders {
  */
 export interface GptConnectionOptions {
   backendModel?: string;
+  backendEffort?: "provider-default" | "none" | "low" | "medium" | "high" | "xhigh" | "max";
   audioFormat?: GptAudioFormat;
   wakeThreshold?: number;
   delegation?: "responses" | "client";
@@ -69,6 +70,26 @@ export interface GptResponsesOptions {
   hostedTools?: {
     type: "web_search" | "file_search" | "code_interpreter" | "image_generation";
   }[];
+}
+/**
+ * This interface was referenced by `HttpsJsonSchemaOrgOvhLiveProviders`'s JSON-Schema
+ * via the `definition` "GptSessionUpdate".
+ */
+export interface GptSessionUpdate {
+  type: "session.update";
+  event_id: string;
+  session: {
+    delegation: {
+      type: "responses";
+      responses: {
+        model: string;
+        reasoning?: {
+          effort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+          summary?: "auto" | "concise" | "detailed";
+        };
+      };
+    };
+  };
 }
 /**
  * This interface was referenced by `HttpsJsonSchemaOrgOvhLiveProviders`'s JSON-Schema

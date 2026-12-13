@@ -1,3 +1,4 @@
+import type { LiveSelectionChanges } from './live-selection-changes';
 import type { configuration } from './configuration';
 import type { liveSettings } from './live-settings';
 import type { Store } from '@ovh/core';
@@ -54,14 +55,21 @@ export function auditedSettings(
   config: EffectiveConfig,
   store: Store,
   current: () => SessionId,
+  selection: LiveSelectionChanges,
 ) {
   return {
     liveSettings: {
-      get: settings.get,
-      async set(value: Parameters<typeof settings.set>[0]) {
+      async get(includeCatalog?: boolean) {
+        const id = current();
+        const value = await settings.get(includeCatalog);
+        const call = selection.get(id);
+        return { ...value, ...(call ? { call } : {}) };
+      },
+      async set(value: Parameters<typeof settings.set>[0], includeCatalog?: boolean) {
         const before = structuredClone(config.values);
-        const result = await settings.set(value);
-        auditConfig(store, current(), before, config.values);
+        const id = current();
+        const result = await settings.set(value, selection.onSave(id), includeCatalog);
+        auditConfig(store, id, before, config.values);
         return result;
       },
     },

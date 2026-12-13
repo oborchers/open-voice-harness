@@ -199,6 +199,7 @@ export function SetupIssue(data: unknown): data is import('../contracts/generate
 export function SetupError(data: unknown): data is import('../contracts/generated').SetupError;
 export function SetupStatus(data: unknown): data is import('../contracts/generated').SetupStatus;
 export function SetupResult(data: unknown): data is import('../contracts/generated').SetupResult;
+export function LiveSelectionStatus(data: unknown): data is import('../contracts/generated').LiveSelectionStatus;
 export function LiveSettings(data: unknown): data is import('../contracts/generated').LiveSettings;
 export function EarconSettingsInput(data: unknown): data is import('../contracts/generated').EarconSettingsInput;
 export function EarconSettings(data: unknown): data is import('../contracts/generated').EarconSettings;

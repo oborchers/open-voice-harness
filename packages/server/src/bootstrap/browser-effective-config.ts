@@ -4,6 +4,7 @@ import type {
   EffectiveConfig,
   EffectiveSetting,
   LiveAdapterDescriptor,
+  LiveDelegationSelection,
 } from '@ovh/core/contracts';
 import { adapterInput, profileValues } from './adapter-profile';
 import type { LiveRegistry } from './live-registry';
@@ -44,6 +45,37 @@ function adapterDisplayValue(
     if (field.unit) return `${value / (field.displayScale ?? 1)} ${field.unit}`;
   }
   return field.options?.find((option) => option.value === value)?.label ?? value;
+}
+
+function reasoningSettings(
+  descriptor: LiveAdapterDescriptor,
+  selection: LiveDelegationSelection | undefined,
+  values: ReturnType<typeof profileValues>,
+  setting: Setting,
+): EffectiveSetting[] {
+  if (!selection) return [];
+  const effort = descriptor.settings.find(
+    (field) => field.applies === 'next-response' && field.optionsBy,
+  );
+  const model = descriptor.settings.find((field) => field.key === effort?.optionsBy?.key);
+  if (!effort || !model) return [];
+  const prefix = `profile.live.adapters.${descriptor.id}.`;
+  const effortPath = Object.hasOwn(values, effort.key)
+    ? effort.key
+    : 'options.responses.reasoning.effort';
+  const fallback = effort.optionsBy?.defaults ?? {};
+  const providerEffort = Object.hasOwn(fallback, selection.model)
+    ? fallback[selection.model]
+    : undefined;
+  const effortLabel = selection.reasoningEffort
+    ? adapterDisplayValue(effort, selection.reasoningEffort)
+    : providerEffort
+      ? `${String(adapterDisplayValue(effort, providerEffort))} (provider default)`
+      : 'Provider default';
+  return [
+    setting('Reasoning model', adapterDisplayValue(model, selection.model), prefix + model.key),
+    setting('Reasoning effort', effortLabel, prefix + effortPath),
+  ];
 }
 
 function credentialSource(
@@ -164,6 +196,7 @@ export function browserEffectiveConfig(
       writable !== 'browser' ||
       key === 'model' ||
       key === 'transport' ||
+      field.applies === 'next-response' ||
       !Object.hasOwn(settings, key)
     )
       return [];
@@ -175,7 +208,11 @@ export function browserEffectiveConfig(
     sections: [
       {
         title: 'Voice',
-        settings: [...voiceSettings, ...credentialSource(descriptor, profile, setting)],
+        settings: [
+          ...voiceSettings,
+          ...reasoningSettings(descriptor, resolved.delegationSelection, settings, setting),
+          ...credentialSource(descriptor, profile, setting),
+        ],
       },
       soundSection(sounds),
       ...runtimeSections(config, setting),

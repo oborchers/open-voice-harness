@@ -4,6 +4,8 @@ import { narrowQuery, type BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
 import { cn } from '../cn';
 import { useMedia } from '../hooks';
+import type { LivePreferences } from '../live-preferences';
+import { reasoningSettings } from '../reasoning-controls';
 import { LiveContent, PageContent, type ContentProps } from './content';
 import { groups, pageOf, pathOf, root, type PageId } from './pages';
 
@@ -79,10 +81,12 @@ function PageHead({
   page,
   title,
   heading,
+  reasoning,
 }: {
   page: PageId;
   title: boolean;
   heading: Ref<HTMLHeadingElement>;
+  reasoning: boolean;
 }) {
   const { label, description, chips } = pageOf(page);
   return (
@@ -96,7 +100,7 @@ function PageHead({
       </h2>
       <p className="text-sm text-muted">{description}</p>
       <ul aria-label="Applies to" className="flex flex-wrap gap-2">
-        {chips.map((chip) => (
+        {(reasoning ? [...chips, 'Reasoning: next answer'] : chips).map((chip) => (
           <li key={chip} className="rounded-full bg-soft px-2.5 py-0.5 text-xs text-muted">
             {chip}
           </li>
@@ -125,6 +129,7 @@ function useProfile(ports: ContentProps['ports']) {
 type Props = Omit<ContentProps, 'profile'> & {
   page: PageId | '';
   folder: string | undefined;
+  livePreferences: LivePreferences;
   /** What the user must not miss while the conversation is out of view. */
   status: ReactNode;
 };
@@ -198,8 +203,8 @@ function useSettingsFocus({ later }: BrowserEnv, page: PageId | '', phone: boole
 }
 
 /** One tree for both widths, including the default Models view behind the phone list. */
-export function SettingsPage({ page, folder, status, ...content }: Props) {
-  const { api, env } = content.ports;
+export function SettingsPage({ page, folder, status, livePreferences, ...content }: Props) {
+  const { env } = content.ports;
   const phone = useMedia(content.ports, narrowQuery);
   const profile = useProfile(content.ports);
   const shown = page || 'models';
@@ -230,8 +235,15 @@ export function SettingsPage({ page, folder, status, ...content }: Props) {
               </div>
             )}
             <div hidden={list}>
-              <PageHead page={shown} title={!phone} heading={phone ? null : heading} />
-              <LiveContent api={api} env={env} page={shown} visible={!list} />
+              <PageHead
+                page={shown}
+                title={!phone}
+                heading={phone ? null : heading}
+                reasoning={
+                  shown === 'models' && Boolean(reasoningSettings(livePreferences.settings))
+                }
+              />
+              <LiveContent preferences={livePreferences} env={env} page={shown} />
               {!list && <PageContent key={shown} {...content} page={shown} profile={profile} />}
             </div>
           </div>

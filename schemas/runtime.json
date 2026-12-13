@@ -13,6 +13,9 @@
         "backendModel": {
           "type": "string"
         },
+        "backendEffort": {
+          "enum": ["provider-default", "none", "low", "medium", "high", "xhigh", "max"]
+        },
         "audioFormat": {
           "$ref": "#/$defs/GptAudioFormat"
         },
@@ -35,6 +38,58 @@
           "$ref": "#/$defs/GptLiveOptions"
         }
       }
+    },
+    "GptSessionUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "session.update"
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "delegation": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "responses" },
+                "responses": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "model": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "reasoning": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "effort": {
+                          "enum": ["none", "low", "medium", "high", "xhigh", "max"]
+                        },
+                        "summary": {
+                          "enum": ["auto", "concise", "detailed"]
+                        }
+                      }
+                    }
+                  },
+                  "required": ["model"]
+                }
+              },
+              "required": ["type", "responses"]
+            }
+          },
+          "required": ["delegation"]
+        }
+      },
+      "required": ["type", "event_id", "session"]
     },
     "GptLiveOptions": {
       "type": "object",
@@ -7836,6 +7891,35 @@
       },
       "required": ["status", "store"]
     },
+    "LiveSelectionStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "changeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": ["applied", "pending", "rejected", "next-call"]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reasoningEffort": {
+          "enum": ["none", "low", "medium", "high", "xhigh", "max"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "previousModel": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["changeId", "status", "model"]
+    },
     "LiveSettings": {
       "type": "object",
       "additionalProperties": false,
@@ -7851,6 +7935,9 @@
           "items": {
             "$ref": "#/$defs/LiveAdapterSettings"
           }
+        },
+        "call": {
+          "$ref": "#/$defs/LiveSelectionStatus"
         },
         "applies": {
           "const": "next-call"
@@ -8297,6 +8384,28 @@
         },
         "default": {
           "type": ["string", "number", "boolean"]
+        },
+        "applies": {
+          "enum": ["next-call", "next-response"]
+        },
+        "optionsBy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "key": { "type": "string" },
+            "options": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            },
+            "defaults": {
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            }
+          },
+          "required": ["key", "options"]
         },
         "visibleWhen": {
           "type": "object",
@@ -8799,11 +8908,27 @@
     },
     "/v1/settings/live": {
       "get": {
-        "response": "LiveSettings"
+        "response": "LiveSettings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "catalog",
+            "description": "Set false to use the static model catalog without provider lookups.",
+            "schema": { "type": "boolean", "default": true }
+          }
+        ]
       },
       "put": {
         "request": "LiveSettingsInput",
-        "response": "LiveSettings"
+        "response": "LiveSettings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "catalog",
+            "description": "Set false to use the static model catalog without provider lookups.",
+            "schema": { "type": "boolean", "default": true }
+          }
+        ]
       }
     },
     "/v1/settings/earcons": {

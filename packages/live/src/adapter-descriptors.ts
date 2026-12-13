@@ -1,3 +1,4 @@
+import { responsesEfforts, responsesModels } from './responses-models';
 import { gptInstructionLimit } from './instruction-budget';
 import { gptAppendTokens } from './gpt-injection';
 import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
@@ -174,6 +175,44 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   usage: { unit: 'none' },
 };
 
+const responsesFields = {
+  applies: 'next-response',
+  visibleWhen: { key: 'delegation', value: 'responses' },
+} as const;
+
+const [firstResponsesModel, ...otherResponsesModels] = responsesModels;
+const modelOption = ({ id, label }: (typeof responsesModels)[number]) => ({ value: id, label });
+
+const responsesSettings: LiveAdapterDescriptor['settings'] = [
+  {
+    ...optionalChoice('responsesModel', 'Model', [
+      modelOption(firstResponsesModel),
+      ...otherResponsesModels.map(modelOption),
+    ]),
+    ...responsesFields,
+    customChoice: true,
+  },
+  {
+    ...optionalChoice('responsesEffort', 'Reasoning effort', [
+      { value: 'provider-default', label: 'Provider default' },
+      ...responsesEfforts.map((value) => ({
+        value,
+        label:
+          { xhigh: 'Extra high', max: 'Maximum' }[value as string] ??
+          value[0]!.toUpperCase() + value.slice(1),
+      })),
+    ]),
+    ...responsesFields,
+    optionsBy: {
+      key: 'responsesModel',
+      options: Object.fromEntries(responsesModels.map(({ id, efforts }) => [id, [...efforts]])),
+      defaults: Object.fromEntries(
+        responsesModels.flatMap((model) => (model.default ? [[model.id, model.default]] : [])),
+      ),
+    },
+  },
+];
+
 export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
   id: 'gpt-live',
   label: 'OpenAI GPT-Live',
@@ -248,7 +287,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       description: 'Limit client delegation to tools classified as read-only.',
       visibleWhen: { key: 'delegation', value: 'client' },
     },
-    { key: 'responsesModel', label: 'Responses model', kind: 'string', writable: 'profile' },
+    ...responsesSettings,
     {
       key: 'confirmationTimeoutSeconds',
       label: 'Confirmation timeout',

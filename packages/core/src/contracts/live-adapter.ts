@@ -11,7 +11,14 @@ import type {
   TaskText,
 } from './generated';
 import type { ModelProvider } from './model';
-import type { Digest, LiveAdapter, LiveSocketFactory, Scheduler, WebRtcProvider } from './ports';
+import type {
+  Digest,
+  LiveAdapter,
+  LiveDelegationSelection,
+  LiveSocketFactory,
+  Scheduler,
+  WebRtcProvider,
+} from './ports';
 
 // A rollover bridge needs time to reach the provider before its context threshold.
 const defaultContextBridgeRatio = 0.85;
@@ -55,6 +62,7 @@ export interface ResolvedLive {
   localDetector: DetectorConfig;
   detection: LiveDetection;
   connection: LiveConnectionConfig;
+  delegationSelection?: LiveDelegationSelection;
   capabilities: LiveCapabilities;
   offerTools: boolean;
   hostedTools: readonly string[];

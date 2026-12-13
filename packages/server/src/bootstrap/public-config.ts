@@ -17,7 +17,12 @@ export function publicConfig(config: EffectiveConfig, registry: LiveRegistry): P
     registry.definitions.map(({ descriptor }) => {
       const values = profileValues(profile.live.adapters?.[descriptor.id]);
       const fields = descriptor.settings
-        .filter((field) => field.writable === 'browser' && Object.hasOwn(values, field.key))
+        .filter(
+          (field) =>
+            field.writable === 'browser' &&
+            field.applies !== 'next-response' &&
+            Object.hasOwn(values, field.key),
+        )
         .map(({ key }) => {
           paths.add(`profile.live.adapters.${descriptor.id}.${key}`);
           return [key, values[key]!];

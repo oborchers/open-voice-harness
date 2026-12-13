@@ -1,3 +1,4 @@
+import { backendSender, jobCredential, principal, type RequestIdentity } from './credentials';
 import { Conflict } from '@ovh/core';
 import type { AgentResult, TaskId, HttpMcpBridge } from '@ovh/core/contracts';
 import type { Messages } from '@ovh/core';
@@ -183,4 +184,14 @@ function responseStatus(error: unknown): number {
   if (error instanceof Conflict) return 409;
   if (error instanceof McpError && error.code === -32601) return 404;
   return 200;
+}
+
+export function handleMcp(mcp: MessageMcp, request: Request, identity: RequestIdentity) {
+  return mcp.handle(
+    request,
+    principal(identity),
+    jobCredential(identity),
+    identity.sender,
+    backendSender(identity),
+  );
 }

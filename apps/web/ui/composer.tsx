@@ -6,6 +6,8 @@ import { AttachMenu } from './attach-menu';
 import { Button, IconButton } from './button';
 import { cn } from './cn';
 import { DraftFiles } from './draft-files';
+import type { LivePreferences } from './live-preferences';
+import { ReasoningPicker } from './reasoning-picker';
 import type { Draft } from './use-draft';
 
 export interface ComposerProps {
@@ -15,6 +17,7 @@ export interface ComposerProps {
   inCall: boolean;
   draft: Draft;
   touch: boolean;
+  livePreferences?: LivePreferences;
   muted?: boolean;
   toggleMute?: () => void;
   interrupt?: () => void;
@@ -216,6 +219,13 @@ export function Composer(props: ComposerProps) {
             </IconButton>
           )}
         </div>
+        {props.livePreferences && (
+          <ReasoningPicker
+            preferences={props.livePreferences}
+            inCall={props.inCall}
+            disabled={busy}
+          />
+        )}
       </div>
     </div>
   );
