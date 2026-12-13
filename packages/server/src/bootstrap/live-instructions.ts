@@ -186,7 +186,11 @@ function composeBackend(
   if (adapter === 'gpt-live' && resolved.delegationSelection && deferred.has(catalog)) {
     const references = new Set(deferred);
     references.delete(catalog);
-    return compose(prefix, backend ? undefined : timestamp, {
+    const guide = {
+      source: catalogSource,
+      text: `The full skill and agent catalog is included below. If the voice model asks you to retrieve it, use the inline catalog to handle the caller's request directly. Do not call ${instructionReader} for instruction source ${catalog + 1}; it is already included here.`,
+    };
+    return compose([...prefix, guide], backend ? undefined : timestamp, {
       deferred: references,
       delivery: references.size ? delivery : undefined,
     });

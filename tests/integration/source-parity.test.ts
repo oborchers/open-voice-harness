@@ -267,6 +267,7 @@ enabled=["agent_list", "agent_submit", "read_live_instructions"]
     const backend = delegation.responses.instructions;
     expect(backend).not.toContain('[Instruction source');
     expect(backend).not.toContain('follow nextOffset until null');
+    expect(backend).toContain('Do not call read_live_instructions for instruction source 1');
     expect(backend).toContain('This call has no usable read tool.');
     expect(backend).toContain('You can use skills only through a configured agent');
     expect(backend).not.toContain('LAZY_AGENT_BODY');
