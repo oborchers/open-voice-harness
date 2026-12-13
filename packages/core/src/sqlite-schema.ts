@@ -1,5 +1,7 @@
 import type { DatabasePort } from './contracts';
 
+const schemaVersion = 1;
+
 export const openTasks =
   "kind='task' AND state IN ('queued','accepted','starting','running','waiting_input','cancel_requested','unknown')";
 export const workingTasks =
@@ -96,8 +98,37 @@ const schema = `
     position INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(id,position));
   CREATE TABLE IF NOT EXISTS hosted_results (session_id TEXT NOT NULL REFERENCES sessions(id),
     id TEXT NOT NULL, PRIMARY KEY(session_id,id));
+  CREATE TABLE IF NOT EXISTS oauth_key (id INTEGER PRIMARY KEY CHECK(id=1), sealed TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS oauth_clients (
+    id TEXT PRIMARY KEY, expires INTEGER NOT NULL, confirmed INTEGER NOT NULL, sealed TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS oauth_families (
+    id TEXT PRIMARY KEY, deadline INTEGER NOT NULL, expires INTEGER NOT NULL, sealed TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS oauth_codes (
+    id TEXT PRIMARY KEY, expires INTEGER NOT NULL, sealed TEXT NOT NULL,
+    family TEXT REFERENCES oauth_families(id) ON DELETE CASCADE
+  );
+  CREATE TABLE IF NOT EXISTS oauth_tokens (
+    id TEXT PRIMARY KEY, family TEXT NOT NULL REFERENCES oauth_families(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, expires INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS oauth_tokens_family ON oauth_tokens(family);
 `;
 
 export function initializeSchema(db: DatabasePort): void {
-  db.transaction(() => db.exec(schema));
+  db.transaction(() => {
+    const { user_version: version } = db.query('PRAGMA user_version').get() as {
+      user_version: number;
+    };
+    if (version === schemaVersion) return;
+    if (version !== 0 || db.query('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
+      throw new Error(
+        `SQLite schema version ${version} is unsupported. Expected ${schemaVersion}. ` +
+          'Keep the existing database and set state_path to a new file to start with empty state.',
+      );
+    }
+    db.exec(schema);
+    db.exec(`PRAGMA user_version = ${schemaVersion}`);
+  });
 }

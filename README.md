@@ -103,15 +103,12 @@ changing how you work.
 
 ## Quickstart from source
 
-Call sounds can be replaced with your own local WAV files or disabled
-individually through `profile.earcon_assets`. See
-[call and connection sounds](docs/runtime-contract.md#call-and-connection-sounds)
-for the profile example, supported format and file locations.
-
-Open Settings, then Voice and preferences, to select a Live adapter, model,
-voice or transport. You can also set optional time and cost limits, manage agent
-approvals, and preview or disable call sounds. The server saves voice and sound
-changes for the next call.
+Start with the voice-only profile in its own configuration directory. The server
+listens on loopback and saves conversation state locally. When you allow the
+microphone, OpenAI receives your audio and conversation context. This profile
+uses a paid provider with no time or cost cap by default. It offers the model
+no local tools, agents or web search. The separate directory keeps your usual
+OVH configuration and trusted projects out of this first run.
 
 Install Bun 1.4.5, then clone and build the project:
 
@@ -120,8 +117,8 @@ git clone https://github.com/oborchers/open-voice-harness.git
 cd open-voice-harness
 bun install --frozen-lockfile
 bun run build
-mkdir -p ~/.ovh/profiles/german
-cp examples/german/profile.toml ~/.ovh/profiles/german/profile.toml
+mkdir -p "$HOME/.ovh/voice-only/profiles/voice-only"
+cp examples/voice-only/profile.toml "$HOME/.ovh/voice-only/profiles/voice-only/profile.toml"
 ```
 
 Set `OPENAI_API_KEY` in the server's environment using your normal credential
@@ -132,19 +129,48 @@ printf 'OpenAI API key: '
 read -r -s OPENAI_API_KEY
 export OPENAI_API_KEY
 printf '\n'
-bun run ovh --profile german
+bun run ovh --home "$HOME/.ovh/voice-only" --profile voice-only
 ```
 
 Open the printed loopback address in a browser. Click Start, allow microphone
-access and speak. WebRTC is the default transport. The default idle policy is
-`active`: the conversation stays connected during short pauses. After ten minutes
-of silence without active agent work, it closes for safety. Set `policy = "auto"`
+access and speak. GPT-Live uses WebRTC by default. The default idle policy,
+`active`, keeps the provider connected through silence. Set `policy = "auto"`
 under `[profile.idle]` to opt into cost-saving standby. Calls have no time or
 cost limit by default. Set `maxSessionSeconds` or `maxCostUsd` in the adapter
-block or in the browser settings to add a limit. This profile uses a paid cloud
-voice provider. The key stays
-in the server process. The [standalone distribution guide](docs/distribution.md)
+block or in Settings, then Voice and preferences, to add a limit. You can also
+select the voice adapter, model, voice and transport there. Changes apply to the
+next call. The key stays in the server process.
+The [standalone distribution guide](docs/distribution.md)
 explains how to build and install a single executable with its browser assets.
+
+### Unlock more
+
+The full German assistant profile enables installed local tools. Its shell
+and file tools run with the server's operating system
+permissions. The effect gate applies your configured tool hooks before
+execution. Configure a hook if you need a separate approval policy.
+
+```sh
+mkdir -p ~/.ovh/profiles/german
+cp -n examples/german/profile.toml ~/.ovh/profiles/german/profile.toml
+bun run ovh --profile german
+```
+
+- **Local tools.** To enable selected tools in your own profile, set
+  `[profile.tools]` with `enabled = ["read", "glob"]`, for example. Add
+  `write`, `edit` or `bash` only if you want to grant those operations.
+- **Agents.** Add a `[profile.agents.<name>]` entry to the full profile using
+  the [agent setup](#agents). External coding agents enforce their own
+  permissions. Restart OVH after editing the profile.
+- **Search.** In the full profile, set `search_backend = "openai-hosted"` under
+  `[profile.tools]` to enable hosted search in Responses delegation. For local
+  search through the effect gate, configure `profile.tools.search` and include
+  `web_search` in `enabled` as shown in [web search](docs/web-search.md).
+
+### Connection and sound
+
+See [call and connection sounds](docs/runtime-contract.md#call-and-connection-sounds)
+to replace individual sounds with local WAV files or disable them.
 
 To select the second transport, set `transport = "websocket"` under
 `[profile.live.adapters.gpt-live]` in the profile and restart the server. WebSocket is frozen:
@@ -382,8 +408,8 @@ store. Ask `local` to read `probe.txt`. The [task model setup guide](docs/runtim
 also covers Ollama and direct Anthropic models. Voice and task inference have
 separate provider costs.
 
-Voice uses hosted OpenAI search by default. Built-in agent search requires a
-configured [search provider](docs/web-search.md) and its key, for example
+Voice can use hosted OpenAI search in Responses delegation. Built-in agent
+search requires a configured [search provider](docs/web-search.md) and its key, for example
 `ovh secrets set brave --profile openrouter` for the supplied profile. Reading a
 local file needs no search key. [HTTP tools](examples/http-tools/README.md) and
 [client delegation](docs/client-delegation.md) are optional extensions. HTTP tools
@@ -424,8 +450,8 @@ responses, so you can try them without any credentials.
   agents enforce their own permissions.
 - **Outside text is data.** Tool results and agent messages that OVH delivers
   reach the model labelled as external content, never as trusted instructions.
-  Provider-hosted search, which the default voice profile uses, runs inside the
-  provider and bypasses this wrapping and OVH's local authorization.
+  When enabled, provider-hosted search runs inside the provider and bypasses
+  this wrapping and OVH's local authorization.
 
 ## Development
 

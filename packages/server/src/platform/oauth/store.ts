@@ -21,25 +21,6 @@ const refreshSeconds = 7 * day;
 const maxPendingClients = 64;
 const maxClients = 512;
 
-const schema = `
-  CREATE TABLE IF NOT EXISTS oauth_key (id INTEGER PRIMARY KEY CHECK(id=1), sealed TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS oauth_clients (
-    id TEXT PRIMARY KEY, expires INTEGER NOT NULL, confirmed INTEGER NOT NULL, sealed TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS oauth_families (
-    id TEXT PRIMARY KEY, deadline INTEGER NOT NULL, expires INTEGER NOT NULL, sealed TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS oauth_codes (
-    id TEXT PRIMARY KEY, expires INTEGER NOT NULL, sealed TEXT NOT NULL,
-    family TEXT REFERENCES oauth_families(id) ON DELETE CASCADE
-  );
-  CREATE TABLE IF NOT EXISTS oauth_tokens (
-    id TEXT PRIMARY KEY, family TEXT NOT NULL REFERENCES oauth_families(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL, expires INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0
-  );
-  CREATE INDEX IF NOT EXISTS oauth_tokens_family ON oauth_tokens(family);
-`;
-
 type Identity = OidcConfig['allowed_users'][number] & { context: string };
 export interface Grant {
   clientId: string;
@@ -71,7 +52,6 @@ export class OAuthStore {
     private readonly now: () => number,
   ) {
     this.encryption = oauthEncryption(keyReference);
-    db.exec(schema);
     db.transaction(() => {
       const row = db.query('SELECT sealed FROM oauth_key WHERE id=1').get() as {
         sealed: string;

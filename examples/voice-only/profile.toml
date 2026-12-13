@@ -1,0 +1,19 @@
+config_version = 1
+
+[profile]
+prompt = "Have a natural conversation. Answer the user directly, and stay quiet when no one is speaking. Do not claim to have taken actions outside the conversation."
+
+[profile.live]
+adapter = "gpt-live"
+
+[profile.live.adapters.gpt-live]
+model = "gpt-live-1.1"
+voice = "nuri"
+responsesModel = "gpt-5.6-luna"
+
+[profile.live.adapters.gpt-live.secrets]
+api_key = "env:OPENAI_API_KEY"
+
+[profile.tools]
+enabled = []
+search_backend = "disabled"

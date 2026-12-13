@@ -147,8 +147,15 @@ test('only the signed-in same-origin browser can answer on the browser listener'
   const pending = pendingAnswer(app);
   const answer = pending.add();
   const sameOrigin = { Cookie: cookie, Origin: origin, 'Sec-Fetch-Site': 'same-origin' };
+  const bearer = { Authorization: `Bearer ${token}`, Origin: origin };
+  const expectPending = () => {
+    expect(pending.answers).toEqual([]);
+    expect(app.runtime.store.record(answer.requestId)?.state).toBe('open');
+  };
   for (const [status, headers] of [
     [401, { Origin: origin }],
+    [401, bearer],
+    [401, { ...sameOrigin, ...bearer }],
     [403, { Cookie: cookie, 'Sec-Fetch-Site': 'same-origin' }],
     [403, { ...sameOrigin, Origin: 'null' }],
     [403, { ...sameOrigin, Origin: 'https://other.harness.example' }],
@@ -157,14 +164,13 @@ test('only the signed-in same-origin browser can answer on the browser listener'
     [403, { ...sameOrigin, Host: 'foreign.example', 'X-Forwarded-Host': new URL(origin).host }],
   ] as const) {
     expect((await app.request(answerPath, answerInit(answer, headers))).status).toBe(status);
-    expect(pending.answers).toEqual([]);
-    expect(app.runtime.store.record(answer.requestId)?.state).toBe('open');
+    expectPending();
   }
   expect(app.runtime.apiUrl).toBeDefined();
   const local = new URL(answerPath, app.runtime.apiUrl);
-  for (const headers of [{ Cookie: cookie }, { Authorization: `Bearer ${token}` }]) {
+  for (const headers of [{}, { Cookie: cookie }, { Authorization: bearer.Authorization }]) {
     expect((await fetch(local, answerInit(answer, headers))).status).toBe(404);
-    expect(pending.answers).toEqual([]);
+    expectPending();
   }
   expect((await app.request(answerPath, answerInit(answer, sameOrigin))).status).toBe(200);
   expect(pending.answers).toEqual([answer]);
@@ -175,6 +181,7 @@ test('only the signed-in same-origin browser can answer on the browser listener'
   );
   expect((await app.request(answerPath, answerInit(next, sameOrigin))).status).toBe(401);
   expect(pending.answers).toEqual([answer]);
+  expect(app.runtime.store.record(next.requestId)?.state).toBe('open');
 });
 
 test('OIDC taps retain scope limits and reject a conflicting second answer', async () => {

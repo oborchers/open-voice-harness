@@ -94,6 +94,20 @@ Selectors for extensible components (adapter, detector, transport and idle polic
 are open strings. Their implementation registry validates them at runtime.
 Closed enums must not prevent adding another implementation later.
 
+### SQLite schema version
+
+OVH creates a fresh runtime database with SQLite schema version 1. Startup and
+token commands require that version for an existing database. An unversioned
+database with existing tables or other schema objects is rejected. OVH reports
+the database path and the found and expected versions before changing the
+database. The schema includes the tables for remote OAuth even when the feature
+is off.
+
+To start with empty state, keep your current database and set `state_path` in
+your OVH configuration to an unused path, for example
+`state_path = "state/runtime-v1.sqlite"`. Conversation history, tokens and other
+state stay in the original database. OVH has no schema migration.
+
 ## Text conversation and task attachments
 
 Use the composer interrupt control or POST

@@ -315,9 +315,17 @@ function closeRuntime(
     }
   };
 }
+function openState(path: string) {
+  try {
+    return openDatabase(path, (db) => ({ db, store: new Store(db, clock, identity) }));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Cannot open runtime state at ${path}: ${reason}`, { cause: error });
+  }
+}
+
 function withTokens<T>(options: LaunchOptions, run: (tokens: Tokens) => T): T {
-  const db = openDatabase(configuration(options).statePath);
-  const store = new Store(db, clock, identity);
+  const { db, store } = openState(configuration(options).statePath);
   try {
     return run(new Tokens(db, digest, identity));
   } finally {
@@ -346,8 +354,7 @@ export function rotateToken(options: LaunchOptions, id: string): string {
 }
 
 function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean) {
-  const db = openDatabase(loaded.statePath);
-  const store = new Store(db, clock, identity);
+  const { db, store } = openState(loaded.statePath);
   const tokens = new Tokens(db, digest, identity);
   const auth = loaded.config.values.auth;
   const token = auth?.token_env ? environment(auth.token_env) : undefined;

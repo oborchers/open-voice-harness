@@ -1,8 +1,17 @@
+import { Database } from 'bun:sqlite';
 import { afterEach, expect, test, spyOn } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
-import { start } from '@ovh/server';
+import { createToken, start } from '@ovh/server';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { absolute, globalFolder, folder } from '../../packages/server/src/platform/runtime';
 import { bindPolicy } from '../../packages/server/src/ingress/security';
@@ -32,6 +41,60 @@ test('runtime paths and in-memory database stay behind the platform port', () =>
   expect(absolute('~/state', '/unused')).toBe(join(homedir(), 'state'));
   expect(globalFolder()).toBe(join(homedir(), '.ovh'));
   expect(folder('.')).toBe(process.cwd());
+});
+test('startup stamps a new runtime database and reopens the same state', () => {
+  const config = options();
+  const cwd = realpathSync(config.cwd);
+  const first = start(config);
+  const sessionId = first.store.conversations.selected(cwd);
+  first.close();
+  expect(sessionId).toBeDefined();
+  const db = openDatabase(join(config.home, 'state/runtime.sqlite'));
+  try {
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+    expect(
+      db.query("SELECT name FROM sqlite_schema WHERE name GLOB 'oauth_*' ORDER BY name").all(),
+    ).toEqual([
+      { name: 'oauth_clients' },
+      { name: 'oauth_codes' },
+      { name: 'oauth_families' },
+      { name: 'oauth_key' },
+      { name: 'oauth_tokens' },
+      { name: 'oauth_tokens_family' },
+    ]);
+  } finally {
+    db.close();
+  }
+  const reopened = start(config);
+  try {
+    expect(reopened.store.conversations.selected(cwd)).toBe(sessionId);
+  } finally {
+    reopened.close();
+  }
+});
+test.each([0, 2])('startup rejects schema version %i without changing the state', (version) => {
+  const raw = options();
+  const config = { ...raw, home: realpathSync(raw.home) };
+  const path = join(config.home, 'state/runtime.sqlite');
+  mkdirSync(join(config.home, 'state'));
+  const db = new Database(path, { create: true, strict: true });
+  try {
+    db.exec(`PRAGMA user_version = ${version}; CREATE TABLE probe(value TEXT);`);
+    db.exec("INSERT INTO probe VALUES('keep')");
+    const original = readFileSync(path);
+    const permissions = statSync(path).mode;
+    const message = `Cannot open runtime state at ${path}: SQLite schema version ${version} is unsupported. Expected 1.`;
+    expect(() => start(config)).toThrow(message);
+    expect(() => createToken(config, 'test-agent')).toThrow(message);
+    expect(readFileSync(path)).toEqual(original);
+    expect(statSync(path).mode).toBe(permissions);
+    expect(db.query('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'delete' });
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: version });
+    expect(db.query('SELECT name FROM sqlite_schema').all()).toEqual([{ name: 'probe' }]);
+    expect(db.query('SELECT value FROM probe').get()).toEqual({ value: 'keep' });
+  } finally {
+    db.close();
+  }
 });
 test('configured environment tokens are consumed without entering effective config', async () => {
   const config = options();

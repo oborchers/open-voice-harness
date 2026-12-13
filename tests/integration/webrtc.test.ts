@@ -234,6 +234,44 @@ test('real signaling creates one server-authorized session, attaches before answ
   await p.finalized;
   expect(p.commands.map((e) => e['type'])).toEqual(['session.close']);
 });
+test('voice-only quickstart sends no tools in the WebRTC provider payload', async () => {
+  const config = options('', 'config_version=1');
+  const profile = join(config.home, 'profiles/voice-only');
+  mkdirSync(profile, { recursive: true });
+  writeFileSync(
+    join(profile, 'profile.toml'),
+    readFileSync(join(import.meta.dir, '../../examples/voice-only/profile.toml')),
+  );
+  const p = peer();
+  const app = start({ ...config, profile: 'voice-only' }, { webRtc: p.provider });
+  cleanup.push(() => app.close());
+  expect(new URL(app.url).hostname).toBe('127.0.0.1');
+  expect(app.config.values.profile.agents).toBeUndefined();
+  expect(app.tools.definitions()).toEqual([]);
+  const b = browser(app.url);
+  await b.opened;
+  b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
+  const welcome = await b.until('welcome');
+  expect(welcome['transport']).toBe('webrtc');
+  await b.until('rtc.offer_requested');
+  b.send({
+    type: 'webrtc_offer',
+    clientGen: welcome['clientGen'],
+    providerGen: welcome['providerGen'],
+    playbackEpoch: welcome['playbackEpoch'],
+    sdp: offer,
+  });
+  await b.until('connection', 'webrtc_answer');
+  expect(p.requests).toHaveLength(1);
+  const { session } = p.requests[0]!.body as {
+    session: { delegation: { responses: { tools?: unknown } } };
+  };
+  expect(session.delegation.responses).not.toHaveProperty('tools');
+  b.send({ type: 'finish' });
+  await b.closed;
+  await p.finalized;
+});
+
 test('fresh example profile signals over WebRTC and one profile line selects WebSocket', async () => {
   const config = effectiveConfig([{ name: 'example', value: Bun.TOML.parse(example) }], false);
   expect(configuredLive(config.values)).toBeInstanceOf(GptWebRtc);
