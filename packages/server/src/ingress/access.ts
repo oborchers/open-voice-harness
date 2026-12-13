@@ -72,13 +72,15 @@ const operations = new Map<string, Operation>([
   ['GET /.well-known/oauth-protected-resource/mcp', 'oauth'],
 ]);
 
+export function isSettingsPath(path: string): boolean {
+  return /^\/settings(?:\/[a-z-]+)?$/.exec(path)?.[0] === path;
+}
+
 const patterns: readonly [RegExp, Operation][] = [
   [/^(GET|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/messages\/[^/]+\/cancel$/, 'operator'],
-  // The settings views of the web app. The exact /settings/secrets entry above wins.
-  [/^GET \/settings(?:\/[a-z-]+)?$/, 'assets'],
   [/^GET \/(?:index\.html|client\.(?:js|css)|worklet\.js|ASSET-LICENSES\.txt)?$/, 'assets'],
   [/^GET \/manifest\.webmanifest$/, 'assets'],
   [/^GET \/icons\/ovh-(180|192|512)\.png$/, 'assets'],
@@ -91,8 +93,13 @@ const patterns: readonly [RegExp, Operation][] = [
 ];
 
 export function operationFor(request: Request): Operation | undefined {
-  const operation = `${request.method} ${new URL(request.url).pathname}`;
-  return operations.get(operation) ?? patterns.find(([pattern]) => pattern.test(operation))?.[1];
+  const path = new URL(request.url).pathname;
+  const operation = `${request.method} ${path}`;
+  return (
+    operations.get(operation) ??
+    (request.method === 'GET' && isSettingsPath(path) ? 'assets' : undefined) ??
+    patterns.find(([pattern]) => pattern.test(operation))?.[1]
+  );
 }
 
 const browserOperations = new Set<Operation>([

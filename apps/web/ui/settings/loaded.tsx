@@ -2,19 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../platform/api';
 import { Button } from '../button';
 
-/** Loads what one page needs, so a failed request never blocks the other pages. */
-export function Loaded<T>({
-  load,
-  children,
-}: {
-  load: () => Promise<T>;
-  children: (value: T, reload: () => void) => ReactNode;
-}) {
+export function useLoaded<T>(load: () => Promise<T>, enabled = true) {
   const loader = useRef(load);
   const [data, setData] = useState<{ value: T }>();
   const [failed, setFailed] = useState<{ status: number | undefined }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!enabled) return;
     let current = true;
     setFailed(undefined);
     void loader.current().then(
@@ -25,14 +19,30 @@ export function Loaded<T>({
     return () => {
       current = false;
     };
-  }, [attempt]);
+  }, [attempt, enabled]);
   const reload = () => setAttempt((previous) => previous + 1);
+  return { data, failed, reload };
+}
+
+type LoadProps<T> = {
+  signIn: string;
+  children: (value: T, reload: () => void) => ReactNode;
+};
+
+/** Loads what one page needs, so a failed request never blocks the other pages. */
+export function Loaded<T>({ load, ...props }: LoadProps<T> & { load: () => Promise<T> }) {
+  const state = useLoaded(load);
+  return <LoadResult {...props} state={state} />;
+}
+
+export function LoadResult<T>({
+  state: { data, failed, reload },
+  children,
+  signIn,
+}: LoadProps<T> & { state: ReturnType<typeof useLoaded<T>> }) {
   if (failed?.status === 401)
     return (
-      <a
-        href="/auth/login"
-        className="inline-flex min-h-11 items-center text-sm text-accent underline"
-      >
+      <a href={signIn} className="inline-flex min-h-11 items-center text-sm text-accent underline">
         Sign in to view these settings
       </a>
     );

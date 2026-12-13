@@ -1,10 +1,13 @@
+import { useState } from 'react';
+import type { BrowserEnv } from '../../platform/browser';
+import { signInPath } from '../../platform/network';
 import type { Api } from '../../platform/api';
 import { ApprovalOptions } from '../approval-settings';
 import { DeviceOptions } from '../device-options';
 import { EarconOptions } from '../earcon-settings';
 import { EffectiveConfiguration } from '../effective-configuration';
 import type { Ports } from '../hooks';
-import { LiveOptions } from '../live-settings';
+import { LiveOptions, useLiveSave } from '../live-settings';
 import { UnlockPanel } from '../unlock';
 import { UnlockAgents } from '../unlock-agents';
 import { UnlockConnect } from '../unlock-connect';
@@ -12,7 +15,7 @@ import { UnlockSearch } from '../unlock-search';
 import { UnlockTools } from '../unlock-tools';
 import { ApiKeys } from './api-keys';
 import { Account, Advanced, McpServers, Personalization } from './file-pages';
-import { Loaded } from './loaded';
+import { Loaded, LoadResult, useLoaded } from './loaded';
 import { pathOf, type PageId } from './pages';
 
 export interface ContentProps {
@@ -29,32 +32,52 @@ const noDevice = (
   </p>
 );
 
+/** Models and Voice edit the same record. Keep their load and save state across navigation. */
+export function LiveContent({
+  api,
+  env,
+  page,
+  visible,
+}: {
+  api: Api;
+  env: BrowserEnv;
+  page: PageId;
+  visible: boolean;
+}) {
+  const part = page === 'models' || page === 'voice' ? page : undefined;
+  const active = Boolean(part) && visible;
+  const [opened, setOpened] = useState(active);
+  if (active && !opened) setOpened(true);
+  const loaded = useLoaded(() => api.liveSettings(), opened);
+  const changes = useLiveSave(api, env);
+  if (!part) return null;
+  return (
+    <div className={part === 'voice' ? 'mb-8' : undefined}>
+      <LoadResult state={loaded} signIn={signInPath(env.route.path())}>
+        {(live) => <LiveOptions part={part} initial={live} changes={changes} />}
+      </LoadResult>
+    </div>
+  );
+}
+
 export function PageContent({ page, ...props }: ContentProps & { page: PageId }) {
   const { ports } = props;
   const profile = props.profile ?? '<name>';
   const { api, env } = ports;
+  const signIn = signInPath(env.route.path());
   const openKeys = () => env.route.replace(pathOf('api-keys'));
   switch (page) {
     case 'models':
-      return (
-        <Loaded load={() => api.liveSettings()}>
-          {(live) => <LiveOptions part="models" initial={live} api={api} env={env} />}
-        </Loaded>
-      );
+      return null;
     case 'voice':
       return (
-        <div className="space-y-8">
-          <Loaded load={() => api.liveSettings()}>
-            {(live) => <LiveOptions part="voice" initial={live} api={api} env={env} />}
-          </Loaded>
-          <Loaded load={() => api.earconSettings()}>
-            {(earcons) => <EarconOptions initial={earcons} api={api} env={env} />}
-          </Loaded>
-        </div>
+        <Loaded load={() => api.earconSettings()} signIn={signIn}>
+          {(earcons) => <EarconOptions initial={earcons} api={api} env={env} />}
+        </Loaded>
       );
     case 'approvals':
       return (
-        <Loaded load={() => api.approvalMode()}>
+        <Loaded load={() => api.approvalMode()} signIn={signIn}>
           {(mode) => <ApprovalOptions initial={mode} api={api} env={env} />}
         </Loaded>
       );
@@ -81,17 +104,17 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
         </UnlockPanel>
       );
     case 'api-keys':
-      return <ApiKeys api={api} />;
+      return <ApiKeys api={api} signIn={signIn} />;
     case 'device':
       return ports.device ? <DeviceOptions {...ports.device} env={env} /> : noDevice;
     case 'diagnostics':
-      return <EffectiveConfiguration api={api} />;
+      return <EffectiveConfiguration api={api} signIn={signIn} />;
     case 'personalization':
       return <Personalization profile={profile} />;
     case 'mcp':
       return <McpServers profile={profile} />;
     case 'account':
-      return <Account auth={props.auth} calling={props.calling} />;
+      return <Account auth={props.auth} calling={props.calling} signIn={signIn} />;
     case 'advanced':
       return <Advanced profile={profile} />;
   }

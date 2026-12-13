@@ -1,3 +1,4 @@
+import { isSettingsPath } from './access';
 import { pages, signInLabel } from './auth-pages';
 import { htmlPage } from './html-page';
 import { isConversationPath } from './conversation-api';
@@ -86,14 +87,15 @@ export class BrowserAuth {
       return session;
   }
   private denied(request: Request, status = 401): Response {
-    if (new URL(request.url).pathname.startsWith('/v1/'))
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/v1/'))
       return Response.json(
         { error: status === 401 ? 'Sign-in required' : 'Forbidden' },
         { status, headers: { 'Cache-Control': 'no-store' } },
       );
     if (status === 403) return htmlPage(pages.notAllowed(`${this.origin}/`), status);
     const page = cookie(request, sessionCookie) ? pages.sessionExpired : pages.signIn;
-    return htmlPage(page(this.label), status);
+    return htmlPage(page(this.label, isSettingsPath(path) ? path : undefined), status);
   }
   private session(request: Request): BrowserSession | undefined {
     const id = cookie(request, sessionCookie);
@@ -162,8 +164,10 @@ export class BrowserAuth {
   }
   private async authRoute(request: Request, url: URL): Promise<Response> {
     switch (`${request.method} ${url.pathname}`) {
-      case 'GET /auth/login':
-        return this.login();
+      case 'GET /auth/login': {
+        const path = url.searchParams.get('returnTo');
+        return this.login(path && isSettingsPath(path) ? () => path : undefined);
+      }
       case 'GET /auth/callback':
         return this.callback(request, url);
       case 'GET /auth/session':

@@ -15,6 +15,12 @@
 - `GET /v1/settings/secrets` lists key references and whether they are set, without values.
 - `GET /v1/settings/effective` reports the profile name.
 
+### Fixed
+
+- Switching between Models and Voice & audio during a save preserves both changes.
+- Settings return to the right page after sign-in, and Back to app works after opening a direct link.
+- Resizing keeps the default Models view and preserves focus on controls that stay visible.
+
 ## v0.3.0
 
 Sign in to OAuth-protected MCP servers from the terminal, and calls start even with long rule files.

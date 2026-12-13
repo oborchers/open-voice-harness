@@ -3,7 +3,7 @@ import { rtcFixture } from './rtc-browser.test';
 import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
 import type { DeviceEnvironment } from '../../apps/web/platform/device';
 import { Earcons } from '../../apps/web/platform/earcons';
-import { connectBrowser } from '../../apps/web/platform/network';
+import { connectBrowser, signInPath } from '../../apps/web/platform/network';
 import { createCall } from '../../apps/web/platform/call';
 import type { DeviceEvents, DeviceState } from '../../apps/web/client/ports';
 import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detector';
@@ -687,12 +687,18 @@ test('profile-selected RTC shares BrowserDevice capture with Silero and suppress
   expect(rtc.time.pending).toBe(0);
 });
 
+test('sign-in without a path goes to the app', () => {
+  expect(signInPath()).toBe('/auth/login');
+  expect(signInPath('')).toBe('/auth/login');
+});
+
 test('audio authentication failures return to sign-in while ordinary network loss stays recoverable', async () => {
   const saved = ['WebSocket', 'location'].map(
     (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
   );
   const sockets: FakeSocket[] = [];
   let redirects = 0;
+  const destinations: string[] = [];
   let closed = 0;
   class FakeSocket {
     onclose?: (event: { code: number }) => void;
@@ -708,22 +714,20 @@ test('audio authentication failures return to sign-in while ordinary network los
       closed++;
     },
   };
-  Object.assign(globalThis, {
-    WebSocket: FakeSocket,
-    location: {
-      href: 'https://example.org/',
-      assign(path: string) {
-        expect(path).toBe('/auth/login');
-        redirects++;
-      },
+  const location = Object.assign(new URL('https://example.org/'), {
+    assign(path: string) {
+      destinations.push(path);
+      redirects++;
     },
   });
+  Object.assign(globalThis, { WebSocket: FakeSocket, location });
   try {
     connectBrowser(events);
     sockets.at(-1)!.onclose?.({ code: 4401 });
     sockets.at(-1)!.onerror?.(); // The default session check encounters the unit network guard.
     await settle();
     expect(redirects).toBe(1);
+    expect(destinations).toEqual(['/auth/login']);
     for (const status of [401, 200]) {
       connectBrowser(events, {
         href: 'https://example.org/',
@@ -738,6 +742,16 @@ test('audio authentication failures return to sign-in while ordinary network los
     }
     expect(redirects).toBe(2);
     expect(closed).toBe(4);
+
+    for (const path of ['/settings/voice', '/index.html']) {
+      location.pathname = path;
+      connectBrowser(events);
+      sockets.at(-1)!.onclose?.({ code: 4401 });
+    }
+    expect(destinations.slice(1)).toEqual([
+      '/auth/login?returnTo=%2Fsettings%2Fvoice',
+      '/auth/login',
+    ]);
   } finally {
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

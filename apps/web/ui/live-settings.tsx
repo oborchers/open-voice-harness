@@ -18,24 +18,26 @@ type Field = LiveSettings['adapters'][number]['descriptor']['settings'][number];
 const partOf = ({ key, group }: Field): Part =>
   key === 'model' || group === 'limits' ? 'models' : 'voice';
 
-export function LiveOptions({
-  part,
-  initial,
-  api,
-  env,
-}: {
-  part: Part;
-  initial: LiveSettings;
-  api: Api;
-  env: BrowserEnv;
-}) {
-  const [settings, setSettings] = useState(initial);
+export function useLiveSave(api: Api, env: BrowserEnv) {
+  const [settings, setSettings] = useState<LiveSettings>();
   const status = useSaveStatus(env, 'Voice settings could not be saved. Try again.');
-  const current = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
   const save = (value: LiveSettingsInput) =>
     void status.run(async () => {
       setSettings(await api.saveLiveSettings(value));
     });
+  return { settings, status, save };
+}
+
+export function LiveOptions({
+  part,
+  initial,
+  changes: { settings = initial, status, save },
+}: {
+  part: Part;
+  initial: LiveSettings;
+  changes: ReturnType<typeof useLiveSave>;
+}) {
+  const current = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
   const saveFields = (values: AdapterSettingsValues) => {
     save({
       adapters: {
@@ -75,7 +77,13 @@ export function LiveOptions({
           disabled={status.busy}
         />
       )}
-      <AdapterFields part={part} settings={current} disabled={status.busy} change={change} />
+      <AdapterFields
+        key={part}
+        part={part}
+        settings={current}
+        disabled={status.busy}
+        change={change}
+      />
       <SettingsFooter
         status={status}
         reset={reset}
