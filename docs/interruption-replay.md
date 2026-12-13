@@ -45,9 +45,10 @@ Manual stops send immediately only during output. Ducking sends no instruction.
 Neither path cancels agent work or interrupts microphone capture.
 
 Confirmed stops persist on delivery attempts, including attempts whose deadline
-already expired. The message remains `uncertain` and is excluded from automatic
-delivery and voice attention refresh. A disconnect alone can still retry.
-Unknown hearing now prevents automatic retry, including without an explicit stop.
+already expired. A confirmed speech stop allows one automatic retry at the next
+pause. A manual stop suppresses automatic delivery. The voice state brief keeps
+references without any message text. After a disconnect, unknown hearing
+prevents automatic retry within the same call.
 See [brief task notices](start-quiet.md) for the refined startup behavior.
 Unconfirmed speech clears remain uncertain. Other interruptions permit at most
 three total attempts. The profile loader rejects instructions over 500 UTF-8
@@ -64,11 +65,10 @@ bun run replay run tests/fixtures/replay/parrot-interruption.json
 bun run replay run tests/fixtures/replay/repeated-result.json
 ```
 
-With these replay drivers on `a83868f`, both fail: the first receives no provider
-correction, and the second starts another delivery after the recorded stop.
-With the fix, both pass. They verify application behavior under recorded timing,
-not the speech a real model will produce. Fake providers never receive recorded
-assistant output as new input.
+The parrot replay verifies that confirmed speech sends a provider correction.
+The repeated-result replay verifies that one retry is allowed and the third
+delivery is blocked. Both use recorded timing. Fake providers receive the
+original event sequence with synthetic text.
 
 ## Listening acceptance
 
