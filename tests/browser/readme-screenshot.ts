@@ -173,6 +173,8 @@ async function capture(browser: Browser, name: string, device: BrowserContextOpt
   const page = await browser.newPage({
     ...device,
     deviceScaleFactor: 2,
+    locale: 'en-US',
+    timezoneId: 'UTC',
     colorScheme: 'light',
     reducedMotion: 'reduce',
   });
