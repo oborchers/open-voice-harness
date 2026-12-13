@@ -321,10 +321,9 @@ export class GptLive implements LiveAdapter {
     });
   }
   private sendStartupInstructions(): boolean {
-    const parts = this.startupInstructions;
-    if (!parts.length) return true;
     // A control-channel reattach does not start a new conversation.
-    this.startupInstructions = [];
+    const parts = this.startupInstructions.splice(0);
+    if (!parts.length) return true;
     this.setContextUsed(this.contextUsed + appendTokenCount(parts));
     return instructionAppends(parts, startupInstructionEvent).every((command) =>
       this.send(command),

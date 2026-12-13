@@ -12,10 +12,7 @@ export function startupContext(
   window: number,
   overflow: readonly string[] = [],
 ): { event: Startup; used: number; omitted: number; admitted?: LiveRecordingHistory } {
-  assertLiveInstructionLimit('gpt-live', input.instructions, gptStartupInstructionBudget);
-  // Keep the 85% startup budget aligned with bridge admission. See docs/runtime-contract.md.
-  const budget = Math.floor(window * contextBridgeRatio(input.contextRenewalRatio));
-  const limit = budget - appendTokenCount(overflow);
+  const limit = startupBudget(input, window, overflow);
   const event = startup(input);
   const messages = event.session.input;
   event.session.input = [];
@@ -91,6 +88,14 @@ export function startupContext(
       agentResults: Boolean(input.historyBrief && selected.has(messages[briefs - 1]!)),
     },
   };
+}
+
+function startupBudget(input: LiveConnect, window: number, overflow: readonly string[]): number {
+  assertLiveInstructionLimit('gpt-live', input.instructions, gptStartupInstructionBudget);
+  // Reserve room for the trusted continuation within the normal startup budget.
+  return (
+    Math.floor(window * contextBridgeRatio(input.contextRenewalRatio)) - appendTokenCount(overflow)
+  );
 }
 
 function fitSuffix(message: Message, fits: (message: Message) => boolean): Message | undefined {

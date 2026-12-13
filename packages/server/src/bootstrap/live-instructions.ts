@@ -101,8 +101,7 @@ export function planLiveInstructions(
     // The setup also carries delegation instructions and tool declarations.
     // Leave room for those fields and the resumed conversation.
     const estimate = measured() + instructionLimit + size(backend?.text ?? '');
-    if (canAppend && estimate < appendBudget) delivery = 'append';
-    else if (canRead) delivery = 'reference';
+    delivery = overflowDelivery(canAppend, canRead, estimate, appendBudget);
     if (delivery) deferLargeSources(sources, { deferred, measured, size, limit: instructionLimit });
     if (measured() > instructionLimit)
       throw new LiveInstructionsTooLong(
@@ -133,6 +132,11 @@ export function planLiveInstructions(
     deferredSources,
     delivery,
   };
+}
+
+function overflowDelivery(canAppend: boolean, canRead: boolean, estimate: number, budget: number) {
+  if (canAppend && estimate < budget) return 'append';
+  if (canRead) return 'reference';
 }
 
 function deliveryGuide(delivery: 'append' | 'reference' | undefined): string {
