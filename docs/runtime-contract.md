@@ -1175,7 +1175,11 @@ ACP agents load rules and skills through their native discovery. OVH does not
 translate sources into Codex settings by default, including direct launch-port
 calls. A `harness_model` override adds a model entry to `CODEX_CONFIG`.
 OVH also adds a process-local Codex project trust entry when the agent starts
-in the OVH working folder or in a folder listed in global `trusted_folders`.
+in the OVH service's working folder or in a folder listed in global
+`trusted_folders`. OVH always grants this launch trust to its service folder.
+Loading that folder's OVH project configuration still requires `ovh trust`.
+For agent launch, trust entries expand `~/`, resolve relative to the global
+configuration directory, and match the canonical folder.
 Other folders receive no trust from OVH. Codex ACP uses the app server, which
 starts outside Git without the `codex exec` option `--skip-git-repo-check`.
 Claude Code ACP starts through the Claude Agent SDK without a folder trust

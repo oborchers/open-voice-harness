@@ -68,7 +68,10 @@ export function configuration(
     config,
     cwd,
     home,
-    trustedAgentFolders: new Set([cwd, ...(global.trusted_folders ?? [])]),
+    trustedAgentFolders: new Set([
+      cwd,
+      ...(global.trusted_folders ?? []).map((path) => canonicalTrustEntry(path, home)),
+    ]),
     canCreateDefault: canCreateDefault(
       profileName,
       profiles.filter(({ name }) => !name.startsWith('unlock:')),
@@ -78,6 +81,14 @@ export function configuration(
     statePath: absolute(config.values.state_path ?? `${home}/state/runtime.sqlite`, home),
   };
 }
+function canonicalTrustEntry(path: string, home: string): string {
+  try {
+    return folder(absolute(path, home));
+  } catch {
+    return path;
+  }
+}
+
 function profileLayers(
   context: { home: string; cwd: string; profileName: string; trusted: boolean },
   starter: ConfigLayer | undefined,

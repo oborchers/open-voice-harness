@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { taskText } from '@ovh/core';
@@ -11,19 +19,34 @@ test.each([
   { name: 'Pi', harness: undefined, cwd: undefined, trusted: false },
   { name: 'Codex in a trusted override', harness: 'codex', cwd: 'trusted', trusted: true },
   { name: 'Codex in an unlisted override', harness: 'codex', cwd: 'unlisted', trusted: false },
-])('$name launches in a folder without Git', async ({ harness, cwd, trusted }) => {
+  {
+    name: 'Codex through a symlink to a trusted override',
+    harness: 'codex',
+    cwd: 'alias',
+    target: 'trusted',
+    trusted: true,
+  },
+  {
+    name: 'Codex through a symlink to an unlisted override',
+    harness: 'codex',
+    cwd: 'alias',
+    target: 'unlisted',
+    trusted: false,
+  },
+])('$name launches in a folder without Git', async ({ harness, cwd, target, trusted }) => {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'ovh-agent-workspace-'));
   const work = join(root, 'work');
   const home = join(root, 'home');
-  const agentCwd = cwd ? join(work, cwd) : work;
+  const agentCwd = join(work, target ?? cwd ?? '.');
   mkdirSync(work);
   mkdirSync(home);
   if (cwd) mkdirSync(agentCwd);
+  if (target) symlinkSync(agentCwd, join(work, 'alias'), 'dir');
   expect(existsSync(join(agentCwd, '.git'))).toBe(false);
   writeFileSync(
     join(home, 'config.toml'),
     `config_version=1
-trusted_folders=[${JSON.stringify(join(work, 'trusted'))}]
+trusted_folders=[${JSON.stringify(`${work}/../work/trusted`)}]
 [profile.agents.worker]
 backend="acp"
 ${harness ? `harness=${JSON.stringify(harness)}` : ''}
@@ -51,7 +74,7 @@ args=${JSON.stringify([resolve('tests/fixtures/acp-workspace.ts')])}
     expect(result.state).toBe('completed');
     expect(JSON.parse(result.output ?? '')).toEqual({
       cwd: agentCwd,
-      sessionCwd: agentCwd,
+      sessionCwd: cwd ? join(work, cwd) : work,
       config: trusted ? { projects: { [agentCwd]: { trust_level: 'trusted' } } } : null,
     });
   } finally {
