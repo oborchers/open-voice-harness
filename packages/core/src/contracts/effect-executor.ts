@@ -9,9 +9,11 @@ export interface ToolEffect {
   handler(
     input: JsonValue,
     signal?: AbortSignal,
-    model?: boolean,
-    taskId?: TaskId,
-    approvalKey?: string,
+    context?: {
+      approvalKey?: string | undefined;
+      voiceCallId?: string | undefined;
+      taskId?: TaskId | undefined;
+    },
   ): Promise<JsonValue>;
   validate(input: JsonValue): boolean;
   source: string | ((input: JsonValue, result: JsonValue) => string);

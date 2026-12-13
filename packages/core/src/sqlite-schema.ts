@@ -33,6 +33,11 @@ const schema = `
     state TEXT GENERATED ALWAYS AS (json_extract(value,'$.state')) STORED);
   CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id), time TEXT NOT NULL, value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS idempotency (scope TEXT NOT NULL, key TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY(scope,key));
+  CREATE TABLE IF NOT EXISTS session_questions (
+    reference TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    sender TEXT NOT NULL, question TEXT NOT NULL, reply_id TEXT
+  );
+  CREATE INDEX IF NOT EXISTS session_questions_open ON session_questions(session_id,reference) WHERE reply_id IS NULL;
   CREATE INDEX IF NOT EXISTS events_session_seq ON events(session_id,seq);
   CREATE INDEX IF NOT EXISTS events_session_type ON events(session_id,json_extract(value,'$.type'));
   CREATE INDEX IF NOT EXISTS events_time_seq ON events(time,seq);

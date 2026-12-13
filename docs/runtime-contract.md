@@ -1786,6 +1786,23 @@ Voice tool calls expose complete MCP results inline or through a session-local c
 Own ACP agents receive the same selected declarations without mutating them,
 then use their backend's native MCP connection mechanism.
 
+An outbound MCP call from a live provider supplies an opaque `ovh_ref` when
+the tool declares that input property. The direct voice tool schema omits the
+property. Both the direct and generic MCP paths populate it after the hook
+allows the call and validate the resulting arguments against the server's schema.
+The tool should accept a string of 1 to 128 characters from
+`[A-Za-z0-9_-]` and return a prompt acknowledgement. The call uses ordinary
+`tools/call` and awaits that response. The outbound client does not request
+MCP Tasks or poll for a result. A server that waits inside `tools/call`
+still delays the response.
+
+Open Voice Harness records the expected reply sender from
+`_meta["open-voice-harness/reply-sender"]` on the tool descriptor or the
+`name` argument. A successful result can supply the canonical `reply_sender`
+in structured content or a JSON text result. That name replaces the original
+target for pending replies. Use `text` or `question` for the caller's question.
+Other callers use the original MCP arguments.
+
 Voice provider calls enter the reusable core `EffectGate`, which owns the existing
 durable `ToolCalls` journal, validation, hooks and execution. The tool dispatch code
 retains provider-generation checks when it submits results. Direct
@@ -2110,6 +2127,29 @@ ID and state across calls. `message_resume({})` schedules deferred items at a pa
 caller asks to hear them or asks what is still open. The voice lets the
 delivery attempt read them. Previously deferred questions can still be
 answered through their original handles.
+
+To answer a question sent from a live call, send `notify` over MCP or REST
+with its opaque `in_reply_to` reference and the replying session as `sender`.
+Use an issued local bearer token for that session. An operator can also set
+`auth.reply_bridge_token_id` to an issued token ID to allow a trusted bridge
+to supply the session's identity from its authenticated client. The bridge
+token and sender must both match. An unrelated token, an unauthenticated
+caller or a different sender cannot answer the question.
+
+The reference selects the original conversation. The reply is recorded
+there and offered at a pause during the call or when that conversation is
+next used for voice. Use the existing defer and resume tools to set it aside
+or ask to hear it. The original conversation, pause priority and durable
+delivery apply even if the notification supplies other routing, priority,
+replacement or active-call options. Resending the same answer returns the
+same message. The reference accepts one answer.
+MCP returns the stored message immediately, including when the client
+advertises Tasks support.
+
+The Live tool `session_questions` reads the current conversation's unanswered
+session questions in pages. It reports the expected sender and a short
+question preview. Include it in a profile's explicit tool allowlist to let
+the caller ask which sessions still owe an answer.
 
 When a user transcript confirms that speech interrupted a question or notice, delivery
 offers it once more at the next pause. The attempt shows `interrupted` and

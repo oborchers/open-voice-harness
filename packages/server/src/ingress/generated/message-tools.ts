@@ -19,6 +19,12 @@ export const messageTools = [
       type: 'object',
       additionalProperties: false,
       properties: {
+        in_reply_to: {
+          type: 'string',
+          pattern: '^[A-Za-z0-9_-]{1,128}$',
+          description:
+            'Opaque reference supplied to the session when Open Voice Harness asked a question on a call.',
+        },
         text: { type: 'string', minLength: 1 },
         priority: { enum: ['now', 'pause', 'silent'] },
         sender: { type: 'string', minLength: 1, maxLength: 200 },

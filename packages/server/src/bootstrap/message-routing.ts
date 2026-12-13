@@ -76,6 +76,14 @@ export function messageRouting(options: RoutingOptions) {
       operation: (owner: Messages) => MessageView,
       backend?: string,
     ) => {
+      if ('in_reply_to' in input && input.in_reply_to) {
+        const question = options.store.sessionQuestions.get(input.in_reply_to);
+        if (!question || options.store.session(question.sessionId).folder !== options.folder)
+          throw new InputError('Session question not found');
+        return options.use(question.sessionId, (runtime) =>
+          operation(runtime.agentControl.messages),
+        );
+      }
       const key = input.idempotency_key;
       const prior = key
         ? options.store.idempotentResult<string>(messageScope(options.folder, kind, principal), key)

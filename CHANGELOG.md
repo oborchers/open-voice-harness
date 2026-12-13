@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Sessions can answer questions from a voice call later. The response goes to the original conversation and can be heard during the call or when it next resumes. Ask which sessions still owe an answer to see the open questions.
+
 ## v0.4.0
 
 A new settings page, a selectable reasoning model, and steadier voice calls on phones.
