@@ -2,8 +2,14 @@
 
 ## Unreleased
 
+### Added
+
 - Slow tools report progress while the call continues. Tasks shows the running tool and elapsed time. The tool result arrives through the back-channel and stays in the conversation if the call ends.
 - Voice calls fetch the first catalog page from configured HTTP MCP servers in the background. An explicit discovery still activates the tools.
+
+### Fixed
+
+- Codex inherits workspace trust for the Open Voice Harness working folder and for explicitly trusted agent folders, including folders without Git.
 
 ## v0.4.0
 
