@@ -455,7 +455,7 @@ test('typed models cannot answer pending requests even during a live call', asyn
       turn(input) {
         const exchange = input.exchanges[0];
         if (exchange) {
-          outcomes = exchange.results.map(({ text }) => JSON.parse(text));
+          outcomes = exchange.results.map(({ text }) => JSON.parse(text) as unknown);
           return Promise.resolve({ text: 'Finished', toolCalls: [], finish: 'stop' });
         }
         offered = input.tools.map(({ name }) => name);
