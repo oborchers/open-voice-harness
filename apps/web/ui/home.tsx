@@ -9,7 +9,6 @@ export type HomeAuth = Awaited<ReturnType<Api['auth']>> | undefined;
 
 interface HomeProps {
   auth: HomeAuth;
-  folder: string | undefined;
   notice: string | undefined;
   connecting: boolean;
   /** A call already runs, possibly behind this view. */
@@ -19,7 +18,7 @@ interface HomeProps {
   input: Pick<ComposerProps, 'draft' | 'asked' | 'touch'>;
 }
 
-export function Home({ auth, folder, notice, connecting, busy, start, cancel, input }: HomeProps) {
+export function Home({ auth, notice, connecting, busy, start, cancel, input }: HomeProps) {
   const status = connecting ? 'Connecting' : busy ? 'Conversation in progress' : 'Ready to start';
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5">
@@ -71,11 +70,6 @@ export function Home({ auth, folder, notice, connecting, busy, start, cancel, in
           </a>
         )}
       </div>
-      {folder && (
-        <p title={folder} className="max-w-full truncate pb-4 text-xs text-muted">
-          Working in {folder.split('/').filter(Boolean).at(-1)}
-        </p>
-      )}
     </div>
   );
 }

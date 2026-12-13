@@ -11,11 +11,20 @@ import { AdapterSetting } from './adapter-setting';
 import { SettingSelect } from './setting-select';
 import { SettingsFooter, useSaveStatus } from './settings-status';
 
+type Part = 'models' | 'voice';
+type Field = LiveSettings['adapters'][number]['descriptor']['settings'][number];
+
+/** The model and what a call may cost sit under Models; everything heard sits under Voice. */
+const partOf = ({ key, group }: Field): Part =>
+  key === 'model' || group === 'limits' ? 'models' : 'voice';
+
 export function LiveOptions({
+  part,
   initial,
   api,
   env,
 }: {
+  part: Part;
   initial: LiveSettings;
   api: Api;
   env: BrowserEnv;
@@ -40,17 +49,22 @@ export function LiveOptions({
       delete overrides[key];
     saveFields(overrides);
   };
+  // Reset touches only what this page shows.
+  const here = new Set(
+    current.descriptor.settings.filter((field) => partOf(field) === part).map(({ key }) => key),
+  );
+  const reset = () =>
+    saveFields(
+      Object.fromEntries(Object.entries(current.overrides).filter(([key]) => !here.has(key))),
+    );
   return (
-    <section aria-labelledby="live-settings-heading" className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-        <div>
-          <h3 id="live-settings-heading" className="font-medium">
-            Voice and model
-          </h3>
-          <p className="mt-1 text-sm text-muted">Changes apply to your next call.</p>
-        </div>
+    <section aria-labelledby="live-settings-heading" className="space-y-5">
+      <h3 id="live-settings-heading" className="sr-only">
+        {part === 'models' ? 'Provider and model' : 'Voice and turn detection'}
+      </h3>
+      {part === 'models' && (
         <SettingSelect
-          label="Provider"
+          label="Voice provider"
           value={settings.selected}
           options={settings.adapters.map(({ descriptor, selectable }) => ({
             value: descriptor.id,
@@ -60,34 +74,39 @@ export function LiveOptions({
           change={(adapter) => save({ adapter })}
           disabled={status.busy}
         />
-        <AdapterFields settings={current} disabled={status.busy} change={change} />
-      </div>
+      )}
+      <AdapterFields part={part} settings={current} disabled={status.busy} change={change} />
       <SettingsFooter
         status={status}
-        reset={() => saveFields({})}
-        disabled={!Object.keys(current.overrides).length}
+        reset={reset}
+        resetLabel={part === 'voice' ? 'Reset voice' : 'Reset to defaults'}
+        disabled={!Object.keys(current.overrides).some((key) => here.has(key))}
       />
     </section>
   );
 }
 
 const groups = [
-  { id: 'voice', title: 'Model and voice' },
+  { id: 'voice', title: 'Voice' },
   { id: 'limits', title: 'Limits' },
   { id: 'detection', title: 'Turn detection' },
 ] as const;
 
 function AdapterFields({
+  part,
   settings,
   disabled,
   change,
 }: {
+  part: Part;
   settings: LiveSettings['adapters'][number];
   disabled: boolean;
   change: (key: string, value: AdapterSettingValue) => void;
 }) {
   const visible = settings.descriptor.settings.filter(
-    ({ visibleWhen }) => !visibleWhen || settings.values[visibleWhen.key] === visibleWhen.value,
+    (field) =>
+      partOf(field) === part &&
+      (!field.visibleWhen || settings.values[field.visibleWhen.key] === field.visibleWhen.value),
   );
   return (
     <>
@@ -98,9 +117,10 @@ function AdapterFields({
       ))}
       {groups.map(({ id, title }) => {
         const fields = visible.filter((field) => (field.group ?? 'voice') === id);
+        const heading = id === 'voice' && part === 'models' ? 'Model' : title;
         return fields.length ? (
           <section key={id} className="space-y-3">
-            <h4 className="text-xs font-medium text-muted">{title}</h4>
+            <h4 className="text-xs font-medium text-muted">{heading}</h4>
             {fields.map((field) => (
               <AdapterSetting
                 key={field.key}

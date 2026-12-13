@@ -1,13 +1,8 @@
 import type { CapabilitySettings } from '@ovh/core/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ApiError, type Api } from '../platform/api';
-import type { BrowserEnv } from '../platform/browser';
 import { Button } from './button';
 import type { Unlock } from './unlock-kit';
-import { UnlockAgents } from './unlock-agents';
-import { UnlockConnect } from './unlock-connect';
-import { UnlockSearch } from './unlock-search';
-import { UnlockTools } from './unlock-tools';
 
 function reasonOf(error: unknown): string {
   return error instanceof ApiError && error.reason
@@ -15,7 +10,7 @@ function reasonOf(error: unknown): string {
     : 'That did not work. Check that OVH is running and try again.';
 }
 
-function useUnlock(api: Api) {
+function useUnlock(api: Api, openKeys: () => void) {
   const [settings, setSettings] = useState<CapabilitySettings>();
   const [loadError, setLoadError] = useState<'remote' | 'failed'>();
   const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
@@ -44,6 +39,7 @@ function useUnlock(api: Api) {
   const unlock: Unlock = {
     busy,
     secret,
+    openKeys,
     change: (change) => run(() => api.changeCapabilities(change)),
     token: (change) => {
       setSecret(undefined);
@@ -64,17 +60,26 @@ function useUnlock(api: Api) {
   };
 }
 
-export function UnlockOptions({ api, env }: { api: Api; env: BrowserEnv }) {
-  const { settings, loadError, notice, load, unlock, apply } = useUnlock(api);
+/** Loads the unlock settings for one page and keeps Apply within reach. */
+export function UnlockPanel({
+  api,
+  openKeys,
+  children,
+}: {
+  api: Api;
+  openKeys: () => void;
+  children: (settings: CapabilitySettings, unlock: Unlock) => ReactNode;
+}) {
+  const { settings, loadError, notice, load, unlock, apply } = useUnlock(api, openKeys);
   if (loadError === 'remote')
     return (
-      <p className="p-6 text-sm text-muted">
+      <p className="text-sm text-muted">
         These settings are only available on the computer that runs OVH, at its local address.
       </p>
     );
   if (loadError)
     return (
-      <div className="space-y-3 p-6">
+      <div className="space-y-3">
         <p role="alert" className="text-sm text-bad">
           These settings could not be loaded.
         </p>
@@ -83,23 +88,18 @@ export function UnlockOptions({ api, env }: { api: Api; env: BrowserEnv }) {
     );
   if (!settings)
     return (
-      <p role="status" className="p-6 text-sm text-muted">
+      <p role="status" className="text-sm text-muted">
         Loading…
       </p>
     );
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
-        <p className="pt-4 text-xs break-all text-muted">
-          Choices here are saved to {settings.file}, on top of your profile.toml.
-        </p>
-        <UnlockTools settings={settings} unlock={unlock} />
-        <UnlockAgents settings={settings} unlock={unlock} />
-        <UnlockSearch settings={settings} unlock={unlock} />
-        <UnlockConnect settings={settings} unlock={unlock} env={env} />
-      </div>
+      <p className="text-xs break-all text-muted">
+        Choices here are saved to {settings.file}, on top of your profile.toml.
+      </p>
+      {children(settings, unlock)}
       <footer
-        className={`shrink-0 px-6 ${settings.pending || notice ? 'border-t border-line py-3' : ''}`}
+        className={`sticky bottom-0 bg-bg ${settings.pending || notice ? 'border-t border-line py-3' : ''}`}
       >
         {settings.pending && (
           <div className="mb-2 flex items-center justify-between gap-3">

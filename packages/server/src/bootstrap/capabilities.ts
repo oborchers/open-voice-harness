@@ -41,7 +41,7 @@ export interface CapabilityOptions {
   hasProgram?: ((name: string) => boolean) | undefined;
 }
 
-const header = `# Written by Open Voice Harness from Settings > Unlock more.
+const header = `# Written by Open Voice Harness from Settings.
 # This layer is applied on top of profile.toml in the same folder: its values win,
 # lists replace and tables merge. Edit it freely, or delete it to undo every choice.
 

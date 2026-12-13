@@ -87,13 +87,8 @@ function ConfigurationSection({
 export function EffectiveConfiguration({ api }: { api: Api }) {
   const { state, retry } = useEffectiveConfig(api);
   return (
-    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-      <div>
-        <h3 className="font-semibold">Effective configuration</h3>
-        <p className="mt-1 text-sm text-muted">
-          Read-only values in effect for the next conversation, with their sources.
-        </p>
-      </div>
+    <div className="space-y-5">
+      <h3 className="sr-only">Effective configuration</h3>
       {state.status === 'ready' ? (
         state.config.sections.map(({ title, settings }) => (
           <ConfigurationSection

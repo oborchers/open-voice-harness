@@ -16,6 +16,9 @@ test('static surface serves exact local bytes and refuses arbitrary paths or mis
     expect(page?.status).toBe(200);
     expect(await page?.text()).toContain('Voice client');
     expect(page?.headers.get('x-content-type-options')).toBe('nosniff');
+    for (const path of ['/settings', '/settings/tools', '/settings/api-keys'])
+      expect(await (await webAsset(request(path), root))?.text()).toContain('Voice client');
+    expect(await webAsset(request('/settings/tools/extra'), root)).toBeUndefined();
     const client = await webAsset(request('/client.js?v=1'), root);
     expect(await client?.text()).toBe('export const ready = true;');
     expect(client?.headers.get('content-type')).toContain('javascript');

@@ -1,7 +1,6 @@
-import { SettingsDialog } from './settings-dialog';
 import { ShieldQuestion } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ComponentProps, ReactNode, Ref } from 'react';
 import { narrowQuery, touchQuery } from '../platform/browser';
 import { ApiError } from '../platform/api';
@@ -19,6 +18,8 @@ import { Home, type HomeAuth } from './home';
 import { useAuth, useMedia, usePreference } from './hooks';
 import type { Ports } from './hooks';
 import { SetupGate, type Theme } from './setup';
+import { sectionOf } from './settings/pages';
+import { SettingsPage } from './settings/settings-page';
 import { SetupCall } from './setup-call';
 import { TasksPanel } from './tasks-panel';
 import { Thread } from './thread';
@@ -91,7 +92,6 @@ function HomeContent({
       <Home
         auth={auth}
         input={input}
-        folder={ws.folder}
         notice={ws.notice}
         connecting={connecting}
         busy={ws.calling}
@@ -230,30 +230,56 @@ interface ActivityProps {
   answer: Answer | undefined;
 }
 
-function useSettingsEntry(closePanels: () => void) {
-  const [open, setOpen] = useState(false);
+function useSettingsEntry({ env }: Ports, closePanels: () => void) {
+  const { route } = env;
+  const section = sectionOf(useSyncExternalStore(route.watch, route.path));
+  const open = section !== undefined;
+  const wasOpen = useRef(open);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const conversationsButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (wasOpen.current && !open) (settingsButton.current ?? conversationsButton.current)?.focus();
+    wasOpen.current = open;
+  }, [open]);
   return {
+    section,
     conversationsButton,
     settingsButton,
-    showVoice: () => {
+    show: () => {
       closePanels();
-      setOpen(true);
-    },
-    dialog: {
-      open,
-      close: () => setOpen(false),
-      restoreFocus: () => (settingsButton.current ?? conversationsButton.current)?.focus(),
+      route.go('/settings');
     },
   };
+}
+
+/** The conversation is out of view in settings; a running call and open requests stay visible. */
+function SettingsStatus({ ws, leave }: { ws: Workspace; leave: () => void }) {
+  const back = () => {
+    leave();
+    if (ws.live) ws.open(ws.live);
+  };
+  return (
+    <>
+      <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
+      {ws.board.waiting > 0 && (
+        <p role="status" className="flex justify-center gap-2 px-4 py-2 text-sm text-warn">
+          {ws.board.summary}
+          <button type="button" className="cursor-pointer underline" onClick={back}>
+            Show
+          </button>
+        </p>
+      )}
+      {ws.calling && <CallElsewhere back={back} finish={() => ws.call.finish()} />}
+    </>
+  );
 }
 
 function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
   const [answerNotice, setAnswerNotice] = useState<string>();
   const panels = usePanels(ports);
   const auth = useAuth(ports);
-  const settings = useSettingsEntry(panels.close);
+  const settings = useSettingsEntry(ports, panels.close);
+  const inSettings = settings.section !== undefined;
   const sendAnswer: Answer = async (value) => {
     setAnswerNotice(undefined);
     try {
@@ -271,13 +297,14 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
   const viewedLive = ws.viewed && ws.viewed === ws.live;
   return (
     <Tooltip.Provider delayDuration={300}>
-      <div className="flex h-dvh overflow-hidden bg-bg text-ink">
+      {/* Stays mounted behind settings, so the call, the draft and the scroll position survive. */}
+      <div className="flex h-dvh overflow-hidden bg-bg text-ink" inert={inSettings}>
         <Navigation
           ws={ws}
           panels={panels}
           signedIn={auth === 'signed-in'}
           settingsButton={settings.settingsButton}
-          settings={settings.showVoice}
+          settings={settings.show}
         />
         <main className="flex min-w-0 flex-1 flex-col">
           <Header
@@ -305,14 +332,18 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
           <Content ws={ws} panels={panels} ports={ports} answer={answer} auth={auth} />
         </main>
         <Activity ws={ws} panels={panels} answer={answer} />
-        <SettingsDialog
-          {...settings.dialog}
-          api={ports.api}
-          env={ports.env}
-          device={ports.device}
-        />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
+      {settings.section !== undefined && (
+        <SettingsPage
+          page={settings.section}
+          ports={ports}
+          auth={auth}
+          calling={ws.calling}
+          folder={ws.folder}
+          status={<SettingsStatus ws={ws} leave={() => ports.env.route.go('/')} />}
+        />
+      )}
     </Tooltip.Provider>
   );
 }

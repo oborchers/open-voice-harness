@@ -41,7 +41,9 @@ function Snippet({ label, text, env }: { label: string; text: string; env: Brows
 function Commands({ token, url, env }: { token: string; url: string; env: BrowserEnv }) {
   return (
     <div className="mt-4 space-y-4">
-      <p className="text-sm">The token is shown only now. It disappears when you leave this tab.</p>
+      <p className="text-sm">
+        The token is shown only now. It disappears when you leave this page.
+      </p>
       <Snippet label="Token" text={token} env={env} />
       <Snippet
         label="1. In your terminal, run this and paste the token"

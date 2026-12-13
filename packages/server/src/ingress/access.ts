@@ -53,6 +53,7 @@ const operations = new Map<string, Operation>([
   ['POST /v1/agents/submit', 'submit'],
   ['POST /mcp', 'mcp'],
   ['GET /mcp', 'mcp'],
+  ['GET /v1/settings/secrets', 'secrets'],
   ['GET /settings/secrets', 'secrets'],
   ['POST /settings/secrets', 'secrets'],
   ['GET /auth/login', 'login'],
@@ -76,6 +77,8 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^POST \/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/messages\/[^/]+\/cancel$/, 'operator'],
+  // The settings views of the web app. The exact /settings/secrets entry above wins.
+  [/^GET \/settings(?:\/[a-z-]+)?$/, 'assets'],
   [/^GET \/(?:index\.html|client\.(?:js|css)|worklet\.js|ASSET-LICENSES\.txt)?$/, 'assets'],
   [/^GET \/manifest\.webmanifest$/, 'assets'],
   [/^GET \/icons\/ovh-(180|192|512)\.png$/, 'assets'],

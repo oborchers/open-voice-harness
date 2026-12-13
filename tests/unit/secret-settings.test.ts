@@ -48,10 +48,15 @@ function fixture(config: RuntimeConfig = effectiveConfig([], false).values) {
       },
     });
   }
+  const list = (headers: HeadersInit = {}) =>
+    new Request(origin + '/v1/settings/secrets', {
+      headers: { Host: 'localhost:7878', ...Object.fromEntries(new Headers(headers)) },
+    });
   return {
     options,
     route,
     request,
+    list,
     values,
     audits,
     setTime: (time: number) => {
@@ -77,18 +82,21 @@ function secure(response: Response, status: number) {
 
 test('all settings responses include security headers, forms never prefill and failures never echo', async () => {
   const f = fixture();
-  secure((await f.route(f.request()))!, 200);
+  const moved = (await f.route(f.request()))!;
+  secure(moved, 303);
+  expect(moved.headers.get('location')).toBe('/settings/api-keys');
   const written = (await f.route(f.request('POST', form()), 'peer'))!;
   secure(written, 200);
   expect(await written.text()).toBe('Set. 1970-01-01T00:00:00.000Z');
   expect(f.audits).toEqual([{ name: 'voice', store: 'fixture', actor: 'local' }]);
-  const page = await (await f.route(f.request()))!.text();
-  expect(page).toContain('Set. Checked');
-  expect(page).not.toContain('synthetic-sentinel');
-  expect(page).toContain('autocomplete="new-password"');
-  expect(page).toContain('spellcheck="false"');
-  expect(page).toContain('autocapitalize="off"');
-  expect(page).not.toMatch(/type="password"[^>]*value=/);
+  const listed = (await f.route(f.list(), '127.0.0.1'))!;
+  secure(listed, 200);
+  expect(await listed.json()).toEqual({
+    keys: [{ reference: 'api_key', name: 'voice', store: 'fixture', set: true, writable: true }],
+  });
+  const foreign = (await f.route(f.list({ Host: 'foreign.example' })))!;
+  secure(foreign, 403);
+  expect(await foreign.json()).toEqual({ error: 'Foreign Host or Origin' });
   secure((await f.route(f.request('PUT')))!, 405);
   secure((await f.route(f.request('POST', form(), { Host: 'foreign.example' }), 'peer'))!, 403);
   secure(
@@ -104,7 +112,7 @@ test('all settings responses include security headers, forms never prefill and f
   await f.route(f.request('POST', form()), 'peer');
   secure((await f.route(f.request('POST', form()), 'peer'))!, 429);
   f.fail(true, false);
-  const unavailable = (await f.route(f.request()))!;
+  const unavailable = (await f.route(f.list()))!;
   secure(unavailable, 500);
   expect(await unavailable.text()).not.toContain('synthetic-sentinel');
 });
@@ -240,11 +248,11 @@ test('profile slots retain their selected store without fallback, env is read-on
   const response = (await f.route(f.request('POST', form()), 'peer'))!;
   secure(response, 400);
   expect(await response.text()).toBe('Environment store is read-only');
-  const page = await (await f.route(f.request()))!.text();
-  expect(page).toContain('&#60;unsafe&#62;');
-  expect(page).toContain('disabled');
+  expect(await (await f.route(f.list()))!.json()).toEqual({
+    keys: [{ reference: 'api_key', name: '<unsafe>', store: 'env', set: true, writable: false }],
+  });
   f.options.slots.clear();
-  expect(await (await f.route(f.request()))!.text()).toContain('No key references');
+  expect(await (await f.route(f.list()))!.json()).toEqual({ keys: [] });
 });
 
 test('OIDC requires a valid browser session, uses its actor and ignores forwarded IPs for rate limits', async () => {
@@ -284,7 +292,8 @@ test('OIDC requires a valid browser session, uses its actor and ignores forwarde
       expires: 100000,
     });
     const headers = { Cookie: '__Host-ovh-session=test-session' };
-    secure((await route(f.request('GET', undefined, headers)))!, 200);
+    secure((await route(f.list(headers)))!, 200);
+    secure((await route(f.request('GET', undefined, headers)))!, 303);
     for (let i = 0; i < 5; i++)
       secure(
         (await route(

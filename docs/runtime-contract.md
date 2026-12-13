@@ -671,6 +671,7 @@ these generated types. `GET /v1/openapi.json` serves the generated document.
 | `GET /v1/events?after=<seq>`   | Server-sent events after an exclusive cursor                                             |
 | `GET /v1/config/effective`     | Effective configuration and provenance                                                   |
 | `GET /v1/settings/effective`   | Read-only browser configuration with value sources                                       |
+| `GET /v1/settings/secrets`     | Key references with store, set state and whether this request may replace them           |
 | `GET /v1/openapi.json`         | Generated API specification                                                              |
 
 All `/v1` rejections use JSON with an `error` string, including browser
@@ -2288,10 +2289,12 @@ service is rejected when `NODE_ENV=test`.
 
 ### Browser key settings
 
-Open **Manage keys** on the voice page, or visit `/settings/secrets`.
-The page lists declared service slots with configured references, their store,
-set/not-set status and the time that status was checked. It never displays saved
-values. Each password field replaces one reference through its selected store.
+Open **Settings > API keys**, or visit `/settings/api-keys`.
+`GET /v1/settings/secrets` lists declared service slots with configured
+references, their store, set/not-set status and whether this request may replace
+them. It never returns saved values. Each password field replaces one reference
+through its selected store with `POST /settings/secrets`. `GET
+/settings/secrets` redirects to the page.
 Environment references are read-only. Changes apply when the provider next reads
 its credential, not to an already connected provider session.
 
@@ -2301,7 +2304,7 @@ including on loopback. Local mode rejects `Forwarded` and all `X-Forwarded-*`
 headers. Host and Origin follow the configured browser boundary. Every POST
 requires an exact allowed Origin, including for local requests. Bearer tokens do
 not authorize this page. Forbidden binding modes return 403. In OIDC mode,
-missing or expired browser sessions receive 401 for both GET and POST, without
+missing or expired browser sessions receive 401 for the list and the write, without
 accessing the key store. Use `/auth/login` before opening settings.
 
 Writes use POST with `application/x-www-form-urlencoded`. The form slot must
@@ -2311,7 +2314,7 @@ limited to 16 KiB, also without Content-Length. There is no GET write operation.
 Store failures produce fixed text without the underlying error or submitted value.
 All results use `Cache-Control: no-store`, a restrictive Content Security Policy,
 `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy: same-origin`.
-The latter preserves the browser Origin on native same-origin form submissions
+The latter preserves the browser Origin on same-origin submissions
 while suppressing referrers sent to other origins.
 
 After Host/Origin and media-type checks, each write attempt counts toward five

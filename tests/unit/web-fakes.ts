@@ -121,6 +121,33 @@ interface FakeEnv extends BrowserEnv {
   failSound: boolean;
   change: () => void;
 }
+function fakeRoute(): BrowserEnv['route'] {
+  const stack = ['/'];
+  const watchers = new Set<() => void>();
+  const changed = () => watchers.forEach((work) => work());
+  const replace = (path: string) => {
+    stack[stack.length - 1] = path;
+    changed();
+  };
+  return {
+    path: () => stack.at(-1)!,
+    go: (path) => {
+      stack.push(path);
+      changed();
+    },
+    replace,
+    back: (fallback) => {
+      if (stack.length === 1) return replace(fallback);
+      stack.pop();
+      changed();
+    },
+    watch: (work) => {
+      watchers.add(work);
+      return () => watchers.delete(work);
+    },
+  };
+}
+
 function fakeEnv(queries: string[] = []): FakeEnv {
   const hidden = new Set<() => void>();
   const watchers = new Set<() => void>();
@@ -147,6 +174,7 @@ function fakeEnv(queries: string[] = []): FakeEnv {
       };
     },
     values: new Map(),
+    route: fakeRoute(),
     queries: new Set(queries),
     dark: false,
     stored: (key) => env.values.get(key),
@@ -299,8 +327,18 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
   };
   const api: Api = {
     setupStatus: () => Promise.resolve({ status: 'ready' }),
+    secrets: () =>
+      run('secrets', () => ({
+        keys: [
+          { reference: 'key', name: 'saved-key', store: 'bun', set: false, writable: true },
+          { reference: 'env', name: 'OPENAI_API_KEY', store: 'env', set: true, writable: false },
+        ],
+      })),
+    saveSecret: (reference, key) =>
+      run('secret', () => void value.log.push(`secret ${reference} ${key.length}`)),
     effectiveConfig: () =>
       run('effective', () => ({
+        profile: 'work',
         voice: {
           provider: { label: 'Provider', value: 'OpenAI GPT-Live', source: 'profile' },
           model: { label: 'Model', value: 'gpt-live-1.1', source: 'defaults' },

@@ -26,7 +26,8 @@ const errors: Partial<Record<SetupError['code'], string>> = {
     'The profile was saved. Restart the server, then reload this page.',
   setup_in_progress:
     'Setup is running in another tab. Wait for it to finish, then reload this page.',
-  profile_exists: 'A profile already exists. Reload the page or use Manage keys to repair it.',
+  profile_exists:
+    'A profile already exists. Reload the page or open Settings > API keys to repair it.',
   profile_conflict: 'The setup target changed. Reload this page and check the active profile.',
 };
 

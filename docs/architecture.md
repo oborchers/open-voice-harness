@@ -8,12 +8,12 @@ browser disconnects or the voice provider closes.
 
 ## Role glossary
 
-| Role | Responsibility |
-| --- | --- |
-| Voice | Listens and speaks through the selected Live adapter. |
-| Dispatcher | Selects tools and formulates tasks. GPT-Live Responses delegation uses the adapter's `responsesModel`. Client delegation and separate text replies use `profile.dispatcher`. |
-| Agent | Executes a task through a configured backend. Its task model can differ from both Voice and Dispatcher. |
-| Effect gate | Validates and authorizes local calls. Model-generated effects use its durable call journal. |
+| Role        | Responsibility                                                                                                                                                               |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Voice       | Listens and speaks through the selected Live adapter.                                                                                                                        |
+| Dispatcher  | Selects tools and formulates tasks. GPT-Live Responses delegation uses the adapter's `responsesModel`. Client delegation and separate text replies use `profile.dispatcher`. |
+| Agent       | Executes a task through a configured backend. Its task model can differ from both Voice and Dispatcher.                                                                      |
+| Effect gate | Validates and authorizes local calls. Model-generated effects use its durable call journal.                                                                                  |
 
 ## Packages and runtime flow
 
@@ -35,15 +35,15 @@ flowchart LR
   Agents --> Backends["Built-in and external backends"]
 ```
 
-| Package | Responsibility |
-| --- | --- |
-| `@ovh/core` | Configuration, durable sessions and conversations, events, effect gate, agent and message records. |
-| `@ovh/core/contracts` | Dependency-free ports, branded types and generated wire contracts. |
-| `@ovh/live` | Provider definitions, selection and wire protocols. |
-| `@ovh/tools` | Tool catalogs, built-ins, Model Context Protocol (MCP) clients, hooks, skills and sources. |
-| `@ovh/agents` | Backend implementations, agent control and task models. |
-| `@ovh/server` | Bootstrap, HTTP and audio ingress, authentication and runtime platform APIs. Bootstrap injects ports and owns the runtime lifecycle. |
-| `apps/web` | Browser transcript, settings, audio and reconnect. State logic is separate from browser APIs and React views. |
+| Package               | Responsibility                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `@ovh/core`           | Configuration, durable sessions and conversations, events, effect gate, agent and message records.                                   |
+| `@ovh/core/contracts` | Dependency-free ports, branded types and generated wire contracts.                                                                   |
+| `@ovh/live`           | Provider definitions, selection and wire protocols.                                                                                  |
+| `@ovh/tools`          | Tool catalogs, built-ins, Model Context Protocol (MCP) clients, hooks, skills and sources.                                           |
+| `@ovh/agents`         | Backend implementations, agent control and task models.                                                                              |
+| `@ovh/server`         | Bootstrap, HTTP and audio ingress, authentication and runtime platform APIs. Bootstrap injects ports and owns the runtime lifecycle. |
+| `apps/web`            | Browser transcript, settings, audio and reconnect. State logic is separate from browser APIs and React views.                        |
 
 `schemas/runtime.json` defines wire payloads. The repository generates validators
 and types and verifies the generated files byte for byte. Packages import
@@ -88,11 +88,11 @@ resolves the adapter for each call. Descriptors also drive the browser's voice
 settings. The browser receives secret-slot metadata. Credential values stay
 in the server.
 
-| Adapter | Connection | Tool path |
-| --- | --- | --- |
-| GPT-Live | WebRTC by default, WebSocket relay by explicit profile selection. | Responses or Client delegation. |
-| Gemini Live | WebSocket relay. | Native function calls. |
-| Fake | In-process fixture with the application's relay interface. | Provider-free local tests. |
+| Adapter     | Connection                                                        | Tool path                       |
+| ----------- | ----------------------------------------------------------------- | ------------------------------- |
+| GPT-Live    | WebRTC by default, WebSocket relay by explicit profile selection. | Responses or Client delegation. |
+| Gemini Live | WebSocket relay.                                                  | Native function calls.          |
+| Fake        | In-process fixture with the application's relay interface.        | Provider-free local tests.      |
 
 The [checked Live capability matrix](live-capabilities.md) records provider
 support, the implemented payload and limitations by model, endpoint and
@@ -111,7 +111,7 @@ OVH records uncertainty. See [playback and idle behavior](playback-idle.md).
 
 A profile selects the tool catalog. The voice-only Quickstart uses an empty
 local list and disables search. An operator can select the full local assistant
-profile or enable individual tools. See [Unlock more](../README.md#unlock-more).
+profile or enable individual tools. See [Add tools and agents](../README.md#add-tools-and-agents).
 
 Tools declare a `read`, `write` or `unknown` effect. Reads can run in parallel
 where the dispatch path supports it. Writes and unknown effects keep their
@@ -140,10 +140,10 @@ A local Quickstart listens on loopback. A public deployment uses an HTTPS proxy
 and separate browser and loopback agent listeners. Each surface checks the
 credential intended for its operation.
 
-| Identity | Surface and authority |
-| --- | --- |
-| Browser operator | OpenID Connect (OIDC) authenticates the permitted user. The session cookie and same-origin checks protect browser operations, including permission answers. |
-| Local agent | A sender bearer token authenticates agent REST and MCP operations on the loopback agent listener. |
+| Identity            | Surface and authority                                                                                                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser operator    | OpenID Connect (OIDC) authenticates the permitted user. The session cookie and same-origin checks protect browser operations, including permission answers.                         |
+| Local agent         | A sender bearer token authenticates agent REST and MCP operations on the loopback agent listener.                                                                                   |
 | Remote OAuth client | OAuth grants optional access to selected REST and MCP operations. Each client registration has its own sender and job owner. Clients need a separate explicit grant to submit jobs. |
 
 Remote OAuth is off by default. When enabled, the browser operator approves the

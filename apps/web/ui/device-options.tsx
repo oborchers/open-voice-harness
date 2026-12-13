@@ -74,7 +74,7 @@ export function DeviceOptions({
 }) {
   const [wake, setWake] = useState(() => mobile.keepAwake());
   return (
-    <div className="space-y-6 overflow-y-auto px-6 py-5">
+    <div className="space-y-6">
       {mobile.canWake && (
         <label className="flex min-h-11 items-center gap-3 text-sm text-ink">
           <input

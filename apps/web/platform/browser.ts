@@ -7,8 +7,48 @@ export interface SoundPreview {
 export type SetupProgress = 'microphone' | 'call';
 const setupProgressKey = 'ovh.setup-progress';
 
+/** The address of the current view. Changing it never reloads the page, so a call keeps running. */
+export interface Route {
+  path: () => string;
+  go: (path: string) => void;
+  replace: (path: string) => void;
+  /** Returns to the previous view of this app, or shows the fallback when there is none. */
+  back: (fallback: string) => void;
+  watch: (changed: () => void) => () => void;
+}
+
+function browserRoute(view: Window): Route {
+  const watchers = new Set<() => void>();
+  const changed = () => watchers.forEach((watcher) => watcher());
+  const replace = (path: string) => {
+    view.history.replaceState(view.history.state, '', path);
+    changed();
+  };
+  return {
+    path: () => view.location.pathname,
+    go(path) {
+      view.history.pushState({ ovh: true }, '', path);
+      changed();
+    },
+    replace,
+    back(fallback) {
+      if ((view.history.state as { ovh?: boolean } | null)?.ovh) view.history.back();
+      else replace(fallback);
+    },
+    watch(watcher) {
+      watchers.add(watcher);
+      view.addEventListener('popstate', watcher);
+      return () => {
+        watchers.delete(watcher);
+        view.removeEventListener('popstate', watcher);
+      };
+    },
+  };
+}
+
 /** Small browser facts the interface needs, kept behind one injectable surface. */
 export interface BrowserEnv {
+  route: Route;
   microphoneMeter(signal: AbortSignal): Promise<MicrophoneMeter>;
   readSetupProgress(): SetupProgress | undefined;
   writeSetupProgress(step?: SetupProgress): void;
@@ -32,6 +72,7 @@ export const darkQuery = '(prefers-color-scheme: dark)';
 
 export function browserEnv(view: Window = window): BrowserEnv {
   return {
+    route: browserRoute(view),
     copy: async (text) => view.navigator.clipboard.writeText(text),
     microphoneMeter,
     readSetupProgress() {

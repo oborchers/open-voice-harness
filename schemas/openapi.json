@@ -102,6 +102,103 @@
         }
       }
     },
+    "/v1/settings/secrets": {
+      "get": {
+        "operationId": "get__v1_settings_secrets",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretSlotList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/effective": {
       "get": {
         "operationId": "get__v1_settings_effective",
@@ -10818,6 +10915,50 @@
           "model"
         ]
       },
+      "SecretSlotStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "store": {
+            "type": "string"
+          },
+          "set": {
+            "type": "boolean"
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "Whether this request may replace the key with POST /settings/secrets."
+          }
+        },
+        "required": [
+          "reference",
+          "name",
+          "store",
+          "set",
+          "writable"
+        ]
+      },
+      "SecretSlotList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretSlotStatus"
+            }
+          }
+        },
+        "required": [
+          "keys"
+        ]
+      },
       "SecretWrite": {
         "type": "object",
         "additionalProperties": false,
@@ -13298,6 +13439,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "profile": {
+            "type": "string",
+            "description": "Name of the profile in use."
+          },
           "voice": {
             "type": "object",
             "additionalProperties": false,

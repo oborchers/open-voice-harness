@@ -22,7 +22,7 @@ const notices: Record<string, string> = {
   client_outdated: 'Browser client outdated. Reload this page before starting again.',
   provider_ended: 'The voice provider ended the conversation.',
   provider_unavailable:
-    'The voice provider refused the connection. Check your API key under Settings > Manage keys, then try again.',
+    'The voice provider refused the connection. Check your API key under Settings > API keys, then try again.',
   lost: 'The connection was lost. Start again to continue.',
   error: 'The conversation could not continue. Check microphone access and start again.',
   setup_required:

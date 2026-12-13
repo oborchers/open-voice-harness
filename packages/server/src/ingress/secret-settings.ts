@@ -1,8 +1,7 @@
 import { parseSecretWrite } from '@ovh/core';
-import type { RuntimeConfig, SecretStore, SecretAudit } from '@ovh/core/contracts';
+import type { RuntimeConfig, SecretAudit, SecretSlotList, SecretStore } from '@ovh/core/contracts';
 import type { BrowserAuth } from './browser-auth';
 import { checkWebBoundary, localOperatorRequest } from './security';
-import { secretForm } from './secret-form';
 import { SecretWriteLimit } from './secret-limit';
 
 export interface SecretSlot {
@@ -25,8 +24,9 @@ const headers = {
   'Referrer-Policy': 'same-origin',
   'X-Frame-Options': 'DENY',
   'Content-Security-Policy':
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 };
+const listPath = '/v1/settings/secrets';
 function result(body: string, status = 200): Response {
   return new Response(body, { status, headers });
 }
@@ -99,6 +99,32 @@ async function input(request: Request) {
   if (new TextEncoder().encode(value.value).byteLength > 4096) throw new Error('Invalid value');
   return value;
 }
+async function list(request: Request, options: Options, peer: string | undefined) {
+  const keys: SecretSlotList['keys'] = [];
+  for (const [reference, slot] of options.slots)
+    keys.push({
+      reference,
+      name: slot.name,
+      store: slot.store,
+      set: Boolean(await slot.open().get(slot.name)),
+      writable: slot.store !== 'env' && canWriteSlot(request, options, slot, peer ?? ''),
+    });
+  return Response.json({ keys } satisfies SecretSlotList, { headers });
+}
+
+/** The list is JSON like every /v1 route; its errors are too. */
+async function listing(request: Request, options: Options, peer: string | undefined) {
+  const failed = (error: string, status: number) => Response.json({ error }, { status, headers });
+  const actor = permitted(request, options);
+  if (actor instanceof Response) return failed(await actor.text(), actor.status);
+  if (request.method !== 'GET') return failed('Method not allowed', 405);
+  try {
+    return await list(request, options, peer);
+  } catch {
+    return failed('Keys could not be checked. Check the configured store.', 500);
+  }
+}
+
 export function secretSettings(options: Options) {
   const limit = new SecretWriteLimit(() => options.now());
   async function write(
@@ -142,26 +168,17 @@ export function secretSettings(options: Options) {
     peer?: string,
     valid = () => true,
   ): Promise<Response | undefined> => {
-    if (new URL(request.url).pathname !== '/settings/secrets') return;
+    const path = new URL(request.url).pathname;
+    if (path === listPath) return listing(request, options, peer);
+    if (path !== '/settings/secrets') return;
     const actor = permitted(request, options);
     if (actor instanceof Response) return actor;
     if (request.method === 'POST') return write(request, actor, peer, valid);
     if (request.method !== 'GET') return result('Method not allowed', 405);
-    try {
-      const entries = [];
-      for (const [reference, slot] of options.slots)
-        entries.push({
-          reference,
-          name: slot.name,
-          store: slot.store,
-          set: Boolean(await slot.open().get(slot.name)),
-          time: new Date(options.now()).toISOString(),
-        });
-      const response = result(secretForm(entries));
-      response.headers.set('Content-Type', 'text/html; charset=utf-8');
-      return response;
-    } catch {
-      return result('Keys could not be checked. Check the configured store.', 500);
-    }
+    // Keys are entered in the web app; old bookmarks keep working.
+    return new Response(null, {
+      status: 303,
+      headers: { ...headers, Location: '/settings/api-keys' },
+    });
   };
 }

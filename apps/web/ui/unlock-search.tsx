@@ -45,10 +45,12 @@ function Provider({
   search,
   id,
   pick,
+  openKeys,
 }: {
   search: CapabilitySearch;
   id: string;
   pick: (id: string) => void;
+  openKeys: () => void;
 }) {
   const choice = search.choices.find((item) => item.id === id);
   return (
@@ -83,8 +85,15 @@ function Provider({
       ) : (
         <p className="text-sm text-muted">
           Needs an API key from {choice?.label}. After applying, save it under{' '}
-          <a href="/settings/secrets" target="_blank" className="text-accent underline">
-            Manage keys
+          <a
+            href="/settings/api-keys"
+            className="text-accent underline"
+            onClick={(event) => {
+              event.preventDefault();
+              openKeys();
+            }}
+          >
+            API keys
           </a>
           . The profile stores only a reference to it.
         </p>
@@ -153,7 +162,9 @@ export function UnlockSearch({
             mode={mode}
             select={setMode}
           />
-          {mode === 'builtin' && <Provider search={search} id={provider} pick={pick} />}
+          {mode === 'builtin' && (
+            <Provider search={search} id={provider} pick={pick} openKeys={unlock.openKeys} />
+          )}
           <Button type="submit" size="sm" className="mt-3">
             Save search
           </Button>

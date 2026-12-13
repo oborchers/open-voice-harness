@@ -72,6 +72,7 @@ test('only explicit browser methods and paths escape API isolation', () => {
     ['GET', '/auth/login'],
     ['POST', '/auth/logout'],
     ['GET', '/settings/secrets'],
+    ['GET', '/v1/settings/secrets'],
     ['GET', '/v1/audio'],
     ['GET', '/v1/session'],
     ['GET', '/v1/events'],
