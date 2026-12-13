@@ -295,7 +295,12 @@ test('bootstrap exposes only HTTP tools, principal-owned results and journalled 
   const catalog = await dispatch.call(
     'tools/list',
     {},
-    { sender: 'alice', key: '', signal: input.signal },
+    {
+      sender: 'alice',
+      key: '',
+      signal: input.signal,
+      access: { owner: '', submit: false, local: true },
+    },
   );
   expect(JSON.stringify(catalog)).toContain('external_rest');
 });
@@ -427,7 +432,12 @@ test('denied and invalid MCP calls retain their journal without executing, and i
   const reply = await dispatch.call(
     'tools/call',
     { name: 'rest_test', arguments: { id: 'one' } },
-    { sender: 'alice', key: '', signal: context.signal },
+    {
+      sender: 'alice',
+      key: '',
+      signal: context.signal,
+      access: { owner: '', submit: false, local: true },
+    },
   );
   expect(reply['isError']).toBe(true);
 });
