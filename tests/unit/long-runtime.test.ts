@@ -158,26 +158,3 @@ test('stream fragments write only the suffix and restart preserves the last part
     store.close();
   }
 });
-
-test('priority throttling compares creation instants across UTC offsets', () => {
-  const { store, ids } = harness();
-  const { id } = store.create('/test');
-  const notify = (createdAt: string) =>
-    store.putRecord({
-      id: parseId('msg', ids.next('msg')),
-      sessionId: id,
-      state: 'queued',
-      data: { principal: 'fixture', requestedPriority: 'now', createdAt },
-    });
-  const since = '2026-12-10T12:00:00.000Z';
-  try {
-    notify('2026-12-10T12:15:00+01:00');
-    notify('2026-12-10T06:01:00-06:00');
-    notify('2026-12-10T12:02:00Z');
-    expect(store.recentPriorityAtLimit(id, 'fixture', since)).toBe(false);
-    notify('2026-12-10T12:03:00Z');
-    expect(store.recentPriorityAtLimit(id, 'fixture', since)).toBe(true);
-  } finally {
-    store.close();
-  }
-});

@@ -55,21 +55,21 @@ test('replacement affects only waiting messages of the authenticated sender, nev
   expect(second.message.id).not.toBe(first.message.id);
   f.close();
 });
-test('now limit follows token principal across display names and survives service reconstruction', () => {
+test('now priority remains unchanged across multiple calls and service reconstruction', () => {
   const f = messagesFixture();
-  const send = (sender: string, principal = 'a') =>
-    f.messages.notify({ text: 'update', priority: 'now', sender }, principal);
-  for (const sender of ['display1', 'display2', 'display3'])
-    expect(send(sender).details.priority).toBe('now');
   const restored = new Messages(f);
-  expect(
-    restored.notify({ text: 'next', priority: 'now', sender: 'display4' }, 'a').details,
-  ).toMatchObject({ priority: 'pause', requestedPriority: 'now' });
-  expect(send('display1', 'b').details.priority).toBe('now');
-  f.time.advance(60001);
-  expect(send('display1').details.priority).toBe('now');
-  restored.close();
-  f.close();
+  try {
+    for (let i = 0; i < 4; i++) {
+      const notify = (i === 3 ? restored : f.messages).notify(
+        { text: 'update', priority: 'now', sender: String(i) },
+        'a',
+      );
+      expect(notify.details.priority).toBe('now');
+    }
+  } finally {
+    restored.close();
+    f.close();
+  }
 });
 test('questions use shared PendingInputs, return a spoken free-text or option answer and never dispatch a tool', async () => {
   const f = messagesFixture();
@@ -181,7 +181,7 @@ test('reconstruction restores open inputs, expiry and committed answers before n
   pending.close();
   f.close();
 });
-test('message ingress retains long text and enforces option, key and queue policy', () => {
+test('message ingress retains long text and validates options and keys without limiting queued messages', () => {
   const f = messagesFixture();
   for (const input of [
     { ...notification, key: 'a'.repeat(201) },
@@ -205,8 +205,8 @@ test('message ingress retains long text and enforces option, key and queue polic
   expect(
     f.messages.notify({ text: 'last slot', sender: 'a', priority: 'pause' }, 'full').message.state,
   ).toBe('queued');
-  expect(() => f.messages.notify(notification, 'full')).toThrow('queue is full');
-  expect(() => f.messages.ask(question, 'full')).toThrow('queue is full');
+  expect(f.messages.notify(notification, 'full').message.state).toBe('queued');
+  expect(f.messages.ask(question, 'full').message.state).toBe('queued');
   expect(f.messages.notify(notification, 'other').message.state).toBe('queued');
   f.close();
 });

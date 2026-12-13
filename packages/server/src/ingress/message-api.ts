@@ -15,8 +15,12 @@ export async function messageApi(
   const path = new URL(request.url).pathname;
   const body: unknown = await readJson(request);
   if (credential?.valid() === false) return expiredResponse();
-  if (path === '/v1/messages/get')
-    return Response.json(messages.get(parseMessageLookup(body).message_id, owner));
+  if (path === '/v1/messages/get' || path === '/v1/messages/cancel') {
+    const id = parseMessageLookup(body).message_id;
+    return Response.json(
+      path === '/v1/messages/cancel' ? messages.cancel(id, owner) : messages.get(id, owner),
+    );
+  }
   const value = withKey(body, request.headers.get('idempotency-key') ?? '');
   if (path === '/v1/messages/notify') return Response.json(messages.notify(value, owner, backend));
   const input = parseAsk(value);

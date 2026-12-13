@@ -41,7 +41,6 @@ const schema = `
   CREATE INDEX IF NOT EXISTS records_queued_messages ON records(session_id) WHERE ${queuedMessages};
   CREATE INDEX IF NOT EXISTS records_open_messages ON records(session_id,json_extract(value,'$.data.principal')) WHERE ${openMessages};
   CREATE INDEX IF NOT EXISTS records_message_origin ON records(session_id,json_extract(value,'$.data.originId')) WHERE kind='msg';
-  CREATE INDEX IF NOT EXISTS records_priority_messages ON records(session_id,json_extract(value,'$.data.principal'),julianday(json_extract(value,'$.data.createdAt'))) WHERE kind='msg' AND json_extract(value,'$.data.requestedPriority')='now';
   CREATE INDEX IF NOT EXISTS records_live_calls ON records(session_id) WHERE ${liveCalls};
   CREATE INDEX IF NOT EXISTS records_unfinished_calls ON records(session_id,coalesce(json_extract(value,'$.data.taskId'),'')) WHERE ${unfinishedCalls};
   CREATE INDEX IF NOT EXISTS records_actionable_calls ON records(session_id) WHERE ${actionableCalls};

@@ -8405,6 +8405,12 @@
         "response": "MessageView"
       }
     },
+    "/v1/messages/cancel": {
+      "post": {
+        "request": "MessageLookup",
+        "response": "MessageView"
+      }
+    },
     "/v1/conversations": {
       "get": {
         "response": "ConversationPage",

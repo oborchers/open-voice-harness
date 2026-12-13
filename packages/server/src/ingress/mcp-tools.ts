@@ -18,8 +18,11 @@ export async function callMessageTool(
   const name = params['name'];
   if (name === 'messages/get' || name === 'messages/cancel') {
     const id = parseMessageLookup(args).message_id;
-    if (name === 'messages/cancel') messages.cancel(id, context.sender);
-    return toolResult(messages.get(id, context.sender));
+    return toolResult(
+      name === 'messages/cancel'
+        ? messages.cancel(id, context.sender)
+        : messages.get(id, context.sender),
+    );
   }
   if (name !== 'notify' && name !== 'ask') throw new McpError(-32602, 'Unknown tool');
   // The token supplies the principal and default attribution. An explicit sender is display only.

@@ -461,7 +461,12 @@ async function messagesRoute(
 ): Promise<Response | undefined> {
   if (new URL(request.url).pathname === '/mcp' && options.mcp)
     return options.mcp(request, identity);
-  const paths = ['/v1/messages/notify', '/v1/messages/ask', '/v1/messages/get'];
+  const paths = [
+    '/v1/messages/notify',
+    '/v1/messages/ask',
+    '/v1/messages/get',
+    '/v1/messages/cancel',
+  ];
   if (request.method !== 'POST' || !paths.includes(new URL(request.url).pathname)) return;
   if (!options.messages) throw new ServiceUnavailable('Back-channel unavailable');
   return messageApi(

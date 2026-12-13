@@ -78,6 +78,9 @@ test('REST operations share durable IDs after real process-state restart; the sp
     await post(runtime.url + 'v1/messages/get', { message_id: question.message.id }),
   );
   expect(final.message.state).toBe('answered');
+  expect(
+    await read(await post(runtime.url + 'v1/messages/cancel', { message_id: question.message.id })),
+  ).toEqual(final);
   expect(final.details.answer?.text).toBe('Use main');
   expect(runtime.inputs.list()).toEqual([]);
   expect(
@@ -128,7 +131,7 @@ test('REST validates idempotency, keeps long notices and returns handles for pol
       .status,
   ).toBe(403);
 });
-test('authenticated sender, not display name, owns replacements, results and the persisted now limit', async () => {
+test('an authenticated token owns message results and keeps the requested now priority', async () => {
   const options = setup(true);
   const a = createToken(options, 'agent:a');
   const b = createToken(options, 'agent:b');
@@ -153,17 +156,14 @@ test('authenticated sender, not display name, owns replacements, results and the
     ).message.id;
   runtime.close();
   runtime = launch(options);
-  const limited = await read(
+  const latest = await read(
     await post(
       runtime.url + 'v1/messages/notify',
       { ...notice, priority: 'now', sender: 'new display' },
       authA,
     ),
   );
-  expect(limited.details).toMatchObject({
-    priority: 'pause',
-    requestedPriority: 'now',
-  });
+  expect(latest.details.priority).toBe('now');
   expect(
     (
       await read(
@@ -175,7 +175,7 @@ test('authenticated sender, not display name, owns replacements, results and the
   expect(
     (await read(await post(runtime.url + 'v1/messages/get', { message_id: id }, authA))).details
       .principal,
-  ).toBe(limited.details.principal);
+  ).toBe(latest.details.principal);
 });
 test('one Live dispatcher exposes ask_answer, returns the spoken answer and does not execute incoming external text', async () => {
   const options = setup();
@@ -324,4 +324,32 @@ test('external messageId details neither hide backend questions nor preserve the
   expect(
     restored.store.snapshot(sessionId).requests.some((request) => request.id === requestId),
   ).toBe(false);
+});
+
+test('REST withdraws a question by message ID with the same ownership and result as MCP', async () => {
+  const options = setup(true);
+  const auth = { Authorization: `Bearer ${createToken(options, 'worker')}` };
+  const foreign = { Authorization: `Bearer ${createToken(options, 'other')}` };
+  const runtime = launch(options);
+  const send = (route: string, value: unknown, headers = auth) =>
+    post(runtime.url + `v1/messages/${route}`, value, headers);
+  const accepted = await read(await send('ask', ask));
+  const lookup = { message_id: accepted.message.id };
+
+  expect((await send('cancel', { idempotency_key: ask.idempotency_key })).status).toBe(400);
+  expect((await send('cancel', lookup, foreign)).status).toBe(400);
+  expect((await read(await send('get', lookup))).message.state).toBe('queued');
+  const withdrawn = await read(await send('cancel', lookup));
+  expect(withdrawn.message.state).toBe('withdrawn');
+  expect(runtime.inputs.list()).toEqual([]);
+  expect(await read(await send('get', lookup))).toEqual(withdrawn);
+  expect(await read(await send('cancel', lookup))).toEqual(withdrawn);
+  const tool = await rpc(
+    runtime.url,
+    'tools/call',
+    { name: 'messages/cancel', arguments: lookup },
+    false,
+    auth,
+  );
+  expect(tool.result['structuredContent']).toEqual(withdrawn);
 });

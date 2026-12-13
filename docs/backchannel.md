@@ -109,6 +109,7 @@ Send JSON to these routes on the running harness:
 | `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`                           | `MessageView`                                            |
 | `POST /v1/messages/ask`    | `question`, `sender`, `idempotency_key`, optional `options`, `wait_seconds`, `expires_in` | `MessageView`                                            |
 | `POST /v1/messages/get`    | `message_id`                                                                              | The current `MessageView`, including attempts and answer |
+| `POST /v1/messages/cancel` | `message_id`                                                                              | The current `MessageView` after withdrawal               |
 
 A view contains `message` (durable ID and state), `details` (sender, content,
 priority, expiry and answer), and `attempts`. The same ID survives caller
@@ -116,6 +117,16 @@ disconnection and runtime restart. Polling is available without MCP Tasks.
 An optional `Idempotency-Key` header supplies the same key as the body. If both
 are present, they must agree. Changing the content under an existing key
 returns HTTP 409. Changing only `wait_seconds` does not create another question.
+
+To receive the answer, set `wait_seconds` on `ask` or pass the returned ID
+to `POST /v1/messages/get`. On the shared loopback listener, a local agent
+token can read its own `record.changed` updates via `GET /v1/events`. Match
+`data.id` to the message ID and read the answer in `data.data.answer`. With
+MCP Tasks, poll `tasks/get` or subscribe to task updates.
+
+Cancellation uses the same service as the MCP tool `messages/cancel`.
+Repeating cancellation returns the current view. An answer already recorded
+remains available.
 
 Conversation selection does not change message identity. `get`, task polling and
 cancellation route by the stored owner, then check the authenticated principal.
@@ -128,28 +139,25 @@ A new unbound principal uses the currently selected conversation. Pending quotes
 for an inactive conversation are journaled there and spoken only when it resumes.
 
 `sender` is a display name. In token mode, the token's registered principal owns
-idempotency, replacement, rate limits and polling access. Changing the display
-name cannot bypass those limits. Loopback can run without authentication.
+idempotency, replacement and polling access. Loopback can run without
+authentication.
 Non-loopback hosting requires the existing token configuration. Configure
 `auth.mode = "token"` and use `ovh token create <name>` to register an
 agent token. Supply the returned token to the consuming client through its
 secret store and send it as a Bearer token. Never put it in a repository.
 
-| Limit                                  | Behavior                                                                                   |
-| -------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Text or question                       | 1 to 32000 characters                                                                      |
-| Sender, replace key or idempotency key | 1 to 200 characters                                                                        |
-| Options                                | At most 20, each with an exact ID and label, optional open-string kind                     |
-| Outstanding queue                      | At most 100 messages per authenticated sender                                              |
-| `now`                                  | First three requests per sender in 60 seconds retain `now`; subsequent ones become `pause` |
-| `wait_seconds`                         | Default 0, maximum 25 seconds; timeout returns the handle, leaving the question open       |
-| `expires_in`                           | No expiry by default; optional maximum 2592000 seconds, must be positive                   |
+| Limit                                  | Behavior                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------ |
+| Text or question                       | 1 to 32000 characters                                                                |
+| Sender, replace key or idempotency key | 1 to 200 characters                                                                  |
+| Options                                | At most 20, each with an exact ID and label, optional open-string kind               |
+| `wait_seconds`                         | Default 0, maximum 25 seconds; timeout returns the handle, leaving the question open |
+| `expires_in`                           | No expiry by default; optional maximum 2592000 seconds, must be positive             |
 
-A downgraded notification reports both `requestedPriority: "now"` and
-`priority: "pause"`. The rate window is derived from durable records and
-survives a restart. A replace `key` supersedes an undelivered message of the
-same authenticated sender, except an in-flight message. It always creates a
-new message ID. Already delivered messages remain delivered.
+Notifications keep their requested priority. A replace `key` supersedes an
+undelivered message from the same authenticated sender in the same conversation,
+except an in-flight message. It always creates a new message ID. Already delivered
+messages remain delivered.
 
 ## Voice and evidence
 
@@ -224,7 +232,7 @@ Die automatischen Tests benötigen keinen bezahlten Dienst.
    Der Server soll HTTP 409 zurückgeben.
 6. Sende zwei wartende Meldungen mit demselben `key`. Nur die neuere soll
    angekündigt werden. Sende vier sofortige Meldungen als derselbe Absender.
-   Die vierte soll `requestedPriority: "now"`, aber `priority: "pause"` zeigen.
+   Alle vier sollen `priority: "now"` behalten.
 7. Unterbrich eine Meldung per Sprache oder Stoppknopf. Es darf keine automatische
    Neuansage folgen, auch nach Ablauf der 15 Sekunden und nach Wiederverbindung.
    Frage nach dem Ergebnis, es muss weiterhin über `agent_result` verfügbar sein.

@@ -953,7 +953,8 @@ opens the following operations on that service:
 - MCP over Streamable HTTP on `/mcp`, including discovery, own messages and
   own agent jobs. Task subscriptions stop when the access token expires or its
   grant is revoked. Reconnect with a current access token.
-- REST `POST /v1/messages/notify`, `/v1/messages/ask` and `/v1/messages/get`.
+- REST `POST /v1/messages/notify`, `/v1/messages/ask`, `/v1/messages/get`
+  and `/v1/messages/cancel`.
 - REST `POST /v1/agents/submit`, `/v1/agents/status`, `/v1/agents/result` and
   `/v1/agents/cancel`.
 
@@ -1991,12 +1992,13 @@ Provider references: [WebRTC](https://developers.openai.com/api/docs/guides/voic
 
 ## Durable back channel
 
-`POST /v1/messages/notify`, `POST /v1/messages/ask` and
-`POST /v1/messages/get` use generated request and response schemas from
+`POST /v1/messages/notify`, `POST /v1/messages/ask`, `POST /v1/messages/get`
+and `POST /v1/messages/cancel` use generated request and response schemas from
 `schemas/runtime.json`. They share durable `msg_` identity with `PendingInputs`
 and the optional `AttentionSignal.take/settle` delivery port. Ask callers can
 wait up to 25 seconds or poll the same ID. Caller disconnection never cancels
-the stored question. Token principals own replacement keys and rate limits.
+the stored question. Use the same ID to withdraw it. Token principals own
+replacement keys and control access to their messages.
 
 See [the back-channel contract and voice acceptance recipe](backchannel.md)
 for priorities, bounds, recovery and the evidence required for `heard`.

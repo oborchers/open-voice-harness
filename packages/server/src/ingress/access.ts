@@ -45,6 +45,7 @@ const operations = new Map<string, Operation>([
   ['POST /v1/messages/notify', 'agent'],
   ['POST /v1/messages/ask', 'agent'],
   ['POST /v1/messages/get', 'agent'],
+  ['POST /v1/messages/cancel', 'agent'],
   ['POST /v1/agents/status', 'agent'],
   ['POST /v1/agents/result', 'agent'],
   ['POST /v1/agents/cancel', 'agent'],

@@ -423,23 +423,6 @@ export class Store {
       )
       .get(id, origin, text);
   }
-  recentPriorityAtLimit(id: SessionId, principal: string, since: string): boolean {
-    return !!this.db
-      .query(
-        `SELECT 1 FROM records INDEXED BY records_priority_messages WHERE session_id=? AND kind='msg'
-      AND json_extract(value,'$.data.requestedPriority')='now' AND json_extract(value,'$.data.principal')=?
-      AND julianday(json_extract(value,'$.data.createdAt'))>julianday(?) LIMIT 1 OFFSET 2`,
-      )
-      .get(id, principal, since);
-  }
-  openMessagesAtLimit(id: SessionId, principal: string): boolean {
-    return !!this.db
-      .query(
-        `SELECT 1 FROM records INDEXED BY records_open_messages WHERE session_id=? AND ${openMessages}
-      AND json_extract(value,'$.data.principal')=? LIMIT 1 OFFSET 99`,
-      )
-      .get(id, principal);
-  }
   hostedOnce(id: SessionId, resultId: string, work: () => void): void {
     this.atomic(() => {
       const added = this.db

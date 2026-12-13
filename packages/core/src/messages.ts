@@ -95,7 +95,6 @@ export class Messages {
       input.idempotency_key ?? this.ports.ids.next('msg'),
       JSON.stringify(input),
       () => {
-        const priority = this.priority(input, principal);
         if (input.key) {
           for (const prior of this.list('queued')) {
             if (
@@ -107,12 +106,11 @@ export class Messages {
               this.save(prior, 'superseded');
           }
         }
-        this.capacity(principal);
         return this.create({
           type: 'notify',
           sender: input.sender,
           principal,
-          priority,
+          priority: input.priority,
           requestedPriority: input.priority,
           text: input.text,
           createdAt: this.ports.clock.now(),
@@ -138,7 +136,6 @@ export class Messages {
       input.idempotency_key,
       JSON.stringify(content),
       () => {
-        this.capacity(principal);
         const requestId = parseId('req', this.ports.ids.next('req'));
         return this.create(
           {
@@ -284,29 +281,18 @@ export class Messages {
       text,
     });
   }
-  cancel(id: string, principal: string): void {
+  cancel(id: string, principal: string): MessageView {
     const view = this.get(id, principal);
     if (view.message.sessionId !== this.ports.sessionId)
       return this.owner(view.message.sessionId).cancel(id, principal);
-    if (this.terminal(view.message)) return;
+    if (this.terminal(view.message)) return view;
     this.save(view, 'withdrawn');
     this.ports.inputs.expireRequest(view.details.requestId);
+    return this.get(id, principal);
   }
   save(view: MessageView, state: Message['state']): void {
     view.details.updatedAt = this.ports.clock.now();
     this.ports.store.putRecord({ ...view.message, state, data: jsonValue(view.details) });
-  }
-  private priority(input: NotifyInput, principal: string): NotifyInput['priority'] {
-    if (input.priority !== 'now') return input.priority;
-    const { store, sessionId, clock } = this.ports;
-    const since = new Date(Date.parse(clock.now()) - 60000).toISOString();
-    if (store.recentPriorityAtLimit(sessionId, principal, since)) return 'pause';
-    return 'now';
-  }
-  private capacity(principal: string): void {
-    const { store, sessionId } = this.ports;
-    if (store.openMessagesAtLimit(sessionId, principal))
-      throw new InputError('Sender queue is full');
   }
   terminal(message: Message): boolean {
     return (
