@@ -144,7 +144,12 @@ test('connecting an agent shows the token once and keeps its questions answerabl
   expect(result.token?.length).toBeGreaterThanOrEqual(32);
   expect(result.settings.tokens).toMatchObject([{ sender: 'claude-code', submit: false }]);
   expect(result.settings.mcpUrl).toBe(new URL('/mcp', f.runtime.url).href);
-  expect(f.toolNames().sort()).toEqual(['ask_answer', 'request_answer']);
+  expect(f.toolNames().sort()).toEqual([
+    'ask_answer',
+    'message_defer',
+    'message_resume',
+    'request_answer',
+  ]);
   expect(JSON.stringify(await f.settings())).not.toContain(result.token);
   const bearer = { Authorization: `Bearer ${result.token}` };
   expect((await f.call('/v1/settings/capabilities', 'GET', undefined, bearer)).status).toBe(403);

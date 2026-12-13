@@ -7,6 +7,7 @@ import { createToken } from '@ovh/server';
 import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { rpc } from './mcp-helper';
+import { client, provider } from './live-tool-helper';
 import { virtualTime } from '../unit/time';
 import type {
   MessageView,
@@ -43,6 +44,63 @@ function post(url: string, value: unknown, headers: { [key: string]: string } = 
 const read = async (response: Response) => (await response.json()) as MessageView;
 const notice = { text: 'Update', sender: 'display', priority: 'pause', idempotency_key: 'notice' };
 const ask = { question: 'Which branch?', sender: 'display', idempotency_key: 'ask' };
+
+test('Live defer and resume tools hold a question until the caller asks to hear it', async () => {
+  const options = setup();
+  writeFileSync(
+    join(options.home, 'config.toml'),
+    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel="test"\nvoice="nuri"\nresponsesModel="test"\ntransport="websocket"\n[profile.dispatcher]\nadapter="openai"\nmodel="test"\napi_key="env:OPENAI_API_KEY"\n',
+  );
+  const peer = provider();
+  const time = virtualTime();
+  const runtime = launch(options, { liveSockets: peer.factory, liveScheduler: time.scheduler });
+  const question = runtime.messages.ask(ask);
+  const id = question.message.id;
+  await client(runtime.url, cleanup);
+  const startup = peer.requests.find((value) => value['type'] === 'session.start');
+  expect(JSON.stringify(startup)).toContain('If the caller says ignore it, later, or not now');
+  expect(JSON.stringify(startup)).toContain('"name":"message_defer"');
+  expect(JSON.stringify(startup)).toContain('"name":"message_resume"');
+  expect(JSON.stringify(startup)).not.toContain(ask.question);
+  const invoke = async (name: string, args: { msg_id?: string }) => {
+    const result = peer.result(name);
+    peer.call(name, name, args);
+    const value = JSON.parse((await result).item.output) as { external: ExternalInput };
+    return JSON.parse(value.external.text) as unknown;
+  };
+  const waiting = runtime.messages.wait(id, 25);
+  expect(await invoke('message_defer', { msg_id: id })).toMatchObject({
+    status: 'succeeded',
+    result: { deferred: 1 },
+  });
+  expect(await waiting).toMatchObject({ message: { state: 'deferred' } });
+  time.advance(60000);
+  const deliveries = () =>
+    peer.requests.filter(
+      (value) =>
+        value['type'] === 'session.commentary.append' &&
+        JSON.stringify(value).includes(ask.question),
+    );
+  expect(deliveries()).toEqual([]);
+  expect(
+    (await read(await post(runtime.url + 'v1/messages/get', { message_id: id }))).message.state,
+  ).toBe('deferred');
+  expect(await invoke('message_resume', {})).toMatchObject({
+    status: 'succeeded',
+    result: { scheduled: 1 },
+  });
+  time.advance(1000);
+  expect(deliveries()).toHaveLength(1);
+  time.advance(60000);
+  expect(deliveries()).toHaveLength(1);
+  expect(
+    peer.requests.some(
+      (value) =>
+        value['type'] === 'session.thinking.append' && JSON.stringify(value).includes(ask.question),
+    ),
+  ).toBe(false);
+});
+
 async function openAudio(url: string) {
   const socket = new WebSocket(url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
   cleanup.push(() => socket.close());

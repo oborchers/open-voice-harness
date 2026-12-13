@@ -7,6 +7,7 @@ import type {
   TaskText,
   RequestAnswer,
   PendingInput,
+  MessageDeferInput,
   TaskId,
   ToolRegistration,
 } from '@ovh/core/contracts';
@@ -35,11 +36,16 @@ export interface AgentToolService {
 function taskId(value: string) {
   return parseId('task', value);
 }
-export function agentToolCatalog(options: { approvalMode: boolean; askAnswer: boolean }) {
+export function agentToolCatalog(options: {
+  approvalMode: boolean;
+  askAnswer: boolean;
+  backchannel?: boolean;
+}) {
   return agentDefinitions.filter(
     ({ name }) =>
       (name !== 'approval_mode' || options.approvalMode) &&
-      (name !== 'ask_answer' || options.askAnswer),
+      (name !== 'ask_answer' || options.askAnswer) &&
+      (!['message_defer', 'message_resume'].includes(name) || options.backchannel),
   );
 }
 export function registerAgentTools(ports: {
@@ -50,6 +56,10 @@ export function registerAgentTools(ports: {
   pending?: () => PendingInput[];
   approvalMode?: (mode: 'get' | 'ask' | 'auto') => JsonValue;
   askAnswer?: (id: string, text: string) => Promise<RequestAnswer>;
+  backchannel?: {
+    defer(id: MessageDeferInput['msg_id']): { deferred: number };
+    resume(): { scheduled: number };
+  };
 }): void {
   const handlers: { [name: string]: (args: { [key: string]: JsonValue }) => Promise<JsonValue> } = {
     approval_mode: (args) =>
@@ -104,11 +114,17 @@ export function registerAgentTools(ports: {
     ask_answer: async (args) => {
       return { ...(await ports.askAnswer!(text(args['msg_id']), text(args['answer']))) };
     },
+    message_defer: (args) =>
+      Promise.resolve(
+        ports.backchannel!.defer(args['msg_id'] === null ? null : text(args['msg_id'])),
+      ),
+    message_resume: () => Promise.resolve(ports.backchannel!.resume()),
     request_answer: async (args) => ({ ...(await ports.answer(requestAnswer(args))) }),
   };
   for (const definition of agentToolCatalog({
     approvalMode: Boolean(ports.approvalMode),
     askAnswer: Boolean(ports.askAnswer),
+    backchannel: Boolean(ports.backchannel),
   }))
     ports.registry.register(definition, (input) => handlers[definition.name]!(object(input)));
 }

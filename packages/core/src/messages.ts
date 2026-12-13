@@ -318,7 +318,12 @@ export class Messages {
     return this.get(id, principal);
   }
   expireVoiceMessages(): void {
-    const queued = this.list('queued').filter((view) => view.details.only_if_active);
+    const queued = this.list('open').filter(
+      (view) =>
+        view.details.only_if_active &&
+        !view.details.callEnded &&
+        ['queued', 'uncertain', 'deferred'].includes(view.message.state),
+    );
     if (!queued.length) return;
     this.ports.store.transaction(() => {
       for (const view of queued) this.endVoiceMessage(view);
@@ -332,6 +337,7 @@ export class Messages {
     this.timers.get(view.message.id)?.();
     this.timers.delete(view.message.id);
     if (answer && answer.outcome !== 'timeout') this.save(view, 'answered');
+    else if (view.message.state === 'deferred') this.save(view, 'expired');
     else if (pending.length || view.message.state === 'uncertain') {
       view.details.callEnded = true;
       this.save(view, 'uncertain');
@@ -353,8 +359,7 @@ export class Messages {
     const current = this.get(id);
     if (current.message.sessionId !== this.ports.sessionId)
       return this.owner(current.message.sessionId).wait(id, seconds, signal);
-    if (!seconds || this.terminal(current.message) || signal?.aborted)
-      return Promise.resolve(current);
+    if (!seconds || this.waitSettled(current) || signal?.aborted) return Promise.resolve(current);
     return new Promise((resolve) => {
       let cancel = () => {};
       const done = (deleted = false) => {
@@ -383,13 +388,16 @@ export class Messages {
         );
       };
       const unsubscribe = this.ports.store.subscribe((event) => {
-        if (event.refs.includes(id) && this.terminal(this.get(id).message)) done();
+        if (event.refs.includes(id) && this.waitSettled(this.get(id))) done();
       });
       cancel = this.ports.scheduler.after(seconds * 1000, done);
       const abort = () => done();
       signal?.addEventListener('abort', abort, { once: true });
       this.waiters.add(done);
     });
+  }
+  private waitSettled(view: MessageView): boolean {
+    return this.terminal(view.message) || view.message.state === 'deferred';
   }
   close(deleted = false): void {
     this.timers.forEach((cancel) => cancel());

@@ -74,6 +74,62 @@ test('a notice survives more than three connection or device interruptions', () 
   }
 });
 
+test('resuming a deferred ask fences an older in-flight attempt and preserves its history', async () => {
+  const f = messagesFixture();
+  try {
+    const view = f.messages.ask({
+      question: 'Continue?',
+      sender: 'worker',
+      idempotency_key: 'ask',
+    });
+    const id = view.message.id;
+    const waiting = f.messages.wait(id, 25);
+    const first = f.delivery.take('pause')!;
+    expect(f.delivery.defer(id)).toEqual({ deferred: 1 });
+    expect(await waiting).toMatchObject({ message: { state: 'deferred' } });
+    expect(new MessageDelivery(f.messages).take('pause')).toBeUndefined();
+    expect(f.delivery.resume()).toEqual({ scheduled: 1 });
+    expect(f.delivery.resume()).toEqual({ scheduled: 0 });
+    const second = f.delivery.take('pause')!;
+    expect(second.attemptId).not.toBe(first.attemptId);
+    f.delivery.settle(first.attemptId, { outcome: 'interrupted', interruptionReason: 'speech' });
+    expect(f.messages.get(id).message.state).toBe('queued');
+    expect(f.delivery.take('pause')).toBeUndefined();
+    await f.messages.answer(id, 'Yes');
+    f.delivery.settle(second.attemptId, { outcome: 'uncertain' });
+    expect(f.messages.get(id)).toMatchObject({
+      message: { state: 'answered' },
+      details: { answer: { text: 'Yes' } },
+      attempts: [{ state: 'interrupted' }, { state: 'uncertain' }],
+    });
+  } finally {
+    f.close();
+  }
+});
+
+test('expired deferred questions stay expired when the caller resumes other items', () => {
+  const f = messagesFixture();
+  try {
+    const view = f.messages.ask({
+      question: 'Continue?',
+      sender: 'worker',
+      idempotency_key: 'expiring',
+      expires_in: 1,
+    });
+    f.messages.notify(notice);
+    expect(f.delivery.defer(null)).toEqual({ deferred: 2 });
+    f.time.advance(1000);
+    expect(f.messages.get(view.message.id)).toMatchObject({
+      message: { state: 'expired' },
+      details: { answer: { outcome: 'timeout' } },
+    });
+    expect(f.delivery.resume()).toEqual({ scheduled: 1 });
+    expect(f.delivery.take('pause')?.envelope.kind).toBe('notify');
+  } finally {
+    f.close();
+  }
+});
+
 test('heard requires accepted injection, observed complete content and all samples rendered by current client', () => {
   const f = messagesFixture();
   const view = f.messages.notify(notice);

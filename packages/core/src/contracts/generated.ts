@@ -707,7 +707,16 @@ export interface TaskData {
 export interface Message {
   id: MessageId;
   sessionId: SessionId;
-  state: "queued" | "heard" | "context_accepted" | "answered" | "uncertain" | "superseded" | "withdrawn" | "expired";
+  state:
+    | "queued"
+    | "heard"
+    | "context_accepted"
+    | "deferred"
+    | "answered"
+    | "uncertain"
+    | "superseded"
+    | "withdrawn"
+    | "expired";
   data: JsonValue;
 }
 /**
@@ -3036,6 +3045,10 @@ export interface MessageData {
   requestId?: RequestId;
   answer?: RequestAnswer;
   originId?: string;
+  /**
+   * Number of retained attempts preceding the current delivery after the caller resumes a deferred message.
+   */
+  deliveryOffset?: number;
   idempotency_key?: string;
   requestedPriority?: MessagePriority;
   options?: AgentOption[];
@@ -3064,6 +3077,16 @@ export interface MessageLookup {
 export interface AskAnswerInput {
   msg_id: string;
   answer: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "MessageDeferInput".
+ */
+export interface MessageDeferInput {
+  /**
+   * Exact messageId from the back channel, or null only if the caller asks to defer all open back-channel items.
+   */
+  msg_id: string | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

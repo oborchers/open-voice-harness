@@ -66,7 +66,10 @@ export class VoiceIdle {
       : undefined;
     this.interruption = new VoiceInterruption({
       ...options,
-      confirmed: () => this.delivery?.confirmInterruption(),
+      confirmed: () => {
+        this.activity();
+        this.delivery?.confirmInterruption();
+      },
       abandoned: () => this.delivery?.abandonInterruption(),
     });
     this.settings = { ...idleDefaults, ...options.profile.idle };
@@ -150,13 +153,6 @@ export class VoiceIdle {
   }
   private deliverAtPause(away: boolean): void {
     if (!this.pending || away) return;
-    if (
-      this.power === 'active' &&
-      this.options.live.capabilities.contextInjection === 'unacknowledged'
-    ) {
-      this.deliver();
-      return;
-    }
     if (this.pending === 'silent') {
       if (this.power === 'active') this.deliver();
       return;

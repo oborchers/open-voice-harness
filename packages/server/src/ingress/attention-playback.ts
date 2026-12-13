@@ -46,10 +46,18 @@ export class AttentionPlayback {
       for (const id of event.ids) {
         const attempts = this.scheduled.get(id) ?? [];
         this.scheduled.delete(id);
+        const [first, ...others] = attempts;
+        if (first && event.mode === 'spoken')
+          this.current = { id: first, others, pending: undefined };
         for (const attempt of attempts)
           this.options.attention.settle?.(attempt, { outcome: 'transportAccepted' });
       }
     }
+    if (
+      event.type === 'outputEnded' &&
+      this.options.live.capabilities.contextInjection === 'unacknowledged'
+    )
+      this.ended();
     if (event.type === 'closed') this.disconnected();
     if (!this.current) return;
     if (event.type === 'injectAck' && event.id === this.current.pending) {
@@ -67,8 +75,11 @@ export class AttentionPlayback {
     this.settle({ outcome: 'played', progress });
   }
   ended(): void {
-    this.settle({ outcome: 'uncertain' });
+    const current = this.current;
     this.current = undefined;
+    if (current)
+      for (const id of [current.id, ...current.others])
+        this.options.attention.settle?.(id, { outcome: 'uncertain' });
   }
   disconnected(): void {
     const pending = [...this.scheduled.values()].flat();

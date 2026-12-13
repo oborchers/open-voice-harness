@@ -92,6 +92,68 @@ function setup() {
   };
 }
 const notice = { text: 'All tests passed', sender: 'worker', priority: 'pause' } as const;
+test('a pending ask reaches Live as a delivery and only as a reference in the silent brief', () => {
+  const f = setup();
+  try {
+    const question = 'Which branch should I use?';
+    const ask = f.messages.ask({ question, sender: 'worker', idempotency_key: 'branch' });
+    const snapshot = voiceSnapshot(f.store, f.state().id);
+    expect(JSON.stringify(snapshot)).not.toContain(question);
+    expect(JSON.stringify(snapshot)).toContain(ask.details.requestId!);
+    f.time.advance(500);
+    const deliveries = f.injected.filter((part) =>
+      (part.text as ExternalEnvelope).text?.includes(question),
+    );
+    expect(deliveries.map((part) => part.mode)).toEqual(['spoken']);
+    expect(JSON.stringify(voiceSnapshot(f.store, f.state().id))).not.toContain(question);
+  } finally {
+    f.finish();
+  }
+});
+test('a speech-interrupted question gets one new attempt after the next pause', () => {
+  const f = setup();
+  try {
+    const view = f.messages.ask({
+      question: 'Which branch?',
+      sender: 'worker',
+      idempotency_key: 'retry',
+    });
+    const attempts = () => f.messages.get(view.message.id).attempts;
+    for (let count = 1; count <= 2; count++) {
+      f.time.advance(500);
+      expect(attempts()).toHaveLength(count);
+      f.ack();
+      f.output();
+      f.control({ type: 'activity', speaking: true, probability: 1, time: count * 1500 });
+      f.control({
+        type: 'clear',
+        playbackEpoch: f.state().playbackEpoch + 1,
+        rendered: 0,
+        discarded: 0,
+        reason: 'speech',
+      });
+      f.emit({
+        type: 'transcript',
+        providerGen: f.state().providerGen,
+        role: 'user',
+        text: 'One moment.',
+      });
+      f.time.advance(1000);
+      expect(attempts()).toHaveLength(count);
+      expect(attempts().at(-1)).toMatchObject({
+        state: 'interrupted',
+        data: { interruptionReason: 'speech' },
+      });
+      f.control({ type: 'activity', speaking: false, probability: 0, time: count * 1500 + 1000 });
+    }
+    f.time.advance(60000);
+    expect(attempts()).toHaveLength(2);
+    expect(f.injected.filter((part) => part.mode === 'spoken')).toHaveLength(2);
+    expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
+  } finally {
+    f.finish();
+  }
+});
 for (const reason of ['speech', 'manual'] as const) {
   test(`${reason} clear stops result redelivery and excludes it from later voice refresh`, () => {
     const f = setup();

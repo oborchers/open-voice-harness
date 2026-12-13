@@ -98,6 +98,7 @@ export function DeliveryEvidence(data: unknown): data is import('../contracts/ge
 export function AttemptData(data: unknown): data is import('../contracts/generated').AttemptData;
 export function MessageLookup(data: unknown): data is import('../contracts/generated').MessageLookup;
 export function AskAnswerInput(data: unknown): data is import('../contracts/generated').AskAnswerInput;
+export function MessageDeferInput(data: unknown): data is import('../contracts/generated').MessageDeferInput;
 export function DeliveryReceipt(data: unknown): data is import('../contracts/generated').DeliveryReceipt;
 export function McpLayer(data: unknown): data is import('../contracts/generated').McpLayer;
 export function McpListInput(data: unknown): data is import('../contracts/generated').McpListInput;

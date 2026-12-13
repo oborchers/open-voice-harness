@@ -12,11 +12,13 @@
 
 ### Added
 
+- Say “later” to defer a back-channel question or notice. Ask what is still open to hear deferred items.
 - `GET /v1/settings/secrets` lists key references and whether they are set, without values.
 - `GET /v1/settings/effective` reports the profile name.
 
 ### Fixed
 
+- Open back-channel questions are no longer repeated from the silent state brief. A question interrupted by the caller speaking is offered once more at the next pause.
 - Switching between Models and Voice & audio during a save preserves both changes.
 - Settings return to the right page after sign-in, and Back to app works after opening a direct link.
 - Resizing keeps the default Models view and preserves focus on controls that stay visible.

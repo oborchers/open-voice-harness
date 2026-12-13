@@ -7,10 +7,12 @@ export function voiceSnapshot(store: Store, id: SessionId) {
   const callGeneration = store.voice.callGeneration(id);
   return {
     tasks: snapshot.tasks,
-    requests: snapshot.requests,
-    messages: snapshot.messages.filter(
-      (message) => !deliverySuppressed(store.deliveryAttempts(id, message.id), callGeneration),
-    ),
+    requests: snapshot.requests.map(({ id, kind }) => ({ id, kind })),
+    messages: snapshot.messages
+      .filter(
+        (message) => !deliverySuppressed(store.deliveryAttempts(id, message.id), callGeneration),
+      )
+      .map(({ id, state }) => ({ id, state })),
     calls: store.actionableCalls(id),
   };
 }

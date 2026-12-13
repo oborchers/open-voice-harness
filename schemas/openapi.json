@@ -4546,6 +4546,7 @@
               "queued",
               "heard",
               "context_accepted",
+              "deferred",
               "answered",
               "uncertain",
               "superseded",
@@ -9928,6 +9929,11 @@
           "originId": {
             "type": "string"
           },
+          "deliveryOffset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of retained attempts preceding the current delivery after the caller resumes a deferred message."
+          },
           "idempotency_key": {
             "type": "string",
             "maxLength": 200
@@ -10121,6 +10127,22 @@
         "required": [
           "msg_id",
           "answer"
+        ]
+      },
+      "MessageDeferInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "msg_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Exact messageId from the back channel, or null only if the caller asks to defer all open back-channel items."
+          }
+        },
+        "required": [
+          "msg_id"
         ]
       },
       "DeliveryReceipt": {
