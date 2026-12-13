@@ -1,6 +1,6 @@
 import { gptConnectionOptions } from './adapter-settings';
 import { gptProviderEvents } from './provider-events';
-import type { ExternalEnvelope, LiveConnect, ProfileText } from '@ovh/core/contracts';
+import type { ExternalEnvelope, LiveConnect, LiveEvent, ProfileText } from '@ovh/core/contracts';
 
 export function object(value: unknown): { [key: string]: unknown } {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -12,6 +12,23 @@ export function text(value: unknown): string {
 }
 export function number(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+export function gptTranscript(
+  type: string,
+  event: Record<string, unknown>,
+  providerGen: number,
+): Extract<LiveEvent, { type: 'transcript' }> {
+  const user = type === gptProviderEvents.inputTranscriptDelta;
+  const { delta, event_id, input_id, response_id } = event;
+  return {
+    type: 'transcript',
+    providerGen,
+    role: user ? 'user' : 'assistant',
+    text: text(delta),
+    ...(typeof event_id === 'string' ? { providerEventId: event_id } : {}),
+    ...(user && typeof input_id === 'string' ? { inputId: input_id } : {}),
+    ...(typeof response_id === 'string' ? { responseId: response_id } : {}),
+  };
 }
 export function voiceOutput(voice: string | undefined) {
   if (!voice) return {};

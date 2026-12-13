@@ -218,7 +218,8 @@ ovh report --home <home> --json
 ```
 
 Reports work offline without starting a server, pruning or migrating state.
-Without a session ID, the report selects this folder's latest session. Exit 0
+Without a session ID, the report selects this folder's latest session, or the latest
+in the configured database if the folder has no sessions. Exit 0
 means no detected findings, exit 1 can carry a valid report with findings.
 A missing database/session is an error. Read JSON status, findings, timeline
 and observation availability rather than treating missing observations as success.

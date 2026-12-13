@@ -256,6 +256,9 @@ test('conversation history and sidebar use the whole opening contribution after 
   });
   f.store.transcript(f.first.id, { ...user, text: 'ß dich.' });
   f.store.transcript(f.first.id, { ...user, inputId: 'next', text: 'A separate turn.' });
+  f.db
+    .query("UPDATE conversations SET title='Hi, grü',title_open=0 WHERE session_id=?")
+    .run(f.first.id);
   const id = conversationId(f.first.id);
   expect(f.store.conversations.page('/project', id, 1).conversation.title).toBe('Hi, grüß dich.');
   expect(f.store.conversations.list('/project', 1).conversations[0]?.title).toBe('Hi, grüß dich.');

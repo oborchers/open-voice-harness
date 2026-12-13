@@ -411,7 +411,9 @@ test('speech of the running call appears word by word, history at once', async (
   expect(page()).toContain('Write the notes');
   expect(document.querySelector('[role=log] .word')).toBeNull();
   await click('Resume conversation');
-  await push(() => app.events().event(spoken(entry(2, 9, 'user', 'one two three'))));
+  await push(() =>
+    app.events().event(spoken({ ...entry(2, 9, 'user', 'one two three'), providerGen: 1 })),
+  );
   expect(page()).not.toContain('three');
   for (let i = 0; i < 4; i++) await push(app.env.tick);
   expect(

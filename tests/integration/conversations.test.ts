@@ -216,6 +216,55 @@ test('REST selection and audio restore early decisions and typed history after h
   }
 });
 
+test('voice contribution IDs survive recording and drive the saved conversation title', async () => {
+  const f = fixture();
+  try {
+    const snapshot = (await (await f.request('/v1/session')).json()) as Snapshot;
+    const id = snapshot.session.id;
+    const c = call(f.runtime.url);
+    await c.ready;
+    const live = f.lives.get(id)!;
+    const providerGen = f.runtime.store.session(id).providerGen;
+    live.emit({
+      type: 'transcript',
+      providerGen,
+      role: 'user',
+      inputId: 'greeting',
+      text: 'Hi, grü',
+    });
+    live.emit({
+      type: 'transcript',
+      providerGen,
+      role: 'assistant',
+      responseId: 'reply',
+      text: 'Hallo.',
+    });
+    live.emit({
+      type: 'transcript',
+      providerGen,
+      role: 'user',
+      inputId: 'greeting',
+      text: 'ß dich.',
+    });
+    c.socket.send(JSON.stringify({ type: 'finish' }));
+    await c.closed;
+    f.restart();
+    const history = (await (
+      await f.request(`/v1/conversations/${conversationId(id)}`)
+    ).json()) as ConversationView;
+    expect(history.conversation.title).toBe('Hi, grüß dich.');
+    expect(
+      history.entries.map(({ inputId, responseId, text }) => [inputId ?? responseId, text]),
+    ).toEqual([
+      ['greeting', 'Hi, grü'],
+      ['reply', 'Hallo.'],
+      ['greeting', 'ß dich.'],
+    ]);
+  } finally {
+    f.close();
+  }
+});
+
 test('agent work and its result stay with the original conversation across voice switches and prevent deletion until completion', async () => {
   const f = fixture();
   try {

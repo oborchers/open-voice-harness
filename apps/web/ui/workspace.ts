@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { endNotice, inCall } from '../state/call';
 import type { Phase } from '../state/call';
 import { taskBoard } from '../state/tasks';
-import { threadItems } from '../state/thread';
+import { threadItems, type ThreadItem } from '../state/thread';
 import type { Conversation, TypedMessageInput } from '@ovh/core/contracts';
 import { transcriptTitle } from '@ovh/core/contracts';
 import type { Deletion } from './delete-dialog';
 import { displayTitle, emptyTitle } from './title';
 import { useCall, useConversations, useHistory, useSession } from './hooks';
-import type { Ports } from './hooks';
+import type { History, Ports } from './hooks';
 import { ApiError } from '../platform/api';
 import { useTypedStatus } from './use-typed-status';
 import type { Deliver } from './use-draft';
@@ -66,14 +66,7 @@ export function useWorkspace(ports: Ports) {
     () => taskBoard(session.tasks, session.requests),
     [session.tasks, session.requests],
   );
-  const listed = conversations.page?.conversations.find((entry) => entry.id === viewed);
-  const opening =
-    history && !history.failed
-      ? items.find((item) => item.role === 'user' && item.text.trim())?.text
-      : undefined;
-  const title = opening
-    ? transcriptTitle(opening)
-    : (listed?.title ?? history?.conversation?.title);
+  const { title, page } = visibleConversation(viewed, conversations.page, history, items);
   const pending = Object.values(typed).filter(
     (message) => message.conversationId === viewed && ['queued', 'running'].includes(message.state),
   );
@@ -87,23 +80,12 @@ export function useWorkspace(ports: Ports) {
     folder: session.folder,
     autoApprove: session.approvalMode === 'auto',
     notice: notice ?? endNotice(state),
-    title: viewed ? displayTitle(title ?? emptyTitle) : '',
+    title,
     loading: !!viewed && !history,
     historyFailed: history?.failed ?? false,
     items,
     board,
-    conversations:
-      opening && title && conversations.page
-        ? {
-            ...conversations,
-            page: {
-              ...conversations.page,
-              conversations: conversations.page.conversations.map((entry) =>
-                entry.id === viewed ? { ...entry, title } : entry,
-              ),
-            },
-          }
-        : conversations,
+    conversations: { ...conversations, page },
     deliver,
     working: currentTyped !== undefined,
     currentTyped,
@@ -115,6 +97,26 @@ export function useWorkspace(ports: Ports) {
 export type Workspace = ReturnType<typeof useWorkspace>;
 
 type Page = ReturnType<typeof useConversations>['page'];
+
+function visibleConversation(
+  viewed: string | undefined,
+  page: Page,
+  history: History | undefined,
+  items: ThreadItem[],
+): { title: string; page: Page } {
+  if (!viewed) return { title: '', page };
+  const opening = items.find((item) => item.role === 'user' && item.text.trim());
+  if (history && !history.failed && opening?.fresh) {
+    const title = transcriptTitle(opening.text);
+    if (!page) return { title: displayTitle(title), page };
+    const conversations = page.conversations.map((entry) =>
+      entry.id === viewed ? { ...entry, title } : entry,
+    );
+    return { title: displayTitle(title), page: { ...page, conversations } };
+  }
+  const listed = page?.conversations.find((entry) => entry.id === viewed);
+  return { title: displayTitle(listed?.title ?? history?.conversation?.title ?? emptyTitle), page };
+}
 
 /** An untouched selected conversation is reused instead of piling up empty ones. */
 async function freshConversation(api: Ports['api'], page: Page) {
