@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Codex inherits workspace trust for the Open Voice Harness working folder and for explicitly trusted agent folders, including folders without Git.
+
 ## v0.4.0
 
 A new settings page, a selectable reasoning model, and steadier voice calls on phones.

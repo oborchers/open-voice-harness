@@ -1173,8 +1173,20 @@ five CLI profiles and their verification status. Windows remains untested.
 
 ACP agents load rules and skills through their native discovery. OVH does not
 translate sources into Codex settings by default, including direct launch-port
-calls. A `harness_model` override produces only a model entry in `CODEX_CONFIG`.
-Without that override, default Codex startup receives no `CODEX_CONFIG`.
+calls. A `harness_model` override adds a model entry to `CODEX_CONFIG`.
+OVH also adds a process-local Codex project trust entry when the agent starts
+in the OVH working folder or in a folder listed in global `trusted_folders`.
+Other folders receive no trust from OVH. Codex ACP uses the app server, which
+starts outside Git without the `codex exec` option `--skip-git-repo-check`.
+Claude Code ACP starts through the Claude Agent SDK without a folder trust
+dialog. Without explicit folder trust, Claude Code withholds project
+`permissions.allow` rules and `permissions.additionalDirectories`, subagent
+frontmatter hooks and inline MCP servers, project `@skills-dir` plugins and
+`extraKnownMarketplaces`, and MCP server `headersHelper` commands. Operators
+can open Claude Code interactively in the folder and accept its trust dialog
+once, using the same Claude configuration as the OVH agent.
+See [Claude Code workspace trust](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust).
+Pi keeps its native launch behavior.
 General ACP startup passes no live-provider credential. Command resolution
 (PATH, PATHEXT and `.cmd` shims) uses cross-spawn in the platform layer.
 Process-tree termination is platform-specific there too.
@@ -1186,7 +1198,31 @@ settings. Its `rules` and `skills` selections override the resolved OVH defaults
 These selections have no effect when translation is disabled. Other harnesses
 continue native discovery. No project files are overwritten.
 
-The working folder defaults to the harness folder. Profile MCP declarations
+Claude Code, Codex and Pi default to the working folder of the OVH service.
+Set `profile.agents.<name>.cwd` to override the agent's starting folder.
+Relative overrides resolve from the service's working folder. The starting
+folder and the agent's file permissions are separate.
+
+Codex ACP normally selects Auto review with the workspace-write sandbox,
+unless its native permission profile or managed policy selects another mode.
+It can read outside the workspace within the operating system's permissions.
+Writes are sandboxed to the workspace and allowed temporary directories.
+Auto review can handle requests inside Codex. For a profile that should
+send requests for out-of-workspace writes to OVH, use the Codex ACP
+`workspace-write` session mode (`profile.agents.<name>.acpSession.mode`).
+That mode uses on-request approvals with the user as reviewer.
+OVH's Ask first policy applies to permission requests the agent sends to OVH.
+
+Claude Code's Manual mode allows reads in its working directories and asks
+for other reads or edits unless its configured rules allow or deny them.
+A separate setting can block reads outside working directories. Claude's
+optional shell sandbox can also block an approved shell write. For a known
+project, the adapter accepts additional working directories through
+`session_meta.claudeCode.options.additionalDirectories`. This extends the
+workspace for native file tools, whose edits still follow Manual mode and
+configured permission rules.
+
+Profile MCP declarations
 still reach ACP `session/new`, independently of source translation. Selected
 stdio and HTTP MCP sources preserve named
 environment variables. Unsupported declarations and tool filters fail instead

@@ -46,6 +46,7 @@ export function configuration(
   cwd: string;
   statePath: string;
   home: string;
+  trustedAgentFolders: ReadonlySet<string>;
   canCreateDefault: boolean;
 } {
   const cwd = folder(options.cwd);
@@ -67,6 +68,7 @@ export function configuration(
     config,
     cwd,
     home,
+    trustedAgentFolders: new Set([cwd, ...(global.trusted_folders ?? [])]),
     canCreateDefault: canCreateDefault(
       profileName,
       profiles.filter(({ name }) => !name.startsWith('unlock:')),
