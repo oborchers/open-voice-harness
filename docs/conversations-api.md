@@ -75,7 +75,12 @@ Both retain `messageId` for delivery tracking. Ordinary entries can omit `kind`.
 
 `hearing: received` means the runtime received user input. `uncertain` means
 there is no complete playback evidence. Voice assistant text and agent results are
-initially stored as uncertain. `played` confirms uninterrupted device rendering
+initially stored as uncertain. `interrupted` means a provider turn with a
+correlated audio range was cut off, by the provider, speech, the stop control or
+a lost device, before its playback was confirmed. The stored text can run ahead
+of what was audible. A provider connection that closes during an answer also
+records `interrupted`. A lost browser connection or a missing receipt leaves
+`uncertain`, and so does every GPT-Live answer. `played` confirms uninterrupted device rendering
 through the end of the provider's correlated audio range. The correspondence
 between words and samples remains unknown. GPT-Live exposes no completed
 response audio range for this check, so its entries stay `uncertain`.

@@ -14,6 +14,7 @@ class VoiceAudio extends AudioWorkletProcessor {
   private position = 0;
   private segment = 0;
   private lastProgress = 0;
+  private wasPlaying = false;
   private configured = false;
   private streaming = true;
   private interruptionSource: 'provider' | 'local' = 'local';
@@ -86,7 +87,10 @@ class VoiceAudio extends AudioWorkletProcessor {
     const stop = this.player.render(channels, currentFrame);
     this.wakeRendered(channels);
     if (stop) this.post({ type: 'stop', stop });
-    if (this.configured && currentFrame - this.lastProgress >= sampleRate) {
+    // Report a start of speech at once, everything else once a second.
+    const started = this.player.playing && !this.wasPlaying;
+    this.wasPlaying = this.player.playing;
+    if (this.configured && (started || currentFrame - this.lastProgress >= sampleRate)) {
       this.lastProgress = currentFrame;
       this.post({
         type: 'progress',

@@ -184,6 +184,8 @@ export interface Fakes {
   /** Stored transcripts by conversation ID. */
   histories: Record<string, TranscriptEntry[]>;
   events: () => EventConsumer;
+  /** The device reporting whether provider audio is audible. */
+  playing: (playing: boolean) => void;
   status: (key: string, phase?: Phase) => void;
   fail: Set<string>;
   busy: Task[];
@@ -216,6 +218,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     fail: new Set(),
     busy: [],
     gate: Promise.resolve(),
+    playing: () => {},
     slow: Promise.resolve(),
     auth: 'none',
     mode: 'ask',
@@ -368,8 +371,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       return () => value.log.push('disconnect');
     },
     createCall: (changed) =>
-      createCall(changed, (status, claim) => {
+      createCall(changed, (status, claim, { output }) => {
         report = status;
+        value.playing = output;
         return {
           get phase() {
             return phase;

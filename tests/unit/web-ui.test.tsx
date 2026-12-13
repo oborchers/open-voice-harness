@@ -153,21 +153,21 @@ test('live transcript renders as text, updates and never loads remote images', a
   expect(page()).toContain('Agent result');
   expect(document.querySelector('[role=log] img')).toBeNull();
   expect(document.querySelector('[role=log] a')!.getAttribute('rel')).toBe('noopener noreferrer');
-  expect(named('May not have been heard')).toBeDefined();
+  expect(named('About playback of this answer')).toBeDefined();
   await push(() => app.events().reload());
   expect(page()).toContain('Fully reload this page');
   await push(() => app.events().signIn!());
   expect(page()).toContain('Sign in again');
 });
-test('a playback update removes the warning for the rendered answer only', async () => {
+test('a playback update removes the hint for the rendered answer only', async () => {
   const app = fakes();
   await render(app);
   await click('Start conversation');
   const first = { ...entry(1, 3, 'assistant', 'A complete answer.'), responseId: 'complete' };
   await push(() => app.events().event({ ...spoken(first), seq: 1 }));
-  expect(named('May not have been heard')).toBeDefined();
+  expect(named('About playback of this answer')).toBeDefined();
   await push(() => app.events().event({ ...spoken({ ...first, hearing: 'played' }), seq: 2 }));
-  expect(named('May not have been heard')).toBeUndefined();
+  expect(named('About playback of this answer')).toBeUndefined();
   expect(
     document.querySelector('[role=log]')?.textContent?.match(/A complete answer\./g),
   ).toHaveLength(1);
@@ -177,8 +177,51 @@ test('a playback update removes the warning for the rendered answer only', async
   };
   await push(() => app.events().event({ ...spoken(second), seq: 3 }));
   expect(
-    all().filter((node) => node.getAttribute('aria-label') === 'May not have been heard'),
+    all().filter((node) => node.getAttribute('aria-label') === 'About playback of this answer'),
   ).toHaveLength(1);
+});
+test('an interrupted answer says where it was cut and offers no playback hint', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const first = { ...entry(1, 3, 'assistant', 'A long answer'), responseId: 'cut' };
+  await push(() => app.events().event({ ...spoken(first), seq: 1 }));
+  await click('About playback of this answer');
+  expect(page()).toContain('Full playback was not confirmed');
+  await push(() => app.events().event({ ...spoken({ ...first, hearing: 'interrupted' }), seq: 2 }));
+  // A trailing fragment of the same answer does not make it whole again.
+  await push(() =>
+    app.events().event({ ...spoken({ ...first, sequence: 4, text: ' and more.' }), seq: 3 }),
+  );
+  expect(page()).toContain('A long answer and more.');
+  expect(page()).toContain('Interrupted here');
+  expect(page()).toContain('may not have been played');
+  expect(named('About playback of this answer')).toBeUndefined();
+});
+test('the answer being played is marked as speaking instead of unconfirmed', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const old = { ...entry(1, 3, 'assistant', 'Settled.'), responseId: 'old', hearing: 'played' };
+  await push(() =>
+    app.events().event({ ...spoken(old as typeof old & { hearing: 'played' }), seq: 1 }),
+  );
+  const unsettled = { ...entry(1, 4, 'assistant', ' Unconfirmed.'), responseId: 'open' };
+  await push(() => app.events().event({ ...spoken(unsettled), seq: 2 }));
+  await push(() => app.events().event({ ...spoken(entry(1, 5, 'user', 'Next?')), seq: 3 }));
+  // Audio that arrives ahead of its text must not mark an earlier answer.
+  await push(() => app.playing(true));
+  expect(page()).not.toContain('Speaking');
+  const next = { ...entry(1, 6, 'assistant', 'Now talking.'), responseId: 'next' };
+  await push(() => app.events().event({ ...spoken(next), seq: 4 }));
+  await push(() => app.playing(true));
+  expect(page()).toContain('Speaking');
+  const hints = () =>
+    all().filter((node) => node.getAttribute('aria-label') === 'About playback of this answer');
+  expect(hints()).toHaveLength(1);
+  await push(() => app.playing(false));
+  expect(page()).not.toContain('Speaking');
+  expect(hints()).toHaveLength(2);
 });
 test('a selection made elsewhere reconnects without a running call', async () => {
   const app = fakes();

@@ -6353,7 +6353,7 @@
           "enum": ["voice", "typed", "agent"]
         },
         "hearing": {
-          "enum": ["received", "uncertain", "heard", "played"]
+          "enum": ["received", "uncertain", "heard", "played", "interrupted"]
         },
         "attachments": {
           "type": "array",
@@ -6412,7 +6412,7 @@
           "enum": ["voice", "typed", "agent"]
         },
         "hearing": {
-          "enum": ["received", "uncertain", "heard", "played"]
+          "enum": ["received", "uncertain", "heard", "played", "interrupted"]
         },
         "attachments": {
           "type": "array",

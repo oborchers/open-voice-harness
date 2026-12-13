@@ -13,3 +13,5 @@ DR-1259 2027-01-12 GET /v1/conversations/{id}/messages/{message} the `input/text
 DR-1252 2027-01-12 GET /v1/config/effective added the new `loopback` enum value to the `values/server/api_scope` response property for the response status `200`
 # DR-1281 (Abgeschnittenes Satzende in der Sprachausgabe des Open Voice Harness mit Gemini Live untersuchen).
 DR-1281 2027-01-12 GET /v1/conversations/{id} added the new `played` enum value to the `entries/items/hearing` response property for the response status `200`
+# DR-1280 (Markierung "May not have been heard" im Open Voice Harness bei unterbrochenen Antworten klären).
+DR-1280 2027-01-12 GET /v1/conversations/{id} added the new `interrupted` enum value to the `entries/items/hearing` response property for the response status `200`

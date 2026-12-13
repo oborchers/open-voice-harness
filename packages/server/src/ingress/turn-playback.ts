@@ -14,6 +14,8 @@ export class TurnPlayback {
   private latest: PlaybackProgress | undefined;
   private current: Evidence | undefined;
   private interrupted = false;
+  /** Ended turns a stop reached before their confirmation. The next receipt settles them. */
+  private stopped: Turn[] = [];
   private readonly pending: { turn: Turn; evidence: Evidence }[] = [];
   constructor(
     private readonly store: Store,
@@ -37,15 +39,21 @@ export class TurnPlayback {
   }
   interrupt(): void {
     this.interrupted = this.current !== undefined;
+    // Receipts arrive about once a second, so the latest one may predate the end of a turn.
+    this.stopped.push(...this.pending.map(({ turn }) => turn));
     this.pending.length = 0;
   }
   reset(): void {
     this.current = this.latest = undefined;
+    this.stopped = [];
     this.interrupted = false;
     this.pending.length = 0;
   }
   event(event: LiveEvent): void {
     if (event.type === 'outputTurn') this.turn(event);
+  }
+  private cut({ providerGen, responseId }: { providerGen: number; responseId: string }): void {
+    this.store.markTranscript(this.id, providerGen, responseId, 'interrupted');
   }
   turn(turn: Turn): void {
     if (
@@ -55,11 +63,20 @@ export class TurnPlayback {
       turn.endPosition > turn.startPosition
     )
       this.pending.push({ turn, evidence: this.current });
+    if (this.interrupted || turn.interrupted) this.cut(turn);
     this.current = undefined;
     this.interrupted = false;
-    if (this.latest) this.receipt(this.latest);
+    if (this.latest) this.confirm(this.latest);
   }
   receipt(progress: PlaybackProgress): void {
+    // A receipt without a position proves nothing about what was heard.
+    for (const turn of this.stopped)
+      if (progress.samplePosition !== undefined && progress.samplePosition < turn.endPosition)
+        this.cut(turn);
+    this.stopped = [];
+    this.confirm(progress);
+  }
+  private confirm(progress: PlaybackProgress): void {
     this.latest = progress;
     for (let i = this.pending.length - 1; i >= 0; i--) {
       const { turn, evidence } = this.pending[i]!;
@@ -74,7 +91,7 @@ export class TurnPlayback {
         progress.missing === evidence.missing &&
         coversRange(progress, turn)
       ) {
-        this.store.markTranscriptPlayed(this.id, turn.providerGen, turn.responseId);
+        this.store.markTranscript(this.id, turn.providerGen, turn.responseId, 'played');
         this.pending.splice(i, 1);
       }
     }

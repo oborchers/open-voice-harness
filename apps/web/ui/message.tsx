@@ -1,17 +1,19 @@
 import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
-import { EarOff, FileText } from 'lucide-react';
-import { Tooltip } from 'radix-ui';
+import { FileText, Info, Scissors } from 'lucide-react';
+import { Popover } from 'radix-ui';
 import { createContext, useContext } from 'react';
 import type { ComponentProps } from 'react';
 import type { BrowserEnv } from '../platform/browser';
-import type { ThreadItem } from '../state/thread';
+import type { Playback, ThreadItem } from '../state/thread';
 import { cn } from './cn';
 import { fadeWords, useReveal, words } from './reveal';
 
 export interface MessageMeta {
   time: string;
-  uncertain: boolean;
+  playback?: Playback;
+  /** This answer's audio is playing right now. */
+  speaking: boolean;
   source?: string;
   /** The user's turn that is still being spoken. */
   live: boolean;
@@ -71,24 +73,39 @@ function useMeta(): MessageMeta {
 function clock(time: string): string {
   return new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
-function Unheard() {
+/** Not a warning: no receipt came that the whole answer left the speaker. Opens on tap. */
+function Unconfirmed() {
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger
-        aria-label="May not have been heard"
-        className="flex size-6 cursor-help items-center justify-center rounded-full text-muted"
+    <Popover.Root>
+      <Popover.Trigger
+        aria-label="About playback of this answer"
+        className="-my-2.5 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:text-ink"
       >
-        <EarOff className="size-3.5" />
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content
-          sideOffset={4}
-          className="z-50 rounded-lg bg-ink px-2 py-1 text-xs text-bg"
+        <Info className="size-3.5" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="top"
+          collisionPadding={8}
+          className="z-50 max-w-64 rounded-lg bg-ink px-3 py-2 text-xs text-bg"
         >
-          May not have been heard
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+          Full playback was not confirmed. You may have heard all of it.
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/** Where the answer was cut. Text and audio are not aligned, so no word can be named. */
+function Interrupted() {
+  return (
+    <div className="mt-2 w-full text-xs text-muted">
+      <p className="flex items-center gap-2 font-semibold after:h-px after:flex-1 after:bg-line">
+        <Scissors aria-hidden="true" className="size-3.5 shrink-0" />
+        Interrupted here
+      </p>
+      <p>Playback stopped early. Some of the text above may not have been played.</p>
+    </div>
   );
 }
 
@@ -163,11 +180,21 @@ export function AssistantMessage() {
     <MessagePrimitive.Root className="flex flex-col items-start">
       <span className="flex min-h-6 items-center gap-1 text-xs text-muted">
         {meta.source ?? 'OVH'} {clock(meta.time)}
-        {meta.uncertain && <Unheard />}
+        {meta.speaking && (
+          <span className="flex items-center gap-1 pl-1">
+            <span
+              aria-hidden="true"
+              className="size-2 rounded-full bg-accent motion-safe:animate-pulse"
+            />
+            Speaking
+          </span>
+        )}
+        {meta.playback === 'unconfirmed' && !meta.speaking && <Unconfirmed />}
       </span>
       <div className="w-full min-w-0 text-base break-words">
         <MessagePrimitive.Parts components={{ Text: Markdown }} />
       </div>
+      {meta.playback === 'interrupted' && <Interrupted />}
     </MessagePrimitive.Root>
   );
 }

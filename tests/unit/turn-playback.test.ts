@@ -65,7 +65,7 @@ test('complete turn rendering updates every correlated fragment durably without 
   expect(events).toHaveLength(6);
   expect(f.store.conversations.history(f.id)).toHaveLength(4);
   f.playback.receipt(f.receipt);
-  f.store.markTranscriptPlayed(f.id, f.turn.providerGen, f.turn.responseId);
+  f.store.markTranscript(f.id, f.turn.providerGen, f.turn.responseId, 'played');
   expect(f.store.events(0).filter((e) => e.type === 'conversation.transcript')).toHaveLength(6);
   f.db.close();
 });
@@ -119,7 +119,8 @@ test('receipt before turn end works, but interrupted, missing, discarded, wrong-
       endPosition: interrupt === 'empty' ? 0 : 480,
     });
     f.playback.receipt(f.receipt);
-    expect(f.hearing()).toEqual(['uncertain']);
+    const cut = interrupt === 'provider' || interrupt === 'local';
+    expect(f.hearing()).toEqual([cut ? 'interrupted' : 'uncertain']);
     f.db.close();
   }
   const f = fixture();
@@ -138,13 +139,53 @@ test('interrupting queued audio after turnComplete does not taint the next turn 
   f.playback.audio(f.session);
   f.playback.turn(f.turn);
   f.playback.interrupt();
-  f.playback.receipt({ ...f.receipt, state: 'interrupted', discarded: 480, missing: 20 });
+  const stop = { samplePosition: 0, discarded: 480, missing: 20 };
+  f.playback.receipt({ ...f.receipt, state: 'interrupted', ...stop });
   const next = { ...f.session, playbackEpoch: f.session.playbackEpoch + 1 };
   f.append('turn-b');
   f.playback.audio(next);
   f.playback.turn({ ...f.turn, responseId: 'turn-b', startPosition: 480, endPosition: 960 });
   f.playback.receipt({ ...f.receipt, playbackEpoch: next.playbackEpoch, samplePosition: 960 });
-  expect(f.hearing()).toEqual(['uncertain', 'played']);
+  expect(f.hearing()).toEqual(['interrupted', 'played']);
+  f.db.close();
+});
+test('a stop settles ended turns by the position reported with it', () => {
+  for (const [samplePosition, hearing] of [
+    [480, 'uncertain'],
+    [479, 'interrupted'],
+  ] as const) {
+    const f = fixture();
+    f.append();
+    f.playback.audio(f.session);
+    f.playback.turn(f.turn);
+    // The last periodic receipt predates the end of the answer.
+    f.playback.receipt({ ...f.receipt, samplePosition: 100 });
+    f.playback.interrupt();
+    expect(f.hearing()).toEqual(['uncertain']);
+    f.playback.receipt({ ...f.receipt, samplePosition, status: 'interrupted' });
+    expect(f.hearing()).toEqual([hearing]);
+    f.db.close();
+  }
+});
+test('a receipt without a position leaves a stopped answer unconfirmed', () => {
+  const f = fixture();
+  f.append();
+  f.playback.audio(f.session);
+  f.playback.turn(f.turn);
+  f.playback.interrupt();
+  const reset = { ...f.receipt };
+  delete reset.samplePosition;
+  f.playback.receipt(reset);
+  expect(f.hearing()).toEqual(['uncertain']);
+  f.db.close();
+});
+test('a stop during a turn cuts it when the turn ends, with text arriving either side', () => {
+  const f = fixture();
+  f.playback.audio(f.session);
+  f.playback.interrupt();
+  f.append();
+  f.playback.turn(f.turn);
+  expect(f.hearing()).toEqual(['interrupted']);
   f.db.close();
 });
 test('audio baselines ignore receipts from different client or provider generations', () => {

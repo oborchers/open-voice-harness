@@ -52,11 +52,11 @@ test('speech fragments join into one message until the speaker or the moment cha
     },
     conversationId(1),
   );
-  expect(items.map((item) => [item.role, item.text, item.uncertain])).toEqual([
-    ['user', 'Why so?', false],
-    ['assistant', 'Because', true],
-    ['assistant', 'later', true],
-    ['agent', 'report', true],
+  expect(items.map((item) => [item.role, item.text, item.playback])).toEqual([
+    ['user', 'Why so?', undefined],
+    ['assistant', 'Because', 'unconfirmed'],
+    ['assistant', 'later', 'unconfirmed'],
+    ['agent', 'report', 'unconfirmed'],
   ]);
   expect(items.at(-1)!.source).toBe('Agent result');
   const note = { ...entry(1, 7, 'agent', 'note'), messageId: 'msg_1' };

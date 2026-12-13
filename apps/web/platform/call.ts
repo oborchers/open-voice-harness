@@ -27,6 +27,7 @@ interface CallEffects {
   mobile?: MobileCall;
   record?: RecordEvent;
   health: () => void;
+  output: (playing: boolean) => void;
 }
 /** `claim` binds a device to the selection of the start that created it. */
 export type ClientFactory = (
@@ -35,13 +36,13 @@ export type ClientFactory = (
   effects: CallEffects,
 ) => CallClient;
 
-const voiceClient: ClientFactory = (status, claim, { mobile, record, health }) =>
+const voiceClient: ClientFactory = (status, claim, { mobile, record, health, output }) =>
   new VoiceClient({
     status,
     connect: connectBrowser,
     scheduler: browserScheduler,
     health,
-    output: (playing) => mobile?.output(playing),
+    output,
     ...(record ? { record } : {}),
     device: (events) => {
       const device = new BrowserDevice(events, undefined, mobile?.tapForCapture);
@@ -55,10 +56,25 @@ const voiceClient: ClientFactory = (status, claim, { mobile, record, health }) =
     },
   });
 
+/** Whether provider audio is coming out of this device. */
+function playbackSignal(mobile: MobileCall | undefined, changed: () => void) {
+  const signal = {
+    playing: false,
+    report(this: void, next: boolean) {
+      mobile?.output(next);
+      // The player reports on every progress tick, only a change is news.
+      if (next === signal.playing) return;
+      signal.playing = next;
+      changed();
+    },
+  };
+  return signal;
+}
+
 export function createCall(
   changed: (state: CallState) => void,
   factory = voiceClient,
-  options: Omit<CallEffects, 'health'> = {},
+  options: Omit<CallEffects, 'health' | 'output'> = {},
 ): Call {
   const { mobile, record } = options;
   let pending: () => Promise<void> = () => Promise.resolve();
@@ -68,16 +84,16 @@ export function createCall(
   let muted = false;
   let interrupted = false;
   const publish = () => {
-    const state = callState(client.phase, status, muted, interrupted);
+    const state = callState(client.phase, status, muted, interrupted, speaker.playing);
     mobile?.update(state);
     changed(state);
   };
   const report = (next: string) => {
-    if (client.phase === 'idle' || client.phase === 'ending') muted = interrupted = false;
-    status =
-      !interrupted && mobile?.tapForCapture && ['suspended', 'interrupted'].includes(next)
-        ? client.phase
-        : next;
+    if (client.phase === 'idle' || client.phase === 'ending')
+      muted = interrupted = speaker.playing = false;
+    // Where a tap resumes capture, the recovery control replaces the raw device state.
+    const covered = !interrupted && mobile?.tapForCapture;
+    status = covered && ['suspended', 'interrupted'].includes(next) ? client.phase : next;
     record?.('call', `${client.phase} / ${status}`);
     publish();
   };
@@ -91,7 +107,8 @@ export function createCall(
       status = client.phase;
     publish();
   };
-  const client = factory(report, () => pending, { ...options, health });
+  const speaker = playbackSignal(mobile, publish);
+  const client = factory(report, () => pending, { ...options, health, output: speaker.report });
   const call: Call = {
     start(next) {
       if (client.phase !== 'idle') return;
@@ -141,11 +158,13 @@ function callState(
   status: string,
   muted: boolean,
   audioInterrupted: boolean,
+  playing: boolean,
 ): CallState {
   return {
     phase,
     status,
     ...(muted ? { muted } : {}),
     ...(audioInterrupted ? { audioInterrupted } : {}),
+    ...(playing && phase !== 'idle' ? { playing } : {}),
   };
 }

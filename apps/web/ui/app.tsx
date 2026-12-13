@@ -120,7 +120,8 @@ function Content({ ws, panels, ports, answer }: ContentProps) {
         key={viewed}
         env={ports.env}
         items={ws.items}
-        speaking={here}
+        inCall={here}
+        playing={state.playing === true}
         empty={emptyText(ws, here)}
         footer={<Waiting ws={ws} panels={panels} />}
       />

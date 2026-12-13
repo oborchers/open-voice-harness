@@ -123,6 +123,7 @@ export class VoiceClient {
         if (this.welcome) {
           this.send({ type: 'diagnostic', ...this.generations(), ...state });
           if (state.audioState && state.audioState !== 'running') {
+            this.ports.output?.(false);
             this.stopReason = 'device';
             device.stop();
             this.ports.status(state.audioState);
@@ -425,6 +426,7 @@ export class VoiceClient {
         ...(event.toRenderMs !== undefined ? { wakeToRenderMs: event.toRenderMs } : {}),
       });
     } else if (event.type === 'stop') {
+      this.ports.output?.(false);
       this.welcome.playbackEpoch = event.stop.epoch;
       const progress = event.stop.progress;
       this.lastProgress = progress;

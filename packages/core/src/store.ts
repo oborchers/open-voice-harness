@@ -464,10 +464,15 @@ export class Store {
       return entry;
     });
   }
-  markTranscriptPlayed(id: SessionId, providerGen: number, responseId: string): void {
+  markTranscript(
+    id: SessionId,
+    providerGen: number,
+    responseId: string,
+    hearing: 'played' | 'interrupted',
+  ): void {
     this.atomic(() => {
       const session = this.session(id);
-      for (const entry of this.conversations.markPlayed(id, providerGen, responseId))
+      for (const entry of this.conversations.markHearing(id, providerGen, responseId, hearing))
         this.append(session, 'conversation.transcript', 'runtime', [id], entry);
     });
   }

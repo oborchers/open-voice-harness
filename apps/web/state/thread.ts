@@ -1,5 +1,6 @@
 import type { TranscriptEntry, TypedMessage } from '@ovh/core/contracts';
 
+export type Playback = 'unconfirmed' | 'interrupted';
 export interface ThreadItem {
   id: string;
   role: 'user' | 'assistant' | 'agent';
@@ -7,13 +8,18 @@ export interface ThreadItem {
   source?: 'Agent request' | 'Task update' | 'Agent message' | 'Agent result';
   text: string;
   time: string;
-  /** The listener may not have heard all of it. */
-  uncertain: boolean;
+  /** Absent once all of it is known to have been played, and for the user's own words. */
+  playback?: Playback;
   /** Some of it came over the stream after the history was read. */
   fresh: boolean;
   attachments?: NonNullable<TranscriptEntry['attachments']>;
   /** Why a typed message got no answer. */
   error?: string;
+}
+function playback(entry: TranscriptEntry): { playback?: Playback } {
+  if (entry.role === 'user') return {};
+  if (entry.hearing === 'interrupted') return { playback: 'interrupted' };
+  return entry.hearing === 'uncertain' ? { playback: 'unconfirmed' } : {};
 }
 /** Provider transcripts arrive as fragments. A longer pause starts a new message. */
 const fragmentGapMs = 20_000;
@@ -56,7 +62,6 @@ function pendingAnswer(
     role: 'assistant',
     text: message.response,
     time: entry.time,
-    uncertain: false,
     fresh: false,
   };
 }
@@ -75,7 +80,7 @@ function threadItem(
     ...(entry.role === 'agent' ? { source: source(entry) } : {}),
     text: entry.text,
     time: entry.time,
-    uncertain: entry.role !== 'user' && entry.hearing === 'uncertain',
+    ...playback(entry),
     fresh,
     ...extras(entry, typed),
   };
@@ -104,7 +109,8 @@ export function threadItems(
     if (last && previous && continues(previous, entry)) {
       last.text += entry.text;
       last.fresh ||= fresh;
-      last.uncertain ||= entry.hearing === 'uncertain';
+      // A cut answer stays cut, whatever its other fragments say.
+      if (last.playback !== 'interrupted') Object.assign(last, playback(entry));
     } else items.push(threadItem(entry, fresh, typed));
     const draft = pendingAnswer(entry, typed, answered);
     if (draft) items.push(draft);

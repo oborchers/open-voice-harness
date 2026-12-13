@@ -10,7 +10,20 @@ import type { ThreadItem } from '../state/thread';
 import type { BrowserEnv } from '../platform/browser';
 import { AssistantMessage, MessageEnv, UserMessage } from './message';
 
-function converter(liveId: string | undefined, speaking: boolean) {
+interface Now {
+  /** The user's turn being spoken. */
+  liveId: string | undefined;
+  /** The answer being played. */
+  playingId: string | undefined;
+  inCall: boolean;
+}
+/** The answer to the latest user turn, while audio plays and nothing has settled it. */
+function playingAnswer(items: ThreadItem[]): string | undefined {
+  const answer = [...items].reverse().find((item) => item.role !== 'agent');
+  // Audio can precede its text, which must not mark an earlier answer.
+  return answer?.role === 'assistant' && answer.playback === 'unconfirmed' ? answer.id : undefined;
+}
+function converter({ liveId, playingId, inCall }: Now) {
   return (item: ThreadItem): ThreadMessageLike => ({
     id: item.id,
     role: item.role === 'user' ? 'user' : 'assistant',
@@ -19,10 +32,11 @@ function converter(liveId: string | undefined, speaking: boolean) {
     metadata: {
       custom: {
         time: item.time,
-        uncertain: item.uncertain,
+        ...(item.playback ? { playback: item.playback } : {}),
+        speaking: item.id === playingId,
         ...(item.source ? { source: item.source } : {}),
         live: item.id === liveId,
-        fresh: speaking && item.fresh,
+        fresh: inCall && item.fresh,
         text: item.text,
         ...(item.attachments ? { attachments: item.attachments } : {}),
         ...(item.error ? { error: item.error } : {}),
@@ -36,21 +50,25 @@ export const refuse = () => Promise.resolve();
 export function Thread({
   env,
   items,
-  speaking,
+  inCall,
+  playing,
   empty,
   footer,
 }: {
   env: BrowserEnv;
   items: ThreadItem[];
-  speaking: boolean;
+  inCall: boolean;
+  /** Provider audio is coming out of this device. */
+  playing: boolean;
   empty: string;
   footer?: ReactNode;
 }) {
   const last = items.at(-1);
-  const liveId = speaking && last?.role === 'user' ? last.id : undefined;
+  const liveId = inCall && last?.role === 'user' ? last.id : undefined;
+  const playingId = inCall && playing ? playingAnswer(items) : undefined;
   const convertMessage = useCallback(
-    (item: ThreadItem) => converter(liveId, speaking)(item),
-    [liveId, speaking],
+    (item: ThreadItem) => converter({ liveId, playingId, inCall })(item),
+    [liveId, playingId, inCall],
   );
   const runtime = useExternalStoreRuntime({ messages: items, convertMessage, onNew: refuse });
   return (

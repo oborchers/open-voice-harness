@@ -4,6 +4,8 @@ export interface CallState {
   phase: Phase;
   status: string;
   muted?: boolean;
+  /** Provider audio is coming out of this device. */
+  playing?: boolean;
   audioInterrupted?: boolean;
 }
 const phaseLabels: Record<Phase, string> = {
