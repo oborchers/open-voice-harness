@@ -1,14 +1,41 @@
 name: Platform builds and release
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 permissions:
   contents: read
 concurrency:
   group: builds-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release tag and notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Release tag $TAG must point to a commit on main."
+            exit 1
+          fi
+          version=${TAG#v}
+          package_version=$(jq -er '.version' package.json)
+          plugin_version=$(jq -er '.plugins[] | select(.name == "ovh") | .version' .claude-plugin/marketplace.json)
+          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+            [[ "$version" != "$package_version" || "$package_version" != "$plugin_version" ]]; then
+            echo "Release tag $TAG must match the stable version in package.json and the Claude plugin metadata."
+            exit 1
+          fi
+          python3 packaging/release-notes.py "$TAG" CHANGELOG.md > /dev/null
   build:
+    needs: validate
     strategy:
       fail-fast: false
       matrix:
@@ -118,10 +145,12 @@ jobs:
             release-assets/ovh-darwin-x64.tar.gz
             release-assets/ovh-linux-arm64.tar.gz
             release-assets/ovh-linux-x64.tar.gz
-      - name: Publish the release
+      - name: Publish the complete release
+        shell: bash
         working-directory: release-assets
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           assets=(ovh-installer.sh)
@@ -129,5 +158,25 @@ jobs:
             asset="ovh-$target.tar.gz"
             assets+=("$asset" "$asset.sha256")
           done
-          gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --notes-file ../release-notes.md --title "Open Voice Harness $TAG"
+          title="Open Voice Harness $TAG"
+          if release_draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
+            echo "Found release $TAG (draft: $release_draft)."
+          else
+            gh release create "$TAG" --draft --verify-tag --title "$title" --notes-file ../release-notes.md
+            release_draft=true
+          fi
+          if [[ "$release_draft" == true ]]; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          fi
+
+          expected=$(printf '%s uploaded\n' "${assets[@]}" | LC_ALL=C sort)
+          uploaded=$(gh release view "$TAG" --json assets \
+            --jq '.assets[] | "\(.name) \(.state)"' | LC_ALL=C sort)
+          if [[ "$uploaded" != "$expected" ]]; then
+            echo "Release $TAG does not contain all nine expected assets."
+            diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$uploaded") || true
+            exit 1
+          fi
+          if [[ "$release_draft" == true ]]; then
+            gh release edit "$TAG" --draft=false --title "$title" --notes-file ../release-notes.md
+          fi

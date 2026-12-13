@@ -155,14 +155,16 @@ runs on the same ref. Each job has a ten-minute timeout. A run with empty caches
 also downloads and builds the gate tools.
 
 [Platform builds and release](../.github/workflows/platform-builds.yml) starts
-when the maintainer pushes a stable `vMAJOR.MINOR.PATCH` tag. The tag is the
-approval to publish. Before pushing it:
+when the maintainer pushes a stable `vMAJOR.MINOR.PATCH` tag on a commit in
+`main`. The tag is the approval to publish. Before pushing it:
 
 1. Record the [candidate listening checks](release-listening-checklist.md).
 2. Update the version in the root package, CLI package and Claude plugin metadata.
 3. Add a nonempty `## vMAJOR.MINOR.PATCH` section to [CHANGELOG.md](../CHANGELOG.md).
    Use level-three headings for subsections. GitHub uses the matching section as
-   the release notes and stops publication if the section is missing.
+   the release notes. Before building, the workflow confirms that the commit is
+   on `main`, the tag matches the root package and Claude plugin versions, and
+   the changelog section exists.
 
 The build jobs compile and start all four archives on native runners, including
 Intel macOS on `macos-15-intel`. Both Linux jobs also exercise the installer and
@@ -177,10 +179,11 @@ candidate archive into a temporary Homebrew download cache so the formula keeps
 its final GitHub URL. The job saves the tested formula as the
 `homebrew-formula` workflow artifact.
 
-After those checks, the release job attests the four archives and publishes the
-GitHub release with nine assets: four archives, four checksum files and
-`ovh-installer.sh`. Only this job has write permissions. Actions are pinned to
-full commit hashes.
+After those checks, the release job attests the four archives. It uploads four
+archives, four checksum files and `ovh-installer.sh` to a draft. It verifies
+all nine files before making the release public. If an upload fails, rerunning
+the failed job replaces the draft's assets and verifies them again. Only the
+release job has write permissions. Actions are pinned to full commit hashes.
 
 To verify a downloaded archive from version `v0.1.0`, use the GitHub CLI:
 

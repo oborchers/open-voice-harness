@@ -64,9 +64,17 @@ test('PR checks cover Linux and macOS, Bun and dependency caches, cancellation a
 
 test('tag pushes publish after all platform and Homebrew checks', async () => {
   const builds = await workflow('platform-builds');
-  expect(builds.on).toEqual({ push: { tags: ['v*'] } });
+  expect(builds.on).toEqual({ push: { tags: ['v[0-9]+.[0-9]+.[0-9]+'] } });
   expect(builds.permissions).toEqual({ contents: 'read' });
+  const validation = builds.jobs.validate!;
+  expect(validation.permissions).toBeUndefined();
+  const preflight = validation.steps.find((step) => step.run?.includes('git merge-base'))?.run;
+  expect(preflight).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
+  expect(preflight).toContain('package.json');
+  expect(preflight).toContain('.claude-plugin/marketplace.json');
+  expect(preflight).toContain('release-notes.py');
   const job = builds.jobs.build!;
+  expect(job.needs).toBe('validate');
   expect(job.strategy?.matrix.include?.map((item) => item.target).sort()).toEqual([
     'darwin-arm64',
     'darwin-x64',
@@ -117,9 +125,15 @@ test('tag pushes publish after all platform and Homebrew checks', async () => {
     'release-assets/ovh-linux-x64.tar.gz',
   ]);
   expect(release.steps.some((step) => step.run?.includes('release-notes.py'))).toBe(true);
-  const publish = release.steps.find((step) => step.run?.includes('gh release create'))?.run;
-  expect(publish).toContain('--verify-tag --notes-file ../release-notes.md');
-  expect(publish).not.toContain('--draft');
+  const publish = release.steps.find((step) => step.run?.includes('gh release create'))!.run!;
+  expect(publish).toContain('--draft --verify-tag');
+  expect(publish).toContain('--notes-file ../release-notes.md');
+  expect(publish).toContain('gh release view "$TAG" --json isDraft');
+  expect(publish).toContain('gh release upload "$TAG" "${assets[@]}" --clobber');
+  expect(publish.indexOf('gh release upload')).toBeLessThan(publish.indexOf('--json assets'));
+  expect(publish.indexOf('--json assets')).toBeLessThan(
+    publish.indexOf('gh release edit "$TAG" --draft=false'),
+  );
   expect(publish).not.toContain('--generate-notes');
 });
 
