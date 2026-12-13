@@ -9,6 +9,7 @@ import type {
 import {
   liveCanReadInstructions,
   liveInstructionMeasurement,
+  liveTurnInstruction,
   startupInstructionBudget,
 } from '@ovh/live';
 import { definition, sourceMetadata } from '@ovh/tools';
@@ -55,9 +56,10 @@ export function instructionSources(sources: ResolvedSources): Part[] {
 
 export function instructionCore(loaded: Workspace, timestamp?: string) {
   const { profile } = loaded.config.values;
-  const line = (name: string) =>
-    setting(loaded, `profile.strings.${name}`, profile.strings[name] ?? '');
+  const line = (name: string, defaultText = '') =>
+    setting(loaded, `profile.strings.${name}`, profile.strings[name] ?? defaultText);
   const adapter = profile.live.adapter ?? '';
+  const turn = liveTurnInstruction(adapter);
   const shared = [line('backchannel_instructions'), line('agent_task_instructions')];
   return {
     adapter,
@@ -65,7 +67,7 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
     core: [
       setting(loaded, 'profile.prompt', profile.prompt ?? ''),
       ...shared,
-      ...(adapter === 'gpt-live' ? [line('gpt_live_turn_instructions')] : []),
+      ...(turn ? [line(turn.key, turn.defaultText)] : []),
     ],
     shared,
     backend: profile.backend_prompt
