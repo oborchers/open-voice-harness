@@ -24,7 +24,8 @@ export class VoiceState {
   hasLiveCalls(id: SessionId): boolean {
     return !!this.db
       .query(
-        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls} LIMIT 1`,
+        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls}
+           AND json_extract(value,'$.data.deferred') IS NULL LIMIT 1`,
       )
       .get(id);
   }

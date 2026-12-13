@@ -2534,6 +2534,7 @@ export interface ToolCallData {
   providerGen: number;
   name: string;
   input: JsonValue;
+  deferred?: true;
   startedAt?: string;
   result?: ExternalInput;
   taskId?: TaskId;

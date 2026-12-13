@@ -9168,6 +9168,9 @@
           "input": {
             "$ref": "#/components/schemas/JsonValue"
           },
+          "deferred": {
+            "const": true
+          },
           "startedAt": {
             "type": "string",
             "format": "date-time"

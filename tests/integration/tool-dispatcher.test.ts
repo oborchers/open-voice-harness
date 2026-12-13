@@ -782,3 +782,61 @@ test('zero wait and progress keep the existing synchronous tool reply and provid
   finish.resolve('finished normally');
   expect(outcome(await reply)).toMatchObject({ status: 'succeeded', result: 'finished normally' });
 });
+
+test('a finished background tool is announced while another tool is still running', async () => {
+  const peer = provider();
+  const time = virtualTime();
+  const runtime = start(options('[profile.tools]\nlive_progress_ms=0'), {
+    liveSockets: peer.factory,
+    liveScheduler: time.scheduler,
+  });
+  cleanup.push(() => runtime.close());
+  const first = Promise.withResolvers<string>();
+  const second = Promise.withResolvers<string>();
+  const bothStarted = Promise.withResolvers<void>();
+  runtime.tools.register(
+    { ...definition('first_read', 'First read', {}), effect: 'read' },
+    () => first.promise,
+  );
+  runtime.tools.register(
+    { ...definition('second_read', 'Second read', {}), effect: 'read' },
+    () => {
+      bothStarted.resolve();
+      return second.promise;
+    },
+  );
+  await client(runtime.url, cleanup);
+  const placeholderOne = peer.result('one');
+  const placeholderTwo = peer.result('two');
+  peer.call('one', 'first_read', {});
+  peer.call('two', 'second_read', {});
+  await bothStarted.promise;
+  time.advance(12000);
+  expect(outcome(await placeholderOne).status).toBe('pending');
+  expect(outcome(await placeholderTwo).status).toBe('pending');
+  peer.event({ type: 'response.created', response: { id: 'continued' } });
+  peer.event({ type: 'response.completed', response: { id: 'continued' } });
+
+  const delivered = Promise.withResolvers<void>();
+  cleanup.push(
+    runtime.store.subscribe(({ type }) => {
+      if (type === 'conversation.transcript') delivered.resolve();
+    }),
+  );
+  first.resolve('first read is done');
+  await delivered.promise;
+  await Bun.sleep(550);
+  time.advance(1000);
+  expect(
+    peer.requests.filter(
+      ({ type, content }) =>
+        type === 'session.commentary.append' && String(content).includes('first read is done'),
+    ),
+  ).toHaveLength(1);
+  const id = runtime.store.events(0)[0]!.sessionId;
+  expect(runtime.store.calls(id)).toMatchObject([
+    { state: 'succeeded', data: { deferred: true } },
+    { state: 'running', data: { deferred: true } },
+  ]);
+  second.resolve('second read is done');
+});

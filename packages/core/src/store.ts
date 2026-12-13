@@ -358,13 +358,6 @@ export class Store {
       .get(id, input.taskId ?? '', input.scope, input.providerCallId) as Row | null;
     return row ? (parseRecord(JSON.parse(row.value)) as Call) : undefined;
   }
-  callState(id: SessionId, callId: Call['id']): Call['state'] | undefined {
-    return (
-      this.db
-        .query("SELECT state FROM records WHERE id=? AND session_id=? AND kind='call'")
-        .get(callId, id) as { state: Call['state'] } | null
-    )?.state;
-  }
   interruptedCalls(id: SessionId, all: boolean, taskId?: ToolCallData['taskId']): Call[] {
     const predicate = `${unfinishedCalls}${all ? '' : " AND coalesce(json_extract(value,'$.data.taskId'),'')=? AND json_type(value,'$.data.typedMessageId') IS NULL"}`;
     return this.matchRecords<Call>(

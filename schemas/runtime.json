@@ -4302,6 +4302,9 @@
         "input": {
           "$ref": "#/$defs/JsonValue"
         },
+        "deferred": {
+          "const": true
+        },
         "startedAt": {
           "type": "string",
           "format": "date-time"

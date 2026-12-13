@@ -135,6 +135,9 @@ export class EffectGate {
       text: JSON.stringify({ status, error }),
     });
   }
+  defer(input: Pick<ToolCallData, 'scope' | 'providerCallId'>): boolean {
+    return this.journal.defer(input);
+  }
   cancel(taskId?: TaskId): void {
     if (taskId) this.journal.interrupt(false, taskId);
     else this.execution.cancel();

@@ -15,6 +15,9 @@ import type {
 } from '@ovh/core/contracts';
 
 type ToolRequest = Extract<LiveEvent, { type: 'toolRequested' }>;
+function correlation(event: ToolRequest) {
+  return { scope: `live:${event.callScope}`, providerCallId: event.callId };
+}
 interface PendingCall {
   key: string;
   event: ToolRequest;
@@ -157,8 +160,7 @@ export class ToolDispatcher {
     this.watch(entry);
     return this.options.gate.run(
       {
-        scope: `live:${event.callScope}`,
-        providerCallId: event.callId,
+        ...correlation(event),
         providerGen: event.providerGen,
         name: event.name,
         input,
@@ -214,6 +216,7 @@ export class ToolDispatcher {
   private detach(entry: PendingCall, instruction: string | undefined): void {
     const { event } = entry;
     if (this.generation !== event.providerGen || entry.abort.signal.aborted) return;
+    if (!this.options.gate.defer(correlation(event))) return;
     entry.deferred = true;
     const result = this.envelope(
       `pending:${event.callId}`,
