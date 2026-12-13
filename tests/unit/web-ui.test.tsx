@@ -731,17 +731,17 @@ test('Settings saves language tags and resets the profile override with the voic
   const app = fakes();
   const { initial, saves } = voiceSettings(app);
   const options = ['en', 'de', 'fr'];
-  initial.language = { options, overridden: false };
+  let language: LiveSettings['language'] = { options, overridden: false };
+  initial.language = language;
   const save = app.ports.api.saveLiveSettings;
   app.ports.api.saveLiveSettings = async (input) => {
-    const language = initial.language!;
     if (input.language !== undefined)
-      initial.language = {
-        ...language,
-        value: input.language ?? language.default,
+      language = {
+        options,
+        ...(input.language === null ? {} : { value: input.language }),
         overridden: input.language !== null,
       };
-    return save(input);
+    return { ...(await save(input)), language };
   };
   await settings(app);
   await click('Voice & audio');
