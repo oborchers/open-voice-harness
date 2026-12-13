@@ -10,16 +10,16 @@ import type {
 import { Button } from './button';
 import { SettingSelect } from './setting-select';
 
-const modelKey = 'responsesModel';
-const effortKey = 'responsesEffort';
 const inherit = 'inherit-profile';
 const custom = 'custom-model';
 const providerDefault = 'provider-default';
 
 export function reasoningSettings(settings: LiveSettings | undefined) {
   const adapter = settings?.adapters.find(({ descriptor }) => descriptor.id === settings.selected);
-  const model = adapter?.descriptor.settings.find(({ key }) => key === modelKey);
-  const effort = adapter?.descriptor.settings.find(({ key }) => key === effortKey);
+  const effort = adapter?.descriptor.settings.find(
+    (field) => field.applies === 'next-response' && field.optionsBy,
+  );
+  const model = adapter?.descriptor.settings.find((field) => field.key === effort?.optionsBy?.key);
   return adapter && model && effort ? { adapter, model, effort } : undefined;
 }
 
@@ -34,9 +34,9 @@ export const modelLabel = ({ model }: ReasoningSettings, value: string) =>
   model.options?.find((option) => option.value === value)?.label ?? value;
 
 export function reasoningLabel(settings: ReasoningSettings) {
-  const { adapter, effort } = settings;
-  const model = String(adapter.values[modelKey] ?? '');
-  const value = adapter.values[effortKey];
+  const { adapter, effort, model: modelField } = settings;
+  const model = String(adapter.values[modelField.key] ?? '');
+  const value = adapter.values[effort.key];
   const fallback = knownDefault(effort, model);
   const effective = value === providerDefault || value === undefined ? fallback : value;
   const label = effort.options?.find((option) => option.value === effective)?.label;
@@ -61,6 +61,8 @@ function saveReasoning(
   save: Save,
 ) {
   const { adapter } = settings;
+  const modelKey = settings.model.key;
+  const effortKey = settings.effort.key;
   const overrides: AdapterSettingsValues = { ...adapter.overrides };
   if (model !== undefined) overrides[modelKey] = model;
   if (effort === inherit) delete overrides[effortKey];
@@ -130,7 +132,7 @@ export function ReasoningControls({
 }) {
   const { adapter, model, effort } = settings;
   const [editing, setEditing] = useState(false);
-  const modelValue = String(adapter.values[modelKey] ?? '');
+  const modelValue = String(adapter.values[model.key] ?? '');
   const listed = model.options ?? [];
   const isCustom = !listed.some(({ value }) => value === modelValue);
   const modelOptions = [
@@ -138,7 +140,7 @@ export function ReasoningControls({
     ...listed,
   ].map(({ value, label }) => ({ value: `model:${value}`, label }));
   const choices = [...modelOptions, { value: custom, label: 'Enter a custom model ID…' }];
-  const profileEffort = adapter.defaults[effortKey];
+  const profileEffort = adapter.defaults[effort.key];
   const inheritDisabled =
     typeof profileEffort === 'string' && !allowed(effort, modelValue, profileEffort);
   const unsupported = `Not supported by ${modelLabel(settings, modelValue)}`;
@@ -178,7 +180,7 @@ export function ReasoningControls({
       )}
       <SettingSelect
         label={effort.label}
-        value={String(adapter.overrides[effortKey] ?? inherit)}
+        value={String(adapter.overrides[effort.key] ?? inherit)}
         options={effortOptions}
         disabled={disabled}
         change={(value) => saveReasoning(settings, { effort: value }, save)}

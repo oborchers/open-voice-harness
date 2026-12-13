@@ -10,7 +10,7 @@ import { SettingsFooter } from './settings-status';
 type Part = 'models' | 'voice';
 type Field = LiveSettings['adapters'][number]['descriptor']['settings'][number];
 
-const isReasoning = ({ key }: Field) => key === 'responsesModel' || key === 'responsesEffort';
+const isReasoning = ({ applies }: Field) => applies === 'next-response';
 
 const partOf = (field: Field): Part =>
   field.key === 'model' || field.group === 'limits' || isReasoning(field) ? 'models' : 'voice';
