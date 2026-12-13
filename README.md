@@ -181,6 +181,24 @@ omit the transport now select WebRTC.
 
 For autostart and public HTTPS access, see the [local service and Cloudflare Tunnel guide](docs/local-service.md).
 
+### Meeting apps and the microphone
+
+Meeting apps such as Circleback, Granola, and Plaud can detect an Open Voice
+Harness (OVH) conversation as a meeting when your browser uses the microphone.
+OVH needs the microphone for voice input and cannot prevent microphone-based
+detection while keeping voice input available.
+
+In the Circleback desktop app, open **Settings**, then **Notifications**.
+
+- Turn off **Start recording automatically** to choose whether to record when
+  Circleback prompts you. Dismiss the prompt for OVH conversations.
+  [Circleback recording settings](https://circleback.ai/docs/support/recording/desktop-app/record-meetings-with-the-desktop-app)
+- Add your browser to the ignore list to suppress microphone-based prompts from
+  that browser. This also suppresses those prompts for Google Meet in the same
+  browser. To keep them for Google Meet, use a separate browser app for OVH and
+  add only that app to the list.
+  [Circleback ignore list](https://circleback.ai/releases/ignore-specific-apps-when-detecting-meetings)
+
 ## Agent skill
 
 The [OVH skill](skills/ovh/SKILL.md) helps coding agents configure profiles,
