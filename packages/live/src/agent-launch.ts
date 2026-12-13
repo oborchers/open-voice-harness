@@ -6,11 +6,16 @@ interface LaunchSources {
   skillPath(path: string): string;
 }
 
-function launchConfig(launch: AgentLaunch, sources: LaunchSources): object {
+function launchConfig(
+  launch: AgentLaunch,
+  sources: LaunchSources,
+  workspaceTrusted: boolean,
+): object {
   const developer_instructions = launch.translate_sources
     ? (launch.ruleText ?? launch.rules.map((path) => sources.readRule(path)).join('\n\n'))
     : '';
   return {
+    ...(workspaceTrusted ? { projects: { [launch.cwd]: { trust_level: 'trusted' } } } : {}),
     ...(launch.harness_model ? { model: launch.harness_model } : {}),
     ...(launch.translate_sources
       ? {
@@ -31,6 +36,7 @@ export function agentLaunchEnvironment(
   env: Environment,
   inherited: Readonly<Environment>,
   sources: LaunchSources,
+  workspaceTrusted = false,
 ): Environment {
   // Direct port callers use Codex native discovery unless translation is explicit.
   const launcher = launch.launcher ?? 'codex';
@@ -66,13 +72,18 @@ export function agentLaunchEnvironment(
   }
   if (launch.harness_model && launcher === 'claude-code')
     env['ANTHROPIC_MODEL'] = launch.harness_model;
-  if (codex) codexEnvironment(env, launch, sources);
+  if (codex) codexEnvironment(env, launch, sources, workspaceTrusted);
   return env;
 }
 
-function codexEnvironment(env: Environment, launch: AgentLaunch, sources: LaunchSources): void {
-  if (launch.translate_sources || launch.harness_model)
-    env['CODEX_CONFIG'] = JSON.stringify(launchConfig(launch, sources));
+function codexEnvironment(
+  env: Environment,
+  launch: AgentLaunch,
+  sources: LaunchSources,
+  workspaceTrusted: boolean,
+): void {
+  if (workspaceTrusted || launch.translate_sources || launch.harness_model)
+    env['CODEX_CONFIG'] = JSON.stringify(launchConfig(launch, sources, workspaceTrusted));
 }
 
 function assertEnvironmentName(name: string): void {

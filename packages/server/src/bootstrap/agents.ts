@@ -47,6 +47,7 @@ export function agentRuntime(ports: {
   sessionId: SessionId;
   config: RuntimeConfig;
   cwd: string;
+  trustedAgentFolders?: ReadonlySet<string>;
   adapters: AgentPorts;
   attachments?: (
     ids: import('@ovh/core/contracts').AttachmentId[],
@@ -72,17 +73,7 @@ export function agentRuntime(ports: {
   const delivery = new MessageDelivery(messages);
   attention.bindDelivery(delivery);
   const agents = taskService(ports, inputs, attention);
-  const processes =
-    ports.adapters.processes ??
-    new AgentProcesses(agentLaunchEnvironment, {
-      limit: ports.config.profile.agent_process_limit ?? 4,
-      onProcess: (pid, event, { stderr, ...exit }) => {
-        if (closed) return;
-        if (event === 'started') store.recordEvent(sessionId, 'agent.process.started', { pid });
-        else
-          store.diagnostic(sessionId, 'agent.process.closed', { pid, ...exit }, 'stderr', stderr);
-      },
-    });
+  const processes = runtimeProcesses(ports, () => closed);
   const externals = new Map<string, AgentBackendInstance>();
   try {
     registerBackends({ ports, agents, processes, externals });
@@ -124,6 +115,32 @@ export type MessageRouting = Pick<
   Messages['ports'],
   'owner' | 'route' | 'voiceTarget' | 'readVoiceStatus'
 >;
+function runtimeProcesses(ports: Parameters<typeof agentRuntime>[0], closed: () => boolean) {
+  const { store, sessionId } = ports;
+  return (
+    ports.adapters.processes ??
+    new AgentProcesses(
+      (launch, env, inherited, sources) =>
+        agentLaunchEnvironment(
+          launch,
+          env,
+          inherited,
+          sources,
+          ports.trustedAgentFolders?.has(launch.cwd) ?? false,
+        ),
+      {
+        limit: ports.config.profile.agent_process_limit ?? 4,
+        onProcess: (pid, event, { stderr, ...exit }) => {
+          if (closed()) return;
+          if (event === 'started') store.recordEvent(sessionId, 'agent.process.started', { pid });
+          else
+            store.diagnostic(sessionId, 'agent.process.closed', { pid, ...exit }, 'stderr', stderr);
+        },
+      },
+    )
+  );
+}
+
 function runtimeInputs(
   ports: Parameters<typeof agentRuntime>[0],
   attention: StateAttention,

@@ -82,9 +82,10 @@ in its working folder and own configuration. OVH source translation requires `tr
 Codex agent. Without that opt-in, `rules` and `skills` selections do not replace
 native discovery. Both selectors send
 selected MCP declarations in `session/new`. Neither selector edits CLI settings.
-The alias uses the compatible Codex launch policy. `CODEX_CONFIG` is supplied
-only for an explicit model override or source translation. Other agents receive no Codex settings unless explicitly
-selected by name.
+The Codex launch policy uses `CODEX_CONFIG` for workspace trust, an explicit
+model override, or source translation. See
+[agent working folders and permissions](../../docs/runtime-contract.md#agent-control)
+for the trust and file access rules. Other agents receive no Codex settings.
 
 The only supported `effect_guarantee` is `opaque`, which is also the default.
 ACP permissions pass through the agent's real options. OVH never chooses an
