@@ -1076,8 +1076,7 @@ The OpenAPI comparison and the commit secret scan use the same Git revision.
   when the push contains several commits.
 - A local check uses the merge base with `upstream/main` when an `upstream`
   remote is configured. The check reports when it falls back to `origin/main`.
-  In a fork, add the
-  main project repository as `upstream` and run `git fetch upstream main`
+  In a fork, add the main project repository as `upstream` and run `git fetch upstream main`
   before checking. In a direct clone, run `git fetch origin main`.
 
 The check needs enough Git history to resolve that revision and read its
@@ -1094,10 +1093,12 @@ Set `"deprecated": true` and give the earliest removal date as
 `"x-sunset": "YYYY-MM-DD"` on the operation in `schemas/runtime.json`.
 Run `bun run generate` to validate the date and publish both markers in
 OpenAPI. Describe the replacement and date in the release notes. Release
-the deprecation before removing the operation. The check blocks removal
-before the date recorded in the comparison contract, even if an oasdiff
-exception exists. For parameter and field changes, use the standard
-compatibility checks and exception process.
+the deprecation before removing the operation. Removal is allowed from the
+`x-sunset` date (UTC) on. The removal check uses the date in the comparison
+contract and blocks early removal even if an oasdiff exception exists.
+Changes that move the sunset date earlier go through the standard oasdiff
+checks and exception process. The same process applies to parameter and
+field changes.
 
 Record approved exceptions in `scripts/oasdiff-errors.txt`. Add a `#` comment
 with the public issue or pull request link and explain why the change is
