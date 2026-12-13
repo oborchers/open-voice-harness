@@ -220,8 +220,9 @@ test('voice and language update on the next call in the same conversation', asyn
     const first = await connect();
     const original = f.runtime.live;
     expect(await f.read()).toMatchObject({
-      language: { overridden: false, options: expect.arrayContaining(['de']) },
+      language: { overridden: false },
     });
+    expect((await f.read()).language?.options).toContain('de');
     expect((await f.read()).language).not.toHaveProperty('value');
     expect((await f.request({ ...patch({ voice: 'flitz' }), language: 'de-DE' })).status).toBe(200);
     expect((await f.sound({ enabled: false, assets: { ended: 'off' } })).status).toBe(200);
@@ -248,8 +249,8 @@ test('voice and language update on the next call in the same conversation', asyn
     expect((await f.request({ adapter: 'gemini-live' })).status).toBe(200);
     expect((await f.read()).language).toMatchObject({
       value: 'de-DE',
-      options: expect.arrayContaining(['zh-Hant']),
     });
+    expect((await f.read()).language?.options).toContain('zh-Hant');
     expect((await f.request({ language: null })).status).toBe(200);
     const reset = (await f.read()).language;
     expect(reset?.overridden).toBe(false);

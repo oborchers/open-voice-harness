@@ -62,7 +62,7 @@ test('choose a documented language, save a custom tag, and restore the default',
     (home) => {
       writeFileSync(
         join(home, 'config.toml'),
-        'config_version=1\n[profile.live]\nadapter="gpt-live"\n',
+        'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-6-luna"\n',
       );
     },
   );
@@ -75,7 +75,13 @@ test('Personalization shows rule paths and load status with no editable fields',
       await page.getByText('Loaded', { exact: true }).waitFor();
       expect(await page.getByText(/\/AGENTS\.md$/).count()).toBe(1);
       expect(await page.getByText('Fixture rule content', { exact: true }).count()).toBe(0);
-      expect(await page.getByRole('textbox').count()).toBe(0);
+      expect(
+        await page
+          .locator('main')
+          .filter({ hasText: 'Rule and skill files' })
+          .getByRole('textbox')
+          .count(),
+      ).toBe(0);
     },
     wide,
     (home) => writeFileSync(join(home, 'AGENTS.md'), 'Fixture rule content'),

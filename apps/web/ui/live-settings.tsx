@@ -27,8 +27,9 @@ export function LiveOptions({
 }) {
   const reasoning = part === 'models' ? reasoningSettings(settings) : undefined;
   const current = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
-  const saveFields = (values: AdapterSettingsValues) => {
+  const saveFields = (values: AdapterSettingsValues, resetLanguage = false) => {
     save({
+      ...(resetLanguage ? { language: null } : {}),
       adapters: {
         [settings.selected]: { configVersion: current.descriptor.configVersion, values },
       },
@@ -46,34 +47,17 @@ export function LiveOptions({
   );
   const language = part === 'voice' ? settings.language : undefined;
   const reset = () =>
-    save({
-      ...(language?.overridden ? { language: null } : {}),
-      adapters: {
-        [settings.selected]: {
-          configVersion: current.descriptor.configVersion,
-          values: Object.fromEntries(
-            Object.entries(current.overrides).filter(([key]) => !here.has(key)),
-          ),
-        },
-      },
-    });
+    saveFields(
+      Object.fromEntries(Object.entries(current.overrides).filter(([key]) => !here.has(key))),
+      language?.overridden,
+    );
   return (
     <section aria-labelledby="live-settings-heading" className="space-y-5">
       <h3 id="live-settings-heading" className="sr-only">
         {part === 'models' ? 'Provider and model' : 'Voice and turn detection'}
       </h3>
       {part === 'models' && (
-        <SettingSelect
-          label="Voice provider"
-          value={settings.selected}
-          options={settings.adapters.map(({ descriptor, selectable }) => ({
-            value: descriptor.id,
-            label: selectable ? descriptor.label : `${descriptor.label} (configure in profile)`,
-            disabled: !selectable,
-          }))}
-          change={(adapter) => save({ adapter })}
-          disabled={status.busy}
-        />
+        <ProviderSelect settings={settings} save={save} disabled={status.busy} />
       )}
       <AdapterFields
         key={part}
@@ -110,6 +94,30 @@ export function LiveOptions({
         }
       />
     </section>
+  );
+}
+
+function ProviderSelect({
+  settings,
+  save,
+  disabled,
+}: {
+  settings: LiveSettings;
+  save: LivePreferences['save'];
+  disabled: boolean;
+}) {
+  return (
+    <SettingSelect
+      label="Voice provider"
+      value={settings.selected}
+      options={settings.adapters.map(({ descriptor, selectable }) => ({
+        value: descriptor.id,
+        label: selectable ? descriptor.label : `${descriptor.label} (configure in profile)`,
+        disabled: !selectable,
+      }))}
+      change={(adapter) => save({ adapter })}
+      disabled={disabled}
+    />
   );
 }
 

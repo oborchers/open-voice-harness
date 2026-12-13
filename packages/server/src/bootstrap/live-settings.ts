@@ -90,19 +90,9 @@ export function liveSettings(
     ): Promise<LiveSettings> {
       const changes = Object.entries(value.adapters ?? {});
       await Promise.all(
-        changes.map(async ([id, block]) => {
-          const definition = lookup(defs, id);
-          validateBlock(block, definition);
-          if (
-            typeof block.values.model === 'string' &&
-            definition.descriptor.settings.some(
-              (field) => field.key === 'model' && field.kind === 'choice' && !field.customChoice,
-            )
-          ) {
-            const models = await listModels(definition);
-            validateModel(block.values.model, definition, models, base.values.profile);
-          }
-        }),
+        changes.map(([id, block]) =>
+          validateChange(block, lookup(defs, id), listModels, base.values.profile),
+        ),
       );
       const versioned = new Map(Object.entries(overrides.adapters ?? {}));
       for (const [id, block] of changes) {
@@ -130,6 +120,19 @@ export function liveSettings(
       return { ...(await get(includeCatalog)), ...(call ? { call } : {}) };
     },
   };
+}
+
+async function validateChange(
+  block: AdapterSettingsBlock,
+  definition: RegisteredLiveAdapter,
+  listModels: ModelList,
+  profile: Profile,
+): Promise<void> {
+  validateBlock(block, definition);
+  const { model } = block.values;
+  const field = definition.descriptor.settings.find(({ key }) => key === 'model');
+  if (typeof model === 'string' && field?.kind === 'choice' && !field.customChoice)
+    validateModel(model, definition, await listModels(definition), profile);
 }
 
 async function publicSettings(

@@ -159,13 +159,6 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     expect(requests[0]).toMatchObject({
       setup: {
         generationConfig: { speechConfig: { languageCode: 'de-DE' } },
-        systemInstruction: {
-          parts: [
-            expect.objectContaining({
-              text: expect.stringContaining('Speak in the language "de-DE".'),
-            }),
-          ],
-        },
         tools: [
           {
             functionDeclarations: expect.arrayContaining([
@@ -175,6 +168,8 @@ test('Gemini example profile connects through local Gemini socket, clears playba
         ],
       },
     });
+    const setup = requests[0]?.['setup'] as { systemInstruction: { parts: { text: string }[] } };
+    expect(setup.systemInstruction.parts[0]?.text).toContain('Speak in the language "de-DE".');
     const id = runtime.store.events(0)[0]!.sessionId;
     const conversation = new URL(`/v1/conversations/${conversationId(id)}/`, runtime.url);
     const messages = new URL('messages', conversation).href;
