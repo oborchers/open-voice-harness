@@ -2696,8 +2696,10 @@ for the next call. Omit the field to keep the current choice, or send
 `"language": null` to restore the profile default.
 
 `GET /v1/settings/rule-files` returns the current runtime’s rule and skill
-file paths and load status to browser operators. The response contains no
-rule text, skill descriptions or diagnostic details.
+files and load status to browser operators. Paths are relative to the project
+(`./`), the home used for source discovery (`~/`), or a configured skill
+directory outside those roots (`…/`). Skill symlinks show the path used for
+discovery. The response contains no rule text or diagnostic details.
 
 The server discovers models using each adapter’s own credential. It caches
 results for five minutes and logs provider lookup failures. Send

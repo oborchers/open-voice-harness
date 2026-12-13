@@ -33,8 +33,8 @@ function walk(
   }
   directory(root);
 }
-export function discoverSkills(root: string, source: string, diagnostics: string[]): SkillSource[] {
-  const skills: SkillSource[] = [];
+export function discoverSkills(root: string, source: string, diagnostics: string[]) {
+  const skills: { skill: SkillSource; installed: string }[] = [];
   walk(
     root,
     (directory, installed) => {
@@ -44,7 +44,10 @@ export function discoverSkills(root: string, source: string, diagnostics: string
         const canonical = realpathSync(path);
         const info = skillMetadata(canonical);
         if (info.name !== basename(installed)) throw new Error('Skill name must match directory');
-        skills.push({ ...info, path: canonical, source, trusted: true });
+        skills.push({
+          skill: { ...info, path: canonical, source, trusted: true },
+          installed: join(installed, 'SKILL.md'),
+        });
       } catch (error) {
         diagnostics.push(`${path}: ${String(error)}`);
       }

@@ -46,7 +46,11 @@ export function loadSources(
   const prompt = sourcePrompt(sources);
   const ruleFiles: RuleFiles = [
     ...discovered.ruleFiles,
-    ...sources.skills.map(({ path }) => ({ path, kind: 'skill' as const, loaded: true })),
+    ...sources.skills.map((skill) => ({
+      path: discovered.skillPaths.get(skill)!,
+      kind: 'skill' as const,
+      loaded: true,
+    })),
   ];
   return { sources, prompt, ruleFiles };
 }
