@@ -1551,10 +1551,13 @@ an arbitrary header byte cap. Large bodies do not enter the startup catalog.
 Invalid metadata is diagnosed and excluded.
 
 Voice, its Responses delegate and built-in task models receive the resolved
-rules. The voice startup instructions list the offered tools and configured
-agents separately. They omit native skill and agent catalogs.
-`agent_list`, when offered, lists configured runtime agents separately.
-A built-in agent's own `prompt` is composed with the rules and complete catalog.
+rules and complete catalogs. Call instructions distinguish the declared tools
+and configured runtime agents from skill metadata and native agent definitions.
+When the call offers `read`, the voice model can use a skill by reading its
+listed `SKILL.md` and following its guidance within existing permissions.
+Without that tool, the model can use a skill through a configured agent when
+agent delegation is available. A built-in agent's own `prompt` is composed
+with the rules and complete catalog.
 `skills_list({"offset":0})` returns
 all metadata. Its existing `nextOffset`, `truncated` and `skipped` fields remain
 `null`, `false` and `[]`. A nonzero offset returns the remaining entries.
@@ -1572,7 +1575,7 @@ configuration directories as skills. Claude Markdown requires YAML name and
 description. OpenCode and Codex allow a filename name fallback. Invalid metadata
 appears in the startup report and in `ovh doctor`. Parse errors include the file,
 line and column.
-Definitions appear in the built-in agent prompt as `agent_catalog` metadata
+Definitions appear in prompts as `agent_catalog` metadata
 with canonical paths and format. The existing
 `read` tool loads their bodies on demand. OVH never converts these files into
 runtime agents or executes foreign or nested agents. Configure `profile.agents`
@@ -1580,10 +1583,10 @@ for actual OVH backends. Skill-internal `agents/openai.yaml` is not a subagent.
 
 Skill tools and definition reads use profile tool selection, `pre_tool`, the
 call journal and external envelopes. Skill origin trust never bypasses the gate.
-Resources always carry `trusted: false`. If Live startup instructions exceed the selected provider budget, GPT-Live
-sends additional rules as trusted appends when its context budget has room.
-Otherwise OVH replaces oversized rule sources with references to
-`read_live_instructions`.
+Resources always carry `trusted: false`. When a call with a catalog exceeds its
+startup budget, OVH prefers references to `read_live_instructions` so both the
+voice model and its Responses delegate can retrieve it. GPT-Live can also send
+extra sources as trusted appends when its context budget has room.
 Follow `nextOffset` from zero until it is null to retrieve the resolved source.
 The tool follows the profile tool selection and normal effect gate. If the tool
 is unavailable or the core instructions are too large, the call stops locally
@@ -1591,10 +1594,10 @@ with file paths and sizes. `ovh doctor` reports both cases. See the
 [Live capability matrix](live-capabilities.md#long-instruction-sources) for
 provider limits and how OVH estimates them.
 
-The 100-skill integration fixture measures startup UTF-8 bytes and verifies the
-separation in the provider payload. It also checks that the built-in model has
-the full catalog and can load a skill through the effect gate. It uses synthetic
-providers and no paid inference.
+The 100-skill integration fixture measures startup UTF-8 bytes and checks the
+separation in the GPT-Live and Gemini Live provider payloads. It checks that both
+voice and built-in models can read a skill through the effect gate, and a larger
+fixture verifies that the full catalog can be retrieved in pages.
 
 Discovery references: [Agent Skills](https://agentskills.io/specification),
 [Codex skills](https://learn.chatgpt.com/docs/build-skills),

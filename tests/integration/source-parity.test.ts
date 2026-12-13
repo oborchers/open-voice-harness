@@ -120,7 +120,7 @@ async function voiceConnect(url: string) {
 }
 
 test.each(['gpt-live', 'gemini-live'])(
-  '%s receives rules without native catalogs, while builtin can load skills',
+  '%s receives skill and agent catalogs separately from its callable tools',
   async (adapter) => {
     const peer = modelPeer('openai-compatible', 'sequence', {
       name: 'skill_load',
@@ -171,10 +171,14 @@ base_url="${peer.url}"
     for (const prompt of prompts) {
       expect(prompt).toContain('GLOBAL_SHARED_RULE');
       expect(prompt).toContain('PROJECT_SHARED_RULE');
-      expect(prompt).not.toContain('skill_catalog');
-      expect(prompt).not.toContain('agent_catalog');
-      expect(prompt).not.toContain('skill-099');
-      expect(prompt).not.toContain('Review a change');
+      expect(prompt).toContain('"skill_catalog":');
+      expect(prompt).toContain('"agent_catalog":');
+      expect(prompt).toContain('"name":"skill-099"');
+      expect(prompt).toContain('Review a change');
+      expect(prompt).toContain('Skills are instructions, not callable tools.');
+      expect(prompt).toContain('A matching skill is a capability you can use.');
+      expect(prompt).toContain('using the read tool through your tool interface or delegation');
+      expect(prompt).not.toContain('LAZY_SKILL_BODY');
       expect(prompt).toContain('Configured agents: ["worker"]');
       expect(prompt).toContain('list configured agents separately');
     }
@@ -183,6 +187,7 @@ base_url="${peer.url}"
       : setup!.tools.flatMap(({ functionDeclarations }) => functionDeclarations);
     const toolNames = declarations.map(({ name }) => name);
     expect(toolNames).toContain('agent_list');
+    expect(toolNames).toContain('read');
     expect(toolNames).not.toContain('skill-099');
     expect(toolNames).not.toContain('reviewer');
     for (const prompt of prompts) expect(prompt).toContain(JSON.stringify(toolNames));
@@ -191,6 +196,11 @@ base_url="${peer.url}"
     expect(builtin).not.toContain('LAZY_AGENT_BODY');
     expect(builtin).toContain('TASK_SPECIFIC_INSTRUCTIONS');
     expect(app.sources.skills).toHaveLength(100);
+    const skillPath = app.sources.skills.find(({ name }) => name === 'skill-099')!.path;
+    for (const prompt of prompts) expect(prompt).toContain(JSON.stringify(skillPath));
+    const body = await app.tools.invoke('read', { path: skillPath, offset: 0, limit: 1000 });
+    expect(outcome(body).status).toBe('succeeded');
+    expect(body.text).toContain('LAZY_SKILL_BODY');
     expect(app.sources.agentDefinitions).toHaveLength(3);
     const list = outcome(await app.tools.invoke('skills_list', { offset: 0 })).result as {
       skills: unknown[];
@@ -224,6 +234,48 @@ base_url="${peer.url}"
     );
   },
 );
+
+test('GPT-Live offers a paged catalog to both models when it exceeds the startup budget', async () => {
+  const opts = workspace(`[profile]
+backend_prompt="Delegation fixture"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+responsesModel="fixture"
+transport="websocket"
+[profile.tools]
+enabled=["agent_list", "agent_submit", "read_live_instructions"]
+`);
+  const description = 'Review the sample repository and summarize the findings. '.repeat(16);
+  for (let index = 0; index < 220; index++)
+    skill(join(opts.home, 'skills'), `fixture-${index}`, description);
+  const voice = voicePeer();
+  const app = start(opts, { liveSockets: voice.factory });
+  close.push(() => app.close());
+  await voiceConnect(app.url);
+  const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
+  for (const prompt of [instructions, delegation.responses.instructions]) {
+    expect(prompt).toContain('[Instruction source 1: skill and agent catalog]');
+    expect(prompt).toContain('This call has no usable read tool.');
+    expect(prompt).toContain('You can use skills only through a configured agent');
+    expect(prompt).not.toContain('fixture-219');
+  }
+  const names = delegation.responses.tools.map(({ name }) => name);
+  expect(names).toContain('read_live_instructions');
+  expect(names).not.toContain('read');
+  let catalog = '';
+  let offset: number | null = 0;
+  while (offset !== null) {
+    const page = await app.tools.invoke('read_live_instructions', { source: 1, offset });
+    const result = outcome(page).result as { text: string; nextOffset: number | null };
+    catalog += result.text;
+    offset = result.nextOffset;
+  }
+  const parsed = JSON.parse(catalog) as { skill_catalog: { skills: { name: string }[] } };
+  expect(parsed.skill_catalog.skills).toHaveLength(220);
+  expect(parsed.skill_catalog.skills.map(({ name }) => name)).toContain('fixture-219');
+});
 
 test('trust excludes native project sources and permits ancestor discovery only inside a trusted boundary', () => {
   const opts = workspace();

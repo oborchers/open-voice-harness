@@ -22,7 +22,7 @@
 
 ### Fixed
 
-- Voice calls describe the tools offered in the call and list configured agents separately. Native skill and agent catalogs stay out of call instructions.
+- Voice calls list callable tools separately from skills and agent definitions. When the call offers file reads, the model can use a skill by reading its instructions through its tools or delegation.
 - `ovh doctor` shows source discovery warnings. Agent frontmatter syntax errors report the file, line and column without printing the source or blocking other agent definitions.
 - Local speech detection ducks voice playback while it waits for a provider user transcript. Brief false alarms let the same response continue. Sustained speech can still interrupt without a transcript, and WebRTC reports count discarded output.
 - GPT-Live answers a typed question as a new request during a call. Ongoing speech no longer causes a false delivery failure.
