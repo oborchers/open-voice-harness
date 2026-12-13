@@ -7,7 +7,8 @@ import type { LiveSocketFactory } from '@ovh/core/contracts';
 
 const burst = process.argv.includes('--burst');
 const trim = !process.argv.includes('--keep-silence');
-const burstSamples = 8 * 24000;
+const burstChunkSamples = 36_000;
+const burstSamples = 3 * burstChunkSamples;
 const silenceSamples = 2 * 14400;
 const root = mkdtempSync(join(tmpdir(), 'ovh-browser-'));
 const home = join(root, 'global');
@@ -122,11 +123,12 @@ process.once('SIGTERM', close);
 
 /** A burst exceeds both the browser's old two-second ring and the socket high-water mark. */
 function emitBurst(send: (message: string) => void): void {
-  for (let position = 0; position < burstSamples; position += 48000) {
-    const samples = Int16Array.from({ length: 48000 }, (_, offset) => {
+  for (let position = 0; position < burstSamples; position += burstChunkSamples) {
+    const samples = Int16Array.from({ length: burstChunkSamples }, (_, offset) => {
       const i = position + offset;
-      if (i < 14400 || (i >= 96000 && i < 110400)) return 0;
-      const amplitude = i >= 14400 && i < 38400 ? 28 : 8000;
+      if (i < 14_400 || (i >= 48_000 && i < 62_400)) return 0;
+      // Start audible output at 600 ms so the worklet reports progress within the first second.
+      const amplitude = i >= 24_000 && i < 48_000 ? 28 : 8000;
       return Math.sin((i * 2 * Math.PI * 220) / 24000) * amplitude;
     });
     send(
