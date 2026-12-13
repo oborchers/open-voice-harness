@@ -29,14 +29,7 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/ovh-app-dark.png">
-    <img src="assets/ovh-app-light.png" width="76%" alt="The Open Voice Harness web app on a desktop during a voice conversation: the user asks for a failing test to be fixed, OVH answers that Codex is on it, and the task panel shows the running task “Run the test suite” with its plan and tools.">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/ovh-app-phone-dark.png">
-    <img src="assets/ovh-app-phone-light.png" width="21%" alt="The same voice conversation on a phone screen, with the Tasks button, Interrupt, Mute and hang up controls and the message field.">
-  </picture>
+  <img src="assets/ovh-app-dark.png" width="100%" alt="The Open Voice Harness web app during a voice conversation: the user asks for a failing test to be fixed, OVH answers that Codex is on it, and the task panel shows the running task “Run the test suite” with its plan and tools.">
 </p>
 
 <p align="center">
@@ -116,6 +109,11 @@ your iPhone or Android phone. The
 [local service guide](docs/local-service.md) sets this up with a Cloudflare
 Tunnel and Google sign-in. Calls on real phones are not verified yet. The
 [iPhone test checklist](docs/iphone-call-test.md) lists what to check.
+
+<p align="center">
+  <img src="assets/ovh-phone-call-dark.png" width="350" alt="A voice conversation on a phone screen with Interrupt, Mute and hang up controls and the message field.">
+  <img src="assets/ovh-phone-tasks-dark.png" width="350" alt="The task drawer on a phone screen: the running task “Run the test suite” with its plan and tools.">
+</p>
 
 ## What you get
 

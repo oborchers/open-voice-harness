@@ -152,13 +152,39 @@ async function converse(page: Page): Promise<void> {
   await page.getByText('A new failure usually starts there.', { exact: false }).waitFor();
 }
 
-const devices: Record<string, BrowserContextOptions> = {
-  app: { viewport: { width: 1200, height: 720 } },
-  'app-phone': { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+const desktop: BrowserContextOptions = {
+  viewport: { width: 960, height: 600 },
+  deviceScaleFactor: 2,
 };
+const phone: BrowserContextOptions = {
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+};
+// The README shows the dark app to every visitor, whatever their GitHub theme is.
+const asset = (name: string) => join(import.meta.dir, `../../assets/ovh-${name}-dark.png`);
 
-/** Each device gets its own server and conversation, so both pictures show the same call. */
-async function capture(browser: Browser, name: string, device: BrowserContextOptions) {
+/** Rounds the corners and adds a thin bezel, so a phone picture reads as a phone in a README. */
+async function frame(browser: Browser, picture: Buffer, path: string) {
+  const page = await browser.newPage({ deviceScaleFactor: 2 });
+  await page.setContent(
+    `<body style="margin:0"><div style="display:inline-block;line-height:0;overflow:hidden;` +
+      `border:6px solid #3a4047;border-radius:48px">` +
+      `<img width="390" src="data:image/png;base64,${picture.toString('base64')}"></div>`,
+  );
+  await page.locator('div').screenshot({ path, omitBackground: true });
+  await page.close();
+}
+
+async function shoot(browser: Browser, page: Page, name: string, framed: boolean) {
+  const picture = await page.screenshot({ animations: 'disabled' });
+  if (framed) await frame(browser, picture, asset(name));
+  else await Bun.write(asset(name), picture);
+}
+
+/** Each device gets its own server and conversation, so all pictures show the same call. */
+async function capture(browser: Browser, name: 'app' | 'phone', device: BrowserContextOptions) {
   const home = join(root, name);
   mkdirSync(home);
   writeFileSync(join(home, 'config.toml'), config);
@@ -172,25 +198,28 @@ async function capture(browser: Browser, name: string, device: BrowserContextOpt
   );
   const page = await browser.newPage({
     ...device,
-    deviceScaleFactor: 2,
     locale: 'en-US',
     timezoneId: 'UTC',
-    colorScheme: 'light',
+    colorScheme: 'dark',
     reducedMotion: 'reduce',
   });
   try {
     page.setDefaultTimeout(30_000);
-    // The task panel is a side bar on wide screens. Phones keep it behind the Tasks button.
-    await page.addInitScript(() => localStorage.setItem('ovh.tasks', 'true'));
+    // The conversation list stays closed, so the call and its task get the room.
+    await page.addInitScript(() => {
+      localStorage.setItem('ovh.conversations', 'false');
+      localStorage.setItem('ovh.tasks', 'true');
+    });
     await page.addInitScript(fakeMicrophone);
     await page.goto(runtime.url);
     await converse(page);
-    for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme });
-      await page.screenshot({
-        path: join(import.meta.dir, `../../assets/ovh-${name}-${colorScheme}.png`),
-        animations: 'disabled',
-      });
+    if (name === 'app') await shoot(browser, page, 'app', false);
+    else {
+      await shoot(browser, page, 'phone-call', true);
+      // Phones keep the tasks in a drawer behind this button.
+      await page.getByRole('button', { name: 'Tasks, 1 running' }).click();
+      await page.getByText('bun test', { exact: true }).waitFor();
+      await shoot(browser, page, 'phone-tasks', true);
     }
   } finally {
     await page.close();
@@ -200,7 +229,8 @@ async function capture(browser: Browser, name: string, device: BrowserContextOpt
 
 const browser = await chromium.launch();
 try {
-  for (const [name, device] of Object.entries(devices)) await capture(browser, name, device);
+  await capture(browser, 'app', desktop);
+  await capture(browser, 'phone', phone);
 } finally {
   await browser.close();
   rmSync(root, { recursive: true, force: true });
