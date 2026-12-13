@@ -444,6 +444,8 @@ export type LiveEvent =
       role: "user" | "assistant";
       text: string;
       providerEventId?: string;
+      providerTiming?: TranscriptTiming;
+      inputId?: string;
       responseId?: string;
     }
   | {
@@ -2330,6 +2332,14 @@ export interface AudioHeader {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptTiming".
+ */
+export interface TranscriptTiming {
+  startMs: number;
+  endMs: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AudioWelcome".
  */
 export interface AudioWelcome {
@@ -3423,6 +3433,8 @@ export interface TranscriptInput {
   taskId?: TaskId;
   messageId?: MessageId;
   typedMessageId?: TypedMessageId;
+  providerTiming?: TranscriptTiming;
+  inputId?: string;
   responseId?: string;
   providerGen?: number;
 }
@@ -3444,6 +3456,8 @@ export interface TranscriptEntry {
   taskId?: TaskId;
   messageId?: MessageId;
   typedMessageId?: TypedMessageId;
+  providerTiming?: TranscriptTiming;
+  inputId?: string;
   responseId?: string;
   providerGen?: number;
 }

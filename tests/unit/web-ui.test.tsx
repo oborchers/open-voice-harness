@@ -177,6 +177,21 @@ test('a playback update removes the hint for the rendered answer only', async ()
     all().filter((node) => node.getAttribute('aria-label') === 'About playback of this answer'),
   ).toHaveLength(1);
 });
+
+test('the sidebar and header follow the complete first voice contribution as it streams', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const first = { ...entry(1, 3, 'user', 'Hi, grü'), inputId: 'opening' };
+  await push(() => {
+    app.events().event({ ...spoken(first), seq: 1 });
+    app.events().event({ ...spoken(entry(1, 4, 'assistant', 'Hello.')), seq: 2 });
+    app.events().event({ ...spoken({ ...first, sequence: 5, text: 'ß dich.' }), seq: 3 });
+  });
+  expect(named('Hi, grüß dich.')).toBeDefined();
+  expect(document.querySelector('main')?.textContent).toContain('Hi, grüß dich.');
+  expect(document.querySelector('[role=log]')?.textContent).toContain('Hello.');
+});
 test('an interrupted answer says where it was cut and offers no playback hint', async () => {
   const app = fakes();
   await render(app);
@@ -396,7 +411,9 @@ test('speech of the running call appears word by word, history at once', async (
   expect(page()).toContain('Write the notes');
   expect(document.querySelector('[role=log] .word')).toBeNull();
   await click('Resume conversation');
-  await push(() => app.events().event(spoken(entry(2, 9, 'user', 'one two three'))));
+  await push(() =>
+    app.events().event(spoken({ ...entry(2, 9, 'user', 'one two three'), providerGen: 1 })),
+  );
   expect(page()).not.toContain('three');
   for (let i = 0; i < 4; i++) await push(app.env.tick);
   expect(

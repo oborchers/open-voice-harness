@@ -106,6 +106,8 @@ export function rememberTranscript(
     role: event.role,
     text: event.text,
     ...(event.responseId ? { responseId: event.responseId } : {}),
+    ...(event.inputId ? { inputId: event.inputId } : {}),
+    ...(event.providerTiming ? { providerTiming: event.providerTiming } : {}),
     providerGen: event.providerGen,
     origin: 'voice',
     hearing: event.role === 'user' ? 'received' : 'uncertain',

@@ -19,7 +19,7 @@ import type {
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
-import { base64, number, object, text } from './protocol';
+import { base64, gptTranscript, number, object, text } from './protocol';
 import { Responses } from './responses';
 import {
   appendContent,
@@ -371,14 +371,7 @@ export class GptLive implements LiveAdapter {
   }
   private transcript(type: string, event: { [key: string]: unknown }): void {
     if (type === gptProviderEvents.outputTranscriptDelta) this.clearTypedInjections();
-    this.emit({
-      type: 'transcript',
-      providerGen: this.generation,
-      role: type === gptProviderEvents.inputTranscriptDelta ? 'user' : 'assistant',
-      text: text(event['delta']),
-      ...(typeof event['event_id'] === 'string' ? { providerEventId: event['event_id'] } : {}),
-      ...(typeof event['response_id'] === 'string' ? { responseId: event['response_id'] } : {}),
-    });
+    this.emit(gptTranscript(type, event, this.generation));
   }
   private clearTypedInjections(): void {
     for (const [id, injection] of this.injections) if (injection.typed) this.injections.delete(id);

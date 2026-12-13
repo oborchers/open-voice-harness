@@ -244,6 +244,27 @@ test('automatic titles join the opening user transcript deltas without a model c
   f.store.close();
 });
 
+test('conversation history and sidebar use the whole opening contribution after overlapping speech', () => {
+  const f = fixture();
+  const user = { role: 'user', origin: 'voice', hearing: 'received' } as const;
+  f.store.transcript(f.first.id, { ...user, text: 'Hi, grü' });
+  f.store.transcript(f.first.id, {
+    role: 'assistant',
+    origin: 'voice',
+    hearing: 'uncertain',
+    text: 'Hello.',
+  });
+  f.store.transcript(f.first.id, { ...user, text: 'ß dich.' });
+  f.store.transcript(f.first.id, { ...user, inputId: 'next', text: 'A separate turn.' });
+  f.db
+    .query("UPDATE conversations SET title='Hi, grü',title_open=0 WHERE session_id=?")
+    .run(f.first.id);
+  const id = conversationId(f.first.id);
+  expect(f.store.conversations.page('/project', id, 1).conversation.title).toBe('Hi, grüß dich.');
+  expect(f.store.conversations.list('/project', 1).conversations[0]?.title).toBe('Hi, grüß dich.');
+  f.store.close();
+});
+
 test('open backend requests keep their task principal bound after a task completes', () => {
   const f = fixture();
   const taskId = parseId('task', 'task_' + '2'.repeat(26));

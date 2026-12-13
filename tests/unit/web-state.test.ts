@@ -87,6 +87,80 @@ test('agent entries are labelled by what the runtime says they are', () => {
   ]);
   expect(items[2]!.text).toBe('{"requestId":"customer-1"}');
 });
+
+test('interleaved transcript deltas update their own contribution across history and live updates', () => {
+  const first = { ...entry(1, 1, 'user', 'Hi, grü'), inputId: 'opening' };
+  const overlap = { ...entry(1, 2, 'assistant', 'Hello'), responseId: 'reply' };
+  const items = threadItems(
+    [first, overlap],
+    {
+      2: { ...overlap, hearing: 'interrupted' },
+      3: { ...first, sequence: 3, text: 'ß dich.' },
+      4: { ...overlap, sequence: 4, text: ' there.' },
+      5: { ...first, sequence: 5, inputId: 'next', text: 'A new question.' },
+      6: { ...overlap, sequence: 6, responseId: 'next', text: 'A new answer.' },
+    },
+    conversationId(1),
+  );
+  expect(
+    items.map(({ id, role, text, playback, fresh }) => ({ id, role, text, playback, fresh })),
+  ).toEqual([
+    { id: '1', role: 'user', text: 'Hi, grüß dich.', playback: undefined, fresh: true },
+    { id: '2', role: 'assistant', text: 'Hello there.', playback: 'interrupted', fresh: true },
+    { id: '5', role: 'user', text: 'A new question.', playback: undefined, fresh: true },
+    { id: '6', role: 'assistant', text: 'A new answer.', playback: 'unconfirmed', fresh: true },
+  ]);
+});
+
+test('saved transcripts without IDs can join a clipped word across a brief overlap', () => {
+  const items = threadItems(
+    [
+      entry(1, 1, 'user', 'Hi, grü'),
+      entry(1, 2, 'assistant', 'Hello.'),
+      entry(1, 3, 'user', 'ß dich.'),
+      entry(1, 4, 'user', ' A separate turn.'),
+    ].map((line, index) => ({
+      ...line,
+      time: new Date(Date.parse(line.time) + [0, 10, 210, 25000][index]!).toISOString(),
+    })),
+    {},
+    conversationId(1),
+  );
+  expect(items.map(({ text }) => text)).toEqual(['Hi, grüß dich.', 'Hello.', 'A separate turn.']);
+});
+
+test('GPT-Live transcript timing keeps delayed fragments together and separates a later turn', () => {
+  const first = entry(1, 1, 'user', 'What is');
+  const fragments = [
+    { ...first, providerTiming: { startMs: 1000, endMs: 1200 } },
+    { ...entry(1, 2, 'assistant', 'Hello.'), providerTiming: { startMs: 1300, endMs: 1400 } },
+    {
+      ...first,
+      sequence: 3,
+      text: ' the time?',
+      time: '2026-12-12T13:00:05.000Z',
+      providerTiming: { startMs: 1200, endMs: 1700 },
+    },
+    {
+      ...first,
+      sequence: 4,
+      text: 'Another question.',
+      providerTiming: { startMs: 7400, endMs: 7550 },
+    },
+    {
+      ...first,
+      sequence: 5,
+      text: 'earlier material',
+      providerTiming: { startMs: 100, endMs: 300 },
+    },
+  ];
+  expect(threadItems(fragments, {}, conversationId(1)).map(({ text }) => text)).toEqual([
+    'What is the time?',
+    'Hello.',
+    'Another question.',
+    'earlier material',
+  ]);
+});
 test('mode and cancellation questions keep their own wording', () => {
   const base = permission() as unknown as Request;
   const input = permission().data.input;

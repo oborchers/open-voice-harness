@@ -156,6 +156,7 @@ export function SearchResult(data: unknown): data is import('../contracts/genera
 export function SearchConfig(data: unknown): data is import('../contracts/generated').SearchConfig;
 export function WebFetchConfig(data: unknown): data is import('../contracts/generated').WebFetchConfig;
 export function TranscriptAttachment(data: unknown): data is import('../contracts/generated').TranscriptAttachment;
+export function TranscriptTiming(data: unknown): data is import('../contracts/generated').TranscriptTiming;
 export function TranscriptInput(data: unknown): data is import('../contracts/generated').TranscriptInput;
 export function TranscriptEntry(data: unknown): data is import('../contracts/generated').TranscriptEntry;
 export function ConversationPage(data: unknown): data is import('../contracts/generated').ConversationPage;

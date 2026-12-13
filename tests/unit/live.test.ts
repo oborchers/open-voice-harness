@@ -196,6 +196,21 @@ test('steering records real socket acceptance and preserves supplied transcript 
     providerEventId: 'provider-event',
     responseId: 'answer-1',
   });
+  s.receive({
+    type: 'session.input_transcript.delta',
+    delta: 'Question',
+    event_id: 'input-event',
+    start_ms: 1600,
+    end_ms: 3400,
+  });
+  expect(s.events.at(-1)).toEqual({
+    type: 'transcript',
+    providerGen: 1,
+    role: 'user',
+    text: 'Question',
+    providerEventId: 'input-event',
+    providerTiming: { startMs: 1600, endMs: 3400 },
+  });
   const context = { interruptionId: 'stop-1', responseId: 'answer-1' };
   expect(s.live.steer(profileText('Stop.'), context)).toBe(true);
   expect(s.events.at(-1)).toMatchObject({
