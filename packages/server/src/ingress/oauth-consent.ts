@@ -1,4 +1,5 @@
 import { cookie, cookieHeader, type BrowserAuth } from './browser-auth';
+import { escapeHtml, htmlPage } from './html-page';
 
 interface Authorization {
   clientId: string;
@@ -18,11 +19,7 @@ interface Flow {
 }
 const transactionCookie = '__Host-ovh-oauth';
 const seconds = 300;
-const headers = {
-  'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer',
-  'Content-Security-Policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'",
-};
+const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 function consentHeaders(target: string) {
   const origin = new URL(target).origin;
   return {
@@ -31,35 +28,40 @@ function consentHeaders(target: string) {
   };
 }
 function invalid(status = 403): Response {
-  return new Response('OAuth authorization is unavailable or expired. Restart from the client.', {
+  return htmlPage(
+    {
+      title: 'Authorization unavailable',
+      heading: 'Authorization unavailable',
+      body: '<p>OAuth authorization is unavailable or expired. Restart from the client.</p>',
+    },
     status,
     headers,
-  });
-}
-function escaped(text: string): string {
-  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  );
 }
 function consentPage(flow: Flow): Response {
-  const name = escaped(flow.input.clientName ?? flow.input.clientId);
-  const target = escaped(flow.input.redirectUri);
-  const actions = flow.input.submit ? ' This client can also submit agent jobs.' : '';
-  return new Response(
-    `<!doctype html><html lang="en"><title>Authorize client</title><h1>Authorize client</h1>
-<p>Client name (provided by the client): <strong>${name}</strong></p>
-<p>Callback: ${target}</p><p>Allow this client to use your Open Voice Harness for its own messages and tasks?${actions}</p>
+  const name = escapeHtml(flow.input.clientName ?? flow.input.clientId);
+  const target = escapeHtml(flow.input.redirectUri);
+  const agentJobs = flow.input.submit
+    ? '<li class="warn">This client can also submit agent jobs.</li>'
+    : '';
+  return htmlPage(
+    {
+      title: 'Authorize client',
+      heading: 'Authorize client',
+      wide: true,
+      body: `<dl><dt>Client name (provided by the client)</dt><dd><strong><bdi>${name}</bdi></strong></dd><dt>Callback</dt><dd><bdi>${target}</bdi></dd></dl>
+<p>Allow this client to use your Open Voice Harness?</p>
+<ul><li>Use it for its own messages and tasks.</li>${agentJobs}</ul>
 <form method="post" action="/oauth/consent">
 <input type="hidden" name="confirm" value="${flow.form}">
-<button name="decision" value="allow">Allow</button>
-<button name="decision" value="deny">Deny</button>
-</form></html>`,
-    {
-      headers: {
-        ...consentHeaders(flow.input.redirectUri),
-        // Preserve the browser's Origin header on the same-origin confirmation POST.
-        'Referrer-Policy': 'same-origin',
-        'Content-Type': 'text/html; charset=utf-8',
-      },
+<div class="choices"><button class="action" name="decision" value="allow">Allow</button>
+<button class="action outline" name="decision" value="deny">Deny</button></div>
+</form>`,
     },
+    200,
+    // Preserve the browser's Origin header on the same-origin confirmation POST.
+    { ...headers, 'Referrer-Policy': 'same-origin' },
+    new URL(flow.input.redirectUri).origin,
   );
 }
 

@@ -498,7 +498,13 @@ for (const fault of [...invalidTokens, 'denied', 'unverified'] as const)
     });
     expect(response.status).toBe(403);
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
-    expect(await response.text()).toBe('Sign-in failed');
+    const html = await response.text();
+    expect(html).toContain(
+      fault === 'denied' || fault === 'unverified'
+        ? '<h1>No access</h1>'
+        : '<h1>Sign-in failed</h1>',
+    );
+    expect(html).not.toContain(email[0]!.value);
   });
 
 test('binds state and PKCE to a one-use browser transaction and ignores free return paths', async () => {

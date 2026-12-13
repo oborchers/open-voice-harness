@@ -1,3 +1,5 @@
+import { pages, signInLabel } from './auth-pages';
+import { htmlPage } from './html-page';
 import { isConversationPath } from './conversation-api';
 import type { OidcConfig } from '@ovh/core/contracts';
 import type { BrowserSessions, BrowserSession } from '@ovh/core';
@@ -44,19 +46,10 @@ function redirect(location: string, setCookie: string): Response {
     },
   });
 }
-function denied(request: Request, status = 401): Response {
-  if (new URL(request.url).pathname.startsWith('/v1/'))
-    return Response.json(
-      { error: status === 401 ? 'Sign-in required' : 'Forbidden' },
-      { status, headers: { 'Cache-Control': 'no-store' } },
-    );
-  return new Response(
-    '<!doctype html><html lang="en"><title>Sign in</title><h1>Sign-in required</h1><a href="/auth/login">Sign in</a></html>',
-    {
-      status,
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
-    },
-  );
+class Refusal extends Error {
+  constructor(readonly page: 'attemptExpired' | 'noAccess') {
+    super(page);
+  }
 }
 export class BrowserAuth {
   private readonly pending = new Map<
@@ -67,6 +60,7 @@ export class BrowserAuth {
   private readonly idle: number;
   private readonly maximum: number;
   private readonly context: string;
+  private readonly label: string;
   constructor(
     private readonly settings: OidcConfig,
     private readonly origin: string,
@@ -76,6 +70,7 @@ export class BrowserAuth {
     this.idle = (settings.session_seconds ?? 604800) * 1000;
     this.maximum = (settings.max_session_seconds ?? 2592000) * 1000;
     this.context = JSON.stringify([settings.issuer, settings.client_id]);
+    this.label = signInLabel(settings.issuer);
   }
   private currentSession(id: string): BrowserSession | undefined {
     if (!id) return;
@@ -89,6 +84,16 @@ export class BrowserAuth {
       )
     )
       return session;
+  }
+  private denied(request: Request, status = 401): Response {
+    if (new URL(request.url).pathname.startsWith('/v1/'))
+      return Response.json(
+        { error: status === 401 ? 'Sign-in required' : 'Forbidden' },
+        { status, headers: { 'Cache-Control': 'no-store' } },
+      );
+    if (status === 403) return htmlPage(pages.notAllowed(`${this.origin}/`), status);
+    const page = cookie(request, sessionCookie) ? pages.sessionExpired : pages.signIn;
+    return htmlPage(page(this.label), status);
   }
   private session(request: Request): BrowserSession | undefined {
     const id = cookie(request, sessionCookie);
@@ -108,8 +113,8 @@ export class BrowserAuth {
   authenticate(request: Request): BrowserSession | Response {
     const path = new URL(request.url).pathname;
     if (!this.isPublicRequest(request) || !this.allowsOrigin(request, path))
-      return denied(request, 403);
-    return this.session(request) ?? denied(request);
+      return this.denied(request, 403);
+    return this.session(request) ?? this.denied(request);
   }
   private allowsOrigin(request: Request, path: string): boolean {
     const origin = request.headers.get('origin');
@@ -144,17 +149,14 @@ export class BrowserAuth {
   async route(request: Request): Promise<Response | undefined> {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/auth/')) return;
-    if (!this.isPublicRequest(request)) return denied(request, 403);
+    if (!this.isPublicRequest(request)) return this.denied(request, 403);
     try {
       return await this.authRoute(request, url);
-    } catch {
-      return new Response('Sign-in failed', {
-        status: 403,
-        headers: {
-          'Cache-Control': 'no-store',
-          'Referrer-Policy': 'no-referrer',
-          'Set-Cookie': cookieHeader(transactionCookie, '', 0),
-        },
+    } catch (error) {
+      const page = error instanceof Refusal ? pages[error.page] : pages.failed;
+      return htmlPage(page(this.label), 403, {
+        'Referrer-Policy': 'no-referrer',
+        'Set-Cookie': cookieHeader(transactionCookie, '', 0),
       });
     }
   }
@@ -200,7 +202,7 @@ export class BrowserAuth {
     const id = cookie(request, transactionCookie);
     const pending = this.pending.get(id);
     if (!pending?.transaction || pending.expires <= this.protocol.now())
-      throw new Error('Invalid login transaction');
+      throw new Refusal('attemptExpired');
     const { transaction } = pending;
     const state = url.searchParams.getAll('state');
     if (state.length !== 1 || state[0] !== transaction.state) {
@@ -232,7 +234,7 @@ export class BrowserAuth {
         claims['email'].toLowerCase() === value.toLowerCase()
       );
     });
-    if (!user) throw new Error('User not allowed');
+    if (!user) throw new Refusal('noAccess');
     const token = this.protocol.random();
     const location = resume?.(request, token) ?? '/';
     this.invalidate(cookie(request, sessionCookie));
@@ -252,7 +254,7 @@ export class BrowserAuth {
     return response;
   }
   private logout(request: Request): Response {
-    if (request.headers.get('origin') !== this.origin) return denied(request, 403);
+    if (request.headers.get('origin') !== this.origin) return this.denied(request, 403);
     this.pending.delete(cookie(request, transactionCookie));
     const id = cookie(request, sessionCookie);
     const session = this.currentSession(id);
@@ -262,36 +264,17 @@ export class BrowserAuth {
     } else {
       this.invalidate(id);
     }
-    const response = new Response(
-      '<!doctype html><html lang="en"><title>Signed out</title><h1>Signed out</h1><a href="/auth/login">Sign in</a></html>',
-      {
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'Referrer-Policy': 'no-referrer',
-          'Set-Cookie': cookieHeader(sessionCookie, '', 0),
-          'Content-Security-Policy':
-            "default-src 'none'; form-action 'self'; frame-ancestors 'none'",
-        },
-      },
-    );
+    const response = htmlPage(pages.signedOut(this.label), 200, {
+      'Referrer-Policy': 'no-referrer',
+      'Set-Cookie': cookieHeader(sessionCookie, '', 0),
+    });
     response.headers.append('Set-Cookie', cookieHeader(transactionCookie, '', 0));
     return response;
   }
   private account(request: Request): Response {
     const session = this.session(request);
-    if (!session) return denied(request);
-    return new Response(
-      `<!doctype html><html lang="en"><title>Sign-in</title><h1>Signed in</h1><p>Sign-in remains active while you use the page or audio. Sign in again by ${new Date(session.deadline).toISOString()}.</p><form method="post" action="/auth/logout"><button>Sign out</button></form><a href="/">Conversation</a></html>`,
-      {
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'Content-Security-Policy':
-            "default-src 'none'; form-action 'self'; frame-ancestors 'none'",
-        },
-      },
-    );
+    if (!session) return this.denied(request);
+    return htmlPage(pages.account(session.deadline));
   }
   watch(request: Request, expired: () => void): () => void {
     const id = cookie(request, sessionCookie);
