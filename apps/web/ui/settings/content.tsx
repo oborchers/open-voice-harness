@@ -18,6 +18,7 @@ import { Account, Advanced, McpServers } from './file-pages';
 import { Personalization } from './personalization';
 import { Loaded, LoadResult } from './loaded';
 import { pathOf, type PageId } from './pages';
+import { ReadOnlyCapabilities } from './read-only-capabilities';
 
 export interface ContentProps {
   ports: Ports;
@@ -76,7 +77,11 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
       );
     case 'agents':
       return (
-        <UnlockPanel api={api} openKeys={openKeys}>
+        <UnlockPanel
+          api={api}
+          openKeys={openKeys}
+          readOnly={<ReadOnlyCapabilities api={api} page={page} signIn={signIn} />}
+        >
           {(settings, unlock) => (
             <>
               <UnlockAgents settings={settings} unlock={unlock} />
@@ -87,7 +92,11 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
       );
     case 'tools':
       return (
-        <UnlockPanel api={api} openKeys={openKeys}>
+        <UnlockPanel
+          api={api}
+          openKeys={openKeys}
+          readOnly={<ReadOnlyCapabilities api={api} page={page} signIn={signIn} />}
+        >
           {(settings, unlock) => (
             <>
               <UnlockTools settings={settings} unlock={unlock} />

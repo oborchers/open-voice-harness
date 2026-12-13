@@ -47,15 +47,15 @@ export const groups = [
         id: 'agents',
         label: 'Agents',
         icon: Bot,
-        description: 'Coding agents the voice can use, and agents that can talk to you.',
-        chips: ['This profile', 'Applies when idle, else press Apply'],
+        description: 'Coding agents the voice can use and connections from other agents.',
+        chips: ['This profile'],
       },
       {
         id: 'tools',
         label: 'Tools',
         icon: Wrench,
         description: 'What the voice may do on this computer, including web search.',
-        chips: ['This profile', 'Applies when idle, else press Apply'],
+        chips: ['This profile'],
       },
       {
         id: 'mcp',

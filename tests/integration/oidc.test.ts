@@ -5,7 +5,7 @@ import { recoveryProcess } from './recovery-helper';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createToken, trust } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { parseId } from '@ovh/core/contracts';
@@ -558,6 +558,73 @@ test('binds state and PKCE to a one-use browser transaction and ignores free ret
   expect(new URL(fixed.headers.get('location')!).searchParams.get('redirect_uri')).toBe(
     `${origin}/auth/callback`,
   );
+});
+
+test('hosted OIDC shows running capability settings and refuses capability writes', async () => {
+  const s = setup();
+  const folder = join(s.options.home, 'profiles', 'default');
+  mkdirSync(folder, { recursive: true });
+  const profile = `config_version=1
+[profile.agents.codex]
+backend="acp"
+harness="codex"
+command="/private/fixture-codex"
+[profile.tools]
+enabled=["bash"]
+`;
+  const unlock = `config_version=1
+[profile.tools]
+enabled=["read"]
+[profile.agents.claude]
+backend="acp"
+harness="claude"
+command="fixture-claude"
+[profile.agent_jobs]
+agents=["claude"]
+`;
+  const profileFile = join(folder, 'profile.toml');
+  const unlockFile = join(folder, 'unlock.toml');
+  writeFileSync(profileFile, profile);
+  writeFileSync(unlockFile, unlock);
+  const app = launch(s);
+  const { cookie } = await login(app);
+  const headers = { Cookie: cookie, Origin: origin };
+  // An unapplied edit on disk must not replace the running settings.
+  const pending = unlock.replace('enabled=["read"]', 'enabled=["bash"]');
+  writeFileSync(unlockFile, pending);
+  const response = await app.request('/v1/settings/effective', { headers });
+  expect(response.status).toBe(200);
+  const text = await response.text();
+  expect(text).not.toContain(s.root);
+  expect(text).not.toContain('fixture-codex');
+  expect(text).not.toContain('fixture-claude');
+  const { capabilities } = JSON.parse(text) as import('@ovh/core/contracts').BrowserEffectiveConfig;
+  expect(capabilities?.profileFile).toBe(
+    `./${basename(s.options.home)}/profiles/default/profile.toml`,
+  );
+  expect(capabilities?.tools).toContainEqual({ label: 'read', value: true, source: 'unlock' });
+  expect(capabilities?.tools).toContainEqual({ label: 'bash', value: false, source: 'unlock' });
+  expect(capabilities?.agents).toEqual([
+    { label: 'claude', value: true, source: 'unlock' },
+    { label: 'codex', value: true, source: 'profile' },
+    { label: 'pi', value: false, source: 'defaults' },
+  ]);
+  expect(capabilities?.handWork).toContainEqual({ label: 'claude', value: true, source: 'unlock' });
+  expect((await app.request('/v1/settings/capabilities', { headers })).status).toBe(403);
+  for (const [path, method, body] of [
+    ['/v1/settings/capabilities', 'PUT', { tools: { bash: true } }],
+    ['/v1/settings/capabilities/apply', 'POST', {}],
+    ['/v1/settings/coding-agents', 'POST', { action: 'create', sender: 'fixture' }],
+  ] as const) {
+    const write = await app.request(path, {
+      method,
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(write.status).toBe(403);
+  }
+  expect(readFileSync(unlockFile, 'utf8')).toBe(pending);
+  expect(readFileSync(profileFile, 'utf8')).toBe(profile);
 });
 
 test('verified email matching is case-insensitive, credentials rotate, and hashed sessions survive restart', async () => {

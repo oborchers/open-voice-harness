@@ -64,19 +64,16 @@ function useUnlock(api: Api, openKeys: () => void) {
 export function UnlockPanel({
   api,
   openKeys,
+  readOnly,
   children,
 }: {
   api: Api;
   openKeys: () => void;
+  readOnly: ReactNode;
   children: (settings: CapabilitySettings, unlock: Unlock) => ReactNode;
 }) {
   const { settings, loadError, notice, load, unlock, apply } = useUnlock(api, openKeys);
-  if (loadError === 'remote')
-    return (
-      <p className="text-sm text-muted">
-        These settings are only available on the computer that runs OVH, at its local address.
-      </p>
-    );
+  if (loadError === 'remote') return readOnly;
   if (loadError)
     return (
       <div className="space-y-3">

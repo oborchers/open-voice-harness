@@ -60,6 +60,11 @@ const groups: { title: string; tools: Tool[] }[] = [
   },
 ];
 
+export function toolLabel(name: string): string {
+  if (name === 'web_search') return 'Web search';
+  return groups.flatMap(({ tools }) => tools).find((tool) => tool.name === name)?.label ?? name;
+}
+
 export function UnlockTools({
   settings,
   unlock,
