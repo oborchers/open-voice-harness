@@ -219,3 +219,69 @@ test('MCP result pages respect session storage capacity and evict the oldest ref
     'MCP result storage capacity',
   );
 });
+
+test('OAuth refresh reuses a grant rotated elsewhere and cannot restore a removed grant', async () => {
+  const resource = 'https://tools.example.test/mcp';
+  const client = { client_id: 'fixture-client' };
+  const makeGrant = (token: string, refresh?: string) => ({
+    resource,
+    client,
+    tokens: {
+      access_token: token,
+      token_type: 'Bearer',
+      ...(refresh ? { refresh_token: refresh } : {}),
+    },
+  });
+  const original = makeGrant('original', 'original-refresh');
+  const rotated = makeGrant('rotated', 'rotated-refresh');
+  let grant: JsonValue | undefined = original;
+  let afterChallenge: JsonValue | undefined = rotated;
+  const provider = () =>
+    new McpOAuth(
+      {
+        name: 'private',
+        source: 'global',
+        config: { transport: 'http', url: resource, oauth: true },
+      },
+      {
+        cwd: '/',
+        digest,
+        scheduler: { after: () => () => {} },
+        now: () => 0,
+        nonce: () => 'fixture-state',
+        environment: () => ({}),
+        readGrant: () => grant,
+        writeGrant: () => {
+          throw new Error('Refresh should not overwrite another process');
+        },
+        withGrantLock: (_server, _signal, work) => work(),
+        callback: () => {
+          throw new Error('Unexpected browser login');
+        },
+        fetch: (url, init) => {
+          expect(url).toBe(resource);
+          if (new Headers(init?.headers).get('Authorization') === 'Bearer rotated')
+            return Promise.resolve(new Response(null, { status: 204 }));
+          grant = afterChallenge;
+          return Promise.resolve(
+            new Response(null, {
+              status: 403,
+              headers: { 'WWW-Authenticate': 'Bearer error="insufficient_scope"' },
+            }),
+          );
+        },
+      },
+    );
+  const first = provider();
+  expect((await first.fetch(resource)).status).toBe(204);
+  expect(first.isCurrent()).toBe(true);
+  afterChallenge = undefined;
+  grant = original;
+  const removed = provider();
+  const rejected = removed.fetch(resource);
+  expect(rejected).rejects.toThrow('Unauthorized');
+  await rejected.catch(() => {});
+  expect(removed.isCurrent()).toBe(false);
+  grant = afterChallenge = makeGrant('access-only');
+  expect(provider().fetch(resource)).rejects.toThrow('Unauthorized');
+});
