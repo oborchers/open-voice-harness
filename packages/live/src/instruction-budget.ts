@@ -4,16 +4,15 @@ import { gptConnectionOptions } from './adapter-settings';
 import { countAppendTokens, preloadTokenizer } from './gpt-injection';
 
 export const gptInstructionLimit = 16384;
+export const gptStartupInstructionBudget = Math.floor(gptInstructionLimit * 0.95);
 export const gemini4LiveContext = 131072;
 
-/** GPT-Live uses the local OpenAI tokenizer. For Gemini use UTF-8 bytes as a
- * conservative estimate, since Google does not ship a tokenizer for Live. */
+/** Offline estimate using the OpenAI o200k_base tokenizer. Gemini does not
+ * offer an offline count for Live, so use the same estimate with headroom. */
 export function liveInstructionSize(adapter: string, value: string): number {
-  if (adapter === 'gpt-live') {
-    preloadTokenizer();
-    return countAppendTokens(value);
-  }
-  return new TextEncoder().encode(value).length;
+  preloadTokenizer();
+  const tokens = countAppendTokens(value);
+  return adapter === 'gemini-live' ? Math.ceil(tokens * 1.05) : tokens;
 }
 
 export function geminiInstructionLimit(model: string | undefined): number | undefined {
@@ -38,7 +37,8 @@ export function liveCanReadInstructions(
 export function liveInstructionMeasurement(adapter: string) {
   return {
     size: (value: string) => liveInstructionSize(adapter, value),
-    unit: adapter === 'gpt-live' ? 'estimated tokens' : 'UTF-8 bytes',
+    unit: 'estimated tokens',
+    canAppend: adapter === 'gpt-live',
     includesHistoryBoundary: adapter === 'gemini-live',
   };
 }

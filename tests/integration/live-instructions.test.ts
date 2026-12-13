@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 const reader = 'read_live_instructions';
-const gptLimit = 16384;
+const gptLimit = 15564;
 const geminiBudget = 131072;
 const gpt = 'gpt-live';
 const gemini = 'gemini-live';
@@ -41,7 +41,7 @@ async function recoverSource(get: (offset: number) => Promise<Page>) {
   while (offset !== null) {
     const page: Page = await get(offset);
     expect(page.source.endsWith('/AGENTS.md')).toBe(true);
-    expect(page.text.length).toBeLessThanOrEqual(513);
+    expect(new TextEncoder().encode(JSON.stringify(page.text)).length).toBeLessThanOrEqual(16384);
     if (page.nextOffset !== null) expect(page.nextOffset).toBeGreaterThan(offset);
     offset = page.nextOffset;
     text += page.text;
@@ -49,33 +49,33 @@ async function recoverSource(get: (offset: number) => Promise<Page>) {
   return text;
 }
 
-test('GPT-Live bounds real startup instructions and offers every byte of a long rule', async () => {
+test('GPT-Live appends trusted overflow after session start even with tools disabled', async () => {
   const p = provider();
-  const opts = options(gpt);
+  const opts = options(gpt, '[profile.tools]\nenabled=[]');
   const rules = overflow(1900);
   expect(liveInstructionSize(gpt, rules)).toBeGreaterThan(gptLimit);
   put(join(opts.home, 'AGENTS.md'), rules);
   const app = start(opts, { liveSockets: p.factory });
   close.push(() => app.close());
   await client(app.url, close);
-  const session = p.requests.find((value) => value['type'] === 'session.start')!['session'] as {
+  const session = p.requests[0]!['session'] as {
     instructions: string;
-    delegation: { responses: { tools: { name: string }[] } };
+    delegation: { responses: { tools?: { name: string }[] } };
   };
   expect(liveInstructionSize(gpt, session.instructions)).toBeLessThanOrEqual(gptLimit);
   expect(session.instructions).toContain(core);
-  expect(session.instructions).toContain(`Read source 1 with ${reader}`);
-  expect(session.delegation.responses.tools.map(({ name }) => name)).toContain(reader);
-  const reply = p.result('first-page');
-  p.call('first-page', reader, { source: 1, offset: 0 });
-  expect((await reply).item.output).toContain(rules.slice(0, 40));
-  expect(
-    await recoverSource(async (offset) => {
-      const result = outcome(await app.tools.invoke(reader, { source: 1, offset }));
-      expect(result.status).toBe('succeeded');
-      return result.result as Page;
-    }),
-  ).toBe(rules);
+  expect(session.instructions).toContain('Wait for [End of startup instructions]');
+  expect(session.delegation.responses.tools).toBeUndefined();
+  const packets = p.requests.filter((value) => value['type'] === 'session.instructions.append');
+  const content = packets
+    .map((part) => {
+      expect(part['delegation_id']).toBeNull();
+      const text = part['content'] as string;
+      expect(liveInstructionSize(gpt, text)).toBeLessThanOrEqual(500);
+      return text;
+    })
+    .join('');
+  expect(content).toBe('[Instruction source 1]\n' + rules + '\n[End of startup instructions]');
 });
 
 function geminiPeer() {
@@ -131,17 +131,25 @@ test('Gemini sends core system instructions and returns referenced rule pages th
   const instructions = setup.systemInstruction.parts.map(({ text }) => text).join('');
   expect(liveInstructionSize(gemini, instructions)).toBeLessThan(geminiBudget);
   expect(instructions).toContain(core);
-  expect(instructions).toContain(`Read source 1 with ${reader}`);
+  expect(instructions).toContain('[Instruction source 1:');
+  expect(instructions).toContain(reader);
   expect(setup.tools[0]!.functionDeclarations.map(({ name }) => name)).toContain(reader);
   const result = (await p.page(1, 0)) as {
     toolResponse: {
       functionResponses: { response: { output: { status: string; result: Page } } }[];
     };
   };
-  expect(result.toolResponse.functionResponses[0]!.response.output).toMatchObject({
-    status: 'succeeded',
-    result: { text: rules.slice(0, 512), nextOffset: 512 },
-  });
+  const first = result.toolResponse.functionResponses[0]!.response.output;
+  expect(first.status).toBe('succeeded');
+  expect(first.result.text.length).toBeGreaterThan(8000);
+  expect(first.result.text).toBe(rules.slice(0, first.result.nextOffset!));
+  expect(
+    await recoverSource(async (offset) => {
+      const reply = outcome(await app.tools.invoke(reader, { source: 1, offset }));
+      expect(reply.status).toBe('succeeded');
+      return reply.result as Page;
+    }),
+  ).toBe(rules);
 });
 
 function startupSignal(url: string) {
@@ -163,7 +171,7 @@ test('disabled reader fails before connecting and reports the rule path and meas
   const p = provider();
   const opts = options(gpt, '[profile.tools]\nenabled=[]');
   const path = join(opts.home, 'AGENTS.md');
-  const rules = overflow(1900);
+  const rules = overflow(12000);
   put(path, rules);
   const connected = spyOn(p.factory, 'open');
   const app = start(opts, { liveSockets: p.factory });

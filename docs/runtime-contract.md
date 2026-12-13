@@ -1573,8 +1573,10 @@ for actual OVH backends. Skill-internal `agents/openai.yaml` is not a subagent.
 
 Skill tools and definition reads use profile tool selection, `pre_tool`, the
 call journal and external envelopes. Skill origin trust never bypasses the gate.
-Resources always carry `trusted: false`. If Live startup instructions exceed the selected provider budget, OVH replaces
-oversized rule or catalog sources with references to `read_live_instructions`.
+Resources always carry `trusted: false`. If Live startup instructions exceed the selected provider budget, GPT-Live
+sends additional rules as trusted appends when its context budget has room.
+Otherwise OVH replaces oversized rule or catalog sources with references to
+`read_live_instructions`.
 Follow `nextOffset` from zero until it is null to retrieve the resolved source.
 The tool follows the profile tool selection and normal effect gate. If the tool
 is unavailable or the core instructions are too large, the call stops locally

@@ -1,7 +1,7 @@
 import { contextBridgeRatio } from '@ovh/core/contracts';
 import type { LiveConnect, LiveRecordingHistory } from '@ovh/core/contracts';
-import { countAppendTokens } from './gpt-injection';
-import { gptInstructionLimit, assertLiveInstructionLimit } from './instruction-budget';
+import { appendTokenCount, countAppendTokens } from './gpt-injection';
+import { gptStartupInstructionBudget, assertLiveInstructionLimit } from './instruction-budget';
 import { startup } from './protocol';
 
 type Startup = ReturnType<typeof startup>;
@@ -10,10 +10,12 @@ type Message = Startup['session']['input'][number];
 export function startupContext(
   input: LiveConnect,
   window: number,
+  overflow: readonly string[] = [],
 ): { event: Startup; used: number; omitted: number; admitted?: LiveRecordingHistory } {
+  assertLiveInstructionLimit('gpt-live', input.instructions, gptStartupInstructionBudget);
   // Keep the 85% startup budget aligned with bridge admission. See docs/runtime-contract.md.
-  const limit = Math.floor(window * contextBridgeRatio(input.contextRenewalRatio));
-  assertLiveInstructionLimit('gpt-live', input.instructions, gptInstructionLimit);
+  const budget = Math.floor(window * contextBridgeRatio(input.contextRenewalRatio));
+  const limit = budget - appendTokenCount(overflow);
   const event = startup(input);
   const messages = event.session.input;
   event.session.input = [];

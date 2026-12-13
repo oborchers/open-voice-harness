@@ -6059,6 +6059,9 @@
           "instructions": {
             "$ref": "#/components/schemas/ProfileText"
           },
+          "instructionOverflow": {
+            "$ref": "#/components/schemas/ProfileText"
+          },
           "history": {
             "type": "array",
             "items": {

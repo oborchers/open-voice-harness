@@ -200,8 +200,16 @@ test('WebRTC posts bounded startup instructions when a rule is oversized', async
     }
   ).session;
   expect(liveInstructionSize('gpt-live', instructions)).toBeLessThanOrEqual(16384);
-  expect(instructions).toContain('Read source 1 with read_live_instructions');
-  expect(delegation.responses.tools.map(({ name }) => name)).toContain('read_live_instructions');
+  expect(instructions).toContain('Wait for [End of startup instructions]');
+  expect(delegation.responses.tools.map(({ name }) => name)).not.toContain(
+    'read_live_instructions',
+  );
+  expect(
+    p.commands
+      .filter((value) => value['type'] === 'session.instructions.append')
+      .map((value) => value['content'])
+      .join(''),
+  ).toBe('[Instruction source 1]\n' + rules + '\n[End of startup instructions]');
 });
 
 test('real signaling creates one server-authorized session, attaches before answer, and never logs SDP', async () => {

@@ -1853,6 +1853,9 @@
         "instructions": {
           "$ref": "#/$defs/ProfileText"
         },
+        "instructionOverflow": {
+          "$ref": "#/$defs/ProfileText"
+        },
         "history": {
           "type": "array",
           "items": {

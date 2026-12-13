@@ -2187,6 +2187,7 @@ export interface IdleCapabilities {
  */
 export interface LiveConnect {
   instructions: ProfileText;
+  instructionOverflow?: ProfileText;
   history: HistoryItem[];
   providerGen: number;
   model?: string;

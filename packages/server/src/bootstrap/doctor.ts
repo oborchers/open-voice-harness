@@ -1,7 +1,7 @@
 import { LiveInstructionsTooLong } from '../ingress/relay-output';
 import {
   instructionCore,
-  instructionReader,
+  instructionReaderEnabled,
   instructionSources,
   planLiveInstructions,
   sourceSizes,
@@ -73,19 +73,18 @@ function instructionChecks(
       ? `${new Date().toISOString()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
       : undefined,
   );
-  const allow = profile.tools?.enabled;
   try {
-    const { referenced } = planLiveInstructions(
+    const { deferredSources, delivery } = planLiveInstructions(
       input,
       instructionSources(sources),
       resolved,
-      !allow || allow.includes(instructionReader),
+      instructionReaderEnabled(profile),
     );
-    return referenced.length
+    return deferredSources.length
       ? [
           {
             status: 'WARN',
-            message: `Some Live instructions exceed the inline budget and will be read on demand. ${sourceSizes(referenced, input.adapter)}`,
+            message: `Some Live instructions exceed the inline budget. ${delivery === 'append' ? 'The provider will receive them after startup.' : 'The model can read them on demand.'} ${sourceSizes(deferredSources, input.adapter)}`,
           },
         ]
       : [];

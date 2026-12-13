@@ -21,9 +21,15 @@ import type {
 } from '@ovh/core/contracts';
 import { base64, number, object, text } from './protocol';
 import { Responses } from './responses';
-import { appendContent, countAppendTokens, fitsAppend, splitForAppend } from './gpt-injection';
+import {
+  appendContent,
+  appendTokenCount,
+  fitsAppend,
+  instructionAppends,
+  splitForAppend,
+} from './gpt-injection';
 import { startupContext } from './gpt-context';
-import { gptInstructionLimit } from './instruction-budget';
+import { gptStartupInstructionBudget } from './instruction-budget';
 import { ClientDispatcher } from './client-dispatcher';
 import { GptAudio } from './gpt-audio';
 import { GptRecording, socketForkStart } from './gpt-recording';
@@ -43,7 +49,7 @@ export const gptLiveCapabilities: LiveCapabilities = {
   resume: 'unsupported',
   typedInput: 'acknowledged',
   contextLimit: 128000,
-  instructionLimit: gptInstructionLimit,
+  instructionLimit: gptStartupInstructionBudget,
   autoRollover: 'supported',
   idleCapabilities: {
     activeBilling: { currency: 'USD', perMinute: gptActiveUsdPerMinute, roundingSeconds: 1 },
@@ -55,6 +61,8 @@ export const gptLiveCapabilities: LiveCapabilities = {
     initializationSeconds: null,
   },
 };
+
+const startupInstructionEvent = 'startup_instruction_';
 
 const transcriptEvents: readonly string[] = [
   gptProviderEvents.inputTranscriptDelta,
@@ -99,6 +107,7 @@ export class GptLive implements LiveAdapter {
   private forkContextId: string | undefined;
   private admitted: LiveRecordingHistory | undefined;
   private omittedOnFallback = 0;
+  private startupInstructions: string[] = [];
   constructor(
     private readonly factory: LiveSocketFactory,
     private readonly scheduler?: Scheduler,
@@ -128,9 +137,14 @@ export class GptLive implements LiveAdapter {
     const connection = gptConnectionOptions(input.options);
     this.validate(input, connection);
     const { delegation, audioFormat } = connection;
-    const context = startupContext(input, this.capabilities.contextLimit!);
+    const overflow = input.instructionOverflow
+      ? splitForAppend(input.instructionOverflow, (part) => part)
+      : [];
+    const context = startupContext(input, this.capabilities.contextLimit!, overflow);
+
     this.close();
     this.startupFrame = context.event;
+    this.startupInstructions = overflow;
     this.contextUsed = context.used;
     this.generation = input.providerGen;
     this.connectionId = 'connection-' + ++connectionSequence;
@@ -287,6 +301,7 @@ export class GptLive implements LiveAdapter {
     this.responses?.ready(this.connectionId);
     this.client?.event({ ...event, session: { ...session, id: this.connectionId } });
     this.recordingStarted(session);
+    if (!this.sendStartupInstructions()) return;
     const source = this.forked ? this.recording?.port.source : undefined;
     if (source) {
       this.forkContextId = source.context.id;
@@ -305,6 +320,16 @@ export class GptLive implements LiveAdapter {
       ...(this.expiresAt !== undefined ? { expiresAt: this.expiresAt } : {}),
     });
   }
+  private sendStartupInstructions(): boolean {
+    const parts = this.startupInstructions;
+    if (!parts.length) return true;
+    // A control-channel reattach does not start a new conversation.
+    this.startupInstructions = [];
+    this.setContextUsed(this.contextUsed + appendTokenCount(parts));
+    return instructionAppends(parts, startupInstructionEvent).every((command) =>
+      this.send(command),
+    );
+  }
   protected recordingStarted(session: Record<string, unknown>): void {
     if (!this.forked && this.omittedOnFallback) this.omitted('startup', this.omittedOnFallback);
     this.omittedOnFallback = 0;
@@ -317,7 +342,12 @@ export class GptLive implements LiveAdapter {
   }
   private providerError(event: { [key: string]: unknown }): void {
     const error = object(event['error']);
-    const append = this.injections.get(text(error['client_event_id']));
+    const clientId = text(error['client_event_id']);
+    if (clientId.startsWith(startupInstructionEvent)) {
+      this.error('provider_rejected', providerDiagnostic(error));
+      return;
+    }
+    const append = this.injections.get(clientId);
     if (this.forkContextId !== undefined && append?.id === this.forkContextId) {
       this.error('fork_start_failed', providerDiagnostic(error));
       return;
@@ -437,7 +467,7 @@ export class GptLive implements LiveAdapter {
     this.emit({ type: 'contextOmitted', providerGen: this.generation, id, omitted });
   }
   private fitAppends(id: string, contents: string[]): boolean {
-    const tokens = contents.reduce((total, content) => total + countAppendTokens(content), 0);
+    const tokens = appendTokenCount(contents);
     if (this.contextUsed + tokens > this.capabilities.contextLimit!) {
       this.omitted(id, contents.length);
       return false;
@@ -547,16 +577,7 @@ export class GptLive implements LiveAdapter {
         const contents = splitForAppend(instruction, (value) => value);
         transportResult =
           this.fitAppends(eventId, contents) &&
-          contents.every((content, part) =>
-            this.socket?.send(
-              JSON.stringify({
-                type: gptProviderEvents.appendInstructions,
-                event_id: part === 0 ? eventId : `${eventId}_${part}`,
-                delegation_id: null,
-                content,
-              }),
-            ),
-          )
+          instructionAppends(contents, eventId).every((command) => this.socket?.send(command))
             ? 'accepted'
             : 'rejected';
       } catch {

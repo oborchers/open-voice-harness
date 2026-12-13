@@ -114,8 +114,11 @@ export function voiceRelay(
         ...resolved.connection,
         ...available,
         tools: available.tools.filter(
-          ({ name }) => name !== instructionReader || plan.referenced.length,
+          ({ name }) => name !== instructionReader || plan.delivery === 'reference',
         ),
+        ...(plan.instructionOverflow
+          ? { instructionOverflow: profileText(plan.instructionOverflow) }
+          : {}),
         ...(plan.backendInstructions
           ? { backendInstructions: profileText(plan.backendInstructions) }
           : {}),

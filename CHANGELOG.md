@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Long Live instruction sources stay available through a paged read tool when they exceed the startup budget. `ovh doctor` identifies sources moved out of startup or too large to use.
+- Fixed call startup refusals caused by oversized Live instructions. GPT-Live can append trusted rules after startup. If they cannot fit the provider context, Open Voice Harness keeps them accessible in pages and reports the affected sources in `ovh doctor`.
 
 ## v0.2.0
 

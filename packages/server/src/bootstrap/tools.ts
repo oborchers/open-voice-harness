@@ -139,7 +139,7 @@ export function toolServices(
   const http = installHttp(tools, loaded, { home: loaded.home, ...ports.secrets });
   installSourceTools(tools, store, sessionId, sources);
   const instructions = instructionSources(sources);
-  registerInstructionReader(tools, instructions);
+  registerInstructionReader(tools, instructions, profile);
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
     envelope: (text: string) =>
