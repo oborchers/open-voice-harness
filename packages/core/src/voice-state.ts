@@ -12,12 +12,24 @@ interface VoiceData {
 }
 /** Durable resume ownership and conservative conversation memory, never PCM. */
 export class VoiceState {
+  // Presence belongs to a running relay. A restart can leave a durable session marked live.
+  private readonly attachedSince = new Map<SessionId, string>();
+
   constructor(
     private readonly db: DatabasePort,
     private readonly clock: Clock,
   ) {}
   now(): number {
     return Date.parse(this.clock.now());
+  }
+  attached(id: SessionId): void {
+    if (!this.attachedSince.has(id)) this.attachedSince.set(id, this.clock.now());
+  }
+  detached(id: SessionId): void {
+    this.attachedSince.delete(id);
+  }
+  since(id: SessionId): string | undefined {
+    return this.attachedSince.get(id);
   }
   private read(id: SessionId): VoiceData {
     const row = this.db.query('SELECT value FROM voice_state WHERE session_id=?').get(id) as {

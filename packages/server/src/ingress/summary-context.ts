@@ -23,7 +23,7 @@ export function summaryBrief(
 }
 
 export function restoration(store: Store, id: SessionId, profile: RuntimeConfig['profile']) {
-  const entries = store.conversations.history(id);
+  const entries = store.conversations.voiceHistory(id);
   const history: HistoryItem[] = [];
   const agentResults = [];
   for (const entry of entries) {

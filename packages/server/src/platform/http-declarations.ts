@@ -100,7 +100,9 @@ export function httpDeclarations(
   const names = result.map((tool) => tool.name);
   if (
     new Set(names).size !== names.length ||
-    names.some((name) => ['http_result', 'notify', 'ask', 'agent_status'].includes(name))
+    names.some((name) =>
+      ['http_result', 'notify', 'ask', 'agent_status', 'voice_status'].includes(name),
+    )
   )
     throw new Error('Duplicate or reserved HTTP tool name');
   return result;

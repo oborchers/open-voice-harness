@@ -270,6 +270,41 @@ function publicAudioRejected(app: App, token: string): Promise<boolean> {
     };
   });
 }
+test('voice presence is available to agent tokens only on their authorized listeners', async () => {
+  const f = fixture();
+  const local = createToken(f.options, 'local-agent');
+  const app = launch(f);
+  const registered = await client(app);
+  const { exchange, session } = await authorizeOperator(app, registered);
+  const issued = await tokens(await app.request('/token', form(exchange)));
+  const path = '/v1/voice/status';
+  const localStatus = (token?: string) =>
+    fetch(new URL(path, app.runtime.apiUrl), token ? { headers: authorization(token) } : {});
+  expect((await localStatus()).status).toBe(401);
+  expect((await localStatus(issued.access_token)).status).toBe(401);
+  expect(await (await localStatus(local)).json()).toEqual({ active: false, state: 'inactive' });
+  expect((await app.request(path)).status).toBe(401);
+  expect((await app.request(path, { headers: authorization(local) })).status).toBe(401);
+  expect((await app.request(path, { headers: { Cookie: session } })).status).toBe(403);
+  expect(
+    await (await app.request(path, { headers: authorization(issued.access_token) })).json(),
+  ).toEqual({ active: false, state: 'inactive' });
+  const remote = mcpAuth(issued.access_token);
+  const tools = await rpc(app.base, 'tools/list', {}, false, remote);
+  expect(tools.result['tools']).toContainEqual(expect.objectContaining({ name: 'voice_status' }));
+  const presence = await rpc(app.base, 'tools/call', { name: 'voice_status' }, false, remote);
+  expect(presence.result['structuredContent']).toEqual({ active: false, state: 'inactive' });
+  const rejected = await rest(app, '/v1/messages/ask', issued.access_token, {
+    question: 'Available?',
+    sender: 'Fixture client',
+    idempotency_key: 'guarded',
+    only_if_active: true,
+  });
+  expect(rejected.status).toBe(409);
+  expect(await rejected.json()).toMatchObject({ code: 'voice_inactive' });
+  expect(app.runtime.messages.list()).toEqual([]);
+});
+
 test('disabled OAuth hides discovery, authorization and both public APIs', async () => {
   const f = fixture(false);
   delete process.env[keyName];

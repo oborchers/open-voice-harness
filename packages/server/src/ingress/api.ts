@@ -11,6 +11,7 @@ import type { AgentJobs } from './mcp-jobs';
 import { messageApi } from './message-api';
 import {
   Conflict,
+  VoiceInactive,
   RequestAnswerConflict,
   CursorExpired,
   ConversationMissing,
@@ -21,6 +22,7 @@ import {
   parseApprovalSettings,
   parseLiveSettingsInput,
   parseEarconSettingsInput,
+  parseVoiceStatusInput,
 } from '@ovh/core';
 import type { Store, Tokens, Messages } from '@ovh/core';
 import type {
@@ -213,6 +215,8 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return json(options.publicConfig());
       case 'GET /v1/session':
         return json(options.store.snapshot(state.read(identity), true));
+      case 'GET /v1/voice/status':
+        return voiceStatus(url, options.messages, identity);
       case 'POST /v1/session/connections': {
         const input = parseConnection(await readJson(request));
         if (!validIdentity(identity)) return revoked();
@@ -437,6 +441,7 @@ async function acceptAgentEvent(
 }
 
 function apiError(error: unknown, options: ApiOptions): Response {
+  if (error instanceof VoiceInactive) return json(error.result(), 409);
   if (error instanceof ConversationBusy)
     return json({ error: error.message, tasks: error.tasks }, 409);
   if (error instanceof RequestAnswerConflict)
@@ -464,6 +469,18 @@ function apiError(error: unknown, options: ApiOptions): Response {
     return json({ error: 'Internal server error' }, status);
   }
   return json({ error: (error as Error).message }, status);
+}
+
+function voiceStatus(
+  url: URL,
+  messages: Messages | undefined,
+  identity: RequestIdentity,
+): Response {
+  if (!messages) throw new ServiceUnavailable('Back-channel unavailable');
+  const input = parseVoiceStatusInput(Object.fromEntries(url.searchParams));
+  return Response.json(messages.voiceStatus(input, principal(identity), backendSender(identity)), {
+    headers: { 'Cache-Control': 'no-store' },
+  });
 }
 
 async function messagesRoute(

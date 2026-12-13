@@ -568,6 +568,11 @@ export type ApprovalScope = "once" | "task" | "session";
 export type MessagePriority = "now" | "pause" | "silent";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "MessageConflict".
+ */
+export type MessageConflict = Error | VoiceInactiveError;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProviderCloseReason".
  */
 export type ProviderCloseReason =
@@ -2720,6 +2725,36 @@ export interface RequestAnswerToolInput {
   scope: "once" | "task" | "session" | null;
 }
 /**
+ * Voice client presence in the conversation resolved for this caller.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "VoiceStatus".
+ */
+export interface VoiceStatus {
+  active: boolean;
+  state: "inactive" | "connecting" | "idle" | "ready";
+  /**
+   * When the current continuous client attachment began. Omitted while inactive.
+   */
+  since?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "VoiceStatusInput".
+ */
+export interface VoiceStatusInput {
+  task_id?: TaskId;
+  conversation_id?: ConversationId;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "VoiceInactiveError".
+ */
+export interface VoiceInactiveError {
+  error: string;
+  code: "voice_inactive";
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "NotifyInput".
  */
@@ -2729,6 +2764,10 @@ export interface NotifyInput {
   sender: string;
   key?: string;
   idempotency_key?: string;
+  /**
+   * Require an attached voice client in the destination conversation when accepting this message.
+   */
+  only_if_active?: boolean;
   task_id?: TaskId;
   conversation_id?: ConversationId;
 }
@@ -2953,6 +2992,10 @@ export interface AskInput {
       ];
   wait_seconds?: number;
   expires_in?: number;
+  /**
+   * Require an attached voice client in the destination conversation when accepting this message.
+   */
+  only_if_active?: boolean;
   task_id?: TaskId;
   conversation_id?: ConversationId;
 }
@@ -2962,6 +3005,14 @@ export interface AskInput {
  */
 export interface MessageData {
   type: "notify" | "ask";
+  /**
+   * This message expires if its voice call ends before delivery.
+   */
+  only_if_active?: true;
+  /**
+   * The call ended with delivery uncertain. This message will not be delivered again.
+   */
+  callEnded?: true;
   sender: string;
   principal: string;
   priority: MessagePriority;
@@ -3476,6 +3527,10 @@ export interface McpNotifyInput {
   sender?: string;
   key?: string;
   idempotency_key?: string;
+  /**
+   * Require an attached voice client in the destination conversation when accepting this message.
+   */
+  only_if_active?: boolean;
   task_id?: TaskId;
   conversation_id?: ConversationId;
 }
@@ -3700,6 +3755,10 @@ export interface McpAskInput {
       ];
   wait_seconds?: number;
   expires_in?: number;
+  /**
+   * Require an attached voice client in the destination conversation when accepting this message.
+   */
+  only_if_active?: boolean;
   task_id?: TaskId;
   conversation_id?: ConversationId;
 }

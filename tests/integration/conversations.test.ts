@@ -351,6 +351,41 @@ test('messages and task status keep their principal and owner across selection, 
     ).json()) as ConversationSelection;
     const callB = call(f.runtime.url, fresh);
     await callB.ready;
+    const presence = (token: string, query = '') =>
+      fetch(new URL('/v1/voice/status' + query, f.runtime.url), {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((response) => response.json());
+    expect(await presence(worker)).toEqual({ active: false, state: 'inactive' });
+    expect(await presence(observer)).toMatchObject({ active: true, state: 'ready' });
+    expect(await presence(worker, `?conversation_id=${fresh.conversation.id}`)).toMatchObject({
+      active: true,
+      state: 'ready',
+    });
+    expect(
+      (
+        await rpc(
+          f.runtime.url,
+          'tools/call',
+          {
+            name: 'voice_status',
+            arguments: { task_id: accepted.result.taskId },
+          },
+          false,
+          { Authorization: `Bearer ${worker}` },
+        )
+      ).result['structuredContent'],
+    ).toEqual({
+      active: false,
+      state: 'inactive',
+    });
+    const guarded = await post('/v1/messages/notify', {
+      ...notice,
+      idempotency_key: 'guarded-a',
+      task_id: accepted.result.taskId,
+      only_if_active: true,
+    });
+    expect(guarded.status).toBe(409);
+    expect(await guarded.json()).toMatchObject({ code: 'voice_inactive' });
     expect(
       (await read(await post('/v1/messages/get', { message_id: originalNotice.message.id })))
         .message.id,

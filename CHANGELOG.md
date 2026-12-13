@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Agents can check voice presence through REST or MCP and limit notifications and questions to the current call.
+- Voice adapters can receive back-channel messages and their handling instructions with conversation summaries disabled.
+
 ## v0.1.0
 
 First public release of Open Voice Harness (OVH): a vendor-neutral, local-first voice harness. Talk with your computer in full duplex and manage coding agents by voice.

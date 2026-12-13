@@ -18,6 +18,9 @@ import type {
   Scheduler,
   SessionId,
   TranscriptInput,
+  VoiceInactiveError,
+  VoiceStatus,
+  VoiceStatusInput,
 } from './contracts';
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
@@ -32,6 +35,8 @@ export interface MessagePorts {
   scheduler: Scheduler;
   inputs: PendingInputs;
   attention: AttentionSignal;
+  readVoiceStatus?: (id: SessionId) => VoiceStatus | undefined;
+  voiceTarget?: (input: VoiceStatusInput, principal: string, backend?: string) => SessionId;
   owner?: (id: SessionId) => Messages;
   route?: (
     input: NotifyInput | AskInput,
@@ -41,11 +46,21 @@ export interface MessagePorts {
     backend?: string,
   ) => MessageView;
 }
+export class VoiceInactive extends Error {
+  constructor() {
+    super('No active voice session in the destination conversation');
+  }
+  result(): VoiceInactiveError {
+    return { error: this.message, code: 'voice_inactive' };
+  }
+}
 /** Durable application identity is shared by REST, ordinary tools and MCP Tasks. */
 export class Messages {
   private readonly timers = new Map<MessageId, () => void>();
   private readonly waiters = new Set<(deleted?: boolean) => void>();
   constructor(readonly ports: MessagePorts) {
+    // A runtime created from stored state has no surviving voice call.
+    this.expireVoiceMessages();
     for (const message of this.list('open')) {
       if (message.details.type === 'ask' && !this.terminal(message.message)) this.restore(message);
     }
@@ -77,6 +92,14 @@ export class Messages {
   private scope(kind: 'notify' | 'ask', principal: string): string {
     return messageScope(this.ports.store.session(this.ports.sessionId).folder, kind, principal);
   }
+  voiceStatus(input: VoiceStatusInput, principal: string, backend?: string): VoiceStatus {
+    const id = this.ports.voiceTarget?.(input, principal, backend) ?? this.ports.sessionId;
+    return this.ports.readVoiceStatus?.(id) ?? { active: false, state: 'inactive' };
+  }
+  private requireActive(input: NotifyInput | AskInput): void {
+    if (input.only_if_active && !this.ports.readVoiceStatus?.(this.ports.sessionId)?.active)
+      throw new VoiceInactive();
+  }
   private view(message: Message): MessageView {
     return {
       message,
@@ -95,6 +118,7 @@ export class Messages {
       input.idempotency_key ?? this.ports.ids.next('msg'),
       JSON.stringify(input),
       () => {
+        this.requireActive(input);
         if (input.key) {
           for (const prior of this.list('queued')) {
             if (
@@ -114,6 +138,7 @@ export class Messages {
           requestedPriority: input.priority,
           text: input.text,
           createdAt: this.ports.clock.now(),
+          ...(input.only_if_active ? { only_if_active: true } : {}),
           ...(input.key ? { key: input.key } : {}),
         });
       },
@@ -136,6 +161,7 @@ export class Messages {
       input.idempotency_key,
       JSON.stringify(content),
       () => {
+        this.requireActive(input);
         const requestId = parseId('req', this.ports.ids.next('req'));
         return this.create(
           {
@@ -148,6 +174,7 @@ export class Messages {
             options: input.options ?? [],
             createdAt: this.ports.clock.now(),
             requestId,
+            ...(input.only_if_active ? { only_if_active: true } : {}),
             ...(input.expires_in === undefined
               ? {}
               : {
@@ -290,15 +317,36 @@ export class Messages {
     this.ports.inputs.expireRequest(view.details.requestId);
     return this.get(id, principal);
   }
+  expireVoiceMessages(): void {
+    const queued = this.list('queued').filter((view) => view.details.only_if_active);
+    if (!queued.length) return;
+    this.ports.store.transaction(() => {
+      for (const view of queued) this.endVoiceMessage(view);
+    });
+  }
+  private endVoiceMessage(view: MessageView): void {
+    const pending = view.attempts.filter((attempt) => attempt.state === 'pending');
+    for (const attempt of pending) this.ports.store.putRecord({ ...attempt, state: 'uncertain' });
+    const answer = this.ports.inputs.expireRequest(view.details.requestId);
+    if (answer) view.details.answer = answer;
+    this.timers.get(view.message.id)?.();
+    this.timers.delete(view.message.id);
+    if (answer && answer.outcome !== 'timeout') this.save(view, 'answered');
+    else if (pending.length || view.message.state === 'uncertain') {
+      view.details.callEnded = true;
+      this.save(view, 'uncertain');
+    } else this.save(view, 'expired');
+  }
   save(view: MessageView, state: Message['state']): void {
     view.details.updatedAt = this.ports.clock.now();
     this.ports.store.putRecord({ ...view.message, state, data: jsonValue(view.details) });
   }
   terminal(message: Message): boolean {
+    const details = parseMessageData(message.data);
     return (
       ['answered', 'expired', 'withdrawn', 'superseded'].includes(message.state) ||
-      (parseMessageData(message.data).type === 'notify' &&
-        ['heard', 'context_accepted'].includes(message.state))
+      details.callEnded === true ||
+      (details.type === 'notify' && ['heard', 'context_accepted'].includes(message.state))
     );
   }
   wait(id: string, seconds: number, signal?: AbortSignal): Promise<MessageView> {

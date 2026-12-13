@@ -33,9 +33,9 @@ export { IdlePolicy } from './idle-policy';
 
 export { parseUserRequestAnswer } from './validation';
 
-export { Messages, askMessageForRequest } from './messages';
+export { Messages, VoiceInactive, askMessageForRequest } from './messages';
 export { MessageDelivery, deliverySuppressed } from './message-delivery';
-export { parseNotify, parseAsk, parseMessageLookup } from './validation';
+export { parseNotify, parseAsk, parseMessageLookup, parseVoiceStatusInput } from './validation';
 
 export { parseCompactionSummary, parseSummaryResult } from './validation';
 export { BrowserSessions } from './browser-sessions';

@@ -1,6 +1,18 @@
 /* Generated from schemas/runtime.json. Do not edit. */
 export const messageTools = [
   {
+    name: 'voice_status',
+    description: 'Read voice presence for the conversation resolved for this caller.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        task_id: { type: 'string', pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$' },
+        conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
+      },
+    },
+  },
+  {
     name: 'notify',
     description: 'Queue an external message for voice delivery.',
     inputSchema: {
@@ -12,6 +24,11 @@ export const messageTools = [
         sender: { type: 'string', minLength: 1, maxLength: 200 },
         key: { type: 'string', minLength: 1, maxLength: 200 },
         idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
+        only_if_active: {
+          type: 'boolean',
+          description:
+            'Require an attached voice client in the destination conversation when accepting this message.',
+        },
         task_id: { type: 'string', pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$' },
         conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
       },
@@ -44,6 +61,11 @@ export const messageTools = [
         },
         wait_seconds: { type: 'number', minimum: 0, maximum: 25 },
         expires_in: { type: 'number', exclusiveMinimum: 0, maximum: 2592000 },
+        only_if_active: {
+          type: 'boolean',
+          description:
+            'Require an attached voice client in the destination conversation when accepting this message.',
+        },
         task_id: { type: 'string', pattern: '^task_[0-9A-HJKMNP-TV-Z]{26}$' },
         conversation_id: { type: 'string', pattern: '^conv_[0-9A-HJKMNP-TV-Z]{26}$' },
       },

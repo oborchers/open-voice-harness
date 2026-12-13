@@ -4,9 +4,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
+import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { rpc } from './mcp-helper';
-import type { MessageView, ExternalInput, LiveSocketEvents } from '@ovh/core/contracts';
+import { virtualTime } from '../unit/time';
+import type {
+  MessageView,
+  ExternalInput,
+  LiveConnect,
+  LiveSocketEvents,
+  VoiceStatus,
+} from '@ovh/core/contracts';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -20,8 +28,8 @@ function setup(token = false) {
   cleanup.push(() => rmSync(cwd, { force: true, recursive: true }));
   return { cwd, home, port: 0 };
 }
-function launch(options: ReturnType<typeof setup>) {
-  const runtime = start(options);
+function launch(options: ReturnType<typeof setup>, ports?: Parameters<typeof start>[1]) {
+  const runtime = start(options, ports);
   cleanup.push(() => runtime.close());
   return runtime;
 }
@@ -35,6 +43,204 @@ function post(url: string, value: unknown, headers: { [key: string]: string } = 
 const read = async (response: Response) => (await response.json()) as MessageView;
 const notice = { text: 'Update', sender: 'display', priority: 'pause', idempotency_key: 'notice' };
 const ask = { question: 'Which branch?', sender: 'display', idempotency_key: 'ask' };
+async function openAudio(url: string) {
+  const socket = new WebSocket(url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
+  cleanup.push(() => socket.close());
+  await new Promise<void>((ready) => {
+    socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+    socket.onmessage = ({ data }) => {
+      if (typeof data === 'string' && (JSON.parse(data) as { type: string }).type === 'welcome')
+        ready();
+    };
+  });
+  return socket;
+}
+
+test('local agent presence and conditional delivery share the audio attachment lifecycle', async () => {
+  const options = setup();
+  const token = createToken(options, 'agent:presence');
+  const auth = { Authorization: `Bearer ${token}` };
+  const runtime = launch(options);
+  const status = () => fetch(runtime.url + 'v1/voice/status', { headers: auth });
+  const call = (name: string, args: object = {}) =>
+    rpc(runtime.url, 'tools/call', { name, arguments: args }, true, auth);
+  const send = (name: string, args: object) =>
+    post(runtime.url + 'v1/messages/' + name, { ...args, only_if_active: true }, auth);
+  const jobs = [
+    { name: 'notify', input: notice },
+    { name: 'ask', input: ask },
+  ];
+  expect((await fetch(runtime.url + 'v1/session', { headers: auth })).status).toBe(403);
+  expect((await status()).headers.get('cache-control')).toBe('no-store');
+  expect(await (await status()).json()).toEqual({ active: false, state: 'inactive' });
+  expect((await call('voice_status')).result['structuredContent']).toEqual({
+    active: false,
+    state: 'inactive',
+  });
+  expect((await call('voice_status', { conversation_id: 'any' })).error?.code).toBe(-32602);
+  for (const { name, input } of jobs) {
+    const response = await send(name, input);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'voice_inactive' });
+    const rejected = await call(name, { ...input, only_if_active: true });
+    expect(rejected.result).toMatchObject({
+      resultType: 'complete',
+      isError: true,
+      structuredContent: { code: 'voice_inactive' },
+    });
+    expect(rejected.result['taskId']).toBeUndefined();
+  }
+  expect(runtime.messages.list()).toEqual([]);
+  expect(runtime.inputs.list()).toEqual([]);
+
+  const socket = await openAudio(runtime.url);
+  const active = (await (await status()).json()) as VoiceStatus;
+  expect(active).toMatchObject({ active: true, state: 'ready' });
+  expect(active.since).toBeString();
+  expect((await call('voice_status')).result['structuredContent']).toEqual(active);
+  for (const { name, input } of jobs) {
+    const response = await send(name, input);
+    expect(response.status).toBe(200);
+    expect((await call(name, { ...input, only_if_active: true })).result['taskId']).toBe(
+      (await read(response)).message.id,
+    );
+  }
+
+  await new Promise<void>((closed) => {
+    socket.onclose = () => closed();
+    socket.send(JSON.stringify({ type: 'finish' }));
+  });
+  expect(await (await status()).json()).toEqual({ active: false, state: 'inactive' });
+  for (const { name, input } of jobs) {
+    const retried = await send(name, input);
+    expect(retried.status).toBe(200);
+    expect((await read(retried)).message.state).toBe('expired');
+    const changed = await post(runtime.url + 'v1/messages/' + name, input, auth);
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toEqual({
+      error: 'Idempotency key reused for a different request',
+    });
+  }
+});
+
+test('conditional notifications reach a connecting call with summary disabled', async () => {
+  const options = setup();
+  writeFileSync(
+    join(options.home, 'config.toml'),
+    'config_version=1\n[profile.live]\nadapter="no-summary"\n',
+  );
+  const fake = liveAdapterDefinitions()[0]!;
+  let connect!: () => void;
+  const live = new (class extends FakeLive {
+    override connect(input: LiveConnect) {
+      connect = () => super.connect(input);
+    }
+  })();
+  const runtime = launch(options, {
+    liveDefinitions: [
+      {
+        descriptor: { ...fake.descriptor, id: 'no-summary' },
+        select(input) {
+          const selection = fake.select(input);
+          return {
+            ...selection,
+            resolved: { ...selection.resolved, summary: false },
+            create: () => live,
+          };
+        },
+      },
+    ],
+  });
+  await openAudio(runtime.url);
+  const presence = async () =>
+    (await (await fetch(runtime.url + 'v1/voice/status')).json()) as VoiceStatus;
+  const active = await presence();
+  expect(active).toMatchObject({ active: true, state: 'connecting' });
+  expect(active.since).toBeString();
+  const response = await post(runtime.url + 'v1/messages/notify', {
+    ...notice,
+    priority: 'now',
+    only_if_active: true,
+  });
+  expect(response.status).toBe(200);
+  expect(live.received).toEqual([]);
+  connect();
+  expect(await presence()).toEqual({ ...active, state: 'ready' });
+  expect(
+    live.received.some(
+      (envelope) => envelope.kind === 'notify' && envelope.text.includes(notice.text),
+    ),
+  ).toBe(true);
+});
+
+for (const end of ['finish', 'disconnect', 'disconnect-without-grace'] as const) {
+  test(`a waiting conditional ask expires when its voice call ends by ${end}`, async () => {
+    const options = setup();
+    writeFileSync(
+      join(options.home, 'config.toml'),
+      `config_version=1\n[profile.recovery]\ngraceSeconds=${end === 'disconnect' ? 0.1 : 0}\n`,
+    );
+    const time = virtualTime();
+    const runtime = launch(options, { liveScheduler: time.scheduler });
+    const socket = await openAudio(runtime.url);
+    const wait = runtime.messages.wait.bind(runtime.messages);
+    let entered!: (id: string) => void;
+    const waiting = new Promise<string>((resolve) => (entered = resolve));
+    runtime.messages.wait = (...args) => {
+      const result = wait(...args);
+      entered(args[0]);
+      return result;
+    };
+    const response = post(runtime.url + 'v1/messages/ask', {
+      ...ask,
+      wait_seconds: 25,
+      only_if_active: true,
+    });
+    const id = await waiting;
+    const queued = runtime.messages.get(id);
+    expect(queued.message.state).toBe('queued');
+    const notify = await read(
+      await post(runtime.url + 'v1/messages/notify', { ...notice, only_if_active: true }),
+    );
+    const ordinary = await read(
+      await post(runtime.url + 'v1/messages/notify', { ...notice, idempotency_key: 'ordinary' }),
+    );
+    if (end === 'finish') {
+      socket.send(JSON.stringify({ type: 'finish' }));
+    } else {
+      await new Promise<void>((away) => {
+        const unsubscribe = runtime.store.subscribe((event) => {
+          if (event.type !== 'session.voice') return;
+          if (runtime.store.session(event.sessionId).state !== 'client_away') return;
+          unsubscribe();
+          away();
+        });
+        socket.close();
+      });
+      if (end === 'disconnect') {
+        expect(runtime.messages.get(id).message.state).toBe('queued');
+        time.advance(100);
+      }
+    }
+    const expired = await read(await response);
+    expect(expired).toMatchObject({
+      message: { id, state: 'expired' },
+      details: { answer: { outcome: 'timeout', requestId: queued.details.requestId } },
+    });
+    expect(runtime.inputs.list()).toEqual([]);
+    expect(runtime.messages.get(ordinary.message.id).message.state).toBe('queued');
+    expect(await read(await post(runtime.url + 'v1/messages/get', { message_id: id }))).toEqual(
+      expired,
+    );
+    const lookup = await rpc(runtime.url, 'tools/call', {
+      name: 'messages/get',
+      arguments: { message_id: notify.message.id },
+    });
+    expect(lookup.result['structuredContent']).toMatchObject({
+      message: { id: notify.message.id, state: 'expired' },
+    });
+  });
+}
 
 test('REST operations share durable IDs after real process-state restart; the spoken answer reaches a waiting call', async () => {
   const options = setup();

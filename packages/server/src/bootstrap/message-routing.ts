@@ -8,6 +8,8 @@ import type {
   NotifyInput,
   SessionId,
   TaskId,
+  VoiceStatus,
+  VoiceStatusInput,
 } from '@ovh/core/contracts';
 
 interface Owner {
@@ -21,6 +23,7 @@ interface RoutingOptions {
   folder: string;
   current(): SessionId;
   load(id: SessionId): Owner;
+  readVoiceStatus(this: void, id: SessionId): VoiceStatus | undefined;
   use<R>(id: SessionId, operation: (runtime: Owner) => R): R;
 }
 
@@ -32,17 +35,7 @@ export function messageRouting(options: RoutingOptions) {
       throw new InputError('Record not found');
     return record;
   };
-  const target = (
-    input: NotifyInput | AskInput,
-    principal: string,
-    kind: 'notify' | 'ask',
-    backend?: string,
-  ): SessionId => {
-    const key = input.idempotency_key;
-    const prior = key
-      ? options.store.idempotentResult<string>(messageScope(options.folder, kind, principal), key)
-      : undefined;
-    if (prior) return owned(prior).sessionId;
+  const voiceTarget = (input: VoiceStatusInput, principal: string, backend?: string): SessionId => {
     if (input.task_id) return taskTarget(input, principal, backend);
     if (input.conversation_id)
       return conversationTarget(options, input.conversation_id, principal, backend);
@@ -55,7 +48,7 @@ export function messageRouting(options: RoutingOptions) {
       throw new Conflict('Target conversation is ambiguous; supply task_id or conversation_id');
     return owners[0] ?? options.current();
   };
-  function taskTarget(input: NotifyInput | AskInput, principal: string, backend?: string) {
+  function taskTarget(input: VoiceStatusInput, principal: string, backend?: string) {
     const task = owned(input.task_id!);
     if (!('conversationId' in task)) throw new InputError('Task not found');
     const requester = task.data['requester'];
@@ -73,6 +66,8 @@ export function messageRouting(options: RoutingOptions) {
     return task.sessionId;
   }
   return {
+    voiceTarget,
+    readVoiceStatus: options.readVoiceStatus,
     owner: (id: SessionId) => options.load(id).agentControl.messages,
     route: (
       input: NotifyInput | AskInput,
@@ -80,10 +75,14 @@ export function messageRouting(options: RoutingOptions) {
       kind: 'notify' | 'ask',
       operation: (owner: Messages) => MessageView,
       backend?: string,
-    ) =>
-      options.use(target(input, principal, kind, backend), (runtime) =>
-        operation(runtime.agentControl.messages),
-      ),
+    ) => {
+      const key = input.idempotency_key;
+      const prior = key
+        ? options.store.idempotentResult<string>(messageScope(options.folder, kind, principal), key)
+        : undefined;
+      const target = prior ? owned(prior).sessionId : voiceTarget(input, principal, backend);
+      return options.use(target, (runtime) => operation(runtime.agentControl.messages));
+    },
     status: (id: TaskId, principal: string) =>
       options.use(owned(id).sessionId, (runtime) =>
         runtime.agentControl.agents.statusFor(id, principal),

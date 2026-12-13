@@ -4858,6 +4858,53 @@
     "MessagePriority": {
       "enum": ["now", "pause", "silent"]
     },
+    "VoiceStatus": {
+      "type": "object",
+      "description": "Voice client presence in the conversation resolved for this caller.",
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "state": {
+          "enum": ["inactive", "connecting", "idle", "ready"]
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the current continuous client attachment began. Omitted while inactive."
+        }
+      },
+      "required": ["active", "state"]
+    },
+    "VoiceStatusInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/ConversationId"
+        }
+      }
+    },
+    "VoiceInactiveError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "const": "voice_inactive"
+        }
+      },
+      "required": ["error", "code"]
+    },
+    "MessageConflict": {
+      "oneOf": [{ "$ref": "#/$defs/Error" }, { "$ref": "#/$defs/VoiceInactiveError" }]
+    },
     "NotifyInput": {
       "type": "object",
       "additionalProperties": false,
@@ -4883,6 +4930,10 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
+        },
+        "only_if_active": {
+          "type": "boolean",
+          "description": "Require an attached voice client in the destination conversation when accepting this message."
         },
         "task_id": {
           "$ref": "#/$defs/TaskId"
@@ -4928,6 +4979,10 @@
           "exclusiveMinimum": 0,
           "maximum": 2592000
         },
+        "only_if_active": {
+          "type": "boolean",
+          "description": "Require an attached voice client in the destination conversation when accepting this message."
+        },
         "task_id": {
           "$ref": "#/$defs/TaskId"
         },
@@ -4943,6 +4998,14 @@
       "properties": {
         "type": {
           "enum": ["notify", "ask"]
+        },
+        "only_if_active": {
+          "const": true,
+          "description": "This message expires if its voice call ends before delivery."
+        },
+        "callEnded": {
+          "const": true,
+          "description": "The call ended with delivery uncertain. This message will not be delivered again."
         },
         "sender": {
           "type": "string",
@@ -6820,6 +6883,10 @@
           "minLength": 1,
           "maxLength": 200
         },
+        "only_if_active": {
+          "type": "boolean",
+          "description": "Require an attached voice client in the destination conversation when accepting this message."
+        },
         "task_id": {
           "$ref": "#/$defs/TaskId"
         },
@@ -6863,6 +6930,10 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 2592000
+        },
+        "only_if_active": {
+          "type": "boolean",
+          "description": "Require an attached voice client in the destination conversation when accepting this message."
         },
         "task_id": {
           "$ref": "#/$defs/TaskId"
@@ -8280,6 +8351,23 @@
         "response": "Snapshot"
       }
     },
+    "/v1/voice/status": {
+      "get": {
+        "response": "VoiceStatus",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "task_id",
+            "schema": { "$ref": "#/$defs/TaskId" }
+          },
+          {
+            "in": "query",
+            "name": "conversation_id",
+            "schema": { "$ref": "#/$defs/ConversationId" }
+          }
+        ]
+      }
+    },
     "/v1/session/connections": {
       "post": {
         "request": "ConnectionRequest",
@@ -8314,13 +8402,19 @@
     "/v1/messages/notify": {
       "post": {
         "request": "NotifyInput",
-        "response": "MessageView"
+        "response": "MessageView",
+        "errors": {
+          "409": "MessageConflict"
+        }
       }
     },
     "/v1/messages/ask": {
       "post": {
         "request": "AskInput",
-        "response": "MessageView"
+        "response": "MessageView",
+        "errors": {
+          "409": "MessageConflict"
+        }
       }
     },
     "/v1/messages/get": {
@@ -8754,6 +8848,10 @@
     }
   },
   "x-message-tools": {
+    "voice_status": {
+      "input": "VoiceStatusInput",
+      "description": "Read voice presence for the conversation resolved for this caller."
+    },
     "notify": {
       "input": "McpNotifyInput",
       "description": "Queue an external message for voice delivery."

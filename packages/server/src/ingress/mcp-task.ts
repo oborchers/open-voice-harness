@@ -1,12 +1,12 @@
-import type { MessageView } from '@ovh/core/contracts';
+import type { MessageView, VoiceInactiveError, VoiceStatus } from '@ovh/core/contracts';
 
 export const tasksExtension = { extensions: { 'io.modelcontextprotocol/tasks': {} } };
 export const complete = (value: object = {}) => ({ resultType: 'complete', ...value });
-export const toolResult = (view: MessageView) =>
+export const toolResult = (view: MessageView | VoiceStatus | VoiceInactiveError, isError = false) =>
   complete({
     content: [{ type: 'text', text: JSON.stringify(view) }],
     structuredContent: view,
-    isError: false,
+    isError,
   });
 /** Voice-owned questions are working, not client-side elicitation (input_required). */
 export function taskState(view: MessageView): Record<string, unknown> {
@@ -19,7 +19,20 @@ export function taskState(view: MessageView): Record<string, unknown> {
     pollIntervalMs: 1000,
   };
   if (state === 'expired')
-    return { ...base, status: 'failed', error: { code: -32000, message: 'Question expired' } };
+    return {
+      ...base,
+      status: 'failed',
+      error: {
+        code: -32000,
+        message: view.details.type === 'ask' ? 'Question expired' : 'Message expired',
+      },
+    };
+  if (state === 'uncertain' && view.details.callEnded)
+    return {
+      ...base,
+      status: 'failed',
+      error: { code: -32000, message: 'Voice delivery uncertain' },
+    };
   if (['withdrawn', 'superseded'].includes(state)) return { ...base, status: 'cancelled' };
   if (
     state === 'answered' ||

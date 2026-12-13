@@ -42,6 +42,7 @@ const operations = new Map<string, Operation>([
   ['GET /v1/config/effective', 'service-info'],
   ['POST /v1/session/connections', 'local-operator'],
   ['POST /v1/agents/events', 'backend-event'],
+  ['GET /v1/voice/status', 'agent'],
   ['POST /v1/messages/notify', 'agent'],
   ['POST /v1/messages/ask', 'agent'],
   ['POST /v1/messages/get', 'agent'],
@@ -142,6 +143,7 @@ export function listenerRejection(
 }
 
 const agentTools = new Set([
+  'voice_status',
   'notify',
   'ask',
   'messages/get',
