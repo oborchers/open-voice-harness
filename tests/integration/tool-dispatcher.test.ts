@@ -386,7 +386,9 @@ test('trusted hook layers and profile selection apply at startup, unknown search
 });
 
 test('search backend registry supports a local extension through the same hook and envelope path', async () => {
-  const opts = options('[profile.tools]\nsearch_backend="fixture-local"\n');
+  const opts = options(
+    '[profile.approvals]\nmode="auto"\n[profile.tools]\nsearch_backend="fixture-local"\n',
+  );
   const peer = provider();
   const runtime = start(opts, {
     liveSockets: peer.factory,
@@ -484,7 +486,7 @@ test('a new generation waits for the interrupted handler and then runs its own e
 });
 
 test('voice delegation receives only skill metadata, then loads and uses a skill through the shared dispatcher', async () => {
-  const opts = options();
+  const opts = options('[profile.approvals]\nmode="auto"');
   mkdirSync(join(opts.home, 'skills/voice-example'), { recursive: true });
   writeFileSync(join(opts.home, 'AGENTS.md'), 'GLOBAL_VOICE_RULE');
   writeFileSync(

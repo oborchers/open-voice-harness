@@ -67,11 +67,11 @@ test('tool switches live in unlock.toml and apply without a restart', async () =
       .map(({ name }) => name)
       .sort(),
   ).toEqual(['bash', 'read']);
-  expect(f.toolNames().sort()).toEqual(['bash', 'read']);
+  expect(f.toolNames().sort()).toEqual(['bash', 'read', 'request_answer']);
   expect(readFileSync(f.path, 'utf8')).toBe(starter);
   expect(readFileSync(f.unlock, 'utf8')).toStartWith('# Written by Open Voice Harness');
   await f.change({ tools: { bash: false } });
-  expect(f.toolNames()).toEqual(['read']);
+  expect(f.toolNames().sort()).toEqual(['read', 'request_answer']);
 });
 
 test('switching off one tool of an unrestricted profile writes an explicit list', async () => {

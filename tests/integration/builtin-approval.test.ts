@@ -240,3 +240,37 @@ test('pre-tool hooks can deny a live write after browser approval', async () => 
     s.close();
   }
 });
+
+test('provider replacement cancels an unanswered effect and expires its approval', async () => {
+  const s = fixture(['write']);
+  try {
+    await s.audio();
+    await s.call('write', 'write', { path: 'marker.txt', text: 'fixture' });
+    const { requestId } = s.runtime.inputs.list()[0]!;
+    const sessionId = s.runtime.store.events(0)[0]!.sessionId;
+    s.runtime.store.connect(sessionId, 'provider');
+    expect(s.runtime.store.calls(sessionId)).toMatchObject([{ state: 'cancelled' }]);
+    expect(s.runtime.store.record(requestId)).toMatchObject({ state: 'expired' });
+    expect((await s.answer(requestId, 'allow')).ok).toBe(false);
+    expect(existsSync(join(s.root, 'marker.txt'))).toBe(false);
+  } finally {
+    s.close();
+  }
+});
+
+test('web fetch waits for approval before any request can leave the machine', async () => {
+  const s = fixture(['web_fetch']);
+  try {
+    await s.audio();
+    expect(await s.call('fetch', 'web_fetch', { url: 'https://example.invalid/' })).toMatchObject({
+      output: { status: 'approval_required' },
+    });
+    const { requestId } = s.runtime.inputs.list()[0]!;
+    const finished = s.callState('fetch', 'denied');
+    expect((await s.answer(requestId, 'deny')).status).toBe(200);
+    await finished;
+    expect(s.runtime.store.events(0).some(({ type }) => type === 'tool.running')).toBe(false);
+  } finally {
+    s.close();
+  }
+});

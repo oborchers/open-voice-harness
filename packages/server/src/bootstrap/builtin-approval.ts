@@ -24,12 +24,8 @@ export function builtinApproval(ports: {
   control: Pick<ReturnType<typeof agentRuntime>, 'inputs' | 'messages' | 'attention'>;
 }) {
   const { store, sessionId, loaded, control } = ports;
-  const {
-    cwd,
-    config: {
-      values: { profile },
-    },
-  } = loaded;
+  const { cwd } = loaded;
+  const { profile } = loaded.config.values;
   const { inputs, messages, attention } = control;
   return {
     required: (name: string) =>
