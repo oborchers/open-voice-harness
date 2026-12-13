@@ -105,12 +105,8 @@ export function repeatedResult(r: Replay): void {
         const index = Number(e.data['attemptIndex']);
         if (!seen.has(index)) {
           seen.add(index);
-          const before = injected.length;
-          const started = playback.inject('pause');
-          if (stopped) {
-            expect(started).toBe(false);
-            expect(injected).toHaveLength(before);
-          } else expect(started).toBe(true);
+          expect(playback.inject('pause')).toBe(seen.size <= 2);
+          expect(injected).toHaveLength(Math.min(seen.size, 2));
         }
       }
       if (e.type === 'playback.clear') {
@@ -121,9 +117,13 @@ export function repeatedResult(r: Replay): void {
       if (e.type === 'live.transcript' && e.data['role'] === 'user' && stopped)
         playback.confirmInterruption?.();
     }
-    expect(seen.size).toBeGreaterThan(1);
-    expect(messages.get(message.message.id).message.state).toBe('uncertain');
-    expect(messages.get(message.message.id).attempts).toHaveLength(1);
+    expect(seen.size).toBe(3);
+    const result = messages.get(message.message.id);
+    expect(result.message.state).toBe('uncertain');
+    expect(result.attempts.map(({ state, data }) => [state, data.interruptionReason])).toEqual([
+      ['interrupted', 'speech'],
+      ['uncertain', undefined],
+    ]);
     expect(h.store.conversations.history(sessionId).at(-1)?.text).toBe('Synthetic task result');
     const restarted = new MessageDelivery(messages);
     expect(restarted.take('pause')).toBeUndefined();

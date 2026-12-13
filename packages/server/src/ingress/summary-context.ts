@@ -28,7 +28,7 @@ export function restoration(store: Store, id: SessionId, profile: RuntimeConfig[
   const agentResults = [];
   for (const entry of entries) {
     if (entry.role === 'agent') {
-      agentResults.push({ taskId: entry.taskId, text: entry.text });
+      if (!entry.messageId) agentResults.push({ taskId: entry.taskId, text: entry.text });
       continue;
     }
     const previous = history.at(-1);

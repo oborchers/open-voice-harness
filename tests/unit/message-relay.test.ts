@@ -1,17 +1,22 @@
 import { expect, test } from 'bun:test';
 import { MessageDelivery, Messages, PendingInputs, StateAttention } from '@ovh/core';
-import type { DeliveryEvidence, ExternalEnvelope, PlaybackProgress } from '@ovh/core/contracts';
+import type {
+  DeliveryEvidence,
+  ExternalEnvelope,
+  LiveCapabilities,
+  PlaybackProgress,
+} from '@ovh/core/contracts';
 import { fixture } from './relay.test';
 import { gptLiveCapabilities } from '@ovh/live';
 import { voiceSnapshot } from '../../packages/server/src/ingress/voice-context';
 
-function setup() {
+function setup(capabilities: LiveCapabilities = gptLiveCapabilities) {
   const attention: StateAttention = new StateAttention((): { count: number; summary: string } => ({
     count:
       messages?.list().filter((v) => ['queued', 'uncertain'].includes(v.message.state)).length ?? 0,
     summary: '',
   }));
-  const f = fixture({ idle: { policy: 'active' } }, attention, gptLiveCapabilities);
+  const f = fixture({ idle: { policy: 'active' } }, attention, capabilities);
   let next = 100;
   const ids = { next: (prefix: string) => `${prefix}_${(++next).toString().padStart(26, '0')}` };
   const ports = { store: f.store, sessionId: f.state().id, ...f.time, ids, attention };
@@ -80,6 +85,7 @@ function setup() {
     delivery,
     inputs,
     client,
+    newClient: f.client,
     control,
     ack,
     receipt,
@@ -92,41 +98,105 @@ function setup() {
   };
 }
 const notice = { text: 'All tests passed', sender: 'worker', priority: 'pause' } as const;
-for (const reason of ['speech', 'manual'] as const) {
-  test(`${reason} clear stops result redelivery and excludes it from later voice refresh`, () => {
+test('a pending ask reaches Live as a delivery and only as a reference in the silent brief', () => {
+  const f = setup();
+  try {
+    const question = 'Which branch should I use?';
+    const ask = f.messages.ask({ question, sender: 'worker', idempotency_key: 'branch' });
+    const snapshot = voiceSnapshot(f.store, f.state().id);
+    expect(JSON.stringify(snapshot)).not.toContain(question);
+    expect(JSON.stringify(snapshot)).toContain(ask.details.requestId!);
+    f.time.advance(500);
+    const deliveries = f.injected.filter((part) =>
+      (part.text as ExternalEnvelope).text?.includes(question),
+    );
+    expect(deliveries.map((part) => part.mode)).toEqual(['spoken']);
+    expect(JSON.stringify(voiceSnapshot(f.store, f.state().id))).not.toContain(question);
+  } finally {
+    f.finish();
+  }
+});
+for (const kind of ['ask', 'notify'] as const)
+  test(`a speech-interrupted ${kind} gets one new attempt after the next pause`, () => {
     const f = setup();
     try {
-      const message = f.messages.notify(notice);
-      f.time.advance(500);
-      f.ack();
-      f.time.advance(15000);
-      f.output();
-      f.control({
-        type: 'clear',
-        playbackEpoch: f.state().playbackEpoch + 1,
-        rendered: 0,
-        discarded: 0,
-        reason,
-      });
-      f.emit({
-        type: 'transcript',
-        providerGen: f.state().providerGen,
-        role: 'user',
-        text: 'Stop.',
-      });
+      const view =
+        kind === 'notify'
+          ? f.messages.notify(notice)
+          : f.messages.ask({
+              question: 'Which branch?',
+              sender: 'worker',
+              idempotency_key: 'retry',
+            });
+      const attempts = () => f.messages.get(view.message.id).attempts;
+      for (let count = 1; count <= 2; count++) {
+        f.time.advance(500);
+        expect(attempts()).toHaveLength(count);
+        f.ack();
+        f.output();
+        f.control({ type: 'activity', speaking: true, probability: 1, time: count * 1500 });
+        f.control({
+          type: 'clear',
+          playbackEpoch: f.state().playbackEpoch + 1,
+          rendered: 0,
+          discarded: 0,
+          reason: 'speech',
+        });
+        f.emit({
+          type: 'transcript',
+          providerGen: f.state().providerGen,
+          role: 'user',
+          text: 'One moment.',
+        });
+        f.time.advance(1000);
+        expect(attempts()).toHaveLength(count);
+        expect(attempts().at(-1)).toMatchObject({
+          state: 'interrupted',
+          data: { interruptionReason: 'speech' },
+        });
+        f.control({ type: 'activity', speaking: false, probability: 0, time: count * 1500 + 1000 });
+      }
       f.time.advance(60000);
-      expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
-      // Unknown hearing already blocks a retry; the stop also suppresses later attempts.
-      expect(voiceSnapshot(f.store, f.state().id).messages).toEqual([]);
-      expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
-      expect(
-        f.store.conversations.history(f.state().id).some((e) => e.messageId === message.message.id),
-      ).toBe(true);
+      expect(attempts()).toHaveLength(2);
+      expect(f.injected.filter((part) => part.mode === 'spoken')).toHaveLength(2);
+      expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
     } finally {
       f.finish();
     }
   });
-}
+test('a manual clear stops result redelivery and excludes it from later voice refresh', () => {
+  const f = setup();
+  try {
+    const message = f.messages.notify(notice);
+    f.time.advance(500);
+    f.ack();
+    f.time.advance(15000);
+    f.output();
+    f.control({
+      type: 'clear',
+      playbackEpoch: f.state().playbackEpoch + 1,
+      rendered: 0,
+      discarded: 0,
+      reason: 'manual',
+    });
+    f.emit({
+      type: 'transcript',
+      providerGen: f.state().providerGen,
+      role: 'user',
+      text: 'Stop.',
+    });
+    f.time.advance(60000);
+    expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
+    // Unknown hearing already blocks a retry; the stop also suppresses later attempts.
+    expect(voiceSnapshot(f.store, f.state().id).messages).toEqual([]);
+    expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
+    expect(
+      f.store.conversations.history(f.state().id).some((e) => e.messageId === message.message.id),
+    ).toBe(true);
+  } finally {
+    f.finish();
+  }
+});
 test('an unconfirmed speech clear remains uncertain without automatic retry', () => {
   const f = setup();
   try {
@@ -181,7 +251,7 @@ test('a late transcript confirms result interruption despite residual audio and 
       text: 'A new request.',
     });
     f.time.advance(30000);
-    expect(voiceSnapshot(f.store, f.state().id).messages).toEqual([]);
+    expect(JSON.stringify(voiceSnapshot(f.store, f.state().id))).not.toContain(notice.text);
     expect(f.messages.get(message.message.id).attempts[0]?.data).toMatchObject({
       interruptionReason: 'speech',
     });
@@ -227,6 +297,65 @@ const proof: DeliveryEvidence = {
   end: 100,
   rendered: 100,
 };
+
+test('deferred questions stay visible as references after a heard attempt and on a new call', () => {
+  const f = setup();
+  try {
+    const question = 'Which branch?';
+    const view = f.messages.ask({ question, sender: 'worker', idempotency_key: 'heard' });
+    const id = view.message.id;
+    f.time.advance(500);
+    f.ack();
+    const first = f.messages.get(id).attempts[0]!;
+    f.emit({
+      type: 'deliveryEvidence',
+      providerGen: f.state().providerGen,
+      attemptId: first.id,
+      evidence: proof,
+    });
+    f.receipt();
+    expect(f.messages.get(id).message.state).toBe('heard');
+    expect(f.delivery.defer(id)).toEqual({ deferred: 1 });
+    const snapshot = () => {
+      const state = voiceSnapshot(f.store, f.state().id);
+      expect(state.messages).toContainEqual({ id, state: 'deferred' });
+      expect(JSON.stringify(state)).not.toContain(question);
+    };
+    snapshot();
+    f.hello(f.newClient(), { newStart: true });
+    snapshot();
+    f.time.advance(60000);
+    expect(f.messages.get(id).attempts).toHaveLength(1);
+  } finally {
+    f.finish();
+  }
+});
+
+test('unacknowledged Live delivery still hands a spoken notification to the provider', () => {
+  const f = setup({ ...gptLiveCapabilities, contextInjection: 'unacknowledged' });
+  try {
+    f.control({ type: 'activity', speaking: true, probability: 1, time: 0 });
+    const view = f.messages.notify(notice);
+    const id = view.message.id;
+    const attempt = f.messages.get(id).attempts[0]!;
+    expect(f.injected.at(-1)).toMatchObject({ text: { id: attempt.id }, mode: 'spoken' });
+    f.emit({
+      type: 'injectSent',
+      providerGen: f.state().providerGen,
+      ids: [attempt.id],
+      mode: 'spoken',
+    });
+    expect(f.messages.get(id)).toMatchObject({
+      message: { state: 'uncertain' },
+      attempts: [{ data: { transportAccepted: true } }],
+    });
+    f.emit({ type: 'outputEnded', providerGen: f.state().providerGen, observation: 'observed' });
+    f.time.advance(60000);
+    expect(f.messages.get(id).attempts).toHaveLength(1);
+  } finally {
+    f.finish();
+  }
+});
 
 test('notify during output waits for a pause; only fully attributed fake playback becomes heard', () => {
   const f = setup();

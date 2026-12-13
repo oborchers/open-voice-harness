@@ -15,14 +15,15 @@
 
 ### Added
 
+- Say “later” to defer a back-channel question or notice. Ask what is still open to hear deferred items.
 - Choose the GPT-Live reasoning model and effort in Models settings or beside the message field. The choice is saved for the profile, and an active call reports whether OpenAI applied the update.
-
 - `GET /v1/settings/secrets` lists key references and whether they are set, without values.
 - `GET /v1/settings/effective` reports the profile name.
 
 ### Fixed
 
 - Local speech detection ducks voice playback while it waits for a provider user transcript. False alarms let the same response continue, and WebRTC reports count output discarded during confirmed stops.
+- The silent state brief carries back-channel references without the quotes. A question or notice interrupted by the caller speaking is offered once more at the next pause.
 - Conversation history joins streamed fragments of each voice contribution, including in saved calls. The sidebar and conversation title use the complete opening contribution.
 - `ovh report` without a session ID uses the latest session in the configured home when the current folder has no sessions.
 - Switching between Models and Voice & audio during a save preserves both changes.

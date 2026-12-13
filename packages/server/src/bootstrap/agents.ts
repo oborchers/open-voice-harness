@@ -86,7 +86,7 @@ export function agentRuntime(ports: {
   const externals = new Map<string, AgentBackendInstance>();
   try {
     registerBackends({ ports, agents, processes, externals });
-    installAgentTools(ports, { agents, inputs, messages });
+    installAgentTools(ports, { agents, inputs, messages, delivery });
   } catch (error) {
     unsubscribeMode();
     agents.close();
@@ -143,7 +143,12 @@ function runtimeInputs(
 }
 function installAgentTools(
   ports: Parameters<typeof agentRuntime>[0],
-  services: { agents: AgentTasks; inputs: PendingInputs; messages: Messages },
+  services: {
+    agents: AgentTasks;
+    inputs: PendingInputs;
+    messages: Messages;
+    delivery: MessageDelivery;
+  },
 ): void {
   const { store, sessionId } = ports;
   const { agents, inputs, messages } = services;
@@ -169,6 +174,7 @@ function installAgentTools(
           mode,
         ),
       askAnswer: (id, text) => messages.answer(id, text),
+      backchannel: services.delivery,
     });
 }
 function data(value: unknown): { [key: string]: unknown } {

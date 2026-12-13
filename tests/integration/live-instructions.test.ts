@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { liveInstructionSize } from '../../packages/live/src/instruction-budget';
 import { doctor } from '@ovh/server';
 import type { LiveSocketEvents } from '@ovh/core/contracts';
@@ -77,6 +78,34 @@ test('GPT-Live appends trusted overflow after session start even with tools disa
     .join('');
   expect(content).toBe('[Instruction source 1]\n' + rules + '\n[End of startup instructions]');
 });
+
+for (const language of ['English', 'German'] as const) {
+  test(`the ${language} back-channel instructions fit the GPT-Live startup budget`, async () => {
+    const peer = provider();
+    const opts =
+      language === 'English'
+        ? options(gpt)
+        : workspace(
+            readFileSync('examples/german/profile.toml', 'utf8')
+              .replace('config_version = 1', '')
+              .replace('transport = "webrtc"', 'transport = "websocket"'),
+          );
+    const app = start(opts, { liveSockets: peer.factory });
+    close.push(() => app.close());
+    await client(app.url, close);
+    const session = peer.requests.find((value) => value['type'] === 'session.start')?.[
+      'session'
+    ] as {
+      instructions: string;
+      delegation: object;
+    };
+    const instructions = app.config.values.profile.strings['backchannel_instructions']!;
+    expect(instructions).toContain('message_defer');
+    expect(instructions).toContain('message_resume');
+    expect(session.instructions).toContain(instructions);
+    expect(liveInstructionSize(gpt, session.instructions)).toBeLessThanOrEqual(gptLimit);
+  });
+}
 
 function geminiPeer() {
   let events!: LiveSocketEvents;

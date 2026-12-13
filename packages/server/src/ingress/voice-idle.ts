@@ -66,7 +66,10 @@ export class VoiceIdle {
       : undefined;
     this.interruption = new VoiceInterruption({
       ...options,
-      confirmed: () => this.delivery?.confirmInterruption(),
+      confirmed: () => {
+        this.activity();
+        this.delivery?.confirmInterruption();
+      },
       abandoned: () => this.delivery?.abandonInterruption(),
     });
     this.settings = { ...idleDefaults, ...options.profile.idle };

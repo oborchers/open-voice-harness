@@ -1,4 +1,4 @@
-import { parseId } from './contracts';
+import { InputError, parseId } from './contracts';
 import type {
   AttentionDelivery,
   AttentionItem,
@@ -20,15 +20,9 @@ export class MessageDelivery implements AttentionDelivery {
   }
   take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined {
     const { store, sessionId, clock } = this.messages.ports;
-    if (store.pendingDelivery(sessionId).length) return;
-    this.materialize();
-    const eligible = this.messages.list('queued').filter((view) => this.eligible(view, priority));
-    const view = eligible[0];
-    if (!view) return;
-    const batch = view.details.originId?.startsWith('task_')
-      ? eligible.filter((item) => item.details.originId?.startsWith('task_'))
-      : [view];
-    const attempts = batch.map((item) => this.begin(item));
+    const claimed = store.transaction(() => this.claim(priority));
+    if (!claimed) return;
+    const { view, batch, attempts } = claimed;
     const envelope = externalEnvelope(store, sessionId, {
       id: attempts[0]!,
       source: view.details.sender,
@@ -57,7 +51,7 @@ export class MessageDelivery implements AttentionDelivery {
             sender: view.details.sender,
             quote: view.details.text,
             options: view.details.options ?? [],
-            requestId: view.details.requestId ?? null,
+            requestId: requestId(view) ?? null,
           }),
     });
     return {
@@ -66,6 +60,67 @@ export class MessageDelivery implements AttentionDelivery {
       envelope,
       mode: view.details.priority === 'silent' ? 'silent' : 'spoken',
     };
+  }
+  private claim(priority: 'now' | 'pause' | 'silent') {
+    const { store, sessionId } = this.messages.ports;
+    if (store.pendingDelivery(sessionId).length) return;
+    this.materialize();
+    const eligible = this.messages.list('queued').filter((view) => this.eligible(view, priority));
+    const view = eligible[0];
+    if (!view) return;
+    const batch = view.details.originId?.startsWith('task_')
+      ? eligible.filter((item) => item.details.originId?.startsWith('task_'))
+      : [view];
+    return { view, batch, attempts: batch.map((item) => this.begin(item)) };
+  }
+  defer(id: string | null): { deferred: number } {
+    const { store, sessionId } = this.messages.ports;
+    return store.transaction(() => {
+      if (id === null) this.materialize();
+      else if (store.record(parseId('msg', id))?.sessionId !== sessionId)
+        throw new InputError('No open spoken message with that ID');
+      const views = id === null ? this.messages.list('open') : [this.messages.get(id)];
+      const open = views.filter(
+        (view) =>
+          view.details.priority !== 'silent' &&
+          this.requestStillOpen(view) &&
+          !this.messages.terminal(view.message),
+      );
+      if (id !== null && !open.length) throw new InputError('No open spoken message with that ID');
+      for (const view of open) {
+        if (view.details.deferred) continue;
+        view.details.deferred = true;
+        this.messages.save(view, view.message.state);
+      }
+      return { deferred: open.length };
+    });
+  }
+  resume(): { scheduled: number } {
+    const { store, attention } = this.messages.ports;
+    const scheduled = store.transaction(() => {
+      const deferred = this.messages.list('open').filter((view) => view.details.deferred);
+      let count = 0;
+      for (const view of deferred) {
+        if (!this.requestStillOpen(view)) {
+          this.messages.save(view, 'withdrawn');
+          continue;
+        }
+        for (const attempt of view.attempts) {
+          if (!attempt.data.beforeResume)
+            store.putRecord({ ...attempt, data: { ...attempt.data, beforeResume: true } });
+        }
+        delete view.details.deferred;
+        this.messages.save(view, 'queued');
+        count++;
+      }
+      return count;
+    });
+    if (scheduled) attention.ready('pause');
+    return { scheduled };
+  }
+  private requestStillOpen(view: MessageView): boolean {
+    const id = requestId(view);
+    return id === undefined || this.messages.ports.store.record(id)?.state === 'open';
   }
   private begin(view: MessageView): string {
     const { store, sessionId, ids, clock } = this.messages.ports;
@@ -83,10 +138,7 @@ export class MessageDelivery implements AttentionDelivery {
     return attemptId;
   }
   private eligible(view: MessageView, priority: string): boolean {
-    if (
-      view.details.originId?.startsWith('req_') &&
-      this.messages.ports.store.record(view.details.originId)?.state !== 'open'
-    ) {
+    if (!this.requestStillOpen(view)) {
       if (!this.messages.terminal(view.message)) this.messages.save(view, 'withdrawn');
       return false;
     }
@@ -120,7 +172,11 @@ export class MessageDelivery implements AttentionDelivery {
     }
     if (
       attempt.state !== 'pending' &&
-      !(receipt.interruptionReason && ['uncertain', 'interrupted'].includes(attempt.state))
+      !(
+        receipt.interruptionReason &&
+        !attempt.data.interruptionReason &&
+        ['uncertain', 'interrupted'].includes(attempt.state)
+      )
     )
       return;
     const data = {
@@ -221,12 +277,12 @@ export class MessageDelivery implements AttentionDelivery {
         callGen: data.callGen,
         state,
       });
-      if (!this.messages.terminal(view.message))
+      if (!data.beforeResume && !this.messages.terminal(view.message) && !view.details.deferred)
         this.messages.save(
           view,
           state === 'interrupted' ? (data.interruptionReason ? 'uncertain' : 'queued') : state,
         );
-      if (state === 'heard' && view.details.originId?.startsWith('task_')) {
+      if (state === 'heard' && !data.beforeResume && view.details.originId?.startsWith('task_')) {
         const origin = store.record(view.details.originId);
         if (origin && 'conversationId' in origin && JSON.stringify(origin) === view.details.text)
           store.putRecord({
@@ -291,12 +347,21 @@ function semanticProof(e: import('./contracts').DeliveryEvidence): boolean {
 
 /** Respect explicit stops and confirmed delivery. Retry uncertain hearing on a later call. */
 export function deliverySuppressed(attempts: Attempt[], callGen: number): boolean {
-  return attempts.some(
-    (attempt) =>
+  const current = attempts.filter(({ data }) => !data.beforeResume);
+  return current.some(
+    (attempt, index) =>
       attempt.state === 'heard' ||
       attempt.state === 'context_accepted' ||
-      attempt.data.interruptionReason !== undefined ||
+      attempt.data.interruptionReason === 'manual' ||
+      (attempt.data.interruptionReason === 'speech' && index < current.length - 1) ||
       (attempt.data.callGen === callGen && attempt.state === 'uncertain'),
+  );
+}
+
+function requestId(view: MessageView): string | undefined {
+  return (
+    view.details.requestId ??
+    (view.details.originId?.startsWith('req_') ? view.details.originId : undefined)
   );
 }
 
