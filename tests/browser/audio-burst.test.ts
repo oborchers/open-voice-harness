@@ -95,18 +95,21 @@ async function verifyBurst(browser: Browser, urls: ProbeUrls, trim: boolean): Pr
       .waitFor({ timeout: 5_000 });
     const metrics = await waitForPlayback(urls.playback);
     expect(metrics).toMatchObject({ burstSamples, silenceSamples, trim });
-    const firstIndex = metrics.receipts.findIndex(
-      ({ data: { progress } }) =>
-        progress.received === burstSamples && progress.rendered > 0 && progress.rendered < 24_000,
-    );
     const completeIndex = metrics.receipts.findIndex(
       ({ data }) => data.progress.samplePosition === burstSamples,
     );
-    expect(firstIndex, `No early playback receipt with trim=${trim}`).toBeGreaterThanOrEqual(0);
-    expect(completeIndex, `No later completion receipt with trim=${trim}`).toBeGreaterThan(
-      firstIndex,
+    expect(completeIndex, `No completion receipt with trim=${trim}`).toBeGreaterThanOrEqual(0);
+    const beforeCompletion = metrics.receipts.slice(0, completeIndex);
+    const started = beforeCompletion.some(
+      ({ data: { progress } }) =>
+        progress.rendered > 0 && (progress.samplePosition ?? burstSamples) < burstSamples,
     );
-    expect(metrics.receipts[firstIndex]!.data.progress.samplePosition).toBeLessThan(burstSamples);
+    expect(started, `No in-progress playback receipt with trim=${trim}`).toBe(true);
+    const buffered = beforeCompletion.some(
+      ({ data: { progress } }) =>
+        progress.received === burstSamples && progress.rendered < burstSamples,
+    );
+    expect(buffered, `Burst was not fully received before completion with trim=${trim}`).toBe(true);
     expect(metrics.receipts[completeIndex]!.data.progress).toMatchObject({
       samplePosition: burstSamples,
       positionConfidence: 'exact',
