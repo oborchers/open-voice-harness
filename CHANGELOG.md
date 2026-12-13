@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Choose the language for the next call in Voice & audio, or enter your own language tag. Personalization lists the active rule and skill files with their load status.
+## v0.4.0
+
+A new settings page, a selectable reasoning model, and steadier voice calls on phones.
 
 ### Changed
 
@@ -11,12 +13,12 @@
 - "Unlock more" is split into the Tools and Agents pages, and Sounds moved to Voice & audio.
 - The start page no longer shows the working folder. Settings show the folder and profile.
 - The app can no longer be shown inside a frame on another page, because keys are entered in it.
-
 - With GPT-Live WebRTC standby enabled (`profile.idle.policy = "auto"`), inference now waits for speech at startup and after standby. OVH sends `wake_policy.type = "speech"` even when the threshold uses the provider default.
 - GPT-Live can give natural listening cues on WebRTC and WebSocket. The voice settings identify speech sensitivity as a local control.
 
 ### Added
 
+- Choose the language for the next call in Voice & audio, or enter your own language tag. Personalization lists the active rule and skill files with their load status.
 - Session reports break down the time from the call click to the ready tone, including provider startup, WebRTC signaling, and the selected network path when the browser reports it.
 - Say “later” to defer a back-channel question or notice. Ask what is still open to hear deferred items.
 - Choose the GPT-Live reasoning model and effort in Models settings or beside the message field. The choice is saved for the profile, and an active call reports whether OpenAI applied the update.
