@@ -1,9 +1,15 @@
-import type { AudioPacket, PlaybackProgress, PlayerConfig } from '@ovh/core/contracts';
+import type {
+  AudioPacket,
+  PlaybackProgress,
+  PlayerConfig,
+  SpeechStopEvidence,
+} from '@ovh/core/contracts';
 import { SampleRing } from './buffer';
 import { Resampler } from './resampler';
 import { PlaybackLedger } from './ledger';
 import { Ducking } from './ducking';
 import { OutputActivity } from './output-activity';
+import { SpeechConfirmation } from './speech-confirmation';
 
 export interface PlayerMetrics {
   received: number;
@@ -20,11 +26,13 @@ export interface LocalStop {
   requestedFrame: number;
   flushFrame: number;
   progress: PlaybackProgress;
+  speechEvidence?: SpeechStopEvidence;
 }
 export class Player {
   private readonly ring: SampleRing;
   private readonly ducking: Ducking;
   private readonly ledger = new PlaybackLedger();
+  private readonly confirmation: SpeechConfirmation;
   private resampler: Resampler;
   private readonly minMs: number;
   private readonly maxMs: number;
@@ -57,7 +65,7 @@ export class Player {
   private speaking = false;
   private suppression = false;
   private quietSamples = 0;
-  private pendingStop: number | undefined;
+  private pendingStop: { requestedFrame: number; speechEvidence?: SpeechStopEvidence } | undefined;
   private deviceRendered = 0;
   private expectedPosition: number | undefined;
   private clientGen = 0;
@@ -72,8 +80,10 @@ export class Player {
   constructor(
     readonly rate: number,
     config: PlayerConfig = {},
+    warmupUntil?: number,
   ) {
     this.ducking = new Ducking(config.ducking);
+    this.confirmation = new SpeechConfirmation(config.stopConfirmation, undefined, warmupUntil);
     this.minMs = config.minMs ?? 60;
     this.maxMs = config.maxMs ?? 240;
     this.targetMs = config.startupMs ?? 120;
@@ -102,6 +112,7 @@ export class Player {
     this.suppression = false;
     this.speaking = false;
     this.pendingStop = undefined;
+    this.confirmation.reset();
     this.audibleAt = -Infinity;
     this.lastRenderMs = -Infinity;
     this.deviceRendered = 0;
@@ -174,15 +185,30 @@ export class Player {
   speech(speaking: boolean, now: number, mode: 'barge-in' | 'wake' = 'barge-in'): void {
     this.speaking = speaking;
     if (speaking) this.quietSamples = 0;
-    if (speaking && mode === 'barge-in' && this.lastRenderMs - this.audibleAt <= 150)
-      this.stop(Math.floor((now * this.rate) / 1000));
+    if (mode === 'wake') this.confirmation.reset();
+    else {
+      this.confirmation.speech(speaking, this.recentlyAudible(), now);
+      this.stopForSpeech(now, this.confirmation.local(now));
+    }
   }
-  stop(requestedFrame: number): void {
-    this.pendingStop = requestedFrame;
+  private recentlyAudible(): boolean {
+    return this.lastRenderMs - this.audibleAt <= 150;
+  }
+  confirmSpeech(now: number): void {
+    if (this.confirmation.transcript(now)) this.stopForSpeech(now, 'transcript');
+  }
+  private stopForSpeech(now: number, evidence: SpeechStopEvidence | undefined): void {
+    if (evidence && this.recentlyAudible() && this.pendingStop === undefined)
+      this.stop(Math.floor((now * this.rate) / 1000), evidence);
+  }
+  stop(requestedFrame: number, speechEvidence?: SpeechStopEvidence): void {
+    this.confirmation.reset();
+    this.pendingStop = { requestedFrame, ...(speechEvidence ? { speechEvidence } : {}) };
   }
   private flush(frame: number): LocalStop | undefined {
+    this.stopForSpeech(this.lastRenderMs, this.confirmation.local(this.lastRenderMs));
     if (this.pendingStop === undefined) return undefined;
-    const requestedFrame = this.pendingStop;
+    const request = this.pendingStop;
     this.pendingStop = undefined;
     this.metrics.discarded = this.metrics.received - this.metrics.rendered;
     this.ring.clear();
@@ -203,7 +229,7 @@ export class Player {
     return {
       sampleRate: this.rate,
       epoch: this.epoch,
-      requestedFrame,
+      ...request,
       flushFrame: frame,
       progress: this.progress('interrupted'),
     };

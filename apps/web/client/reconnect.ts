@@ -1,5 +1,5 @@
 import { retryDelay } from '@ovh/core/contracts';
-import type { AudioWelcome, ClientLink, Scheduler } from '@ovh/core/contracts';
+import type { AudioWelcome, ClientLink, PlaybackProgress, Scheduler } from '@ovh/core/contracts';
 import type { ClientPorts } from './ports';
 
 /** Socket generations suppress late close/data callbacks from replaced links. */
@@ -54,6 +54,26 @@ export class Reconnect {
   }
   connected(): void {
     this.attempts = 0;
+  }
+  async finish(finalPosition: Promise<PlaybackProgress> | undefined): Promise<void> {
+    if (finalPosition) {
+      const progress = await this.boundedPosition(finalPosition);
+      if (progress?.evidence?.rtcSamples) this.send(JSON.stringify({ type: 'receipt', progress }));
+    }
+    this.send(JSON.stringify({ type: 'finish' }));
+    this.close();
+  }
+  private boundedPosition(
+    position: Promise<PlaybackProgress>,
+  ): Promise<PlaybackProgress | undefined> {
+    return new Promise((resolve) => {
+      const cancel = this.ports.scheduler.after(100, () => resolve(undefined));
+      const finish = (progress?: PlaybackProgress) => {
+        cancel();
+        resolve(progress);
+      };
+      void position.then(finish, () => finish());
+    });
   }
   close(): void {
     this.stopped = true;

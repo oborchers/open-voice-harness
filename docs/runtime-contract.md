@@ -1958,16 +1958,12 @@ duplicate sound. Native `totalAudioEnergy` can freeze when the audio element is
 muted, while `totalSamplesDuration` continues advancing. Those counters therefore
 cannot decide whether interrupted output is quiet or has restarted. Failure to
 create the analyser fails visibly. Peer closure disconnects the analyser branch.
-Local stop mutes immediately, advances the epoch and sends `clear`
-and an `uncertain` receipt with unknown attribution and no source cursor. Output
-stays muted throughout confirmed local speech, including pauses in received audio.
-The device forwards both speech start and speech end to RTC. After local speech
-end, current-generation provider user evidence releases immediately. Otherwise
-`player.rtcSpeechEndReleaseMs` (default 400 ms) bounds the hold. Without sustained
-local speech or provider confirmation, `player.rtcFalseStopMs` (1200 ms) also
-expires an unconfirmed stop. Visible tabs fade in over 40 ms. Hidden tabs restore
-gain synchronously. A received quiet gap
-followed by sound remains an earlier release trigger. A gap during user speech
+A stop advances the epoch and sends `clear` and an `uncertain` receipt without
+a source cursor. For live speech, the default waits for a transcript or sustained
+local speech. See [confirmed speech interruption](#confirmed-speech-interruption).
+Output stays muted throughout the interruption, including pauses in received
+audio. After local speech ends, the device waits for the configured release delay
+or a complete received quiet gap followed by sound. A gap during user speech
 cannot arm release. Manual stops retain the quiet-interval and onset rule.
 
 This is an acoustic release policy, not proof of a new semantic answer. GPT-Live
@@ -2504,31 +2500,59 @@ manual acceptance step. No paid model or downloaded model is needed for the gate
 
 ### Speech-suspicion ducking
 
-`profile.player.ducking` configures output attenuation before confirmed barge-in
-for both PCM and WebRTC. The default gain is 0.25 with a 40 ms attack, 750 ms
-minimum, 300 ms tail and a 1000 ms return in 20 steps. RTC deepens attenuation
-when measured ERLE is below the configured 8 dB reference. Each suspicion onset
-adopts the latest measurement through its attack, avoiding gain jumps during
-hold and return. Missing ERLE keeps the fixed depth. The durations and ERLE reference are reference candidates,
-not acoustic acceptance measurements. Confirmed interruptions still clear
-immediately. Hidden documents mute RTC synchronously. Visible documents use
-a short local fade with an elapsed-time deadline. See [ducking](ducking.md) for profile
-fields, measurement limits and the owner listening test.
+On PCM and WebRTC, local Silero suspicion only changes gain. The defaults are
+two 32 ms frames at `suspectThreshold = 0.5` and three frames below 0.2 to end
+suspicion. Local speech onset uses at least two frames at `startThreshold = 0.65`
+by default. The low-sensitivity preset uses 0.8. The 64 ms default keeps local
+feedback fast. Recorded false onsets reached 1.0, so a separate provider
+confirmation protects playback across the threshold range.
 
-### Bounded RTC speech-stop recovery
+`profile.player.ducking` defaults to gain 0.25, a 40 ms attack, a 750 ms
+minimum, a 300 ms tail and a 1000 ms return in 20 steps. The minimum, tail,
+return and 8 dB ERLE reference follow the desktop ChatGPT behavior studied for
+this change. They are tuning references. WebRTC deepens attenuation at the
+next suspicion onset when measured echo return loss enhancement (ERLE) is
+below the reference. Set `ducking.enabled = false` or `ducking.devices = "nowhere"`
+to disable the attenuation. These settings leave confirmed stops available.
+See [ducking](ducking.md) for the gain paths and verification.
 
-The detector uses `suspectThreshold` (default 0.5) and `suspectMs` (64 ms) for
-independent ducking, with at least two consecutive frames. Duck transitions are
-logged as diagnostics with `ducking` and `duckProbability`.
+### Confirmed speech interruption
 
-After local speech end, a current-generation user transcript or `userActivity`
-releases RTC output immediately. Otherwise `player.rtcSpeechEndReleaseMs`
-(default 400 ms) bounds the hold. Without sustained local speech or provider
-confirmation, `player.rtcFalseStopMs` (1200 ms) also bounds a false stop without
-a speech-end event. Visible tabs fade in over 40 ms, while hidden tabs restore
-gain synchronously. A remote silence gap can release
-earlier but is no longer required. Manual stops keep their gap rule.
-See [interruption recovery and report evidence](false-stop-recovery.md).
+A local onset during playback can clear that playback when a nonempty
+current-generation provider user transcript arrives. Local activity,
+blank transcript fragments and assistant fragments leave playback intact.
+The player accepts one confirmation per local onset. It expires on output end
+or 1200 ms after local speech end. The WebRTC profile can set that window with
+`player.rtcFalseStopMs`. After 2500 ms of continuous local detector activity,
+the player can stop even when the provider supplies no transcript. On iOS
+and iPadOS, a local onset in the first 10 seconds does not arm this fallback.
+A provider transcript can still confirm it. Set `player.stopConfirmation = "none"`
+to disable the confirmation wait and stop at local onset. Providers that offer
+native interruption keep that capability, including explicit Gemini activity.
+
+Speech clears identify their evidence as `transcript`, `sustained` or `local`.
+The relay uses a received user transcript to confirm provider steering. It
+consumes the transcript evidence once. See [ducking](ducking.md) for measured
+provider timing.
+The WebRTC stop applies a 15 ms local fade in visible documents and muting is
+synchronous in hidden documents. After speech end or late confirmation,
+`player.rtcSpeechEndReleaseMs` controls the release delay (400 ms by default,
+20 ms minimum to finish the fade). A complete remote silence gap can release
+earlier. Manual stops use the gap rule.
+
+### WebRTC output accounting
+
+WebRTC receipts include receiver-native counts when the browser supplies
+jitter-buffer emission statistics. `received` is the receiver's total sample
+count, including `concealed` samples. `rendered` and `discarded` divide the
+emitted samples by the time the player was available or locally stopped between
+observations. They are estimates of local disposition and include silence in
+the stream. A WebRTC receipt has no source cursor or answer-specific sample
+attribution. The browser requests fresh counters at mute release and peer closure
+and sends those receipts without waiting for the diagnostic interval. The report
+aggregates cumulative counts per peer. Older receipts without receiver evidence
+report unknown output counts. See the
+[WebRTC statistics specification](https://www.w3.org/TR/webrtc-stats/#inboundrtpstats-dict*).
 
 ## ACP task activity
 

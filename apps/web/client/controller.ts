@@ -475,29 +475,35 @@ export class VoiceClient {
         ...(event.prefixSamples !== undefined ? { wakePrefixSamples: event.prefixSamples } : {}),
         ...(event.toRenderMs !== undefined ? { wakeToRenderMs: event.toRenderMs } : {}),
       });
-    } else if (event.type === 'stop') {
-      this.ports.output?.(false);
-      this.welcome.playbackEpoch = event.stop.epoch;
-      const progress = event.stop.progress;
-      this.lastProgress = progress;
-      this.send({
-        type: 'clear',
-        ...this.generations(),
-        rendered: progress.rendered,
-        discarded: progress.discarded,
-        reason: this.stopReason ?? 'speech',
-      });
-      this.stopReason = undefined;
-      this.send({ type: 'receipt', progress });
-      this.send({
-        type: 'diagnostic',
-        ...this.generations(),
-        time: (event.stop.flushFrame / event.stop.sampleRate) * 1000,
-        sampleRate: event.stop.sampleRate,
-        requestedFrame: event.stop.requestedFrame,
-        flushFrame: event.stop.flushFrame,
-      });
-    } else if (event.type === 'progress') this.playbackProgress(event, this.welcome);
+    } else if (event.type === 'stop') this.playbackStopped(event.stop, this.welcome);
+    else if (event.type === 'progress') this.playbackProgress(event, this.welcome);
+  }
+  private playbackStopped(
+    stop: Extract<WorkletEvent, { type: 'stop' }>['stop'],
+    welcome: AudioWelcome,
+  ): void {
+    this.ports.output?.(false);
+    welcome.playbackEpoch = stop.epoch;
+    const progress = stop.progress;
+    this.lastProgress = progress;
+    this.send({
+      type: 'clear',
+      ...this.generations(),
+      rendered: progress.rendered,
+      discarded: progress.discarded,
+      reason: this.stopReason ?? 'speech',
+      ...(stop.speechEvidence ? { speechEvidence: stop.speechEvidence } : {}),
+    });
+    this.stopReason = undefined;
+    this.send({ type: 'receipt', progress });
+    this.send({
+      type: 'diagnostic',
+      ...this.generations(),
+      time: (stop.flushFrame / stop.sampleRate) * 1000,
+      sampleRate: stop.sampleRate,
+      requestedFrame: stop.requestedFrame,
+      flushFrame: stop.flushFrame,
+    });
   }
   private playbackProgress(
     event: Extract<WorkletEvent, { type: 'progress' }>,
@@ -545,15 +551,7 @@ export class VoiceClient {
     else if (this.failureTone(reason)) await device?.play('lost').catch(() => {});
     else if (reason === 'ended') await device?.play('ended').catch(() => {});
   }
-  async finish(reason = 'ended', message?: string): Promise<void> {
-    if (this.phase === 'idle' || this.phase === 'ending') return;
-    this.token++;
-    this.phase = 'ending';
-    this.stopDiagnostics();
-    this.stopDiagnostics = () => {};
-    const device = this.device;
-    const link = this.link;
-    const cancelReconnect = reason === 'ended' && this.reconnecting;
+  private stopCapture(device: typeof this.device, reason: string): void {
     const captureStoppedAt = device?.stopCapture?.();
     if (this.welcome && captureStoppedAt !== undefined)
       this.send({
@@ -563,6 +561,18 @@ export class VoiceClient {
         microphoneState: 'off',
         microphoneReason: reason,
       });
+  }
+  async finish(reason = 'ended', message?: string): Promise<void> {
+    if (this.phase === 'idle' || this.phase === 'ending') return;
+    this.token++;
+    this.phase = 'ending';
+    this.stopDiagnostics();
+    this.stopDiagnostics = () => {};
+    const device = this.device;
+    const link = this.link;
+    const finalPosition = this.socketReady ? device?.finalPosition?.() : undefined;
+    const cancelReconnect = reason === 'ended' && this.reconnecting;
+    this.stopCapture(device, reason);
     this.socketReady = false;
     this.resumeToken = undefined;
     this.reconnecting = false;
@@ -575,8 +585,7 @@ export class VoiceClient {
     this.stopReason = undefined;
     this.ports.status(reason);
     device?.stop();
-    link?.send(JSON.stringify({ type: 'finish' }));
-    link?.close();
+    await link?.finish(finalPosition);
     if (!cancelReconnect) await this.endTone(device, reason);
     try {
       await device?.close();
@@ -589,8 +598,5 @@ export class VoiceClient {
 }
 
 function confirmsUser(event: LiveEvent): boolean {
-  return (
-    event.type === 'userActivity' ||
-    (event.type === 'transcript' && event.role === 'user' && !!event.text.trim())
-  );
+  return event.type === 'transcript' && event.role === 'user' && !!event.text.trim();
 }

@@ -91,6 +91,7 @@ export class ReportChecks {
     if (
       e.type === 'playback.clear' &&
       eventData(e)['reason'] === 'speech' &&
+      eventData(e)['speechEvidence'] !== 'transcript' &&
       !this.speaking &&
       now - this.speechAt > this.t.falseStopWindowMs
     )

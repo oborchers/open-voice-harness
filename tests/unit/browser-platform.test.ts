@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { rtcFixture } from './rtc-browser.test';
+import { rtcFixture } from './rtc-fixture';
 import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
 import type { DeviceEnvironment } from '../../apps/web/platform/device';
 import { Earcons } from '../../apps/web/platform/earcons';
@@ -641,10 +641,18 @@ test('profile-selected RTC shares BrowserDevice capture with Silero and suppress
   await device.answer('answer');
   await rtc.tick();
   await rtc.tick(true);
+  // Replay the onset probability from the recorded false stop.
+  f.model.probability = () => Promise.resolve(0.6719);
   for (let i = 0; i < 4; i++) {
     f.emit({ type: 'vad', frame: new Float32Array(512) });
     await settle();
   }
+  expect(order).toContain('speech');
+  expect(order).not.toContain('clear');
+  expect(rtc.audios[0]!.muted).toBe(false);
+  expect((await device.position())?.discarded).toBe(0);
+  device.confirmUser();
+  expect(order).toContain('clear');
   rtc.time.advance(15);
   expect(rtc.audios[0]!.muted).toBe(true);
   expect(order.indexOf('speech')).toBeLessThan(order.indexOf('clear'));

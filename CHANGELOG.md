@@ -25,6 +25,7 @@
 
 - WebRTC can establish the audio connection while the server attaches its provider control channel. The ready tone waits for both.
 - The call page starts loading the configured voice detector before the call. The browser loads call sounds in parallel, and the server serves compressed detector assets to browsers that support them.
+- Local speech detection ducks voice playback while it waits for a provider user transcript. Brief false alarms let the same response continue. Sustained speech can still interrupt without a transcript, and WebRTC reports count discarded output.
 - GPT-Live answers a typed question as a new request during a call. Ongoing speech no longer causes a false delivery failure.
 - The silent state brief carries back-channel references without the quotes. A question or notice interrupted by the caller speaking is offered once more at the next pause.
 - Conversation history joins streamed fragments of each voice contribution, including in saved calls. The sidebar and conversation title use the complete opening contribution.

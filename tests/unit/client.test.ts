@@ -50,6 +50,7 @@ function fixture(
   let health = 0;
   let audioResumes = 0;
   let cursor = Promise.resolve<PlaybackProgress | undefined>(undefined);
+  let finalPosition: Promise<PlaybackProgress> | undefined;
   const spoken: string[] = [];
   const time = virtualTime();
   let audio!: DeviceEvents;
@@ -89,6 +90,7 @@ function fixture(
       creates++;
       return {
         ...(withPosition ? { position: () => cursor } : {}),
+        finalPosition: () => finalPosition,
         audioInterrupted: () => audioResumes === 0,
         resumeAudio: () => {
           audioResumes++;
@@ -183,6 +185,9 @@ function fixture(
     },
     cursor(value: Promise<PlaybackProgress | undefined>) {
       cursor = value;
+    },
+    finalPosition(value: Promise<PlaybackProgress>) {
+      finalPosition = value;
     },
     time,
     sent,
@@ -377,6 +382,7 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
     stop: {
       epoch: 2,
       requestedFrame: 120,
+      speechEvidence: 'transcript',
       flushFrame: 128,
       sampleRate: 24000,
       progress: { ...progress, playbackEpoch: 2, status: 'interrupted' },
@@ -413,6 +419,7 @@ test('clear and receipts preserve actual counts, never fabricate heard, and cont
     rendered: 4,
     discarded: 6,
     reason: 'speech',
+    speechEvidence: 'transcript',
   });
   expect(
     controls.some(
@@ -1075,13 +1082,14 @@ test('established conversation survives four consecutive control socket failures
   expect(f.time.pending).toBe(0);
 });
 
-test('only fresh provider user evidence reaches RTC recovery', async () => {
+test('only a nonempty current-generation user transcript confirms local speech', async () => {
   const f = fixture();
   await f.start();
   for (const e of [
     { type: 'transcript', providerGen: 0, role: 'user', text: 'stale' },
     { type: 'transcript', providerGen: 1, role: 'assistant', text: 'answer' },
     { type: 'transcript', providerGen: 1, role: 'user', text: '  ' },
+    { type: 'userActivity', providerGen: 1 },
   ])
     f.network.data(JSON.stringify(e));
   await settle();
@@ -1089,10 +1097,37 @@ test('only fresh provider user evidence reaches RTC recovery', async () => {
   f.network.data(
     JSON.stringify({ type: 'transcript', providerGen: 1, role: 'user', text: 'question' }),
   );
-  f.network.data(JSON.stringify({ type: 'userActivity', providerGen: 1 }));
   await settle();
-  expect(f.confirmations).toBe(2);
+  expect(f.confirmations).toBe(1);
   await f.client.finish();
+});
+
+test('ending a call sends fresh RTC samples before finish and bounds a stalled stats read', async () => {
+  const f = fixture();
+  await f.start();
+  const finalProgress: PlaybackProgress = {
+    ...progress,
+    evidence: {
+      rtcSamples: true,
+      attribution: 'unknown',
+      endConfirmed: false,
+      deviceKnown: false,
+      uninterrupted: false,
+    },
+  };
+  f.finalPosition(Promise.resolve(finalProgress));
+  await f.client.finish();
+  expect(f.sent.slice(-2)).toEqual([
+    JSON.stringify({ type: 'receipt', progress: finalProgress }),
+    JSON.stringify({ type: 'finish' }),
+  ]);
+  const stalled = fixture();
+  await stalled.start();
+  stalled.finalPosition(new Promise(() => {}));
+  const ending = stalled.client.finish();
+  stalled.time.advance(100);
+  await ending;
+  expect(stalled.counts.disconnected).toBe(1);
 });
 
 test('silence safety closure ends capture with one end tone and never reconnects', async () => {

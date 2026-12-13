@@ -1,6 +1,6 @@
 import { resolvedLive } from '../live/configured-adapter';
 import { expect, test } from 'bun:test';
-import { rtcFixture } from './rtc-browser.test';
+import { rtcFixture } from './rtc-fixture';
 import {
   effectiveConfig,
   profileText,

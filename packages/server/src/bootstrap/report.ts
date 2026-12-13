@@ -59,6 +59,7 @@ export function formatReport(result: SessionReport): string {
     `Evidence: ${JSON.stringify(result.evidence)}`,
     `Thresholds: ${JSON.stringify(result.thresholds)}`,
     `WebRTC: ${result.webrtc.status} (${result.webrtc.samples} intervals)`,
+    `WebRTC output samples: ${result.webrtc.output ? JSON.stringify(result.webrtc.output) : 'unknown'}`,
     `References: ${result.webrtc.referenceNote} ${JSON.stringify(result.webrtc.references)}`,
     ...Object.entries(result.webrtc.metrics).map(
       ([field, m]) =>

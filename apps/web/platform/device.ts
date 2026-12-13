@@ -1,5 +1,6 @@
 import type { AudioPacket, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
 import { SpeechSuspicion } from '../audio/speech-suspicion';
+import { mobileEchoWarmupMs } from '../audio/speech-confirmation';
 import { SileroDetector } from '../audio/detector';
 import type { BargeInDetector, ProbabilityModel } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
@@ -255,7 +256,13 @@ export class BrowserDevice implements VoiceDevice {
       );
       this.rtc.configure(welcome);
     }
-    this.post({ type: 'configure', welcome });
+    this.post({
+      type: 'configure',
+      welcome,
+      ...(this.tapForCapture
+        ? { warmupUntil: this.context.currentTime * 1000 + mobileEchoWarmupMs }
+        : {}),
+    });
     this.ducking = welcome.player.ducking;
     await Promise.all([this.updateDucking(), (this.setup ??= this.configureAudio(welcome))]);
     if (!this.closed) this.events.state(this.state());
@@ -281,10 +288,7 @@ export class BrowserDevice implements VoiceDevice {
       this.applySuspicion();
     }, config);
     this.detector = new SileroDetector(model, config, {
-      probability: (value) => {
-        suspicion.observe(value);
-        this.rtc?.probability(value);
-      },
+      probability: (value) => suspicion.observe(value),
       speech: (event) => {
         // Record the cause before RTC emits clear, so reports can correlate the stop.
         this.events.speech(event);
@@ -357,7 +361,8 @@ export class BrowserDevice implements VoiceDevice {
     this.events.state(this.state());
   }
   confirmUser(): void {
-    this.rtc?.confirmUser();
+    if (this.rtc) this.rtc.confirmUser();
+    else this.post({ type: 'confirm-speech', time: this.context.currentTime * 1000 });
   }
   disconnect(): void {
     this.rtc?.closePeer();
@@ -379,6 +384,9 @@ export class BrowserDevice implements VoiceDevice {
       this.positionReply = resolve;
       this.post({ type: 'position' });
     });
+  }
+  finalPosition(): Promise<PlaybackProgress> | undefined {
+    return this.rtc?.freshPosition();
   }
   say(text: string): Promise<void> {
     return new Promise((resolve) => {
