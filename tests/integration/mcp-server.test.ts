@@ -1,3 +1,4 @@
+import { version } from '../../package.json';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -73,6 +74,7 @@ test('native Tasks ask survives disconnect and restart, returns the spoken answe
 test('capability is per request, plain tools return application handles and cancellation stays cooperative', async () => {
   const runtime = launch(setup());
   expect((await rpc(runtime.url, 'server/discover')).result).toMatchObject({
+    _meta: { 'io.modelcontextprotocol/serverInfo': { version } },
     supportedVersions: ['2026-07-28'],
     capabilities: extension,
   });

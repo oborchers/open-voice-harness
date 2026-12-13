@@ -1,3 +1,4 @@
+import { version as buildVersion } from '../version';
 import { allowedMcpTool } from './access';
 import { agentJobTools } from './generated/agent-job-tools';
 import {
@@ -43,7 +44,10 @@ export class McpDispatch {
         return complete({
           supportedVersions: ['2026-07-28'],
           _meta: {
-            'io.modelcontextprotocol/serverInfo': { name: 'open-voice-harness', version: '0.0.0' },
+            'io.modelcontextprotocol/serverInfo': {
+              name: 'open-voice-harness',
+              version: buildVersion,
+            },
           },
           capabilities: { tools: {}, ...tasksExtension },
         });

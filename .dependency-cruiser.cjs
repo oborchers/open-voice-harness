@@ -24,7 +24,7 @@ for (const layer of ['platform', 'ingress']) {
     name: `server-${layer}`,
     from: { path: `^packages/server/src/${layer}/` },
     to: {
-      path: `^(apps/|packages/(?!server/src/${layer}/|core/src/(?:${layer === 'ingress' ? 'index\\.ts$|' : ''}contracts/)))`,
+      path: `^(apps/|packages/(?!server/src/${layer}/${layer === 'ingress' ? '|server/src/version\\.ts$' : ''}|core/src/(?:${layer === 'ingress' ? 'index\\.ts$|' : ''}contracts/)))`,
     },
   });
 }

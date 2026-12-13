@@ -1,8 +1,6 @@
-# Render with render-formula.py using the archives from one release.
 class Ovh < Formula
   desc "Headless voice harness for local tools and coding agents"
   homepage "https://github.com/oborchers/open-voice-harness"
-  version "@VERSION@"
   license "MIT"
 
   on_macos do
@@ -32,12 +30,12 @@ class Ovh < Formula
 
   test do
     pid = fork do
-      exec bin/"ovh", "--home", testpath/"config", "--port", "17878"
+      exec bin/"ovh", "--home", testpath/"config", "--port", "17878", "--no-open"
     end
     begin
-      sleep 2
-      assert_match '"session"', shell_output("curl --fail http://127.0.0.1:17878/v1/session")
-      assert_match "<!doctype html>", shell_output("curl --fail http://127.0.0.1:17878/")
+      health = shell_output("curl --fail --silent --retry 5 --retry-connrefused http://127.0.0.1:17878/healthz")
+      assert_equal "ok #{version}", health.strip
+      assert_match "<!doctype html>", shell_output("curl --fail --silent http://127.0.0.1:17878/")
     ensure
       Process.kill("TERM", pid)
       Process.wait(pid)

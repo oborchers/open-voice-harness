@@ -4,7 +4,7 @@ import { configuredLiveSettings } from './live-settings';
 import { liveRegistry } from './live-registry';
 import { dispatcherSecrets, liveSecrets, searchSecrets, summarySecrets } from './secrets';
 import { doctor } from './doctor';
-import { version } from './version';
+import { version } from '../version';
 import { writeBundle } from '../platform/report-bundle';
 import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
 import { environment } from '../platform/runtime';

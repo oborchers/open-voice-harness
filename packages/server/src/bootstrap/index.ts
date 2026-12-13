@@ -1,5 +1,5 @@
 import { approvalSettings, auditConfig, auditedSettings } from './config-audit';
-import { version } from './version';
+import { version } from '../version';
 import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
 import { browserEffectiveConfig } from './browser-effective-config';
 import { publicConfig } from './public-config';
