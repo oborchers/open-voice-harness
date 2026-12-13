@@ -40,9 +40,17 @@ export interface EffectRunOptions {
   allowedTools?: readonly string[];
   /** Queue a fresh effect while the journal can already report its requested state. */
   schedule?: ToolSchedule;
+  /** Called after authorization when the journal has marked the effect running. */
+  onStarted?: () => void;
+  /** Persist a dependent record in the same transaction as the outcome. */
+  onFinished?: (result: import('./generated').ExternalEnvelope) => void;
 }
 
-export type ToolSchedule = <T>(run: () => Promise<T>) => Promise<T>;
+export type ToolSchedule = <T>(
+  run: () => Promise<T>,
+  /** Release the ordering slot without finishing or cancelling the underlying effect. */
+  detached?: Promise<void>,
+) => Promise<T>;
 
 /** Ordered execution of one model response through the owning effect gate. */
 export type ToolBatchRunner = <T>(

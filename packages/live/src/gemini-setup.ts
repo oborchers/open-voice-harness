@@ -19,7 +19,7 @@ function activityDetection(input: LiveConnect) {
 }
 
 export function geminiSetup(input: LiveConnect, handle?: string) {
-  const declarations = geminiDeclarations(input.tools);
+  const declarations = geminiDeclarations(input.tools, input.model);
   const automaticActivityDetection = activityDetection(input);
   const { voice } = input;
   const language = geminiSpeechCode(input.language);

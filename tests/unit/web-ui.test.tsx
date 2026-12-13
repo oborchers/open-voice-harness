@@ -1671,3 +1671,40 @@ test('a page that may not load says why', async () => {
   await click('Try again');
   expect(activePanel().textContent).toContain('Your profile refers to no keys.');
 });
+
+test('running voice tools show readable labels, raw names and elapsed time after reconnect', async () => {
+  const app = fakes();
+  await render(app);
+  const startedAt = new Date(Date.now() - 15000).toISOString();
+  const id = 'call_00000000000000000000000001' as import('@ovh/core/contracts').CallId;
+  await push(() =>
+    app.events().snapshot({
+      ...snapshot(1),
+      activeVoiceTools: [{ id, name: 'catalog__check_availability', startedAt }],
+    }),
+  );
+  expect(named('Tasks, 1 running')).toBeDefined();
+  if (!page().includes('Running voice tools')) await click('Tasks, 1 running');
+  const list = document.querySelector('[aria-label="Running voice tools"]');
+  expect(list?.querySelector('[title="catalog__check_availability"]')?.textContent).toBe(
+    'catalog: check availability',
+  );
+  expect(list?.textContent).not.toContain('catalog__check_availability');
+  expect(list?.textContent).toMatch(/1[5-9] s/);
+  await push(() => app.env.tick());
+
+  await push(() => app.events().event(record({ id, state: 'succeeded' })));
+  expect(document.querySelector('[aria-label="Running voice tools"]')).toBeNull();
+  await push(() =>
+    app.events().event(
+      record({
+        id,
+        state: 'running',
+        data: { scope: 'live:fixture', name: 'read', input: null, startedAt },
+      }),
+    ),
+  );
+  expect(
+    document.querySelector('[aria-label="Running voice tools"] [title="read"]')?.textContent,
+  ).toBe('Read file');
+});

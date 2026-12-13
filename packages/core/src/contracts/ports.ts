@@ -60,6 +60,8 @@ export interface LiveAdapter {
   readonly immediateWork?: boolean;
   connect(input: LiveConnect, recording?: LiveRecording): void;
   inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): boolean | void;
+  /** Best-effort spoken status while an existing tool is still pending. */
+  toolProgress?(text: ProfileText): void;
   sendAudio(frame: AudioPacket): boolean;
   /** Submit user text to the open channel. Success means acceptance by the transport. */
   sendText?(input: ExternalEnvelope, reply?: ProfileText): boolean;

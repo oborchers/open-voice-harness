@@ -29,7 +29,6 @@ import {
   actionableCalls,
   failedForwards,
   initializeSchema,
-  liveCalls,
   openMessages,
   openRequests,
   openTasks,
@@ -358,13 +357,6 @@ export class Store {
       .get(id, input.taskId ?? '', input.scope, input.providerCallId) as Row | null;
     return row ? (parseRecord(JSON.parse(row.value)) as Call) : undefined;
   }
-  callState(id: SessionId, callId: Call['id']): Call['state'] | undefined {
-    return (
-      this.db
-        .query("SELECT state FROM records WHERE id=? AND session_id=? AND kind='call'")
-        .get(callId, id) as { state: Call['state'] } | null
-    )?.state;
-  }
   interruptedCalls(id: SessionId, all: boolean, taskId?: ToolCallData['taskId']): Call[] {
     const predicate = `${unfinishedCalls}${all ? '' : " AND coalesce(json_extract(value,'$.data.taskId'),'')=? AND json_type(value,'$.data.typedMessageId') IS NULL"}`;
     return this.matchRecords<Call>(
@@ -381,13 +373,6 @@ export class Store {
       [taskId ?? null],
       'records_call_results',
     );
-  }
-  hasLiveCalls(id: SessionId): boolean {
-    return !!this.db
-      .query(
-        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls} LIMIT 1`,
-      )
-      .get(id);
   }
   hasWorkingTasks(id: SessionId): boolean {
     return !!this.db
@@ -531,7 +516,9 @@ export class Store {
       tasks: this.matchRecords(id, openTasks, [], 'records_open_tasks'),
       requests: this.openRequests(id),
       messages: this.messages(id, 'queued'),
-      ...(includeTyped ? { typed: this.typed.active(id) } : {}),
+      ...(includeTyped
+        ? { typed: this.typed.active(id), activeVoiceTools: this.voice.activeTools(id) }
+        : {}),
       watermark: this.watermark(),
     }));
   }

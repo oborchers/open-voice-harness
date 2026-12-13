@@ -364,6 +364,11 @@ export class GeminiLive implements LiveAdapter {
     if (!this.active) throw new Error('Provider is disconnected');
     this.context.inject(input, mode);
   }
+  toolProgress(text: ProfileText): void {
+    if (!this.session.ready || !this.context.canSpeak || !this.tools.canSpeakWhilePending) return;
+    this.busy();
+    this.send({ [geminiProviderKeys.realtimeInput]: { text } });
+  }
   submitToolResult(id: string, envelope: ExternalEnvelope, providerGen = this.generation): void {
     if (!this.session.ready || providerGen !== this.generation) return;
     const frame = this.tools.result(id, envelope);

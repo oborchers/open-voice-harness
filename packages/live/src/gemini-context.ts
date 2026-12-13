@@ -26,7 +26,11 @@ export class GeminiContext {
   ) {}
 
   get available(): boolean {
-    return this.idle && !this.speaking && !this.toolsPending;
+    return this.canSpeak && !this.toolsPending;
+  }
+
+  get canSpeak(): boolean {
+    return this.idle && !this.speaking && !this.userTurn;
   }
 
   busy(): void {

@@ -119,6 +119,10 @@ export class Messages {
     const deliver = (owner: Messages) => owner.notifyInSession(input, principal);
     return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
   }
+  toolResult(name: string, result: import('./contracts').ExternalEnvelope): void {
+    this.announcement(result.id, name, result.text, { text: result.text });
+    this.ports.attention.ready('pause');
+  }
   private requireReplySender(input: NotifyInput, principal: string, backend?: string) {
     const { store, replyBridgeTokenId } = this.ports;
     const question = store.sessionQuestions.get(input.in_reply_to!);

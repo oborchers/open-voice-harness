@@ -31,6 +31,7 @@ import type {
 import type { SecretOptions } from '../platform/secrets';
 import { clock } from '../platform/runtime';
 import { identity } from '../platform/runtime';
+import { scheduler } from '../platform/provider';
 import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { typedModel } from './typed-model';
@@ -170,17 +171,10 @@ function assembleVoice(
   });
   cleanup.unshift(() => agentControl.close());
   const live = provider.adapter;
-  const dispatcher = new ToolDispatcher({
-    store,
-    sessionId: sessionId,
-    live,
-    adapterId: provider.adapterId,
+  const dispatcher = voiceDispatcher(store, sessionId, provider, services, {
     gate,
-    now: () => clock.now(),
-    stop: () => stopTools(services, gate),
-    allowed: (name, input) => callToolPolicy()(name, input),
-    tools: () => services.tools.modelDefinitions(),
-    canonical: () => provider.resolved().canonicalTools === true,
+    messages: agentControl.messages,
+    timers: ports.liveScheduler,
   });
   cleanup.unshift(() => dispatcher.close());
   const owned = ownedVoice(
@@ -208,6 +202,41 @@ function assembleVoice(
     ruleFiles: services.ruleFiles,
   };
 }
+function voiceDispatcher(
+  store: Store,
+  sessionId: SessionId,
+  provider: ReturnType<typeof runtimeLive>,
+  services: ReturnType<typeof toolServices>,
+  options: {
+    gate: EffectGate;
+    messages: ReturnType<typeof agentRuntime>['messages'];
+    timers: Scheduler | undefined;
+  },
+) {
+  return new ToolDispatcher({
+    store,
+    sessionId,
+    live: provider.adapter,
+    adapterId: provider.adapterId,
+    gate: options.gate,
+    now: () => clock.now(),
+    stop: () => stopTools(services, options.gate),
+    background: {
+      scheduler: options.timers ?? scheduler,
+      profile: provider.profile,
+      result: (name, result) => options.messages.toolResult(name, result),
+      warmCatalog: () => {
+        const { enabled } = provider.profile().tools ?? {};
+        if (provider.resolved().offerTools && (!enabled || enabled.includes('mcp_discover')))
+          services.mcp.warmCatalog();
+      },
+    },
+    allowed: (name, input) => callPolicy(provider, services)(name, input),
+    tools: () => services.tools.modelDefinitions(),
+    canonical: () => provider.resolved().canonicalTools === true,
+  });
+}
+
 function profileRevision(
   config: ReturnType<typeof configuration>['config'],
   provider: ReturnType<typeof runtimeLive>,

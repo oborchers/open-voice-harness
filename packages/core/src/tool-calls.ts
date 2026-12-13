@@ -1,5 +1,12 @@
 import { parseId } from './contracts';
-import type { Call, ExternalEnvelope, Identity, SessionId, ToolCallData } from './contracts';
+import type {
+  Call,
+  ExternalEnvelope,
+  Identity,
+  JsonValue,
+  SessionId,
+  ToolCallData,
+} from './contracts';
 import { ToolCallData as validData } from './generated/validators.js';
 import type { Store } from './store';
 
@@ -36,10 +43,27 @@ export class ToolCalls {
       return { call, fresh: true };
     });
   }
-  running(call: Call): boolean {
-    const current = this.store.callState(this.sessionId, call.id);
-    if (current !== 'requested' && current !== 'waiting_input') return false;
-    call.state = 'running';
+  running(call: Call, startedAt: string): boolean {
+    const current = this.store.record(call.id) as Call | undefined;
+    if (
+      current?.sessionId !== this.sessionId ||
+      (current.state !== 'requested' && current.state !== 'waiting_input')
+    )
+      return false;
+    const data = this.data(current);
+    this.store.putRecord({
+      ...current,
+      state: 'running',
+      data: data.scope.startsWith('live:')
+        ? { ...(current.data as Record<string, JsonValue>), startedAt }
+        : current.data,
+    });
+    return true;
+  }
+  defer(input: Pick<ToolCallData, 'scope' | 'providerCallId'>): boolean {
+    const call = this.store.callByKey(this.sessionId, input);
+    if (call?.state !== 'running') return false;
+    call.data = { ...(call.data as Record<string, JsonValue>), deferred: true };
     this.store.putRecord(call);
     return true;
   }
@@ -49,10 +73,10 @@ export class ToolCalls {
     this.markInterrupted(call);
   }
   finish(call: Call, result: ExternalEnvelope, state: Call['state']): boolean {
-    const current = this.store.callState(this.sessionId, call.id);
-    if (!current || !interruptedState(current)) return false;
+    const current = this.store.record(call.id) as Call | undefined;
+    if (current?.sessionId !== this.sessionId || !interruptedState(current.state)) return false;
     call.data = {
-      ...this.data(call),
+      ...this.data(current),
       result: {
         id: result.id,
         source: result.source,

@@ -2,7 +2,9 @@
 const mutations: Record<string, { file: string; before: string; after: string }> = {
   'gate-running': {
     file: 'core/src/effect-gate.ts',
-    before: "if (!this.journal.running(call)) throw new Error('Tool execution interrupted');",
+    before:
+      "if (!this.journal.running(call, this.options.boundary.now()))\n" +
+      "              throw new Error('Tool execution interrupted');",
     after: 'void call;',
   },
   journal: {

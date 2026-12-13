@@ -92,6 +92,12 @@ const defaults: ConfigLayer = {
       approval_auto_transcript: 'Automatically allowed: {source}: {question}',
       client_clarify: 'Please clarify what you want me to do.',
       client_progress: 'I am checking your request.',
+      tool_progress: 'I am still waiting for a tool to finish.',
+      tool_progress_de: 'Ich warte noch auf das Werkzeug.',
+      tool_pending:
+        'This tool is still running. Its result will arrive separately. Continue the conversation and do not call it again for this result.',
+      tool_pending_de:
+        'Das Werkzeug läuft noch. Das Ergebnis kommt separat. Setze das Gespräch fort und rufe es dafür nicht erneut auf.',
       agent_cancel_question: 'Should I cancel the task {title} on agent {agent}?',
       agent_cancel_confirm: 'Yes, cancel this task',
       agent_cancel_decline: 'No, keep it running',

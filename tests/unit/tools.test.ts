@@ -212,7 +212,7 @@ test('call journal survives restart and never repeats interrupted effects', () =
   const first = journal.prepare(input);
   expect(first.fresh).toBe(true);
   expect(journal.prepare(input).fresh).toBe(false);
-  journal.running(first.call);
+  journal.running(first.call, '2026-12-13T00:00:00.000Z');
   const restarted = new ToolCalls(h.store, h.session.id, h.ids);
   expect(restarted.prepare(input).call.state).toBe('unknown');
   const envelope = h.boundary.envelope({

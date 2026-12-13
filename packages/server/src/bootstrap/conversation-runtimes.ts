@@ -27,15 +27,24 @@ function busyAcross(
   for (const [id, runtime] of runtimes) {
     const reason = busyReason(store, id, runtime.audio);
     if (reason) return reason;
+    if (runtime.dispatcher?.hasDeferred) return 'Voice tools are still running.';
   }
 }
 
 interface OwnedRuntime {
   audio: VoiceRelay;
+  dispatcher?: { readonly hasDeferred: boolean };
   activate(): void;
   prepareCall?(): void;
   close(deleted?: boolean): void;
 }
+function ownsWork(store: Store, id: SessionId, runtime: OwnedRuntime): boolean {
+  const { tasks, requests } = store.snapshot(id);
+  return Boolean(
+    runtime.dispatcher?.hasDeferred || tasks.length || requests.length || store.typed.pending(id),
+  );
+}
+
 /** Background work owns its runtime until the last task and question have finished. */
 export function conversationRuntimes<T extends OwnedRuntime>(options: {
   store: Store;
@@ -53,9 +62,7 @@ export function conversationRuntimes<T extends OwnedRuntime>(options: {
   const reap = () => {
     for (const [id, runtime] of runtimes) {
       if (id === selected || reservations.has(runtime)) continue;
-      const snapshot = options.store.snapshot(id);
-      if (snapshot.tasks.length || snapshot.requests.length || options.store.typed.pending(id))
-        continue;
+      if (ownsWork(options.store, id, runtime)) continue;
       runtimes.delete(id);
       runtime.close();
     }

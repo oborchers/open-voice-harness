@@ -275,6 +275,33 @@ to the startup field. Each runtime append has its own 500-token limit. OVH
 counts both the typed context and the reply instruction against the running
 conversation context window.
 
+### Updates for slow local tools
+
+On GPT-Live 1 and 1.1, the [primary WebSocket][openai-wire] and the WebRTC
+[sideband][openai-sideband] accept `session.commentary.append` for spoken
+progress. The pending function output releases the Responses continuation or
+the local Client delegation round. The existing back-channel sends the result
+as speakable context, with the original result available in the conversation.
+Each append stays within the 500-token provider limit.
+
+The [Create session reference][openai-create] allows 0 to 800 ms for the
+automatic acknowledgement delay in both modes. OVH forwards the setting when the profile
+supplies it and otherwise uses the provider default. The setting controls
+when OpenAI requests an acknowledgement. The model may speak earlier, and a
+commentary or thinking append cancels pending acknowledgements. Sources
+checked on 2026-12-13.
+
+On Gemini, [non-blocking function calling][gemini-tools] already lets callers
+continue speaking while a tool runs. OVH sends progress text with realtime
+input when the conversation is idle, and sends a pending function response
+at the configured deadline. The original outcome uses the back-channel.
+OVH uses `WHEN_IDLE` where Gemini supports it. Gemini 3.1 Flash Live Preview
+accepts neither non-blocking declarations nor result scheduling. That model
+waits for the pending function response and has no separate spoken progress
+before that response. Gemini 3.8 Live Extended Thinking accepts
+non-blocking declarations but has no response scheduling. Google sources
+checked on 2026-12-13.
+
 Gemini uses the [documented realtime text input][gemini-live] for a typed
 user turn. Its separate history update path continues to carry silent context.
 
@@ -285,8 +312,8 @@ tools with other effects. Tool hooks still apply to every local execution.
 Put `store`, `safety_identifier`, `acknowledgement_delay_ms` and
 `functionStrict` in the `options` table. The `options.responses` table accepts
 `parallel_tool_calls`, `max_output_tokens`, `reasoning`, `service_tier`,
-`text`, `tool_choice` and `hostedTools`. Omit a field to use the provider's
-default. Set `store = true` to fork a finalized recording on a later call in
+`text`, `tool_choice` and `hostedTools`. Omit other fields to use the provider's
+defaults. Set `store = true` to fork a finalized recording on a later call in
 the same conversation. OpenAI must permit storage for the project. OpenAI
 keeps recordings for 30 days and disables storage under Zero Data Retention.
 OVH sends the current task state and any local history missing from the

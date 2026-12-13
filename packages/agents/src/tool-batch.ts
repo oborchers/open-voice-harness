@@ -36,24 +36,25 @@ export class ToolOrder {
     return Promise.all(
       calls.map((call, index) => {
         const read = reads.has(call.name);
-        return prepare(call, index, (run) => this.schedule(read, run));
+        return prepare(call, index, (run, detached) => this.schedule(read, run, detached));
       }),
     );
   }
 
-  private schedule<T>(read: boolean, run: () => Promise<T>): Promise<T> {
+  private schedule<T>(read: boolean, run: () => Promise<T>, detached?: Promise<void>): Promise<T> {
     const result = (read ? this.barrier : Promise.all([this.barrier, ...this.reads])).then(run);
-    if (read) this.reads.add(result);
+    const slot = detached ? Promise.race([result, detached]) : result;
+    if (read) this.reads.add(slot);
     else {
       this.reads.clear();
-      this.barrier = result;
+      this.barrier = slot;
     }
-    this.pending.add(result);
+    this.pending.add(slot);
     const release = () => {
-      this.reads.delete(result);
-      this.pending.delete(result);
+      this.reads.delete(slot);
+      this.pending.delete(slot);
     };
-    void result.then(release, release);
+    void slot.then(release, release);
     return result;
   }
 }

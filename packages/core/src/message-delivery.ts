@@ -147,7 +147,14 @@ export class MessageDelivery implements AttentionDelivery {
     }
     const { store, sessionId } = this.messages.ports;
     const callGen = store.voice.callGeneration(sessionId);
-    if (deliverySuppressed(view.attempts, callGen)) {
+    const toolResult = view.details.originId?.startsWith('call_');
+    const mayHaveAnnounced =
+      toolResult &&
+      view.attempts.some(
+        ({ state, data }) =>
+          !data.beforeResume && (data.accepted || data.transportAccepted || state === 'uncertain'),
+      );
+    if (mayHaveAnnounced || deliverySuppressed(view.attempts, callGen)) {
       store.mutate(`delivery:${sessionId}`, `${view.message.id}:${callGen}`, '', () => {
         store.recordEvent(sessionId, 'delivery.suppressed', {
           messageId: view.message.id,

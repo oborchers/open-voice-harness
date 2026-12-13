@@ -4979,6 +4979,12 @@
               "$ref": "#/components/schemas/Message"
             }
           },
+          "activeVoiceTools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActiveVoiceTool"
+            }
+          },
           "typed": {
             "type": "array",
             "items": {
@@ -4996,6 +5002,27 @@
           "requests",
           "messages",
           "watermark"
+        ]
+      },
+      "ActiveVoiceTool": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "startedAt"
         ]
       },
       "ConfigLayer": {
@@ -5143,6 +5170,18 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 86400000
+                  },
+                  "live_wait_ms": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647,
+                    "description": "Time before Live receives a pending result while the tool continues. Zero disables detachment. Defaults to 12000."
+                  },
+                  "live_progress_ms": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647,
+                    "description": "Time before Live reports tool progress. Zero disables progress. Defaults to 2000."
                   },
                   "output_bytes": {
                     "type": "integer",
@@ -5574,6 +5613,18 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 86400000
+                  },
+                  "live_wait_ms": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647,
+                    "description": "Time before Live receives a pending result while the tool continues. Zero disables detachment. Defaults to 12000."
+                  },
+                  "live_progress_ms": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647,
+                    "description": "Time before Live reports tool progress. Zero disables progress. Defaults to 2000."
                   },
                   "output_bytes": {
                     "type": "integer",
@@ -9126,6 +9177,13 @@
           },
           "input": {
             "$ref": "#/components/schemas/JsonValue"
+          },
+          "deferred": {
+            "const": true
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "result": {
             "$ref": "#/components/schemas/ExternalInput"

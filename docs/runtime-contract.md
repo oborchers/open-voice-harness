@@ -1415,6 +1415,8 @@ No extra standalone model request is made by OVH for search.
 [profile.tools]
 enabled = ["bash", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search"]
 timeout_ms = 600000
+live_wait_ms = 12000
+live_progress_ms = 2000
 output_bytes = 65536
 search_backend = "openai-hosted"
 
@@ -1436,6 +1438,24 @@ before `submitToolResult`. The envelope carries source, kind, ID, UTC time and
 an explicit external-content marker. Success, denial, unavailable tools, invalid
 arguments, errors and timeouts all use this boundary. Sources use `tool:<name>`,
 `file:<absolute-path>`, `web:<final-url>` and `hook:<command>`.
+
+Both Live timers start when the authorized tool begins running. Time spent
+waiting for approval or for an earlier tool does not count. After
+`live_wait_ms`, the provider gets a pending result and later tools can start.
+The original effect continues under its existing execution deadline. A later
+write can run concurrently with that effect. OVH no longer guarantees the
+order of those writes, including after a provider reconnect.
+Set `live_wait_ms = 0` to leave the provider waiting for the normal result.
+Set `live_progress_ms = 0` to disable the spoken progress update. Profiles can
+override `tool_progress` and `tool_pending` under `profile.strings`. German
+language profiles use the corresponding keys ending in `_de`.
+
+The journal and the back-channel record the deferred outcome together. The
+back-channel delivers it during a pause, or the conversation retains it if
+the caller hangs up. If the transport leaves delivery uncertain, OVH attempts
+to speak the result at most once and keeps it available in the transcript.
+An unfinished detached effect cannot resume after a server restart. Its
+journal entry becomes `unknown`, and its result is no longer available.
 
 **Hosted search boundary.** The provider automatically delivers search content to
 its Dispatcher as tool output, before OVH can wrap it. OVH logs completed

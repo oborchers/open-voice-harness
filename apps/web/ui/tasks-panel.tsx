@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import type { BrowserEnv } from '../platform/browser';
 import {
   Check,
   ChevronDown,
@@ -13,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { Board, Step, TaskView, Tone } from '../state/tasks';
+import type { Board, Step, TaskView, Tone, VoiceToolView } from '../state/tasks';
 import { ApprovalCard } from './approval-card';
 import type { Answer } from './approval-card';
 import { IconButton } from './button';
@@ -112,12 +114,38 @@ function TaskCard({ task, answer }: { task: TaskView; answer: Answer | undefined
   );
 }
 
+function VoiceTools({ tools, every }: { tools: VoiceToolView[]; every: BrowserEnv['every'] }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => every(1000, () => setNow(Date.now())), [every]);
+  return (
+    <section aria-label="Running voice tools" className="border-b border-line pb-3">
+      <h3 className="py-2 text-sm font-semibold">Running voice tools</h3>
+      <ul className="flex flex-col gap-2">
+        {tools.map(({ id, name, label, startedAt }) => (
+          <li key={id} className="flex items-start gap-2">
+            <Wrench className="mt-0.5 size-4 shrink-0 text-muted" />
+            <span className="min-w-0 flex-1 text-sm break-words" title={name}>
+              {label}
+            </span>
+            <State
+              tone="running"
+              label={`${Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000))} s`}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function TasksPanel({
   board,
+  every,
   answer,
   close,
 }: {
   board: Board;
+  every: BrowserEnv['every'];
   answer: Answer | undefined;
   close: () => void;
 }) {
@@ -133,10 +161,11 @@ export function TasksPanel({
         {board.loose.map((approval) => (
           <ApprovalCard key={approval.id} approval={approval} {...(answer ? { answer } : {})} />
         ))}
+        {board.voiceTools.length > 0 && <VoiceTools tools={board.voiceTools} every={every} />}
         {board.tasks.map((task) => (
           <TaskCard key={task.id} task={task} answer={answer} />
         ))}
-        {!board.tasks.length && !board.loose.length && (
+        {!board.tasks.length && !board.loose.length && !board.voiceTools.length && (
           <p className="text-sm text-muted">
             No tasks yet. Ask for work in the conversation and it appears here.
           </p>
