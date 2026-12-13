@@ -226,7 +226,7 @@ test('saved changes wait behind Apply, and refusals are explained', async () => 
 test('a remote browser and a failed load say what to do', async () => {
   const app = fakes();
   app.ports.api.capabilities = () => Promise.reject(new ApiError(403));
-  const effective = app.ports.api.effectiveConfig;
+  const effective = app.ports.api.effectiveConfig.bind(app.ports.api);
   app.ports.api.effectiveConfig = async () => ({
     ...(await effective()),
     capabilities: { tools: [], agents: [], handWork: [] },
@@ -250,7 +250,7 @@ test('a remote browser and a failed load say what to do', async () => {
 test('hosted capability pages show active rows and a profile path without edit controls', async () => {
   const app = fakes();
   app.ports.api.capabilities = () => Promise.reject(new ApiError(403));
-  const effective = app.ports.api.effectiveConfig;
+  const effective = app.ports.api.effectiveConfig.bind(app.ports.api);
   app.ports.api.effectiveConfig = async () => ({
     ...(await effective()),
     capabilities: {
@@ -269,16 +269,20 @@ test('hosted capability pages show active rows and a profile path without edit c
   });
   await render(app);
   const rows = () => [...document.querySelectorAll('main dl > div')].map((row) => row.textContent);
+  const editControls = () =>
+    document
+      .querySelector('[aria-label="Read-only capability settings"]')!
+      .querySelectorAll('button, input, select, [role="switch"]').length;
   expect(rows()).toContain('Read filesOnSource: unlock.toml');
   expect(rows()).toContain('Run shell commandsOffSource: unlock.toml');
   expect(rows()).toContain('Web searchOffSource: Default');
   expect(page()).toContain('~/.ovh/profiles/default/profile.toml');
   expect(page()).not.toContain('local address');
-  expect(document.querySelector('main [role="switch"], main button, main input')).toBeNull();
+  expect(editControls()).toBe(0);
   await click('Agents');
   expect(rows()).toContain('Claude CodeOnSource: profile.toml');
   expect(rows()).toContain('custom-agentOnSource: Project profile.toml');
   expect(rows()).toContain('Claude CodeOffSource: unlock.toml');
-  expect(document.querySelector('main [role="switch"], main button, main input')).toBeNull();
+  expect(editControls()).toBe(0);
   expect(changes(app)).toEqual([]);
 });

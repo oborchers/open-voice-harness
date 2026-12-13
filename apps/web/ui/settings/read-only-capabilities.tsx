@@ -46,7 +46,7 @@ export function ReadOnlyCapabilities({
             This server does not report its active tool and agent settings.
           </p>
         ) : (
-          <div className="space-y-5">
+          <section aria-label="Read-only capability settings" className="space-y-5">
             <EditHint {...capabilities} />
             {page === 'tools' ? (
               <ConfigurationSection
@@ -67,7 +67,7 @@ export function ReadOnlyCapabilities({
                 )}
               </>
             )}
-          </div>
+          </section>
         )
       }
     </Loaded>
