@@ -2,17 +2,19 @@ import { VoiceInactive, parseAsk, parseMessageLookup, parseVoiceStatusInput } fr
 import type { Messages } from '@ovh/core';
 import { McpError, complete, object, supportsTasks, taskState, toolResult } from './mcp-task';
 
+interface MessageToolContext {
+  sender: string;
+  key: string;
+  signal: AbortSignal;
+  display?: string;
+  backend?: string;
+}
+
 export { messageTools } from './generated/message-tools';
 export async function callMessageTool(
   messages: Messages,
   params: Record<string, unknown>,
-  context: {
-    sender: string;
-    key: string;
-    signal: AbortSignal;
-    display?: string;
-    backend?: string;
-  },
+  context: MessageToolContext,
 ): Promise<Record<string, unknown>> {
   const args = { ...object(params['arguments']) };
   const name = params['name'];
@@ -29,13 +31,7 @@ export async function callMessageTool(
     );
   }
   if (name !== 'notify' && name !== 'ask') throw new McpError(-32602, 'Unknown tool');
-  // The token supplies the principal and default attribution. An explicit sender is display only.
-  args['sender'] ??= context.display ?? context.sender;
-  if (context.key) {
-    if (args['idempotency_key'] !== undefined && args['idempotency_key'] !== context.key)
-      throw new McpError(-32602, 'Idempotency keys differ');
-    args['idempotency_key'] = context.key;
-  }
+  attributeMessage(args, context);
   let view;
   try {
     view =
@@ -50,4 +46,13 @@ export async function callMessageTool(
   if (name === 'ask')
     view = await messages.wait(view.message.id, parseAsk(args).wait_seconds ?? 0, context.signal);
   return complete(toolResult(view));
+}
+
+function attributeMessage(args: Record<string, unknown>, context: MessageToolContext): void {
+  // The token supplies the principal and default attribution. An explicit sender is display only.
+  args['sender'] ??= context.display ?? context.sender;
+  if (!context.key) return;
+  if (args['idempotency_key'] !== undefined && args['idempotency_key'] !== context.key)
+    throw new McpError(-32602, 'Idempotency keys differ');
+  args['idempotency_key'] = context.key;
 }
