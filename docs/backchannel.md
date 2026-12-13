@@ -227,7 +227,7 @@ attention path.
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | Accepted silent injection                                                                                                                                  | `context_accepted`                                                  |
 | Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                                             |
-| Manual clear or speech clear confirmed by a subsequent user transcript                                                                                     | Attempt `interrupted`, message `uncertain`. A question interrupted by speech gets one retry at the next pause. |
+| Manual clear or speech clear confirmed by a subsequent user transcript                                                                                     | Attempt `interrupted`, message `uncertain`. A question or notice interrupted by speech gets one retry at the next pause. |
 | Unconfirmed device interruption                                                                                                                            | Attempt `interrupted`, message available for a later eligible pause |
 | Playback ends or the connection is lost before hearing is proven                                                                                           | Attempt and message `uncertain`, eligible in a later call           |
 
@@ -238,8 +238,7 @@ The fake tests exercise complete evidence independently of that provider limit.
 
 A pending delivery can collect evidence for as long as it remains active. An
 uncertain attempt is eligible again when the next call begins. A confirmed
-manual stop suppresses automatic delivery, as does a speech stop on a notice.
-The transcript
+manual stop suppresses automatic delivery. The transcript
 and message lookup retain the full message and its delivery history. Task
 results remain available through `agent_result`.
 See [the interruption replay](interruption-replay.md) for the recorded regression.
@@ -250,7 +249,7 @@ accepts an exact option or free text. `ask_answer(msg_id, answer)` is a small
 voice-facing alias for the same answer function. Answers persist on the
 message, wake waiting callers and appear in polling results. Decline is explicit.
 If the caller says to leave a question or notice for later, the voice calls
-`message_defer`. The sender can see `deferred` in message lookup or a waiting
+`message_defer`. The sender can see `details.deferred: true` in message lookup or a waiting
 ask response. The question stays open until it is answered, withdrawn, or
 expires. `message_resume` schedules deferred items when the caller asks for
 them. The delivery attempt reads the items at a pause.

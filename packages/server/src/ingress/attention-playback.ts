@@ -42,17 +42,7 @@ export class AttentionPlayback {
     return true;
   }
   event(event: LiveEvent): void {
-    if (event.type === 'injectSent') {
-      for (const id of event.ids) {
-        const attempts = this.scheduled.get(id) ?? [];
-        this.scheduled.delete(id);
-        const [first, ...others] = attempts;
-        if (first && event.mode === 'spoken')
-          this.current = { id: first, others, pending: undefined };
-        for (const attempt of attempts)
-          this.options.attention.settle?.(attempt, { outcome: 'transportAccepted' });
-      }
-    }
+    if (event.type === 'injectSent') this.transportSent(event);
     if (
       event.type === 'outputEnded' &&
       this.options.live.capabilities.contextInjection === 'unacknowledged'
@@ -70,6 +60,17 @@ export class AttentionPlayback {
       !this.current.others.length
     )
       this.settle({ outcome: 'attributed', evidence: event.evidence });
+  }
+  private transportSent(event: Extract<LiveEvent, { type: 'injectSent' }>): void {
+    for (const id of event.ids) {
+      const attempts = this.scheduled.get(id) ?? [];
+      this.scheduled.delete(id);
+      const [first, ...others] = attempts;
+      if (first && event.mode === 'spoken')
+        this.current = { id: first, others, pending: undefined };
+      for (const attempt of attempts)
+        this.options.attention.settle?.(attempt, { outcome: 'transportAccepted' });
+    }
   }
   receipt(progress: PlaybackProgress): void {
     this.settle({ outcome: 'played', progress });

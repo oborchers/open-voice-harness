@@ -153,6 +153,13 @@ export class VoiceIdle {
   }
   private deliverAtPause(away: boolean): void {
     if (!this.pending || away) return;
+    if (
+      this.power === 'active' &&
+      this.options.live.capabilities.contextInjection === 'unacknowledged'
+    ) {
+      this.deliver();
+      return;
+    }
     if (this.pending === 'silent') {
       if (this.power === 'active') this.deliver();
       return;

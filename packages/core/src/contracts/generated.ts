@@ -707,16 +707,7 @@ export interface TaskData {
 export interface Message {
   id: MessageId;
   sessionId: SessionId;
-  state:
-    | "queued"
-    | "heard"
-    | "context_accepted"
-    | "deferred"
-    | "answered"
-    | "uncertain"
-    | "superseded"
-    | "withdrawn"
-    | "expired";
+  state: "queued" | "heard" | "context_accepted" | "answered" | "uncertain" | "superseded" | "withdrawn" | "expired";
   data: JsonValue;
 }
 /**
@@ -785,6 +776,10 @@ export interface AttemptData {
   transportAccepted?: boolean;
   accepted?: boolean;
   interruptionReason?: "speech" | "manual";
+  /**
+   * This attempt predates the caller's request to hear deferred items.
+   */
+  beforeResume?: true;
   progress?: PlaybackProgress;
 }
 /**
@@ -3046,9 +3041,9 @@ export interface MessageData {
   answer?: RequestAnswer;
   originId?: string;
   /**
-   * Number of retained attempts preceding the current delivery after the caller resumes a deferred message.
+   * The caller set this item aside. It will be offered again only at the caller's request.
    */
-  deliveryOffset?: number;
+  deferred?: true;
   idempotency_key?: string;
   requestedPriority?: MessagePriority;
   options?: AgentOption[];

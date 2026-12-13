@@ -52,17 +52,41 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
     'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel="test"\nvoice="nuri"\nresponsesModel="test"\ntransport="websocket"\n[profile.dispatcher]\nadapter="openai"\nmodel="test"\napi_key="env:OPENAI_API_KEY"\n',
   );
   const peer = provider();
-  const time = virtualTime();
-  const runtime = launch(options, { liveSockets: peer.factory, liveScheduler: time.scheduler });
-  const question = runtime.messages.ask(ask);
-  const id = question.message.id;
-  await client(runtime.url, cleanup);
+  const runtime = launch(options, { liveSockets: peer.factory });
+  const { ws } = await client(runtime.url, cleanup);
   const startup = peer.requests.find((value) => value['type'] === 'session.start');
   expect(JSON.stringify(startup)).toContain('If the caller says ignore it, later, or not now');
   expect(JSON.stringify(startup)).toContain('"name":"message_defer"');
   expect(JSON.stringify(startup)).toContain('"name":"message_resume"');
   expect(JSON.stringify(startup)).not.toContain(ask.question);
-  const invoke = async (name: string, args: { msg_id?: string }) => {
+  const activity = async (speaking: boolean) => {
+    const observed = new Promise<void>((done) => {
+      const unsubscribe = runtime.store.subscribe((event) => {
+        if (event.type !== 'playback.activity') return;
+        unsubscribe();
+        done();
+      });
+    });
+    const { clientGen, providerGen, playbackEpoch } = runtime.store.session(
+      runtime.messages.ports.sessionId,
+    );
+    ws.send(
+      JSON.stringify({
+        type: 'activity',
+        speaking,
+        probability: Number(speaking),
+        time: Number(!speaking),
+        clientGen,
+        providerGen,
+        playbackEpoch,
+      }),
+    );
+    await observed;
+  };
+  await activity(true);
+  const question = runtime.messages.ask(ask);
+  const id = question.message.id;
+  const invoke = async (name: string, args: { [key: string]: string }) => {
     const result = peer.result(name);
     peer.call(name, name, args);
     const value = JSON.parse((await result).item.output) as { external: ExternalInput };
@@ -73,8 +97,9 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
     status: 'succeeded',
     result: { deferred: 1 },
   });
-  expect(await waiting).toMatchObject({ message: { state: 'deferred' } });
-  time.advance(60000);
+  expect(await waiting).toMatchObject({ details: { deferred: true } });
+  await activity(false);
+  await Bun.sleep(750);
   const deliveries = () =>
     peer.requests.filter(
       (value) =>
@@ -82,16 +107,14 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
         JSON.stringify(value).includes(ask.question),
     );
   expect(deliveries()).toEqual([]);
-  expect(
-    (await read(await post(runtime.url + 'v1/messages/get', { message_id: id }))).message.state,
-  ).toBe('deferred');
+  expect(await read(await post(runtime.url + 'v1/messages/get', { message_id: id }))).toMatchObject(
+    { details: { deferred: true } },
+  );
   expect(await invoke('message_resume', {})).toMatchObject({
     status: 'succeeded',
     result: { scheduled: 1 },
   });
-  time.advance(1000);
-  expect(deliveries()).toHaveLength(1);
-  time.advance(60000);
+  await Bun.sleep(750);
   expect(deliveries()).toHaveLength(1);
   expect(
     peer.requests.some(
@@ -99,6 +122,10 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
         value['type'] === 'session.thinking.append' && JSON.stringify(value).includes(ask.question),
     ),
   ).toBe(false);
+  expect(await invoke('ask_answer', { msg_id: id, answer: 'Use main.' })).toMatchObject({
+    status: 'succeeded',
+  });
+  expect(runtime.messages.get(id).details.answer?.text).toBe('Use main.');
 });
 
 async function openAudio(url: string) {

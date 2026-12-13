@@ -39,11 +39,12 @@ export function taskState(view: MessageView): Record<string, unknown> {
     (view.details.type === 'notify' && ['heard', 'context_accepted'].includes(state))
   )
     return { ...base, status: 'completed', result: toolResult(view) };
-  const interrupted = view.attempts.at(-1)?.state === 'interrupted';
+  const interrupted =
+    view.attempts.findLast(({ data }) => !data.beforeResume)?.state === 'interrupted';
   return {
     ...base,
     status: 'working',
-    ...(state === 'deferred'
+    ...(view.details.deferred
       ? { statusMessage: 'Deferred by the caller' }
       : interrupted
         ? { statusMessage: 'Voice delivery interrupted' }

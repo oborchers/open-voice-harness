@@ -77,33 +77,39 @@ export class MessageDelivery implements AttentionDelivery {
     const { store, sessionId } = this.messages.ports;
     return store.transaction(() => {
       if (id === null) this.materialize();
+      else if (store.record(parseId('msg', id))?.sessionId !== sessionId)
+        throw new InputError('No open spoken message with that ID');
       const views = id === null ? this.messages.list('open') : [this.messages.get(id)];
       const open = views.filter(
         (view) =>
-          view.message.sessionId === sessionId &&
           view.details.priority !== 'silent' &&
           this.requestStillOpen(view) &&
           !this.messages.terminal(view.message),
       );
       if (id !== null && !open.length) throw new InputError('No open spoken message with that ID');
-      for (const view of open)
-        if (view.message.state !== 'deferred') this.messages.save(view, 'deferred');
+      for (const view of open) {
+        if (view.details.deferred) continue;
+        view.details.deferred = true;
+        this.messages.save(view, view.message.state);
+      }
       return { deferred: open.length };
     });
   }
   resume(): { scheduled: number } {
     const { store, attention } = this.messages.ports;
     const scheduled = store.transaction(() => {
-      const deferred = this.messages
-        .list('open')
-        .filter((view) => view.message.state === 'deferred');
+      const deferred = this.messages.list('open').filter((view) => view.details.deferred);
       let count = 0;
       for (const view of deferred) {
         if (!this.requestStillOpen(view)) {
           this.messages.save(view, 'withdrawn');
           continue;
         }
-        view.details.deliveryOffset = view.attempts.length;
+        for (const attempt of view.attempts) {
+          if (!attempt.data.beforeResume)
+            store.putRecord({ ...attempt, data: { ...attempt.data, beforeResume: true } });
+        }
+        delete view.details.deferred;
         this.messages.save(view, 'queued');
         count++;
       }
@@ -138,8 +144,7 @@ export class MessageDelivery implements AttentionDelivery {
     }
     const { store, sessionId } = this.messages.ports;
     const callGen = store.voice.callGeneration(sessionId);
-    const attempts = view.attempts.slice(view.details.deliveryOffset ?? 0);
-    if (deliverySuppressed(attempts, callGen, requestId(view) !== undefined)) {
+    if (deliverySuppressed(view.attempts, callGen)) {
       store.mutate(`delivery:${sessionId}`, `${view.message.id}:${callGen}`, '', () => {
         store.recordEvent(sessionId, 'delivery.suppressed', {
           messageId: view.message.id,
@@ -272,15 +277,12 @@ export class MessageDelivery implements AttentionDelivery {
         callGen: data.callGen,
         state,
       });
-      const current = view.attempts
-        .slice(view.details.deliveryOffset ?? 0)
-        .some(({ id }) => id === attempt.id);
-      if (current && !this.messages.terminal(view.message) && view.message.state !== 'deferred')
+      if (!data.beforeResume && !this.messages.terminal(view.message) && !view.details.deferred)
         this.messages.save(
           view,
           state === 'interrupted' ? (data.interruptionReason ? 'uncertain' : 'queued') : state,
         );
-      if (state === 'heard' && view.details.originId?.startsWith('task_')) {
+      if (state === 'heard' && !data.beforeResume && view.details.originId?.startsWith('task_')) {
         const origin = store.record(view.details.originId);
         if (origin && 'conversationId' in origin && JSON.stringify(origin) === view.details.text)
           store.putRecord({
@@ -344,18 +346,14 @@ function semanticProof(e: import('./contracts').DeliveryEvidence): boolean {
 }
 
 /** Respect explicit stops and confirmed delivery. Retry uncertain hearing on a later call. */
-export function deliverySuppressed(
-  attempts: Attempt[],
-  callGen: number,
-  question = false,
-): boolean {
-  return attempts.some(
+export function deliverySuppressed(attempts: Attempt[], callGen: number): boolean {
+  const current = attempts.filter(({ data }) => !data.beforeResume);
+  return current.some(
     (attempt, index) =>
       attempt.state === 'heard' ||
       attempt.state === 'context_accepted' ||
       attempt.data.interruptionReason === 'manual' ||
-      (attempt.data.interruptionReason === 'speech' &&
-        (!question || index < attempts.length - 1)) ||
+      (attempt.data.interruptionReason === 'speech' && index < current.length - 1) ||
       (attempt.data.callGen === callGen && attempt.state === 'uncertain'),
   );
 }

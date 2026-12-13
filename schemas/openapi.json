@@ -4546,7 +4546,6 @@
               "queued",
               "heard",
               "context_accepted",
-              "deferred",
               "answered",
               "uncertain",
               "superseded",
@@ -9929,10 +9928,9 @@
           "originId": {
             "type": "string"
           },
-          "deliveryOffset": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Number of retained attempts preceding the current delivery after the caller resumes a deferred message."
+          "deferred": {
+            "const": true,
+            "description": "The caller set this item aside. It will be offered again only at the caller's request."
           },
           "idempotency_key": {
             "type": "string",
@@ -10085,6 +10083,10 @@
               "speech",
               "manual"
             ]
+          },
+          "beforeResume": {
+            "const": true,
+            "description": "This attempt predates the caller's request to hear deferred items."
           },
           "progress": {
             "$ref": "#/components/schemas/PlaybackProgress"

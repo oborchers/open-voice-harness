@@ -47,7 +47,9 @@ import { AcpOutput } from './acp-output';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
-const deliverableMessages = `${queuedMessages} AND json_extract(value,'$.data.callEnded') IS NULL`;
+const deliverableMessages = `${queuedMessages}
+  AND json_extract(value,'$.data.callEnded') IS NULL
+  AND json_extract(value,'$.data.deferred') IS NULL`;
 type Row = { value: string };
 export interface EventScope {
   folder: string;
@@ -411,7 +413,14 @@ export class Store {
   pendingNotices(id: SessionId): Snapshot['tasks'] {
     return this.matchRecords(id, taskNotices, [], 'records_task_notices');
   }
-  messages(id: SessionId, selection: 'all' | 'open' | 'queued' = 'all'): Message[] {
+  messages(id: SessionId, selection: 'all' | 'open' | 'queued' | 'deferred' = 'all'): Message[] {
+    if (selection === 'deferred')
+      return this.matchRecords(
+        id,
+        `${openMessages} AND json_extract(value,'$.data.deferred')=1`,
+        [],
+        'records_open_messages',
+      );
     if (selection === 'open')
       return this.matchRecords(id, openMessages, [], 'records_open_messages');
     if (selection === 'queued')

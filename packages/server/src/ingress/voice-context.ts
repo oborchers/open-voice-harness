@@ -8,11 +8,14 @@ export function voiceSnapshot(store: Store, id: SessionId) {
   return {
     tasks: snapshot.tasks,
     requests: snapshot.requests.map(({ id, kind }) => ({ id, kind })),
-    messages: snapshot.messages
-      .filter(
-        (message) => !deliverySuppressed(store.deliveryAttempts(id, message.id), callGeneration),
-      )
-      .map(({ id, state }) => ({ id, state })),
+    messages: [
+      ...snapshot.messages
+        .filter(
+          (message) => !deliverySuppressed(store.deliveryAttempts(id, message.id), callGeneration),
+        )
+        .map(({ id, state }) => ({ id, state })),
+      ...store.messages(id, 'deferred').map(({ id }) => ({ id, state: 'deferred' as const })),
+    ],
     calls: store.actionableCalls(id),
   };
 }

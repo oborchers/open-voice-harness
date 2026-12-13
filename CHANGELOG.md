@@ -18,7 +18,7 @@
 
 ### Fixed
 
-- Open back-channel questions are no longer repeated from the silent state brief. A question interrupted by the caller speaking is offered once more at the next pause.
+- The silent state brief carries back-channel references without the quotes. A question or notice interrupted by the caller speaking is offered once more at the next pause.
 - Switching between Models and Voice & audio during a save preserves both changes.
 - Settings return to the right page after sign-in, and Back to app works after opening a direct link.
 - Resizing keeps the default Models view and preserves focus on controls that stay visible.
