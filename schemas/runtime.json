@@ -8414,6 +8414,30 @@
       "additionalProperties": false,
       "properties": {
         "profile": { "type": "string", "description": "Name of the profile in use." },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Read-only capability settings from the running profile.",
+          "properties": {
+            "profileFile": {
+              "type": "string",
+              "description": "Display path for profile.toml when browser editing is unavailable on this server."
+            },
+            "tools": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/EffectiveSetting" }
+            },
+            "agents": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/EffectiveSetting" }
+            },
+            "handWork": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/EffectiveSetting" }
+            }
+          },
+          "required": ["tools", "agents", "handWork"]
+        },
         "voice": {
           "type": "object",
           "additionalProperties": false,

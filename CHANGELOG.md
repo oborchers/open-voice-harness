@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Tools and Agents show the active settings and their sources when opened through a public address. The pages are read only and explain how to change the profile on the server.
+
 ## v0.5.0
 
 Calls keep talking while slow tools and sessions work in the background, and Ask first now covers commands and file changes.

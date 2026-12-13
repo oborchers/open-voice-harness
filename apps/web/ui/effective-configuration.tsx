@@ -39,8 +39,8 @@ function useEffectiveConfig(api: Api) {
 
 const sourceLabel = {
   defaults: 'Default',
-  profile: 'Profile',
-  'project-profile': 'Project profile',
+  profile: 'profile.toml',
+  'project-profile': 'Project profile.toml',
   unlock: 'unlock.toml',
   'browser-settings': 'Browser settings',
   environment: 'Environment',
@@ -53,7 +53,7 @@ const sourceLabel = {
 const settingValue = (value: EffectiveSetting['value']) =>
   typeof value === 'boolean' ? (value ? 'On' : 'Off') : value;
 
-function ConfigurationSection({
+export function ConfigurationSection({
   title,
   settings,
 }: {

@@ -5,6 +5,10 @@ import type { Unlock } from './unlock-kit';
 
 const names = { claude: 'Claude Code', codex: 'Codex', pi: 'Pi' };
 
+export function agentLabel(name: string): string {
+  return Object.hasOwn(names, name) ? names[name as keyof typeof names] : name;
+}
+
 function state({ configured, detected, runner }: CapabilityAgent): string {
   if (configured === 'unlock') return 'Added';
   if (configured === 'profile') return 'Added in your profile file';

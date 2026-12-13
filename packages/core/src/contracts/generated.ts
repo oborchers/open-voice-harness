@@ -4406,6 +4406,18 @@ export interface BrowserEffectiveConfig {
    * Name of the profile in use.
    */
   profile?: string;
+  /**
+   * Read-only capability settings from the running profile.
+   */
+  capabilities?: {
+    /**
+     * Display path for profile.toml when browser editing is unavailable on this server.
+     */
+    profileFile?: string;
+    tools: EffectiveSetting[];
+    agents: EffectiveSetting[];
+    handWork: EffectiveSetting[];
+  };
   voice: {
     provider: EffectiveSetting;
     model?: EffectiveSetting;

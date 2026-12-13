@@ -36,6 +36,9 @@ function cliLayer(options: LaunchOptions, profile: string): Layer {
 export function unlockPath(home: string, profileName: string): string {
   return `${home}/profiles/${profileName}/unlock.toml`;
 }
+export function profilePath(home: string, profileName: string): string {
+  return `${home}/profiles/${profileName}/profile.toml`;
+}
 export function configuration(
   options: LaunchOptions,
   starter?: ConfigLayer,
@@ -95,10 +98,8 @@ function profileLayers(
   candidate: ConfigLayer | undefined,
 ): Layer[] {
   const { home, cwd, profileName, trusted } = context;
-  const global = readLayer(`${home}/profiles/${profileName}/profile.toml`);
-  const project = trusted
-    ? readLayer(`${cwd}/.ovh/profiles/${profileName}/profile.toml`)
-    : undefined;
+  const global = readLayer(profilePath(home, profileName));
+  const project = trusted ? readLayer(profilePath(`${cwd}/.ovh`, profileName)) : undefined;
   if (profileName !== 'default' && !global && !project) throw new Error('Profile not found');
   const layers: Layer[] = [];
   if (global || starter)

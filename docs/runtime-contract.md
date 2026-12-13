@@ -844,7 +844,10 @@ Browser operations on the agent port return 404. Local scope requires
 Browser exceptions are explicit method/path pairs:
 
 - `GET /v1/audio`, `GET /v1/session`, `GET /v1/events`.
-- `GET /v1/settings/effective` for the browser operator.
+- `GET /v1/settings/effective` for the browser operator. Its capability snapshot
+  reports active tool and agent settings and their sources. It omits connection
+  tokens, command lines and credentials. If this server cannot offer local
+  editing, the snapshot includes a relative display path to `profile.toml`.
 - `GET` and `PUT` for `/v1/settings/approvals`, `/v1/settings/earcons` and `/v1/settings/live`.
 - `GET` and `PUT` for `/v1/settings/capabilities`, `POST /v1/settings/capabilities/apply`
   and `POST /v1/settings/coding-agents`. These also require the local operator:

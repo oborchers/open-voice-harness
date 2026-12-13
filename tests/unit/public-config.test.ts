@@ -93,8 +93,9 @@ test('browser configuration keeps layer names private and hides paths within dis
     true,
   );
   const sounds = earconSettings(config, {}).get(config, {});
+  const loaded = { config, cwd: '/fixture/work', home: '/fixture/home' };
   try {
-    const browser = browserEffectiveConfig(config, registry, sounds);
+    const browser = browserEffectiveConfig(loaded, registry, sounds);
     expect(browser.voice.model).toEqual({
       label: 'Model',
       value: 'Hidden',
@@ -120,7 +121,7 @@ test('browser configuration keeps layer names private and hides paths within dis
       expect(JSON.stringify(browser)).not.toContain(hidden);
 
     delete config.values.profile.live.adapters?.['gpt-live']?.secrets;
-    expect(browserEffectiveConfig(config, registry, sounds).sections[0]?.settings).toContainEqual({
+    expect(browserEffectiveConfig(loaded, registry, sounds).sections[0]?.settings).toContainEqual({
       label: 'Provider key source',
       value: 'Environment',
       source: 'environment',

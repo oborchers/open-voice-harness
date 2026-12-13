@@ -226,8 +226,13 @@ test('saved changes wait behind Apply, and refusals are explained', async () => 
 test('a remote browser and a failed load say what to do', async () => {
   const app = fakes();
   app.ports.api.capabilities = () => Promise.reject(new ApiError(403));
+  const effective = app.ports.api.effectiveConfig;
+  app.ports.api.effectiveConfig = async () => ({
+    ...(await effective()),
+    capabilities: { tools: [], agents: [], handWork: [] },
+  });
   await render(app);
-  expect(page()).toContain('only available on the computer that runs OVH');
+  expect(page()).toContain('open OVH at its local address');
   await act(async () => {
     unmount();
     await Promise.resolve();
@@ -240,4 +245,40 @@ test('a remote browser and a failed load say what to do', async () => {
   load.ports.api.capabilities = working;
   await click('Try again');
   expect(page()).toContain('Tools on this computer');
+});
+
+test('hosted capability pages show active rows and a profile path without edit controls', async () => {
+  const app = fakes();
+  app.ports.api.capabilities = () => Promise.reject(new ApiError(403));
+  const effective = app.ports.api.effectiveConfig;
+  app.ports.api.effectiveConfig = async () => ({
+    ...(await effective()),
+    capabilities: {
+      profileFile: '~/.ovh/profiles/default/profile.toml',
+      tools: [
+        { label: 'read', value: true, source: 'unlock' },
+        { label: 'bash', value: false, source: 'unlock' },
+        { label: 'web_search', value: false, source: 'defaults' },
+      ],
+      agents: [
+        { label: 'claude', value: true, source: 'profile' },
+        { label: 'custom-agent', value: true, source: 'project-profile' },
+      ],
+      handWork: [{ label: 'claude', value: false, source: 'unlock' }],
+    },
+  });
+  await render(app);
+  const rows = () => [...document.querySelectorAll('main dl > div')].map((row) => row.textContent);
+  expect(rows()).toContain('Read filesOnSource: unlock.toml');
+  expect(rows()).toContain('Run shell commandsOffSource: unlock.toml');
+  expect(rows()).toContain('Web searchOffSource: Default');
+  expect(page()).toContain('~/.ovh/profiles/default/profile.toml');
+  expect(page()).not.toContain('local address');
+  expect(document.querySelector('main [role="switch"], main button, main input')).toBeNull();
+  await click('Agents');
+  expect(rows()).toContain('Claude CodeOnSource: profile.toml');
+  expect(rows()).toContain('custom-agentOnSource: Project profile.toml');
+  expect(rows()).toContain('Claude CodeOffSource: unlock.toml');
+  expect(document.querySelector('main [role="switch"], main button, main input')).toBeNull();
+  expect(changes(app)).toEqual([]);
 });

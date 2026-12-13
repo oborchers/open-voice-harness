@@ -79,7 +79,7 @@ function adapterSearch({ live }: Profile): boolean {
   return JSON.stringify(live.adapters?.[live.adapter ?? ''] ?? {}).includes('"web_search"');
 }
 
-function searchMode(profile: Profile): CapabilitySearch['mode'] {
+export function searchMode(profile: Profile): CapabilitySearch['mode'] {
   const mode = toolSearchMode(profile);
   return mode === 'off' && adapterSearch(profile) ? 'custom' : mode;
 }
@@ -139,6 +139,14 @@ function capabilitySections({ values }: EffectiveConfig): string {
   return JSON.stringify([tools, configured, jobs]);
 }
 
+export function capabilityTools(profile: Profile, readingByDefault: boolean) {
+  const enabled = profile.tools?.enabled;
+  return toggleTools.map((name) => ({
+    name,
+    enabled: enabled?.includes(name) ?? (!readingByDefault || readingTool(name)),
+  }));
+}
+
 function current(options: CapabilityOptions): CapabilitySettings {
   const { config, home } = configuration(options.launch);
   const { profile } = config.values;
@@ -149,12 +157,7 @@ function current(options: CapabilityOptions): CapabilitySettings {
     file: unlockPath(home, config.values.default_profile),
     pending: capabilitySections(config) !== capabilitySections(options.active()),
     ...(busy ? { busy } : {}),
-    tools: toggleTools.map((name) => ({
-      name,
-      enabled:
-        enabled?.includes(name) ??
-        (!clientDelegation(profile, options.registry) || readingTool(name)),
-    })),
+    tools: capabilityTools(profile, clientDelegation(profile, options.registry)),
     allTools: !enabled,
     agents: agents(config, has),
     otherAgents: Object.keys(profile.agents ?? {}).filter(
