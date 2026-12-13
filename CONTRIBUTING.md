@@ -101,20 +101,28 @@ bun run test:distribution
 ### Full verification
 
 Install Python 3.9 or later (`python3`), `gitleaks`, `oasdiff`, and `openssl`
-on PATH for the delivery gate. Sync your fork's `main` branch on GitHub and
-refresh `origin/main` before running the gate. The gate uses it as the contract
-comparison baseline.
+on PATH for the delivery gate.
 
 ```sh
-git fetch origin main
 bun run check
 ```
 
 The gate builds the native archive and runs the tests. It also checks strict
 TypeScript, formatting, dependency directions, generated artifacts, guardrail
 fixtures, coverage, dependency licenses, and advisories. Full release verification
-also requires Docker for the Linux container smoke test. Report any skipped
+includes the [platform smoke checks](docs/distribution.md). Report any skipped
 platform verification explicitly.
+
+### Manual Linux container test
+
+Use Docker for the Linux container smoke test. On an arm64 host, run the
+following commands. On an x64 host, use `--target=linux-x64` for the build.
+
+```sh
+bun run build:distribution --target=linux-arm64
+docker build -f tests/distribution/Dockerfile -t ovh-distribution-smoke .
+docker run --rm --network=none ovh-distribution-smoke
+```
 
 Before **every release**, the maintainer must complete the
 [release listening checklist](docs/release-listening-checklist.md) on the

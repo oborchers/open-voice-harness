@@ -16,8 +16,9 @@ cd "$ovh_home/profiles/offline"
 ovh --home "$ovh_home" --profile offline --port 0
 ```
 
-Run from the copied profile directory so the subprocess paths resolve. Use an
-installed `ovh` command with Bun on PATH for the example subprocesses.
+Use an installed `ovh` command. Run it from the copied profile directory so the
+subprocess paths resolve. Bun must be on PATH because the example subprocesses
+call it.
 
 The fake adapter does not recognize microphone speech or generate speech.
 The automated [process test](../../tests/integration/neutrality.test.ts) supplies

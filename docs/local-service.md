@@ -16,8 +16,8 @@ below from a checkout.
 Keep the service files in your home directory so the service can run with
 your local profile and agent credentials.
 
-Set `ovh_archive` to the absolute path of a verified archive. The first release
-directory must be empty.
+Set `ovh_archive` to the absolute path of a verified archive. Before extracting
+it, make sure the destination `$ovh_state/releases/initial` is empty.
 
 ```sh
 ovh_lib="$HOME/.local/lib/ovh-service"

@@ -1998,8 +1998,7 @@ replacement keys and control access to their messages.
 
 See [the back-channel contract and voice acceptance recipe](backchannel.md)
 for priorities, bounds, recovery and the evidence required for `heard`.
-The MCP Tasks server is a separate increment, tracked in DR-1124 (PR 5b:
-MCP-Server mit Tasks-Erweiterung für den Rückkanal des Open Voice Harness bauen).
+The same operations are available on the [MCP Tasks server](backchannel.md#mcp-and-tasks).
 
 ## Session report
 
@@ -2186,7 +2185,7 @@ The platform AST guardrail rejects operating-system constructs outside
 `packages/server/src/platform`. Its counted baseline is zero and cannot grow.
 HTTP routes remain permitted; stale allowlist entries fail. These checks do not prove Windows
 execution. Journal relocation and effect-bypass enforcement remain follow-up
-work in DR-1169 (Effekt-Tor aus dem Werkzeug-Dispatcher in den Kern verschieben).
+work.
 
 ## Provider secret references
 

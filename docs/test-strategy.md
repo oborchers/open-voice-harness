@@ -3,7 +3,7 @@
 Every pull request runs `bun run check` through GitHub Actions on Linux and macOS.
 The target is below five minutes with warm caches. The gate includes unit tests
 with network access blocked, integration tests with local fakes, backend
-conformance, the native standalone smoke and eight owner-test replays. No paid
+conformance, the native standalone smoke and eight listening-test replays. No paid
 provider, evaluation suite, audio test matrix or network-fault campaign belongs
 in this gate.
 The [optional pre-push hook](../CONTRIBUTING.md#optional-pre-push-hook) runs the
@@ -56,7 +56,7 @@ into a fake provider during the silent-restart test.
 
 ## Initial cases and evidence limits
 
-All recordings come from the owner's listening tests on 2026-12-11. Their text
+All recordings come from the maintainer's listening tests on 2026-12-11. Their text
 has been replaced. The source database copies remain outside the repository.
 
 | Recording                | Observed evidence                                                                                        | Offline assertion and reconstruction                                                                                                                                                                                             |
