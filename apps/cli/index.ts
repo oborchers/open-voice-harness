@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import {
   launch,
+  version,
   createToken,
   listTokens,
   revokeToken,
@@ -52,6 +53,7 @@ Options:
   --export-audio <directory>  Write the report and capture to a new directory (report only)
   --as-of <time>      Report at an ISO timestamp (report only)
   --stdin             Read the secret from stdin (secrets set only)
+  --version           Print the build version without starting the server
   -h, --help          Show this help without starting the server
 
 Examples:
@@ -152,7 +154,9 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
     return;
   }
   const command = args[0];
-  if (command === 'secrets') {
+  if (args.length === 1 && command === '--version') {
+    console.log(version);
+  } else if (command === 'secrets') {
     return secretCommand(args);
   } else if (command === 'report') {
     return printReport(args.slice(1), process.cwd());

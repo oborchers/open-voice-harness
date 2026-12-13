@@ -1,6 +1,6 @@
 # Release listening checklist
 
-Required before **every release**, performed by the owner on the candidate build.
+Required before **every release**, performed by the maintainer on the candidate build.
 Budget: about eight minutes. Use neutral tasks in a disposable project. Record
 commit, OS/browser, transport, devices, date, tester and pass/fail for each item.
 Use the configured listening profile. For the idle scene, use auto idle with a

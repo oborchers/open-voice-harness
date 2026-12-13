@@ -12,7 +12,7 @@ import type { serverLock } from '../platform/server-lock';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import { browserOrigins, browserWatch } from './browser';
 
-import { version } from './version';
+import { version } from '../version';
 
 export function runtimeListeners(
   config: EffectiveConfig,

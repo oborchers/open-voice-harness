@@ -1,3 +1,4 @@
+import { version as buildVersion } from '../../package.json';
 import { afterEach, expect, test } from 'bun:test';
 import type { MessageView } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
@@ -47,7 +48,11 @@ test('classic revisions negotiate and use durable messages through the authentic
   const { app, post } = fixture();
   for (const version of ['2025-03-26', '2025-06-18', '2025-11-25']) {
     expect(await (await post('initialize', initialize(version), null)).json()).toMatchObject({
-      result: { protocolVersion: version, capabilities: { tools: {} } },
+      result: {
+        protocolVersion: version,
+        capabilities: { tools: {} },
+        serverInfo: { version: buildVersion },
+      },
     });
     const catalog = (await (await post('tools/list', {}, version)).json()) as {
       result: { tools: { name: string }[] };

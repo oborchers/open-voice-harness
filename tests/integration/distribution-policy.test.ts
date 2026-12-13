@@ -25,7 +25,12 @@ type Workflow = {
       if?: string;
       needs?: string;
       permissions?: Record<string, string>;
-      steps: { if?: string; uses?: string; run?: string; with?: Record<string, string> }[];
+      steps: {
+        if?: string;
+        uses?: string;
+        run?: string;
+        with?: Record<string, string | boolean>;
+      }[];
       strategy?: { matrix: { os?: string[]; include?: { target: string; runner: string }[] } };
     }
   >;
@@ -52,8 +57,10 @@ test('PR checks cover Linux and macOS, Bun and dependency caches, cancellation a
   expect(job.steps.filter((step) => step.uses?.startsWith('actions/cache@'))).toHaveLength(3);
   const paths = job.steps.flatMap((step) => step.with?.path ?? []);
   expect(paths).toContain('~/.bun');
-  expect(paths.some((path) => path.includes('node_modules'))).toBe(true);
-  expect(job.steps.some((step) => step.with?.key?.includes("hashFiles('bun.lock')"))).toBe(true);
+  expect(paths.some((path) => String(path).includes('node_modules'))).toBe(true);
+  expect(job.steps.some((step) => String(step.with?.key).includes("hashFiles('bun.lock')"))).toBe(
+    true,
+  );
   expect(
     Number(
       job.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.['fetch-depth'],
@@ -62,11 +69,19 @@ test('PR checks cover Linux and macOS, Bun and dependency caches, cancellation a
   expect(job.steps.some((step) => step.run === 'bun run check')).toBe(true);
 });
 
-test('platform builds cover all targets and only manual tag dispatch can create a draft', async () => {
+test('tag pushes publish after all platform and Homebrew checks', async () => {
   const builds = await workflow('platform-builds');
-  expect(builds.on).toEqual({ push: { tags: ['v*'] }, workflow_dispatch: null });
+  expect(builds.on).toEqual({ push: { tags: ['v[0-9]+.[0-9]+.[0-9]+'] } });
   expect(builds.permissions).toEqual({ contents: 'read' });
+  const validation = builds.jobs.validate!;
+  expect(validation.permissions).toBeUndefined();
+  const preflight = validation.steps.find((step) => step.run?.includes('git merge-base'))?.run;
+  expect(preflight).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
+  expect(preflight).toContain('package.json');
+  expect(preflight).toContain('.claude-plugin/marketplace.json');
+  expect(preflight).toContain('release-notes.py');
   const job = builds.jobs.build!;
+  expect(job.needs).toBe('validate');
   expect(job.strategy?.matrix.include?.map((item) => item.target).sort()).toEqual([
     'darwin-arm64',
     'darwin-x64',
@@ -77,17 +92,36 @@ test('platform builds cover all targets and only manual tag dispatch can create 
   expect(job.steps.some((step) => step.run?.startsWith('bun scripts/distribution-smoke.ts'))).toBe(
     true,
   );
-  expect(job.steps.some((step) => step.uses?.startsWith('actions/upload-artifact@'))).toBe(true);
+  expect(
+    job.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'))?.with,
+  ).toMatchObject({ overwrite: true });
   expect(job.steps.every((step) => !step.run?.includes('gh release'))).toBe(true);
   expect(job.permissions).toBeUndefined();
-  const caches = job.steps.filter((step) => step.uses?.startsWith('actions/cache@'));
-  expect(caches).toHaveLength(2);
-  expect(caches.every((step) => step.if === "github.ref_type != 'tag'")).toBe(true);
-  const release = builds.jobs.release!;
-  expect(release.needs).toBe('build');
-  expect(release.if).toBe(
-    "github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')",
+  expect(job.strategy?.matrix.include?.find((item) => item.target === 'darwin-x64')?.runner).toBe(
+    'macos-15-intel',
   );
+  expect(
+    job.steps.find((step) => step.run?.startsWith('bun scripts/distribution-smoke.ts'))?.if,
+  ).toBeUndefined();
+  expect(job.steps.find((step) => step.run?.includes('docker run --rm --network=none'))?.if).toBe(
+    "runner.os == 'Linux'",
+  );
+  const homebrew = builds.jobs.homebrew!;
+  expect(homebrew.needs).toBe('build');
+  expect(homebrew.permissions).toBeUndefined();
+  expect(
+    homebrew.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'))?.with,
+  ).toMatchObject({ overwrite: true });
+  const brewGate = homebrew.steps.find((step) => step.run?.includes('render-formula.py'))?.run;
+  for (const command of [
+    'brew style',
+    'brew audit --formula',
+    'brew install --formula',
+    'brew test',
+  ])
+    expect(brewGate).toContain(command);
+  const release = builds.jobs.release!;
+  expect(release.needs).toBe('homebrew');
   expect(release.permissions).toEqual({
     contents: 'write',
     'id-token': 'write',
@@ -96,19 +130,23 @@ test('platform builds cover all targets and only manual tag dispatch can create 
   const provenance = release.steps.find((step) =>
     step.uses?.startsWith('actions/attest-build-provenance@'),
   );
-  expect(provenance?.with?.['subject-path']?.trim().split('\n')).toEqual([
+  expect(String(provenance?.with?.['subject-path']).trim().split('\n')).toEqual([
     'release-assets/ovh-darwin-arm64.tar.gz',
     'release-assets/ovh-darwin-x64.tar.gz',
     'release-assets/ovh-linux-arm64.tar.gz',
     'release-assets/ovh-linux-x64.tar.gz',
   ]);
-  expect(release.steps.some((step) => step.run?.includes('render-formula.py'))).toBe(true);
-  expect(
-    release.steps.some(
-      (step) =>
-        step.run?.includes('gh release create') && step.run.includes('--draft --verify-tag'),
-    ),
-  ).toBe(true);
+  expect(release.steps.some((step) => step.run?.includes('release-notes.py'))).toBe(true);
+  const publish = release.steps.find((step) => step.run?.includes('gh release create'))!.run!;
+  expect(publish).toContain('--draft --verify-tag');
+  expect(publish).toContain('--notes-file ../release-notes.md');
+  expect(publish).toContain('gh release view "$TAG" --json isDraft');
+  expect(publish).toContain('gh release upload "$TAG" "${assets[@]}" --clobber');
+  expect(publish.indexOf('gh release upload')).toBeLessThan(publish.indexOf('--json assets'));
+  expect(publish.indexOf('--json assets')).toBeLessThan(
+    publish.indexOf('gh release edit "$TAG" --draft=false'),
+  );
+  expect(publish).not.toContain('--generate-notes');
 });
 
 test('active workflows pin every action to a commit and Go to an exact version', async () => {
@@ -122,4 +160,19 @@ test('active workflows pin every action to a commit and Go to an exact version',
       }
     }
   }
+});
+
+test('release notes stop at the next version and require a matching section', () => {
+  const extract = (tag: string) =>
+    Bun.spawnSync(['python3', 'packaging/release-notes.py', tag, '/dev/stdin'], {
+      stdin: Buffer.from(
+        '# Changelog\n\n## v1.2.3\n\n### Changes\n\nFix startup.\n\n## v1.2.2\n\nPrior release.\n',
+      ),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+  const notes = extract('v1.2.3');
+  expect(notes.exitCode).toBe(0);
+  expect(notes.stdout.toString()).toBe('### Changes\n\nFix startup.\n');
+  expect(extract('v1.2').exitCode).toBe(1);
 });

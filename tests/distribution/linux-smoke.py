@@ -31,13 +31,18 @@ with tempfile.TemporaryDirectory(prefix="ovh-headless-") as temporary:
         check=True,
     )
     executable = prefix / "bin/ovh"
+    env = {"HOME": temporary, "PATH": "/nonexistent"}
+    version = subprocess.check_output(
+        [str(executable), "--version"], cwd=project, env=env, text=True, timeout=10,
+    ).strip()
+    assert version and version == os.environ.get("OVH_EXPECTED_VERSION", version), version
     web = executable.resolve().parent / "web"
     (home / "config.toml").write_text('config_version=1\n[profile.live]\nadapter="fake"\n')
     previous = None
     for _ in range(2):
         child = subprocess.Popen(
             [str(executable), "--home", str(home), "--port", "0"],
-            cwd=project, env={"HOME": temporary, "PATH": "/nonexistent"},
+            cwd=project, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         try:
@@ -50,7 +55,6 @@ with tempfile.TemporaryDirectory(prefix="ovh-headless-") as temporary:
                 with urllib.request.urlopen(url + path, timeout=5) as response:
                     assert response.status == 200
                     return response.read()
-            version = os.environ.get("OVH_EXPECTED_VERSION", "0.0.0")
             assert get("healthz") == f"ok {version}\n".encode()
             snapshot = json.loads(get("v1/session"))
             session = snapshot["session"]["id"]
