@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.3.0
+
+Sign in to OAuth-protected MCP servers from the terminal, and calls start even with long rule files.
+
 ### Added
 
 - Use `ovh mcp list`, `ovh mcp login` and `ovh mcp logout` to manage MCP sign-in locally. A running service picks up grant changes on its next MCP request.
