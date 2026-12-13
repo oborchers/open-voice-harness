@@ -75,7 +75,10 @@ function sourcesFixture(opts: ReturnType<typeof workspace>) {
 function voicePeer() {
   const requests: {
     type: string;
-    session?: { instructions: string; delegation: { responses: { instructions: string } } };
+    session?: {
+      instructions: string;
+      delegation: { responses: { instructions: string; tools: { name: string }[] } };
+    };
   }[] = [];
   const factory: LiveSocketFactory = {
     open(events) {
@@ -111,7 +114,7 @@ async function voiceConnect(url: string) {
   await ready;
 }
 
-test('voice and builtin receive the same complete 100-skill catalog and rules, then builtin loads a skill', async () => {
+test('voice receives trusted rules without the native catalog, while builtin can discover and load skills', async () => {
   const peer = modelPeer('openai-compatible', 'sequence', {
     name: 'skill_load',
     input: { name: 'skill-099', resource: null },
@@ -119,6 +122,7 @@ test('voice and builtin receive the same complete 100-skill catalog and rules, t
   close.push(() => peer.close());
   const opts = workspace(`[profile]
 prompt="Voice routing"
+backend_prompt="Voice delegation"
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
@@ -154,11 +158,20 @@ base_url="${peer.url}"
   const modelInput = peer.requests[0]!.body;
   const messages = modelInput['messages'] as { role: string; content: string }[];
   const builtin = messages.find((entry) => entry.role === 'system')!.content;
-  for (const prompt of [startup.instructions, startup.delegation.responses.instructions, builtin]) {
-    expect(prompt).toContain(shared);
-    expect(prompt).not.toContain('LAZY_SKILL_BODY');
-    expect(prompt).not.toContain('LAZY_AGENT_BODY');
+  for (const prompt of [startup.instructions, startup.delegation.responses.instructions]) {
+    expect(prompt).toContain('GLOBAL_SHARED_RULE');
+    expect(prompt).toContain('PROJECT_SHARED_RULE');
+    expect(prompt).not.toContain('skill-099');
+    expect(prompt).not.toContain('Review a change');
+    expect(prompt).toContain('List configured agents separately');
   }
+  const toolNames = startup.delegation.responses.tools.map(({ name }) => name);
+  expect(toolNames).toContain('agent_list');
+  expect(toolNames).not.toContain('skill-099');
+  expect(toolNames).not.toContain('reviewer');
+  expect(builtin).toContain(shared);
+  expect(builtin).not.toContain('LAZY_SKILL_BODY');
+  expect(builtin).not.toContain('LAZY_AGENT_BODY');
   expect(builtin).toContain('TASK_SPECIFIC_INSTRUCTIONS');
   expect(app.sources.skills).toHaveLength(100);
   expect(app.sources.agentDefinitions).toHaveLength(3);
@@ -355,4 +368,19 @@ test('Codex definition discovery rejects oversized or non-regular TOML and keeps
   });
   expect(outcome(read).status).toBe('succeeded');
   expect(read.text).toContain('BODY');
+});
+
+test('startup reports invalid agent YAML with the file and location and still discovers valid agents', () => {
+  const opts = workspace();
+  const root = join(opts.root, '.claude/agents');
+  const malformed = join(root, 'malformed.md');
+  put(malformed, '---\nname: malformed\ndescription: Review: invalid YAML\n---\nBODY');
+  put(join(root, 'valid.md'), '---\nname: valid\ndescription: Review changes\n---\nBODY');
+  const app = start(opts);
+  close.push(() => app.close());
+  expect(app.sources.agentDefinitions?.map(({ name }) => name)).toEqual(['valid']);
+  const events = app.store.events(0).filter(({ type }) => type === 'sources.diagnostic');
+  expect(JSON.stringify(events)).toContain(
+    `${malformed}: Error: Invalid YAML frontmatter at line 3, column 14`,
+  );
 });

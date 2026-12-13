@@ -22,6 +22,8 @@
 
 ### Fixed
 
+- Voice calls describe the tools offered in the call and list configured agents separately. Native skill and agent catalogs stay out of call instructions.
+- Invalid YAML frontmatter in a discovered agent file reports its file, line and column without blocking other agent definitions.
 - Local speech detection ducks voice playback while it waits for a provider user transcript. Brief false alarms let the same response continue. Sustained speech can still interrupt without a transcript, and WebRTC reports count discarded output.
 - GPT-Live answers a typed question as a new request during a call. Ongoing speech no longer causes a false delivery failure.
 - The silent state brief carries back-channel references without the quotes. A question or notice interrupted by the caller speaking is offered once more at the next pause.

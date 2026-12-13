@@ -1,5 +1,5 @@
 import { openSync, closeSync, fstatSync, readSync } from 'node:fs';
-import { parse as parseYaml } from 'yaml';
+import { LineCounter, parse as parseYaml, YAMLParseError } from 'yaml';
 
 /** Read through the YAML delimiter only. A large body never consumes catalog space. */
 function header(path: string): string {
@@ -23,11 +23,28 @@ function header(path: string): string {
   }
 }
 export function markdownMetadata(path: string): Record<string, unknown> {
-  const fields: unknown = parseYaml(header(path), {
-    schema: 'failsafe',
-    maxAliasCount: 0,
-    uniqueKeys: true,
-  });
+  const yaml = header(path);
+  const lineCounter = new LineCounter();
+  let fields: unknown;
+  try {
+    fields = parseYaml(yaml, {
+      schema: 'failsafe',
+      maxAliasCount: 0,
+      uniqueKeys: true,
+      prettyErrors: false,
+      lineCounter,
+    });
+  } catch (error) {
+    if (!(error instanceof YAMLParseError)) throw error;
+    const { line, col } = lineCounter.linePos(error.pos[0]);
+    // The opening delimiter occupies the first line of the Markdown file.
+    throw new Error(
+      `Invalid YAML frontmatter at line ${line + 1}, column ${col}: ${error.message}`,
+      {
+        cause: error,
+      },
+    );
+  }
   if (!fields || typeof fields !== 'object' || Array.isArray(fields))
     throw new Error('Frontmatter must be a mapping');
   return fields as Record<string, unknown>;
