@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Sessions can answer questions from a voice call later. The response goes to the original conversation and can be heard during the call or when it next resumes. Ask which sessions still owe an answer to see the open questions.
+
 ### Security
 
 - MCP rejects requests without an access context. Local requests retain their explicit permissions.

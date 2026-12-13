@@ -9,7 +9,8 @@ export function registerTaskResult(
   const descriptor = builtinDefinitions.find(({ name }) => name === 'task_tool_result')!;
   tools.registerTool(
     descriptor,
-    (input, _signal, _model, taskId) => {
+    (input, _signal, context) => {
+      const taskId = context?.taskId;
       if (!taskId) throw new Error('Tool results can only be read by the originating task');
       const { id, offset, length } = input as unknown as TaskToolResultInput;
       const entries = results(taskId);

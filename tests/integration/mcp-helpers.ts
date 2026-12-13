@@ -38,10 +38,12 @@ const echoSchema = {
 };
 export function httpPeer(
   options: {
-    tools?: { name: string; description?: string; inputSchema: JsonValue }[];
-    result?: JsonValue;
+    tools?: { name: string; description?: string; inputSchema: JsonValue; _meta?: JsonValue }[];
+    capabilities?: JsonValue;
+    result?: JsonValue | ((name: string | undefined, args: JsonValue | undefined) => JsonValue);
     callGate?: Promise<void>;
     onCall?: (args: JsonValue | undefined) => void;
+    onMethod?: (method: string, params: JsonValue | undefined) => void;
     agentAttachments?: boolean;
     oauth?: boolean;
     refreshGate?: Promise<void>;
@@ -197,13 +199,14 @@ export function httpPeer(
         };
       };
       if (options.hang) return new Promise<Response>(() => {});
+      options.onMethod?.(value.method, value.params);
       if (value.id === undefined) return new Response(null, { status: 202 });
       let result: unknown;
       if (value.method === 'initialize') {
         counts.initialize++;
         result = {
           protocolVersion: value.params!.protocolVersion,
-          capabilities: { tools: {} },
+          capabilities: options.capabilities ?? { tools: {} },
           serverInfo: { name: 'http-fixture', version: '1' },
         };
       } else if (value.method === 'tools/list') {
@@ -262,8 +265,13 @@ export function httpPeer(
         counts.call++;
         options.onCall?.(value.params?.arguments);
         await options.callGate;
-        if (options.result !== undefined)
-          return Response.json({ jsonrpc: '2.0', id: value.id, result: options.result });
+        if (options.result !== undefined) {
+          const result =
+            typeof options.result === 'function'
+              ? options.result(value.params?.name, value.params?.arguments)
+              : options.result;
+          return Response.json({ jsonrpc: '2.0', id: value.id, result });
+        }
         if (options.mode === 'agent') {
           const response =
             value.params?.name === 'submit'

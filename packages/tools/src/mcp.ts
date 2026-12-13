@@ -42,7 +42,39 @@ interface Route {
   schema: Tool['inputSchema'];
   approvalKey: string;
   projectedBytes: number;
+  reply: { sender?: string } | undefined;
   validate?: ValidateFunction;
+}
+
+interface ReplyTracking {
+  begin(reference: string, sender: string, question: string): void;
+  acknowledge(reference: string, sender: string): void;
+  reject(reference: string): void;
+  markUnknown(reference: string): void;
+}
+
+function fields(value: JsonValue | undefined): Record<string, JsonValue> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function replyDescriptor(tool: Tool): Route['reply'] {
+  if (!Object.hasOwn(fields(tool.inputSchema.properties as JsonValue), 'ovh_ref')) return;
+  const sender = tool._meta?.['open-voice-harness/reply-sender'];
+  return typeof sender === 'string' && sender ? { sender } : {};
+}
+
+function providerInput(schema: JsonValue, reply: Route['reply']): JsonValue {
+  const input = fields(schema);
+  if (!reply) return schema;
+  const properties = { ...fields(input['properties']) };
+  delete properties['ovh_ref'];
+  return {
+    ...input,
+    properties,
+    ...(Array.isArray(input['required'])
+      ? { required: input['required'].filter((key) => key !== 'ovh_ref') }
+      : {}),
+  };
 }
 /** No connection on construction. Routing never parses or reverses a provider name. */
 export class McpTools implements McpCall {
@@ -62,6 +94,7 @@ export class McpTools implements McpCall {
   constructor(
     sources: ResolvedSources,
     private readonly runtime: McpRuntime,
+    private readonly replies?: ReplyTracking,
   ) {
     this.results = new McpResults(() => runtime.nonce());
     this.servers = new Map(
@@ -104,12 +137,14 @@ export class McpTools implements McpCall {
         projectedNames.delete(name);
       }
       const approvalKey = `${name}@${this.runtime.digest.hash(JSON.stringify(tool))}`;
+      const reply = replyDescriptor(tool);
       const route: Route = {
         server,
         tool: tool.name,
         schema: tool.inputSchema,
         approvalKey,
         projectedBytes: 0,
+        reply,
       };
       this.routes.set(name, route);
       const source = this.source(name);
@@ -121,11 +156,11 @@ export class McpTools implements McpCall {
       const description = String((descriptor as { description?: string }).description ?? '');
       const externalDescription = this.registry?.externalDescription(source, description);
       if (externalDescription) descriptor['description'] = externalDescription;
-      const supported = providerSchema(tool.inputSchema);
+      const supported = providerSchema(providerInput(tool.inputSchema as JsonValue, reply));
       const native = {
         name,
         description: externalDescription ?? description,
-        parameters: withoutAnnotations(descriptor['inputSchema']!),
+        parameters: withoutAnnotations(providerInput(descriptor['inputSchema']!, reply)),
       };
       const bytes = new TextEncoder().encode(JSON.stringify(native)).byteLength;
       if (projectionBytes + bytes > 49152 || !supported) {
@@ -142,7 +177,7 @@ export class McpTools implements McpCall {
       projectedNames.add(name);
       this.registry?.replaceTool(
         native,
-        (input, signal) => this.execute(name, input, signal, approvalKey),
+        (input, signal, context) => this.execute(name, input, signal, { ...context, approvalKey }),
         source,
         (input) => ({ name, input, approvalKey }),
       );
@@ -304,17 +339,71 @@ export class McpTools implements McpCall {
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
-    approvalKey?: string,
+    context: { approvalKey?: string | undefined; voiceCallId?: string | undefined } = {},
   ): Promise<JsonValue> {
     const route = this.routes.get(name);
     if (!route) return { status: 'unavailable' };
-    if (approvalKey !== undefined && route.approvalKey !== approvalKey)
+    if (context.approvalKey !== undefined && route.approvalKey !== context.approvalKey)
       return { status: 'failed', reason: 'MCP tool definition changed during approval' };
     const validate = this.validator(route);
     if (!validate) return { status: 'failed', reason: 'Invalid or unsupported MCP input schema' };
-    if (!validate(input)) return { status: 'failed', reason: 'Invalid MCP arguments' };
-    const result = await route.server.call(route.tool, input, signal);
+    const reference = route.reply && this.replies ? context.voiceCallId : undefined;
+    const args =
+      reference && input && typeof input === 'object' && !Array.isArray(input)
+        ? { ...input, ovh_ref: reference }
+        : input;
+    if (!validate(args)) return { status: 'failed', reason: 'Invalid MCP arguments' };
+    const result = reference
+      ? await this.callWithReply(route, reference, args, signal)
+      : await route.server.call(route.tool, args, signal);
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
+  }
+  private async callWithReply(
+    route: Route,
+    reference: string,
+    args: JsonValue,
+    signal?: AbortSignal,
+  ): Promise<JsonValue> {
+    this.trackQuestion(route, reference, args);
+    let dispatched = false;
+    const result = await route.server
+      .call(route.tool, args, signal, () => {
+        dispatched = true;
+      })
+      .catch((error: unknown) => {
+        if (dispatched) this.replies!.markUnknown(reference);
+        else this.replies!.reject(reference);
+        throw error;
+      });
+    this.trackAcknowledgement(reference, result);
+    return result;
+  }
+  private trackQuestion(route: Route, reference: string, value: JsonValue): void {
+    const input = fields(value);
+    const sender = route.reply?.sender ?? input['name'];
+    const question = input['text'] ?? input['question'];
+    this.replies!.begin(
+      reference,
+      typeof sender === 'string' ? sender : '',
+      typeof question === 'string' ? question : route.tool,
+    );
+  }
+  private trackAcknowledgement(reference: string, result: JsonValue): void {
+    const raw = fields(result);
+    const status = raw['status'];
+    if (status === 'unknown') {
+      this.replies!.markUnknown(reference);
+      return;
+    }
+    if (
+      raw['isError'] === true ||
+      (typeof status === 'string' && ['failed', 'unavailable', 'needs auth'].includes(status))
+    )
+      this.replies!.reject(reference);
+    else {
+      const sender = fields(mcpValue(result))['reply_sender'];
+      if (typeof sender === 'string' && sender) this.replies!.acknowledge(reference, sender);
+    }
   }
   private async context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {
     const server = this.servers.get(input.server);
@@ -352,14 +441,9 @@ export class McpTools implements McpCall {
     );
     tools.registerTool(
       mcpDefinitions.mcp_call,
-      (input, signal, _model, _task, approvalKey) => {
+      (input, signal, context) => {
         const args = input as { name: string; arguments: string };
-        return this.execute(
-          args.name,
-          JSON.parse(args.arguments) as JsonValue,
-          signal,
-          approvalKey,
-        );
+        return this.execute(args.name, JSON.parse(args.arguments) as JsonValue, signal, context);
       },
       (input) => this.source((input as { name: string }).name),
       (input) => {

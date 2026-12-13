@@ -611,6 +611,13 @@ export type MessagePriority = "now" | "pause" | "silent";
  */
 export type MessageConflict = Error | VoiceInactiveError;
 /**
+ * Opaque reference supplied to the session when Open Voice Harness asked a question on a call.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SessionReplyReference".
+ */
+export type SessionReplyReference = string;
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProviderCloseReason".
  */
@@ -1177,6 +1184,10 @@ export interface ConfigLayer {
   auth?: {
     mode?: "none" | "token" | "oidc";
     token_env?: string;
+    /**
+     * Issued token trusted to attest the session sender of a correlated reply.
+     */
+    reply_bridge_token_id?: string;
     oidc?: OidcConfig;
     remote_oauth?: RemoteOAuthConfig;
   };
@@ -1883,6 +1894,10 @@ export interface RuntimeConfig {
   auth: {
     mode: "none" | "token" | "oidc";
     token_env?: string;
+    /**
+     * Issued token trusted to attest the session sender of a correlated reply.
+     */
+    reply_bridge_token_id?: string;
     oidc?: OidcConfig;
     remote_oauth?: RemoteOAuthConfig;
   };
@@ -2933,6 +2948,7 @@ export interface VoiceInactiveError {
  * via the `definition` "NotifyInput".
  */
 export interface NotifyInput {
+  in_reply_to?: SessionReplyReference;
   text: string;
   priority: MessagePriority;
   sender: string;
@@ -3178,6 +3194,7 @@ export interface AskInput {
  * via the `definition` "MessageData".
  */
 export interface MessageData {
+  in_reply_to?: SessionReplyReference;
   type: "notify" | "ask";
   /**
    * This message expires if its voice call ends before delivery.
@@ -3735,6 +3752,7 @@ export interface ConversationBusy {
  * via the `definition` "McpNotifyInput".
  */
 export interface McpNotifyInput {
+  in_reply_to?: SessionReplyReference;
   text: string;
   priority: MessagePriority;
   sender?: string;

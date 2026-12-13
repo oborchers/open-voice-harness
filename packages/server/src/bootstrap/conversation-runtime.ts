@@ -164,6 +164,9 @@ function assembleVoice(
     beforePermission: services.beforePermission,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     ...(messageRouting ? { messageRouting } : {}),
+    ...(loaded.config.values.auth.reply_bridge_token_id
+      ? { replyBridgeTokenId: loaded.config.values.auth.reply_bridge_token_id }
+      : {}),
   });
   cleanup.unshift(() => agentControl.close());
   const live = provider.adapter;

@@ -865,6 +865,11 @@
             "token_env": {
               "type": "string"
             },
+            "reply_bridge_token_id": {
+              "type": "string",
+              "pattern": "^tok_[0-9A-HJKMNP-TV-Z]{26}$",
+              "description": "Issued token trusted to attest the session sender of a correlated reply."
+            },
             "oidc": {
               "$ref": "#/$defs/OidcConfig"
             },
@@ -1255,6 +1260,11 @@
             },
             "token_env": {
               "type": "string"
+            },
+            "reply_bridge_token_id": {
+              "type": "string",
+              "pattern": "^tok_[0-9A-HJKMNP-TV-Z]{26}$",
+              "description": "Issued token trusted to attest the session sender of a correlated reply."
             },
             "oidc": {
               "$ref": "#/$defs/OidcConfig"
@@ -5097,10 +5107,18 @@
     "MessageConflict": {
       "oneOf": [{ "$ref": "#/$defs/Error" }, { "$ref": "#/$defs/VoiceInactiveError" }]
     },
+    "SessionReplyReference": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$",
+      "description": "Opaque reference supplied to the session when Open Voice Harness asked a question on a call."
+    },
     "NotifyInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "in_reply_to": {
+          "$ref": "#/$defs/SessionReplyReference"
+        },
         "text": {
           "type": "string",
           "minLength": 1
@@ -5188,6 +5206,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "in_reply_to": {
+          "$ref": "#/$defs/SessionReplyReference"
+        },
         "type": {
           "enum": ["notify", "ask"]
         },
@@ -7176,6 +7197,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "in_reply_to": {
+          "$ref": "#/$defs/SessionReplyReference"
+        },
         "text": {
           "type": "string",
           "minLength": 1
@@ -9251,6 +9275,11 @@
       "input": "AgentListInput",
       "description": "Schedule deferred messages and questions for spoken delivery at a pause. Call only when the caller asks what is still open or asks to hear deferred items. Let delivery speak them."
     },
+    "session_questions": {
+      "input": "AgentTasksInput",
+      "description": "Read open questions sent to external sessions from this conversation. Call when the caller asks which sessions still owe an answer. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages.",
+      "effect": "read"
+    },
     "agent_tasks": {
       "input": "AgentTasksInput",
       "description": "Read up to 10 session tasks with observed status, agent and title. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list."
@@ -9294,7 +9323,7 @@
     },
     "notify": {
       "input": "McpNotifyInput",
-      "description": "Queue an external message for voice delivery."
+      "description": "Queue an external message for voice delivery. Use in_reply_to to answer an Open Voice Harness call question. Only the requested session can answer. A linked reply always uses pause priority."
     },
     "ask": {
       "input": "McpAskInput",

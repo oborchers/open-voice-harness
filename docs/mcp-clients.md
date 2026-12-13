@@ -37,6 +37,16 @@ public HTTPS URL, enable [remote OAuth for REST and MCP](runtime-contract.md#rem
 Personal bearer tokens stay on the loopback API. See
 [the listener contract](runtime-contract.md#separate-local-api-listener).
 
+## Reply sender setup
+
+A session can answer a question from a voice call by setting `in_reply_to`
+on `notify`. Use a local bearer token issued to that session. For a trusted
+bridge that authenticates sessions itself, use `ovh token list` to find the
+bridge's issued token ID and set `auth.reply_bridge_token_id` to that ID in
+the server configuration. The bridge sends the bearer token and supplies the
+authenticated session name as `sender`. The bridge token can attest any
+session name, so it belongs in the bridge's credential store.
+
 ## Observed on 2026-12-12
 
 | Client              | Protocol path                                                    | Tools listed | `notify`        | `ask`            |
