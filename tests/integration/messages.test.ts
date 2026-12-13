@@ -36,6 +36,67 @@ const read = async (response: Response) => (await response.json()) as MessageVie
 const notice = { text: 'Update', sender: 'display', priority: 'pause', idempotency_key: 'notice' };
 const ask = { question: 'Which branch?', sender: 'display', idempotency_key: 'ask' };
 
+test('local agent presence and conditional delivery share the audio attachment lifecycle', async () => {
+  const options = setup();
+  const token = createToken(options, 'agent:presence');
+  const auth = { Authorization: `Bearer ${token}` };
+  const runtime = launch(options);
+  const status = () => fetch(runtime.url + 'v1/voice/status', { headers: auth });
+  const call = (name: string, args: object = {}) =>
+    rpc(runtime.url, 'tools/call', { name, arguments: args }, true, auth);
+  const send = (name: string, args: object) =>
+    post(runtime.url + 'v1/messages/' + name, { ...args, only_if_active: true }, auth);
+  const jobs = [
+    { name: 'notify', input: notice },
+    { name: 'ask', input: ask },
+  ];
+  expect((await fetch(runtime.url + 'v1/session', { headers: auth })).status).toBe(403);
+  expect((await status()).headers.get('cache-control')).toBe('no-store');
+  expect(await (await status()).json()).toEqual({ active: false });
+  expect((await call('voice_status')).result['structuredContent']).toEqual({ active: false });
+  expect((await call('voice_status', { conversation_id: 'any' })).error?.code).toBe(-32602);
+  for (const { name, input } of jobs) {
+    const response = await send(name, input);
+    expect(response.status).toBe(412);
+    expect(await response.json()).toMatchObject({ code: 'voice_inactive' });
+    const rejected = await call(name, { ...input, only_if_active: true });
+    expect(rejected.result).toMatchObject({
+      resultType: 'complete',
+      isError: true,
+      structuredContent: { code: 'voice_inactive' },
+    });
+    expect(rejected.result['taskId']).toBeUndefined();
+  }
+  expect(runtime.messages.list()).toEqual([]);
+  expect(runtime.inputs.list()).toEqual([]);
+
+  const socket = new WebSocket(runtime.url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
+  cleanup.push(() => socket.close());
+  await new Promise<void>((ready) => {
+    socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+    socket.onmessage = ({ data }) => {
+      if (typeof data === 'string' && JSON.parse(data).type === 'welcome') ready();
+    };
+  });
+  const active = await (await status()).json();
+  expect(active).toEqual({ active: true, active_since: expect.any(String) });
+  expect((await call('voice_status')).result['structuredContent']).toEqual(active);
+  for (const { name, input } of jobs) {
+    const response = await send(name, input);
+    expect(response.status).toBe(200);
+    expect((await call(name, { ...input, only_if_active: true })).result['taskId']).toBe(
+      (await read(response)).message.id,
+    );
+  }
+
+  await new Promise<void>((closed) => {
+    socket.onclose = () => closed();
+    socket.send(JSON.stringify({ type: 'finish' }));
+  });
+  expect(await (await status()).json()).toEqual({ active: false });
+  expect((await send('notify', notice)).status).toBe(412);
+});
+
 test('REST operations share durable IDs after real process-state restart; the spoken answer reaches a waiting call', async () => {
   const options = setup();
   let runtime = launch(options);

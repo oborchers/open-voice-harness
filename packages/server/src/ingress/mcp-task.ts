@@ -1,12 +1,12 @@
-import type { MessageView } from '@ovh/core/contracts';
+import type { MessageView, VoiceInactiveError, VoiceStatus } from '@ovh/core/contracts';
 
 export const tasksExtension = { extensions: { 'io.modelcontextprotocol/tasks': {} } };
 export const complete = (value: object = {}) => ({ resultType: 'complete', ...value });
-export const toolResult = (view: MessageView) =>
+export const toolResult = (view: MessageView | VoiceStatus | VoiceInactiveError, isError = false) =>
   complete({
     content: [{ type: 'text', text: JSON.stringify(view) }],
     structuredContent: view,
-    isError: false,
+    isError,
   });
 /** Voice-owned questions are working, not client-side elicitation (input_required). */
 export function taskState(view: MessageView): Record<string, unknown> {

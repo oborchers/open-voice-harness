@@ -351,6 +351,14 @@ test('messages and task status keep their principal and owner across selection, 
     ).json()) as ConversationSelection;
     const callB = call(f.runtime.url, fresh);
     await callB.ready;
+    const guarded = await post('/v1/messages/notify', {
+      ...notice,
+      idempotency_key: 'guarded-a',
+      task_id: accepted.result.taskId,
+      only_if_active: true,
+    });
+    expect(guarded.status).toBe(412);
+    expect(await guarded.json()).toMatchObject({ code: 'voice_inactive' });
     expect(
       (await read(await post('/v1/messages/get', { message_id: originalNotice.message.id })))
         .message.id,

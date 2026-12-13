@@ -2720,6 +2720,32 @@ export interface RequestAnswerToolInput {
   scope: "once" | "task" | "session" | null;
 }
 /**
+ * Voice client presence in the selected conversation.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "VoiceStatus".
+ */
+export interface VoiceStatus {
+  active: boolean;
+  /**
+   * When the current continuous client attachment began. Omitted while inactive.
+   */
+  active_since?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "VoiceStatusInput".
+ */
+export interface VoiceStatusInput {}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "VoiceInactiveError".
+ */
+export interface VoiceInactiveError {
+  error: string;
+  code: "voice_inactive";
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "NotifyInput".
  */
@@ -2729,6 +2755,10 @@ export interface NotifyInput {
   sender: string;
   key?: string;
   idempotency_key?: string;
+  /**
+   * Require an attached voice client in the destination conversation when accepting this message.
+   */
+  only_if_active?: boolean;
   task_id?: TaskId;
   conversation_id?: ConversationId;
 }
@@ -2953,6 +2983,10 @@ export interface AskInput {
       ];
   wait_seconds?: number;
   expires_in?: number;
+  /**
+   * Require an attached voice client in the destination conversation when accepting this message.
+   */
+  only_if_active?: boolean;
   task_id?: TaskId;
   conversation_id?: ConversationId;
 }
@@ -3476,6 +3510,10 @@ export interface McpNotifyInput {
   sender?: string;
   key?: string;
   idempotency_key?: string;
+  /**
+   * Require an attached voice client in the destination conversation when accepting this message.
+   */
+  only_if_active?: boolean;
   task_id?: TaskId;
   conversation_id?: ConversationId;
 }
@@ -3700,6 +3738,10 @@ export interface McpAskInput {
       ];
   wait_seconds?: number;
   expires_in?: number;
+  /**
+   * Require an attached voice client in the destination conversation when accepting this message.
+   */
+  only_if_active?: boolean;
   task_id?: TaskId;
   conversation_id?: ConversationId;
 }

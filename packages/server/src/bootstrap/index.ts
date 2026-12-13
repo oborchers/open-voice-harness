@@ -328,6 +328,7 @@ function assembleRuntime(
         {
           attachments,
           routing: {
+            current: () => runtimes.id(),
             owner: (ownerId) => routing.owner(ownerId),
             route: (...args) => routing.route(...args),
             status: (taskId, principal) => routing.status(taskId, principal),

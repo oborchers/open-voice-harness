@@ -4858,6 +4858,40 @@
     "MessagePriority": {
       "enum": ["now", "pause", "silent"]
     },
+    "VoiceStatus": {
+      "type": "object",
+      "description": "Voice client presence in the selected conversation.",
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "active_since": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the current continuous client attachment began. Omitted while inactive."
+        }
+      },
+      "required": ["active"]
+    },
+    "VoiceStatusInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "VoiceInactiveError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "const": "voice_inactive"
+        }
+      },
+      "required": ["error", "code"]
+    },
     "NotifyInput": {
       "type": "object",
       "additionalProperties": false,
@@ -4883,6 +4917,10 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
+        },
+        "only_if_active": {
+          "type": "boolean",
+          "description": "Require an attached voice client in the destination conversation when accepting this message."
         },
         "task_id": {
           "$ref": "#/$defs/TaskId"
@@ -4927,6 +4965,10 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 2592000
+        },
+        "only_if_active": {
+          "type": "boolean",
+          "description": "Require an attached voice client in the destination conversation when accepting this message."
         },
         "task_id": {
           "$ref": "#/$defs/TaskId"
@@ -6820,6 +6862,10 @@
           "minLength": 1,
           "maxLength": 200
         },
+        "only_if_active": {
+          "type": "boolean",
+          "description": "Require an attached voice client in the destination conversation when accepting this message."
+        },
         "task_id": {
           "$ref": "#/$defs/TaskId"
         },
@@ -6863,6 +6909,10 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 2592000
+        },
+        "only_if_active": {
+          "type": "boolean",
+          "description": "Require an attached voice client in the destination conversation when accepting this message."
         },
         "task_id": {
           "$ref": "#/$defs/TaskId"
@@ -8280,6 +8330,11 @@
         "response": "Snapshot"
       }
     },
+    "/v1/voice/status": {
+      "get": {
+        "response": "VoiceStatus"
+      }
+    },
     "/v1/session/connections": {
       "post": {
         "request": "ConnectionRequest",
@@ -8314,13 +8369,19 @@
     "/v1/messages/notify": {
       "post": {
         "request": "NotifyInput",
-        "response": "MessageView"
+        "response": "MessageView",
+        "errors": {
+          "412": "VoiceInactiveError"
+        }
       }
     },
     "/v1/messages/ask": {
       "post": {
         "request": "AskInput",
-        "response": "MessageView"
+        "response": "MessageView",
+        "errors": {
+          "412": "VoiceInactiveError"
+        }
       }
     },
     "/v1/messages/get": {
@@ -8754,6 +8815,10 @@
     }
   },
   "x-message-tools": {
+    "voice_status": {
+      "input": "VoiceStatusInput",
+      "description": "Read whether the selected conversation has an attached voice client and when it attached."
+    },
     "notify": {
       "input": "McpNotifyInput",
       "description": "Queue an external message for voice delivery."

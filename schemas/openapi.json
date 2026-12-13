@@ -296,6 +296,103 @@
         }
       }
     },
+    "/v1/voice/status": {
+      "get": {
+        "operationId": "get__v1_voice_status",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/session/connections": {
       "post": {
         "operationId": "post__v1_session_connections",
@@ -933,6 +1030,16 @@
               }
             }
           },
+          "412": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceInactiveError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal server error",
             "content": {
@@ -1036,6 +1143,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceInactiveError"
                 }
               }
             }
@@ -9487,6 +9604,45 @@
           "silent"
         ]
       },
+      "VoiceStatus": {
+        "type": "object",
+        "description": "Voice client presence in the selected conversation.",
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "active_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the current continuous client attachment began. Omitted while inactive."
+          }
+        },
+        "required": [
+          "active"
+        ]
+      },
+      "VoiceStatusInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "VoiceInactiveError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "const": "voice_inactive"
+          }
+        },
+        "required": [
+          "error",
+          "code"
+        ]
+      },
       "NotifyInput": {
         "type": "object",
         "additionalProperties": false,
@@ -9512,6 +9668,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "only_if_active": {
+            "type": "boolean",
+            "description": "Require an attached voice client in the destination conversation when accepting this message."
           },
           "task_id": {
             "$ref": "#/components/schemas/TaskId"
@@ -9560,6 +9720,10 @@
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 2592000
+          },
+          "only_if_active": {
+            "type": "boolean",
+            "description": "Require an attached voice client in the destination conversation when accepting this message."
           },
           "task_id": {
             "$ref": "#/components/schemas/TaskId"
@@ -11832,6 +11996,10 @@
             "minLength": 1,
             "maxLength": 200
           },
+          "only_if_active": {
+            "type": "boolean",
+            "description": "Require an attached voice client in the destination conversation when accepting this message."
+          },
           "task_id": {
             "$ref": "#/components/schemas/TaskId"
           },
@@ -11878,6 +12046,10 @@
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 2592000
+          },
+          "only_if_active": {
+            "type": "boolean",
+            "description": "Require an attached voice client in the destination conversation when accepting this message."
           },
           "task_id": {
             "$ref": "#/components/schemas/TaskId"

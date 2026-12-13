@@ -11,7 +11,11 @@ test('continuous 100 ms provider PCM drains a stall backlog, closes on quiet out
     gptLiveCapabilities,
   );
   const c = f.client();
+  const presence = () => f.store.voice.status(f.state().id);
+  expect(presence()).toEqual({ active: false });
   f.hello(c);
+  const attached = presence();
+  expect(attached).toEqual({ active: true, active_since: f.time.clock.now() });
   const player = new Player(24000);
   player.configure(1, 1, 1);
   let segment = 0;
@@ -73,6 +77,7 @@ test('continuous 100 ms provider PCM drains a stall backlog, closes on quiet out
     providerGen: 1,
   });
   expect(f.store.events(0).some((event) => event.type === 'idle.closed')).toBe(true);
+  expect(presence()).toEqual(attached);
   f.relay.receive(
     c.link,
     JSON.stringify({
@@ -86,5 +91,13 @@ test('continuous 100 ms provider PCM drains a stall backlog, closes on quiet out
   expect(f.inputs).toHaveLength(2);
   expect(f.store.events(0).some((event) => event.type === 'idle.waking')).toBe(true);
   expect(f.store.events(0).some((event) => event.type === 'idle.active')).toBe(true);
+  f.relay.detach(c.link);
+  expect(f.state().state).toBe('client_away');
+  expect(presence()).toEqual({ active: false });
+  f.time.advance(50);
+  f.hello(f.client(), {
+    resumeToken: c.controls().find((frame) => frame.type === 'welcome')?.resumeToken,
+  });
+  expect(presence()).toEqual({ active: true, active_since: f.time.clock.now() });
   f.done();
 });

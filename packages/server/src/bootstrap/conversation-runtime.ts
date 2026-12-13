@@ -106,7 +106,10 @@ export function prepareVoice(
   ports: VoiceRuntimePorts,
   store: Store,
   sessionId: import('@ovh/core/contracts').SessionId,
-  context: { files: AttachmentFiles; messageRouting?: Pick<Messages['ports'], 'owner' | 'route'> },
+  context: {
+    files: AttachmentFiles;
+    messageRouting?: Pick<Messages['ports'], 'owner' | 'route' | 'current'>;
+  },
 ) {
   const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
   const gate = services.createGate();
@@ -133,7 +136,7 @@ function assembleVoice(
   sessionId: SessionId,
   context: {
     files: AttachmentFiles;
-    messageRouting?: Pick<Messages['ports'], 'owner' | 'route'>;
+    messageRouting?: Pick<Messages['ports'], 'owner' | 'route' | 'current'>;
     services: ReturnType<typeof toolServices>;
     gate: EffectGate;
     tools: ReturnType<ReturnType<typeof toolServices>['bind']>;

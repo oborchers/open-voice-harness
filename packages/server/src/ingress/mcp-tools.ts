@@ -1,4 +1,4 @@
-import { parseAsk, parseMessageLookup } from '@ovh/core';
+import { VoiceInactive, parseAsk, parseMessageLookup, parseVoiceStatusInput } from '@ovh/core';
 import type { Messages } from '@ovh/core';
 import { McpError, complete, object, supportsTasks, taskState, toolResult } from './mcp-task';
 
@@ -16,6 +16,10 @@ export async function callMessageTool(
 ): Promise<Record<string, unknown>> {
   const args = { ...object(params['arguments']) };
   const name = params['name'];
+  if (name === 'voice_status') {
+    parseVoiceStatusInput(params['arguments'] === undefined ? {} : params['arguments']);
+    return toolResult(messages.voiceStatus());
+  }
   if (name === 'messages/get' || name === 'messages/cancel') {
     const id = parseMessageLookup(args).message_id;
     return toolResult(
@@ -32,10 +36,16 @@ export async function callMessageTool(
       throw new McpError(-32602, 'Idempotency keys differ');
     args['idempotency_key'] = context.key;
   }
-  let view =
-    name === 'notify'
-      ? messages.notify(args, context.sender, context.backend)
-      : messages.ask(args, context.sender, context.backend);
+  let view;
+  try {
+    view =
+      name === 'notify'
+        ? messages.notify(args, context.sender, context.backend)
+        : messages.ask(args, context.sender, context.backend);
+  } catch (error) {
+    if (!(error instanceof VoiceInactive)) throw error;
+    return toolResult(error.result(), true);
+  }
   if (supportsTasks(params)) return { ...taskState(view), resultType: 'task' };
   if (name === 'ask')
     view = await messages.wait(view.message.id, parseAsk(args).wait_seconds ?? 0, context.signal);

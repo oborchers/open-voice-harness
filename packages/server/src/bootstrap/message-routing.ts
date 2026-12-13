@@ -73,6 +73,7 @@ export function messageRouting(options: RoutingOptions) {
     return task.sessionId;
   }
   return {
+    current: options.current,
     owner: (id: SessionId) => options.load(id).agentControl.messages,
     route: (
       input: NotifyInput | AskInput,

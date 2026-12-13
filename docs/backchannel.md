@@ -53,7 +53,8 @@ are supplied. Changed content under the same principal and key returns 409,
 including retries across REST and MCP. Optional `sender` is a display name;
 the token principal supplies its default and always owns the message.
 
-The message tools are `notify`, `ask`, `messages/get` and `messages/cancel`.
+The message tools are `voice_status`, `notify`, `ask`, `messages/get` and
+`messages/cancel`.
 The same tool list also exposes the agent job operations described below.
 A request advertising `io.modelcontextprotocol/tasks` may receive
 `resultType: "task"`, with `taskId` equal to the durable `msg_` identifier.
@@ -123,6 +124,34 @@ to `POST /v1/messages/get`. On the shared loopback listener, a local agent
 token can read its own `record.changed` updates via `GET /v1/events`. Match
 `data.id` to the message ID and read the answer in `data.data.answer`. With
 MCP Tasks, poll `tasks/get` or subscribe to task updates.
+
+## Voice presence and conditional delivery
+
+Use `GET /v1/voice/status` or call `voice_status` with no arguments. Both use
+the back-channel permissions for local agent and remote OAuth client tokens.
+They report only the selected conversation's voice presence. The result is
+`{"active":false}` or `{"active":true,"active_since":"2026-01-01T12:00:00.000Z"}`.
+MCP returns this object in `structuredContent` and as JSON text.
+
+Voice is active after the harness accepts the client's audio handshake and
+while the client remains attached. Provider startup, standby, idle shutdown
+and renewal can occur during the same call. If its idle policy supports wake,
+a message can wake a closed provider. A disconnected client is inactive even
+during the reconnect grace period. A successful reconnect starts a new
+attachment interval. A persisted conversation can outlive a call and a
+server restart.
+
+Set `only_if_active: true` on `notify` or `ask` to require an attached
+client in the message's destination conversation. The harness checks presence
+inside the transaction that accepts the message. An inactive destination
+returns HTTP 412 with `code: "voice_inactive"` in REST, or an MCP tool result
+with `isError: true` and that code in `structuredContent`. The rejection
+creates no message, pending question, idempotency entry or task handle.
+
+The condition also applies to retries. Use the existing handle to look up an
+accepted message while voice is inactive. Omit the option or set it to
+`false` for normal durable queuing. Acceptance can precede playback and the
+client can disconnect in between.
 
 Cancellation uses the same service as the MCP tool `messages/cancel`.
 Repeating cancellation returns the current view. An answer already recorded

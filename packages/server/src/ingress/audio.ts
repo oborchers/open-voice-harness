@@ -172,6 +172,7 @@ export class VoiceRelay implements AudioRelay {
   detach(link: ClientLink): void {
     this.pending.delete(link);
     if (!this.options.lease.detach(link) || this.stopped) return;
+    this.options.store.voice.detached(this.session.id);
     this.started = false;
     this.idle.away();
     this.options.live.activity?.(false);
@@ -312,6 +313,7 @@ export class VoiceRelay implements AudioRelay {
     const previous = this.options.lease.current;
     previous?.send(JSON.stringify(connectionSignal(this.session, 'taken_over')));
     this.options.lease.attach(link);
+    this.options.store.voice.attached(this.session.id);
     this.pending.delete(link);
     this.session = claim.session;
     this.stopped = false;
@@ -558,6 +560,7 @@ export class VoiceRelay implements AudioRelay {
     this.pendingLine = undefined;
   }
   private finish(reason: ProviderCloseReason = 'error'): void {
+    this.options.store.voice.detached(this.session.id);
     this.options.endSession?.();
     this.options.callState?.(false);
     this.options.summary?.close();

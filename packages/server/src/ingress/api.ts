@@ -11,6 +11,7 @@ import type { AgentJobs } from './mcp-jobs';
 import { messageApi } from './message-api';
 import {
   Conflict,
+  VoiceInactive,
   RequestAnswerConflict,
   CursorExpired,
   ConversationMissing,
@@ -213,6 +214,10 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return json(options.publicConfig());
       case 'GET /v1/session':
         return json(options.store.snapshot(state.read(identity), true));
+      case 'GET /v1/voice/status':
+        return Response.json(options.store.voice.status(session), {
+          headers: { 'Cache-Control': 'no-store' },
+        });
       case 'POST /v1/session/connections': {
         const input = parseConnection(await readJson(request));
         if (!validIdentity(identity)) return revoked();
@@ -437,6 +442,7 @@ async function acceptAgentEvent(
 }
 
 function apiError(error: unknown, options: ApiOptions): Response {
+  if (error instanceof VoiceInactive) return json(error.result(), 412);
   if (error instanceof ConversationBusy)
     return json({ error: error.message, tasks: error.tasks }, 409);
   if (error instanceof RequestAnswerConflict)
