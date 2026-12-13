@@ -273,6 +273,28 @@ test('RTC observes remote PCM, debounces silence and records codec and jitter wi
   });
   f.rtc.closePeer();
 });
+test('recorded local speech without user transcript ducks RTC without clearing the response', async () => {
+  const f = rtcFixture();
+  await f.open();
+  await f.tick(true);
+  const epoch = f.rtc.position().playbackEpoch;
+  // The recorded call reported 0.672 on onset and 0.001 at speech end, 992 ms later.
+  f.rtc.probability(0.672);
+  f.rtc.suspect(true);
+  f.rtc.speech();
+  for (let i = 0; i < 10; i++) await f.tick(true);
+  f.rtc.probability(0.001);
+  f.rtc.suspect(false);
+  f.rtc.speech(false);
+  for (let i = 0; i < 14; i++) await f.tick(true);
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+  expect(f.controls.filter((c) => c.type === 'media_output').map((c) => c.playing)).toEqual([
+    true,
+  ]);
+  expect(f.rtc.position()).toMatchObject({ playbackEpoch: epoch, discarded: 0 });
+  expect(f.audios[0]).toMatchObject({ muted: false, volume: 1 });
+  f.rtc.closePeer();
+});
 test('RTC interruption stays muted through a gap and delayed old audio while the user speaks', async () => {
   const f = rtcFixture();
   await f.open();
