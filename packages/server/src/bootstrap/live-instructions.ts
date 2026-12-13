@@ -66,7 +66,7 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
       setting(loaded, 'profile.prompt', profile.prompt ?? ''),
       line('backchannel_instructions'),
       line('agent_task_instructions'),
-      ...(language && (adapter === 'gpt-live' || adapter === 'gemini-live')
+      ...(language
         ? [
             setting(
               loaded,
