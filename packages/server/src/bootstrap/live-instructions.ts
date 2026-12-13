@@ -1,12 +1,14 @@
 import { contextBridgeRatio } from '@ovh/core/contracts';
 import type {
   EffectiveConfig,
+  HostedTool,
   LiveTool,
   ResolvedLive,
   ResolvedSources,
   RuntimeConfig,
 } from '@ovh/core/contracts';
 import {
+  gptConnectionOptions,
   liveCanReadInstructions,
   liveInstructionMeasurement,
   startupInstructionBudget,
@@ -18,10 +20,6 @@ import { LiveInstructionsTooLong } from '../ingress/relay-output';
 type Workspace = { config: EffectiveConfig; home: string; cwd: string };
 type Part = { source: string; text: string };
 export const instructionReader = 'read_live_instructions';
-const toolInventory = {
-  source: 'call tool inventory',
-  text: 'When asked what you can use, describe only the tools offered in this call. If agent_list is available, use it to identify configured agents. List configured agents separately from callable tools.',
-};
 
 function instructionReaderEnabled(profile: RuntimeConfig['profile']): boolean {
   const allow = profile.tools?.enabled;
@@ -56,12 +54,12 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
   const adapter = profile.live.adapter ?? '';
   return {
     adapter,
+    agents: Object.keys(profile.agents ?? {}),
     renewalRatio: profile.recovery?.contextRenewalRatio,
     core: [
       setting(loaded, 'profile.prompt', profile.prompt ?? ''),
       line('backchannel_instructions'),
       line('agent_task_instructions'),
-      toolInventory,
     ],
     backend: profile.backend_prompt
       ? setting(loaded, 'profile.backend_prompt', profile.backend_prompt)
@@ -77,9 +75,10 @@ export function planLiveInstructions(
   input: ReturnType<typeof instructionCore>,
   sources: Part[],
   resolved: ResolvedLive,
-  tools: readonly LiveTool[],
+  catalog: { tools: readonly LiveTool[]; hostedTools: readonly HostedTool[] },
 ) {
   const { adapter, core, timestamp, boundary, backend } = input;
+  const { tools } = catalog;
   const { instructionLimit: limit } = resolved.capabilities;
   const instructionLimit =
     limit === undefined
@@ -93,6 +92,8 @@ export function planLiveInstructions(
   const appendBudget =
     contextBridgeRatio(input.renewalRatio) * (resolved.capabilities.contextLimit ?? 0);
   let delivery: 'append' | 'reference' | undefined;
+  const inventory = (includeReader: boolean) =>
+    callInventory(input, resolved, catalog, includeReader);
   const compose = (prefix: Part[], stamp?: Part) =>
     [
       ...prefix.map(({ text }) => text),
@@ -100,6 +101,7 @@ export function planLiveInstructions(
         deferred.has(index) ? `[Instruction source ${index + 1}: ${source}]` : text,
       ),
       deliveryGuide(delivery),
+      inventory(delivery === 'reference').text,
       stamp?.text,
     ]
       .filter(Boolean)
@@ -114,7 +116,15 @@ export function planLiveInstructions(
     if (measured() > instructionLimit)
       throw new LiveInstructionsTooLong(
         `Live instructions exceed the ${instructionLimit}-token startup budget. ` +
-          sourceSizes([...core, ...sources, ...(boundary ? [boundary] : [])], adapter) +
+          sourceSizes(
+            [
+              ...core,
+              ...sources,
+              inventory(delivery === 'reference'),
+              ...(boundary ? [boundary] : []),
+            ],
+            adapter,
+          ) +
           (canRead
             ? ' Shorten the core profile instructions.'
             : ` Shorten the instructions or allow ${instructionReader} in the Live tool settings.`),
@@ -139,6 +149,30 @@ export function planLiveInstructions(
         : undefined,
     deferredSources,
     delivery,
+  };
+}
+
+function callInventory(
+  input: ReturnType<typeof instructionCore>,
+  resolved: ResolvedLive,
+  catalog: { tools: readonly LiveTool[]; hostedTools: readonly HostedTool[] },
+  includeReader: boolean,
+): Part {
+  // GPT-Live puts the declarations on its delegate. The speaking model needs
+  // the names even when it answers without delegating.
+  const gpt =
+    input.adapter === 'gpt-live' ? gptConnectionOptions(resolved.connection.options) : undefined;
+  const providerTools =
+    gpt?.delegation === 'client' ? [] : (gpt?.provider?.responses?.hostedTools ?? []);
+  const names = new Set([
+    ...catalog.tools
+      .filter(({ name }) => name !== instructionReader || includeReader)
+      .map(({ name }) => name),
+    ...[...catalog.hostedTools, ...providerTools].map(({ type }) => type),
+  ]);
+  return {
+    source: 'call tool inventory',
+    text: `Callable tools in this call, including through delegation: ${JSON.stringify([...names])}. Configured agents: ${JSON.stringify(input.agents)}. When asked what you can use, describe only these tools and list configured agents separately.`,
   };
 }
 

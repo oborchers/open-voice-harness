@@ -1551,8 +1551,8 @@ an arbitrary header byte cap. Large bodies do not enter the startup catalog.
 Invalid metadata is diagnosed and excluded.
 
 Voice, its Responses delegate and built-in task models receive the resolved
-rules. The voice startup instructions omit native skill and agent catalogs.
-The offered tool declarations define which tools the model can call.
+rules. The voice startup instructions list the offered tools and configured
+agents separately. They omit native skill and agent catalogs.
 `agent_list`, when offered, lists configured runtime agents separately.
 A built-in agent's own `prompt` is composed with the rules and complete catalog.
 `skills_list({"offset":0})` returns
@@ -1569,8 +1569,9 @@ files produce diagnostics instead of partial metadata.
 Global and trusted project `.claude/agents/**/*.md`, `.codex/agents/**/*.toml`
 and OpenCode `agents/**/*.md` are discovered. Global roots use the same native
 configuration directories as skills. Claude Markdown requires YAML name and
-description. OpenCode and Codex allow a filename name fallback. Invalid YAML
-produces a startup report diagnostic with the file and parse location.
+description. OpenCode and Codex allow a filename name fallback. Invalid metadata
+appears in the startup report and in `ovh doctor`. Parse errors include the file,
+line and column.
 Definitions appear in the built-in agent prompt as `agent_catalog` metadata
 with canonical paths and format. The existing
 `read` tool loads their bodies on demand. OVH never converts these files into

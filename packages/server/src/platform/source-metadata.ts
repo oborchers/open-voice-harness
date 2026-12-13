@@ -38,12 +38,9 @@ export function markdownMetadata(path: string): Record<string, unknown> {
     if (!(error instanceof YAMLParseError)) throw error;
     const { line, col } = lineCounter.linePos(error.pos[0]);
     // The opening delimiter occupies the first line of the Markdown file.
-    throw new Error(
-      `Invalid YAML frontmatter at line ${line + 1}, column ${col}: ${error.message}`,
-      {
-        cause: error,
-      },
-    );
+    throw new Error(`Invalid YAML frontmatter at line ${line + 1}, column ${col} (${error.code})`, {
+      cause: error,
+    });
   }
   if (!fields || typeof fields !== 'object' || Array.isArray(fields))
     throw new Error('Frontmatter must be a mapping');

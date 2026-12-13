@@ -104,7 +104,7 @@ export function voiceRelay(
         instructionCore(loaded, timestamp),
         tools.instructions,
         resolved,
-        available.tools,
+        available,
       );
       return {
         instructions: profileText(plan.instructions),

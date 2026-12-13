@@ -15,6 +15,7 @@ import { liveRegistry } from './live-registry';
 import { configuredLiveSettings } from './live-settings';
 import { providerReachable, validateLiveModel } from './model-check';
 import { liveSecrets } from './secrets';
+import { loadSources } from './sources';
 
 type Check = { status: 'OK' | 'FAIL' | 'WARN' | 'INFO'; message: string };
 
@@ -36,7 +37,13 @@ export async function doctor(options: LaunchOptions): Promise<Check[]> {
       liveChecks(profile, registry, loaded.home),
       portChecks(loaded.home, server),
     ]);
-    return [...diagnostics.flat(), ...instructionChecks(loaded, registry), ...checks];
+    const sources = loadSources(loaded, []).sources.diagnostics ?? [];
+    return [
+      ...diagnostics.flat(),
+      ...sources.map((message): Check => ({ status: 'WARN', message })),
+      ...instructionChecks(loaded, registry),
+      ...checks,
+    ];
   } catch {
     return [
       {
@@ -70,12 +77,12 @@ function instructionChecks(
       : undefined,
   );
   try {
-    const { instructions, tools } = startupCatalog(loaded, resolved);
+    const { instructions, catalog } = startupCatalog(loaded, resolved);
     const { deferredSources, delivery } = planLiveInstructions(
       input,
       instructions,
       resolved,
-      tools,
+      catalog,
     );
     return deferredSources.length
       ? [
@@ -114,7 +121,7 @@ function startupCatalog(
           : {}),
         resolved,
       });
-      return { instructions: services.voiceTools.instructions, tools: catalog.tools };
+      return { instructions: services.voiceTools.instructions, catalog };
     } finally {
       bound.close();
     }

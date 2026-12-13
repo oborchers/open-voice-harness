@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { parse as parseToml } from 'smol-toml';
+import { parse as parseToml, TomlError } from 'smol-toml';
 import type { ResolvedSources, SkillSource } from '@ovh/core/contracts';
 import { markdownMetadata, skillMetadata } from './source-metadata';
 import type { SourceLocation } from './source-locations';
@@ -99,5 +99,10 @@ export function discoverAgents(location: SourceLocation, diagnostics: string[]) 
 
 function tomlDefinition(path: string) {
   const content = sourceFile(path, 65536, 'Agent definition');
-  return parseToml(content.text);
+  try {
+    return parseToml(content.text);
+  } catch (error) {
+    if (!(error instanceof TomlError)) throw error;
+    throw new Error(`Invalid TOML at line ${error.line}, column ${error.column}`, { cause: error });
+  }
 }
