@@ -1,5 +1,6 @@
 import { requiresLocalApi } from '@ovh/core';
-import type { ConfigLayer } from '@ovh/core/contracts';
+import type { ConfigLayer, RuntimeConfig } from '@ovh/core/contracts';
+import type { RequestIdentity } from './credentials';
 
 export function isLoopback(host: string): boolean {
   return ['127.0.0.1', '::1', '[::1]', 'localhost'].includes(host);
@@ -57,4 +58,25 @@ export function checkWebBoundary(request: Request, origins: Set<string>): boolea
     return false;
   const origin = request.headers.get('origin');
   return origin === null || origins.has(origin);
+}
+
+export function localOperatorRequest(
+  request: Request,
+  server: RuntimeConfig['server'],
+  peer: string | undefined,
+  identity: RequestIdentity['kind'],
+): boolean {
+  if (
+    identity !== 'local' ||
+    !peer ||
+    !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer) ||
+    !isLoopback(server.host) ||
+    server.public_url ||
+    [...request.headers.keys()].some(
+      (name) => name === 'forwarded' || name.startsWith('x-forwarded-'),
+    )
+  )
+    return false;
+  const origin = request.headers.get('origin');
+  return origin === null || origin === `http://${request.headers.get('host')}`;
 }

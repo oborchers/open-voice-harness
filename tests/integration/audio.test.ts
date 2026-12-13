@@ -5,7 +5,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { FakeAgent } from '@ovh/agents';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts';

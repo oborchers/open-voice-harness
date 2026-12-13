@@ -5,6 +5,7 @@ import type { Store } from '@ovh/core';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import { secretSettings } from '../ingress/secret-settings';
 import { clock } from '../platform/runtime';
+import { setupSecretName } from './setup';
 import type { configuration } from './configuration';
 import type { RuntimeConfig, SessionId } from '@ovh/core/contracts';
 import type { SecretOptions } from '../platform/secrets';
@@ -45,6 +46,11 @@ export function browserPages(
       context.registry,
     ),
     ...(context.browserAuth ? { browserAuth: context.browserAuth } : {}),
+    localNames: new Set(
+      context.registry.definitions
+        .filter(({ setup }) => setup !== undefined)
+        .map(({ descriptor }) => setupSecretName(loaded.home, descriptor.id)),
+    ),
     now: () => Date.parse(clock.now()),
     audit: (data) => context.store.auditSecret(context.sessionId, data),
   });

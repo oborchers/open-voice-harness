@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { connect } from 'node:net';
 import { join, resolve } from 'node:path';
-import { start, createToken, listTokens, rotateToken } from '@ovh/server';
+import { createToken, listTokens, rotateToken, start } from '@ovh/server';
 import { taskText } from '@ovh/core';
 import type { TaskId } from '@ovh/core/contracts';
 import { post, rpc } from './mcp-helper';
@@ -43,6 +43,8 @@ function fixture(
 mode="${authMode}"
 [profile]
 agent_process_limit=1
+[profile.live]
+adapter="fake"
 [profile.agent_jobs]
 agents=["worker"]
 require_idle_voice=${idle}

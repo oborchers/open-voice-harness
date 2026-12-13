@@ -227,6 +227,7 @@ export interface SummaryTransport {
 export interface SecretStore {
   get(name: string): Promise<string | undefined>;
   set(name: string, value: string): Promise<void>;
+  remove?(name: string): Promise<void>;
 }
 
 /** Local attachment storage is supplied by the platform and scoped to a conversation. */

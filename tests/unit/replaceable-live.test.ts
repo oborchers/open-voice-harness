@@ -4,6 +4,11 @@ import { expect, test } from 'bun:test';
 import { FakeLive } from '@ovh/live';
 import { replaceableLive } from '../../packages/server/src/bootstrap/replaceable-live';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
+const fakeConfig = () =>
+  effectiveConfig(
+    [{ name: 'test', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
+    false,
+  );
 import type { LiveAdapter, LiveEvent } from '@ovh/core/contracts';
 
 test('provider replacement retains subscriptions and forwards optional and required ports', async () => {
@@ -15,7 +20,7 @@ test('provider replacement retains subscriptions and forwards optional and requi
   const activity: boolean[] = [];
   second.activity = (speaking) => activity.push(speaking);
   let count = 0;
-  const profile = effectiveConfig([], false).values.profile;
+  const profile = fakeConfig().values.profile;
   const resolved = resolvedLive(profile);
   const owned = replaceableLive(() => ({
     adapter: count++ ? second : first,

@@ -47,10 +47,32 @@ export async function liveHttp(request: LiveHttpRequest): Promise<Response> {
   });
 }
 
+export class LiveCatalogError extends Error {
+  constructor(
+    readonly status: number,
+    readonly invalidKey = false,
+  ) {
+    super('Live model lookup failed');
+  }
+}
+
+async function catalogError(
+  response: Response,
+  invalidKey: ((body: unknown) => boolean) | undefined,
+) {
+  if (response.status === 400 && invalidKey) {
+    const body: unknown = await response.json().catch(() => undefined);
+    return new LiveCatalogError(400, invalidKey(body));
+  }
+  await response.body?.cancel();
+  return new LiveCatalogError(response.status);
+}
+
 export async function liveCatalogGet(
   url: string,
   authorization: LiveAuthorization,
   signal: AbortSignal,
+  invalidKey?: (body: unknown) => boolean,
 ): Promise<unknown> {
   const key = await authorization.secret();
   signal.throwIfAborted();
@@ -59,10 +81,7 @@ export async function liveCatalogGet(
     redirect: 'error',
     signal,
   });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error('Live model lookup failed');
-  }
+  if (!response.ok) throw await catalogError(response, invalidKey);
   return response.json();
 }
 

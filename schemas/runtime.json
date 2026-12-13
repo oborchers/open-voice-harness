@@ -6984,6 +6984,72 @@
       },
       "required": []
     },
+    "SetupInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": { "$ref": "#/$defs/AdapterName" },
+        "key": { "type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[!-~]+$" }
+      },
+      "required": ["provider", "key"]
+    },
+    "SetupIssue": {
+      "enum": [
+        "adapter_missing",
+        "invalid_live_configuration",
+        "credential_missing",
+        "credential_store_unavailable"
+      ]
+    },
+    "SetupError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": { "type": "string" },
+        "code": {
+          "enum": [
+            "setup_required",
+            "invalid_content_type",
+            "body_too_large",
+            "invalid_input",
+            "setup_failed",
+            "invalid_key",
+            "model_list_forbidden",
+            "provider_unavailable",
+            "live_model_unavailable",
+            "key_already_saved",
+            "profile_exists",
+            "profile_conflict",
+            "key_save_failed",
+            "profile_save_failed",
+            "key_saved_profile_failed",
+            "profile_saved_restart_required",
+            "setup_in_progress",
+            "unsupported_provider"
+          ]
+        },
+        "reason": { "$ref": "#/$defs/SetupIssue" }
+      },
+      "required": ["error", "code"]
+    },
+    "SetupStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["setup_required", "ready"] }
+      },
+      "required": ["status"]
+    },
+    "SetupResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": { "const": "ready" },
+        "store": { "enum": ["bun", "file"] },
+        "warning": { "type": "string" }
+      },
+      "required": ["status", "store"]
+    },
     "LiveSettings": {
       "type": "object",
       "additionalProperties": false,
@@ -7804,6 +7870,22 @@
           }
         ],
         "binary": true
+      }
+    },
+    "/v1/setup": {
+      "get": { "response": "SetupStatus" },
+      "post": {
+        "request": "SetupInput",
+        "response": "SetupResult",
+        "errors": {
+          "400": "SetupError",
+          "409": "SetupError",
+          "413": "SetupError",
+          "415": "SetupError",
+          "422": "SetupError",
+          "500": "SetupError",
+          "502": "SetupError"
+        }
       }
     },
     "/v1/settings/live": {

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { FakeAgent } from '@ovh/agents';
 import { conversationId, taskText } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import type {
   AgentStatus,
   AgentSubmission,

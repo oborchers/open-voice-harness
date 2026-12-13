@@ -49,6 +49,7 @@ export function fixture(
   const configured = {
     ...effectiveConfig([], false).values.profile,
     ...overrides,
+    live: { adapter: 'fake', ...overrides.live },
     strings: {
       ...effectiveConfig([], false).values.profile.strings,
       resume_gap: 'Gap {seconds} messages {messages}',

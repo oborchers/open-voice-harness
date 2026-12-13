@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import type { LiveSocketEvents, ModelStep } from '@ovh/core/contracts';
 import { modelPeer } from './model-peer';
 import { client } from './live-tool-helper';

@@ -1,11 +1,12 @@
 import type { EffectiveConfig, PublicConfig } from '@ovh/core/contracts';
-import { defaultLiveAdapter } from './live-registry';
+import { InputError } from '@ovh/core/contracts';
 import type { LiveRegistry } from './live-registry';
 import { profileValues } from './adapter-profile';
 
 export function publicConfig(config: EffectiveConfig, registry: LiveRegistry): PublicConfig {
   const { profile, server } = config.values;
-  const adapter = profile.live.adapter ?? defaultLiveAdapter;
+  const adapter = profile.live.adapter;
+  if (!adapter) throw new InputError('Live setup required');
   const paths = new Set([
     'server.port',
     'server.api_scope',

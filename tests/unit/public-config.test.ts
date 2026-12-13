@@ -47,6 +47,8 @@ test('effective settings project only public fields and their origins', () => {
     for (const hidden of ['PRIVATE_REFERENCE', 'private-model', 'responsesModel', 'secrets'])
       expect(text).not.toContain(hidden);
     delete config.values.profile.live.adapter;
+    expect(() => publicConfig(config, registry)).toThrow('Live setup required');
+    config.values.profile.live.adapter = 'fake';
     delete config.values.profile.earcon_assets;
     delete config.values.server.api_scope;
     delete config.values.server.api_port;

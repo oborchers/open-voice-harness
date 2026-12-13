@@ -3,7 +3,8 @@ import { mkdtempSync, realpathSync, mkdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { taskText } from '@ovh/core';
-import { start, createToken } from '@ovh/server';
+import { createToken } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { parseId } from '@ovh/core/contracts';
 import type { PendingInput, RequestAnswer } from '@ovh/core/contracts';
 import { waitAgentTask } from './agent-wait';

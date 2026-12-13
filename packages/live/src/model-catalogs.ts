@@ -42,3 +42,11 @@ export async function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promis
     url.searchParams.set('pageToken', token);
   }
 }
+
+export function geminiInvalidKey(body: unknown): boolean {
+  const details = object(object(body)['error'])['details'];
+  return (
+    Array.isArray(details) &&
+    details.some((detail) => object(detail)['reason'] === 'API_KEY_INVALID')
+  );
+}

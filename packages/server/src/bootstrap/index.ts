@@ -17,9 +17,8 @@ import { globalFolder } from '../platform/runtime';
 import { assertWebBuild } from '../platform/web-build';
 import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import { browserPages } from './secret-settings';
-import openapi from '../../../../schemas/openapi.json';
 import { openDatabase } from '../platform/database';
-import { clock, digest, environment, identity, newToken, watchToken } from '../platform/runtime';
+import { clock, digest, environment, identity, newToken } from '../platform/runtime';
 import { runtimeListeners } from './listeners';
 import { rejection, type ApiOptions } from '../ingress/api';
 import { MessageMcp } from '../ingress/mcp';
@@ -38,6 +37,8 @@ import { browserWatch, browserLogin } from './browser';
 import { configuredEarcons } from '../platform/earcon-assets';
 import { scheduler } from '../platform/provider';
 import { eventRetention } from './retention';
+import { setupControl } from './setup';
+import { setupApi } from './setup-api';
 
 interface BrowserResources {
   browserAuth: BrowserAuth | undefined;
@@ -65,16 +66,142 @@ function startLocked(
   lock: ReturnType<typeof serverLock>,
 ) {
   const loaded = secureConfiguration(options);
-  const earcons = configuredEarcons(loaded);
   const registry = liveRegistry(ports.liveDefinitions);
-  registry.validateProfiles(loaded.config.values.profile);
-  const settings = configuredLiveSettings(loaded, earcons, registry, ports);
-  registry.resolveLive(loaded.config.values.profile);
   const state = runtimeState(loaded, options.fresh);
-  const { store, browserSessions, session, retention } = state;
-  const admission = agentAdmission(store, loaded.config.values.profile);
-  const voicePorts = bindVoicePorts(ports, registry, admission);
+  const { store, browserSessions, retention } = state;
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
+  const origins = new Set<string>();
+  const resources = [retention, browserAuth, registry, store];
+  let active: ReturnType<typeof activateRuntime> | undefined;
+  let closed = false;
+  const setup = setupControl({
+    launch: options,
+    home: loaded.home,
+    registry,
+    ports,
+    profile: () => (active?.apiOptions ?? initialApi).config.values.profile,
+    prepare: prepareActivation,
+    open: () => !closed,
+  });
+  const initialApi = setupApi(
+    loaded,
+    state,
+    { registry, origins, browserAuth, setup },
+    ports.secrets,
+  );
+  const lifecycle = installRemoteOAuth(initialApi, state.db, resources);
+  lifecycle.unshift({
+    close: () => {
+      closed = true;
+      active?.close();
+    },
+  });
+  try {
+    prepareActivation(loaded)();
+  } catch (error) {
+    for (const resource of lifecycle) resource?.close();
+    throw error;
+  }
+  const apiOptions = () => active?.apiOptions ?? initialApi;
+  const listener = startListeners(
+    loaded.config,
+    apiOptions,
+    lock,
+    {
+      relay: runtimeRelay(() => active?.runtimes),
+      authorize: (request) => rejection(request, apiOptions()),
+      ...browserWatch(browserAuth),
+    },
+    lifecycle,
+  );
+  const close = closeRuntime(lifecycle, listener, lock);
+  publishListener(lock, listener.url, close);
+  retention.start();
+  return runtimeView({ active: () => active, listener, store, apiOptions, close });
+
+  function prepareActivation(target: ReturnType<typeof configuration>) {
+    const { earcons, settings, configured } = prepareConfiguration(
+      target,
+      target === loaded ? undefined : loaded,
+      registry,
+      ports,
+    );
+    return () => {
+      if (configured)
+        active = activateRuntime(target, ports, state, initialApi, {
+          registry,
+          earcons,
+          settings,
+          browserAuth,
+        });
+    };
+  }
+}
+
+function runtimeRelay(
+  runtimes: () => ReturnType<typeof activateRuntime>['runtimes'] | undefined,
+): import('@ovh/core/contracts').AudioRelay {
+  return {
+    attach: (link) => runtimes()?.relay.attach(link),
+    receive: (link, data) => runtimes()?.relay.receive(link, data),
+    detach: (link) => runtimes()?.relay.detach(link),
+    revoke: (link) => runtimes()?.relay.revoke(link),
+    close: () => {},
+  };
+}
+
+function prepareConfiguration(
+  target: ReturnType<typeof configuration>,
+  loaded: ReturnType<typeof configuration> | undefined,
+  registry: ReturnType<typeof liveRegistry>,
+  ports: RuntimePorts,
+) {
+  if (loaded) inheritListener(target.config, loaded.config);
+  registry.validateProfiles(target.config.values.profile);
+  const earcons = configuredEarcons(target);
+  const settings = configuredLiveSettings(target, earcons, registry, ports);
+  const configured = target.config.values.profile.live.adapter !== undefined;
+  if (configured) registry.resolveLive(target.config.values.profile);
+  return { earcons, settings, configured };
+}
+
+function inheritListener(target: ApiOptions['config'], source: ApiOptions['config']): void {
+  target.values.server = { ...source.values.server };
+  for (const [field, origin] of Object.entries(source.origins))
+    if (field.startsWith('server.')) target.origins[field] = origin;
+}
+
+function activateRuntime(
+  loaded: ReturnType<typeof configuration>,
+  ports: RuntimePorts,
+  state: ReturnType<typeof runtimeState>,
+  base: ApiOptions,
+  context: Omit<BrowserResources, 'attachments'> & { registry: ReturnType<typeof liveRegistry> },
+) {
+  const admission = agentAdmission(state.store, loaded.config.values.profile);
+  const cleanup: Array<() => void> = [() => admission.close()];
+  try {
+    return assembleRuntime(loaded, ports, state, base, { ...context, admission, cleanup });
+  } catch (error) {
+    for (const close of cleanup) close();
+    throw error;
+  }
+}
+
+function assembleRuntime(
+  loaded: ReturnType<typeof configuration>,
+  ports: RuntimePorts,
+  state: ReturnType<typeof runtimeState>,
+  base: ApiOptions,
+  context: Omit<BrowserResources, 'attachments'> & {
+    registry: ReturnType<typeof liveRegistry>;
+    admission: ReturnType<typeof agentAdmission>;
+    cleanup: Array<() => void>;
+  },
+) {
+  const { store, session } = state;
+  const { browserAuth, earcons, settings, registry, admission, cleanup } = context;
+  const voicePorts = bindVoicePorts(ports, registry, admission);
   const attachments = attachmentFiles(loaded);
   const runtimes = conversationRuntimes({
     store,
@@ -103,6 +230,7 @@ function startLocked(
         },
       ),
   });
+  cleanup.unshift(() => runtimes.close());
   const routing: ReturnType<typeof messageRouting> = messageRouting({
     store,
     folder: loaded.cwd,
@@ -118,24 +246,15 @@ function startLocked(
     use: runtimes.use,
   });
   const access = { browserAuth, attachments, earcons, settings };
-  const resources = [retention, admission, browserAuth, runtimes, registry, store];
-  const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { ...state, jobs }, access);
-  const lifecycle = installRemoteOAuth(apiOptions, state.db, resources);
-  const listener = startListeners(
-    loaded.config,
+  const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { base, jobs }, access);
+  return {
     apiOptions,
-    lock,
-    {
-      relay: runtimes.relay,
-      authorize: (request) => rejection(request, apiOptions),
-      ...browserWatch(browserAuth),
+    runtimes,
+    close() {
+      admission.close();
+      runtimes.close();
     },
-    lifecycle,
-  );
-  const close = closeRuntime(lifecycle, listener, lock);
-  publishListener(lock, listener.url, close);
-  retention.start();
-  return runtimeView({ runtimes, listener, loaded, store, apiOptions, close });
+  };
 }
 
 function configuredLiveSettings(
@@ -173,23 +292,28 @@ function createOwnedRuntime(
     files: attachments,
     messageRouting: routing,
   });
-  const mcp = agentMcp(
-    voice.agentControl,
-    voice.services.httpBridge(voice.gate),
-    routing.status,
-    jobs,
-  );
-  return {
-    ...voice,
-    get audio() {
-      return voice.audio;
-    },
-    mcp,
-    close(deleted = false) {
-      mcp.close();
-      voice.close(deleted);
-    },
-  };
+  try {
+    const mcp = agentMcp(
+      voice.agentControl,
+      voice.services.httpBridge(voice.gate),
+      routing.status,
+      jobs,
+    );
+    return {
+      ...voice,
+      get audio() {
+        return voice.audio;
+      },
+      mcp,
+      close(deleted = false) {
+        mcp.close();
+        voice.close(deleted);
+      },
+    };
+  } catch (error) {
+    voice.close();
+    throw error;
+  }
 }
 
 function handleMcp(mcp: MessageMcp, request: Request, identity: RequestIdentity) {
@@ -206,15 +330,13 @@ function runtimeApi(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,
   runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>,
-  state: Pick<ReturnType<typeof runtimeState>, 'store' | 'tokens' | 'session'> & {
-    jobs: AgentJobs;
-  },
+  state: { base: ApiOptions; jobs: AgentJobs },
   access: BrowserResources,
 ) {
-  const { store, tokens, session } = state;
+  const { base } = state;
+  const { store, origins } = base;
   const { browserAuth, attachments } = access;
   const recordSession = (id: string) => owningSession(store, loaded.cwd, id) ?? runtimes.id();
-  const origins = new Set<string>();
   const browser = {
     origins,
     store,
@@ -224,6 +346,8 @@ function runtimeApi(
     browserAuth,
   };
   return {
+    ...base,
+    setupOnly: false,
     mcp: (request: Request, identity: RequestIdentity) =>
       runtimes.use(runtimes.id(), (runtime) => handleMcp(runtime.mcp, request, identity)),
     conversations: {
@@ -249,16 +373,10 @@ function runtimeApi(
         key: string,
       ) => runtimes.load(id).typed.submit(input, principal, key),
     },
-    store,
-    tokens,
-    watchToken,
     jobs: state.jobs,
     config: loaded.config,
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
-    sessionId: session.id,
-    origins,
-    openapi,
     liveSettings: access.settings,
     earconSettings: access.settings.earcons,
     approvals: approvalSettings(store, loaded, runtimes.id),
@@ -400,15 +518,19 @@ function agentMcp(
 }
 
 function runtimeView(options: {
-  runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>;
+  active: () => ReturnType<typeof activateRuntime> | undefined;
   listener: ReturnType<typeof runtimeListeners>;
-  loaded: ReturnType<typeof configuration>;
   store: Store;
-  apiOptions: ReturnType<typeof runtimeApi>;
+  apiOptions: () => ApiOptions;
   close: () => void;
 }) {
-  const { runtimes, listener, loaded, store, apiOptions, close } = options;
-  const current = runtimes.current;
+  const { active, listener, store, apiOptions, close } = options;
+  const runtime = () => {
+    const current = active();
+    if (!current) throw new InputError('Live setup required');
+    return current;
+  };
+  const current = () => runtime().runtimes.current();
   return {
     url: listener.url,
     apiUrl: listener.apiUrl,
@@ -425,7 +547,9 @@ function runtimeView(options: {
     get mcp() {
       return current().services.mcp;
     },
-    config: loaded.config,
+    get config() {
+      return apiOptions().config;
+    },
     get agents() {
       return current().agentControl.agents;
     },
@@ -438,7 +562,8 @@ function runtimeView(options: {
     get messages() {
       return current().agentControl.messages;
     },
-    event: apiOptions.agentEvents,
+    event: (...args: Parameters<ReturnType<typeof runtimeApi>['agentEvents']>) =>
+      runtime().apiOptions.agentEvents(...args),
     close,
   };
 }

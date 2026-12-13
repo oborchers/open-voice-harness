@@ -2,7 +2,8 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { start, createToken, trust, configuration } from '@ovh/server';
+import { createToken, trust, configuration } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import type { ConversationSelection, Snapshot, Session, PublicConfig } from '@ovh/core/contracts';
 import { parseEvent } from '@ovh/core';
 

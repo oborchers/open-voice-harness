@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
 import { effectiveConfig } from '@ovh/core';
+const fakeConfig = () =>
+  effectiveConfig(
+    [{ name: 'test', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
+    false,
+  );
 import { FakeLive, liveAdapterDefinitions, registerLiveAdapter } from '@ovh/live';
 import { LiveAdapterDescriptor } from '../../packages/core/src/generated/validators.js';
 import {
@@ -23,7 +28,7 @@ test('the three built-in adapters supply valid descriptors with unique IDs', () 
 });
 
 test('the welcome frame uses the registered adapter’s resolved transport and detector', () => {
-  const fixture = liveRegistry().resolveLive(effectiveConfig([], false).values.profile);
+  const fixture = liveRegistry().resolveLive(fakeConfig().values.profile);
   const extra = registerLiveAdapter({
     descriptor: { ...fixture.descriptor, id: 'fixture', transports: ['webrtc'] },
     validate: ({ settings }) => settings,

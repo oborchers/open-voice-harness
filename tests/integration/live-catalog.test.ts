@@ -67,7 +67,7 @@ test('Live builtins and discovered MCP catalog match the pre-provider byte golde
 test('canonical-only MCP schemas use the generic call with canonical validation', async () => {
   const options = workspace();
   const peer = httpPeer();
-  const { start } = await import('@ovh/server');
+  const { startTestRuntime: start } = await import('../fixtures/runtime');
   const { put } = await import('./mcp-helpers');
   const { join } = await import('node:path');
   put(

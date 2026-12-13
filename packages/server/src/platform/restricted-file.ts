@@ -38,6 +38,11 @@ export function readRestrictedFile(path: string): string | undefined {
   if (!optionalVerify(dirname(path), true) || !optionalVerify(path, false)) return;
   return readFileSync(path, 'utf8');
 }
+export function removeRestrictedFile(path: string): void {
+  supported();
+  if (optionalVerify(dirname(path), true) && optionalVerify(path, false)) unlinkSync(path);
+}
+
 export function createRestrictedFile(path: string, value: string): void {
   supported();
   const directory = dirname(path);
@@ -47,11 +52,11 @@ export function createRestrictedFile(path: string, value: string): void {
   const temporary = `${path}.${randomBytes(12).toString('hex')}.tmp`;
   const fd = openSync(temporary, 'wx', 0o600);
   try {
-    writeFileSync(fd, value);
-  } finally {
-    closeSync(fd);
-  }
-  try {
+    try {
+      writeFileSync(fd, value);
+    } finally {
+      closeSync(fd);
+    }
     renameSync(temporary, path);
   } catch (error) {
     unlinkSync(temporary);

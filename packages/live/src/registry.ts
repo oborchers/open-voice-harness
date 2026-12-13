@@ -19,7 +19,7 @@ import type {
 } from '@ovh/core/contracts';
 import { fakeDescriptor, geminiDescriptor, gptDescriptor } from './adapter-descriptors';
 import { FakeLive, fakeLiveCapabilities } from './fake-live';
-import { listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
+import { geminiInvalidKey, listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
 import { gptAuthorization, gptSocketOptions, gptStoredCloseGraceMs } from './gpt-transport';
@@ -32,6 +32,7 @@ export function registerLiveAdapter<C>(
 ): RegisteredLiveAdapter {
   return {
     descriptor: definition.descriptor,
+    ...(definition.setup ? { setup: definition.setup } : {}),
     ...(definition.listModels ? { listModels: definition.listModels.bind(definition) } : {}),
     ...(definition.validateOptions
       ? { validateOptions: definition.validateOptions.bind(definition) }
@@ -99,6 +100,7 @@ type GptConfig = LiveAdapterInput & {
 const gptDefinition: LiveAdapterDefinition<GptConfig> = {
   descriptor: gptDescriptor,
   listModels: listGptLiveModels,
+  setup: { settings: { responsesModel: 'gpt-5.6-luna' } },
   validateOptions: validateGptOptions,
   validate(input) {
     const detection = detectionSettings(input);
@@ -200,6 +202,21 @@ export const geminiSocketUrl =
 const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   descriptor: geminiDescriptor,
   listModels: listGeminiLiveModels,
+  setup: {
+    language: 'de-DE',
+    prompt:
+      'Führe ein natürliches Gespräch. Antworte direkt und bleibe still, wenn niemand spricht.',
+    settings: {
+      transport: 'websocket',
+      voice: 'Kore',
+      interruptionSource: 'provider',
+      startSensitivity: 'low',
+      endSensitivity: 'high',
+      prefixPaddingMs: 100,
+      silenceDurationMs: 300,
+    },
+    invalidKey: geminiInvalidKey,
+  },
   validateOptions: noOptions,
   validate(input) {
     validateDetection(detectionSettings(input), geminiLiveCapabilities);

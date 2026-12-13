@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import type { JsonValue } from '@ovh/core/contracts';
 
 export const cleanup: (() => void)[] = [];

@@ -7,6 +7,8 @@ import {
   mkdirSync,
   writeFileSync,
   renameSync,
+  linkSync,
+  unlinkSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, dirname } from 'node:path';
@@ -38,6 +40,17 @@ export function writeLayer(path: string, value: object): void {
   writeFileSync(temp, stringify(value), { mode: 0o600 });
   renameSync(temp, path);
 }
+export function createLayer(path: string, value: object): void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const temp = `${path}.${randomBytes(8).toString('hex')}.tmp`;
+  writeFileSync(temp, stringify(value), { flag: 'wx', mode: 0o600 });
+  try {
+    linkSync(temp, path);
+  } finally {
+    unlinkSync(temp);
+  }
+}
+
 export function environment(name: string): string | undefined {
   return process.env[name];
 }

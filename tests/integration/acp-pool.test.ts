@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { taskText } from '@ovh/core';
 
 test('real ACP children share the configurable runtime limit, queue FIFO, and cancel independently', async () => {

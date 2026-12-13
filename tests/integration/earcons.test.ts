@@ -2,7 +2,8 @@ import { expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createToken, start } from '@ovh/server';
+import { createToken } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import type { AudioWelcome, PublicConfig } from '@ovh/core/contracts';
 import { earconWav } from '../fixtures/earcons';
 

@@ -31,7 +31,7 @@ import type {
   ApprovalSettings,
   ResolvedLive,
 } from '@ovh/core/contracts';
-import { checkWebBoundary, isLoopback } from './security';
+import { checkWebBoundary, isLoopback, localOperatorRequest } from './security';
 import {
   allowed,
   listenerRejection,
@@ -51,9 +51,12 @@ import {
 } from './credentials';
 import type { ListenerAccess } from './access';
 import { eventStream } from './events';
+import { setupRequired, setupRoute, type SetupControl } from './setup';
 
 export interface ApiOptions {
   access?: ListenerAccess;
+  setup?: SetupControl;
+  setupOnly?: boolean;
   store: Store;
   conversations?: ConversationControl;
   conversationInputs?: ConversationInputControl;
@@ -61,7 +64,7 @@ export interface ApiOptions {
   watchToken?: (valid: () => boolean, expired: () => void) => () => void;
   config: EffectiveConfig;
   publicConfig?: () => PublicConfig;
-  resolveLive(): Pick<ResolvedLive, 'transport'>;
+  resolveLive?(): Pick<ResolvedLive, 'transport'>;
   sessionId: SessionId;
   origins: Set<string>;
   openapi: object;
@@ -94,11 +97,20 @@ export interface ApiOptions {
 }
 class ServiceUnavailable extends Error {}
 const json = (value: unknown, status = 200) => Response.json(value, { status });
-export function rejection(request: Request, options: ApiOptions): Response | undefined {
+export async function rejection(
+  request: Request,
+  options: ApiOptions,
+): Promise<Response | undefined> {
   const boundary = boundaryRejection(request, options);
   if (boundary) return boundary;
   const result = authenticatedOperation(request, options, 'operator');
   if (result instanceof Response) return result;
+  return await liveRejection(options);
+}
+
+async function liveRejection(options: ApiOptions): Promise<Response | undefined> {
+  const reason = await options.setup?.issue();
+  if (reason) return setupRequired(reason);
 }
 
 function boundaryRejection(request: Request, options: ApiOptions): Response | undefined {
@@ -218,7 +230,13 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return (await options.assets?.(request)) ?? json({ error: 'Route not found' }, 404);
     }
   }
-  return apiHandler(options, route);
+  const handle = apiHandler(options, route);
+  return async (request, peer) => {
+    const response = await handle(request, peer);
+    if (new URL(request.url).pathname === '/v1/setup')
+      response.headers.set('Cache-Control', 'no-store');
+    return response;
+  };
 }
 function apiState(options: ApiOptions) {
   let session = options.sessionId;
@@ -242,7 +260,10 @@ function apiState(options: ApiOptions) {
       store: options.store,
       folder,
       control,
-      transport: () => options.resolveLive().transport,
+      transport: () => {
+        if (!options.resolveLive) throw new ServiceUnavailable('Live setup required');
+        return options.resolveLive().transport;
+      },
       attachments: options.conversationInputs?.attachments.policy,
     }),
   };
@@ -284,11 +305,30 @@ function apiHandler(
         return await publicRoute(request, operation, options);
       const identity = authenticatedOperation(request, options, operation);
       if (identity instanceof Response) return identity;
+      if (operation === 'setup-read' || operation === 'setup-write')
+        return await authorizedSetup(request, options, identity, operation, peer);
       return await protectedRoute(request, options, identity, operation, { route, peer });
     } catch (error) {
       return apiError(error);
     }
   };
+}
+
+async function authorizedSetup(
+  request: Request,
+  options: ApiOptions,
+  identity: RequestIdentity,
+  operation: Operation,
+  peer: string | undefined,
+) {
+  if (!options.setup) return json({ error: 'Route not found' }, 404);
+  if (
+    operation === 'setup-write' &&
+    !localOperatorRequest(request, options.config.values.server, peer, identity.kind)
+  )
+    return json({ error: 'Local operator required' }, 403);
+  const response = await setupRoute(request, options.setup);
+  return validIdentity(identity) ? response : revoked();
 }
 
 async function publicRoute(request: Request, operation: Operation, options: ApiOptions) {
@@ -306,13 +346,10 @@ async function protectedRoute(
   operation: Operation,
   handlers: { route: Parameters<typeof apiHandler>[1]; peer: string | undefined },
 ) {
-  if (
-    operation === 'login' ||
-    operation === 'oauth' ||
-    operation === 'account' ||
-    operation === 'consent'
-  )
+  if (['login', 'oauth', 'account', 'consent'].includes(operation))
     return await publicRoute(request, operation, options);
+  const rejected = await runtimeRejection(request, options, operation);
+  if (rejected) return rejected;
   const response =
     (await (operation === 'secrets'
       ? options.settings?.(request, handlers.peer, () => validIdentity(identity))
@@ -326,6 +363,25 @@ async function protectedRoute(
   if (validIdentity(identity)) return response;
   void response.body?.cancel().catch(() => {});
   return revoked();
+}
+
+async function runtimeRejection(request: Request, options: ApiOptions, operation: Operation) {
+  const path = new URL(request.url).pathname;
+  if (
+    options.setupOnly &&
+    operation !== 'assets' &&
+    operation !== 'secrets' &&
+    path !== '/v1/openapi.json'
+  )
+    return setupRequired();
+  if (
+    operation === 'local-operator' ||
+    operation === 'mcp' ||
+    path === '/v1/audio' ||
+    (request.method === 'POST' &&
+      /^\/v1\/conversations(?:\/[^/]+\/(?:resume|messages))?$/.test(path))
+  )
+    return liveRejection(options);
 }
 
 function revoked(): Response {

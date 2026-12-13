@@ -8,25 +8,26 @@ import { browserOrigins } from './browser';
 
 export function runtimeListeners(
   config: EffectiveConfig,
-  options: ApiOptions,
+  current: () => ApiOptions,
   lock: Pick<ReturnType<typeof serverLock>, 'handler'>,
   audio: Parameters<typeof listen>[3],
 ) {
   const settings = config.values.server;
-  const local = settings.api_scope === 'local';
-  options.access = local ? 'browser' : 'shared';
-  const browser = listen(settings.host, settings.port, lock.handler(api(options)), audio);
+  const origins = current().origins;
+  const browser = listen(
+    settings.host,
+    settings.port,
+    lock.handler(runtimeHandler(current)),
+    audio,
+  );
   let agent: ReturnType<typeof listen> | undefined;
   try {
-    browserOrigins(config.values, browser.port!).forEach((origin) => options.origins.add(origin));
-    if (local) {
-      const origins = new Set<string>();
-      agent = listen(
-        '127.0.0.1',
-        settings.api_port ?? 0,
-        api({ ...options, access: 'api', origins }),
-      );
-      allowedOrigins('127.0.0.1', agent.port!).forEach((origin) => origins.add(origin));
+    settings.port = browser.port!;
+    browserOrigins(config.values, browser.port!).forEach((origin) => origins.add(origin));
+    if (settings.api_scope === 'local') {
+      const agentOrigins = new Set<string>();
+      agent = listen('127.0.0.1', settings.api_port ?? 0, runtimeHandler(current, agentOrigins));
+      allowedOrigins('127.0.0.1', agent.port!).forEach((origin) => agentOrigins.add(origin));
       if (!settings.api_port) config.origins['server.api_port'] = 'listener';
       settings.api_port = agent.port!;
     }
@@ -40,5 +41,18 @@ export function runtimeListeners(
     async stop(force: boolean) {
       await Promise.all([browser.stop(force), agent?.stop(force)]);
     },
+  };
+}
+
+function runtimeHandler(current: () => ApiOptions, agentOrigins?: Set<string>) {
+  let options: ApiOptions | undefined;
+  let handler: ReturnType<typeof api>;
+  return (request: Request, peer?: string) => {
+    const next = current();
+    if (next !== options) {
+      options = next;
+      handler = api(agentOrigins ? { ...next, access: 'api', origins: agentOrigins } : next);
+    }
+    return handler(request, peer);
   };
 }

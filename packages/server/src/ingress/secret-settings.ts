@@ -1,7 +1,7 @@
 import { parseSecretWrite } from '@ovh/core';
 import type { RuntimeConfig, SecretStore, SecretAudit } from '@ovh/core/contracts';
 import type { BrowserAuth } from './browser-auth';
-import { checkWebBoundary } from './security';
+import { checkWebBoundary, localOperatorRequest } from './security';
 import { secretForm } from './secret-form';
 import { SecretWriteLimit } from './secret-limit';
 
@@ -15,6 +15,7 @@ interface Options {
   origins: Set<string>;
   slots: ReadonlyMap<string, SecretSlot>;
   browserAuth?: BrowserAuth;
+  localNames?: ReadonlySet<string>;
   now(): number;
   audit(data: SecretAudit): void;
 }
@@ -53,6 +54,18 @@ function permitted(request: Request, options: Options): string | Response {
     return result('Settings access forbidden', 403);
   return 'local';
 }
+function canWriteSlot(request: Request, options: Options, slot: SecretSlot, peer: string) {
+  return (
+    !options.localNames?.has(slot.name) ||
+    localOperatorRequest(
+      request,
+      options.config.server,
+      peer,
+      options.config.auth.mode === 'none' ? 'local' : 'operator',
+    )
+  );
+}
+
 class BodyTooLarge extends Error {}
 async function input(request: Request) {
   const reader = request.body?.getReader();
@@ -114,6 +127,7 @@ export function secretSettings(options: Options) {
     if (!valid()) return result('Sign-in expired', 401);
     const slot = options.slots.get(body.reference);
     if (!slot) return result('Unknown profile reference', 400);
+    if (!canWriteSlot(request, options, slot, peer)) return result('Local operator required', 403);
     if (slot.store === 'env') return result('Environment store is read-only', 400);
     try {
       await slot.open().set(slot.name, body.value);

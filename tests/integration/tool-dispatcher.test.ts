@@ -10,7 +10,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { start, trust } from '@ovh/server';
+import { trust } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { definition } from '@ovh/tools';
 import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
 import type { JsonValue, LiveConnect, LiveEvent } from '@ovh/core/contracts';

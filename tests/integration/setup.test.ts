@@ -1,0 +1,548 @@
+import { afterEach, expect, test, spyOn } from 'bun:test';
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createToken, report, start } from '@ovh/server';
+import { FakeLive } from '@ovh/live';
+import type {
+  AudioWelcome,
+  LiveAuthorization,
+  LiveSocketFactory,
+  SetupInput,
+  WebRtcProvider,
+} from '@ovh/core/contracts';
+import { LinuxKeychainUnavailable } from '../../packages/server/src/platform/secrets';
+import { LiveCatalogError } from '../../packages/server/src/platform/provider';
+import { client } from './live-tool-helper';
+import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
+
+const cleanup: Array<() => void> = [];
+const key = 'fixture-setup-key-sentinel';
+afterEach(() => {
+  cleanup.reverse().forEach((close) => close());
+  cleanup.length = 0;
+});
+
+function home() {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-setup-'));
+  cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+  return { home: root, cwd: root, port: 0 };
+}
+
+function fixture(options = home(), overrides: NonNullable<Parameters<typeof start>[1]> = {}) {
+  const keys = new Map<string, string>();
+  const calls: string[] = [];
+  const native = {
+    get(_service: string, name: string) {
+      return Promise.resolve(keys.get(name) ?? null);
+    },
+    set(_service: string, name: string, value: string) {
+      keys.set(name, value);
+      return Promise.resolve();
+    },
+    remove(_service: string, name: string) {
+      keys.delete(name);
+      return Promise.resolve();
+    },
+  };
+  const ports: NonNullable<Parameters<typeof start>[1]> = {
+    async liveModelGet(url: string, auth: LiveAuthorization) {
+      expect(await auth.secret()).toBe(key);
+      expect(url.includes(key)).toBe(false);
+      calls.push(url);
+      if (new URL(url).hostname === 'api.openai.com') {
+        expect(auth).toMatchObject({ header: 'Authorization', prefix: 'Bearer ' });
+        return { data: [{ id: 'gpt-live-1.1' }] };
+      }
+      expect(auth).toMatchObject({ header: 'x-goog-api-key' });
+      return {
+        models: [
+          { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] },
+        ],
+      };
+    },
+    secrets: { native, service: 'ovh-test-setup' },
+    ...overrides,
+  };
+  let runtime = start(options, ports);
+  cleanup.push(() => runtime.close());
+  function restart() {
+    runtime.close();
+    runtime = start(options, ports);
+    return runtime;
+  }
+  const route = () => new URL('/v1/setup', runtime.url);
+  const post = (
+    provider: SetupInput['provider'] = 'gpt-live',
+    headers?: Record<string, string>,
+    value = key,
+  ) =>
+    fetch(route(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ provider, key: value }),
+    });
+  const profile = join(options.home, 'profiles/default/profile.toml');
+  return { runtime, options, calls, keys, route, post, restart, profile };
+}
+
+function geminiPeer() {
+  const payloads: { setup?: { model?: string; tools?: unknown } }[] = [];
+  const sockets: LiveSocketFactory = {
+    open(events) {
+      queueMicrotask(() => events.open());
+      return {
+        send(data) {
+          const payload = JSON.parse(data) as (typeof payloads)[number];
+          payloads.push(payload);
+          if (payload.setup) events.message(JSON.stringify({ setupComplete: {} }));
+          return true;
+        },
+        close() {},
+      };
+    },
+  };
+  return { sockets, payloads };
+}
+
+function webRtcPeer() {
+  const sessions: object[] = [];
+  const webRtc: WebRtcProvider = {
+    create(session) {
+      sessions.push(session);
+      return Promise.resolve({
+        id: 'fixture-call',
+        answer: 'fixture-sdp-answer',
+        attach: (events) => {
+          queueMicrotask(() => events.open());
+          return Promise.resolve({ send: () => true, close() {} });
+        },
+        close: () => Promise.resolve(),
+      });
+    },
+  };
+  return { webRtc, sessions };
+}
+
+function gptCall(base: string): Promise<void> {
+  const socket = new WebSocket(new URL('/v1/audio', base.replace('http:', 'ws:')), 'ovh.audio.v1');
+  cleanup.push(() => socket.close());
+  return new Promise((resolve, reject) => {
+    let welcome: AudioWelcome;
+    socket.onopen = () =>
+      socket.send(
+        JSON.stringify({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true }),
+      );
+    socket.onerror = () => reject(new Error('WebRTC control socket failed'));
+    socket.onmessage = ({ data }) => {
+      const message = JSON.parse(String(data)) as { type: string };
+      if (message.type === 'welcome') welcome = message as AudioWelcome;
+      if (message.type === 'rtc.offer_requested')
+        socket.send(
+          JSON.stringify({
+            type: 'webrtc_offer',
+            clientGen: welcome.clientGen,
+            providerGen: welcome.providerGen,
+            playbackEpoch: welcome.playbackEpoch,
+            sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n',
+          }),
+        );
+      if (message.type === 'ready') resolve();
+    };
+  });
+}
+
+for (const provider of ['gpt-live', 'gemini-live'] as const) {
+  test(`empty home configures ${provider} over HTTP and restarts ready`, async () => {
+    const peer = geminiPeer();
+    const rtc = webRtcPeer();
+    const f = fixture(home(), { liveSockets: peer.sockets, webRtc: rtc.webRtc });
+    const startupPort = f.runtime.config.values.server.port;
+    const startupOrigin = f.runtime.config.origins['server.port'];
+    const blocked = await fetch(new URL('/v1/audio', f.runtime.url));
+    expect(blocked.status).toBe(503);
+    expect(await blocked.json()).toMatchObject({ code: 'setup_required' });
+    expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
+    expect(() => f.runtime.live).toThrow('Live setup required');
+    const headers = provider === 'gemini-live' ? { Origin: f.route().origin } : undefined;
+    const saved = await f.post(provider, headers);
+    expect(saved.status).toBe(200);
+    expect(saved.headers.get('cache-control')).toBe('no-store');
+    expect(await saved.json()).toEqual({ status: 'ready', store: 'bun' });
+    expect(f.runtime.config.values.server.port).toBe(Number(f.route().port));
+    expect(f.runtime.config.values.server.port).toBe(startupPort);
+    expect(f.runtime.config.origins['server.port']).toBe(startupOrigin);
+    expect(f.calls).toEqual([
+      provider === 'gpt-live'
+        ? 'https://api.openai.com/v1/models'
+        : 'https://generativelanguage.googleapis.com/v1beta/models',
+    ]);
+    expect([...f.keys.values()]).toEqual([key]);
+    const profile = readFileSync(f.profile, 'utf8');
+    expect(profile).toContain(`secret:${provider}.setup.`);
+    expect(profile).not.toContain(key);
+    expect(lstatSync(f.profile).mode & 0o777).toBe(0o600);
+    expect(f.runtime.tools.definitions()).toEqual([]);
+    expect(f.runtime.sources.mcpServers).toEqual([]);
+    if (provider === 'gemini-live') {
+      await client(f.runtime.url, cleanup);
+      expect(peer.payloads[0]?.setup).toMatchObject({ model: 'models/gemini-4-live' });
+      expect(peer.payloads[0]?.setup?.tools).toBeUndefined();
+      expect(f.runtime.config.values.profile.language).toBe('de-DE');
+      expect(f.runtime.config.values.profile.live.adapters?.[provider]).toMatchObject({
+        voice: 'Kore',
+        interruptionSource: 'provider',
+        startSensitivity: 'low',
+        endSensitivity: 'high',
+        prefixPaddingMs: 100,
+        silenceDurationMs: 300,
+      });
+    } else {
+      await gptCall(f.runtime.url);
+      expect(rtc.sessions).toHaveLength(1);
+      expect(rtc.sessions[0]).toMatchObject({ model: 'gpt-live-1.1' });
+      expect(JSON.stringify(rtc.sessions[0])).not.toContain(key);
+    }
+    expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
+    expect(JSON.stringify(f.runtime.store.events(0))).not.toContain(key);
+    const restarted = f.restart();
+    expect(restarted.config.values.profile.live.adapter).toBe(provider);
+    expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
+    expect(f.calls).toHaveLength(1);
+  });
+}
+
+test('invalid keys, permission errors, missing models and transport failures leave the home unconfigured', async () => {
+  const logs = spyOn(console, 'error');
+  cleanup.push(() => logs.mockRestore());
+  const failures = [
+    new LiveCatalogError(401),
+    new LiveCatalogError(403),
+    { data: [{ id: 'gpt-live-1' }] },
+    new Error(key),
+  ];
+  const f = fixture(home(), {
+    liveModelGet: () => {
+      const result = failures.shift();
+      return result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
+    },
+  });
+  const cases = [
+    [422, 'invalid_key'],
+    [422, 'model_list_forbidden'],
+    [422, 'live_model_unavailable'],
+    [502, 'provider_unavailable'],
+  ] as const;
+  for (const [status, code] of cases) {
+    const response = await f.post();
+    expect(response.status).toBe(status);
+    const body = await response.text();
+    expect(body).toContain(String(code));
+    expect(body).not.toContain(key);
+  }
+  expect(existsSync(f.profile)).toBe(false);
+  expect(f.keys.size).toBe(0);
+  expect(JSON.stringify(f.runtime.store.events(0))).not.toContain(key);
+  expect(JSON.stringify(report(f.options))).not.toContain(key);
+  expect(JSON.stringify(logs.mock.calls)).not.toContain(key);
+});
+
+test('one setup request wins and a saved profile is preserved', async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let modelCalls = 0;
+  const f = fixture(home(), {
+    async liveModelGet() {
+      modelCalls++;
+      entered.resolve();
+      await release.promise;
+      return { data: [{ id: 'gpt-live-1.1' }] };
+    },
+  });
+  const first = f.post();
+  await entered.promise;
+  try {
+    expect((await f.post('gemini-live')).status).toBe(409);
+  } finally {
+    release.resolve();
+  }
+  expect((await first).status).toBe(200);
+  const content = readFileSync(f.profile, 'utf8');
+  expect((await f.post('gemini-live')).status).toBe(409);
+  expect(readFileSync(f.profile, 'utf8')).toBe(content);
+  expect(f.keys.size).toBe(1);
+  expect(modelCalls).toBe(1);
+});
+
+test('profile creation failure rolls back the new key and setup can retry with a different key', async () => {
+  const f = fixture(home(), {
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+  });
+  const blocker = join(f.options.home, 'profiles');
+  writeFileSync(blocker, 'fixture');
+  const response = await f.post();
+  expect(response.status).toBe(500);
+  expect(await response.json()).toMatchObject({ code: 'profile_save_failed' });
+  expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
+  expect(f.keys.size).toBe(0);
+  unlinkSync(blocker);
+  const replacement = 'fixture-setup-replacement';
+  expect((await f.post('gpt-live', undefined, replacement)).status).toBe(200);
+  expect([...f.keys.values()]).toEqual([replacement]);
+});
+
+test('Linux keychain unavailability selects a private file and exposes the storage warning', async () => {
+  const unavailable = () => Promise.reject(new LinuxKeychainUnavailable());
+  const f = fixture(home(), {
+    secrets: { native: { get: unavailable, set: unavailable }, service: 'ovh-test-setup' },
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+  });
+  const response = await f.post();
+  expect(response.status).toBe(200);
+  const saved = (await response.json()) as import('@ovh/core/contracts').SetupResult;
+  expect(saved).toMatchObject({ status: 'ready', store: 'file' });
+  expect(saved.warning).toContain('private file');
+  const profile = readFileSync(f.profile, 'utf8');
+  const reference = /secret:([^"]+)/.exec(profile)![1]!;
+  const directory = join(f.options.home, 'secrets');
+  const file = join(directory, Buffer.from(reference).toString('hex') + '.secret');
+  expect(profile).toContain('secret_store = "file"');
+  expect(lstatSync(directory).mode & 0o777).toBe(0o700);
+  expect(lstatSync(file).mode & 0o777).toBe(0o600);
+  expect(readFileSync(file, 'utf8')).toBe(key);
+  f.restart();
+  expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
+});
+
+test('local write rejects foreign origins, proxies, agent tokens and bodies before contacting the provider', async () => {
+  const options = home();
+  const token = createToken(options, 'setup-test');
+  const f = fixture(options);
+  const wrongOrigin = f.route().origin.replace('127.0.0.1', 'localhost');
+  for (const headers of [
+    { Origin: wrongOrigin },
+    { Origin: 'https://foreign.example' },
+    { Host: 'foreign.example' },
+    { 'X-Forwarded-Prefix': '/' },
+    { Authorization: `Bearer ${token}` },
+  ]) {
+    expect((await f.post('gpt-live', headers as Record<string, string>)).status).toBe(403);
+  }
+  expect((await fetch(f.route(), { headers: { Authorization: `Bearer ${token}` } })).status).toBe(
+    403,
+  );
+  expect(
+    (await fetch(f.route(), { method: 'POST', body: new URLSearchParams({ key }) })).status,
+  ).toBe(415);
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(' '.repeat(9000)));
+      controller.close();
+    },
+  });
+  expect(
+    (
+      await fetch(f.route(), {
+        method: 'POST',
+        body,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    ).status,
+  ).toBe(413);
+  expect(f.calls).toEqual([]);
+  expect(f.keys.size).toBe(0);
+});
+
+test('a saved profile activates on restart if the running process failed to start its Live runtime', async () => {
+  let failed = false;
+  const close = spyOn(new FakeLive(), 'close');
+  const f = fixture(home(), {
+    live: () => {
+      if (!failed) {
+        failed = true;
+        const partial = new FakeLive();
+        partial.close = close;
+        partial.subscribe = () => {
+          throw new Error('injected activation failure');
+        };
+        return partial;
+      }
+      return new FakeLive();
+    },
+  });
+  const result = await f.post();
+  expect(result.status).toBe(500);
+  expect(await result.json()).toMatchObject({ code: 'profile_saved_restart_required' });
+  expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
+  expect(existsSync(f.profile)).toBe(true);
+  expect(close).toHaveBeenCalledTimes(1);
+  f.restart();
+  expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
+});
+
+test('missing configured credentials require setup and leave the existing profile untouched', async () => {
+  const options = home();
+  const path = join(options.home, 'config.toml');
+  const content =
+    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-5.6-luna"\n[profile.live.adapters.gpt-live.secrets]\napi_key="env:OVH_TEST_SETUP_UNSET_KEY"\n';
+  writeFileSync(path, content);
+  const f = fixture(options);
+  expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
+  for (const [path, method] of [
+    ['/v1/audio', 'GET'],
+    ['/v1/conversations/conv_00000000000000000000000000/messages', 'POST'],
+    ['/mcp', 'POST'],
+  ] as const) {
+    const response = await fetch(new URL(path, f.runtime.url), { method });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      code: 'setup_required',
+      reason: 'credential_missing',
+    });
+  }
+  expect((await f.post()).status).toBe(409);
+  expect(readFileSync(path, 'utf8')).toBe(content);
+  expect(f.calls).toEqual([]);
+  expect(f.keys.size).toBe(0);
+});
+
+test('a named profile without an adapter is never replaced by first-run setup', async () => {
+  const options = { ...home(), profile: 'named' };
+  const path = join(options.home, 'profiles/named');
+  mkdirSync(path, { recursive: true });
+  const content = 'config_version=1\n[profile]\nprompt="Custom profile"\n';
+  writeFileSync(join(path, 'profile.toml'), content);
+  const f = fixture(options);
+  expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
+  expect((await f.post()).status).toBe(409);
+  expect(readFileSync(join(path, 'profile.toml'), 'utf8')).toBe(content);
+  expect(existsSync(f.profile)).toBe(false);
+  expect(f.keys.size).toBe(0);
+  expect(f.calls).toEqual([]);
+});
+
+test('unsupported adapters, malformed JSON and a failed key store never save a profile', async () => {
+  const f = fixture(home(), {
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+    secrets: {
+      service: 'ovh-test-setup',
+      native: {
+        get: () => Promise.resolve(null),
+        set: () => Promise.reject(new Error(key)),
+      },
+    },
+  });
+  const unsupported = await f.post('fake');
+  expect(unsupported.status).toBe(400);
+  expect(await unsupported.json()).toMatchObject({ code: 'unsupported_provider' });
+  for (const body of [undefined, '{']) {
+    const malformed = await fetch(f.route(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      ...(body ? { body } : {}),
+    });
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toMatchObject({ code: 'invalid_input' });
+  }
+  const rejected = await f.post();
+  expect(rejected.status).toBe(500);
+  expect(await rejected.text()).not.toContain(key);
+  expect(existsSync(f.profile)).toBe(false);
+  expect(existsSync(join(f.options.home, 'secrets'))).toBe(false);
+});
+
+test('a stale saved adapter selection cannot redirect the setup profile', async () => {
+  const options = home();
+  const path = settingsPath(options.home, realpathSync(options.cwd), 'default');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, '[live]\nadapter="fake"\n');
+  const f = fixture(options);
+  expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
+  const result = await f.post();
+  expect(result.status).toBe(409);
+  expect(await result.json()).toMatchObject({ code: 'profile_conflict' });
+  expect(f.calls).toEqual([]);
+  expect(f.keys.size).toBe(0);
+});
+
+test('the setup status stays minimal if the configured key storage is unavailable', async () => {
+  const options = home();
+  const path = join(options.home, 'config.toml');
+  writeFileSync(
+    path,
+    'config_version=1\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nresponsesModel="gpt-5.6-luna"\n[profile.live.adapters.gpt-live.secrets]\napi_key="secret:fixture"\n',
+  );
+  const f = fixture(options, {
+    secrets: {
+      service: 'ovh-test-setup',
+      native: {
+        get: () => Promise.reject(new Error('synthetic unavailable store')),
+        set: () => Promise.reject(new Error('unexpected write')),
+      },
+    },
+  });
+  expect(await (await fetch(f.route())).json()).toEqual({ status: 'setup_required' });
+  const result = await fetch(new URL('/v1/audio', f.runtime.url));
+  expect(result.status).toBe(503);
+  expect(await result.json()).toMatchObject({
+    code: 'setup_required',
+    reason: 'credential_store_unavailable',
+  });
+  expect(f.calls).toEqual([]);
+});
+
+test('a key kept after rollback failed can be reused without overwriting it', async () => {
+  let stored: string | null = null;
+  let writes = 0;
+  const f = fixture(home(), {
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+    secrets: {
+      service: 'ovh-test-setup',
+      native: {
+        get: () => Promise.resolve(stored),
+        set: (_service, _name, value) => {
+          stored = value;
+          writes++;
+          return Promise.resolve();
+        },
+        remove: () => Promise.reject(new Error('synthetic rollback failure')),
+      },
+    },
+  });
+  const blockingFile = join(f.options.home, 'profiles');
+  writeFileSync(blockingFile, 'fixture');
+  const failed = await f.post();
+  expect(failed.status).toBe(500);
+  expect(await failed.json()).toMatchObject({ code: 'key_saved_profile_failed' });
+  expect(String(stored)).toBe(key);
+  unlinkSync(blockingFile);
+  const conflict = await f.post('gpt-live', undefined, 'fixture-nonmatching-key');
+  expect(conflict.status).toBe(409);
+  expect(await conflict.json()).toMatchObject({ code: 'key_already_saved' });
+  expect((await f.post()).status).toBe(200);
+  expect(writes).toBe(1);
+});
+
+test('file fallback removes its key when profile creation fails', async () => {
+  const unavailable = () => Promise.reject(new LinuxKeychainUnavailable());
+  const f = fixture(home(), {
+    secrets: { native: { get: unavailable, set: unavailable }, service: 'ovh-test-setup' },
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+  });
+  const blocker = join(f.options.home, 'profiles');
+  writeFileSync(blocker, 'fixture');
+  const response = await f.post();
+  expect(await response.json()).toMatchObject({ code: 'profile_save_failed' });
+  unlinkSync(blocker);
+  expect((await f.post('gpt-live', undefined, 'fixture-different-key')).status).toBe(200);
+});

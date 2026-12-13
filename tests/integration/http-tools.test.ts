@@ -1,3 +1,4 @@
+import { useFakeProfile } from '../fixtures/runtime';
 import { afterEach, expect, test } from 'bun:test';
 import { httpDefinition, httpHarness } from '../http-helper';
 import { requestHttp } from '../../packages/server/src/platform/http-network';
@@ -212,6 +213,7 @@ test('HTTP tools reach the loopback operator and builtin/voice catalogs with sha
   const opts = { cwd: h.root, home, port: 0 };
   const bob = createToken(opts, 'bob');
   const headers = {};
+  useFakeProfile(opts);
   const app = start(opts, {
     secrets: {
       registry: new Map([

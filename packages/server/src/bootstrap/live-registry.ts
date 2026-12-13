@@ -7,8 +7,6 @@ import { adapterInput, adapterValues, profileValues } from './adapter-profile';
 
 type Profile = RuntimeConfig['profile'];
 
-export const defaultLiveAdapter = 'fake';
-
 export function liveRegistry(extra: readonly RegisteredLiveAdapter[] = []) {
   const definitions = new Map<string, RegisteredLiveAdapter>();
   const costs = new Map<string, LiveSpend>();
@@ -42,7 +40,8 @@ export function liveRegistry(extra: readonly RegisteredLiveAdapter[] = []) {
       }
     },
     resolveLive(profile: Profile) {
-      const id = profile.live.adapter ?? defaultLiveAdapter;
+      const id = profile.live.adapter;
+      if (!id) throw new InputError('Live setup required');
       const definition = definitionFor(id);
       const fields = profileValues(profile.live.adapters?.[id]);
       const selection = definition.select(adapterInput(profile, definition.descriptor, fields));

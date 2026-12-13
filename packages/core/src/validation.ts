@@ -102,6 +102,9 @@ export const parseTypedMessageInput = (value: unknown) =>
 export const parseAttachmentUpload = (value: unknown) =>
   assertValid(validators.AttachmentUpload, value, 'attachment upload');
 
+export const parseSetupInput = (value: unknown) =>
+  assertValid(validators.SetupInput, value, 'setup input');
+
 export const parseLiveSettingsInput = (value: unknown): import('./contracts').LiveSettingsInput =>
   assertValid(validators.LiveSettingsInput, value, 'Live settings');
 

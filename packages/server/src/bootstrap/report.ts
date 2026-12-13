@@ -1,4 +1,4 @@
-import { defaultLiveAdapter, liveRegistry } from './live-registry';
+import { liveRegistry } from './live-registry';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
 import { clock } from '../platform/runtime';
@@ -11,13 +11,13 @@ export function report(options: LaunchOptions, sessionId?: string, asOf?: string
   const events = readReportLog(loaded.statePath, loaded.cwd, sessionId);
   const profile = loaded.config.values.profile;
   const registry = liveRegistry();
-  const adapter = profile.live.adapter ?? defaultLiveAdapter;
+  const adapter = profile.live.adapter;
   const descriptor = registry.definitions.find(
     (item) => item.descriptor.id === adapter,
   )?.descriptor;
   registry.close();
   const listedModel = descriptor?.settings.find(({ key }) => key === 'model')?.default;
-  const model = profile.live.adapters?.[adapter]?.model ?? listedModel;
+  const model = (adapter ? profile.live.adapters?.[adapter]?.model : undefined) ?? listedModel;
   const knownRate =
     model === listedModel ? descriptor?.usage.pricing?.rates['activeUsdPerMinute'] : undefined;
   return sessionReport(events, profile, {

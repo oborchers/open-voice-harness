@@ -104,11 +104,41 @@ export function prepareVoice(
   sessionId: import('@ovh/core/contracts').SessionId,
   context: { files: AttachmentFiles; messageRouting?: Pick<Messages['ports'], 'owner' | 'route'> },
 ) {
-  const { files, messageRouting } = context;
   const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
   const gate = services.createGate();
   const tools = services.bind(gate);
+  const cleanup = [() => tools.close(), () => services.mcp.close()];
+  try {
+    return assembleVoice(loaded, ports, store, sessionId, {
+      ...context,
+      services,
+      gate,
+      tools,
+      cleanup,
+    });
+  } catch (error) {
+    for (const close of cleanup) close();
+    throw error;
+  }
+}
+
+function assembleVoice(
+  loaded: ReturnType<typeof configuration>,
+  ports: VoiceRuntimePorts,
+  store: Store,
+  sessionId: SessionId,
+  context: {
+    files: AttachmentFiles;
+    messageRouting?: Pick<Messages['ports'], 'owner' | 'route'>;
+    services: ReturnType<typeof toolServices>;
+    gate: EffectGate;
+    tools: ReturnType<ReturnType<typeof toolServices>['bind']>;
+    cleanup: Array<() => void>;
+  },
+) {
+  const { files, messageRouting, services, gate, tools, cleanup } = context;
   const provider = runtimeLive(loaded, ports, store, sessionId, services);
+  cleanup.unshift(() => provider.adapter.close());
   const callToolPolicy = () => callPolicy(provider, services);
   const adapters = agentAdapters(services, ports.agents);
   adapters.builtin ??= builtinPorts(
@@ -127,6 +157,7 @@ export function prepareVoice(
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     ...(messageRouting ? { messageRouting } : {}),
   });
+  cleanup.unshift(() => agentControl.close());
   const live = provider.adapter;
   const dispatcher = new ToolDispatcher({
     store,
@@ -140,14 +171,7 @@ export function prepareVoice(
     tools: () => services.tools.modelDefinitions(),
     canonical: () => provider.resolved().canonicalTools === true,
   });
-  let revision = JSON.stringify(loaded.config.values.profile);
-  const refresh = () => {
-    const next = JSON.stringify(loaded.config.values.profile);
-    if (revision !== next) {
-      provider.refresh();
-      revision = next;
-    }
-  };
+  cleanup.unshift(() => dispatcher.close());
   const owned = ownedVoice(
     {
       live,
@@ -160,11 +184,9 @@ export function prepareVoice(
       callProfile: provider.profile,
     },
     () => callAudio(loaded, ports, store, sessionId, { provider, services, agentControl }),
-    {
-      refresh,
-      changed: () => revision !== JSON.stringify(loaded.config.values.profile),
-    },
+    profileRevision(loaded.config, provider),
   );
+  cleanup.splice(0, cleanup.length, () => owned.close());
   return {
     ...attachTyped(owned, { loaded, ports, store, sessionId, files }),
     get audio() {
@@ -173,6 +195,24 @@ export function prepareVoice(
     liveProvider: provider.current,
   };
 }
+function profileRevision(
+  config: ReturnType<typeof configuration>['config'],
+  provider: ReturnType<typeof runtimeLive>,
+) {
+  const profile = () => JSON.stringify(config.values.profile);
+  let revision = profile();
+  return {
+    refresh() {
+      const next = profile();
+      if (revision !== next) {
+        provider.refresh();
+        revision = next;
+      }
+    },
+    changed: () => revision !== profile(),
+  };
+}
+
 function callAudio(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,

@@ -556,6 +556,12 @@ export type ProviderCloseReason =
   | "cost_limit";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SetupIssue".
+ */
+export type SetupIssue =
+  "adapter_missing" | "invalid_live_configuration" | "credential_missing" | "credential_store_unavailable";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "EarconChoice".
  */
 export type EarconChoice = "stock" | "profile" | "off";
@@ -3729,6 +3735,57 @@ export interface AdapterSettingsBlock {
  */
 export interface AdapterSettingsValues {
   [k: string]: AdapterSettingValue;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SetupInput".
+ */
+export interface SetupInput {
+  provider: AdapterName;
+  key: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SetupError".
+ */
+export interface SetupError {
+  error: string;
+  code:
+    | "setup_required"
+    | "invalid_content_type"
+    | "body_too_large"
+    | "invalid_input"
+    | "setup_failed"
+    | "invalid_key"
+    | "model_list_forbidden"
+    | "provider_unavailable"
+    | "live_model_unavailable"
+    | "key_already_saved"
+    | "profile_exists"
+    | "profile_conflict"
+    | "key_save_failed"
+    | "profile_save_failed"
+    | "key_saved_profile_failed"
+    | "profile_saved_restart_required"
+    | "setup_in_progress"
+    | "unsupported_provider";
+  reason?: SetupIssue;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SetupStatus".
+ */
+export interface SetupStatus {
+  status: "setup_required" | "ready";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SetupResult".
+ */
+export interface SetupResult {
+  status: "ready";
+  store: "bun" | "file";
+  warning?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

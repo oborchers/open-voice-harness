@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
 import { effectiveConfig } from '@ovh/core';
+const fakeConfig = () =>
+  effectiveConfig(
+    [{ name: 'test', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
+    false,
+  );
 import type { LiveEvent } from '@ovh/core/contracts';
 import { VoiceLimits } from '../../packages/server/src/ingress/voice-limits';
 import { resolvedLive } from '../live/configured-adapter';
@@ -10,7 +15,7 @@ test('time and cost budgets apply across renewal, stop at their limit and ignore
   const time = virtualTime();
   const { store } = harness(undefined, time.clock);
   const sessionId = store.create('/voice').id;
-  const resolved = resolvedLive(effectiveConfig([], false).values.profile);
+  const resolved = resolvedLive(fakeConfig().values.profile);
   const spend = { usd: 0 };
   const stopped: string[] = [];
   const fixture = (limits: Partial<typeof resolved> = {}, cost = spend) =>

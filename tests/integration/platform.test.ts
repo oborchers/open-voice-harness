@@ -12,6 +12,7 @@ import {
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { createToken, start } from '@ovh/server';
+import { useFakeProfile } from '../fixtures/runtime';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { absolute, globalFolder, folder } from '../../packages/server/src/platform/runtime';
 import { bindPolicy } from '../../packages/server/src/ingress/security';
@@ -102,6 +103,7 @@ test('configured environment tokens are consumed without entering effective conf
     join(config.home, 'config.toml'),
     'config_version=1\n[auth]\nmode="token"\ntoken_env="OVH_TEST_TOKEN"\n',
   );
+  useFakeProfile(config);
   expect(() => start(config)).toThrow('missing');
   process.env['OVH_TEST_TOKEN'] = 'nonfunctional-test-token-' + '0'.repeat(32);
   let runtime: ReturnType<typeof start> | undefined;
@@ -209,6 +211,7 @@ test('CLI starts in the working folder and releases the listener on shutdown', a
 
 test('ovh executable starts from a folder, serves its config and exits on SIGTERM', async () => {
   const config = options();
+  useFakeProfile(config);
   const child = Bun.spawn(
     [join(import.meta.dir, '../../apps/cli/index.ts'), '--port', '0', '--home', config.home],
     { cwd: config.cwd, stdout: 'pipe', stderr: 'pipe' },
@@ -419,6 +422,7 @@ test('unauthenticated loopback public_url keeps one listener unless local scope 
   const path = join(config.home, 'config.toml');
   const text = 'config_version=1\n[server]\npublic_url="http://localhost:7878"\n';
   writeFileSync(path, text);
+  useFakeProfile(config);
   const runtime = start(config);
   try {
     expect(runtime.config.values.server.api_scope).toBe('loopback');

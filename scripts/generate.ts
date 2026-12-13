@@ -17,6 +17,7 @@ interface Route {
   idempotent?: boolean;
   parameters?: JSONSchema4[];
   conflict?: string;
+  errors?: Record<string, string>;
 }
 const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.file(
   'schemas/runtime.json',
@@ -229,19 +230,31 @@ const paths = Object.fromEntries(
               },
             },
             ...Object.fromEntries(
-              [400, 401, 403, 404, 409, 410, 500, 503].map((code) => [
+              [
+                ...new Set([
+                  '400',
+                  '401',
+                  '403',
+                  '404',
+                  '409',
+                  '410',
+                  '500',
+                  '503',
+                  ...Object.keys(route.errors ?? {}),
+                ]),
+              ].map((code) => [
                 code,
                 {
                   description:
-                    code === 500
+                    code === '500'
                       ? 'Internal server error'
-                      : code === 503
+                      : code === '503'
                         ? 'Service unavailable'
                         : 'Request rejected',
                   content: {
                     'application/json': {
                       schema: {
-                        $ref: `#/components/schemas/${code === 409 && route.conflict ? route.conflict : 'Error'}`,
+                        $ref: `#/components/schemas/${route.errors?.[code] ?? (code === '409' && route.conflict ? route.conflict : 'Error')}`,
                       },
                     },
                   },

@@ -4,7 +4,7 @@ import { expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
 import type {
   LiveConnect,
@@ -380,11 +380,20 @@ api_key="env:OVH_GEMINI_CATALOG_FIXTURE"
 
 test('model list HTTP uses authorization, rejects error responses and obeys cancellation', async () => {
   const { liveCatalogGet } = await import('../../packages/server/src/platform/provider');
+  const classifier = liveAdapterDefinitions().find(
+    ({ descriptor }) => descriptor.id === 'gemini-live',
+  )?.setup?.invalidKey;
+  expect(classifier).toBeDefined();
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     fetch(request) {
       expect(request.headers.get('authorization')).toBe('Bearer catalog-fixture');
+      if (request.url.endsWith('/invalid'))
+        return Response.json(
+          { error: { details: [{ reason: 'API_KEY_INVALID' }] } },
+          { status: 400 },
+        );
       return request.url.endsWith('/models')
         ? Response.json({ data: [] })
         : new Response('Provider detail', { status: 503 });
@@ -398,6 +407,15 @@ test('model list HTTP uses authorization, rejects error responses and obeys canc
     expect(
       liveCatalogGet(new URL('/failure', server.url).href, auth, new AbortController().signal),
     ).rejects.toThrow('Live model lookup failed');
+    const invalid = await liveCatalogGet(
+      new URL('/invalid', server.url).href,
+      auth,
+      new AbortController().signal,
+      classifier,
+    ).catch((error: unknown) => error);
+    expect(invalid).toMatchObject({ status: 400, invalidKey: true });
+    expect(classifier?.({ error: { details: [] } })).toBe(false);
+    expect(classifier?.(null)).toBe(false);
     const canceled = AbortSignal.abort();
     expect(liveCatalogGet(server.url.href, auth, canceled)).rejects.toThrow();
   } finally {

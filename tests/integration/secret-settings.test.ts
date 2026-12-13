@@ -2,7 +2,8 @@ import { expect, test, spyOn } from 'bun:test';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { start, createToken, report } from '@ovh/server';
+import { createToken, report } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import * as reportLog from '../../packages/server/src/platform/report-log';
 import { fakeIdp } from '../fixtures/oidc-provider';
 

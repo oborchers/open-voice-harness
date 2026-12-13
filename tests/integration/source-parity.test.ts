@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { configuration, start, trust } from '@ovh/server';
+import { configuration, trust } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { taskText } from '@ovh/core';
 import { sourcePrompt } from '@ovh/tools';
 import type { LiveSocketFactory } from '@ovh/core/contracts';

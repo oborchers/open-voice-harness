@@ -3,7 +3,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
-import { createToken, start } from '@ovh/server';
+import { createToken } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { rpc } from './mcp-helper';
 import type { MessageView, ExternalInput, LiveSocketEvents } from '@ovh/core/contracts';
 

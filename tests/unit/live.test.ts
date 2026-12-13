@@ -17,6 +17,11 @@ import type {
   HistoryItem,
 } from '@ovh/core/contracts';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
+const fakeConfig = () =>
+  effectiveConfig(
+    [{ name: 'test', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
+    false,
+  );
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { virtualTime } from './time';
@@ -233,7 +238,7 @@ for (const ending of ['assistant', 'user'] as const) {
     const { store } = harness(undefined, time.clock);
     const id = store.resume('/test').id;
     const script = scripted();
-    const profile = effectiveConfig([], false).values.profile;
+    const profile = fakeConfig().values.profile;
     const relay = new VoiceRelay({
       store,
       sessionId: id,

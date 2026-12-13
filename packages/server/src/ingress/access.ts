@@ -10,12 +10,16 @@ export type Operation =
   | 'mcp'
   | 'assets'
   | 'secrets'
+  | 'setup-read'
+  | 'setup-write'
   | 'login'
   | 'account'
   | 'oauth'
   | 'consent';
 
 const operations = new Map<string, Operation>([
+  ['GET /v1/setup', 'setup-read'],
+  ['POST /v1/setup', 'setup-write'],
   ['GET /v1/session', 'operator'],
   ['GET /v1/events', 'events'],
   ['GET /v1/audio', 'operator'],
@@ -85,6 +89,7 @@ const browserOperations = new Set<Operation>([
   'events',
   'assets',
   'secrets',
+  'setup-read',
   'login',
   'account',
 ]);

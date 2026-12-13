@@ -29,11 +29,15 @@ function cliLayer(options: LaunchOptions, profile: string): Layer {
   if (options.port !== undefined) server.port = options.port;
   return { name: 'command-line', value: { config_version: 1, server, default_profile: profile } };
 }
-export function configuration(options: LaunchOptions): {
+export function configuration(
+  options: LaunchOptions,
+  starter?: ConfigLayer,
+): {
   config: EffectiveConfig;
   cwd: string;
   statePath: string;
   home: string;
+  canCreateDefault: boolean;
 } {
   const cwd = folder(options.cwd);
   const home = options.home ?? globalFolder();
@@ -43,16 +47,9 @@ export function configuration(options: LaunchOptions): {
     ? parseConfig(readLayer(`${cwd}/.ovh/config.toml`) ?? { config_version: 1 })
     : ({ config_version: 1 } as const);
   const profileName = selectedProfile(options, project, global);
-  const globalProfile = readLayer(`${home}/profiles/${profileName}/profile.toml`);
-  const projectProfile = trusted
-    ? readLayer(`${cwd}/.ovh/profiles/${profileName}/profile.toml`)
-    : undefined;
-  if (profileName !== 'default' && !globalProfile && !projectProfile)
-    throw new Error('Profile not found');
   const layers: Layer[] = [{ name: 'global', value: global }];
-  if (globalProfile) layers.push({ name: `profile:global:${profileName}`, value: globalProfile });
-  if (projectProfile)
-    layers.push({ name: `profile:project:${profileName}`, value: projectProfile });
+  const profiles = profileLayers({ home, cwd, profileName, trusted }, starter);
+  layers.push(...profiles);
   if (trusted) layers.push({ name: 'project', value: project });
   layers.push(cliLayer(options, profileName));
   const config = effectiveConfig(layers, trusted);
@@ -61,9 +58,36 @@ export function configuration(options: LaunchOptions): {
     config,
     cwd,
     home,
+    canCreateDefault: canCreateDefault(profileName, profiles, global, project),
     statePath: absolute(config.values.state_path ?? `${home}/state/runtime.sqlite`, home),
   };
 }
+function profileLayers(
+  context: { home: string; cwd: string; profileName: string; trusted: boolean },
+  starter: ConfigLayer | undefined,
+): Layer[] {
+  const { home, cwd, profileName, trusted } = context;
+  const global = readLayer(`${home}/profiles/${profileName}/profile.toml`);
+  const project = trusted
+    ? readLayer(`${cwd}/.ovh/profiles/${profileName}/profile.toml`)
+    : undefined;
+  if (profileName !== 'default' && !global && !project) throw new Error('Profile not found');
+  const layers: Layer[] = [];
+  if (global || starter)
+    layers.push({ name: `profile:global:${profileName}`, value: global ?? starter });
+  if (project) layers.push({ name: `profile:project:${profileName}`, value: project });
+  return layers;
+}
+
+function canCreateDefault(
+  name: string,
+  profiles: Layer[],
+  global: ConfigLayer,
+  project: ConfigLayer,
+) {
+  return name === 'default' && !profiles.length && !global.profile && !project.profile;
+}
+
 export function trust(options: LaunchOptions): void {
   const home = options.home ?? globalFolder();
   const global = parseConfig(readLayer(`${home}/config.toml`) ?? { config_version: 1 });

@@ -5,7 +5,8 @@ import { expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { start, createToken } from '@ovh/server';
+import { createToken } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { FakeLive } from '@ovh/live';
 import type {
   AdapterSettingsValues,
@@ -241,12 +242,12 @@ test('a Live setting updates the provider only on the next call, including resum
   }
 });
 
-test('settings support fresh offline profiles without a Live section', async () => {
-  const f = fixtureRuntime('', 'config_version=1\n');
+test('settings support an explicitly selected offline test profile', async () => {
+  const f = fixtureRuntime('', 'config_version=1\n[profile.live]\nadapter="fake"\n');
   try {
     const initial = await f.read();
     expect(initial.selected).toBe('fake');
-    expect(initial.selectedOrigin).toBe('defaults');
+    expect(initial.selectedOrigin).toBe('global');
     expect(state(initial).values).toEqual({ transport: 'websocket' });
     expect(state(initial, 'gpt-live').selectable).toBe(false);
     expect((await f.request(patch({ transport: 'websocket' }, 'fake'))).status).toBe(200);

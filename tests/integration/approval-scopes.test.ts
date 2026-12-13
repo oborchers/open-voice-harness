@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { taskText } from '@ovh/core';
 import { waitAgentTask } from './agent-wait';
 import { approvalTarget } from '../../packages/server/src/platform/approval-target';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { parseId } from '@ovh/core/contracts';
 import type { PendingInput, RequestAnswer } from '@ovh/core/contracts';
 

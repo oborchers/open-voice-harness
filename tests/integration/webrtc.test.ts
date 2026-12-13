@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { GptLive, GptWebRtc, webRtcSession } from '@ovh/live';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 import { LiveConnectionRejected } from '@ovh/core/contracts';

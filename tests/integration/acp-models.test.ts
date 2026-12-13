@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { taskText } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';

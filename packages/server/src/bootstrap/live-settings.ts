@@ -14,7 +14,6 @@ import { parseLiveSettingsInput } from '@ovh/core';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
 import { adapterValues, profileValues, validField, visibleField } from './adapter-profile';
 import type { LiveRegistry } from './live-registry';
-import { defaultLiveAdapter } from './live-registry';
 
 type Profile = RuntimeConfig['profile'];
 type ModelList = (definition: RegisteredLiveAdapter) => Promise<string[]>;
@@ -38,7 +37,9 @@ export function liveSettings(
   const sounds = earconSettings(base, earconPaths);
   const stored = readGroups(path);
   const issues = new Map<string, string>();
-  let overrides = loadLive(stored.live, base.values.profile, defs, registry, issues);
+  let overrides = base.values.profile.live.adapter
+    ? loadLive(stored.live, base.values.profile, defs, registry, issues)
+    : {};
   let soundOverrides = savedGroup('sound', stored.earcons, sounds.validate, {});
   const apply = () => applySettings(base, config, overrides, soundOverrides);
   const get = () => publicSettings(base, config, overrides, { registry, listModels, issues });
@@ -79,9 +80,7 @@ export function liveSettings(
       }
       const adapter = value.adapter ?? overrides.adapter;
       const next = {
-        ...(adapter && adapter !== (base.values.profile.live.adapter ?? defaultLiveAdapter)
-          ? { adapter }
-          : {}),
+        ...(adapter && adapter !== base.values.profile.live.adapter ? { adapter } : {}),
         adapters: Object.fromEntries(versioned),
       };
       const target = mergedProfile(base.values.profile, next);
@@ -105,8 +104,10 @@ async function publicSettings(
 ): Promise<LiveSettings> {
   const { registry, listModels, issues } = context;
   const snapshot = { ...config, values: { ...config.values } };
+  const selected = snapshot.values.profile.live.adapter;
+  if (!selected) throw new InputError('Live setup required');
   return {
-    selected: snapshot.values.profile.live.adapter ?? defaultLiveAdapter,
+    selected,
     selectedOrigin: snapshot.origins['profile.live.adapter'] ?? 'defaults',
     adapters: await Promise.all(
       registry.definitions.map(async (definition) => {
@@ -321,7 +322,7 @@ function originPath(id: string, key: string): string {
 
 function mergedProfile(base: Profile, overrides: LiveSettingsInput): Profile {
   const profile = structuredClone(base);
-  profile.live.adapter = overrides.adapter ?? profile.live.adapter ?? defaultLiveAdapter;
+  if (overrides.adapter) profile.live.adapter = overrides.adapter;
   const adapters = new Map(Object.entries(profile.live.adapters ?? {}));
   for (const [id, block] of Object.entries(overrides.adapters ?? {}))
     adapters.set(id, { ...adapters.get(id), ...block.values });
@@ -336,15 +337,21 @@ function applySettings(
   soundOverrides: EarconSettingsInput,
 ): void {
   const profile = mergedProfile(base.values.profile, overrides);
-  const origins = { ...base.origins };
+  const origins = {
+    ...base.origins,
+    ...Object.fromEntries(
+      Object.entries(config.origins).filter(([field]) => field.startsWith('server.')),
+    ),
+  };
   if (overrides.adapter) origins['profile.live.adapter'] = 'browser-settings';
   for (const [id, block] of Object.entries(overrides.adapters ?? {}))
     for (const key of Object.keys(block.values)) origins[originPath(id, key)] = 'browser-settings';
   applyEarcons(profile, origins, soundOverrides);
   config.values.profile = profile;
   config.origins = origins;
-  config.selectedAdapter = {
-    name: profile.live.adapter!,
-    origin: origins['profile.live.adapter'] ?? 'defaults',
-  };
+  if (profile.live.adapter)
+    config.selectedAdapter = {
+      name: profile.live.adapter,
+      origin: origins['profile.live.adapter'] ?? 'defaults',
+    };
 }

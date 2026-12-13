@@ -115,8 +115,16 @@ export interface LiveModelCatalogPorts {
   get(url: string, authorization: LiveAuthorization): Promise<unknown>;
 }
 
+export interface LiveSetupDefaults {
+  language?: string;
+  prompt?: string;
+  settings: Readonly<Record<string, AdapterSettingValue>>;
+  invalidKey?: (body: unknown) => boolean;
+}
+
 export interface LiveAdapterDefinition<C> {
   descriptor: LiveAdapterDescriptor;
+  setup?: LiveSetupDefaults;
   listModels?(ports: LiveModelCatalogPorts): Promise<string[]>;
   validateOptions?(options: LiveAdapterInput['options']): void;
   validate(raw: LiveAdapterInput): C;
@@ -133,6 +141,7 @@ export interface SelectedLive {
 
 export interface RegisteredLiveAdapter {
   descriptor: LiveAdapterDescriptor;
+  setup?: LiveSetupDefaults;
   listModels?(ports: LiveModelCatalogPorts): Promise<string[]>;
   validateOptions?(options: LiveAdapterInput['options']): void;
   select(raw: LiveAdapterInput): SelectedLive;

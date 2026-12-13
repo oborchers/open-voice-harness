@@ -13,7 +13,7 @@ import type {
   RequestAnswer,
   TaskId,
 } from '@ovh/core/contracts';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { client } from './live-tool-helper';
 import { virtualTime } from '../unit/time';
 

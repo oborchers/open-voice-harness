@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path';
 import { taskText } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { ExternalAgentResult } from '@ovh/core/contracts';
-import { createToken, start } from '@ovh/server';
+import { createToken } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { waitAgentTask } from './agent-wait';
 import { rpc } from './mcp-helper';
 

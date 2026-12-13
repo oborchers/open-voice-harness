@@ -175,6 +175,11 @@ export function TypedMessageInput(data: unknown): data is import('../contracts/g
 export function TypedMessageDelta(data: unknown): data is import('../contracts/generated').TypedMessageDelta;
 export function TypedMessage(data: unknown): data is import('../contracts/generated').TypedMessage;
 export function LiveSettingsInput(data: unknown): data is import('../contracts/generated').LiveSettingsInput;
+export function SetupInput(data: unknown): data is import('../contracts/generated').SetupInput;
+export function SetupIssue(data: unknown): data is import('../contracts/generated').SetupIssue;
+export function SetupError(data: unknown): data is import('../contracts/generated').SetupError;
+export function SetupStatus(data: unknown): data is import('../contracts/generated').SetupStatus;
+export function SetupResult(data: unknown): data is import('../contracts/generated').SetupResult;
 export function LiveSettings(data: unknown): data is import('../contracts/generated').LiveSettings;
 export function EarconSettingsInput(data: unknown): data is import('../contracts/generated').EarconSettingsInput;
 export function EarconSettings(data: unknown): data is import('../contracts/generated').EarconSettings;

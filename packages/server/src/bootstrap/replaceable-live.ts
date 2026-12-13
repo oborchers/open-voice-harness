@@ -12,7 +12,15 @@ export function replaceableLive(
   let current = create();
   const listeners = new Set<(event: LiveEvent) => void>();
   const forward = (event: LiveEvent) => listeners.forEach((listener) => listener(event));
-  let unsubscribe = current.adapter.subscribe(forward);
+  const subscribe = (adapter: LiveAdapter) => {
+    try {
+      return adapter.subscribe(forward);
+    } catch (error) {
+      adapter.close();
+      throw error;
+    }
+  };
+  let unsubscribe = subscribe(current.adapter);
   const adapter: LiveAdapter = {
     get capabilities() {
       return current.adapter.capabilities;
@@ -61,7 +69,7 @@ export function replaceableLive(
       current.adapter.close();
       current = next;
       bindOptionalPorts();
-      unsubscribe = current.adapter.subscribe(forward);
+      unsubscribe = subscribe(next.adapter);
     },
   };
 }

@@ -300,8 +300,10 @@ for (const denyEffect of [false, true]) {
     const options = configured(peer.url);
     put(
       join(options.home, 'config.toml'),
-      readFileSync(join(options.home, 'config.toml'), 'utf8') +
-        '\n[profile.agent_jobs]\nagents=["worker"]\n',
+      readFileSync(join(options.home, 'config.toml'), 'utf8').replace(
+        'adapter="gpt-live"',
+        'adapter="fake"',
+      ) + '\n[profile.agent_jobs]\nagents=["worker"]\n',
     );
     if (denyEffect)
       put(

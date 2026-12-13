@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { appendFileSync, writeSync } from 'node:fs';
 import { summaryDriver } from './recovery-summary-driver';
 import { join } from 'node:path';
-import { start } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { FakeAgent } from '@ovh/agents';
 import { taskText } from '@ovh/core';
 import { definition } from '@ovh/tools';

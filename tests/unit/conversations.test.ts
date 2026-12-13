@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
 import { conversationId, messageScope } from '@ovh/core';
+const fakeConfig = () =>
+  effectiveConfig(
+    [{ name: 'test', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
+    false,
+  );
 import { parseId } from '@ovh/core/contracts';
 import type {
   ConversationPage,
@@ -15,7 +20,7 @@ import { harness, clock } from './helpers';
 function fixture(live?: RuntimeConfig['profile']['live']) {
   const h = harness();
   const first = h.store.resume('/project');
-  const config = effectiveConfig([], false);
+  const config = fakeConfig();
   if (live)
     Object.assign(config.values.profile, {
       live: {

@@ -87,7 +87,7 @@ The back-channel MCP server is available at `POST /mcp`. See `docs/backchannel.m
 for per-request Tasks negotiation and ordinary-tool fallback. Outbound MCP
 configuration and local hooks are described below.
 
-`profile.live.adapter` selects the voice adapter and defaults to `fake`.
+`profile.live.adapter` selects the voice adapter. An unconfigured server requires setup.
 `GET /v1/config/effective` includes
 `selectedAdapter` with the selected name and its configuration origin.
 Selectors for extensible components (adapter, detector, transport and idle policy)
@@ -107,6 +107,36 @@ To start with empty state, keep your current database and set `state_path` in
 your OVH configuration to an unused path, for example
 `state_path = "state/runtime-v1.sqlite"`. Conversation history, tokens and other
 state stay in the original database. OVH has no schema migration.
+
+## First-run setup
+
+On a fresh home, the HTTP listener serves assets and the setup status before
+the voice runtime starts. Live entry points return HTTP 503 with code
+`setup_required` until the configuration can start a call. Offline test
+installations can explicitly select the `fake` adapter in their profile.
+
+`GET /v1/setup` returns only `{"status":"setup_required"}` or
+`{"status":"ready"}`. The local operator and signed-in public operators can
+read it. `POST /v1/setup` accepts JSON with `provider` (`gpt-live` or
+`gemini-live`) and `key`. Submit the request directly to the shared loopback
+listener with no configured public URL. Use a matching Origin for a browser
+request. The separate agent listener and bearer credentials have no setup access.
+
+The server checks whether the key can list the selected Live model. It saves
+the key as an installation-scoped secret reference and creates
+`profiles/default/profile.toml` in the server home. The new profile enables
+voice with an empty tool and external tool server list and with search disabled.
+The success response reports whether the key was stored in the keychain
+(`bun`) or in a mode-0600 file (`file`). The file option is the fallback
+when the Linux keychain is unavailable.
+
+Complete setup locally with the same server home before enabling a public URL
+or starting a tunnel. For an existing profile, repair its configured credential
+reference using the local secret settings, `ovh secrets set`, or the configured
+environment or credential manager. If profile creation fails after key storage,
+the server removes the newly stored key. If the store cannot remove it,
+retry with the same key. If activation fails after the profile was saved,
+restart the server with the same home to load it.
 
 ## Text conversation and task attachments
 

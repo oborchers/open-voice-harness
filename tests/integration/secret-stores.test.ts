@@ -178,10 +178,13 @@ test('terminal input never echoes, restores raw mode on submit and SIGINT', asyn
 test('Bun API binding uses only an isolated service; tests cannot use the default service', async () => {
   const get = spyOn(Bun.secrets, 'get').mockResolvedValue('native-sentinel');
   const set = spyOn(Bun.secrets, 'set').mockResolvedValue(undefined);
+  const remove = spyOn(Bun.secrets, 'delete').mockResolvedValue(true);
   try {
     expect(() => secretStore('bun', { home: '/unused' })).toThrow('bun: invalid');
     const store = secretStore('bun', options);
     await store.set('openai', 'native-sentinel');
+    await store.remove!('openai');
+    expect(remove).toHaveBeenCalledWith({ service: options.service, name: 'openai' });
     expect(await store.get('openai')).toBe('native-sentinel');
     expect(get).toHaveBeenCalledWith({ service: options.service, name: 'openai' });
     expect(set).toHaveBeenCalledWith({
@@ -192,6 +195,7 @@ test('Bun API binding uses only an isolated service; tests cannot use the defaul
   } finally {
     get.mockRestore();
     set.mockRestore();
+    remove.mockRestore();
   }
 });
 

@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { ModelStep, TypedMessage } from '@ovh/core/contracts';
-import { createToken, start } from '@ovh/server';
+import { createToken } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
 import { fakeIdp } from '../fixtures/oidc-provider';
 import { post, rpc } from './mcp-helper';
 
@@ -833,3 +834,56 @@ test('OAuth startup removes abandoned socket directories and keeps live owners',
   expect(existsSync(active)).toBe(true);
   app.runtime.close();
 });
+
+test('the setup status is visible to an authenticated browser only and public setup writes are forbidden', async () => {
+  const f = fixture();
+  const token = createToken(f.options, 'setup-agent');
+  const modelCalls = spyOnSetup();
+  const app = launch(f, { liveModelGet: modelCalls.get });
+  const grant = await authorizeOperator(app, await client(app));
+  const oauthToken = (await tokens(await app.request('/token', form(grant.exchange)))).access_token;
+  const operator = { Cookie: grant.session };
+  const path = '/v1/setup';
+  const visible = await app.request(path, { headers: operator });
+  expect(visible.status).toBe(200);
+  expect(await visible.json()).toEqual({ status: 'ready' });
+  for (const method of ['GET', 'POST']) {
+    const body =
+      method === 'POST'
+        ? JSON.stringify({ provider: 'gpt-live', key: 'synthetic-setup-key' })
+        : undefined;
+    const init = { method, ...(body ? { body } : {}) };
+    for (const identity of [authorization(token), authorization(oauthToken), {}]) {
+      const response = await app.request(path, {
+        ...init,
+        headers: { ...identity, 'Content-Type': 'application/json' },
+      });
+      expect([401, 404]).toContain(response.status);
+    }
+    const agent = await fetch(new URL(path, app.runtime.apiUrl), {
+      ...init,
+      headers: authorization(token),
+    });
+    expect(agent.status).toBe(404);
+  }
+  expect(
+    (
+      await app.request(path, {
+        ...json({ provider: 'gpt-live', key: 'synthetic-setup-key' }),
+        headers: { ...operator, Origin: origin, 'Content-Type': 'application/json' },
+      })
+    ).status,
+  ).toBe(404);
+  expect(modelCalls.calls).toEqual([]);
+});
+
+function spyOnSetup() {
+  const calls: string[] = [];
+  return {
+    calls,
+    get: (url: string) => {
+      calls.push(url);
+      return Promise.reject(new Error('Unexpected public model list request'));
+    },
+  };
+}

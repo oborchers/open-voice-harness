@@ -2,7 +2,7 @@ import type { AudioRelay, ClientLink } from '@ovh/core/contracts';
 
 interface AudioListener {
   relay: AudioRelay;
-  authorize(request: Request): Response | undefined;
+  authorize(request: Request): Response | undefined | Promise<Response | undefined>;
   valid?(request: Request): boolean;
   watch?(request: Request, expired: () => void): () => void;
 }
@@ -29,10 +29,10 @@ export function listen(
     idleTimeout: 0,
     // Accommodate the maximum 100 MiB upload after base64 encoding. Ingress enforces profile limits.
     maxRequestBodySize: 140 * 1024 * 1024,
-    fetch(request, server) {
+    async fetch(request, server) {
       if (new URL(request.url).pathname !== '/v1/audio' || !audio)
         return fetch(request, server.requestIP(request)?.address);
-      const rejected = audio.authorize(request);
+      const rejected = await audio.authorize(request);
       if (rejected) return rejected;
       const protocols = request.headers
         .get('sec-websocket-protocol')
