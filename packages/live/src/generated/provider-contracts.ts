@@ -80,6 +80,7 @@ export interface GptSessionUpdate {
   event_id: string;
   session: {
     delegation: {
+      type: "responses";
       responses: {
         model: string;
         reasoning?: {

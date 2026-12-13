@@ -129,7 +129,7 @@ test('Live choices persist per folder and profile, including custom provider val
       { extra: true },
       { adapter: 'fake', ...patch({ transport: 'webrtc' }, 'fake') },
       patch({ api_key: 'env:FIXTURE' }, 'fake'),
-      patch({ responsesModel: 'test' }),
+      patch({ responsesModel: '   ' }),
       patch({ endpoint: 'fixture' }),
       { adapters: { fake: { configVersion: 99, values: {} } } },
       JSON.parse('{"adapters":{"constructor":{"configVersion":1,"values":{}}}}'),

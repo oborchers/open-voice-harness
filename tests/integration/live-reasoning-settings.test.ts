@@ -1,0 +1,148 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AdapterSettingsValues, LiveSettings } from '@ovh/core/contracts';
+import { startTestRuntime } from '../fixtures/runtime';
+import { client, provider } from './live-tool-helper';
+
+const id = 'gpt-live';
+const config = `config_version=1
+[profile]
+prompt="Fixture"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+responsesModel="gpt-6-luna"
+transport="websocket"
+[profile.live.adapters.gpt-live.options.responses.reasoning]
+effort="none"
+summary="concise"
+`;
+
+function fixture() {
+  const home = mkdtempSync(join(tmpdir(), 'ovh-live-reasoning-settings-'));
+  writeFileSync(join(home, 'config.toml'), config);
+  const peer = provider();
+  const options = { cwd: home, home, port: 0 };
+  const ports = {
+    liveSockets: peer.factory,
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+  };
+  let runtime = startTestRuntime(options, ports);
+  const request = (values?: AdapterSettingsValues) => {
+    const url = new URL('/v1/settings/live', runtime.url);
+    return fetch(url, {
+      method: values ? 'PUT' : 'GET',
+      headers: { Origin: url.origin },
+      ...(values
+        ? { body: JSON.stringify({ adapters: { [id]: { configVersion: 1, values } } }) }
+        : {}),
+    });
+  };
+  const read = async (values?: AdapterSettingsValues) =>
+    (await (await request(values)).json()) as LiveSettings;
+  const adapter = (settings: LiveSettings) =>
+    settings.adapters.find(({ descriptor }) => descriptor.id === id)!;
+  return {
+    peer,
+    request,
+    read,
+    adapter,
+    connect: (cleanup: (() => void)[]) => client(runtime.url, cleanup),
+    restart() {
+      runtime.close();
+      runtime = startTestRuntime(options, ports);
+    },
+    close() {
+      runtime.close();
+      rmSync(home, { recursive: true, force: true });
+    },
+  };
+}
+
+test('the effective pair is validated and profile inheritance differs from provider default', async () => {
+  const f = fixture();
+  try {
+    expect(f.adapter(await f.read()).defaults['responsesEffort']).toBe('none');
+    const invalid = await f.request({ responsesModel: 'gpt-6.2-sol' });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.text()).toContain('Reasoning effort');
+    expect(f.adapter(await f.read()).overrides).toEqual({});
+
+    const saved = await f.read({
+      responsesModel: 'gpt-6.2-sol',
+      responsesEffort: 'provider-default',
+    });
+    expect(saved.call).toMatchObject({ status: 'next-call', model: 'gpt-6.2-sol' });
+    expect(saved.call).not.toHaveProperty('reasoningEffort');
+    f.restart();
+    expect(f.adapter(await f.read()).values['responsesEffort']).toBe('provider-default');
+    const reset = await f.read({});
+    expect(f.adapter(reset).values['responsesEffort']).toBe('none');
+    expect(f.adapter(reset).overrides).toEqual({});
+
+    const custom = await f.read({ responsesModel: 'gpt-5.6-luna', responsesEffort: 'none' });
+    expect(f.adapter(custom).values['responsesModel']).toBe('gpt-5.6-luna');
+    const blocked = await f.request({ responsesModel: 'gpt-6.3-astra', responsesEffort: 'none' });
+    expect(blocked.status).toBe(400);
+  } finally {
+    f.close();
+  }
+});
+
+async function nextCommand(peer: ReturnType<typeof provider>, count: number) {
+  for (let i = 0; i < 100; i++) {
+    const updates = peer.requests.filter((item) => item['type'] === 'session.update');
+    if (updates.length === count) return updates.at(-1)!;
+    await Bun.sleep(5);
+  }
+  throw new Error(`Fixture did not receive update ${count}`);
+}
+
+test('overlapping PUTs keep the latest saved pair and ignore stale provider results', async () => {
+  const f = fixture();
+  const cleanup = [f.close];
+  try {
+    await f.connect(cleanup);
+    const first = f.read({ responsesModel: 'gpt-6.1-terra', responsesEffort: 'low' });
+    const firstEvent = await nextCommand(f.peer, 1);
+    const firstPending = (await f.read()).call!;
+    expect(firstPending).toMatchObject({ status: 'pending', model: 'gpt-6.1-terra' });
+
+    const latest = f.read({ responsesModel: 'gpt-6.3-astra', responsesEffort: 'high' });
+    const latestEvent = await nextCommand(f.peer, 2);
+    const latestPending = (await f.read()).call!;
+    expect(latestPending).toMatchObject({ status: 'pending', model: 'gpt-6.3-astra' });
+    expect(latestPending.changeId).not.toBe(firstPending.changeId);
+    f.peer.receive({ type: 'session.updated', client_event_id: firstEvent['event_id'] });
+    expect((await f.read()).call).toEqual(latestPending);
+
+    f.peer.receive({
+      type: 'error',
+      error: {
+        type: 'invalid_request_error',
+        message: 'Fixture rejection',
+        client_event_id: latestEvent['event_id'],
+      },
+    });
+    const result = await latest;
+    expect(result.call).toMatchObject({
+      changeId: latestPending.changeId,
+      status: 'rejected',
+      model: 'gpt-6.3-astra',
+      reasoningEffort: 'high',
+      previousModel: 'gpt-6.1-terra',
+      message: 'Fixture rejection',
+    });
+    expect(f.adapter(result).overrides).toEqual({
+      responsesModel: 'gpt-6.3-astra',
+      responsesEffort: 'high',
+    });
+    await first;
+    expect((await f.read()).call).toEqual(result.call);
+    expect(f.peer.requests.filter((item) => item['type'] === 'session.start')).toHaveLength(1);
+  } finally {
+    for (const close of cleanup.reverse()) close();
+  }
+});

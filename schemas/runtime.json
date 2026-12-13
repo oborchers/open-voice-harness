@@ -58,6 +58,7 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "type": { "const": "responses" },
                 "responses": {
                   "type": "object",
                   "additionalProperties": false,
@@ -82,7 +83,7 @@
                   "required": ["model"]
                 }
               },
-              "required": ["responses"]
+              "required": ["type", "responses"]
             }
           },
           "required": ["delegation"]

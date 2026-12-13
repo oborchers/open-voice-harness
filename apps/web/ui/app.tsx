@@ -277,8 +277,24 @@ function SettingsStatus({ ws, leave }: { ws: Workspace; leave: () => void }) {
   );
 }
 
+function useAnswerFeedback(ports: Ports, closePanels: () => void) {
+  const [notice, setNotice] = useState<string>();
+  const send: Answer = async (value) => {
+    setNotice(undefined);
+    try {
+      await ports.api.answer(value);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && error.reason) {
+        closePanels();
+        setNotice(error.reason);
+      }
+      throw error;
+    }
+  };
+  return { notice, send, dismiss: () => setNotice(undefined) };
+}
+
 function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
-  const [answerNotice, setAnswerNotice] = useState<string>();
   const panels = usePanels(ports);
   const auth = useAuth(ports);
   const settings = useSettingsEntry(ports, panels.close);
@@ -288,19 +304,9 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
     calling: ws.calling,
     refreshKey: `${ws.live ?? ws.viewed ?? ''}:${connected}`,
   });
-  const sendAnswer: Answer = async (value) => {
-    setAnswerNotice(undefined);
-    try {
-      await ports.api.answer(value);
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409 && error.reason) {
-        panels.close();
-        setAnswerNotice(error.reason);
-      }
-      throw error;
-    }
-  };
-  const answer: Answer | undefined = auth && auth !== 'signed-out' ? sendAnswer : undefined;
+  const answerFeedback = useAnswerFeedback(ports, panels.close);
+  const answer: Answer | undefined =
+    auth && auth !== 'signed-out' ? answerFeedback.send : undefined;
   // The live transcript carries its own "Waiting for approval" line.
   const viewedLive = ws.viewed && ws.viewed === ws.live;
   return (
@@ -326,12 +332,12 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
             toggleTasks={panels.toggleTasks}
             toggleTheme={theme.toggle}
           />
-          {answerNotice && (
+          {answerFeedback.notice && (
             <div className="flex items-center justify-between gap-2 px-4 py-1 text-sm text-warn">
               <p role="alert" className="max-h-24 min-w-0 overflow-auto break-words">
-                {answerNotice}
+                {answerFeedback.notice}
               </p>
-              <Button size="sm" variant="ghost" onClick={() => setAnswerNotice(undefined)}>
+              <Button size="sm" variant="ghost" onClick={answerFeedback.dismiss}>
                 Dismiss
               </Button>
             </div>

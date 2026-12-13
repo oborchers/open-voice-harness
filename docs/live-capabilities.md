@@ -44,7 +44,7 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Interruption | [Full-duplex speech][openai-live] | Local | OVH detects speech locally so the browser can stop playback. Provider output alone cannot establish what the caller heard. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
-| Responses backend | [Model-specific reasoning effort][openai-tools] | GPT-6 Luna at setup on WebRTC and WebSocket | [GPT-6 Luna][openai-luna] supports `none`, `low`, `medium`, `high`, `xhigh`, and `max`. Profiles can select another Responses model. |
+| Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On WebRTC and WebSocket, the model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. Client delegation keeps its own backend. |
 | Provider-run tools | [Responses tools including web search][openai-tools] | web_search, file_search, code_interpreter, image_generation | Tools run only when the profile enables them. Local shell, computer, patch and remote MCP execution stay behind the local tool gate. |
 | Responses tool rounds | [Multiple calls per response][openai-tools] | Parallel reads and ordered effects | The request passes the provider setting only if set. The server groups calls and finishes the results before continuing. |
 | Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Strict mode uses the supported schema projection. All calls still use the local argument validator. |
@@ -56,6 +56,29 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Keep the same provider session | [Attach controls to an active session][openai-sideband] | Unsupported | WebRTC reattaches to the active media session after losing its control connection. Only the control channel reconnects. |
 | Fork a stored provider session | [Fork a finalized recording][openai-fork] | Supported | GPT-Live 1 and 1.1 use the [WebSocket][openai-fork-ws] or [WebRTC][openai-fork-rtc] fork endpoint when storage is enabled and settings can be inherited or overridden. |
 | Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. |
+
+### Responses models
+
+These choices apply to the GPT-Live Responses backend on WebSocket and WebRTC.
+The offered effort levels follow the model pages. For Sol, the model page
+explicitly excludes `none`. For custom model IDs, the picker offers all effort
+levels used by the built-in choices. The provider can reject an unsupported pair.
+An empty default in the table means the picker has no documented fixed default.
+
+| Model | Effort choices | Default | Source | Checked |
+| --- | --- | --- | --- | --- |
+| `gpt-6-luna` | none, low, medium, high, xhigh, max | medium | [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | 2026-12-13 |
+| `gpt-6.1-terra` | none, low, medium, high, xhigh, max | medium | [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | 2026-12-13 |
+| `gpt-6.2-sol` | low, medium, high, xhigh, max | | [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | 2026-12-13 |
+| `gpt-6.3-astra` | low, medium, high, xhigh, max | | [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | 2026-12-13 |
+
+Choose **Use profile setting** to inherit that profile's reasoning effort.
+Choose **Provider default** to omit effort at startup. A running session
+uses a documented model default to replace a prior explicit choice. When
+there is no documented default, this change may have to wait for the next call.
+The [session update reference][openai-update] describes the update payload.
+Its effort enum omits `max`, which the model pages list. This discrepancy
+leaves live acceptance of `max` unconfirmed.
 
 ### GPT-Live playback evidence
 
@@ -278,6 +301,7 @@ delegation.
 [openai-context]: https://developers.openai.com/api/docs/guides/live-conversations
 [openai-context-ack]: https://developers.openai.com/api/docs/guides/live-conversations#understand-when-context-reaches-the-model
 [openai-tools]: https://developers.openai.com/api/docs/guides/live-delegation
+[openai-update]: https://developers.openai.com/api/reference/resources/live#session-update-config
 [openai-luna]: https://developers.openai.com/api/docs/models/gpt-6-luna
 [openai-sideband]: https://developers.openai.com/api/reference/resources/live/sideband-websocket
 [openai-fork]: https://developers.openai.com/api/docs/guides/live-conversations#store-and-fork-a-session

@@ -12,6 +12,8 @@
 
 ### Added
 
+- Choose the GPT-Live reasoning model and effort in Models settings or beside the message field. The choice is saved for the profile, and an active call reports whether OpenAI applied the update.
+
 - `GET /v1/settings/secrets` lists key references and whether they are set, without values.
 - `GET /v1/settings/effective` reports the profile name.
 

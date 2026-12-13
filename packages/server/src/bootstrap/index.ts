@@ -30,14 +30,9 @@ import {
   startListeners,
 } from './listeners';
 import type { ApiOptions } from '../ingress/api';
-import { MessageMcp } from '../ingress/mcp';
+import { handleMcp, MessageMcp } from '../ingress/mcp';
 import { mcpTransport } from '../platform/mcp-transport';
-import {
-  backendSender,
-  jobCredential,
-  principal,
-  type RequestIdentity,
-} from '../ingress/credentials';
+import { type RequestIdentity } from '../ingress/credentials';
 import { remoteOAuth } from './oauth';
 import { discardHearingCapture, startHearingCapture } from '../platform/hearing-capture';
 import { bindPolicy, isLoopback } from '../ingress/security';
@@ -411,16 +406,6 @@ function createOwnedRuntime(
     voice.close();
     throw error;
   }
-}
-
-function handleMcp(mcp: MessageMcp, request: Request, identity: RequestIdentity) {
-  return mcp.handle(
-    request,
-    principal(identity),
-    jobCredential(identity),
-    identity.sender,
-    backendSender(identity),
-  );
 }
 
 function runtimeApi(

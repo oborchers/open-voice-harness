@@ -5,6 +5,7 @@ import { Button } from '../button';
 import { cn } from '../cn';
 import { useMedia } from '../hooks';
 import type { LivePreferences } from '../live-preferences';
+import { reasoningSettings } from '../reasoning-controls';
 import { LiveContent, PageContent, type ContentProps } from './content';
 import { groups, pageOf, pathOf, root, type PageId } from './pages';
 
@@ -80,10 +81,12 @@ function PageHead({
   page,
   title,
   heading,
+  reasoning,
 }: {
   page: PageId;
   title: boolean;
   heading: Ref<HTMLHeadingElement>;
+  reasoning: boolean;
 }) {
   const { label, description, chips } = pageOf(page);
   return (
@@ -97,7 +100,7 @@ function PageHead({
       </h2>
       <p className="text-sm text-muted">{description}</p>
       <ul aria-label="Applies to" className="flex flex-wrap gap-2">
-        {chips.map((chip) => (
+        {(reasoning ? [...chips, 'Reasoning: next answer'] : chips).map((chip) => (
           <li key={chip} className="rounded-full bg-soft px-2.5 py-0.5 text-xs text-muted">
             {chip}
           </li>
@@ -232,7 +235,14 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
               </div>
             )}
             <div hidden={list}>
-              <PageHead page={shown} title={!phone} heading={phone ? null : heading} />
+              <PageHead
+                page={shown}
+                title={!phone}
+                heading={phone ? null : heading}
+                reasoning={
+                  shown === 'models' && Boolean(reasoningSettings(livePreferences.settings))
+                }
+              />
               <LiveContent preferences={livePreferences} env={env} page={shown} />
               {!list && <PageContent key={shown} {...content} page={shown} profile={profile} />}
             </div>

@@ -185,7 +185,7 @@ const modelOption = ({ id, label }: (typeof responsesModels)[number]) => ({ valu
 
 const responsesSettings: LiveAdapterDescriptor['settings'] = [
   {
-    ...choice('responsesModel', 'Model', [
+    ...optionalChoice('responsesModel', 'Model', [
       modelOption(firstResponsesModel),
       ...otherResponsesModels.map(modelOption),
     ]),
@@ -193,7 +193,7 @@ const responsesSettings: LiveAdapterDescriptor['settings'] = [
     customChoice: true,
   },
   {
-    ...choice('responsesEffort', 'Reasoning effort', [
+    ...optionalChoice('responsesEffort', 'Reasoning effort', [
       { value: 'provider-default', label: 'Provider default' },
       ...responsesEfforts.map((value) => ({
         value,

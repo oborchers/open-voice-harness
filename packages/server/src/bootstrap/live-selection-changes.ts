@@ -12,6 +12,7 @@ type Profile = RuntimeConfig['profile'];
 interface Runtime {
   audio: { callActive: boolean };
   liveProvider(): LiveAdapter;
+  liveAdapterId(): string;
 }
 
 export function liveSelectionChanges(
@@ -20,12 +21,12 @@ export function liveSelectionChanges(
   identity: Identity,
 ) {
   const statuses = new WeakMap<LiveAdapter, LiveSelectionStatus>();
-  const activeAdapter = (id: SessionId) => {
+  const activeRuntime = (id: SessionId) => {
     const runtime = runtimeFor(id);
-    return runtime?.audio.callActive ? runtime.liveProvider() : undefined;
+    return runtime?.audio.callActive ? runtime : undefined;
   };
   const get = (id: SessionId) => {
-    const adapter = activeAdapter(id);
+    const adapter = activeRuntime(id)?.liveProvider();
     return adapter && statuses.get(adapter);
   };
   const selection = (profile: Profile) => {
@@ -48,9 +49,14 @@ export function liveSelectionChanges(
         return get(id);
 
       const changeId = identity.next('reasoning');
-      const adapter = activeAdapter(id);
       const next = { ...current, changeId, status: 'next-call' } as const;
-      if (!adapter?.updateDelegation) return next;
+      const runtime = activeRuntime(id);
+      if (!runtime || runtime.liveAdapterId() !== after.live.adapter) return next;
+      const adapter = runtime.liveProvider();
+      if (!adapter.updateDelegation) {
+        statuses.set(adapter, next);
+        return next;
+      }
 
       statuses.set(adapter, { ...next, status: 'pending' });
       await adapter.updateDelegation(current, changeId, (status) => {

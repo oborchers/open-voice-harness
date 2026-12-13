@@ -1,3 +1,4 @@
+import { verifyBackendModels, verifyClientUpdate } from './gpt-reasoning';
 import { expect } from 'bun:test';
 import { profileText } from '@ovh/core';
 import type { LiveCase, LiveFixture, LiveProbe } from '../live';
@@ -127,6 +128,9 @@ export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((mode
             await probe('hosted:' + type, () => {
               verifyHostedTool(f, type);
             });
+        if (delegation === 'responses' && variant === 'configured')
+          await verifyBackendModels(f, probe);
+        if (delegation === 'client') await verifyClientUpdate(f);
         finishUsage(f);
         await probe('fork', () => verifyFork(f, transport, delegation));
       },

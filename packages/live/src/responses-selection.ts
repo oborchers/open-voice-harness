@@ -12,3 +12,11 @@ export function responsesSelection(
     ...(effort && effort !== 'provider-default' ? { reasoningEffort: effort } : {}),
   };
 }
+
+export function responsesReasoning(options: GptConnectionOptions) {
+  const effort = responsesSelection(options)?.reasoningEffort;
+  const summary = options.provider?.responses?.reasoning?.summary;
+  return effort || summary
+    ? { reasoning: { ...(summary ? { summary } : {}), ...(effort ? { effort } : {}) } }
+    : {};
+}

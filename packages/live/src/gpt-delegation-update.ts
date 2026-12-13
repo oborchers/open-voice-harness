@@ -98,27 +98,36 @@ export class GptDelegationUpdate {
       this.finish(change, 'next-call');
       return;
     }
-    const reasoning = {
-      ...(this.summary ? { summary: this.summary } : {}),
-      ...(effort ? { effort } : {}),
-    };
     const eventId = `delegation_update_${change.id}`;
     const previous = this.attempts.get(eventId)?.previous ?? this.confirmed;
     const attempt = { change, previous, acknowledged: false };
     this.attempts.set(eventId, attempt);
-    if (
-      this.send({
-        type: gptProviderEvents.updateSession,
-        event_id: eventId,
-        session: {
-          delegation: { responses: { model, ...(effort || this.summary ? { reasoning } : {}) } },
-        },
-      })
-    ) {
+    if (this.send(this.payload(eventId, model, effort))) {
       this.sentEffort ||= Boolean(effort);
     } else {
       this.attempts.delete(eventId);
     }
+  }
+
+  private payload(
+    eventId: string,
+    model: string,
+    effort: LiveDelegationSelection['reasoningEffort'],
+  ): GptSessionUpdate {
+    const reasoning = {
+      ...(this.summary ? { summary: this.summary } : {}),
+      ...(effort ? { effort } : {}),
+    };
+    return {
+      type: gptProviderEvents.updateSession,
+      event_id: eventId,
+      session: {
+        delegation: {
+          type: 'responses',
+          responses: { model, ...(effort || this.summary ? { reasoning } : {}) },
+        },
+      },
+    };
   }
 
   event(type: string, event: Record<string, unknown>): boolean {
