@@ -1406,3 +1406,18 @@ test('keys stay repairable while the profile cannot talk yet', async () => {
   await render(app);
   expect(page()).toContain('saved-key');
 });
+
+test('a page that may not load says why', async () => {
+  const app = fakes();
+  app.ports.api.secrets = () => Promise.reject(new ApiError(401));
+  await settings(app);
+  await click('API keys');
+  expect(get('Sign in to view these settings').getAttribute('href')).toBe('/auth/login');
+  app.ports.api.secrets = () => Promise.reject(new ApiError(403));
+  await click('Models');
+  await click('API keys');
+  expect(activePanel().textContent).toContain('This browser may not view these settings.');
+  app.ports.api.secrets = () => Promise.resolve({ keys: [] });
+  await click('Try again');
+  expect(activePanel().textContent).toContain('Your profile refers to no keys.');
+});
