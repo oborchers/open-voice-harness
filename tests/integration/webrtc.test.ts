@@ -391,8 +391,10 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   });
   await b.until('ready');
   await b.until('connection', 'webrtc_answer');
-  expect(p.requests[0]!.body).toHaveProperty('session');
-  expect((p.requests[0]!.body as { session: object }).session).not.toHaveProperty('idle_timeout_s');
+  const { session } = p.requests[0]!.body as { session: { instructions: string } };
+  expect(session).not.toHaveProperty('idle_timeout_s');
+  expect(session.instructions).toContain('„Mhm“ oder „Alles klar“');
+  expect(session.instructions).not.toContain('Wait until the caller has finished speaking');
   b.send({ type: 'finish' });
   await b.closed;
   await p.finalized;

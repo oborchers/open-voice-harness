@@ -10,6 +10,8 @@
 - The start page no longer shows the working folder. Settings show the folder and profile.
 - The app can no longer be shown inside a frame on another page, because keys are entered in it.
 
+- With GPT-Live WebRTC standby enabled (`profile.idle.policy = "auto"`), inference now waits for speech at startup and after standby. OVH sends `wake_policy.type = "speech"` even when the threshold uses the provider default.
+
 ### Added
 
 - `GET /v1/settings/secrets` lists key references and whether they are set, without values.
@@ -18,7 +20,6 @@
 ### Fixed
 
 - GPT-Live now receives instructions to wait until the caller finishes and avoid spoken listening cues on WebRTC and WebSocket. The voice settings identify speech sensitivity as a local control.
-- GPT-Live WebRTC sends a speech wake policy when standby is enabled, even when the wake threshold uses the provider default.
 - Switching between Models and Voice & audio during a save preserves both changes.
 - Settings return to the right page after sign-in, and Back to app works after opening a direct link.
 - Resizing keeps the default Models view and preserves focus on controls that stay visible.
