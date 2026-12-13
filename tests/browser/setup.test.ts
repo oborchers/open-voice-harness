@@ -92,6 +92,21 @@ function localPeer(page: Page, connected: () => void): WebRtcProvider {
   };
 }
 
+/** The setup flow exercises real SDP. Headless workers may have no routable local candidate pair. */
+async function observeLocalAnswer(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    class SetupPeer extends RTCPeerConnection {
+      override async setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
+        await super.setRemoteDescription(description);
+        if (description.type !== 'answer') return;
+        Object.defineProperty(this, 'connectionState', { value: 'connected' });
+        this.dispatchEvent(new Event('connectionstatechange'));
+      }
+    }
+    window.RTCPeerConnection = SetupPeer;
+  });
+}
+
 function setupRuntime(useEnvironment: boolean, page: Page) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-setup-'));
   const keys = new Map<string, string>();
@@ -256,6 +271,7 @@ for (const { name, ...layout } of layouts) {
     const { runtime, home, keys, modelChecks, connected } = setupRuntime(useEnvironment, page);
     try {
       page.setDefaultTimeout(7500);
+      if (!useEnvironment) await observeLocalAnswer(page);
       await page.goto(runtime.url);
       await reachKeyStep(page, name, useEnvironment);
       if (useEnvironment) {

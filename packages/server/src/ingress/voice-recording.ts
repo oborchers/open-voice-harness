@@ -39,6 +39,8 @@ export function connectVoiceProvider(
   const start = (source?: LiveRecordingCheckpoint) => {
     if (!callbacks.current()) return;
     try {
+      if (live.negotiate)
+        store.recordEvent(sessionId, 'call.startup', { phase: 'context_preparing' });
       const input = {
         ...context.input(),
         ...resolved.detection,
@@ -48,7 +50,10 @@ export function connectVoiceProvider(
         ...restoration(store, sessionId, profile),
       };
       const fork = input.instructionOverflow ? undefined : source;
-      live.connect(input, policy ? recordingConnection(context, input, policy, fork) : undefined);
+      const recording = policy ? recordingConnection(context, input, policy, fork) : undefined;
+      if (live.negotiate)
+        store.recordEvent(sessionId, 'call.startup', { phase: 'context_prepared' });
+      live.connect(input, recording);
     } catch (error) {
       callbacks.failed(error);
     }

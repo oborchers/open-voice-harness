@@ -133,6 +133,9 @@ export function SetupGate({
   const theme = useTheme(ports);
   const { api, env } = ports;
   const { status, setStatus, error, retry } = useSetupStatus(api);
+  useEffect(() => {
+    if (status?.preloadVoiceDetector && env.route.path() === '/') ports.warmVoiceDetector?.();
+  }, [status, env, ports]);
   const [progress, setProgress] = useState(() => env.readSetupProgress());
   const [result, setResult] = useState<SetupResult>();
   const update = useCallback(

@@ -17,6 +17,7 @@ export interface Ports {
   device?: { mobile: MobileCall; diagnostics: CallDiagnostics };
   env: BrowserEnv;
   createCall: (changed: (state: CallState) => void) => Call;
+  warmVoiceDetector?(): void;
   subscribe: (consumer: EventConsumer) => ReturnType<typeof connectEvents>;
 }
 

@@ -7,6 +7,7 @@ import { quoted } from './protocol';
 
 // Source: docs/runtime-contract.md.
 export const gptAppendTokens = 500;
+export const startupInstructionEvent = 'startup_instruction_';
 let tokenizer: typeof Tokenizer | undefined;
 
 export function preloadTokenizer(): void {
@@ -69,7 +70,6 @@ export function instructionAppends(parts: string[], eventId: string): string[] {
     }),
   );
 }
-
 const typedReceiptMs = 30_000;
 
 export interface PendingInjection {

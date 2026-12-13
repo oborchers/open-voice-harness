@@ -224,11 +224,17 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
       expect(JSON.stringify(rtc.sessions[0])).toContain('Reply in the language the user speaks');
       expect(JSON.stringify(rtc.sessions[0])).not.toContain(key);
     }
-    expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
+    expect(await (await fetch(f.route())).json()).toEqual({
+      status: 'ready',
+      preloadVoiceDetector: true,
+    });
     expect(JSON.stringify(f.runtime.store.events(0))).not.toContain(key);
     const restarted = f.restart();
     expect(restarted.config.values.profile.live.adapter).toBe(provider);
-    expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
+    expect(await (await fetch(f.route())).json()).toEqual({
+      status: 'ready',
+      preloadVoiceDetector: true,
+    });
     expect(f.calls).toHaveLength(1);
   });
 }
@@ -362,7 +368,10 @@ test('Linux keychain unavailability selects a private file and exposes the stora
   expect(lstatSync(file).mode & 0o777).toBe(0o600);
   expect(readFileSync(file, 'utf8')).toBe(key);
   f.restart();
-  expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
+  expect(await (await fetch(f.route())).json()).toEqual({
+    status: 'ready',
+    preloadVoiceDetector: true,
+  });
 });
 
 test('local write rejects foreign origins, proxies, agent tokens and bodies before contacting the provider', async () => {
@@ -428,7 +437,10 @@ test('a saved profile activates on restart if the running process failed to star
   expect(existsSync(f.profile)).toBe(true);
   expect(close).toHaveBeenCalledTimes(1);
   f.restart();
-  expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
+  expect(await (await fetch(f.route())).json()).toEqual({
+    status: 'ready',
+    preloadVoiceDetector: true,
+  });
 });
 
 test('missing configured credentials require setup and leave the existing profile untouched', async () => {
@@ -627,7 +639,10 @@ test('only the local operator can discover and use the provider environment key'
     expect(profile).toContain(`api_key = "env:${variable}"`);
     expect(profile).toContain('maxCostUsd = 2.5');
     expect(f.restart().config.values.profile.live.adapters?.['gpt-live']?.maxCostUsd).toBe(2.5);
-    expect(await (await fetch(f.route())).json()).toEqual({ status: 'ready' });
+    expect(await (await fetch(f.route())).json()).toEqual({
+      status: 'ready',
+      preloadVoiceDetector: true,
+    });
   } finally {
     if (previous === undefined) delete process.env[variable];
     else process.env[variable] = previous;

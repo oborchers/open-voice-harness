@@ -22,7 +22,7 @@ export class Earcons {
       }),
     );
   }
-  play(name: string): Promise<void> {
+  play(name: string, started?: () => void): Promise<void> {
     const buffer = this.buffers.get(name);
     if (!this.enabled || !buffer || this.context.state !== 'running') return Promise.resolve();
     return new Promise((resolve) => {
@@ -50,6 +50,7 @@ export class Earcons {
       );
       source.onended = () => finish(false);
       source.start();
+      started?.();
     });
   }
 }

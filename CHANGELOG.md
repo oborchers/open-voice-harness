@@ -15,6 +15,7 @@
 
 ### Added
 
+- Session reports break down the time from the call click to the ready tone, including provider startup, WebRTC signaling, and the selected network path when the browser reports it.
 - Say “later” to defer a back-channel question or notice. Ask what is still open to hear deferred items.
 - Choose the GPT-Live reasoning model and effort in Models settings or beside the message field. The choice is saved for the profile, and an active call reports whether OpenAI applied the update.
 - `GET /v1/settings/secrets` lists key references and whether they are set, without values.
@@ -24,6 +25,8 @@
 
 - Voice calls list callable tools separately from skills and agent definitions. When the call offers file reads, the model can use a skill by reading its instructions through its tools or delegation.
 - `ovh doctor` shows source discovery warnings. Agent frontmatter syntax errors report the file, line and column without printing the source or blocking other agent definitions.
+- WebRTC can establish its connection while the server attaches the provider control channel. The microphone stays muted until the provider is ready, and a peer that takes more than ten seconds to connect after the answer enters recovery.
+- The call page starts loading the configured voice detector before the call. The browser loads call sounds in parallel, and the server serves compressed detector assets to browsers that support them.
 - Local speech detection ducks voice playback while it waits for a provider user transcript. Brief false alarms let the same response continue. Sustained speech can still interrupt without a transcript, and WebRTC reports count discarded output.
 - GPT-Live answers a typed question as a new request during a call. Ongoing speech no longer causes a false delivery failure.
 - The silent state brief carries back-channel references without the quotes. A question or notice interrupted by the caller speaking is offered once more at the next pause.

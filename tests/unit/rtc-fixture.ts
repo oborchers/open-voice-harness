@@ -24,6 +24,7 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   const order: string[] = [];
   const controls: AudioControl[] = [];
   const states: DeviceState[] = [];
+  const startup: string[] = [];
   let errors = 0;
   const began = Date.parse(time.clock.now());
   const now = () => Date.parse(time.clock.now()) - began + 100;
@@ -82,7 +83,10 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
       sender,
       getSenders: () => [sender],
       iceGatheringState: 'complete',
+      iceConnectionState: 'new',
       connectionState: 'new',
+      onicecandidate: null as RTCPeerConnection['onicecandidate'],
+      oniceconnectionstatechange: null as (() => void) | null,
       localDescription: { type: 'offer', sdp: 'offer' },
       ontrack: null as
         | ((event: {
@@ -177,6 +181,8 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
       controls.push(c);
     },
     state: (s: DeviceState) => states.push(s),
+    startup: (phase: string) => startup.push(phase),
+    mediaReady: () => startup.push('media_ready'),
     audio() {},
     speech() {},
     error() {
@@ -185,6 +191,7 @@ export function rtcFixture(source?: MediaStream, resumeOnTap = false) {
   };
   const rtc = new RtcMedia(rtcWelcome, events, environment, resumeOnTap);
   return {
+    startup,
     rtc,
     peers,
     audios,

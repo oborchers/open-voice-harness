@@ -3,6 +3,7 @@ import { preferRed } from './rtc-codecs';
 import { RtcRecovery } from './rtc-recovery';
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
+import { candidateKinds, selectedPair } from './rtc-startup';
 import { receiverAudio, RtcOutput } from './rtc-output';
 import { mobileEchoWarmupMs, SpeechConfirmation } from '../audio/speech-confirmation';
 import type { RtcMeter } from './rtc-meter';
@@ -51,6 +52,7 @@ export class RtcMedia {
   private audio: HTMLAudioElement | undefined;
   private cancel: (() => void) | undefined;
   private cancelIce: (() => void) | undefined;
+  private cancelPeerConnect: (() => void) | undefined;
   private meter: RtcMeter | undefined;
   private lastSound = 0;
   private playing = false;
@@ -63,6 +65,7 @@ export class RtcMedia {
   private silenceMs = 600;
   private diagnosticState: DeviceState | undefined;
   private diagnosticAt = -Infinity;
+  private pairObserved = false;
   constructor(
     private welcome: AudioWelcome,
     private readonly events: DeviceEvents,
@@ -120,7 +123,11 @@ export class RtcMedia {
     // Browser echo cancellation uses the same processed microphone as local Silero.
     stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
     preferRed(peer, this.environment.audioCodecs?.() ?? []);
-    peer.createDataChannel('oai-events'); // The provider sends only permitted transcript events.
+    peer.createDataChannel('oai-events');
+    peer.onicecandidate = (event) => {
+      if (this.peer === peer && event.candidate?.candidate)
+        this.events.startup?.('ice_first_candidate');
+    };
     peer.ontrack = (event) => {
       if (this.peer !== peer || event.track.kind !== 'audio') return;
       const requested = requestJitterTarget(
@@ -145,19 +152,28 @@ export class RtcMedia {
       }
     };
     peer.oniceconnectionstatechange = () => {
-      if (this.peer === peer && ['connected', 'completed'].includes(peer.iceConnectionState))
+      if (this.peer === peer && ['connected', 'completed'].includes(peer.iceConnectionState)) {
         this.metrics?.connected(this.environment.now());
+        this.events.startup?.('ice_connected');
+      }
     };
     peer.onconnectionstatechange = () => {
-      if (this.peer === peer && peer.connectionState === 'failed')
-        this.send({ type: 'webrtc_failed', ...this.generations() });
+      if (this.peer !== peer) return;
+      if (peer.connectionState === 'connected') {
+        this.clearPeerDeadline();
+        this.events.startup?.('peer_connected');
+        this.events.mediaReady?.();
+      } else if (peer.connectionState === 'failed') this.failPeer();
     };
     const offer = await peer.createOffer();
     if (this.peer !== peer) return;
     await peer.setLocalDescription(offer);
-    if (this.peer !== peer || !(await this.ice(peer))) return;
+    if (this.peer !== peer) return;
+    this.events.startup?.('sdp_local');
+    if (!(await this.ice(peer)) || this.peer !== peer) return;
     const sdp = peer.localDescription?.sdp;
     if (!sdp || sdp.length > 48000) throw new Error('Invalid WebRTC offer');
+    this.events.startup?.('ice_gathered', { candidateKinds: candidateKinds(sdp) });
     return sdp;
   }
   async replaceMicrophone(stream: MediaStream): Promise<void> {
@@ -200,11 +216,29 @@ export class RtcMedia {
   async answer(sdp: string): Promise<void> {
     const peer = this.peer;
     if (!peer) return;
+    this.clearPeerDeadline();
+    this.cancelPeerConnect = this.environment.scheduler.after(10_000, () => {
+      if (this.peer !== peer || this.connected()) return;
+      this.events.startup?.('peer_connect_timeout');
+      this.failPeer();
+    });
     await peer.setRemoteDescription({ type: 'answer', sdp });
     if (this.peer === peer) {
+      this.events.startup?.('sdp_remote', { candidateKinds: candidateKinds(sdp) });
       this.metrics?.answer(sdp);
       this.schedule(peer);
     }
+  }
+  connected(): boolean {
+    return this.peer?.connectionState === 'connected';
+  }
+  private clearPeerDeadline(): void {
+    this.cancelPeerConnect?.();
+    this.cancelPeerConnect = undefined;
+  }
+  private failPeer(): void {
+    this.closePeer();
+    this.send({ type: 'webrtc_failed', ...this.generations() });
   }
   private schedule(peer: RTCPeerConnection): void {
     this.cancel?.();
@@ -216,6 +250,13 @@ export class RtcMedia {
     try {
       const stats = await peer.getStats();
       if (peer !== this.peer) return;
+      if (!this.pairObserved) {
+        const pair = selectedPair(stats);
+        if (pair) {
+          this.pairObserved = true;
+          this.events.startup?.('ice_pair_selected', { selectedPair: pair });
+        }
+      }
       const metrics = this.metrics?.sample(stats, this.environment.now());
       if (metrics) {
         this.volume?.erle(metrics.erleDb);
@@ -420,6 +461,7 @@ export class RtcMedia {
     else this.receipt();
   }
   closePeer(): void {
+    this.clearPeerDeadline();
     this.resetSpeech();
     this.recovery.reset();
     const peer = this.peer;
@@ -430,6 +472,7 @@ export class RtcMedia {
     this.cancel = undefined;
     if (peer) {
       peer.ontrack = peer.onconnectionstatechange = peer.oniceconnectionstatechange = null;
+      peer.onicecandidate = null;
       peer.close();
     }
     this.volume?.close();
@@ -442,6 +485,7 @@ export class RtcMedia {
     this.audio = undefined;
     this.output(false);
     this.metrics = undefined;
+    this.pairObserved = false;
     this.counts = undefined;
     this.meter?.close();
     this.meter = undefined;
