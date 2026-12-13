@@ -25,13 +25,18 @@ function fixture() {
   writeFileSync(join(home, 'config.toml'), config);
   const peer = provider();
   const options = { cwd: home, home, port: 0 };
+  let catalogRequests = 0;
   const ports = {
     liveSockets: peer.factory,
-    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+    liveModelGet: () => {
+      catalogRequests++;
+      return Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] });
+    },
   };
   let runtime = startTestRuntime(options, ports);
-  const request = (values?: AdapterSettingsValues) => {
+  const request = (values?: AdapterSettingsValues, catalog = true) => {
     const url = new URL('/v1/settings/live', runtime.url);
+    if (!catalog) url.searchParams.set('catalog', 'false');
     return fetch(url, {
       method: values ? 'PUT' : 'GET',
       headers: { Origin: url.origin },
@@ -46,6 +51,7 @@ function fixture() {
     settings.adapters.find(({ descriptor }) => descriptor.id === id)!;
   return {
     peer,
+    catalogRequests: () => catalogRequests,
     request,
     read,
     adapter,
@@ -60,6 +66,19 @@ function fixture() {
     },
   };
 }
+
+test('picker reads and writes use the static catalog without querying provider accounts', async () => {
+  const f = fixture();
+  try {
+    expect((await f.request(undefined, false)).status).toBe(200);
+    expect((await f.request({ responsesEffort: 'high' }, false)).status).toBe(200);
+    expect(f.catalogRequests()).toBe(0);
+    expect(f.adapter(await f.read()).overrides).toEqual({ responsesEffort: 'high' });
+    expect(f.catalogRequests()).toBeGreaterThan(0);
+  } finally {
+    f.close();
+  }
+});
 
 test('the effective pair is validated and profile inheritance differs from provider default', async () => {
   const f = fixture();

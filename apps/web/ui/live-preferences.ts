@@ -8,15 +8,19 @@ import { useSaveStatus } from './settings-status';
 export function useLivePreferences(
   api: Api,
   env: BrowserEnv,
-  context: { calling: boolean; refreshKey: string },
+  context: { calling: boolean; refreshKey: string; includeCatalog: boolean },
 ) {
-  const { calling, refreshKey } = context;
-  const loaded = useLoaded(() => api.liveSettings(), true, refreshKey);
+  const { calling, refreshKey, includeCatalog } = context;
+  const loaded = useLoaded(
+    () => api.liveSettings(includeCatalog),
+    true,
+    `${refreshKey}:${includeCatalog}`,
+  );
   const settings = loaded.data?.value;
   const status = useSaveStatus(env, 'Voice settings could not be saved. Try again.');
   const save = (value: LiveSettingsInput) =>
     void status.run(async () => {
-      loaded.replace(await api.saveLiveSettings(value));
+      loaded.replace(await api.saveLiveSettings(value, includeCatalog));
     });
   const result = settings?.call;
   const watchId =
@@ -32,7 +36,7 @@ export function useLivePreferences(
       if (reading) return;
       reading = true;
       void api
-        .liveSettings()
+        .liveSettings(includeCatalog)
         .then(
           (next) => {
             if (!current) return;
@@ -48,7 +52,7 @@ export function useLivePreferences(
       current = false;
       stop();
     };
-  }, [api, env, calling, status.busy, watchId, replace]);
+  }, [api, env, calling, status.busy, watchId, replace, includeCatalog]);
   return { loaded, settings, status, save };
 }
 

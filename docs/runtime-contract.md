@@ -2640,7 +2640,10 @@ descriptor. Changes save automatically. The response from
 public values, defaults, overrides, origins and availability.
 
 The server discovers models using each adapter’s own credential. It caches
-results for five minutes and logs provider lookup failures. The static catalog
+results for five minutes and logs provider lookup failures. Send
+`?catalog=false` on GET or PUT to use the static catalog in the response
+without a provider catalog lookup. The composer uses this option.
+The static catalog
 remains available in the dialog when a lookup fails. A model or voice in the
 profile can be outside the catalog if the provider accepts it.
 

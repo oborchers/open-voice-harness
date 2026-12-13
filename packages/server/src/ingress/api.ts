@@ -88,9 +88,10 @@ export interface ApiOptions {
     ): import('@ovh/core/contracts').EarconSettings;
   };
   liveSettings?: {
-    get(): Promise<import('@ovh/core/contracts').LiveSettings>;
+    get(includeCatalog?: boolean): Promise<import('@ovh/core/contracts').LiveSettings>;
     set(
       value: import('@ovh/core/contracts').LiveSettingsInput,
+      includeCatalog?: boolean,
     ): Promise<import('@ovh/core/contracts').LiveSettings>;
   };
   approvals?: { get(): ApprovalSettings; set(value: ApprovalSettings): ApprovalSettings };
@@ -577,18 +578,16 @@ async function liveSettingsRoute(
   options: ApiOptions,
   identity: RequestIdentity,
 ): Promise<Response | undefined> {
-  if (
-    new URL(request.url).pathname !== '/v1/settings/live' ||
-    !['GET', 'PUT'].includes(request.method)
-  )
-    return;
+  const { pathname, searchParams } = new URL(request.url);
+  if (pathname !== '/v1/settings/live' || !['GET', 'PUT'].includes(request.method)) return;
+  const includeCatalog = searchParams.get('catalog') !== 'false';
   if (!options.liveSettings) throw new ServiceUnavailable('Live settings unavailable');
-  if (request.method === 'GET') return json(await options.liveSettings.get());
+  if (request.method === 'GET') return json(await options.liveSettings.get(includeCatalog));
   if (!operatorRequest(request, options))
     return json({ error: 'Browser confirmation required for Live settings' }, 403);
   const input = parseLiveSettingsInput(await readJson(request));
   if (!validIdentity(identity)) return revoked();
-  return json(await options.liveSettings.set(input));
+  return json(await options.liveSettings.set(input, includeCatalog));
 }
 
 async function earconSettingsRoute(

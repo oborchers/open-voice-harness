@@ -59,16 +59,16 @@ export function auditedSettings(
 ) {
   return {
     liveSettings: {
-      async get() {
+      async get(includeCatalog?: boolean) {
         const id = current();
-        const value = await settings.get();
+        const value = await settings.get(includeCatalog);
         const call = selection.get(id);
         return { ...value, ...(call ? { call } : {}) };
       },
-      async set(value: Parameters<typeof settings.set>[0]) {
+      async set(value: Parameters<typeof settings.set>[0], includeCatalog?: boolean) {
         const before = structuredClone(config.values);
         const id = current();
-        const result = await settings.set(value, selection.onSave(id));
+        const result = await settings.set(value, selection.onSave(id), includeCatalog);
         auditConfig(store, id, before, config.values);
         return result;
       },

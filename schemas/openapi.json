@@ -3946,6 +3946,17 @@
     "/v1/settings/live": {
       "get": {
         "operationId": "get__v1_settings_live",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "catalog",
+            "description": "Set false to use the static model catalog without provider lookups.",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -4041,6 +4052,17 @@
       },
       "put": {
         "operationId": "put__v1_settings_live",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "catalog",
+            "description": "Set false to use the static model catalog without provider lookups.",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {

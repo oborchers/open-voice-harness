@@ -302,6 +302,8 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
   const connected = ws.state.phase === 'active' && ws.state.status !== 'reconnecting';
   const livePreferences = useLivePreferences(ports.api, ports.env, {
     calling: ws.calling,
+    includeCatalog:
+      settings.section === '' || settings.section === 'models' || settings.section === 'voice',
     refreshKey: `${ws.live ?? ws.viewed ?? ''}:${connected}`,
   });
   const answerFeedback = useAnswerFeedback(ports, panels.close);

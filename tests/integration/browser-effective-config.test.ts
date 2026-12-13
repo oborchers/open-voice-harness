@@ -54,7 +54,7 @@ api_key="env:${keyName}"
         keyName,
         keyValue,
         'responsesModel',
-        'private-responses-model',
+        'responsesEffort',
       ])
         expect(text).not.toContain(hidden);
       return JSON.parse(text) as BrowserEffectiveConfig;
@@ -75,6 +75,17 @@ api_key="env:${keyName}"
       transport: { label: 'Transport', value: 'WebRTC', source: 'defaults' },
     });
     const rows = initial.sections.flatMap(({ settings }) => settings);
+    expect(rows).toContainEqual({
+      label: 'Reasoning model',
+      value: 'private-responses-model',
+      source: 'profile',
+    });
+    expect(rows).toContainEqual({
+      label: 'Reasoning effort',
+      value: 'Provider default',
+      source: 'defaults',
+    });
+    expect(rows.some(({ label }) => label === 'Model')).toBe(false);
     expect(rows).toContainEqual({
       label: 'Provider key source',
       value: 'Environment',
@@ -98,13 +109,34 @@ api_key="env:${keyName}"
       method: 'PUT',
       headers: { Origin: new URL(base).origin, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        adapters: { 'gpt-live': { configVersion: 1, values: { transport: 'websocket' } } },
+        adapters: {
+          'gpt-live': {
+            configVersion: 1,
+            values: {
+              transport: 'websocket',
+              responsesModel: 'gpt-6-luna',
+              responsesEffort: 'high',
+            },
+          },
+        },
       }),
     });
     expect(updated.status).toBe(200);
-    expect((await get()).voice.transport).toEqual({
+    const effective = await get();
+    expect(effective.voice.transport).toEqual({
       label: 'Transport',
       value: 'WebSocket',
+      source: 'browser-settings',
+    });
+    const effectiveRows = effective.sections.flatMap(({ settings }) => settings);
+    expect(effectiveRows).toContainEqual({
+      label: 'Reasoning model',
+      value: 'GPT-6 Luna',
+      source: 'browser-settings',
+    });
+    expect(effectiveRows).toContainEqual({
+      label: 'Reasoning effort',
+      value: 'High',
       source: 'browser-settings',
     });
     expect((await select('second-config-call')).audio.transport).toBe('websocket');

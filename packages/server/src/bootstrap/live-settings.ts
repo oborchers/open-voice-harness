@@ -67,7 +67,8 @@ export function liveSettings(
     : {};
   let soundOverrides = savedGroup('sound', stored.earcons, sounds.validate, {});
   const apply = () => applySettings(base, config, overrides, soundOverrides);
-  const get = () => publicSettings(base, config, overrides, { registry, listModels, issues });
+  const get = (includeCatalog = true) =>
+    publicSettings(base, config, overrides, { registry, listModels, issues, includeCatalog });
   apply();
   return {
     get,
@@ -81,7 +82,11 @@ export function liveSettings(
         return sounds.get(config, soundOverrides);
       },
     },
-    async set(value: LiveSettingsInput, afterSave?: AfterSave): Promise<LiveSettings> {
+    async set(
+      value: LiveSettingsInput,
+      afterSave?: AfterSave,
+      includeCatalog = true,
+    ): Promise<LiveSettings> {
       const changes = Object.entries(value.adapters ?? {});
       await Promise.all(
         changes.map(async ([id, block]) => {
@@ -119,7 +124,7 @@ export function liveSettings(
       for (const [id] of changes) issues.delete(id);
       apply();
       const call = await afterSave?.(before, target);
-      return { ...(await get()), ...(call ? { call } : {}) };
+      return { ...(await get(includeCatalog)), ...(call ? { call } : {}) };
     },
   };
 }
@@ -128,9 +133,14 @@ async function publicSettings(
   base: EffectiveConfig,
   config: EffectiveConfig,
   saved: LiveSettingsInput,
-  context: { registry: LiveRegistry; listModels: ModelList; issues: ReadonlyMap<string, string> },
+  context: {
+    registry: LiveRegistry;
+    listModels: ModelList;
+    issues: ReadonlyMap<string, string>;
+    includeCatalog: boolean;
+  },
 ): Promise<LiveSettings> {
-  const { registry, listModels, issues } = context;
+  const { registry, listModels, issues, includeCatalog } = context;
   const snapshot = { ...config, values: { ...config.values } };
   const selected = snapshot.values.profile.live.adapter;
   if (!selected) throw new InputError('Live setup required');
@@ -146,7 +156,7 @@ async function publicSettings(
           config: snapshot,
           block: saved.adapters?.[id],
           selectable: available === undefined,
-          models: available ? [] : await listModels(definition),
+          models: available || !includeCatalog ? [] : await listModels(definition),
           issues: [available, issues.get(id)].filter(
             (issue): issue is string => issue !== undefined,
           ),

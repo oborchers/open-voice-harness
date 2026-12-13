@@ -8856,11 +8856,27 @@
     },
     "/v1/settings/live": {
       "get": {
-        "response": "LiveSettings"
+        "response": "LiveSettings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "catalog",
+            "description": "Set false to use the static model catalog without provider lookups.",
+            "schema": { "type": "boolean", "default": true }
+          }
+        ]
       },
       "put": {
         "request": "LiveSettingsInput",
-        "response": "LiveSettings"
+        "response": "LiveSettings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "catalog",
+            "description": "Set false to use the static model catalog without provider lookups.",
+            "schema": { "type": "boolean", "default": true }
+          }
+        ]
       }
     },
     "/v1/settings/earcons": {
