@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { signInPath, type BrowserEnv } from '../../platform/browser';
+import type { BrowserEnv } from '../../platform/browser';
+import { signInPath } from '../../platform/network';
 import type { Api } from '../../platform/api';
 import { ApprovalOptions } from '../approval-settings';
 import { DeviceOptions } from '../device-options';

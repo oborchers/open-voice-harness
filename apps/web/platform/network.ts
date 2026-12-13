@@ -1,6 +1,9 @@
-import { signInPath } from './browser';
 import type { ClientPorts } from '../client/ports';
 import type { ClientLink } from '@ovh/core/contracts';
+
+export function signInPath(path: string): string {
+  return path === '/' ? '/auth/login' : `/auth/login?returnTo=${encodeURIComponent(path)}`;
+}
 
 export function connectBrowser(
   events: Parameters<ClientPorts['connect']>[0],
