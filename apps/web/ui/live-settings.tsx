@@ -164,6 +164,7 @@ function AdapterFields({
             {(fields.length > 0 || (id === 'voice' && language)) && (
               <section className="space-y-3">
                 <h4 className="text-xs font-medium text-muted">{heading}</h4>
+                {id === 'voice' && language}
                 {fields.map((field) => (
                   <AdapterSetting
                     key={field.key}
@@ -173,7 +174,6 @@ function AdapterFields({
                     change={(value) => change(field.key, value)}
                   />
                 ))}
-                {id === 'voice' && language}
               </section>
             )}
             {id === 'voice' && reasoning}

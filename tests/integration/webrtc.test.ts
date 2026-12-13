@@ -393,6 +393,7 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   const { session } = p.requests[0]!.body as { session: { instructions: string } };
   expect(session).not.toHaveProperty('idle_timeout_s');
   expect(session.instructions).toContain('Sprich natürliches Deutsch');
+  expect(session.instructions).toContain('Speak in the language "de-DE".');
   expect(session.instructions).not.toContain('„Mhm“ oder „Alles klar“');
   expect(session.instructions).not.toContain('Wait until the caller has finished speaking');
   b.send({ type: 'finish' });
