@@ -23,7 +23,7 @@ interface PendingCall {
   event: ToolRequest;
   abort: AbortController;
   deferred?: true;
-  slot: PromiseWithResolvers<void>;
+  slot: { promise: Promise<void>; resolve(): void };
   clearTimers?: () => void;
 }
 
