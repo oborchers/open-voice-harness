@@ -1,3 +1,5 @@
+import type { ClientPorts } from '../client/ports';
+import { diagnosticMessage } from '@ovh/core/contracts';
 import { VoiceClient } from '../client/controller';
 import type { CallState, Phase } from '../state/call';
 import { BrowserDevice } from './device';
@@ -45,10 +47,24 @@ function startFailure(error: unknown): string {
   return 'audio_start_failed';
 }
 
+const diagnosticEvents: NonNullable<ClientPorts['diagnosticEvents']> = (record) => {
+  const error = (event: ErrorEvent) =>
+    record('error', event.message || diagnosticMessage(event.error), crypto.randomUUID());
+  const rejection = (event: PromiseRejectionEvent) =>
+    record('unhandledrejection', diagnosticMessage(event.reason), crypto.randomUUID());
+  globalThis.addEventListener?.('error', error);
+  globalThis.addEventListener?.('unhandledrejection', rejection);
+  return () => {
+    globalThis.removeEventListener?.('error', error);
+    globalThis.removeEventListener?.('unhandledrejection', rejection);
+  };
+};
+
 const voiceClient: ClientFactory = (status, claim, { mobile, record, health, output }) =>
   new VoiceClient({
     status,
     startFailure,
+    diagnosticEvents,
     connect: connectBrowser,
     scheduler: browserScheduler,
     health,

@@ -88,6 +88,10 @@ export class Tokens {
     return row.digest;
   }
 
+  fingerprint(token: string): string {
+    return this.digest.hash(token);
+  }
+
   credential(token: string): { owner: string; submit: boolean; sender: string } | undefined {
     const digest = this.digest.hash(token);
     const row = this.db

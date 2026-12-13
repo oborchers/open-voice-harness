@@ -1,3 +1,4 @@
+import { redactDiagnostic } from '@ovh/core/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
@@ -32,6 +33,7 @@ export class McpClient {
   private blockedTokens = '';
   private oauth: McpOAuth | undefined;
   private secrets: string[] = [];
+  private stderr: (() => void) | undefined;
   private readonly requestFetch: McpRuntime['fetch'];
   private readonly timeout: number;
   readonly changes = { tools: 0, resources: 0, prompts: 0 };
@@ -65,14 +67,16 @@ export class McpClient {
     if (config.transport === 'stdio' && config.command) {
       const env = this.runtime.environment(config.env_vars ?? []);
       this.secrets = (config.env_vars ?? []).flatMap((name) => (env[name] ? [env[name]] : []));
-      return new StdioClientTransport({
+      const transport = new StdioClientTransport({
         command: config.command,
         args: config.args ?? [],
         env,
         cwd: this.runtime.cwd,
-        stderr: 'ignore',
+        stderr: 'pipe',
         maxBufferSize: mcpMessageBytes,
       });
+      this.captureStderr(transport);
+      return transport;
     }
     if (config.transport !== 'http' || !config.url) throw new Error('Unsupported MCP transport');
     const headers: { [name: string]: string } = {};
@@ -90,6 +94,22 @@ export class McpClient {
       requestInit: { headers },
       fetch: this.requestFetch,
     });
+  }
+  private captureStderr(transport: StdioClientTransport): void {
+    const secrets = this.secrets;
+    let tail = '';
+    const decoder = new TextDecoder();
+    const flush = () => {
+      const text = tail + decoder.decode();
+      tail = '';
+      if (text) this.runtime.stderr?.(this.source.name, redactDiagnostic(text, secrets));
+    };
+    this.stderr = flush;
+    transport.stderr
+      ?.on('data', (chunk: Uint8Array) => {
+        tail = (tail + decoder.decode(chunk, { stream: true })).slice(-8192);
+      })
+      .on('end', flush);
   }
   private watch(client: Client): void {
     const capabilities = client.getServerCapabilities();
@@ -262,6 +282,8 @@ export class McpClient {
   }
   private disconnect(): void {
     this.epoch++;
+    this.stderr?.();
+    this.stderr = undefined;
     const transport = this.transport;
     this.transport = undefined;
     this.client = undefined;

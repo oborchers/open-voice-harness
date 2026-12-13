@@ -594,7 +594,7 @@ test('a WebSocket without a provider session ID still scopes repeated provider c
   expect(calls[0]!.callId).not.toBe(calls[1]!.callId);
   expect(calls.every(({ callScope }) => callScope === 'gpt-live')).toBe(true);
 });
-test('provider send failures are reported without echoing raw diagnostics', () => {
+test('send failures stay generic and provider error details are available for the journal', () => {
   const s = scripted();
   s.start();
   s.congest();
@@ -603,9 +603,15 @@ test('provider send failures are reported without echoing raw diagnostics', () =
   s.connections[0]!.events.error();
   s.receive({
     type: 'error',
-    error: { message: 'synthetic-sensitive-value', code: 'synthetic-sensitive-value' },
+    error: { type: 'server_error', message: 'Provider unavailable', code: 'backend_error' },
   });
-  expect(JSON.stringify(s.events)).not.toContain('synthetic-sensitive-value');
+  expect(s.events.at(-1)).toMatchObject({
+    code: 'provider_error',
+    message: 'provider_error',
+    providerType: 'server_error',
+    providerStatus: 'backend_error',
+    providerMessage: 'Provider unavailable',
+  });
   expect(s.events.filter((e) => e.type === 'error').map((e) => e.code)).toEqual([
     'transport_error',
     'provider_backpressure',

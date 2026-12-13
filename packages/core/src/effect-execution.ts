@@ -58,6 +58,15 @@ function resultState(result: JsonValue): ExecutionStatus {
   }
   return 'succeeded';
 }
+function toolError(result: JsonValue): string {
+  if (typeof result === 'string') return result;
+  if (result && typeof result === 'object' && !Array.isArray(result)) {
+    const detail = result['error'] ?? result['reason'] ?? result['message'];
+    if (typeof detail === 'string') return detail;
+  }
+  return JSON.stringify(result);
+}
+
 /** Internal execution sequence shared by journalled provider calls and background agent calls. */
 export class EffectExecution {
   private epoch = 0;
@@ -107,6 +116,7 @@ export class EffectExecution {
     const entry = this.lookup(name, context);
     let status: ExecutionStatus;
     let result: JsonValue;
+    const start = this.boundary.now();
     this.boundary.event('tool.requested', { id, name, input });
     try {
       if (!entry) throw new Error('Tool is unavailable');
@@ -151,8 +161,23 @@ export class EffectExecution {
         result,
       }),
     });
-    this.boundary.event(`tool.${status}`, { id, name });
+    this.finished(
+      status,
+      { id, name, durationMs: Math.max(0, Date.parse(this.boundary.now()) - Date.parse(start)) },
+      result,
+    );
     return { envelope, state: journalState[status] };
+  }
+  private finished(
+    status: ExecutionStatus,
+    data: { id: string; name: string; durationMs: number },
+    result: JsonValue,
+  ): void {
+    const type = `tool.${status}`;
+    const error = status === 'succeeded' ? undefined : toolError(result);
+    if (error !== undefined && this.boundary.diagnostic)
+      this.boundary.diagnostic(type, data, error);
+    else this.boundary.event(type, data);
   }
   private start(id: string, name: string, context: ExecutionContext): void {
     context.onStart?.();

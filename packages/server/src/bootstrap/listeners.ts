@@ -12,7 +12,7 @@ import type { serverLock } from '../platform/server-lock';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import { browserOrigins, browserWatch } from './browser';
 
-declare const OVH_RELEASE_VERSION: string | undefined;
+import { version } from './version';
 
 export function runtimeListeners(
   config: EffectiveConfig,
@@ -80,7 +80,6 @@ function localHealth(
     !checkWebBoundary(request, allowedOrigins(server.host, server.port))
   )
     return new Response(null, { status: 404 });
-  const version = typeof OVH_RELEASE_VERSION === 'undefined' ? '0.0.0' : OVH_RELEASE_VERSION;
   return new Response(`ok ${version}\n`, {
     headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
   });
@@ -105,4 +104,50 @@ export function audioAccess(
     },
     ...browserWatch(browserAuth),
   };
+}
+
+export function publishListener(
+  lock: ReturnType<typeof serverLock>,
+  listener: Pick<ReturnType<typeof runtimeListeners>, 'url' | 'apiUrl'>,
+  close: () => void,
+): void {
+  try {
+    lock.publish(listener.url, listener.apiUrl);
+  } catch (error) {
+    close();
+    throw error;
+  }
+}
+export function closeRuntime(
+  resources: ({ close(): void } | undefined)[],
+  listener: { stop(force: boolean): Promise<void> },
+  lock: { release(): void },
+  stopped: () => void,
+): () => void {
+  let closed = false;
+  return () => {
+    if (closed) return;
+    closed = true;
+    try {
+      stopped();
+      void listener.stop(true);
+      for (const resource of resources) resource?.close();
+    } finally {
+      lock.release();
+    }
+  };
+}
+export function startListeners(
+  config: Parameters<typeof runtimeListeners>[0],
+  options: Parameters<typeof runtimeListeners>[1],
+  lock: Parameters<typeof runtimeListeners>[2],
+  audio: Parameters<typeof runtimeListeners>[3],
+  resources: ({ close(): void } | undefined)[],
+) {
+  try {
+    return runtimeListeners(config, options, lock, audio);
+  } catch (error) {
+    for (const resource of resources) resource?.close();
+    throw error;
+  }
 }

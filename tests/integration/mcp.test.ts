@@ -347,6 +347,17 @@ test('stdio application errors keep the child available for the next healthy cal
   });
   expect(outcome(healthy).status).toBe('succeeded');
   expect(healthy.text).toContain('healthy');
+  const failures = app.store.events(0).filter(({ type }) => type === 'tool.failed');
+  expect(failures[0]?.data).toMatchObject({
+    error: 'MCP error -32602: Fixture arguments rejected',
+    name: 'mcp_call',
+  });
+  expect(typeof (failures[0]?.data as { durationMs?: unknown }).durationMs).toBe('number');
+  app.mcp.close();
+  expect(app.store.events(0).find(({ type }) => type === 'mcp.stderr')?.data).toMatchObject({
+    source: 'local',
+    stderr: 'fixture stderr must never reach the harness log\n',
+  });
 });
 
 async function readMcpPages(app: ReturnType<typeof launch>, first: unknown) {

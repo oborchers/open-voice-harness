@@ -31,6 +31,7 @@ function alive(pid: number) {
 function tracked(options: { limit?: number } = {}) {
   let pid = 0,
     stderr = '';
+  let exitCode: number | null | undefined;
   let end: () => void = () => {};
   const closed = new Promise<void>((resolve) => {
     end = resolve;
@@ -40,12 +41,13 @@ function tracked(options: { limit?: number } = {}) {
     onProcess: (value, event, errors) => {
       pid = value;
       if (event === 'closed') {
-        stderr = errors;
+        stderr = errors.stderr;
+        exitCode = errors.exitCode;
         end();
       }
     },
   });
-  return { processes, closed, pid: () => pid, stderr: () => stderr };
+  return { processes, closed, pid: () => pid, stderr: () => stderr, exitCode: () => exitCode };
 }
 test('agent process frames partial lines, bounds stderr and enforces process limits', async () => {
   const t = tracked({ limit: 1 });
@@ -168,6 +170,7 @@ test('a child crash during work is unknown and never completed', async () => {
   });
   await t.closed;
   expect(backend.status(taskId)).toBe('unknown');
+  expect(t.exitCode()).toBe(1);
   backend.close();
   t.processes.close();
 });

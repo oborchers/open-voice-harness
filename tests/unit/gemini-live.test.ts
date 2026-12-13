@@ -63,6 +63,29 @@ function fixture() {
     },
   };
 }
+test('Gemini sends provider status and original error detail to the runtime', () => {
+  const f = fixture();
+  f.start();
+  f.receive({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded' } });
+  expect(f.events.at(-1)).toMatchObject({
+    type: 'error',
+    code: 'provider_error',
+    providerType: 'RESOURCE_EXHAUSTED',
+    providerStatus: 429,
+    providerMessage: 'Quota exceeded',
+  });
+  f.connections[0]!.events.error('rejected', { status: 401, message: 'Upgrade rejected' });
+  expect(f.events).toContainEqual({
+    type: 'error',
+    code: 'provider_observation',
+    providerGen: 1,
+    message: 'provider_observation',
+    providerType: 'websocket',
+    providerStatus: 401,
+    providerMessage: 'Upgrade rejected',
+  });
+});
+
 function packet(samples = new Int16Array(480), providerGen = 1): AudioPacket {
   return {
     header: {

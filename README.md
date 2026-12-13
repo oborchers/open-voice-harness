@@ -204,6 +204,15 @@ omit the transport now select WebRTC.
 
 For autostart and public HTTPS access, see the [local service and Cloudflare Tunnel guide](docs/local-service.md).
 
+### Diagnose a failure
+
+Run `ovh report --json` in the affected project folder. For more detail,
+`ovh report --bundle ./ovh-diagnostics` writes session events, records, version,
+redacted configuration and doctor results to a new directory. Doctor checks
+provider connectivity and local ports. Review excerpts before sharing them.
+The [debug skill](skills/ovh-debug/SKILL.md) covers diagnosis, preparing an issue,
+and contributing a fix.
+
 ### Record output for a local hearing test
 
 Start the server with `ovh --hearing-capture`, then reproduce the sound problem.

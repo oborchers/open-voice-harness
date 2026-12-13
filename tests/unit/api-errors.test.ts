@@ -60,47 +60,46 @@ test('invalid JSON, schema, IDs, pagination, missing keys and event cursors rema
 });
 
 test('unknown exceptions are logged and concealed even before route dispatch', async () => {
-  const log = spyOn(console, 'error').mockImplementation(() => {});
-  try {
-    for (const stage of ['settings', 'assets', 'requestAnswer'] as const) {
-      for (const failure of [
-        new Error('private database detail'),
-        new SyntaxError('internal parser'),
-        'private value',
-      ]) {
-        const fail = () => {
-          // Exercise the runtime boundary for arbitrary thrown values.
-          // eslint-disable-next-line @typescript-eslint/only-throw-error
-          throw failure;
-        };
-        const f = fixture({ [stage]: fail });
-        try {
-          const response =
-            stage === 'requestAnswer'
-              ? await f.request(
-                  '/v1/requests/answer',
-                  'POST',
-                  JSON.stringify({ requestId: 'req_' + '1'.repeat(26), outcome: 'declined' }),
-                )
-              : await f.request(stage === 'settings' ? '/settings/secrets' : '/client.js');
-          expect(response.status).toBe(500);
-          expect(await response.json()).toEqual({ error: 'Internal server error' });
-          expect(log).toHaveBeenLastCalledWith('Internal API error', failure);
-        } finally {
-          f.store.close();
-        }
+  for (const stage of ['settings', 'assets', 'requestAnswer'] as const) {
+    for (const failure of [
+      new Error('private database detail'),
+      new SyntaxError('internal parser'),
+      'private value',
+    ]) {
+      const fail = () => {
+        // Exercise the runtime boundary for arbitrary thrown values.
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw failure;
+      };
+      const f = fixture({ [stage]: fail });
+      try {
+        const response =
+          stage === 'requestAnswer'
+            ? await f.request(
+                '/v1/requests/answer',
+                'POST',
+                JSON.stringify({ requestId: 'req_' + '1'.repeat(26), outcome: 'declined' }),
+              )
+            : await f.request(stage === 'settings' ? '/settings/secrets' : '/client.js');
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({ error: 'Internal server error' });
+        expect(f.store.events(0).find((event) => event.type === 'server.error')?.data).toEqual({
+          component: 'api',
+          stack:
+            failure instanceof Error ? (failure.stack ?? failure.message) : 'Internal API error',
+        });
+      } finally {
+        f.store.close();
       }
     }
-    const f = fixture();
-    try {
-      expect((await f.request('/v1/agents/events', 'POST', '{}')).status).toBe(503);
-      expect((await f.request('/v1/requests/answer', 'POST', '{}')).status).toBe(503);
-      expect((await f.request('/v1/messages/ask', 'POST', '{}')).status).toBe(503);
-    } finally {
-      f.store.close();
-    }
+  }
+  const f = fixture();
+  try {
+    expect((await f.request('/v1/agents/events', 'POST', '{}')).status).toBe(503);
+    expect((await f.request('/v1/requests/answer', 'POST', '{}')).status).toBe(503);
+    expect((await f.request('/v1/messages/ask', 'POST', '{}')).status).toBe(503);
   } finally {
-    log.mockRestore();
+    f.store.close();
   }
 });
 

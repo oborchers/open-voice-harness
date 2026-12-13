@@ -151,6 +151,11 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     expect(reads).toBe(1);
     expect(credential).toBe('fixture-gemini-key');
     expect(path).toBe('/gemini');
+    expect(
+      runtime.store.events(0).find(({ type }) => type === 'provider.opened')?.data,
+    ).toMatchObject({
+      modalities: { input: ['audio', 'text'], output: ['audio'] },
+    });
     expect(requests[0]).toMatchObject({
       setup: {
         generationConfig: { speechConfig: { languageCode: 'de-DE' } },

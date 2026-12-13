@@ -1,3 +1,4 @@
+import { providerDiagnostic } from './provider-diagnostic';
 import { gptConnectionOptions } from './adapter-settings';
 import { LiveConnectionRejected, retryDelay } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
@@ -135,18 +136,22 @@ export class GptWebRtc extends GptLive {
         if (revision !== this.revision)
           throw new Error('Stale sideband attachment', { cause: error });
         if (error instanceof LiveConnectionRejected) throw error;
+        this.negotiationError(this.input.providerGen, error);
         this.lost();
       }
       return session.answer;
     } catch (error) {
-      if (revision === this.revision && error instanceof LiveConnectionRejected) {
-        if (this.forked) this.forkFailed();
-        else this.rejected(this.input.providerGen);
-      }
+      if (revision === this.revision) this.negotiationError(this.input.providerGen, error);
       throw error;
     } finally {
       if (revision === this.revision) this.negotiating = false;
     }
+  }
+  private negotiationError(providerGen: number, error: unknown): void {
+    if (!(error instanceof Error)) return;
+    const rejected = error instanceof LiveConnectionRejected;
+    this.connectionError(providerGen, error, rejected && !this.forked);
+    if (rejected && this.forked) this.forkFailed();
   }
   private async createMedia(offer: string): Promise<{ session: MediaSession; forked: boolean }> {
     const input = this.input!;
@@ -156,8 +161,9 @@ export class GptWebRtc extends GptLive {
       try {
         const session = await this.provider.fork(source.id, mediaForkConfig(input), offer, signal);
         return { session, forked: true };
-      } catch {
+      } catch (error) {
         signal?.throwIfAborted();
+        this.connectionError(input.providerGen, error, false);
       }
     }
     const session = await this.provider.create(
@@ -186,8 +192,15 @@ export class GptWebRtc extends GptLive {
           if (attached) this.receiveSideband(data);
           else pending.push(data);
         },
-        error: () => {
-          if (attached && current()) this.lost();
+        error: (_failure, detail) => {
+          if (!attached || !current()) return;
+          if (detail)
+            this.connectionError(
+              this.input!.providerGen,
+              new Error('WebRTC sideband error', { cause: { type: 'websocket', ...detail } }),
+              false,
+            );
+          this.lost();
         },
         closed: () => {
           if (revision !== this.revision) recording?.finish();
@@ -282,17 +295,20 @@ export class GptWebRtc extends GptLive {
       this.cancelWait = undefined;
       void this.attach(true).catch((error: unknown) => {
         if (revision !== this.revision || !this.input) return;
-        if (error instanceof LiveConnectionRejected) this.rejected(this.input.providerGen);
-        else this.reattach();
+        const rejected = error instanceof LiveConnectionRejected;
+        if (error instanceof Error) this.connectionError(this.input.providerGen, error, rejected);
+        if (!rejected) this.reattach();
       });
     });
   }
-  private rejected(providerGen: number): void {
+  private connectionError(providerGen: number, error: unknown, rejected: boolean): void {
+    if (!(error instanceof Error)) return;
     this.emit({
       type: 'error',
       providerGen,
-      code: 'provider_rejected',
-      message: 'Provider rejected the connection',
+      code: rejected ? 'provider_rejected' : 'provider_observation',
+      message: error.message,
+      ...providerDiagnostic(error.cause),
     });
   }
   power(state: string): boolean {

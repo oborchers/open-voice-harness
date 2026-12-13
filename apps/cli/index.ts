@@ -10,6 +10,10 @@ import {
   report,
   formatReport,
   exportReportAudio,
+  exportDiagnosticBundle,
+  logLevel,
+  runWithProcessDiagnostics,
+  safeProcessError,
   interactiveTerminal,
   setupTerminal,
   doctor,
@@ -41,6 +45,8 @@ Options:
   --open              Open the browser after startup (server only, automatic for interactive setup)
   --no-open           Keep the browser closed and print the setup address
   --json              Print JSON (report only)
+  --log-level <level>  Process log level: debug, info, warn, error, off (server only)
+  --bundle <directory>  Write a diagnostic bundle to a new directory (report only)
   --hearing-capture   Capture hearing-test output locally (server only, default off)
   --hearing-window <seconds>  Keep the latest recording (default 120, 0 for no limit)
   --export-audio <directory>  Write the report and capture to a new directory (report only)
@@ -80,11 +86,12 @@ export function argumentsFor(args: string[], cwd: string): LaunchOptions {
   }
   return options;
 }
-function printReport(args: string[], cwd: string): void {
+function printReport(args: string[], cwd: string): void | Promise<void> {
   const rest = [...args];
   const sessionId = rest[0] && !rest[0].startsWith('--') ? rest.shift() : undefined;
   const asOf = takeValue(rest, '--as-of');
   const directory = takeValue(rest, '--export-audio');
+  const bundle = takeValue(rest, '--bundle');
   const json = rest.includes('--json');
   const options = argumentsFor(
     rest.filter((arg) => arg !== '--json'),
@@ -92,8 +99,12 @@ function printReport(args: string[], cwd: string): void {
   );
   const result = report(options, sessionId, asOf);
   if (directory) exportReportAudio(options, result, directory);
-  console.log(json ? JSON.stringify(result) : formatReport(result));
-  if (result.status === 'FAIL') process.exitCode = 1;
+  const print = () => {
+    console.log(json ? JSON.stringify(result) : formatReport(result));
+    if (result.status === 'FAIL') process.exitCode = 1;
+  };
+  if (bundle) return exportDiagnosticBundle(options, result, bundle).then(print);
+  print();
 }
 function takeValue(args: string[], flag: string): string | undefined {
   const index = args.indexOf(flag);
@@ -144,7 +155,7 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
   if (command === 'secrets') {
     return secretCommand(args);
   } else if (command === 'report') {
-    printReport(args.slice(1), process.cwd());
+    return printReport(args.slice(1), process.cwd());
   } else if (command === 'trust') {
     trust(argumentsFor(args.slice(1), process.cwd()));
     console.log('Project configuration trusted.');
@@ -166,9 +177,11 @@ function serverOptions(args: string[], cwd: string): LaunchOptions {
   const hearing = args.includes('--hearing-capture');
   const rest = args.filter((arg) => !['--open', '--no-open', '--hearing-capture'].includes(arg));
   const window = takeValue(rest, '--hearing-window');
+  const level = takeValue(rest, '--log-level');
   if (window !== undefined && !hearing)
     throw new Error('--hearing-window requires --hearing-capture');
   const options = argumentsFor(rest, cwd);
+  if (level !== undefined) options.logLevel = logLevel(level);
   if (hearing) options.hearingCaptureSeconds = window === undefined ? 120 : Number(window);
   return options;
 }
@@ -177,9 +190,31 @@ async function serve(args: string[]): Promise<void> {
   const allowOpen = !args.includes('--no-open');
   const explicitOpen = allowOpen && args.includes('--open');
   const options = serverOptions(args, process.cwd());
+  return runWithProcessDiagnostics(options, (log, register) =>
+    startServer(options, { allowOpen, explicitOpen, log, register }),
+  );
+}
+
+async function startServer(
+  options: LaunchOptions,
+  ports: {
+    allowOpen: boolean;
+    explicitOpen: boolean;
+    log: Parameters<Parameters<typeof runWithProcessDiagnostics>[1]>[0];
+    register(this: void, close: () => void): void;
+  },
+): Promise<void> {
+  const { allowOpen, explicitOpen, log, register } = ports;
+  log('debug', 'Starting OVH');
   const { runtime, open, setupUrl } = await launch(options, explicitOpen);
-  const stop = () => {
+  log('info', 'Server started');
+  const close = () => {
     runtime.close();
+    log('info', 'Server stopped');
+  };
+  register(close);
+  const stop = () => {
+    close();
     process.exit(0);
   };
   process.once('SIGINT', stop);
@@ -204,7 +239,7 @@ if (import.meta.main) {
   try {
     await main();
   } catch (error) {
-    console.error(error instanceof Error ? error.message : 'Startup failed');
+    console.error(safeProcessError(error));
     process.exitCode = 1;
   }
 }

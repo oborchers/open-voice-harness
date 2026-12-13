@@ -2593,6 +2593,30 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "type": { "const": "browser_error" },
+            "clientGen": { "type": "integer", "minimum": 0 },
+            "providerGen": { "type": "integer", "minimum": 0 },
+            "playbackEpoch": { "type": "integer", "minimum": 0 },
+            "kind": { "enum": ["error", "unhandledrejection"] },
+            "message": { "type": "string" },
+            "id": { "type": "string", "maxLength": 64 },
+            "part": { "type": "integer", "minimum": 0 }
+          },
+          "required": [
+            "type",
+            "clientGen",
+            "providerGen",
+            "playbackEpoch",
+            "kind",
+            "message",
+            "id",
+            "part"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "type": {
               "const": "hearing_pcm"
             },
@@ -3555,7 +3579,10 @@
             },
             "message": {
               "type": "string"
-            }
+            },
+            "providerType": { "type": "string" },
+            "providerStatus": { "type": ["integer", "string"] },
+            "providerMessage": { "type": "string" }
           },
           "required": ["type", "providerGen", "code", "message"]
         },

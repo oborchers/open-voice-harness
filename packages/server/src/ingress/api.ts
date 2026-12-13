@@ -1,3 +1,4 @@
+import { auditRejection } from './request-audit';
 import { InputError } from '@ovh/core/contracts';
 import { readJson } from './request-json';
 import { conversationInputApi } from './conversation-input-api';
@@ -237,6 +238,11 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
   const handle = apiHandler(options, route);
   return async (request, peer) => {
     const response = await handle(request, peer);
+    try {
+      await auditRejection(request, response, options);
+    } catch {
+      // A diagnostic write must not change the result of a request.
+    }
     if (new URL(request.url).pathname === '/v1/setup')
       response.headers.set('Cache-Control', 'no-store');
     return response;
@@ -313,7 +319,7 @@ function apiHandler(
         return await authorizedSetup(request, options, identity, operation, peer);
       return await protectedRoute(request, options, identity, operation, { route, peer });
     } catch (error) {
-      return apiError(error);
+      return apiError(error, options);
     }
   };
 }
@@ -430,7 +436,7 @@ async function acceptAgentEvent(
   );
 }
 
-function apiError(error: unknown): Response {
+function apiError(error: unknown, options: ApiOptions): Response {
   if (error instanceof ConversationBusy)
     return json({ error: error.message, tasks: error.tasks }, 409);
   if (error instanceof RequestAnswerConflict)
@@ -448,7 +454,13 @@ function apiError(error: unknown): Response {
               ? 400
               : 500;
   if (status === 500) {
-    console.error('Internal API error', error);
+    options.store.diagnostic(
+      options.conversations?.current() ?? options.sessionId,
+      'server.error',
+      { component: 'api' },
+      'stack',
+      error instanceof Error ? (error.stack ?? error.message) : 'Internal API error',
+    );
     return json({ error: 'Internal server error' }, status);
   }
   return json({ error: (error as Error).message }, status);

@@ -76,8 +76,11 @@ export function agentRuntime(ports: {
     ports.adapters.processes ??
     new AgentProcesses(agentLaunchEnvironment, {
       limit: ports.config.profile.agent_process_limit ?? 4,
-      onProcess: (pid, event) => {
-        if (!closed) store.recordEvent(sessionId, `agent.process.${event}`, { pid });
+      onProcess: (pid, event, { stderr, ...exit }) => {
+        if (closed) return;
+        if (event === 'started') store.recordEvent(sessionId, 'agent.process.started', { pid });
+        else
+          store.diagnostic(sessionId, 'agent.process.closed', { pid, ...exit }, 'stderr', stderr);
       },
     });
   const externals = new Map<string, AgentBackendInstance>();

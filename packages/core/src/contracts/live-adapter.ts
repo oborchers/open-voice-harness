@@ -105,7 +105,9 @@ export interface LiveAdapterPorts {
   digest: Digest;
   secret: SlotResolver;
   socket(options: LiveSocketOptions): LiveSocketFactory;
-  http(request: LiveHttpRequest): Promise<{ status: number; json(): Promise<unknown> }>;
+  http(
+    request: LiveHttpRequest,
+  ): Promise<{ status: number; json(): Promise<unknown>; text?(): Promise<string> }>;
   webRtc?: WebRtcProvider;
   dispatcher?: ClientDispatcherPorts;
 }

@@ -1,3 +1,4 @@
+import type { logLevel } from '../platform/process-diagnostics';
 import { validateSearchConfig } from '@ovh/live';
 import { validateSecretName } from '../platform/secrets';
 import { validateSummaryProfile } from './summary';
@@ -14,6 +15,7 @@ export interface LaunchOptions {
   port?: number;
   fresh?: boolean;
   hearingCaptureSeconds?: number;
+  logLevel?: ReturnType<typeof logLevel>;
 }
 function selectedProfile(
   options: LaunchOptions,

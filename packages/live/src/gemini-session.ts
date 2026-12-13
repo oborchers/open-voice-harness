@@ -1,3 +1,5 @@
+import { diagnosticMessage } from '@ovh/core/contracts';
+import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type {
   LiveConnect,
@@ -19,6 +21,7 @@ const RESUME_SETUP_TIMEOUT_MS = 5000;
 
 interface SessionHooks {
   receive(data: string): void;
+  diagnostic?(detail: ProviderDiagnostic): void;
   canResume(): boolean;
   renewed(event: Renewal): void;
   ended(reason: string, closeCode?: number): void;
@@ -74,13 +77,17 @@ export class GeminiSession {
               ...(code === undefined ? {} : { closeCode: code }),
             });
         },
-        error: (failure) => {
+        error: (failure, detail) => {
           if (token !== this.token) return;
+          if (detail) this.hooks.diagnostic?.(providerDiagnostic({ type: 'websocket', ...detail }));
           if (failure === 'rejected') this.close('provider_rejected', 'setup_failed');
           else this.disconnected({ reason: 'transport_error' });
         },
       });
     } catch (error) {
+      this.hooks.diagnostic?.(
+        providerDiagnostic({ type: 'websocket', message: diagnosticMessage(error) }),
+      );
       if (error instanceof LiveConnectionRejected) this.close('provider_rejected', 'setup_failed');
       else this.setupFailed();
     }

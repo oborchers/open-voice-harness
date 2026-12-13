@@ -10,12 +10,17 @@ import { commandEnvironment } from './tool-process';
 export function codexConfigPath(): string {
   return join(homedir(), '.codex/config.toml');
 }
-export function mcpRuntime(cwd: string, state: string): McpRuntime {
+export function mcpRuntime(
+  cwd: string,
+  state: string,
+  stderr?: NonNullable<McpRuntime['stderr']>,
+): McpRuntime {
   const root = join(state, 'oauth');
   const path = (server: string) =>
     join(root, `${/^[a-zA-Z0-9_-]+$/.test(server) ? server : digest.hash(server)}.json`);
   return {
     cwd,
+    ...(stderr ? { stderr } : {}),
     digest,
     scheduler,
     now: () => Date.now(),

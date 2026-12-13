@@ -1,3 +1,6 @@
+import { approvalSettings, auditConfig, auditedSettings } from './config-audit';
+import { version } from './version';
+import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
 import { browserEffectiveConfig } from './browser-effective-config';
 import { publicConfig } from './public-config';
 import { liveRegistry } from './live-registry';
@@ -18,7 +21,13 @@ import { assertWebBuild } from '../platform/web-build';
 import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import { browserPages } from './secret-settings';
 import { digest, environment, identity } from '../platform/runtime';
-import { audioAccess, runtimeListeners } from './listeners';
+import {
+  audioAccess,
+  closeRuntime,
+  publishListener,
+  runtimeListeners,
+  startListeners,
+} from './listeners';
 import type { ApiOptions } from '../ingress/api';
 import { MessageMcp } from '../ingress/mcp';
 import { mcpTransport } from '../platform/mcp-transport';
@@ -86,41 +95,22 @@ function startLocked(
     ports,
     voicePorts,
     state,
-    base: () => initialApi,
+    base: () => access.initialApi,
     registry,
     browserAuth,
   });
   const holder = activeRuntime(loaded, { load: () => configuration(options), prepare });
-  let closed = false;
-  let listenerUrl = '';
-  const capabilities = runtimeCapabilities(holder, {
-    launch: options,
-    registry,
-    tokens: state.tokens,
-    mcpUrl: () => new URL('/mcp', listenerUrl).href,
-    hasProgram: ports.hasProgram,
-  });
-  const setup = setupControl({
-    launch: options,
-    home: loaded.home,
-    registry,
+  const access = serverApi(
+    options,
     ports,
-    profile: () => apiOptions().config.values.profile,
-    prepare: holder.prepare,
-    open: () => !closed,
-  });
-  const apiOptions = (): ApiOptions => holder.active()?.apiOptions ?? initialApi;
-  const initialApi = setupApi(
-    loaded,
-    state,
-    { registry, origins, browserAuth, setup },
-    ports.secrets,
+    { loaded, state, registry, browserAuth, origins },
+    holder,
   );
-  initialApi.capabilities = capabilities;
+  const { apiOptions, initialApi } = access;
   const lifecycle = installRemoteOAuth(initialApi, state.db, [...resources, hearingCapture]);
   lifecycle.unshift({
     close: () => {
-      closed = true;
+      access.close();
       holder.active()?.close();
     },
   });
@@ -140,11 +130,86 @@ function startLocked(
     },
     lifecycle,
   );
-  listenerUrl = listener.apiUrl ?? listener.url;
-  const close = closeRuntime(lifecycle, listener, lock);
+  access.listening(listener.apiUrl ?? listener.url);
+  const currentSession = () => apiOptions().conversations?.current() ?? state.session.id;
+  const close = closeRuntime(lifecycle, listener, lock, () => {
+    store.recordEvent(currentSession(), 'server.stopped', {});
+  });
   publishListener(lock, listener, close);
+  store.recordEvent(currentSession(), 'server.started', {
+    version,
+    profile: loaded.config.values.default_profile,
+  });
   retention.start();
   return runtimeView({ active: holder.active, listener, store, apiOptions, close });
+}
+
+function serverApi(
+  options: LaunchOptions,
+  ports: RuntimePorts,
+  parts: {
+    loaded: ReturnType<typeof configuration>;
+    state: ReturnType<typeof runtimeState>;
+    registry: ReturnType<typeof liveRegistry>;
+    browserAuth: BrowserResources['browserAuth'];
+    origins: Set<string>;
+  },
+  holder: ReturnType<
+    typeof activeRuntime<ReturnType<typeof configuration>, ReturnType<typeof activateRuntime>>
+  >,
+) {
+  const { loaded, state, registry, browserAuth, origins } = parts;
+  const { store } = state;
+  let closed = false;
+  let listenerUrl = '';
+  const capabilities = runtimeCapabilities(holder, {
+    launch: options,
+    registry,
+    tokens: state.tokens,
+    mcpUrl: () => new URL('/mcp', listenerUrl).href,
+    audit: (before, after) =>
+      auditConfig(store, apiOptions().conversations?.current() ?? state.session.id, before, after),
+    hasProgram: ports.hasProgram,
+  });
+  const setup = setupControl({
+    launch: options,
+    home: loaded.home,
+    registry,
+    ports,
+    profile: () => apiOptions().config.values.profile,
+    prepare(target) {
+      const activate = holder.prepare(target);
+      return () => {
+        const before = holder.current().config.values;
+        activate();
+        auditConfig(
+          store,
+          apiOptions().conversations?.current() ?? state.session.id,
+          before,
+          target.config.values,
+        );
+      };
+    },
+    open: () => !closed,
+  });
+  const apiOptions = (): ApiOptions => holder.active()?.apiOptions ?? initialApi;
+  const initialApi = setupApi(
+    loaded,
+    state,
+    { registry, origins, browserAuth, setup },
+    ports.secrets,
+  );
+  initialApi.capabilities = capabilities;
+  return {
+    apiOptions,
+    initialApi,
+    listening(url: string) {
+      listenerUrl = url;
+    },
+    close() {
+      closed = true;
+    },
+  };
 }
 
 /** Validates a configuration now and builds its runtime when called. */
@@ -407,8 +472,7 @@ function runtimeApi(
     browserEffectiveConfig: () =>
       browserEffectiveConfig(loaded.config, ports.liveRegistry, access.settings.earcons.get()),
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
-    liveSettings: access.settings,
-    earconSettings: access.settings.earcons,
+    ...auditedSettings(access.settings, loaded.config, store, runtimes.id),
     approvals: approvalSettings(store, loaded, runtimes.id),
     ...browserPages(loaded, ports.secrets, {
       ...browser,
@@ -434,35 +498,6 @@ function owningSession(store: Store, folder: string, id: string) {
   return record?.sessionId;
 }
 
-function publishListener(
-  lock: ReturnType<typeof serverLock>,
-  listener: Pick<ReturnType<typeof runtimeListeners>, 'url' | 'apiUrl'>,
-  close: () => void,
-): void {
-  try {
-    lock.publish(listener.url, listener.apiUrl);
-  } catch (error) {
-    close();
-    throw error;
-  }
-}
-function closeRuntime(
-  resources: ({ close(): void } | undefined)[],
-  listener: { stop(force: boolean): Promise<void> },
-  lock: { release(): void },
-): () => void {
-  let closed = false;
-  return () => {
-    if (closed) return;
-    closed = true;
-    try {
-      void listener.stop(true);
-      for (const resource of resources) resource?.close();
-    } finally {
-      lock.release();
-    }
-  };
-}
 function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean) {
   const { db, store } = openState(loaded.statePath);
   const tokens = new Tokens(db, digest, identity);
@@ -473,6 +508,7 @@ function runtimeState(loaded: ReturnType<typeof configuration>, fresh?: boolean)
     throw new Error('Configured token environment variable is missing');
   }
   try {
+    rememberDiagnosticSecret(token);
     tokens.configure(token);
   } catch (error) {
     store.close();
@@ -581,40 +617,4 @@ function installRemoteOAuth(
     for (const resource of resources) resource?.close();
     throw error;
   }
-}
-
-function startListeners(
-  config: Parameters<typeof runtimeListeners>[0],
-  options: Parameters<typeof runtimeListeners>[1],
-  lock: Parameters<typeof runtimeListeners>[2],
-  audio: Parameters<typeof runtimeListeners>[3],
-  resources: ({ close(): void } | undefined)[],
-) {
-  try {
-    return runtimeListeners(config, options, lock, audio);
-  } catch (error) {
-    for (const resource of resources) resource?.close();
-    throw error;
-  }
-}
-
-function approvalSettings(
-  store: Store,
-  loaded: ReturnType<typeof configuration>,
-  current: () => import('@ovh/core/contracts').SessionId,
-) {
-  return {
-    get: () => ({
-      mode: store.approvals.get(loaded.cwd, loaded.config.values.profile.approvals?.mode),
-    }),
-    set: (value: import('@ovh/core/contracts').ApprovalSettings) => {
-      store.approvals.set(
-        store,
-        current(),
-        value.mode,
-        loaded.config.values.profile.approvals?.mode,
-      );
-      return { mode: value.mode };
-    },
-  };
 }

@@ -17,7 +17,15 @@ export type AgentLaunchEnvironment = (
   sources: { readRule(path: string): string; skillPath(path: string): string },
 ) => NodeJS.ProcessEnv;
 
-type Report = (pid: number, event: 'started' | 'closed', stderr: string) => void;
+type Report = (
+  pid: number,
+  event: 'started' | 'closed',
+  detail: {
+    stderr: string;
+    exitCode?: number | null | undefined;
+    signal?: string | null | undefined;
+  },
+) => void;
 /** Launch policy stays separate from ACP. Native credentials stay in their CLI store. */
 export class AgentProcesses implements AgentProcess {
   private readonly children = new Map<ChildProcessWithoutNullStreams, () => void>();
@@ -90,12 +98,12 @@ function channel(
     const timer = setTimeout(() => signal('SIGKILL'), 1000);
     timer.unref();
   };
-  const lost = () => {
+  const lost = (exitCode?: number | null, signal?: string | null) => {
     if (ended) return;
     ended = true;
     markClosed();
     close();
-    if (child.pid) report(child.pid, 'closed', stderr);
+    if (child.pid) report(child.pid, 'closed', { stderr, exitCode, signal });
     events.lost();
   };
   child.stdout.setEncoding('utf8');
@@ -113,7 +121,7 @@ function channel(
       reject(error);
     });
     child.once('spawn', () => {
-      report(child.pid!, 'started', '');
+      report(child.pid!, 'started', { stderr: '' });
       resolveOpen({
         closed,
         send: (line) => {

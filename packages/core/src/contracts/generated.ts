@@ -158,6 +158,16 @@ export type AgentStatus =
  */
 export type AudioControl =
   | {
+      type: "browser_error";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      kind: "error" | "unhandledrejection";
+      message: string;
+      id: string;
+      part: number;
+    }
+  | {
       type: "hearing_pcm";
       clientGen: number;
       providerGen: number;
@@ -490,6 +500,9 @@ export type LiveEvent =
       providerGen: number;
       code: string;
       message: string;
+      providerType?: string;
+      providerStatus?: number | string;
+      providerMessage?: string;
     }
   | {
       type: "outputStarted" | "outputEnded" | "userActivity" | "rollover" | "paused" | "resumed";

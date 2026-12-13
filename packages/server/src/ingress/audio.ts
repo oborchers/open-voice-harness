@@ -41,6 +41,7 @@ import {
   atProviderExpiry,
   providerFailure,
   providerStartFailure,
+  recordLiveEvent,
 } from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
 import type { ConversationSummaryWorker } from './conversation-summary';
@@ -402,12 +403,9 @@ export class VoiceRelay implements AudioRelay {
     connectVoiceProvider(this.options, providerGen, !update && !idleWake, {
       current: () => this.active && this.session.providerGen === providerGen,
       waiting: () => this.signal('restoring_conversation'),
-      failed: (error) => this.handleFailure(providerStartFailure(error)),
+      failed: (error) =>
+        this.handleFailure(providerStartFailure(this.options, this.session, error)),
     });
-  }
-  private providerUnavailable(): void {
-    this.signal('provider_unavailable');
-    this.finish();
   }
   private retry(): void {
     this.closeProvider('error');
@@ -467,7 +465,7 @@ export class VoiceRelay implements AudioRelay {
       return;
     }
     this.idle.deliveryEvent(event);
-    this.options.store.recordEvent(this.session.id, `live.${event.type}`, event);
+    recordLiveEvent(this.options.store, this.session.id, event);
     if (event.type === 'transportRenewed') {
       this.renewingTransport = event.phase === 'started';
       this.ready = event.phase === 'completed';
@@ -504,9 +502,8 @@ export class VoiceRelay implements AudioRelay {
   }
   private handleFailure(failure: NonNullable<ReturnType<typeof providerFailure>>): void {
     if (failure === 'retry') this.retry();
-    else if (failure === 'rejected') this.providerUnavailable();
-    else if (failure === 'ended') {
-      this.signal('provider_ended');
+    else if (failure === 'rejected' || failure === 'ended') {
+      this.signal(failure === 'rejected' ? 'provider_unavailable' : 'provider_ended');
       this.finish();
     }
   }

@@ -8,6 +8,7 @@ export interface McpRuntime {
   scheduler: Scheduler;
   now(): number;
   nonce(): string;
+  stderr?(source: string, text: string): void;
   environment(names: string[]): { [name: string]: string };
   readGrant(server: string): JsonValue | undefined;
   writeGrant(server: string, value: JsonValue): void;

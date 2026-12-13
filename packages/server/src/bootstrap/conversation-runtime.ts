@@ -111,7 +111,7 @@ export function prepareVoice(
   const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
   const gate = services.createGate();
   const tools = services.bind(gate);
-  const cleanup = [() => tools.close(), () => services.mcp.close()];
+  const cleanup = [() => tools.close()];
   try {
     return assembleVoice(loaded, ports, store, sessionId, {
       ...context,
@@ -337,7 +337,6 @@ function ownedVoice(
       resources.live.close();
       resources.agentControl.close(deleted);
       resources.tools.close();
-      resources.services.mcp.close();
     },
   };
 }

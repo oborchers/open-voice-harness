@@ -64,6 +64,7 @@ function toolBoundary(
     now: () => clock.now(),
     next: () => identity.next('call'),
     event: (type, data) => store.recordEvent(sessionId, type, data),
+    diagnostic: (type, data, error) => store.diagnostic(sessionId, type, data, 'error', error),
     before: async (callId, name, input, { source, approvalKey }, signal) => {
       const decision = await preTool(
         sources.hooks,
@@ -118,7 +119,7 @@ export function toolServices(
   const runtime = new ToolRuntime(cwd, profile);
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const tools = new Tools(boundary, profile.tools?.enabled);
-  const mcp = new McpTools(sources, mcpRuntime(cwd, `${loaded.home}/state`));
+  const { mcp, closeMcp } = diagnosedMcp(loaded, sources, store, sessionId);
   let gate: EffectGate;
   if (sources.mcpServers.length)
     mcp.install(
@@ -161,6 +162,7 @@ export function toolServices(
         invoke: gate.invoke.bind(gate),
         cancel: gate.cancel.bind(gate),
         close() {
+          closeMcp();
           gate.close();
           runtime.close();
           http.close();
@@ -176,6 +178,28 @@ export function toolServices(
       definitions: () => tools.definitions(),
       hostedTools,
       prompt,
+    },
+  };
+}
+
+function diagnosedMcp(
+  loaded: { cwd: string; home: string },
+  sources: ResolvedSources,
+  store: Store,
+  sessionId: SessionId,
+) {
+  let closed = false;
+  const mcp = new McpTools(
+    sources,
+    mcpRuntime(loaded.cwd, `${loaded.home}/state`, (source, text) => {
+      if (!closed) store.diagnostic(sessionId, 'mcp.stderr', { source }, 'stderr', text);
+    }),
+  );
+  return {
+    mcp,
+    closeMcp(this: void) {
+      mcp.close();
+      closed = true;
     },
   };
 }

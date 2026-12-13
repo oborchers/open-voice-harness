@@ -1,3 +1,4 @@
+import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
 import { searchNeedsKey, summaryKeySlot } from '@ovh/live';
 import type { LiveAdapterDescriptor, RuntimeConfig, SlotResolver } from '@ovh/core/contracts';
 import type { SecretSlot } from '../ingress/secret-settings';
@@ -40,6 +41,7 @@ function slotSecrets(
           .get(bound.name)
           .catch(() => undefined);
         if (!value) throw new Error(`Credential unavailable for ${owner}.${slot}`);
+        rememberDiagnosticSecret(value);
         return value;
       };
     },

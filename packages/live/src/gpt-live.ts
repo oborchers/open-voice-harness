@@ -1,3 +1,4 @@
+import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
 import { gptConnectionOptions } from './adapter-settings';
 import { audioSpec, LiveConnectionRejected } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
@@ -193,9 +194,12 @@ export class GptLive implements LiveAdapter {
         if (token === this.token) this.receive(data);
         else recording?.receive(data);
       },
-      error: (failure) => {
+      error: (failure, detail) => {
         if (token === this.token)
-          this.error(failure === 'rejected' ? 'provider_rejected' : 'transport_error');
+          this.error(
+            failure === 'rejected' ? 'provider_rejected' : 'transport_error',
+            detail && providerDiagnostic({ type: 'websocket', ...detail }),
+          );
       },
       closed: () => {
         recording?.finish();
@@ -214,9 +218,9 @@ export class GptLive implements LiveAdapter {
     this.error('transport_error');
     return false;
   }
-  private error(code: string): void {
+  private error(code: string, diagnostic?: ProviderDiagnostic): void {
     if (this.forked) code = 'fork_start_failed';
-    this.emit({ type: 'error', providerGen: this.generation, code, message: code });
+    this.emit({ type: 'error', providerGen: this.generation, code, message: code, ...diagnostic });
   }
   protected forkFailed(): void {
     this.error('fork_start_failed');
@@ -322,7 +326,7 @@ export class GptLive implements LiveAdapter {
     const error = object(event['error']);
     const append = this.injections.get(text(error['client_event_id']));
     if (this.forkContextId !== undefined && append?.id === this.forkContextId) {
-      this.forkFailed();
+      this.error('fork_start_failed', providerDiagnostic(error));
       return;
     }
     const requestRejected = [
@@ -330,14 +334,17 @@ export class GptLive implements LiveAdapter {
       'authentication_error',
       'permission_error',
     ].includes(text(error['type']));
-    if (this.forked || (!this.ready && requestRejected)) this.error('provider_rejected');
-    else if (!requestRejected) this.error('provider_error');
+    const diagnostic = providerDiagnostic(error);
+    if (this.forked || (!this.ready && requestRejected))
+      this.error('provider_rejected', diagnostic);
+    else if (!requestRejected) this.error('provider_error', diagnostic);
     else
       this.emit({
         type: 'error',
         providerGen: this.generation,
         code: 'provider_command_rejected',
         message: 'Provider command rejected',
+        ...diagnostic,
       });
   }
   private transcript(type: string, event: { [key: string]: unknown }): void {

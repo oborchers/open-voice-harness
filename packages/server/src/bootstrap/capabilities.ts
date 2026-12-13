@@ -305,7 +305,9 @@ export function runtimeCapabilities(
       | undefined;
     reload(): void;
   },
-  options: Pick<CapabilityOptions, 'launch' | 'registry' | 'tokens' | 'mcpUrl' | 'hasProgram'>,
+  options: Pick<CapabilityOptions, 'launch' | 'registry' | 'tokens' | 'mcpUrl' | 'hasProgram'> & {
+    audit?: (before: EffectiveConfig['values'], after: EffectiveConfig['values']) => void;
+  },
 ): CapabilityControl {
   return capabilityControl({
     ...options,
@@ -314,7 +316,9 @@ export function runtimeCapabilities(
     busy: () => holder.active()?.runtimes.busy(),
     reload: () => {
       try {
+        const before = holder.current().config.values;
         holder.reload();
+        options.audit?.(before, holder.current().config.values);
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'unknown error';
         const state =

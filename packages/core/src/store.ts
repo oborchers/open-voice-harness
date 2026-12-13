@@ -1,3 +1,4 @@
+import { diagnosticPreview } from './contracts/diagnostic-text';
 import { InputError } from './contracts';
 import { parseId } from './contracts';
 import type {
@@ -91,6 +92,7 @@ export class Store {
     private readonly db: DatabasePort,
     private readonly clock: Clock,
     private readonly ids: Identity,
+    private readonly scrub?: { text(value: string): string; data(value: unknown): unknown },
   ) {
     initializeSchema(db);
     this.typed = new TypedInputs(db);
@@ -191,11 +193,11 @@ export class Store {
       time,
       type,
       sessionId: session.id,
-      source,
+      source: this.scrub?.text(source) ?? source,
       refs,
       clientGen: session.clientGen,
       providerGen: session.providerGen,
-      data,
+      data: this.scrub?.data(data) ?? data,
     });
     this.db.query('UPDATE events SET value=? WHERE seq=?').run(JSON.stringify(event), seq);
     return event;
@@ -461,6 +463,34 @@ export class Store {
   }
   recordEvent(id: SessionId, type: string, data: unknown): void {
     this.atomic(() => this.append(this.session(id), type, 'audio', [id], data));
+  }
+  diagnostic(
+    id: SessionId,
+    type: string,
+    data: Record<string, unknown>,
+    field: string,
+    text: string,
+  ): void {
+    const clean = this.scrub?.text(text) ?? text;
+    const preview = diagnosticPreview(clean);
+    this.atomic(() => {
+      const row = this.db.query('SELECT value FROM sessions WHERE id=?').get(id) as Row | null;
+      if (!row) return;
+      const session = parseSession(JSON.parse(row.value));
+      const event = this.append(session, type, 'diagnostic', [id], {
+        ...data,
+        [field]: preview,
+        ...(preview === clean ? {} : { truncated: true }),
+      });
+      if (preview === clean) return;
+      let part = 0;
+      for (let offset = 0; offset < clean.length; offset += 512)
+        this.append(session, 'diagnostic.text', 'diagnostic', [id], {
+          eventSeq: event.seq,
+          part: part++,
+          text: clean.slice(offset, offset + 512),
+        });
+    });
   }
   auditSecret(id: SessionId, data: SecretAudit): void {
     this.atomic(() => this.append(this.session(id), 'secret.updated', 'settings', [id], data));

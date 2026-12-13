@@ -75,7 +75,14 @@ test('real listener replays across disconnect and restart with exactly one idemp
   const replayReader = replay.body!.getReader();
   expect((await streamEvent(replayReader)).seq).toBe(event.seq + 1);
   await replayReader.cancel();
-  expect(runtime.store.events(0).map((e) => e.seq)).toEqual([1, 2, 3]);
+  expect(runtime.store.events(0).map((e) => e.type)).toEqual([
+    'session.created',
+    'server.started',
+    'connection.client',
+    'connection.provider',
+    'server.stopped',
+    'server.started',
+  ]);
   expect(statSync(join(options.home, 'state/runtime.sqlite')).mode & 0o777).toBe(0o600);
   expect((await fetch(runtime.url + 'v1/session/connections', body('backend'))).status).toBe(409);
 }, 10000);

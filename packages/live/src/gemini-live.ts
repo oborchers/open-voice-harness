@@ -1,3 +1,4 @@
+import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { geminiProviderKeys } from './provider-events';
 import type {
@@ -62,6 +63,7 @@ export class GeminiLive implements LiveAdapter {
   constructor(factory: LiveSocketFactory, scheduler: Scheduler) {
     this.session = new GeminiSession(factory, scheduler, {
       receive: (data) => this.receive(data),
+      diagnostic: (detail) => this.observeError('provider_observation', detail),
       canResume: () => this.context.available && !this.outputActive && !this.tools.hasPending,
       renewed: (event) => {
         if (event.phase === 'started') {
@@ -110,12 +112,16 @@ export class GeminiLive implements LiveAdapter {
     this.error('provider_backpressure');
     return false;
   }
-  private error(code: string): void {
+  private error(code: string, diagnostic?: ProviderDiagnostic): void {
     if (this.session.renewing) {
+      if (diagnostic) this.observeError('provider_observation', diagnostic);
       this.session.setupFailed();
       return;
     }
-    this.emit({ type: 'error', providerGen: this.generation, code, message: code });
+    this.observeError(code, diagnostic);
+  }
+  private observeError(code: string, diagnostic?: ProviderDiagnostic): void {
+    this.emit({ type: 'error', providerGen: this.generation, code, message: code, ...diagnostic });
   }
   private setupComplete(): void {
     const resumed = this.session.renewing;
@@ -138,7 +144,7 @@ export class GeminiLive implements LiveAdapter {
     try {
       const event = object(JSON.parse(data));
       if (event['error']) {
-        this.error('provider_error');
+        this.error('provider_error', providerDiagnostic(event['error']));
         return;
       }
       if (event[geminiProviderKeys.setupComplete] && !this.session.ready) this.setupComplete();

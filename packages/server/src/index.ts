@@ -14,3 +14,9 @@ export { launch } from './bootstrap/launch';
 export { setupTerminal } from './bootstrap/setup-terminal';
 export { interactiveTerminal } from './platform/secret-input';
 export { doctor } from './bootstrap/doctor';
+export {
+  logLevel,
+  runWithProcessDiagnostics,
+  safeProcessError,
+} from './platform/process-diagnostics';
+export { exportDiagnosticBundle } from './bootstrap/report-bundle';

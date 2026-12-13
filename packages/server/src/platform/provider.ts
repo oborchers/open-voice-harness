@@ -1,3 +1,5 @@
+import { diagnosticMessage, redactDiagnostic } from '@ovh/core/contracts';
+import { rememberDiagnosticSecret } from './diagnostic-secrets';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import type {
   LiveAuthorization,
@@ -36,6 +38,7 @@ export async function liveHttp(request: LiveHttpRequest): Promise<Response> {
   const key = await request.authorization.secret();
   request.signal?.throwIfAborted();
   if (!key) throw new LiveConnectionRejected('Configured API key reference is missing');
+  rememberDiagnosticSecret(key);
   return fetch(request.url, {
     method: 'POST',
     headers: {
@@ -87,6 +90,7 @@ export async function liveCatalogGet(
 
 function openSocket(options: LiveSocketOptions, events: LiveSocketEvents, key: string): LiveSocket {
   if (!key) throw new LiveConnectionRejected('Configured Live API key reference is missing');
+  rememberDiagnosticSecret(key);
   // lib.dom's overload hides Bun's header option. Keep that runtime bridge here.
   const Socket = WebSocket as unknown as {
     new (url: string, options: Bun.WebSocketOptions): WebSocket;
@@ -99,9 +103,14 @@ function openSocket(options: LiveSocketOptions, events: LiveSocketEvents, key: s
     events.message(data instanceof ArrayBuffer ? new TextDecoder().decode(data) : String(data));
   ws.onerror = (event) => {
     // Bun reports a rejected HTTP upgrade as an ErrorEvent; the close code is 1006.
-    const rejected =
-      event instanceof ErrorEvent && /Expected 101 status code: 4\d\d$/.test(event.message);
-    events.error(rejected ? 'rejected' : undefined);
+    const message =
+      event instanceof ErrorEvent ? redactDiagnostic(event.message, [key]) : 'WebSocket error';
+    const match = /Expected 101 status code: (\d{3})$/.exec(message);
+    const status = match ? Number(match[1]) : undefined;
+    events.error(status && status >= 400 && status < 500 ? 'rejected' : undefined, {
+      message,
+      ...(status === undefined ? {} : { status }),
+    });
   };
   ws.onclose = ({ code }) => {
     cancelClose?.();
@@ -136,7 +145,10 @@ function deferredSocket(
       if (!closed) socket = openSocket(options, events, value);
     })
     .catch((error: unknown) => {
-      if (!closed) events.error(error instanceof LiveConnectionRejected ? 'rejected' : undefined);
+      if (!closed)
+        events.error(error instanceof LiveConnectionRejected ? 'rejected' : undefined, {
+          message: diagnosticMessage(error),
+        });
     });
   return {
     send: (data) => socket?.send(data) ?? false,

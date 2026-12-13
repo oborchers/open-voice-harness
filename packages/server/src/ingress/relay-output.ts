@@ -1,4 +1,4 @@
-import { LiveConnectionRejected } from '@ovh/core/contracts';
+import { diagnosticMessage, LiveConnectionRejected } from '@ovh/core/contracts';
 import { idleDefaults } from '@ovh/core';
 import { captureRelayOutput, type CaptureOptions } from './hearing-capture';
 import { connectionNotice } from './voice-context';
@@ -127,10 +127,30 @@ export function recordProviderOpened(
         }
       : {}),
     ...(connection.model ? { model: connection.model } : {}),
+    modalities: providerModalities(live.capabilities),
+    transport: resolved.transport,
     ...(live.capabilities.contextCompression ? { contextCompression: true } : {}),
     usdPerMinute:
       billing?.usdPerMinute ?? live.capabilities.idleCapabilities?.activeBilling.perMinute ?? null,
   });
+}
+
+function providerModalities(capabilities: LiveAdapter['capabilities']): {
+  input: string[];
+  output: string[];
+} {
+  const audio = capabilities.audio ? ['audio'] : [];
+  return {
+    input: [
+      ...audio,
+      ...(capabilities.typedInput === 'acknowledged' ||
+      capabilities.contextInjection === 'unacknowledged'
+        ? ['text']
+        : []),
+      ...(capabilities.imageInput ? ['image'] : []),
+    ],
+    output: audio,
+  };
 }
 
 export function recordPlaybackControl(
@@ -139,6 +159,11 @@ export function recordPlaybackControl(
   control: AudioControl,
   live: LiveAdapter,
 ): void {
+  if (control.type === 'browser_error') {
+    const { message, ...context } = control;
+    store.diagnostic(id, 'browser.error', context, 'message', message);
+    return;
+  }
   if (control.type === 'diagnostic' && control.microphoneState && control.microphoneState !== 'on')
     live.activity?.(false);
   store.recordEvent(id, `playback.${control.type}`, control);
@@ -177,7 +202,8 @@ export function connectionSignal(session: Session, reason: string): AudioSignal 
 }
 
 export function recordInactiveProviderEvent(store: Store, id: SessionId, event: LiveEvent): void {
-  if (['usage', 'closed', 'rtc.close_requested', 'transportRenewed'].includes(event.type))
+  if (event.type === 'error') recordLiveError(store, id, event);
+  else if (['usage', 'closed', 'rtc.close_requested', 'transportRenewed'].includes(event.type))
     store.recordEvent(id, `live.${event.type}`, event);
 }
 
@@ -226,7 +252,8 @@ export function providerFailure(
   event: LiveEvent,
 ): 'command' | 'rejected' | 'ended' | 'retry' | undefined {
   if (event.type === 'error') {
-    if (event.code === 'provider_command_rejected') return 'command';
+    if (['provider_command_rejected', 'provider_observation'].includes(event.code))
+      return 'command';
     return event.code === 'provider_rejected' ? 'rejected' : 'retry';
   }
   if (event.type === 'closed') {
@@ -252,6 +279,32 @@ export function recordReplayGap(
   return connectionNotice(options.profile, gapMs);
 }
 
-export function providerStartFailure(error: unknown): 'rejected' | 'retry' {
-  return error instanceof LiveConnectionRejected ? 'rejected' : 'retry';
+export function recordLiveEvent(store: Store, id: SessionId, event: LiveEvent): void {
+  if (event.type === 'error') recordLiveError(store, id, event);
+  else store.recordEvent(id, `live.${event.type}`, event);
+}
+
+function recordLiveError(
+  store: Store,
+  id: SessionId,
+  event: Extract<LiveEvent, { type: 'error' }>,
+): void {
+  const { providerMessage, message, ...data } = event;
+  store.diagnostic(id, 'live.error', data, 'message', providerMessage ?? message);
+}
+
+export function providerStartFailure(
+  options: { store: Store },
+  session: Session,
+  error: unknown,
+): 'rejected' | 'retry' {
+  const rejected = error instanceof LiveConnectionRejected;
+  recordLiveError(options.store, session.id, {
+    type: 'error',
+    providerGen: session.providerGen,
+    code: rejected ? 'provider_rejected' : 'provider_start_failed',
+    providerType: 'startup',
+    message: diagnosticMessage(error),
+  });
+  return rejected ? 'rejected' : 'retry';
 }

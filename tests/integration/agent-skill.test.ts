@@ -43,7 +43,9 @@ test('every skill CLI command and option is supported by the executable', async 
     join(opts.home, 'profiles/offline/profile.toml'),
     'config_version=1\n[profile.live]\nadapter="fake"',
   );
-  launch(opts).close();
+  const app = launch(opts);
+  const sessionId = app.store.events(0)[0]!.sessionId;
+  app.close();
   expect(commands.length).toBeGreaterThan(4);
   const help = run(['--help'], opts).stdout.toString();
   for (const command of commands) {
@@ -51,7 +53,7 @@ test('every skill CLI command and option is supported by the executable', async 
       .replace(/^bun run /, '')
       .split(/\s+/)
       .slice(1)
-      .map((arg) => (arg === '<home>' ? opts.home : arg));
+      .map((arg) => (arg === '<home>' ? opts.home : arg === '<session-id>' ? sessionId : arg));
     for (const option of args.filter((arg) => arg.startsWith('--')))
       expect(help.includes(option)).toBe(true);
     if (!args.includes('--home')) args.push('--home', opts.home);

@@ -18,3 +18,9 @@ export { InputError } from './input-error';
 export { contextBridgeRatio, LiveConnectionRejected } from './live-adapter';
 export { retryDelay } from './retry';
 export type { HearingCapture, HearingChunk, HearingPcm } from './hearing-capture';
+export {
+  redactDiagnostic,
+  redactDiagnosticData,
+  diagnosticPreview,
+  diagnosticMessage,
+} from './diagnostic-text';

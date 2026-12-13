@@ -1,3 +1,4 @@
+import { rememberDiagnosticSecret } from './diagnostic-secrets';
 import type { SecretStore } from '@ovh/core/contracts';
 import { resolve } from 'node:path';
 import { createRestrictedFile, readRestrictedFile, removeRestrictedFile } from './restricted-file';
@@ -41,6 +42,22 @@ export function validateSecretName(name: string): void {
 export function secretStore(selector: string, options: SecretOptions): SecretStore {
   const custom = options.registry?.get(selector);
   if (custom) return custom;
+  const store = openSecretStore(selector, options);
+  return {
+    async set(name, value) {
+      await store.set(name, value);
+      rememberDiagnosticSecret(value);
+    },
+    ...(store.remove ? { remove: store.remove.bind(store) } : {}),
+    async get(name) {
+      const value = await store.get(name);
+      rememberDiagnosticSecret(value);
+      return value;
+    },
+  };
+}
+
+function openSecretStore(selector: string, options: SecretOptions): SecretStore {
   if (selector === 'env')
     return {
       get(name) {

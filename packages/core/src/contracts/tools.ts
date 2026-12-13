@@ -40,6 +40,11 @@ export interface ToolBoundary {
     signal?: AbortSignal,
   ): Promise<{ allowed: boolean; reason: string }>;
   event(type: string, data: JsonValue): void;
+  diagnostic?(
+    type: string,
+    data: { id: string; name: string; durationMs: number },
+    error: string,
+  ): void;
 }
 
 export type SearchHttp = (url: URL, init: RequestInit) => Promise<Response>;

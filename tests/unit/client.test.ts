@@ -39,7 +39,11 @@ const progress: PlaybackProgress = {
   state: 'running',
   status: 'uncertain',
 };
-function fixture(withPosition = false, withCapture = false) {
+function fixture(
+  withPosition = false,
+  withCapture = false,
+  diagnosticEvents?: ClientPorts['diagnosticEvents'],
+) {
   const records: string[] = [];
   const output: boolean[] = [];
   let health = 0;
@@ -70,6 +74,7 @@ function fixture(withPosition = false, withCapture = false) {
   let endTone = Promise.resolve();
   const client = new VoiceClient({
     scheduler: time.scheduler,
+    ...(diagnosticEvents ? { diagnosticEvents } : {}),
     health: () => {
       health++;
     },
@@ -214,6 +219,33 @@ function fixture(withPosition = false, withCapture = false) {
     },
   };
 }
+test('browser diagnostics use the current control connection and remove the listeners on finish', async () => {
+  let report: Parameters<NonNullable<ClientPorts['diagnosticEvents']>>[0] | undefined;
+  const f = fixture(false, false, (record) => {
+    report = record;
+    record('error', 'Before welcome', 'early');
+    return () => {
+      report = undefined;
+    };
+  });
+  await f.start();
+  report?.('unhandledrejection', 'Bearer synthetic-value ' + 'trace '.repeat(900), 'current');
+  const controls = f.sent.map((raw) => parseAudioControl(JSON.parse(String(raw))));
+  const browser = controls.filter((control) => control.type === 'browser_error');
+  expect(browser.map(({ id, part, kind }) => ({ id, part, kind }))).toEqual([
+    { id: 'current', part: 0, kind: 'unhandledrejection' },
+    { id: 'current', part: 1, kind: 'unhandledrejection' },
+  ]);
+  expect(browser.map(({ message }) => message).join('')).toBe('[redacted] ' + 'trace '.repeat(900));
+  for (let n = 0; n < 25; n++) report?.('error', 'Repeated failure', String(n));
+  const sent = f.sent.map((raw) => parseAudioControl(JSON.parse(String(raw))));
+  expect(
+    new Set(sent.flatMap((control) => (control.type === 'browser_error' ? [control.id] : []))).size,
+  ).toBe(20);
+  await f.client.finish();
+  expect(report).toBeUndefined();
+});
+
 test('one tap creates device synchronously, waits for both readiness signals and sends framed microphone PCM', async () => {
   const f = fixture();
   const starting = f.client.start();

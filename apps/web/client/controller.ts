@@ -1,4 +1,4 @@
-import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
+import { decodeAudio, encodeAudio, redactDiagnostic } from '@ovh/core/contracts';
 import type {
   AudioControl,
   AudioPacket,
@@ -18,6 +18,8 @@ export class VoiceClient {
   private link: Reconnect | undefined;
   private resumeToken: string | undefined;
   private reconnecting = false;
+  private stopDiagnostics = () => {};
+  private diagnosticCount = 0;
   private socketReady = false;
   private welcome: AudioWelcome | undefined;
   private token = 0;
@@ -47,6 +49,9 @@ export class VoiceClient {
     this.replayGap = false;
     this.providerReady = false;
     this.ports.status('starting');
+    this.stopDiagnostics =
+      this.ports.diagnosticEvents?.((kind, message, id) => this.diagnostic(kind, message, id)) ??
+      (() => {});
     try {
       // Called synchronously in the tap handler, before the first await.
       const device = this.createDevice(token);
@@ -174,6 +179,7 @@ export class VoiceClient {
   private opened(token: number): void {
     if (token !== this.token) return;
     this.socketReady = true;
+    this.diagnosticCount = 0;
     const played = this.lastProgress;
     this.send({
       type: 'hello',
@@ -192,6 +198,21 @@ export class VoiceClient {
   }
   private send(control: AudioControl): void {
     if (this.socketReady) this.link?.send(JSON.stringify(control));
+  }
+  private diagnostic(kind: 'error' | 'unhandledrejection', message: string, id: string) {
+    if (!this.socketReady || !this.welcome || this.diagnosticCount >= 20) return;
+    this.diagnosticCount++;
+    const text = redactDiagnostic(message);
+    let part = 0;
+    for (let offset = 0; offset < text.length; offset += 4096)
+      this.send({
+        type: 'browser_error',
+        ...this.generations(),
+        kind,
+        id,
+        message: text.slice(offset, offset + 4096),
+        part: part++,
+      });
   }
   private async receive(value: string | Uint8Array, token: number): Promise<void> {
     if (typeof value !== 'string') {
@@ -499,6 +520,8 @@ export class VoiceClient {
     if (this.phase === 'idle' || this.phase === 'ending') return;
     this.token++;
     this.phase = 'ending';
+    this.stopDiagnostics();
+    this.stopDiagnostics = () => {};
     const device = this.device;
     const link = this.link;
     const cancelReconnect = reason === 'ended' && this.reconnecting;

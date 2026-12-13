@@ -51,9 +51,7 @@ export function gptWebRtcProvider(
       body,
       ...(signal ? { signal } : {}),
     });
-    if ([400, 401, 403, 404, 422].includes(response.status))
-      throw new LiveConnectionRejected('WebRTC session creation rejected');
-    if (response.status !== 201) throw new Error('WebRTC session creation failed');
+    if (response.status !== 201) throw await mediaFailure(response);
     const created = createdMedia((await response.json()) as GptWebRtcSessionResponse);
     const { id } = created;
     const attachUrl = `${endpoint.replace(/^http/, 'ws')}/${encodeURIComponent(id)}/attach`;
@@ -70,6 +68,18 @@ export function gptWebRtcProvider(
       close: (finalized) => closeUnattached(factory, ports.scheduler, finalized),
     };
   }
+}
+
+async function mediaFailure(
+  response: Awaited<ReturnType<LiveAdapterPorts['http']>>,
+): Promise<Error> {
+  const message = await (
+    response.text?.() ?? response.json().then((value) => JSON.stringify(value))
+  ).catch(() => 'No provider response text');
+  const cause = { type: 'http', status: response.status, message };
+  return [400, 401, 403, 404, 422].includes(response.status)
+    ? new LiveConnectionRejected('WebRTC session creation rejected', { cause })
+    : new Error('WebRTC session creation failed', { cause });
 }
 
 function createdMedia(created: GptWebRtcSessionResponse) {
@@ -200,13 +210,14 @@ function attach(
         resolve(socket);
       },
       message: (data) => events.message(data),
-      error(failure) {
+      error(failure, detail) {
+        const cause = { type: 'websocket', ...detail };
         failed(
           failure === 'rejected'
-            ? new LiveConnectionRejected('WebRTC sideband attachment rejected')
-            : new Error('WebRTC sideband attachment failed'),
+            ? new LiveConnectionRejected('WebRTC sideband attachment rejected', { cause })
+            : new Error('WebRTC sideband attachment failed', { cause }),
         );
-        events.error(failure);
+        events.error(failure, detail);
       },
       closed() {
         failed(new Error('WebRTC sideband attachment closed'));

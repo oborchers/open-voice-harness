@@ -48,6 +48,9 @@ export interface ClientPorts {
   }): ClientLink;
   status(key: string): void;
   startFailure?(error: unknown): string;
+  diagnosticEvents?(
+    record: (kind: 'error' | 'unhandledrejection', message: string, id: string) => void,
+  ): () => void;
   scheduler: Scheduler;
   health?(): void;
   output?(playing: boolean): void;

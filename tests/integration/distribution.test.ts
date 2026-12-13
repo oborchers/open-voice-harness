@@ -199,7 +199,10 @@ test('native executable rejects mismatched sidecar stamp and stale browser fixtu
       expect(await new Response(child.stderr).text()).toContain(
         'Web-Build veraltet, bun run build',
       );
-      expect(existsSync(join(root, 'unused-home'))).toBe(false);
+      expect(existsSync(join(root, 'unused-home/state/runtime.sqlite'))).toBe(false);
+      expect(await Bun.file(join(root, 'unused-home/state/server.log')).text()).toContain(
+        'Web-Build veraltet, bun run build',
+      );
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
