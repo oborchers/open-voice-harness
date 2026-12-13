@@ -16,7 +16,7 @@ function setup() {
   });
   const c = f.client();
   f.hello(c);
-  function clear(reason: 'speech' | 'manual' | 'device') {
+  function clear(reason: 'speech' | 'manual' | 'device', confirmedSpeech?: true) {
     const s = f.state();
     f.relay.receive(
       c.link,
@@ -28,6 +28,7 @@ function setup() {
         rendered: 0,
         discarded: 0,
         reason,
+        confirmedSpeech,
       }),
     );
   }
@@ -54,6 +55,22 @@ function setup() {
   }
   return { ...f, c, clear, transcript, steering, control };
 }
+test('provider user transcript before the browser clear confirms the stop once', () => {
+  const f = setup();
+  try {
+    f.output();
+    f.control({ type: 'activity', speaking: true, time: 0 });
+    expect(f.steering).toEqual([]);
+    f.transcript('user');
+    expect(f.steering).toEqual([]);
+    f.clear('speech', true);
+    expect(f.steering).toHaveLength(1);
+    f.clear('speech', true);
+    expect(f.steering).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});
 test('speech clear waits for nonempty provider user evidence, never ducking or assistant output', () => {
   const f = setup();
   try {

@@ -168,6 +168,10 @@ test('real worklet wrapper shares capture, renders stereo, reports flush frame a
       });
       Object.assign(globalThis, { currentFrame: 48128 });
       processor.process([], [output]);
+      expect(messages.filter((event) => event.type === 'stop')).toHaveLength(stops);
+      port.onmessage!({ data: { type: 'confirm-speech', time: 2005 } });
+      Object.assign(globalThis, { currentFrame: 48256 });
+      processor.process([], [output]);
       expect(messages.filter((event) => event.type === 'stop').length - stops).toBe(
         interruptionSource === 'local' ? 1 : 0,
       );

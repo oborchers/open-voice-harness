@@ -32,6 +32,7 @@ const timelineFields = new Set([
   'renderDelayMs',
   'playing',
   'speaking',
+  'confirmedSpeech',
   'rtcMutedOutputMs',
   'ducking',
   'duckProbability',

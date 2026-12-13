@@ -4,6 +4,7 @@ import { Resampler } from './resampler';
 import { PlaybackLedger } from './ledger';
 import { Ducking } from './ducking';
 import { OutputActivity } from './output-activity';
+import { SpeechConfirmation } from './speech-confirmation';
 
 export interface PlayerMetrics {
   received: number;
@@ -25,6 +26,7 @@ export class Player {
   private readonly ring: SampleRing;
   private readonly ducking: Ducking;
   private readonly ledger = new PlaybackLedger();
+  private readonly confirmation = new SpeechConfirmation();
   private resampler: Resampler;
   private readonly minMs: number;
   private readonly maxMs: number;
@@ -102,6 +104,7 @@ export class Player {
     this.suppression = false;
     this.speaking = false;
     this.pendingStop = undefined;
+    this.confirmation.reset();
     this.audibleAt = -Infinity;
     this.lastRenderMs = -Infinity;
     this.deviceRendered = 0;
@@ -174,10 +177,18 @@ export class Player {
   speech(speaking: boolean, now: number, mode: 'barge-in' | 'wake' = 'barge-in'): void {
     this.speaking = speaking;
     if (speaking) this.quietSamples = 0;
-    if (speaking && mode === 'barge-in' && this.lastRenderMs - this.audibleAt <= 150)
+    if (mode === 'wake') this.confirmation.reset();
+    else this.confirmation.speech(speaking, this.recentlyAudible(), now);
+  }
+  private recentlyAudible(): boolean {
+    return this.lastRenderMs - this.audibleAt <= 150;
+  }
+  confirmSpeech(now: number): void {
+    if (this.confirmation.take(now) && this.recentlyAudible() && this.pendingStop === undefined)
       this.stop(Math.floor((now * this.rate) / 1000));
   }
   stop(requestedFrame: number): void {
+    this.confirmation.reset();
     this.pendingStop = requestedFrame;
   }
   private flush(frame: number): LocalStop | undefined {

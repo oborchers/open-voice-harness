@@ -143,24 +143,30 @@ test('barge-in arms only on recently rendered audible content, never microphone 
   p.receive(packet(4800, 0, 0), 0);
   p.render(channels(), 0);
   p.speech(true, 10);
+  p.confirmSpeech(10);
   expect(p.render(channels(), 256)).toBeUndefined();
   p.configure(1, 1, 0);
   p.receive(packet(4800), 0);
   p.render(channels(), 0);
   p.render([], 4000);
   p.speech(true, 160);
+  p.confirmSpeech(160);
   expect(p.render([], 4001)).toBeUndefined();
   p.render(channels(), 4128);
   p.speech(true, 170, 'wake');
+  p.confirmSpeech(170);
   expect(p.render(channels(), 4256)).toBeUndefined();
-  p.speech(true, 160);
-  expect(p.render(channels(), 4384)?.epoch).toBe(1);
+  p.speech(true, 180);
+  expect(p.render(channels(), 4384)).toBeUndefined();
+  p.confirmSpeech(185);
+  expect(p.render(channels(), 4512)?.epoch).toBe(1);
 });
 test('asynchronous speech notification arms on the worklet render clock even with an older timestamp', () => {
   const p = player();
   p.receive(packet(4800), 0);
   p.render(channels(), 2400);
   p.speech(true, 50);
+  p.confirmSpeech(50);
   const out = channels();
   const stopped = p.render(out, 2528);
   expect(stopped).toMatchObject({ epoch: 1, requestedFrame: 1200, flushFrame: 2528 });
@@ -173,6 +179,7 @@ test('interruption release requires local speech end and 200 ms quiet provider a
   p.receive(packet(4800), 0);
   p.render(channels(), 0);
   p.speech(true, 6);
+  p.confirmSpeech(6);
   p.render(channels(), 256);
   const audio = (position: number, value = 0) => {
     const a = packet(2400, position, value);
@@ -413,6 +420,7 @@ test('PCM suspicion attenuates both channels without flushing and confirmed spee
     p.render(out, rate * 0.8);
     expect(out[0]![0]).toBeCloseTo(0.071875);
     p.speech(true, 800);
+    p.confirmSpeech(800);
     expect(p.render(out, rate * 0.81)?.epoch).toBe(1);
     p.render(channels(Math.ceil(rate * 0.005)), rate * 0.82);
     p.render(out, rate * 2);
@@ -434,6 +442,7 @@ test('PCM device policy removes active attenuation without discarding queued aud
   expect(output[0]![0]).toBeCloseTo(0.25);
   expect(p.queuedSamples).toBe(queued - 128);
   p.speech(true, 110, 'barge-in');
+  p.confirmSpeech(110);
   const stop = p.render(output, 2656);
   expect(stop?.epoch).toBe(1);
   expect(p.queuedSamples).toBe(0);

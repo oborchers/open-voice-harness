@@ -381,9 +381,10 @@ export class VoiceIdle {
   receipt(progress: PlaybackProgress): void {
     this.delivery?.receipt(progress);
   }
-  interrupted(reason?: 'speech' | 'manual' | 'device'): void {
+  interrupted(reason?: 'speech' | 'manual' | 'device', confirmedSpeech?: true): void {
     this.interruption.stop(reason, this.outputPlaying);
     this.delivery?.interrupt(reason);
+    if (reason === 'speech' && confirmedSpeech) this.interruption.confirmRecentTranscript();
   }
   providerClosed(): void {
     this.interruption.stop(undefined, this.outputPlaying);

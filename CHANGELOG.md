@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- Local speech detection ducks voice playback while it waits for a provider user transcript. False alarms let the same response continue, and WebRTC reports count output discarded during confirmed stops.
 - Conversation history joins streamed fragments of each voice contribution, including in saved calls. The sidebar and conversation title use the complete opening contribution.
 - `ovh report` without a session ID uses the latest session in the configured home when the current folder has no sessions.
 - GPT-Live now receives instructions to wait until the caller finishes and avoid spoken listening cues on WebRTC and WebSocket. The voice settings identify speech sensitivity as a local control.

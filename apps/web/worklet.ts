@@ -52,6 +52,9 @@ class VoiceAudio extends AudioWorkletProcessor {
         if (this.interruptionSource === 'local')
           this.player.speech(control.event.speaking, control.event.time, control.event.mode);
         break;
+      case 'confirm-speech':
+        this.player.confirmSpeech(control.time);
+        break;
       case 'stop':
         this.player.stop(control.requestedFrame);
         break;

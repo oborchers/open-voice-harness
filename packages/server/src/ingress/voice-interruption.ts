@@ -17,6 +17,8 @@ export class VoiceInterruption {
   private cancel: (() => void) | undefined;
   private cancelLimit: (() => void) | undefined;
   private speaking = false;
+  private recentTranscript:
+    { time: number; providerGen: number; providerEventId?: string } | undefined;
   constructor(
     private readonly options: {
       store: Store;
@@ -64,8 +66,25 @@ export class VoiceInterruption {
     // Transcript deltas can be the old answer's trailing fragments after a clear.
     // Only the client's explicit false-stop release can disprove a pending stop.
     if (event.type !== 'transcript' || event.role !== 'user' || !event.text.trim()) return;
+    this.recentTranscript = {
+      time: this.options.store.voice.now(),
+      providerGen: event.providerGen,
+      providerEventId: event.providerEventId,
+    };
+    if (this.pending) this.confirmRecentTranscript();
+  }
+  confirmRecentTranscript(): void {
+    const transcript = this.recentTranscript;
     if (!this.pending) return;
-    this.log('confirmed', { providerEventId: event.providerEventId ?? null });
+    const session = this.options.store.session(this.options.id);
+    if (
+      !transcript ||
+      transcript.providerGen !== session.providerGen ||
+      this.options.store.voice.now() - transcript.time > 5000
+    )
+      return;
+    this.recentTranscript = undefined;
+    this.log('confirmed', { providerEventId: transcript.providerEventId ?? null });
     this.options.confirmed();
     this.request('speech');
     this.reset('completed');

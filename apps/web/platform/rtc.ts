@@ -3,6 +3,8 @@ import { preferRed } from './rtc-codecs';
 import { RtcRecovery } from './rtc-recovery';
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
+import { RtcOutput } from './rtc-output';
+import { SpeechConfirmation } from '../audio/speech-confirmation';
 import type { RtcMeter } from './rtc-meter';
 import type { AudioControl, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
@@ -29,11 +31,15 @@ export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
   hidden: () => document.hidden,
 };
 
-/** Direct RTC media. Counters describe reception, never attributed rendered samples. */
+/** Direct RTC media with receiver counters and no answer-specific source position. */
 export class RtcMedia {
   private duckingAllowed = true;
   private readonly recovery: RtcRecovery;
+  private readonly confirmation: SpeechConfirmation;
   private metrics: RtcMetrics | undefined;
+  private counts: RtcOutput | undefined;
+  private nextSegment = 0;
+  private segment = 0;
   private volume: RtcVolume | undefined;
   private peer: RTCPeerConnection | undefined;
   private audio: HTMLAudioElement | undefined;
@@ -57,13 +63,11 @@ export class RtcMedia {
     private readonly environment: RtcEnvironment,
     private readonly resumeOnTap = false,
   ) {
+    this.confirmation = new SpeechConfirmation(welcome.player.rtcFalseStopMs);
     this.recovery = new RtcRecovery(
       () => this.welcome.player,
       environment.scheduler,
-      (falseStop) => {
-        if (falseStop) this.send({ type: 'interruption_released', ...this.generations() });
-        this.release();
-      },
+      () => this.release(),
     );
     this.configure(welcome);
   }
@@ -71,8 +75,11 @@ export class RtcMedia {
     if (
       welcome.providerGen !== this.welcome.providerGen ||
       welcome.clientGen !== this.welcome.clientGen
-    )
+    ) {
       this.closePeer();
+    } else if (welcome.playbackEpoch !== this.welcome.playbackEpoch) {
+      this.confirmation.reset();
+    }
     this.welcome = { ...welcome };
     this.silenceRms = welcome.player.outputSilenceRms ?? 0.001;
     this.silenceMs = welcome.player.outputSilenceMs ?? 600;
@@ -89,6 +96,8 @@ export class RtcMedia {
     const peer = this.environment.peer();
     this.peer = peer;
     this.metrics = new RtcMetrics(this.environment.now());
+    this.counts = new RtcOutput(this.environment.now());
+    this.segment = this.nextSegment++;
     const audio = this.environment.audio();
     this.audio = audio;
     this.volume = new RtcVolume(audio, this.environment, this.welcome.player.ducking);
@@ -113,6 +122,7 @@ export class RtcMedia {
         const remote = event.streams[0] ?? this.environment.stream(event.track);
         this.meter?.close();
         this.meter = this.environment.meter(remote);
+        this.volume?.attach(this.meter);
         audio.srcObject = remote;
         void audio.play().catch((error: unknown) => {
           if (this.peer !== peer) return;
@@ -147,7 +157,10 @@ export class RtcMedia {
     const sender = peer.getSenders().find((candidate) => candidate.track?.kind === 'audio');
     if (!track || !sender) throw new Error('Missing RTC microphone sender');
     await sender.replaceTrack(track);
-    if (this.peer === peer) this.speech(false);
+    if (this.peer === peer) {
+      this.speech(false);
+      this.confirmation.reset();
+    }
   }
   playbackPaused(): boolean {
     return !!this.audio?.srcObject && this.audio.paused;
@@ -215,6 +228,8 @@ export class RtcMedia {
   private sample(row: RTCInboundRtpStreamStats, stats: RTCStatsReport): void {
     const time = this.environment.now();
     if (!this.meter) return;
+    const discarded = this.counts?.discarded;
+    this.counts?.sample(row, time, this.audio?.paused !== false);
     const sound = this.meter.rms() > this.silenceRms;
     if (sound) {
       this.lastSound = time;
@@ -227,7 +242,8 @@ export class RtcMedia {
       rtcMutedOutputMs: this.mutedDuration(sound, time),
     };
     this.output(active && !this.stopped && this.audio?.paused === false, time);
-    this.diagnostic(false, time);
+    const reported = this.diagnostic(false, time);
+    if (this.counts?.discarded !== discarded && (reported || discarded === 0)) this.receipt();
   }
 
   private mutedDuration(sound: boolean, time: number): number {
@@ -250,39 +266,43 @@ export class RtcMedia {
   private release(): void {
     this.recovery.reset();
     this.stopped = false;
+    this.counts?.stop(false, this.environment.now());
     this.mutedSoundSince = undefined;
     this.quietSince = undefined;
     this.resumeArmed = false;
     this.volume?.resume();
-  }
-  probability(value: number): void {
-    this.recovery.probability(value, this.welcome.detector.startThreshold ?? 0.65);
+    this.receipt();
   }
   confirmUser(): void {
-    this.recovery.confirm();
+    if (this.confirmation.take(this.environment.now()) && this.playing) this.stop('speech');
   }
 
-  private diagnostic(force: boolean, time: number): void {
-    if (!this.diagnosticState || (!force && time - this.diagnosticAt < 1000)) return;
+  private diagnostic(force: boolean, time: number): boolean {
+    if (!this.diagnosticState || (!force && time - this.diagnosticAt < 1000)) return false;
     this.diagnosticAt = time;
     this.events.state({ ...this.diagnosticState, time });
+    return true;
+  }
+  private receipt(): void {
+    this.send({ type: 'receipt', progress: this.position() });
   }
   private output(playing: boolean, time = this.environment.now()): void {
     if (this.playing === playing) return;
     this.playing = playing;
+    if (!playing) this.confirmation.reset();
     this.send({ type: 'media_output', ...this.generations(), playing, time });
     this.diagnostic(true, time);
-    if (!playing) this.send({ type: 'receipt', progress: this.position() });
+    if (!playing) this.receipt();
   }
   position(): PlaybackProgress {
     return {
       ...this.generations(),
-      segment: 0,
-      received: 0,
-      rendered: 0,
-      discarded: 0,
+      segment: this.segment,
+      received: this.counts?.received ?? 0,
+      rendered: this.counts?.rendered ?? 0,
+      discarded: this.counts?.discarded ?? 0,
       missing: 0,
-      concealed: 0,
+      concealed: this.counts?.concealed ?? 0,
       state: 'running',
       status: 'uncertain',
       evidence: {
@@ -290,6 +310,7 @@ export class RtcMedia {
         endConfirmed: false,
         deviceKnown: false,
         uninterrupted: false,
+        ...(this.counts?.observed ? { rtcSamples: true } : {}),
       },
     };
   }
@@ -301,35 +322,46 @@ export class RtcMedia {
     this.volume?.suspect(speaking);
   }
   speech(speaking = true): void {
+    this.confirmation.speech(speaking, this.playing, this.environment.now());
     this.speaking = speaking;
     this.quietSince = undefined;
     this.resumeArmed = false;
     this.mutedSoundSince = undefined;
-    if (speaking && !this.stopped && this.playing) this.stop('speech');
-    else this.recovery.speech(speaking);
+    this.recovery.speech(speaking);
   }
   stop(reason: 'speech' | 'manual' = 'manual'): void {
     if (!this.peer || !this.audio) return;
+    this.confirmation.reset();
     this.recovery.reset();
     if (reason === 'speech') this.recovery.start(this.speaking);
     this.volume?.stop();
     this.stopped = true;
+    this.counts?.stop(true, this.environment.now());
     this.quietSince = undefined;
     this.resumeArmed = false;
     this.mutedSoundSince = undefined;
     this.lastSound = this.environment.now();
     this.welcome.playbackEpoch++;
-    this.send({ type: 'clear', ...this.generations(), rendered: 0, discarded: 0, reason });
-    this.output(false);
-    this.send({ type: 'receipt', progress: this.position() });
+    this.send({
+      type: 'clear',
+      ...this.generations(),
+      rendered: this.counts?.rendered ?? 0,
+      discarded: this.counts?.discarded ?? 0,
+      reason,
+      ...(reason === 'speech' ? { confirmedSpeech: true } : {}),
+    });
+    if (this.playing) this.output(false);
+    else this.receipt();
   }
   closePeer(): void {
+    this.confirmation.reset();
     this.recovery.reset();
     const peer = this.peer;
     this.peer = undefined;
     this.cancelIce?.();
     this.cancel?.();
     this.cancel = undefined;
+    if (this.stopped && this.counts?.observed) this.receipt();
     if (peer) {
       peer.ontrack = peer.onconnectionstatechange = peer.oniceconnectionstatechange = null;
       peer.close();
@@ -344,6 +376,7 @@ export class RtcMedia {
     this.audio = undefined;
     this.output(false);
     this.metrics = undefined;
+    this.counts = undefined;
     this.meter?.close();
     this.meter = undefined;
     this.lastSound = 0;

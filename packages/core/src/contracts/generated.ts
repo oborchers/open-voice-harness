@@ -266,6 +266,10 @@ export type AudioControl =
       rendered: number;
       discarded: number;
       reason: "speech" | "manual" | "device";
+      /**
+       * A current provider user transcript confirmed this speech clear.
+       */
+      confirmedSpeech?: true;
     }
   | {
       type: "receipt";
@@ -796,7 +800,7 @@ export interface DeliveryEvidence {
   rendered: number;
 }
 /**
- * received/rendered/discarded/missing count source samples at 24000 Hz. concealed counts render samples at renderSampleRate. Evidence never establishes human perception.
+ * PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "PlaybackProgress".
@@ -823,6 +827,10 @@ export interface PlaybackProgress {
     endConfirmed: boolean;
     deviceKnown: boolean;
     uninterrupted: boolean;
+    /**
+     * Receiver sample counts. Rendered and discarded estimate playout disposition from jitter-buffer emissions and the local playback state.
+     */
+    rtcSamples?: true;
   };
   samplePosition?: number;
   positionConfidence?: "exact" | "estimated";
@@ -1300,11 +1308,11 @@ export interface PlayerConfig {
   rtcJitterBufferTargetMs?: number | null;
   ducking?: DuckingConfig;
   /**
-   * Maximum mute after local speech end without provider confirmation, default 400 ms.
+   * Mute hold after local speech ends or after a late transcript confirms speech, default 400 ms. A 20 ms floor lets the stop fade complete.
    */
   rtcSpeechEndReleaseMs?: number;
   /**
-   * Maximum mute after a stop without sustained local speech or provider confirmation, default 1200 ms.
+   * Window after local speech end in which a provider transcript can confirm a WebRTC stop, default 1200 ms.
    */
   rtcFalseStopMs?: number;
 }

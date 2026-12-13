@@ -7,6 +7,7 @@ export type WorkletControl =
   | { type: 'configure'; welcome: AudioWelcome }
   | { type: 'packet'; packet: AudioPacket; time: number }
   | { type: 'speech'; event: SpeechEvent }
+  | { type: 'confirm-speech'; time: number }
   | { type: 'duck-policy'; allowed: boolean }
   | { type: 'duck'; speaking: boolean; time: number }
   | { type: 'stop'; requestedFrame: number }

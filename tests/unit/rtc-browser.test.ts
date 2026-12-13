@@ -37,6 +37,8 @@ export function rtcFixture(source?: MediaStream) {
   let failStats = false;
   let rejectPlay = false;
   let pendingStats: Promise<RTCStatsReport> | undefined;
+  const graphGain = { value: 0 };
+  let fixedElementVolume = false;
   const peers: ReturnType<typeof makePeer>[] = [];
   const audios: ReturnType<typeof makeAudio>[] = [];
   const track = source?.getAudioTracks()[0] ?? ({ kind: 'audio' } as MediaStreamTrack);
@@ -53,6 +55,8 @@ export function rtcFixture(source?: MediaStream) {
           totalSamplesDuration: duration,
           codecId: 'codec',
           jitter: 0.02,
+          totalSamplesReceived: Math.round(duration * 48000),
+          jitterBufferEmittedCount: Math.round(duration * 48000),
           concealedSamples: 123,
           concealmentEvents: 2,
           packetsLost: 1,
@@ -140,6 +144,7 @@ export function rtcFixture(source?: MediaStream) {
         audio.paused = true;
       },
     };
+    if (fixedElementVolume) Object.defineProperty(audio, 'volume', { get: () => 1, set() {} });
     return audio;
   }
   const environment: RtcEnvironment = {
@@ -157,6 +162,7 @@ export function rtcFixture(source?: MediaStream) {
       if (rejectMeter) throw new Error('meter');
       return {
         rms: () => level,
+        playback: () => graphGain as AudioParam,
         close() {
           metersClosed++;
         },
@@ -190,6 +196,10 @@ export function rtcFixture(source?: MediaStream) {
     track,
     environment,
     events,
+    graphGain,
+    fixedElementVolume() {
+      fixedElementVolume = true;
+    },
     get metersClosed() {
       return metersClosed;
     },
@@ -244,7 +254,7 @@ test('RTC adds the shared processed microphone before the empty channel and uses
   expect(f.peers[0]!.closes).toBe(1);
   expect(f.metersClosed).toBe(2);
 });
-test('RTC observes remote PCM, debounces silence and records codec and jitter without invented render counts', async () => {
+test('RTC observes remote PCM and reports receiver samples without a source cursor', async () => {
   const f = rtcFixture();
   await f.open();
   await f.tick();
@@ -259,8 +269,10 @@ test('RTC observes remote PCM, debounces silence and records codec and jitter wi
     type: 'receipt',
     progress: {
       status: 'uncertain',
-      rendered: 0,
-      evidence: { attribution: 'unknown', endConfirmed: false },
+      received: 38400,
+      rendered: 38400,
+      discarded: 0,
+      evidence: { attribution: 'unknown', endConfirmed: false, rtcSamples: true },
     },
   });
   expect(f.rtc.position().samplePosition).toBeUndefined();
@@ -278,19 +290,15 @@ test('recorded local speech without user transcript ducks RTC without clearing t
   await f.open();
   await f.tick(true);
   const epoch = f.rtc.position().playbackEpoch;
-  // The recorded call reported 0.672 on onset and 0.001 at speech end, 992 ms later.
-  f.rtc.probability(0.672);
+  // Replay the local onset and end, 992 ms apart in the recorded call.
   f.rtc.suspect(true);
   f.rtc.speech();
   for (let i = 0; i < 10; i++) await f.tick(true);
-  f.rtc.probability(0.001);
   f.rtc.suspect(false);
   f.rtc.speech(false);
   for (let i = 0; i < 14; i++) await f.tick(true);
   expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
-  expect(f.controls.filter((c) => c.type === 'media_output').map((c) => c.playing)).toEqual([
-    true,
-  ]);
+  expect(f.controls.filter((c) => c.type === 'media_output').map((c) => c.playing)).toEqual([true]);
   expect(f.rtc.position()).toMatchObject({ playbackEpoch: epoch, discarded: 0 });
   expect(f.audios[0]).toMatchObject({ muted: false, volume: 1 });
   f.rtc.closePeer();
@@ -301,6 +309,8 @@ test('RTC interruption stays muted through a gap and delayed old audio while the
   await f.tick();
   await f.tick(true);
   f.rtc.speech();
+  expect(f.controls.find((c) => c.type === 'clear')).toBeUndefined();
+  f.rtc.confirmUser();
   // Stop control is immediate; only the final 15 ms fade locally.
   expect(f.controls.find((c) => c.type === 'clear')).toBeDefined();
   f.time.advance(15);
@@ -308,12 +318,17 @@ test('RTC interruption stays muted through a gap and delayed old audio while the
   expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
     playbackEpoch: 2,
     reason: 'speech',
-    rendered: 0,
+    rendered: 9600,
     discarded: 0,
+    confirmedSpeech: true,
   });
   for (let i = 0; i < 10; i++) await f.tick();
   await f.tick(true);
   expect(f.audios[0]!.muted).toBe(true);
+  expect(f.rtc.position()).toMatchObject({ received: 62400, rendered: 9600, discarded: 52800 });
+  expect(f.controls.filter((c) => c.type === 'receipt').at(-1)?.progress.discarded).toBeGreaterThan(
+    0,
+  );
   expect(f.controls.filter((c) => c.type === 'media_output').at(-1)).toMatchObject({
     playing: false,
   });
@@ -474,6 +489,9 @@ test('provider-confirmed interruption releases continuous new output at local sp
   for (let i = 0; i < 30; i++) await f.tick(true);
   expect(f.audios[0]!.muted).toBe(true);
   f.rtc.speech(false);
+  f.time.advance(399);
+  expect(f.audios[0]!.muted).toBe(true);
+  f.time.advance(1);
   expect(f.audios[0]!.muted).toBe(false);
   expect(f.audios[0]!.volume).toBe(0);
   f.time.advance(20);
@@ -487,38 +505,25 @@ test('provider-confirmed interruption releases continuous new output at local sp
   f.rtc.closePeer();
 });
 
-test('false stop and missing provider confirmation have bounded recovery without a remote gap', async () => {
+test('a late transcript confirms short speech once, while an expired candidate does not clear', async () => {
   const f = rtcFixture();
   await f.open();
   await f.tick(true);
   f.rtc.speech();
-  // The provider continues the same answer. No fresh user transcript arrives.
-  for (let i = 0; i < 8; i++) await f.tick(true);
   f.rtc.speech(false);
-  f.time.advance(399);
+  for (let i = 0; i < 13; i++) await f.tick(true);
+  f.rtc.confirmUser();
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+  f.rtc.speech();
+  f.rtc.speech(false);
+  await f.tick(true);
+  f.rtc.confirmUser();
+  f.time.advance(15);
   expect(f.audios[0]!.muted).toBe(true);
-  f.time.advance(1);
+  for (let i = 0; i < 5; i++) await f.tick(true);
   expect(f.audios[0]!.muted).toBe(false);
-  f.time.advance(40);
-  expect(f.audios[0]!.volume).toBe(1);
-  await f.tick(true);
-  expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(true);
-  expect(f.controls.filter((c) => c.type === 'interruption_released')).toEqual([
-    { type: 'interruption_released', clientGen: 1, providerGen: 1, playbackEpoch: 2 },
-  ]);
-  f.rtc.closePeer();
-});
-
-test('sustained speech without a provider transcript never reports a false-stop release', async () => {
-  const f = rtcFixture();
-  await f.open();
-  await f.tick(true);
-  f.rtc.speech();
-  for (let i = 0; i < 5; i++) f.rtc.probability(0.9);
-  f.rtc.speech(false);
-  f.time.advance(400);
-  expect(f.audios[0]!.muted).toBe(false);
-  expect(f.controls.filter((c) => c.type === 'interruption_released')).toEqual([]);
+  f.rtc.confirmUser();
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(1);
   f.rtc.closePeer();
 });
 
@@ -564,6 +569,8 @@ test('RTC still interrupts playback during the silence hold after the last sound
   await f.tick(true);
   for (let i = 0; i < 3; i++) await f.tick();
   f.rtc.speech();
+  expect(f.controls.find((c) => c.type === 'clear')).toBeUndefined();
+  f.rtc.confirmUser();
   // Stop control is immediate; only the final 15 ms fade locally.
   expect(f.controls.find((c) => c.type === 'clear')).toBeDefined();
   f.time.advance(15);
@@ -636,6 +643,7 @@ test('RTC suspicion retains playback and meter activity while getStats ERLE cont
   f.rtc.suspect(true);
   await f.tick(true);
   f.rtc.speech();
+  f.rtc.confirmUser();
   expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(false);
   f.time.advance(15);
   expect(f.audios[0]!.muted).toBe(true);
@@ -657,6 +665,7 @@ test('microphone replacement ends a held speech interruption without releasing m
   await f.tick(true);
   expect(f.audios[0]!.muted).toBe(true);
   await f.rtc.replaceMicrophone(f.stream);
+  f.time.advance(400);
   expect(f.audios[0]!.muted).toBe(false);
   f.time.advance(40);
   expect(f.audios[0]!.volume).toBe(1);
@@ -685,11 +694,36 @@ test('device policy clears RTC attenuation and cannot release a confirmed stop',
   await f.tick(true);
   expect(f.audios[0]!.volume).toBe(1);
   f.rtc.speech();
+  f.rtc.confirmUser();
   f.time.advance(15);
   f.rtc.allowDucking(true);
   f.rtc.allowDucking(false);
   f.time.advance(100);
   expect(f.audios[0]!.muted).toBe(true);
   expect(f.audios[0]!.volume).toBe(0);
+  f.rtc.closePeer();
+});
+
+test('RTC uses upstream Web Audio gain when the browser ignores element volume', async () => {
+  const f = rtcFixture();
+  f.fixedElementVolume();
+  await f.open();
+  expect(f.audios[0]).toMatchObject({ muted: true, volume: 1 });
+  expect(f.graphGain.value).toBe(1);
+  await f.tick(true);
+  f.rtc.suspect(true);
+  await f.tick(true);
+  expect(f.graphGain.value).toBe(0.25);
+  expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(true);
+  expect(f.rtc.position().discarded).toBe(0);
+  f.rtc.speech();
+  f.rtc.confirmUser();
+  await f.tick(true);
+  expect(f.graphGain.value).toBe(0);
+  expect(f.rtc.position().discarded).toBeGreaterThan(0);
+  f.rtc.speech(false);
+  f.time.advance(440);
+  expect(f.graphGain.value).toBe(1);
+  expect(f.audios[0]!.muted).toBe(true);
   f.rtc.closePeer();
 });

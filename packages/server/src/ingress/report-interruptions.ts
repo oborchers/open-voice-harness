@@ -97,7 +97,8 @@ class UnconfirmedInputs {
         this.report(input, 'next stop');
         return false;
       });
-      if (d['reason'] === 'speech') this.add(e, 'stop_without_user_transcript');
+      if (d['reason'] === 'speech' && d['confirmedSpeech'] !== true)
+        this.add(e, 'stop_without_user_transcript');
     }
     if (e.type === 'playback.diagnostic' && d['ducking'] === true)
       this.add(e, 'duck_without_user_transcript');

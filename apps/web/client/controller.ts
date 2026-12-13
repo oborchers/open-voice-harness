@@ -458,6 +458,7 @@ export class VoiceClient {
         rendered: progress.rendered,
         discarded: progress.discarded,
         reason: this.stopReason ?? 'speech',
+        ...(this.stopReason ? {} : { confirmedSpeech: true }),
       });
       this.stopReason = undefined;
       this.send({ type: 'receipt', progress });
@@ -561,10 +562,7 @@ export class VoiceClient {
 }
 
 function confirmsUser(event: LiveEvent): boolean {
-  return (
-    event.type === 'userActivity' ||
-    (event.type === 'transcript' && event.role === 'user' && !!event.text.trim())
-  );
+  return event.type === 'transcript' && event.role === 'user' && !!event.text.trim();
 }
 
 function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | undefined): boolean {

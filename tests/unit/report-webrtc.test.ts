@@ -18,6 +18,41 @@ const sample = (seq: number, data: JsonValue) =>
     refs: [],
     data,
   });
+
+test('report shows receiver samples discarded while muted and counts each peer once', () => {
+  const receipt = (seq: number, segment: number, discarded: number) => ({
+    ...sample(seq, {
+      type: 'receipt',
+      progress: {
+        clientGen: 1,
+        providerGen: 1,
+        playbackEpoch: seq,
+        segment,
+        received: 4800,
+        rendered: 4800 - discarded,
+        discarded,
+        missing: 0,
+        concealed: 8,
+        state: 'running',
+        status: 'uncertain',
+        evidence: { rtcSamples: true },
+      },
+    }),
+    type: 'playback.receipt',
+  });
+  const report = sessionReport(
+    [receipt(1, 0, 0), receipt(2, 0, 1920), receipt(3, 1, 480)],
+    profile,
+  );
+  expect(report.webrtc.output).toMatchObject({
+    received: 9600,
+    rendered: 7200,
+    discarded: 2400,
+    concealed: 16,
+  });
+  expect(formatReport(report)).toContain('"discarded":2400');
+  expect(sessionReport([], profile).webrtc.output).toBeNull();
+});
 test('synthetic concealment spike retains its wall time and reference light in both report forms', () => {
   const r = sessionReport(
     [
