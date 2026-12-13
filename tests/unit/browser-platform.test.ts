@@ -856,6 +856,7 @@ test('muting while a replacement microphone is being swapped in silences it too'
   f.waitMic(Promise.resolve(next.stream));
   f.change();
   await settle();
+  expect([f.track.enabled, next.track.enabled]).toEqual([false, false]);
   device.mute(true);
   expect([f.track.enabled, next.track.enabled]).toEqual([false, false]);
   done();
@@ -1067,6 +1068,7 @@ test('output sink rejection preserves capture success diagnostics and attempts b
   await device.prepare();
   await device.configure({ ...welcome, transport: 'webrtc' });
   await device.offer();
+  device.rtcProviderReady(true);
   let outputAttempts = 0;
   Object.assign(rtc.audios[0]!, {
     setSinkId: () => {
@@ -1098,6 +1100,7 @@ test('a successful superseded RTC swap remains live when the newer capture reque
   await device.prepare();
   await device.configure({ ...welcome, transport: 'webrtc' });
   await device.offer();
+  device.rtcProviderReady(true);
   const sender = rtc.peers[0]!.sender;
   let done!: () => void;
   sender.replaceTrack = (track) => {
