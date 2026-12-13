@@ -76,7 +76,8 @@ test('every skill CLI command and option is supported by the executable', async 
         await process.exited;
       }
     } else {
-      const result = run(args, opts);      expect(result.exitCode).toBe(0);
+      const result = run(args, opts);
+      expect(result.exitCode).toBe(0);
     }
   }
 }, 20000);

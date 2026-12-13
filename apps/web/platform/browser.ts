@@ -8,7 +8,7 @@ export type SetupProgress = 'microphone' | 'call';
 const setupProgressKey = 'ovh.setup-progress';
 
 /** The address of the current view. Changing it never reloads the page, so a call keeps running. */
-export interface Route {
+interface Route {
   path: () => string;
   go: (path: string) => void;
   replace: (path: string) => void;
