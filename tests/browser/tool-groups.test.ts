@@ -96,6 +96,18 @@ for (const layout of layouts) {
       expect(await groups.count()).toBe(2);
 
       const summary = first.locator(':scope > summary');
+      await summary.getByText('Listing MCP servers, Listed skills …', { exact: true }).waitFor();
+      round('third', ['agent_list']);
+      const single = page
+        .locator('details:not([data-tool-group] details) > summary')
+        .getByText('Listed agents', { exact: true });
+      await single.click();
+      await page
+        .locator('details[open] > summary')
+        .getByText('Listed agents', { exact: true })
+        .waitFor();
+      await single.click();
+      expect(await groups.count()).toBe(2);
       const list = first.getByText('Listed skills', { exact: true });
       expect(await list.isVisible()).toBe(false);
       if (mobile) await summary.tap();

@@ -29,11 +29,15 @@ test('speech, a different round, and a new connection break groups', () => {
     start(6, 2, 'b'),
     start(7),
     start(8),
+    start(9, 2),
+    start(10, 2),
   ];
   const rows = groupToolCalls(threadItems(starts, {}, conversationId(1)));
   expect(rows.map((row) => row.calls?.length ?? row.text)).toEqual([
     2,
     'What about the second file?',
+    1,
+    1,
     1,
     1,
     1,
@@ -95,13 +99,38 @@ test('tool descriptions use a checked argument, a metadata title, or the tool na
   expect(toolDescription({ ...event, tool: 'lookup', displayName: 'Find a note' }, '')).toBe(
     'Find a note',
   );
-  expect(toolDescription({ ...event, tool: 'lookup' }, '')).toBe('Call lookup');
+  expect(toolDescription({ ...event, tool: 'lookup' }, '')).toBe('Called lookup');
   expect(toolDescription({ ...event, tool: 'skill_load', state: 'failed' }, '{}')).toBe(
-    'Load a skill',
+    'Loading a skill',
   );
   expect(toolDescription({ ...event, tool: 'agent_steer' }, '{}')).toBe(
-    'Send instructions to an agent',
+    'Sent instructions to an agent',
   );
+});
+
+test('descriptions use one form per state and constrain foreign names and titles', () => {
+  const event = { kind: 'tool_result', tool: 'mcp_list' } as const;
+  expect(toolDescription({ ...event, state: 'input_required' }, '')).toBe('List MCP servers');
+  expect(toolDescription({ ...event, state: 'running' }, '')).toBe('Listing MCP servers');
+  expect(toolDescription({ ...event, state: 'waiting_reply' }, '')).toBe('Listed MCP servers');
+  expect(toolDescription({ ...event, state: 'failed' }, '')).toBe('Listing MCP servers');
+  expect(
+    toolDescription({ ...event, tool: 'agent_submit', state: 'completed', source: 'worker' }, ''),
+  ).toBe('Assigned a task to worker');
+  expect(toolDescription({ ...event, tool: 'bad\nname', state: 'failed' }, '')).toBe(
+    'Calling a tool',
+  );
+  expect(
+    toolDescription(
+      {
+        ...event,
+        tool: 'lookup',
+        state: 'completed',
+        displayName: `  Note\u0000s\u202e ${'x'.repeat(100)}  `,
+      },
+      '',
+    ),
+  ).toBe(`Notes ${'x'.repeat(73)}…`);
 });
 
 test('a known round spans a late reply, and its status counts each non-success state', () => {

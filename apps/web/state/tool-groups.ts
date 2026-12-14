@@ -23,7 +23,10 @@ export function groupToolCalls(items: readonly ThreadItem[]): ThreadRow[] {
     } else {
       const calls = [item];
       rows.push({ ...item, calls });
-      active = { roundId, providerGen, calls };
+      active =
+        roundId !== undefined || providerGen !== undefined
+          ? { roundId, providerGen, calls }
+          : undefined;
     }
   }
   return rows;
@@ -45,38 +48,56 @@ function identifier(value: unknown): string {
   return /^[\w.-]{1,64}$/.test(candidate) ? candidate : '';
 }
 
-const descriptions: ReadonlyMap<string, readonly [string, string]> = new Map([
-  ['mcp_list', ['List MCP servers', 'Listed MCP servers']],
-  ['skills_list', ['List skills', 'Listed skills']],
-  ['agent_list', ['List agents', 'Listed agents']],
+type Forms = readonly [prompt: string, progress: string, past: string];
+
+const descriptions: ReadonlyMap<string, Forms> = new Map([
+  ['mcp_list', ['List MCP servers', 'Listing MCP servers', 'Listed MCP servers']],
+  ['skills_list', ['List skills', 'Listing skills', 'Listed skills']],
+  ['agent_list', ['List agents', 'Listing agents', 'Listed agents']],
+  ['ask_session', ['Ask', 'Asking', 'Asked']],
+  ['skill_load', ['Load', 'Loading', 'Loaded']],
+  ['agent_submit', ['Assign a task to', 'Assigning a task to', 'Assigned a task to']],
+  ['agent_steer', ['Send instructions to', 'Sending instructions to', 'Sent instructions to']],
 ]);
 
+const call: Forms = ['Call', 'Calling', 'Called'];
+
+function descriptionForm(state: ToolEvent['state']): 0 | 1 | 2 {
+  if (state === 'completed' || state === 'waiting_reply') return 2;
+  return state === 'input_required' ? 0 : 1;
+}
+
+function displayTitle(value: string): string {
+  const title = Array.from(value.replace(/[\p{Cc}\p{Cf}]/gu, '').trim());
+  return title.length > 80 ? title.slice(0, 79).join('') + '…' : title.join('');
+}
+
 export function toolDescription(event: ToolEvent, detail: string): string {
+  const forms = descriptions.get(event.tool);
+  const form = descriptionForm(event.state);
+  if (!forms) {
+    return (
+      displayTitle(event.displayName ?? '') || `${call[form]} ${identifier(event.tool) || 'a tool'}`
+    );
+  }
+  return toolDescriptionWithArgument(event, detail, forms[form]);
+}
+
+function toolDescriptionWithArgument(event: ToolEvent, detail: string, action: string): string {
   const args = argumentsOf(detail);
-  const completed = event.state === 'completed' || event.state === 'waiting_reply';
-  if (event.tool === 'ask_session') {
-    const target = identifier(args['name']) || 'a session';
-    return `${completed ? 'Asked' : 'Ask'} ${target} for a reply`;
+  switch (event.tool) {
+    case 'ask_session':
+      return `${action} ${identifier(args['name']) || 'a session'} for a reply`;
+    case 'skill_load': {
+      const skill = identifier(args['name']);
+      return `${action} ${skill ? `skill ${skill}` : 'a skill'}`;
+    }
+    case 'agent_submit':
+    case 'agent_steer':
+      return `${action} ${identifier(args['agent'] ?? event.source) || 'an agent'}`;
+    default:
+      return action;
   }
-  if (event.tool === 'skill_load') {
-    return skillDescription(identifier(args['name']), completed);
-  }
-  if (event.tool === 'agent_submit' || event.tool === 'agent_steer') {
-    const action = event.tool === 'agent_submit' ? 'Assign a task to' : 'Send instructions to';
-    return `${action} ${agentName(args['agent'], event.source)}`;
-  }
-  return (
-    descriptions.get(event.tool)?.[completed ? 1 : 0] ??
-    (event.displayName?.trim() || `Call ${event.tool}`)
-  );
-}
-
-function skillDescription(skill: string, completed: boolean): string {
-  return `${completed ? 'Loaded' : 'Load'} ${skill ? `skill ${skill}` : 'a skill'}`;
-}
-
-function agentName(argument: unknown, source: string | undefined): string {
-  return identifier(argument ?? source) || 'an agent';
 }
 
 export const toolStates: Readonly<Record<ToolEvent['state'], string>> = {

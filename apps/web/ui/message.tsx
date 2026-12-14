@@ -223,7 +223,16 @@ function ToolDetails({
 }
 
 function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
-  return <ToolDetails event={useMeta().toolEvent!} detail={argsText} input="" />;
+  const { calls, toolEvent } = useMeta();
+  return (
+    <div className="rounded-lg bg-soft">
+      <ToolDetails
+        event={toolEvent!}
+        detail={argsText}
+        input={calls?.[0]?.toolStart?.detail ?? ''}
+      />
+    </div>
+  );
 }
 
 const byTool = groupPartByType({ 'tool-call': ['group-tool'] });
@@ -232,6 +241,10 @@ function ToolGroup() {
   const calls = useMeta().calls!;
   const byId = new Map(calls.map((call) => [call.id, call]));
   const status = groupStatus(calls);
+  const preview = calls
+    .slice(0, 2)
+    .map((call) => toolDescription(call.toolEvent!, call.toolStart!.detail))
+    .join(', ');
   return (
     <MessagePrimitive.GroupedParts groupBy={byTool} indicator="never">
       {({ part, children }) => {
@@ -243,10 +256,12 @@ function ToolGroup() {
                   className="size-4 shrink-0 text-muted group-open/round:rotate-90"
                   aria-hidden="true"
                 />
-                <span className="font-medium">
-                  {calls.length} {calls.length === 1 ? 'tool call' : 'tool calls'}
-                </span>
+                <span className="font-medium">{calls.length} tool calls</span>
                 {status && <span className="min-w-0 text-xs text-muted">{status}</span>}
+                <span className="w-full truncate pl-6 text-xs text-muted group-open/round:hidden">
+                  {preview}
+                  {calls.length > 2 ? ' …' : ''}
+                </span>
               </summary>
               <div className="mx-2 border-t border-line">{children}</div>
             </details>
@@ -313,7 +328,7 @@ export function AssistantMessage() {
   if (meta.toolEvent)
     return (
       <MessagePrimitive.Root className="flex min-w-0 flex-col gap-2">
-        {meta.calls ? (
+        {meta.calls && meta.calls.length > 1 ? (
           <ToolGroup />
         ) : (
           <MessagePrimitive.Parts

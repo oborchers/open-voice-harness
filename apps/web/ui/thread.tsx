@@ -5,7 +5,7 @@ import {
   useThreadViewport,
 } from '@assistant-ui/react';
 import type { ThreadMessageLike } from '@assistant-ui/react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { ThreadItem } from '../state/thread';
 import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
@@ -100,8 +100,9 @@ export function Thread({
     (item: ThreadRow) => converter({ liveId, playingId, inCall })(item),
     [liveId, playingId, inCall],
   );
+  const messages = useMemo(() => groupToolCalls(items), [items]);
   const runtime = useExternalStoreRuntime({
-    messages: groupToolCalls(items),
+    messages,
     convertMessage,
     onNew: refuse,
   });
