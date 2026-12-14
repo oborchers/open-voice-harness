@@ -1,7 +1,13 @@
 import { parseId } from './contracts';
-import type { Call, DatabasePort, RemoteMcpTask, SessionId, ToolCallData } from './contracts';
+import type {
+  Call,
+  DatabasePort,
+  Record as StateRecord,
+  RemoteMcpTask,
+  SessionId,
+  ToolCallData,
+} from './contracts';
 import { ToolCallData as validData } from './generated/validators.js';
-import type { Store } from './store';
 
 const open = `kind='call' AND json_extract(value,'$.data.remoteTask.state') IN ('dispatching','working','input_required')`;
 
@@ -15,7 +21,10 @@ function decode(call: Call): JournaledCall {
 
 export class RemoteMcpJournal {
   constructor(
-    private readonly store: Store,
+    private readonly store: {
+      record(id: string): StateRecord | undefined;
+      putRecord(record: StateRecord): void;
+    },
     private readonly db: DatabasePort,
   ) {}
   read(sessionId: SessionId, id: string) {
