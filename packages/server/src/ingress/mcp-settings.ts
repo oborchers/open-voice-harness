@@ -11,7 +11,7 @@ const callbackPath = `${base}/callback`;
 const page = '/settings/mcp';
 const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 
-export interface McpBrowserOwner {
+interface McpBrowserOwner {
   id: string;
   watch?: CredentialLifetime['watch'];
 }
