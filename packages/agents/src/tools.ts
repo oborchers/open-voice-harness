@@ -36,6 +36,12 @@ export interface AgentToolService {
 function taskId(value: string) {
   return parseId('task', value);
 }
+function submissionOptions(resume: JsonValue | undefined, voiceCallId?: string) {
+  return {
+    ...(typeof resume === 'string' ? { resumeTaskId: taskId(resume) } : {}),
+    ...(voiceCallId ? { voiceCallId } : {}),
+  };
+}
 export function agentToolCatalog(options: {
   approvalMode: boolean;
   askAnswer: boolean;
@@ -79,12 +85,7 @@ export function registerAgentTools(ports: {
           ports.prompt(text(args['prompt'])),
           text(args['idempotency_key']),
           attachmentIds(args['attachments']),
-          {
-            ...(typeof args['resume_task_id'] === 'string'
-              ? { resumeTaskId: taskId(args['resume_task_id']) }
-              : {}),
-            ...(voiceCallId ? { voiceCallId } : {}),
-          },
+          submissionOptions(args['resume_task_id'], voiceCallId),
         ),
       }),
     agent_status: async (args) => {

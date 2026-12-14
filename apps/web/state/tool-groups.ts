@@ -59,18 +59,24 @@ export function toolDescription(event: ToolEvent, detail: string): string {
     return `${completed ? 'Asked' : 'Ask'} ${target} for a reply`;
   }
   if (event.tool === 'skill_load') {
-    const skill = identifier(args['name']);
-    return `${completed ? 'Loaded' : 'Load'} ${skill ? `skill ${skill}` : 'a skill'}`;
+    return skillDescription(identifier(args['name']), completed);
   }
   if (event.tool === 'agent_submit' || event.tool === 'agent_steer') {
-    const agent = identifier(args['agent'] ?? event.source);
     const action = event.tool === 'agent_submit' ? 'Assign a task to' : 'Send instructions to';
-    return `${action} ${agent || 'an agent'}`;
+    return `${action} ${agentName(args['agent'], event.source)}`;
   }
   return (
     descriptions.get(event.tool)?.[completed ? 1 : 0] ??
     (event.displayName?.trim() || `Call ${event.tool}`)
   );
+}
+
+function skillDescription(skill: string, completed: boolean): string {
+  return `${completed ? 'Loaded' : 'Load'} ${skill ? `skill ${skill}` : 'a skill'}`;
+}
+
+function agentName(argument: unknown, source: string | undefined): string {
+  return identifier(argument ?? source) || 'an agent';
 }
 
 export const toolStates: Readonly<Record<ToolEvent['state'], string>> = {

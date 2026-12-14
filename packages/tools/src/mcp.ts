@@ -55,6 +55,11 @@ function fields(value: JsonValue | undefined): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
+function displayMetadata(descriptor: Record<string, JsonValue>): Pick<Route, 'displayName'> {
+  const displayName = descriptor['title'] || fields(descriptor['annotations'])['title'];
+  return typeof displayName === 'string' && displayName ? { displayName } : {};
+}
+
 /** No connection on construction. Routing never parses or reverses a provider name. */
 export class McpTools implements McpCall {
   private readonly servers: Map<string, McpClient>;
@@ -126,21 +131,20 @@ export class McpTools implements McpCall {
         projectedNames.delete(name);
       }
       const approvalKey = `${name}@${this.runtime.digest.hash(JSON.stringify(tool))}`;
-      const displayName = tool.title || tool.annotations?.title;
+      const descriptor = server.redact({ ...tool, name, toolName: tool.name }) as Record<
+        string,
+        JsonValue
+      >;
       const route: Route = {
         server,
         tool: tool.name,
-        ...(displayName ? { displayName } : {}),
+        ...displayMetadata(descriptor),
         schema: tool.inputSchema,
         approvalKey,
         projectedBytes: 0,
       };
       this.routes.set(name, route);
       const source = this.source(name);
-      const descriptor = server.redact({ ...tool, name, toolName: tool.name }) as Record<
-        string,
-        JsonValue
-      >;
       tools.push(descriptor);
       const description = String((descriptor as { description?: string }).description ?? '');
       const externalDescription = this.registry?.externalDescription(source, description);

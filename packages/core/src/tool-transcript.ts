@@ -51,10 +51,9 @@ export function callTranscript(
     ...(data.toolRoundId ? { toolRoundId: data.toolRoundId } : {}),
     ...(data.displayName ? { displayName: data.displayName } : {}),
   };
-  const provider = data.providerGen === undefined ? {} : { providerGen: data.providerGen };
   if (previousState === undefined && (state === 'requested' || state === 'running'))
     return {
-      ...provider,
+      ...(data.providerGen === undefined ? {} : { providerGen: data.providerGen }),
       ...toolTranscript({
         kind: 'tool_call',
         ...identity,
@@ -62,21 +61,24 @@ export function callTranscript(
         detail: JSON.stringify(data.input),
       }),
     };
+  const outcome = callOutcome(state, data, live, previousState);
+  if (outcome) return toolTranscript({ kind: 'tool_result', ...identity, ...outcome });
+}
+
+function callOutcome(
+  state: Call['state'],
+  data: ToolCallData,
+  live: boolean,
+  previousState: string | undefined,
+): Pick<TranscriptToolEvent, 'state' | 'detail'> | undefined {
   if (state === 'requested') return;
-  if (state === 'running' || state === 'waiting_input') {
-    if (!live || (state === 'running' && previousState !== 'waiting_input')) return;
-    return toolTranscript({
-      kind: 'tool_result',
-      ...identity,
-      state: state === 'running' ? 'running' : 'input_required',
-    });
-  }
-  return toolTranscript({
-    kind: 'tool_result',
-    ...identity,
+  if (state === 'waiting_input') return live ? { state: 'input_required' } : undefined;
+  if (state === 'running')
+    return live && previousState === 'waiting_input' ? { state: 'running' } : undefined;
+  return {
     state: state === 'succeeded' ? mcpCallState(data.remoteTask?.state) : state,
     ...(data.result ? { detail: data.result.text } : {}),
-  });
+  };
 }
 
 function mcpCallState(taskState: string | undefined) {

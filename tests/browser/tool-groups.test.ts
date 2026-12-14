@@ -61,14 +61,13 @@ adapter = "none"
   return { runtime, round };
 }
 
-async function startCall(page: Page) {
+async function mockMicrophone(page: Page) {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () => {
       const context = new AudioContext();
       return Promise.resolve(context.createMediaStreamDestination().stream);
     };
   });
-  await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
 }
 
 for (const layout of layouts) {
@@ -84,8 +83,9 @@ for (const layout of layouts) {
         hasTouch: mobile,
       });
       page.setDefaultTimeout(7500);
+      await mockMicrophone(page);
       await page.goto(runtime.url);
-      await startCall(page);
+      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
       await page.getByText('Listening', { exact: true }).waitFor();
       round('first', tools);
       const groups = page.locator('[data-tool-group]');
@@ -105,6 +105,9 @@ for (const layout of layouts) {
       }
       await list.waitFor();
       expect(await first.locator(':scope > div > details > summary').count()).toBe(4);
+      const bounds = (await first.boundingBox())!;
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(layout.width);
       const output = process.env['OVH_TOOL_GROUP_SCREENSHOTS'];
       if (output) await page.screenshot({ path: join(output, `tools-${layout.device}.png`) });
       if (mobile) await summary.tap();
