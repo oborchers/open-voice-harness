@@ -89,6 +89,14 @@ for (const layout of layouts) {
       await page.getByText('Listening', { exact: true }).waitFor();
       const store = runtime.store;
       const sessionId = store.events(0)[0]!.sessionId;
+      const title = 'Check the tools';
+      store.transcript(sessionId, {
+        role: 'user',
+        origin: 'voice',
+        hearing: 'received',
+        text: title,
+      });
+      await page.getByRole('log').getByText(title, { exact: true }).waitFor();
       const say = (responseId: string, text: string) =>
         store.transcript(sessionId, {
           role: 'assistant',
@@ -165,7 +173,12 @@ for (const layout of layouts) {
       const call = page.locator(`#tool-${callId}`);
       expect(await call.evaluate((node) => (node as HTMLDetailsElement).open)).toBe(true);
       expect(await call.locator('summary').and(page.locator(':focus')).count()).toBe(1);
+      await page.getByRole('button', { name: 'End conversation', exact: true }).click();
+      await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
       await page.reload();
+      if (mobile)
+        await page.getByRole('button', { name: 'Show conversations', exact: true }).click();
+      await page.getByRole('button', { name: title, exact: true }).click();
       await first.getByText('2 failed · reply received', { exact: true }).waitFor();
       await groups.filter({ hasText: '2 tool calls' }).waitFor();
       await single.waitFor();
