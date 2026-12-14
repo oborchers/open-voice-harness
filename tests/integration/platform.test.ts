@@ -36,32 +36,31 @@ function options() {
 function statePath(config: ReturnType<typeof options>) {
   return join(config.home, 'state/runtime.sqlite');
 }
-function versionOneDatabase(config: ReturnType<typeof options>) {
+function versionOneDatabase(config: ReturnType<typeof options>, fixture = 'v1') {
   const db = openDatabase(statePath(config));
-  db.exec(readFileSync(new URL('../fixtures/runtime-schema-v1.sql', import.meta.url), 'utf8'));
+  db.exec(
+    readFileSync(new URL(`../fixtures/runtime-schema-${fixture}.sql`, import.meta.url), 'utf8'),
+  );
   return db;
+}
+function normalizeSql(sql: string | null): string | null {
+  // Collapse formatting whitespace without changing quoted identifiers or values.
+  return (
+    sql
+      ?.replace(
+        /('(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\])|\s+/g,
+        (_match, quoted: string | undefined) => quoted ?? ' ',
+      )
+      .trim() ?? null
+  );
 }
 function runtimeSchema(config: ReturnType<typeof options>) {
   const db = openDatabase(statePath(config));
   try {
-    return {
-      objects: db
-        .query(
-          `
-        SELECT type, name, tbl_name FROM sqlite_schema ORDER BY type, name
-      `,
-        )
-        .all(),
-      columns: db
-        .query(
-          `
-        SELECT s.name AS table_name, c.* FROM sqlite_schema AS s
-        JOIN pragma_table_xinfo(s.name) AS c
-        WHERE s.type = 'table' AND s.name NOT GLOB 'sqlite_*' ORDER BY s.name, c.cid
-      `,
-        )
-        .all(),
-    };
+    const objects = db
+      .query('SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name')
+      .all() as { type: string; name: string; tbl_name: string; sql: string | null }[];
+    return objects.map((object) => ({ ...object, sql: normalizeSql(object.sql) }));
   } finally {
     db.close();
   }
@@ -174,14 +173,19 @@ test('startup upgrades an existing version 1 database and preserves its conversa
     upgraded.close();
   }
 });
-test('version 1 upgrades to the same objects and columns as a fresh runtime database', () => {
-  const legacy = options();
-  versionOneDatabase(legacy).close();
-  start(legacy).close();
-  const fresh = options();
-  start(fresh).close();
-  expect(runtimeSchema(legacy)).toEqual(runtimeSchema(fresh));
-});
+test.each(['v1', 'v0.4.0', 'v0.5.0'])(
+  '%s upgrades to the same SQL schema as a fresh runtime database',
+  (fixture) => {
+    const legacy = options();
+    const original = versionOneDatabase(legacy, fixture);
+    expect(original.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+    original.close();
+    start(legacy).close();
+    const fresh = options();
+    start(fresh).close();
+    expect(runtimeSchema(legacy)).toEqual(runtimeSchema(fresh));
+  },
+);
 test.each([0, 3])('startup rejects schema version %i without changing the state', (version) => {
   const raw = options();
   const config = { ...raw, home: realpathSync(raw.home) };

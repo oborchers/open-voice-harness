@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- New and existing runtime databases follow the same SQLite migration sequence. Release fixtures verify that upgrades produce the same schema as a fresh install.
 - Runtime errors identify the error class and location in the session log and server log. Session reports flag internal errors and tools that fail repeatedly.
 - `ovh doctor` checks the runtime database version, tables, indexes, and columns and suggests how to recover from schema differences.
 - Tools and Agents show the active settings and their sources when opened through a public address. The pages are read only and explain how to change the profile on the server.

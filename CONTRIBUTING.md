@@ -70,6 +70,25 @@ inspect the requests or events actually sent. Cover lossless splitting,
 resumption and disabled limits when those capabilities apply. Give unsupported
 combinations a specific model or protocol reason.
 
+## Add a database migration
+
+Put each runtime schema change in the next numbered TypeScript module in
+`packages/core/src/migrations` and import it into the register in `index.ts`.
+Use the same number in the filename and the exported `version`. Keep published
+migrations fixed. Write self-contained SQL so later query edits cannot alter
+earlier migrations.
+
+The runner starts an empty database at version 0 and commits each migration
+with its SQLite `user_version`. Leave transaction control and version updates
+to the runner. Check that the migration preserves existing rows and handles
+all schema variants at the previous version.
+
+Keep the SQL fixtures in `tests/fixtures/runtime-schema-*.sql` frozen. The
+platform test upgrades them and compares their table, index, and trigger
+definitions with those of a fresh database. Use the platform and SQLite schema
+tests for focused verification. The distribution test also runs a migration
+using the compiled executable.
+
 ## Verify changes
 
 Add focused regression tests for behavior changes. Tests must use free protocol
