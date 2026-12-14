@@ -3705,6 +3705,9 @@
             "estimate": {
               "type": "boolean"
             },
+            "contextReading": {
+              "$ref": "#/$defs/ContextReading"
+            },
             "contextUsageRatio": {
               "type": "number",
               "minimum": 0
@@ -3973,6 +3976,31 @@
           ]
         }
       ]
+    },
+    "ContextReading": {
+      "description": "Provider usage with a known model context limit. Independent of billing and local context estimates.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": { "enum": ["provider-measured", "prompt-estimate"] },
+        "ratio": { "type": "number", "minimum": 0 },
+        "limit": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["source", "ratio", "limit"]
+    },
+    "AudioContext": {
+      "description": "Latest context reading for the logical provider session on the audio channel.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "context" },
+        "providerGen": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "adapter": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 },
+        "receivedAt": { "type": "string", "format": "date-time" },
+        "reading": { "$ref": "#/$defs/ContextReading" }
+      },
+      "required": ["type", "providerGen", "adapter", "model", "receivedAt", "reading"]
     },
     "AudioWelcome": {
       "type": "object",

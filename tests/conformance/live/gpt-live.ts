@@ -558,7 +558,12 @@ function finishUsage(f: LiveFixture) {
     usage: { seconds: 4 },
     context_window: { usage_ratio: 0.8 },
   });
-  expect(f.events.at(-1)).toMatchObject({ type: 'usage', contextUsageRatio: 0.8, seconds: 4 });
+  expect(f.events.at(-1)).toMatchObject({
+    type: 'usage',
+    contextUsageRatio: 0.8,
+    contextReading: { source: 'provider-measured', ratio: 0.8, limit: 128000 },
+    seconds: 4,
+  });
   f.peer.receive({ type: 'session.closed', usage: { seconds: 7 } });
   expect(f.events.filter((event) => event.type === 'usage')).toMatchObject([
     { reporting: 'cumulative', seconds: 4, estimate: false },

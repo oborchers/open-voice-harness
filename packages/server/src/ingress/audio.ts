@@ -1,6 +1,5 @@
-import { retryDelay } from '@ovh/core/contracts';
 import type { Store } from '@ovh/core';
-import { encodeAudio } from '@ovh/core/contracts';
+import { encodeAudio, retryDelay } from '@ovh/core/contracts';
 import type {
   AudioControl,
   HearingCapture,
@@ -328,6 +327,7 @@ export class VoiceRelay implements AudioRelay {
     };
     if (!this.active) return this.openProvider(false, welcome, idleClosed);
     welcome();
+    this.channel.replayContext(this.session.providerGen);
     if (this.ready) {
       this.channel.send(JSON.stringify({ type: 'ready', providerGen: this.session.providerGen }));
       if (replay && !this.options.live.negotiate) this.replay(control.lastPlayed);
@@ -495,7 +495,7 @@ export class VoiceRelay implements AudioRelay {
     }
     const failure = providerFailure(event);
     if (failure) return this.handleFailure(failure, `live.${event.type}`);
-    this.channel.send(JSON.stringify(event));
+    this.channel.sendLive(event);
     this.context.event(event);
     if (event.type === 'paused') this.idle.observed('standby');
     if (event.type === 'resumed') this.idle.observed('active');

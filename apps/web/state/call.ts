@@ -1,9 +1,12 @@
+import type { AudioContext, AudioWelcome } from '@ovh/core/contracts';
+
 export type Phase =
   'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending';
 export interface CallState {
   phase: Phase;
   status: string;
   message?: string;
+  context?: AudioContext;
   muted?: boolean;
   /** Provider audio is coming out of this device. */
   playing?: boolean;
@@ -61,4 +64,15 @@ export function callLabel({ phase, status }: CallState): string {
 /** Why the last call ended, if that needs saying. */
 export function endNotice({ phase, status, message }: CallState): string | undefined {
   return phase === 'idle' ? (message ?? notices[status]) : undefined;
+}
+
+export function limitLine(reason: string, welcome: AudioWelcome | undefined) {
+  const keys: { [key: string]: string } = {
+    limit: 'session_limit',
+    cost_limit: 'cost_limit',
+    provider_limit: 'provider_limit',
+    wake_limit: 'wake_limit',
+  };
+  const key = keys[reason];
+  return key ? welcome?.strings[key] : undefined;
 }
