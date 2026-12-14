@@ -16,6 +16,7 @@ const cases = [
     usage: { type: 'session.usage.updated', context_window: { usage_ratio: 0.8 } },
     label: '80% used, last measured',
     limit: '128,000 tokens',
+    source: 'Last measured (gpt-live)',
     viewport: { width: 1440, height: 900 },
   },
   {
@@ -27,6 +28,7 @@ const cases = [
     usage: { usageMetadata: { promptTokenCount: 32768 } },
     label: '25% used, estimated',
     limit: '131,072 tokens',
+    source: 'Estimated (gemini-live)',
     viewport: { width: 390, height: 844 },
   },
 ] as const;
@@ -113,7 +115,7 @@ for (const layout of cases) {
       const details = page.getByRole('dialog', { name: 'Context window details' });
       await details.getByText(layout.model, { exact: true }).waitFor();
       await details.getByText(layout.limit, { exact: true }).waitFor();
-      await details.getByText(new RegExp(layout.adapter)).waitFor();
+      await details.getByText(layout.source, { exact: true }).waitFor();
       expect(await details.locator('time').getAttribute('datetime')).toBeTruthy();
       const ringFill = await ring
         .locator('span')
