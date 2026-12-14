@@ -50,7 +50,6 @@ import { declaredHttpTools } from './http';
 export { createToken, listTokens, revokeToken, rotateToken } from './tokens';
 import { setupApi } from './setup-api';
 import { mcpSettings } from './mcp-settings';
-import { mcpSettingsRoute } from '../ingress/mcp-settings';
 
 interface BrowserResources {
   browserAuth: BrowserAuth | undefined;
@@ -191,7 +190,7 @@ function serverApi(
     open: () => !closed,
   });
   const apiOptions = (): ApiOptions => holder.active()?.apiOptions ?? initialApi;
-  const mcp = mcpSettings(holder.current);
+  const mcp = mcpSettings(holder.current, browserAuth);
   const initialApi = setupApi(
     loaded,
     state,
@@ -199,14 +198,7 @@ function serverApi(
     ports.secrets,
   );
   initialApi.capabilities = capabilities;
-  initialApi.mcpSettings = (request, identity, peer) =>
-    mcpSettingsRoute(request, {
-      control: mcp,
-      server: holder.current().config.values.server,
-      identity,
-      browserAuth,
-      peer,
-    });
+  initialApi.mcpSettings = mcp.route;
   return {
     apiOptions,
     initialApi,

@@ -1,6 +1,12 @@
 import { McpClient, type McpLogin } from '@ovh/tools';
 import type { McpSettings } from '@ovh/core/contracts';
-import type { McpSettingsControl, McpBrowserOwner } from '../ingress/mcp-settings';
+import {
+  mcpSettingsRoute,
+  type McpSettingsControl,
+  type McpBrowserOwner,
+} from '../ingress/mcp-settings';
+import type { BrowserAuth } from '../ingress/browser-auth';
+import type { RequestIdentity } from '../ingress/credentials';
 import { removeMcpGrant, mcpRuntime } from '../platform/mcp-runtime';
 import { sourceDisplayPath } from '../platform/source-locations';
 import { profilePath, type configuration } from './configuration';
@@ -38,7 +44,7 @@ interface Pending {
   finish?: Flow['acceptRedirect'];
 }
 
-export function mcpSettings(current: () => Loaded): McpSettingsControl & { close(): void } {
+export function mcpSettings(current: () => Loaded, browserAuth: BrowserAuth | undefined) {
   const pending = new Map<string, Pending>();
   const configured = (loaded: Loaded, name: string) =>
     mcpSources(loaded).allServers.find(
@@ -74,7 +80,7 @@ export function mcpSettings(current: () => Loaded): McpSettingsControl & { close
     void login.completion.then(entry.close);
     return { authorizationUrl: login.authorizationUrl };
   }
-  return {
+  const control: McpSettingsControl = {
     list: () => list(current()),
     begin,
     async finish(state, callback, owner) {
@@ -91,6 +97,16 @@ export function mcpSettings(current: () => Loaded): McpSettingsControl & { close
       await removeMcpGrant(`${loaded.home}/state`, name);
       return true;
     },
+  };
+  return {
+    route: (request: Request, identity: RequestIdentity, peer?: string) =>
+      mcpSettingsRoute(request, {
+        control,
+        server: current().config.values.server,
+        identity,
+        browserAuth,
+        peer,
+      }),
     close() {
       for (const flow of pending.values()) flow.close();
     },
