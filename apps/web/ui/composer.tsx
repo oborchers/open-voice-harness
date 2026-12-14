@@ -180,17 +180,14 @@ function Mute({ muted, toggle }: { muted: boolean; toggle: (() => void) | undefi
 
 /** The one input row, shared by typing, attaching and the call. */
 export function Composer(props: ComposerProps) {
-  const { draft, bare, busy = false } = props;
-  const content = !!draft.text.trim() || !!draft.files.length;
   const typed = props.livePreferences?.settings?.typedInput;
-  const direct = props.inCall && typed?.direct && !draft.files.length;
+  const direct = props.inCall && typed?.direct === true && !props.draft.files.length;
   const problem = props.asked || direct ? undefined : typed?.problem;
-  const sendDisabled = busy || draft.sending || !!problem;
   return (
     <div
       className={cn(
         'space-y-2 text-left',
-        bare ? 'w-full' : 'shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
+        props.bare ? 'w-full' : 'shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
       )}
     >
       <Status {...props} />
@@ -210,38 +207,65 @@ export function Composer(props: ComposerProps) {
         </div>
       )}
       <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
-        <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
-        <div className="flex flex-wrap items-end gap-1">
-          <AttachMenu
-            touch={props.touch}
-            accept={draft.accept}
-            disabled={busy || draft.sending || !!props.asked || !!typed?.problem}
-            add={draft.add}
-          />
-          <Field
-            draft={draft}
-            disabled={busy}
-            placeholder={placeholder(props)}
-            sendDisabled={sendDisabled}
-          />
-          {content && (
-            <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
-              <ArrowUp className="size-5" />
-            </IconButton>
-          )}
-        </div>
-        {props.livePreferences && !props.asked && (!typed || typed.selectable) && (
-          <ReasoningPicker
-            preferences={props.livePreferences}
-            inCall={props.inCall}
-            disabled={busy}
-            textOnly={!!typed && !direct}
-          />
-        )}
-        {typed?.model && !typed.selectable && !direct && !props.asked && (
-          <p className="truncate px-4 pb-2 text-sm text-muted">{typed.model}</p>
-        )}
+        <MessageEntry composer={props} blocked={!!problem} noAttachments={!!typed?.problem} />
+        <TextModelChoice composer={props} direct={direct} />
       </div>
     </div>
   );
+}
+
+function MessageEntry({
+  composer,
+  blocked,
+  noAttachments,
+}: {
+  composer: ComposerProps;
+  blocked: boolean;
+  noAttachments: boolean;
+}) {
+  const { draft, busy = false, touch, asked } = composer;
+  const content = !!draft.text.trim() || !!draft.files.length;
+  const sendDisabled = busy || draft.sending || blocked;
+  return (
+    <>
+      <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
+      <div className="flex flex-wrap items-end gap-1">
+        <AttachMenu
+          touch={touch}
+          accept={draft.accept}
+          disabled={busy || draft.sending || !!asked || noAttachments}
+          add={draft.add}
+        />
+        <Field
+          draft={draft}
+          disabled={busy}
+          placeholder={placeholder(composer)}
+          sendDisabled={sendDisabled}
+        />
+        {content && (
+          <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
+            <ArrowUp className="size-5" />
+          </IconButton>
+        )}
+      </div>
+    </>
+  );
+}
+
+function TextModelChoice({ composer, direct }: { composer: ComposerProps; direct: boolean }) {
+  const { livePreferences, asked, inCall, busy = false } = composer;
+  if (!livePreferences || asked) return null;
+  const typed = livePreferences.settings?.typedInput;
+  if (!typed || typed.selectable)
+    return (
+      <ReasoningPicker
+        preferences={livePreferences}
+        inCall={inCall}
+        disabled={busy}
+        textOnly={!!typed && !direct}
+      />
+    );
+  return typed.model && !direct ? (
+    <p className="truncate px-4 pb-2 text-sm text-muted">{typed.model}</p>
+  ) : null;
 }

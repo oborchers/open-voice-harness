@@ -174,13 +174,13 @@ export class TypedConversation {
     return this.options.live.capabilities.contextInjection !== 'unsupported';
   }
   canDeliverLiveText(): boolean {
-    const { live, liveReply } = this.options;
+    const { live } = this.options;
     const mode = live.capabilities.typedInput;
     return (
       this.options.audio().callState.active &&
       !!live.sendText &&
       mode !== 'text-model' &&
-      (mode !== 'acknowledged' || !!liveReply?.().trim())
+      (mode !== 'acknowledged' || !!this.options.liveReply?.().trim())
     );
   }
   private async deliverLiveText(message: TypedMessage, signal: AbortSignal): Promise<boolean> {

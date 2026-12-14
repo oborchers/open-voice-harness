@@ -457,10 +457,9 @@ test('typed Gemini input queues through slow startup and reconnect, and fails on
     const outside = (await (
       await post(messages.href, 'without-model', { text: 'Text ohne Anruf' })
     ).json()) as TypedMessage;
-    expect(await terminalMessage(runtime.store, outside.id)).toMatchObject({
-      state: 'failed',
-      error: expect.stringContaining('Configure a text model'),
-    });
+    const missing = await terminalMessage(runtime.store, outside.id);
+    expect(missing.state).toBe('failed');
+    expect(missing.error).toContain('Configure a text model');
     const first = observeSetup();
     const call = client(runtime.url, cleanup);
     const socket = await first;
@@ -483,10 +482,9 @@ test('typed Gemini input queues through slow startup and reconnect, and fails on
     const withImage = (await (
       await post(messages.href, 'without-image-model', { text: '', attachments: [image.id] })
     ).json()) as TypedMessage;
-    expect(await terminalMessage(runtime.store, withImage.id)).toMatchObject({
-      state: 'failed',
-      error: expect.stringContaining('Configure a text model'),
-    });
+    const imageFailure = await terminalMessage(runtime.store, withImage.id);
+    expect(imageFailure.state).toBe('failed');
+    expect(imageFailure.error).toContain('Configure a text model');
 
     const renewed = observeSetup();
     socket.message(

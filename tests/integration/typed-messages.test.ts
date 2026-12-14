@@ -890,7 +890,7 @@ for (const dispatcher of [false, true]) {
       modelSource: 'profile',
       limits: [gptTextProfile, dispatcher ? dispatcherTextProfile : ''].join('\n'),
       textModelHttp(url, init) {
-        origins.push(String(url));
+        origins.push(typeof url === 'string' ? url : url instanceof URL ? url.href : url.url);
         return fetch(`${peer.url}/responses`, init);
       },
     });
@@ -919,13 +919,12 @@ for (const dispatcher of [false, true]) {
         ...(!dispatcher && { reasoning: { effort: 'high' } }),
       });
       const imagePart = { type: 'input_image', image_url: `data:image/png;base64,${upload.data}` };
-      expect(peer.requests[0]?.body['input']).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            content: expect.arrayContaining([expect.objectContaining(imagePart)]),
-          }),
-        ]),
-      );
+      const input = peer.requests[0]?.body['input'] as {
+        content?: { type: string; image_url?: string }[];
+      }[];
+      expect(
+        input.flatMap(({ content }) => content ?? []).find(({ type }) => type === 'input_image'),
+      ).toMatchObject(imagePart);
       const followup = await submit(f, 'What about the earlier image?');
       expect(await f.complete(followup.id)).toMatchObject({ state: 'completed' });
       expect(JSON.stringify(peer.requests[1]?.body['input'])).toContain(imagePart.image_url);
@@ -963,10 +962,9 @@ test('typed inference reports a provider refusal of image input', async () => {
       })
     ).json()) as ConversationAttachment;
     const message = await submit(f, 'Read this', 'image', [image]);
-    expect(await f.complete(message.id)).toMatchObject({
-      state: 'failed',
-      error: expect.stringContaining('The provider rejected the image input.'),
-    });
+    const result = await f.complete(message.id);
+    expect(result.state).toBe('failed');
+    expect(result.error).toContain('The provider rejected the image input.');
   } finally {
     f.close();
   }

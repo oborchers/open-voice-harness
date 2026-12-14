@@ -62,7 +62,7 @@ export function auditedSettings(
   current: () => SessionId,
   context: {
     selection: LiveSelectionChanges;
-    typedInput(id: SessionId): LiveSettings['typedInput'];
+    typedInput: (id: SessionId) => LiveSettings['typedInput'];
   },
 ) {
   const { selection, typedInput } = context;
