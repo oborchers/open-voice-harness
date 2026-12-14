@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.
+
 ### Added
 
 - MCP servers can opt in to verbatim user transcript proof from conversation tool requests. A direct loopback caller with `transcript:verify` can verify the proof recorded for a call and read the cited entries.
