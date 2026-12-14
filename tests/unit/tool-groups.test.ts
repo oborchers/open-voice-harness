@@ -23,7 +23,11 @@ function start(sequence: number, providerGen?: number, toolRoundId?: string) {
 const gptLiveCalls = ['skill_load', 'mcp_list', 'mcp_discover', 'sessions'].flatMap((tool, i) => {
   const sequence = i * 2 + 1;
   const call = start(sequence, 1, JSON.stringify([1, 'gpt-live', `resp_fixture_${i}`]));
-  const toolEvent = { ...call.toolEvent, tool };
+  const toolEvent = {
+    ...call.toolEvent,
+    tool,
+    ...(tool === 'sessions' ? { displayName: 'Sessions' } : {}),
+  };
   return [
     { ...call, toolEvent: { ...toolEvent, detail: i === 0 ? '{"name":"ovh"}' : '{}' } },
     {
@@ -42,7 +46,7 @@ test('successive GPT-Live responses produce one group live and in history', () =
   for (const row of [running[0]!, restored[0]!]) {
     expect(
       row.calls?.map((call) => toolDescription(call.toolEvent!, call.toolStart!.detail)),
-    ).toEqual(['Loaded skill ovh', 'Listed MCP servers', 'Called mcp_discover', 'Called sessions']);
+    ).toEqual(['Loaded skill ovh', 'Listed MCP servers', 'Called mcp_discover', 'Sessions']);
   }
 });
 

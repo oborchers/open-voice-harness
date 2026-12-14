@@ -89,11 +89,12 @@ for (const layout of layouts) {
       await page.getByText('Listening', { exact: true }).waitFor();
       const store = runtime.store;
       const sessionId = store.events(0)[0]!.sessionId;
-      const say = (text: string) =>
+      const say = (responseId: string, text: string) =>
         store.transcript(sessionId, {
           role: 'assistant',
           origin: 'voice',
           hearing: 'played',
+          responseId,
           text,
         });
       if (mobile) round('first', tools.slice(0, 2));
@@ -110,14 +111,14 @@ for (const layout of layouts) {
       round('first-next', tools.slice(2));
       const first = groups.filter({ hasText: '4 tool calls' });
       await first.getByText('2 failed', { exact: true }).waitFor();
-      say('Now check the other tools.');
+      say('speech-1', 'Now check the other tools.');
       round('second', ['mcp_list', 'agent_list']);
       await groups.filter({ hasText: '2 tool calls' }).waitFor();
       expect(await groups.count()).toBe(2);
 
       const summary = first.locator(':scope > summary');
       await summary.getByText('Listing MCP servers, Listed skills …', { exact: true }).waitFor();
-      say('One last check.');
+      say('speech-2', 'One last check.');
       round('third', ['agent_list']);
       const single = page
         .locator('details:not([data-tool-group] details) > summary')
