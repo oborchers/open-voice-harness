@@ -37,6 +37,8 @@ export const parseConfig = (value: unknown): ConfigLayer =>
   validateHarnessModels(assertValid(validators.ConfigLayer, value, 'configuration'));
 export const parseConnection = (value: unknown): ConnectionRequest =>
   assertValid(validators.ConnectionRequest, value, 'connection request');
+export const parseMcpServerInput = (value: unknown) =>
+  assertValid(validators.McpServerInput, value, 'MCP server selection');
 export const parseEvent = (value: unknown): Event => assertValid(validators.Event, value, 'event');
 export const parseSession = (value: unknown): Session =>
   assertValid(validators.Session, value, 'session');

@@ -3,9 +3,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { fakeIdp } from '../fixtures/oidc-provider';
+import { httpPeer } from '../integration/mcp-helpers';
 
 function tlsFixture(cwd: string) {
   const key = join(cwd, 'tls.key');
@@ -151,3 +152,116 @@ redirect_uris=["${callback}"]
     for (const close of cleanup) await close();
   }
 }, 15000);
+
+async function verifyMcpSettings(page: Page, origin: string, layout: string) {
+  const path = '/settings/mcp';
+  const screenshots = process.env['OVH_MCP_SCREENSHOTS'];
+  await page.goto(origin + '/auth/login');
+  await page.goto(origin + path);
+  const servers = page.getByRole('list', { name: 'Configured servers' });
+  await servers.getByText('OK', { exact: true }).waitFor();
+  await servers.getByText('Error', { exact: true }).waitFor();
+  const connect = page.getByRole('button', { name: 'Sign in to linear' });
+  await connect.waitFor();
+  await servers.getByText('Needs auth', { exact: true }).first().waitFor();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  if (screenshots)
+    await page.screenshot({ path: join(screenshots, `${layout}-before.png`), fullPage: true });
+
+  await connect.click();
+  await page.waitForURL(origin + path + '?signin=ok');
+  await page.getByText('Sign-in complete.').waitFor();
+  await servers.getByText('Access token expires', { exact: false }).waitFor();
+  const disconnect = page.getByRole('button', { name: 'Sign out of linear' });
+  await disconnect.waitFor();
+  if (screenshots)
+    await page.screenshot({ path: join(screenshots, `${layout}-signed-in.png`), fullPage: true });
+  await disconnect.click();
+  await connect.waitFor();
+}
+
+test('public MCP sign-in and sign-out work in desktop and phone settings', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-mcp-'));
+  const cleanup: (() => void | Promise<void>)[] = [
+    () => rmSync(cwd, { force: true, recursive: true }),
+  ];
+  try {
+    const home = join(cwd, 'home');
+    mkdirSync(home);
+    const idp = fakeIdp();
+    cleanup.unshift(idp.stop);
+    const proxy = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      tls: tlsFixture(cwd),
+      fetch(request) {
+        const { pathname, search } = new URL(request.url);
+        return fetch(new URL(pathname + search, runtime.url), {
+          method: request.method,
+          headers: request.headers,
+          redirect: 'manual',
+          ...(request.body ? { body: request.body } : {}),
+        });
+      },
+    });
+    cleanup.unshift(() => proxy.stop(true));
+    const origin = proxy.url.origin;
+    const browserCallback = origin + '/v1/settings/mcp/callback';
+    const linear = httpPeer({ oauth: true, browserCallback });
+    const circleback = httpPeer({ oauth: true, browserCallback });
+    const chief = httpPeer();
+    cleanup.unshift(linear.stop, circleback.stop, chief.stop);
+    writeFileSync(
+      join(home, 'config.toml'),
+      `config_version=1
+[server]
+public_url="${origin}"
+[auth]
+mode="oidc"
+[auth.oidc]
+issuer="${idp.issuer}"
+client_id="test-client"
+allowed_users=[{claim="sub",value="allowed"}]`,
+    );
+    writeFileSync(
+      join(home, 'mcp.toml'),
+      `config_version=1
+[servers.chief]
+transport="http"
+url="${chief.url}"
+[servers.linear]
+transport="http"
+url="${linear.url}"
+oauth=true
+[servers.circleback]
+transport="http"
+url="${circleback.url}"
+oauth=true
+[servers.plaud]
+transport="unsupported"`,
+    );
+    const runtime = start({ cwd, home, port: 0 });
+    cleanup.unshift(runtime.close);
+    const browser = await chromium.launch({ timeout: 5000 });
+    cleanup.unshift(() => browser.close());
+    for (const [layout, viewport] of [
+      ['desktop', { width: 1280, height: 900 }],
+      ['phone', { width: 390, height: 844 }],
+    ] as const) {
+      const page = await browser.newPage({
+        viewport,
+        colorScheme: 'dark',
+        ignoreHTTPSErrors: true,
+        isMobile: layout === 'phone',
+        hasTouch: layout === 'phone',
+      });
+      await verifyMcpSettings(page, origin, layout);
+      await page.close();
+    }
+    expect(linear.counts.token).toBe(2);
+  } finally {
+    for (const close of cleanup) await close();
+  }
+}, 25000);

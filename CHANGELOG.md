@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Settings shows configured MCP servers, connection status and known access token expiry. Browser operators can sign in or out on the local or public address.
+
 ### Fixed
 
 - `ovh mcp login` exits after saving the OAuth grant when metadata discovery falls back to another URL. Commands waiting for a busy OAuth grant report a timeout.

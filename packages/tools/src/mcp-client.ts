@@ -74,13 +74,17 @@ export class McpClient {
       this.failures = 0;
     }
   }
-  async probe(signal: AbortSignal): Promise<string> {
+  async probe(signal: AbortSignal): Promise<'ok' | 'needs auth' | 'error'> {
     try {
       await this.connect(signal);
       return 'ok';
     } catch {
       return this.status === 'needs auth' ? this.status : 'error';
     }
+  }
+  grantStatus() {
+    this.syncGrant();
+    return this.oauth?.grantStatus();
   }
   private createTransport(): Transport {
     const config = this.source.config;
@@ -309,12 +313,12 @@ export class McpClient {
       };
     }
   }
-  login(signal?: AbortSignal): Promise<McpLogin> {
+  login(signal?: AbortSignal, browserRedirect?: string): Promise<McpLogin> {
     if (this.source.config.transport !== 'http' || !this.source.config.oauth)
       return Promise.resolve({ status: 'unavailable' });
     this.loginFlow?.close();
     this.loginFlow = this.authorization();
-    return this.loginFlow.login(signal);
+    return this.loginFlow.login(signal, browserRedirect);
   }
   private disconnect(): void {
     this.warmed = undefined;

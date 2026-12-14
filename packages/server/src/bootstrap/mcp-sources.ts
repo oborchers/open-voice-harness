@@ -4,21 +4,30 @@ import { importCodex } from '@ovh/tools';
 import { readLayer, absolute } from '../platform/runtime';
 import { codexConfigPath } from '../platform/mcp-runtime';
 
-export function mcpSources(loaded: { cwd: string; home: string; config: EffectiveConfig }) {
+type Workspace = { cwd: string; home: string; config: EffectiveConfig };
+
+function readLayers(loaded: Workspace) {
   const diagnostics: string[] = [];
   const layers: { name: string; value: McpLayer }[] = [];
-  for (const [name, root] of [
-    ['global', loaded.home],
-    ...(loaded.config.projectTrusted ? [['project', `${loaded.cwd}/.ovh`]] : []),
-  ]) {
+  const paths = {
+    global: `${loaded.home}/mcp.toml`,
+    ...(loaded.config.projectTrusted ? { project: `${loaded.cwd}/.ovh/mcp.toml` } : {}),
+  };
+  for (const [name, path] of Object.entries(paths)) {
     try {
-      const raw = readLayer(`${root}/mcp.toml`);
-      if (raw !== undefined) layers.push({ name: name!, value: parseMcp(raw) });
+      const raw = readLayer(path);
+      if (raw !== undefined) layers.push({ name, value: parseMcp(raw) });
     } catch {
       diagnostics.push(`MCP ${name}: invalid mcp.toml`);
     }
   }
+  return { layers, diagnostics, paths };
+}
+
+export function mcpSources(loaded: Workspace) {
+  const { layers, diagnostics, paths } = readLayers(loaded);
   const servers = new Map<string, McpSource>();
+  let codexPath: string | undefined;
   const imports = [...layers]
     .reverse()
     .find((layer) => layer.value.import_codex !== undefined)?.value;
@@ -27,6 +36,7 @@ export function mcpSources(loaded: { cwd: string; home: string; config: Effectiv
       const path = imports.codex_path
         ? absolute(imports.codex_path, loaded.home)
         : codexConfigPath();
+      codexPath = path;
       const value = readLayer(path);
       if (value === undefined) diagnostics.push('Codex: configuration missing');
       const imported = importCodex(value);
@@ -42,8 +52,11 @@ export function mcpSources(loaded: { cwd: string; home: string; config: Effectiv
     }
   }
   const selected = loaded.config.values.profile.mcp_servers;
+  const allServers = [...servers.values()];
   return {
-    servers: [...servers.values()].filter(({ name }) => !selected || selected.includes(name)),
+    allServers,
+    servers: allServers.filter(({ name }) => !selected || selected.includes(name)),
+    paths: { ...paths, ...(codexPath ? { codex: codexPath } : {}) },
     diagnostics,
   };
 }

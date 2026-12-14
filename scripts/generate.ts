@@ -14,7 +14,8 @@ interface Route {
   deprecated?: boolean;
   'x-sunset'?: string;
   request?: string;
-  response: string;
+  response?: string;
+  redirect?: boolean;
   stream?: boolean;
   binary?: boolean;
   idempotent?: boolean;
@@ -221,18 +222,31 @@ const paths = Object.fromEntries(
               }
             : {}),
           responses: {
-            '200': {
-              description: 'Success',
-              content: {
-                [route.binary ? '*/*' : route.stream ? 'text/event-stream' : 'application/json']: {
-                  schema: route.binary
-                    ? { type: 'string', format: 'binary' }
-                    : route.response
-                      ? { $ref: `#/components/schemas/${route.response}` }
-                      : {},
-                },
-              },
-            },
+            ...(route.redirect
+              ? {
+                  '303': {
+                    description: 'Redirect to settings with the sign-in result',
+                    headers: { Location: { schema: { type: 'string' } } },
+                  },
+                }
+              : {
+                  '200': {
+                    description: 'Success',
+                    content: {
+                      [route.binary
+                        ? '*/*'
+                        : route.stream
+                          ? 'text/event-stream'
+                          : 'application/json']: {
+                        schema: route.binary
+                          ? { type: 'string', format: 'binary' }
+                          : route.response
+                            ? { $ref: `#/components/schemas/${route.response}` }
+                            : {},
+                      },
+                    },
+                  },
+                }),
             ...Object.fromEntries(
               [
                 ...new Set([

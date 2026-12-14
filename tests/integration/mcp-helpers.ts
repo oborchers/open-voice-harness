@@ -46,6 +46,7 @@ export function httpPeer(
     onMethod?: (method: string, params: JsonValue | undefined) => void;
     agentAttachments?: boolean;
     oauth?: boolean;
+    browserCallback?: string;
     refreshGate?: Promise<void>;
     onUnauthorized?: () => void;
     onToken?: () => Promise<void>;
@@ -113,7 +114,8 @@ export function httpPeer(
         if (options.rejectDiscoveryScopes && metadata.scope)
           return Response.json({ error: 'invalid_scope' }, { status: 400 });
         if (
-          !registeredRedirect.startsWith('http://127.0.0.1:') ||
+          (registeredRedirect !== options.browserCallback &&
+            !registeredRedirect.startsWith('http://127.0.0.1:')) ||
           (!options.rejectDiscoveryScopes && metadata.scope !== scopes)
         )
           return Response.json({ error: 'invalid_client_metadata' }, { status: 400 });

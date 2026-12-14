@@ -130,7 +130,9 @@ function fakeRoute(): BrowserEnv['route'] {
     changed();
   };
   return {
-    path: () => stack.at(-1)!,
+    path: () => new URL(stack.at(-1)!, 'http://localhost').pathname,
+    search: () => new URL(stack.at(-1)!, 'http://localhost').search,
+    navigate: replace,
     go: (path) => {
       stack.push(path);
       changed();
@@ -338,6 +340,15 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
   };
   const api: Api = {
     ruleFiles: () => Promise.resolve([]),
+    mcpSettings: () =>
+      Promise.resolve({
+        servers: [],
+        configFiles: ['~/.ovh/mcp.toml'],
+        configError: false,
+        profileFile: '~/.ovh/profiles/work/profile.toml',
+      }),
+    mcpSignIn: () => Promise.resolve({ authorizationUrl: 'https://example.test/authorize' }),
+    mcpSignOut: () => Promise.resolve(),
     setupStatus: () => Promise.resolve({ status: 'ready' }),
     secrets: () =>
       run('secrets', () => ({

@@ -1980,8 +1980,8 @@ Run `ovh mcp login <server> [--home <path>]` on the host running OVH. It opens
 the browser there and waits for sign-in. Use `--no-browser` to print the link. If the browser cannot reach the local
 listener, paste the full callback URL into the terminal prompt. The server must have `oauth = true`.
 OVH uses the MCP server's advertised OAuth metadata. A broker can handle
-dynamic client registration and then delegate sign-in to Google. A registration
-is reused for subsequent logins until removed with the grant. A server
+dynamic client registration and then delegate sign-in to Google. Subsequent
+logins can reuse a saved registration for the same callback URI. A server
 that requires pre-registered clients needs a public client ID and its
 registered loopback redirect.
 
@@ -1996,6 +1996,33 @@ per-grant lock. Waiting for the lock times out after three seconds. Concurrent
 refresh requests that acquire the lock reuse the tokens written by the first
 exchange.
 Logout removes local access. Provider-side revocation is separate.
+
+Open **Settings → MCP servers** to check configured servers and sign in or out
+from the browser. The page shows the same connection checks as the command line,
+including servers outside the current profile. It also shows access token expiry
+when the provider supplies it. Older grants show an expiry after their next
+token exchange if the provider supplies one. Sign-out removes the shared local
+grant. It affects all operators using this OVH home.
+
+The browser uses the same OAuth discovery, PKCE, refresh and grant store as the
+command line. Its callback is `<public_url>/v1/settings/mcp/callback` for an
+OpenID Connect deployment. On a direct loopback browser, it uses the current
+browser origin with the same path. The provider must accept that exact callback.
+Register it with providers that require a pre-registered client. The
+`oauth_redirect_uri` setting applies to the command line and voice login.
+When the provider uses dynamic client registration, switching between browser
+and command-line sign-in registers a new client for the different callback URI.
+Providers that only accept a separate loopback callback can still use
+`ovh mcp login` on the host. A browser sign-in expires after five minutes.
+
+The browser listener admits the list, sign-in, callback and sign-out routes to
+signed-in browser operators or a direct unauthenticated loopback browser.
+Sign-in and sign-out are same-origin writes for already configured HTTP OAuth
+servers. The callback also requires the initiating browser session or, on
+loopback, its short-lived HttpOnly cookie. A callback can be used once.
+The browser receives no grant credentials, command arguments, or MCP endpoint
+configuration. Add, remove and select servers in the configuration files on
+the host.
 
 An OAuth server without usable credentials reports `needs auth`. Repeated
 discovery does not restart authorization. `mcp_auth(server)` explicitly starts

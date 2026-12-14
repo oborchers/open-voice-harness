@@ -39,30 +39,6 @@ const profileFiles = (profile: string) => [
   `.ovh/profiles/${profile}/profile.toml in your project`,
 ];
 
-export function McpServers({ profile }: { profile: string }) {
-  return (
-    <Files
-      entries={[
-        {
-          title: 'Servers',
-          detail: 'Declare each server under [servers.<name>], over HTTP or as a command.',
-          paths: ['~/.ovh/mcp.toml', '.ovh/mcp.toml in your project'],
-        },
-        {
-          title: 'Selection',
-          detail: 'mcp_servers in your profile names the servers to use.',
-          paths: profileFiles(profile),
-        },
-        {
-          title: 'Status and sign-in',
-          detail: 'Run these in a terminal on the computer that runs OVH.',
-          paths: ['ovh mcp list', 'ovh mcp login <server>'],
-        },
-      ]}
-    />
-  );
-}
-
 export function Account({
   auth,
   calling,

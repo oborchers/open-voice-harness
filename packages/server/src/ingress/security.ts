@@ -66,19 +66,26 @@ export function localOperatorRequest(
   peer: string | undefined,
   identity: RequestIdentity['kind'],
 ): boolean {
-  if (identity !== 'local' || server.public_url || !directLoopback(request, server.host, peer))
-    return false;
+  if (identity !== 'local' || server.public_url) return false;
+  const loopback = directLoopbackOrigin(request, server, peer);
   const origin = request.headers.get('origin');
-  return origin === null || origin === `http://${request.headers.get('host')}`;
+  return loopback !== undefined && (origin === null || origin === loopback);
 }
 
-export function directLoopback(request: Request, host: string, peer: string | undefined): boolean {
-  return (
-    isLoopback(host) &&
-    peer !== undefined &&
-    ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer) &&
-    ![...request.headers.keys()].some(
+export function directLoopbackOrigin(
+  request: Request,
+  { host, port }: Pick<RuntimeConfig['server'], 'host' | 'port'>,
+  peer: string | undefined,
+): string | undefined {
+  if (
+    !isLoopback(host) ||
+    peer === undefined ||
+    !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer) ||
+    [...request.headers.keys()].some(
       (name) => name === 'forwarded' || name.startsWith('x-forwarded-'),
-    )
-  );
+    ) ||
+    !checkWebBoundary(request, allowedOrigins(host, port))
+  )
+    return;
+  return `http://${request.headers.get('host')!.toLowerCase()}`;
 }
