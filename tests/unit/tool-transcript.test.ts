@@ -17,8 +17,12 @@ test('the tool transcript skips approval transitions and repeated record writes'
       input: {},
     },
   };
-  expect(callTranscript(call, 'requested')).toBeUndefined();
-  expect(callTranscript({ ...call, state: 'running' }, 'waiting_input')).toBeUndefined();
+  expect(callTranscript(call, 'requested')).toMatchObject({
+    toolEvent: { kind: 'tool_result', state: 'input_required' },
+  });
+  expect(callTranscript({ ...call, state: 'running' }, 'waiting_input')).toMatchObject({
+    toolEvent: { kind: 'tool_result', state: 'running' },
+  });
   expect(callTranscript({ ...call, state: 'failed' }, 'failed')).toBeUndefined();
 });
 
@@ -30,7 +34,7 @@ test.each(['denied', 'failed'] as const)(
       sessionId: parseId('ses', 'ses_00000000000000000000000001'),
       state,
       data: {
-        scope: 'live:provider',
+        scope: 'typed:provider',
         providerCallId: 'submit',
         providerGen: 1,
         name: 'agent_submit',

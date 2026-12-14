@@ -63,8 +63,14 @@ export class GeminiTools {
         arguments: JSON.stringify(call['args'] ?? {}),
       });
     }
+    const first = group[0];
+    if (!first) return;
     for (const event of group)
-      this.emit({ ...event, ...(group.length > 1 ? { batchSize: group.length } : {}) });
+      this.emit({
+        ...event,
+        toolRoundId: first.callId,
+        ...(group.length > 1 ? { batchSize: group.length } : {}),
+      });
   }
 
   cancel(value: unknown, providerGen: number): void {

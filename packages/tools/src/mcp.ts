@@ -44,6 +44,7 @@ function selectedTool(config: McpServerConfig, name: string): boolean {
 interface Route {
   server: McpClient;
   tool: string;
+  displayName?: string;
   schema: Tool['inputSchema'];
   approvalKey: string;
   projectedBytes: number;
@@ -125,9 +126,11 @@ export class McpTools implements McpCall {
         projectedNames.delete(name);
       }
       const approvalKey = `${name}@${this.runtime.digest.hash(JSON.stringify(tool))}`;
+      const displayName = tool.title || tool.annotations?.title;
       const route: Route = {
         server,
         tool: tool.name,
+        ...(displayName ? { displayName } : {}),
         schema: tool.inputSchema,
         approvalKey,
         projectedBytes: 0,
@@ -218,6 +221,9 @@ export class McpTools implements McpCall {
   source(name: string): string {
     const route = this.routes.get(name);
     return route ? `mcp:${route.server.source.name}/${route.tool}` : 'mcp:catalog';
+  }
+  displayName(name: string): string | undefined {
+    return this.routes.get(name)?.displayName;
   }
   private validator(route: Route): ValidateFunction | undefined {
     if (route.validate) return route.validate;

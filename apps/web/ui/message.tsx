@@ -1,4 +1,4 @@
-import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
+import { groupPartByType, MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
 import { ChevronRight, FileText, Info, Scissors } from 'lucide-react';
@@ -7,6 +7,7 @@ import { createContext, useContext } from 'react';
 import type { ComponentProps } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import type { Playback, ThreadItem } from '../state/thread';
+import { groupStatus, toolDescription, toolStates } from '../state/tool-groups';
 import { cn } from './cn';
 import { fadeWords, useReveal, words } from './reveal';
 
@@ -24,6 +25,8 @@ export interface MessageMeta {
   attachments?: Attachment[];
   error?: string;
   toolEvent?: ThreadItem['toolEvent'];
+  toolStart?: ThreadItem['toolStart'];
+  calls?: ThreadItem[];
   replyTo?: string;
 }
 type Attachment = NonNullable<ThreadItem['attachments']>[number];
@@ -179,50 +182,85 @@ export function UserMessage() {
 
 type ToolEvent = NonNullable<ThreadItem['toolEvent']>;
 
-const stateLabels: Record<ToolEvent['state'], string> = {
-  running: 'Running',
-  waiting_reply: 'Waiting for reply',
-  completed: 'Done',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-  expired: 'Expired',
-  denied: 'Denied',
-  unknown: 'Unknown',
-  input_required: 'Needs input',
-};
-
-function ToolEventPart({ argsText, toolName }: ToolCallMessagePartProps) {
-  const event = useMeta().toolEvent!;
-  const agent = event.kind === 'agent_call' || event.kind === 'agent_result';
-  const label = agent
-    ? ['Agent', event.source, event.title ?? toolName].filter(Boolean).join(' · ')
-    : [event.source, toolName].filter(Boolean).join(' · ');
+function ToolDetails({
+  event,
+  detail,
+  input,
+}: {
+  event: ToolEvent;
+  detail: string;
+  input: string;
+}) {
   return (
     <details
       id={event.callId ? `tool-${event.callId}` : undefined}
-      className="group w-full min-w-0 rounded-lg bg-soft text-sm"
-      onToggle={({ currentTarget }) => {
-        if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest' });
-      }}
+      className="group/tool min-w-0 text-sm"
     >
-      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0 rounded-lg px-2.5 py-1.5 [&::-webkit-details-marker]:hidden">
         <ChevronRight
-          className="size-4 shrink-0 text-muted group-open:rotate-90"
+          className="size-4 shrink-0 text-muted group-open/tool:rotate-90"
           aria-hidden="true"
         />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-          <span className="font-medium">{label}</span>
+          {toolDescription(event, input)}
         </span>
-        <span
-          className={cn('shrink-0 text-xs', event.state === 'failed' ? 'text-bad' : 'text-muted')}
-        >
-          {stateLabels[event.state]}
+        <span className={cn('text-xs', event.state === 'failed' ? 'text-bad' : 'text-muted')}>
+          {toolStates[event.state]}
         </span>
       </summary>
-      <pre className="max-h-64 overflow-auto px-3 pt-1 pb-3 font-mono text-xs break-words whitespace-pre-wrap">
-        {argsText || 'No details recorded.'}
-      </pre>
+      <div className="px-3 pb-3">
+        {event.source && (
+          <p className="text-xs text-muted [overflow-wrap:anywhere]">{event.source}</p>
+        )}
+        <pre className="max-h-64 overflow-auto font-mono text-xs break-words whitespace-pre-wrap">
+          {detail || 'No details recorded.'}
+        </pre>
+      </div>
     </details>
+  );
+}
+
+function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
+  const { toolEvent, toolStart } = useMeta();
+  return <ToolDetails event={toolEvent!} detail={argsText} input={toolStart?.detail ?? ''} />;
+}
+
+const byTool = groupPartByType({ 'tool-call': ['group-tool'] });
+
+function ToolGroup() {
+  const calls = useMeta().calls!;
+  const byId = new Map(calls.map((call) => [call.id, call]));
+  const status = groupStatus(calls);
+  return (
+    <MessagePrimitive.GroupedParts groupBy={byTool} indicator="never">
+      {({ part, children }) => {
+        if (part.type === 'group-tool')
+          return (
+            <details data-tool-group className="group/round w-full min-w-0 rounded-lg bg-soft">
+              <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0 rounded-lg px-2.5 py-1.5 text-sm [&::-webkit-details-marker]:hidden">
+                <ChevronRight
+                  className="size-4 shrink-0 text-muted group-open/round:rotate-90"
+                  aria-hidden="true"
+                />
+                <span className="font-medium">
+                  {calls.length} {calls.length === 1 ? 'tool call' : 'tool calls'}
+                </span>
+                {status && <span className="min-w-0 text-xs text-muted">{status}</span>}
+              </summary>
+              <div className="mx-2 border-t border-line">{children}</div>
+            </details>
+          );
+        if (part.type !== 'tool-call') return null;
+        const call = byId.get(part.toolCallId)!;
+        return (
+          <ToolDetails
+            event={call.toolEvent!}
+            detail={part.argsText}
+            input={call.toolStart!.detail}
+          />
+        );
+      }}
+    </MessagePrimitive.GroupedParts>
   );
 }
 
@@ -239,7 +277,12 @@ function ToolReply() {
             href={`#tool-${meta.replyTo}`}
             onClick={({ currentTarget }) => {
               const call = currentTarget.ownerDocument.getElementById(currentTarget.hash.slice(1));
-              if (call instanceof HTMLDetailsElement) call.open = true;
+              if (call instanceof HTMLDetailsElement) {
+                const group = call.closest<HTMLDetailsElement>('[data-tool-group]');
+                if (group) group.open = true;
+                call.open = true;
+                call.querySelector('summary')?.focus();
+              }
             }}
           >
             View {event.tool} call
@@ -266,9 +309,13 @@ export function AssistantMessage() {
   if (meta.toolEvent)
     return (
       <MessagePrimitive.Root className="flex min-w-0 flex-col gap-2">
-        <MessagePrimitive.Parts
-          components={{ Text: ToolReply, tools: { Fallback: ToolEventPart } }}
-        />
+        {meta.calls ? (
+          <ToolGroup />
+        ) : (
+          <MessagePrimitive.Parts
+            components={{ Text: ToolReply, tools: { Fallback: ToolEventPart } }}
+          />
+        )}
       </MessagePrimitive.Root>
     );
   return (

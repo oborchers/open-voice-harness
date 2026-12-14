@@ -6,6 +6,7 @@ import type {
   HostedTool,
   RuntimeFailure,
 } from './generated';
+import type { ToolEffect } from './effect-executor';
 
 export interface McpCall {
   accepts?(name: string, input: JsonValue): boolean | Promise<boolean>;
@@ -17,10 +18,7 @@ export interface McpCall {
   ): Promise<JsonValue>;
 }
 export interface ToolRegistration {
-  register(
-    definition: LiveTool,
-    handler: (input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>,
-  ): void;
+  register(definition: LiveTool, handler: ToolEffect['handler']): void;
 }
 export type SearchBackend = (registry: ToolRegistration) => HostedTool[];
 export interface ToolInvocation {

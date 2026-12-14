@@ -1,4 +1,4 @@
-import { plainMcpServer, voiceToolName } from './contracts';
+import { parseId, plainMcpServer, voiceToolName } from './contracts';
 import type {
   Call,
   Record,
@@ -18,6 +18,7 @@ export function agentCallTranscript(
   task: Pick<Task, 'id' | 'data'>,
   tool: 'agent_submit' | 'agent_steer',
   detail: string,
+  voiceCallId?: string,
 ): TranscriptInput {
   const { agent, title } = task.data;
   return {
@@ -26,6 +27,7 @@ export function agentCallTranscript(
       source: agent,
       title,
       tool,
+      ...(voiceCallId ? { callId: parseId('call', voiceCallId) } : {}),
       state: tool === 'agent_submit' ? 'running' : 'completed',
       detail,
     }),
@@ -39,23 +41,38 @@ export function callTranscript(
 ): TranscriptInput | undefined {
   if (!record.id.startsWith('call_') || previousState === record.state) return;
   const { id, data, state } = record as Call;
-  if (!validCallData(data) || state === 'waiting_input') return;
-  if (data.name === 'agent_submit' || data.name === 'agent_steer')
+  if (!validCallData(data)) return;
+  const live = data.scope.startsWith('live:');
+  if (!live && (data.name === 'agent_submit' || data.name === 'agent_steer'))
     return agentToolFailure(state, data);
-  const identity = toolIdentity(data);
-  if (state === 'requested' || state === 'running') {
-    if (previousState !== undefined) return;
+  const identity = {
+    callId: id,
+    ...toolIdentity(data),
+    ...(data.toolRoundId ? { toolRoundId: data.toolRoundId } : {}),
+    ...(data.displayName ? { displayName: data.displayName } : {}),
+  };
+  const provider = data.providerGen === undefined ? {} : { providerGen: data.providerGen };
+  if (previousState === undefined && (state === 'requested' || state === 'running'))
+    return {
+      ...provider,
+      ...toolTranscript({
+        kind: 'tool_call',
+        ...identity,
+        state: 'running',
+        detail: JSON.stringify(data.input),
+      }),
+    };
+  if (state === 'requested') return;
+  if (state === 'running' || state === 'waiting_input') {
+    if (!live || (state === 'running' && previousState !== 'waiting_input')) return;
     return toolTranscript({
-      kind: 'tool_call',
-      callId: id,
+      kind: 'tool_result',
       ...identity,
-      state: 'running',
-      detail: JSON.stringify(data.input),
+      state: state === 'running' ? 'running' : 'input_required',
     });
   }
   return toolTranscript({
     kind: 'tool_result',
-    callId: id,
     ...identity,
     state: state === 'succeeded' ? mcpCallState(data.remoteTask?.state) : state,
     ...(data.result ? { detail: data.result.text } : {}),

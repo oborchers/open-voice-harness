@@ -130,7 +130,11 @@ export class ToolDispatcher {
       void this.run([pending]);
       return;
     }
-    const batchKey = JSON.stringify([event.providerGen, event.callScope, event.responseId]);
+    const batchKey = JSON.stringify([
+      event.providerGen,
+      event.callScope,
+      event.toolRoundId ?? event.responseId,
+    ]);
     const group = this.batches.get(batchKey) ?? [];
     group.push(pending);
     if (group.length < event.batchSize) this.batches.set(batchKey, group);
@@ -140,6 +144,11 @@ export class ToolDispatcher {
     }
   }
   private async run(group: PendingCall[]): Promise<void> {
+    const first = group[0]!.event;
+    const round = first.toolRoundId ?? (first.responseId || (first.batchSize ? first.callId : ''));
+    const toolRoundId = round
+      ? JSON.stringify([first.providerGen, first.callScope, round])
+      : undefined;
     const calls = group.map(({ event }) => ({
       name: event.name,
       input: parseArguments(event.arguments),
@@ -153,7 +162,7 @@ export class ToolDispatcher {
           const { event, abort } = entry;
           if (abort.signal.aborted) return;
           try {
-            const result = await this.dispatch(entry, input, schedule);
+            const result = await this.dispatch(entry, input, schedule, toolRoundId);
             if (result && !entry.approvalReceipt && !entry.deferred && !abort.signal.aborted)
               this.submit(event, result);
           } finally {
@@ -187,7 +196,12 @@ export class ToolDispatcher {
     entry.clearTimers?.();
     if (this.pending.get(entry.key) === entry) this.pending.delete(entry.key);
   }
-  private dispatch(entry: PendingCall, input: JsonValue, schedule: ToolSchedule) {
+  private dispatch(
+    entry: PendingCall,
+    input: JsonValue,
+    schedule: ToolSchedule,
+    toolRoundId: string | undefined,
+  ) {
     const {
       event,
       abort: { signal },
@@ -196,6 +210,7 @@ export class ToolDispatcher {
       {
         ...correlation(event),
         providerGen: event.providerGen,
+        ...(toolRoundId ? { toolRoundId } : {}),
         name: event.name,
         input,
       },

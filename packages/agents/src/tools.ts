@@ -25,13 +25,13 @@ export interface AgentToolService {
     prompt: TaskText,
     key: string,
     attachments?: import('@ovh/core/contracts').AttachmentId[],
-    options?: { resumeTaskId?: TaskId },
+    options?: { resumeTaskId?: TaskId; voiceCallId?: string },
   ): { taskId: string; state: string };
   status(taskId: TaskId): Promise<AgentResult>;
   fetchResult(taskId: TaskId): Promise<AgentResult>;
   acpResult(taskId: TaskId, offset?: number, length?: number): JsonValue;
   cancel(taskId: TaskId): Promise<'requested'>;
-  steer(taskId: TaskId, prompt: TaskText): Promise<void>;
+  steer(taskId: TaskId, prompt: TaskText, voiceCallId?: string): Promise<void>;
 }
 function taskId(value: string) {
   return parseId('task', value);
@@ -61,22 +61,30 @@ export function registerAgentTools(ports: {
     resume(): { scheduled: number };
   };
 }): void {
-  const handlers: { [name: string]: (args: { [key: string]: JsonValue }) => Promise<JsonValue> } = {
+  const handlers: {
+    [name: string]: (
+      args: { [key: string]: JsonValue },
+      voiceCallId?: string,
+    ) => Promise<JsonValue>;
+  } = {
     approval_mode: (args) =>
       Promise.resolve(ports.approvalMode!(args['mode'] as 'get' | 'ask' | 'auto')),
     agent_list: () => Promise.resolve(ports.agents.list()),
     agent_tasks: (args) => listTasks(ports, Number(args['offset'] ?? 0)),
     agent_start: (args) => ports.agents.start(text(args['agent'])),
-    agent_submit: (args) =>
+    agent_submit: (args, voiceCallId) =>
       Promise.resolve({
         ...ports.agents.submit(
           text(args['agent']),
           ports.prompt(text(args['prompt'])),
           text(args['idempotency_key']),
           attachmentIds(args['attachments']),
-          typeof args['resume_task_id'] === 'string'
-            ? { resumeTaskId: taskId(args['resume_task_id']) }
-            : undefined,
+          {
+            ...(typeof args['resume_task_id'] === 'string'
+              ? { resumeTaskId: taskId(args['resume_task_id']) }
+              : {}),
+            ...(voiceCallId ? { voiceCallId } : {}),
+          },
         ),
       }),
     agent_status: async (args) => {
@@ -95,8 +103,12 @@ export function registerAgentTools(ports: {
         : resultPage(result, input);
     },
     agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
-    agent_steer: async (args) => {
-      await ports.agents.steer(taskId(text(args['task_id'])), ports.prompt(text(args['prompt'])));
+    agent_steer: async (args, voiceCallId) => {
+      await ports.agents.steer(
+        taskId(text(args['task_id'])),
+        ports.prompt(text(args['prompt'])),
+        voiceCallId,
+      );
       return { state: 'requested' };
     },
     ask_answer: async (args) => {
@@ -114,7 +126,9 @@ export function registerAgentTools(ports: {
     askAnswer: Boolean(ports.askAnswer),
     backchannel: Boolean(ports.backchannel),
   }))
-    ports.registry.register(definition, (input) => handlers[definition.name]!(object(input)));
+    ports.registry.register(definition, (input, _signal, context) =>
+      handlers[definition.name]!(object(input), context?.voiceCallId),
+    );
 }
 async function listTasks(
   ports: { agents: AgentToolService; pending?: () => PendingInput[] },

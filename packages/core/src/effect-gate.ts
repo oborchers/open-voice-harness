@@ -37,6 +37,7 @@ export class EffectGate {
       boundary: ToolBoundary;
       approval?: EffectApproval;
       toolSource?(name: string): string | undefined;
+      toolDisplayName?(name: string): string | undefined;
     },
   ) {
     this.journal = new ToolCalls(options.store, options.sessionId, options.identity);
@@ -101,8 +102,14 @@ export class EffectGate {
     }
   }
   private prepare(input: Omit<ToolCallData, 'result'>) {
-    const source = this.options.toolSource?.(voiceToolName(input.name, input.input));
-    return this.journal.prepare(source && source !== 'mcp:catalog' ? { ...input, source } : input);
+    const name = voiceToolName(input.name, input.input);
+    const source = this.options.toolSource?.(name);
+    const displayName = this.options.toolDisplayName?.(name);
+    return this.journal.prepare({
+      ...input,
+      ...(source && source !== 'mcp:catalog' ? { source } : {}),
+      ...(displayName ? { displayName } : {}),
+    });
   }
   private directApprovalDenial(name: string): string | undefined {
     if (this.options.approval?.required(name)) return noApprovalChannel;
