@@ -5,6 +5,7 @@ import { effectiveConfig, profileText } from '@ovh/core';
 import { encodeAudio, decodeAudio, parseId } from '@ovh/core/contracts';
 import type { AudioPacket, Call, PlaybackProgress, Task } from '@ovh/core/contracts';
 import { RecoveryBuffer } from '../../packages/server/src/ingress/recovery-buffer';
+import { LastClient } from '../../packages/server/src/ingress/lease';
 import { fixture } from './relay-fixture';
 export { fixture, digest } from './relay-fixture';
 
@@ -20,6 +21,18 @@ const progress = (packet: AudioPacket): PlaybackProgress => ({
   concealed: 100,
   state: 'interrupted',
   status: 'interrupted',
+});
+
+test('a late detach cannot clear a replacement browser lease', () => {
+  const lease = new LastClient();
+  const previous = { send: () => true, close() {} };
+  const current = { send: () => true, close() {} };
+  lease.attach(previous);
+  lease.attach(current);
+  expect(lease.detach(previous)).toBe(false);
+  expect(lease.current).toBe(current);
+  expect(lease.detach(current)).toBe(true);
+  expect(lease.current).toBeUndefined();
 });
 
 test('relay negotiates generations, transports PCM and logs metadata only', () => {
