@@ -19,6 +19,66 @@ expiry, user cancellation and unknown tool outcomes. Exercise each declared
 capability through the actual provider payload and report why unsupported
 combinations are unavailable.
 
+## Domain model
+
+Design for voice first. A user can speak, interrupt, hang up and return to the
+same work. Text shares that history. Keep external session management in the
+integration that owns those sessions.
+
+### Conversation and call
+
+- **Conversation** means the durable thread in one working folder. Its public
+  conversation ID maps to a stored session ID. It owns the transcript, work
+  and messages across calls and restarts. Age alone changes no state.
+- **Viewed** means the history the user is reading. **Selected** means the
+  conversation the server uses for that folder. Reading another history does
+  not select it. Label activity with its owning conversation when these differ.
+- **Call** means one period of voice interaction in a conversation. Preparing
+  a conversation for voice does not start a call. The audio handshake attaches
+  the client. A valid reconnect can resume the call. Hangup ends voice delivery
+  for that call and leaves the conversation and independent work intact.
+- **Connection** means a browser or provider link. A provider renewal can occur
+  within a call. A disconnected browser can still be within its recovery window
+  while `voice_status` reports inactive. A stored conversation is no evidence
+  of a live microphone.
+
+### Work and interaction
+
+- **Agent task** means work submitted to an agent with an identity and an
+  owning conversation. Show queued, starting, running, waiting for input and
+  cancellation requested separately. Only a confirmed outcome establishes
+  completion, failure or cancellation. An unknown outcome proves neither
+  progress nor failure. Do not retry a side effect to discover its outcome.
+- **Tool call** means one invocation. Show short calls in the transcript.
+  A server can return a remote Model Context Protocol (MCP) task handle for
+  longer work. Track its result against the original call. A protocol task
+  handle for a message tracks delivery or an answer, not a second agent job.
+- **Result** means the outcome of identified work. It belongs to its original
+  conversation even if another conversation is now selected. Report progress,
+  cancellation or continuation only when the integration supports it.
+- **Notice** (`notify`) conveys information. **Question** (`ask`) requests an
+  answer. A question may stand alone. Hearing it leaves it open until answered,
+  withdrawn or expired. Deferring it postpones delivery. **Approval** is a
+  separate decision on a specific action. An ordinary reply grants no permission.
+- **Delivery attempt** means one attempt to convey a stored message. Keep
+  acceptance, playback evidence, interruption, uncertainty and the user's
+  answer distinct. Never infer that the user heard something from a transcript.
+
+### Routing and recovery
+
+Use the [back channel](docs/backchannel.md#voice-presence-and-conditional-delivery)
+and [conversation contract](docs/conversations-api.md) for current behavior.
+Resolve the authenticated sender and destination before checking presence.
+An inactive target rejects a new `only_if_active` message. Ordinary messages
+can queue without an attached client. A retry of an accepted request with the
+same idempotency key and content retains its original destination.
+
+Suppose a user starts work in A, hangs up and speaks in B. A late result
+updates A. It must not interrupt B, start a call or submit the job again.
+Resuming A can make pending messages eligible for delivery. Distinguish a
+result from a fresh unsolicited message. Changes to who may send a new message
+or when it is spoken require an explicit contract change and routing tests.
+
 ## Boundaries
 
 - Wire payloads are authored only in `schemas/runtime.json`. Run `bun run generate`.
