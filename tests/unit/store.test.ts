@@ -1,8 +1,71 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
-import { CursorExpired } from '@ovh/core';
+import { CursorExpired, Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
+import type { RuntimeFailure } from '@ovh/core/contracts';
 import { database, harness, clock } from './helpers';
+import { virtualTime } from './time';
+
+test('runtime failures log once and keep a count per category, location, class, session and minute', () => {
+  const time = virtualTime();
+  const db = database();
+  const log: RuntimeFailure[] = [];
+  let next = 0;
+  const store = new Store(
+    db,
+    time.clock,
+    { next: (prefix) => `${prefix}_${(++next).toString().padStart(26, '0')}` },
+    undefined,
+    (failure) => log.push(failure),
+  );
+  try {
+    const first = store.resume('/first').id;
+    const second = store.resume('/second').id;
+    const schema = {
+      category: 'internal',
+      errorClass: 'schema',
+      location: 'tool.execution',
+    } as const;
+    const distinct: RuntimeFailure[] = [
+      { ...schema, category: 'provider' },
+      { ...schema, errorClass: 'database' },
+      { ...schema, location: 'tool.journal' },
+    ];
+    store.runtimeFailure(first, schema);
+    const watermark = store.watermark();
+    time.advance(59_000);
+    store.runtimeFailure(first, schema);
+    expect(store.watermark()).toBe(watermark);
+    for (const failure of distinct) store.runtimeFailure(first, failure);
+    store.runtimeFailure(second, schema);
+    time.advance(1000);
+    store.runtimeFailure(first, schema);
+    expect(log).toEqual([schema, ...distinct, schema, schema]);
+    const entries = (session: typeof first) =>
+      store
+        .events(0, undefined, session)
+        .filter(({ type }) => type === 'runtime.failure')
+        .map(({ data }) => data);
+    expect(entries(first)).toEqual([
+      { ...schema, count: 2 },
+      ...distinct.map((failure) => ({ ...failure, count: 1 })),
+      { ...schema, count: 1 },
+    ]);
+    expect(entries(second)).toEqual([{ ...schema, count: 1 }]);
+
+    db.exec(
+      "CREATE TRIGGER fail_runtime_event BEFORE INSERT ON events BEGIN SELECT RAISE(FAIL,'disk failure'); END",
+    );
+    store.runtimeFailure(second, schema);
+    store.runtimeFailure(second, schema);
+    expect(log.slice(6)).toEqual([
+      schema,
+      { category: 'internal', location: 'runtime.record_failure', errorClass: 'database' },
+    ]);
+  } finally {
+    store.close();
+  }
+});
 
 describe('durable state and replay', () => {
   test('retry is one effect, mismatched key conflicts, failed transactions roll back', () => {

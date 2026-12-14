@@ -1,4 +1,5 @@
 import type { Call, ExternalEnvelope, JsonValue, TaskId, ToolBoundary } from './contracts';
+import { InputError, runtimeErrorClass } from './contracts';
 import type { EffectExecutor, EffectPermit, ToolEffect } from './contracts/effect-executor';
 
 interface ExecutionContext {
@@ -34,6 +35,11 @@ const journalState: Record<ExecutionStatus, FinishedState> = {
   unavailable: 'failed',
   'needs auth': 'failed',
 };
+const internalToolError = 'Open Voice Harness could not execute the tool. Check the runtime log.';
+
+function failureMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Tool failed';
+}
 
 interface ExecutionResult {
   envelope: ExternalEnvelope;
@@ -121,11 +127,13 @@ export class EffectExecution {
     const entry = this.lookup(name, context);
     let status: ExecutionStatus;
     let result: JsonValue;
+    let handling = false;
+    let internal = false;
     const start = this.boundary.now();
     this.boundary.event('tool.requested', { id, name, input });
     try {
-      if (!entry) throw new Error('Tool is unavailable');
-      if (!entry.validate(input)) throw new Error('Invalid tool arguments');
+      if (!entry) throw new InputError('Tool is unavailable');
+      if (!entry.validate(input)) throw new InputError('Invalid tool arguments');
       const source = typeof entry.source === 'string' ? entry.source : entry.source(input, null);
       const target = entry.target?.(input) ?? { name, input };
       const decision = context.approvalDenial
@@ -143,6 +151,7 @@ export class EffectExecution {
         result = { status, reason: decision.reason };
       } else {
         this.start(id, name, context);
+        handling = true;
         result = await entry.handler(input, context.signal, {
           approvalKey: target.approvalKey,
           voiceCallId: context.voice ? id : undefined,
@@ -151,8 +160,13 @@ export class EffectExecution {
         status = resultState(result);
       }
     } catch (error) {
+      this.checkpoint(epoch, context);
       status = entry ? 'failed' : 'unavailable';
-      result = { status, error: error instanceof Error ? error.message : 'Tool failed' };
+      internal = this.reportFailure(error, handling);
+      result = {
+        status,
+        error: internal ? internalToolError : failureMessage(error),
+      };
     }
     this.checkpoint(epoch, context);
     const envelope = this.boundary.envelope({
@@ -170,17 +184,26 @@ export class EffectExecution {
       status,
       { id, name, durationMs: Math.max(0, Date.parse(this.boundary.now()) - Date.parse(start)) },
       result,
+      internal,
     );
     return { envelope, state: journalState[status] };
+  }
+  private reportFailure(error: unknown, handling: boolean): boolean {
+    const errorClass = runtimeErrorClass(error);
+    if (handling && errorClass !== 'database' && errorClass !== 'schema') return false;
+    if (!handling && error instanceof InputError) return false;
+    this.boundary.failure?.({ category: 'internal', location: 'tool.execution', errorClass });
+    return true;
   }
   private finished(
     status: ExecutionStatus,
     data: { id: string; name: string; durationMs: number },
     result: JsonValue,
+    internal: boolean,
   ): void {
     const type = `tool.${status}`;
     const error = status === 'succeeded' ? undefined : toolError(result);
-    if (error !== undefined && this.boundary.diagnostic)
+    if (!internal && error !== undefined && this.boundary.diagnostic)
       this.boundary.diagnostic(type, data, error);
     else this.boundary.event(type, data);
   }

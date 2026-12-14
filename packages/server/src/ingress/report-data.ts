@@ -5,6 +5,10 @@ export function eventData(event: Event): { [key: string]: unknown } {
 }
 
 const timelineFields = new Set([
+  'category',
+  'count',
+  'errorClass',
+  'location',
   'callGen',
   'interruptionId',
   'responseId',
@@ -19,7 +23,6 @@ const timelineFields = new Set([
   'attemptId',
   'messageId',
   'attempts',
-  'count',
   'active',
   'ready',
   'role',

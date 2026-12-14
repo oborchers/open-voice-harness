@@ -1,5 +1,5 @@
 import { diagnosticPreview } from './contracts/diagnostic-text';
-import { InputError, parseId } from './contracts';
+import { InputError, parseId, type RuntimeFailure } from './contracts';
 import type {
   Call,
   Attempt,
@@ -43,6 +43,7 @@ import { conversationId } from './backend-contracts';
 import { parseEvent, parseRecord, parseSession } from './validation';
 import { AcpOutput } from './acp-output';
 import { SessionQuestions } from './session-questions';
+import { RuntimeFailures } from './runtime-failures';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
@@ -86,6 +87,7 @@ export class Store {
   readonly conversations: Conversations;
   readonly acpOutput: AcpOutput;
   readonly sessionQuestions: SessionQuestions;
+  private readonly failures: RuntimeFailures;
   private depth = 0;
   private publishing = false;
   private readonly listeners = new Set<(event: Event) => void>();
@@ -94,6 +96,7 @@ export class Store {
     private readonly clock: Clock,
     private readonly ids: Identity,
     private readonly scrub?: { text(value: string): string; data(value: unknown): unknown },
+    logFailure?: (failure: RuntimeFailure) => void,
   ) {
     initializeSchema(db);
     this.typed = new TypedInputs(db);
@@ -103,6 +106,7 @@ export class Store {
     this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
     this.sessionQuestions = new SessionQuestions(db);
+    this.failures = new RuntimeFailures(db, clock, logFailure);
   }
 
   session(id: SessionId): Session {
@@ -452,6 +456,16 @@ export class Store {
   }
   recordEvent(id: SessionId, type: string, data: unknown): void {
     this.transaction(() => this.append(this.session(id), type, 'audio', [id], data));
+  }
+  runtimeFailure(id: SessionId, failure: RuntimeFailure): void {
+    this.failures.record(
+      id,
+      failure,
+      (data) =>
+        this.transaction(() =>
+          this.append(this.session(id), 'runtime.failure', 'runtime', [id], data),
+        ).seq,
+    );
   }
   diagnostic(
     id: SessionId,

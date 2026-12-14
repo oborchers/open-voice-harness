@@ -1,12 +1,16 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
-import { diagnosticMessage } from '@ovh/core/contracts';
+import { diagnosticMessage, type RuntimeFailure } from '@ovh/core/contracts';
 import { diagnosticSecrets } from './diagnostic-secrets';
 import { globalFolder } from './runtime';
 
 const levels = ['debug', 'info', 'warn', 'error', 'off'] as const;
 type Level = (typeof levels)[number];
+
+export function logRuntimeFailure(failure: RuntimeFailure): void {
+  console.error(`OVH ${failure.category} failure at ${failure.location} (${failure.errorClass})`);
+}
 
 export function logLevel(value: string): Level {
   switch (value) {
