@@ -167,7 +167,7 @@ end of that answer.
 | Cancel a pending tool | [Cancel by tool call ID][gemini-cancel] | Cancel by tool call ID | Other pending calls can still finish. |
 | Provider-run tools | [Google Search][gemini-tools] | None | Gap: The integration has no path for provider-run tools. |
 | Context updates | [Client content updates][gemini-wire] | Unacknowledged | Silent updates wait for an idle turn. Sending the update gives OVH no confirmation that Gemini used it. |
-| Context window | [Gemini Live context and session limits][gemini-resume] | 131072 tokens for Gemini 4 Live | Connection lifetime is a separate limit. |
+| Context window | [Gemini Live context and session limits][gemini-resume] | 131072 tokens | The limit applies to Gemini 4 Live. Connection lifetime is a separate limit. |
 | Context display | [Prompt token count][gemini-wire] | Estimated share on Gemini 4 Live over WebSocket | OVH divides the latest reported prompt size by the documented input limit. Other model IDs show an unavailable value until their limits are documented. |
 | Context message size | [Client content messages][gemini-wire] | 131072 content tokens | OVH declares the model window as the context budget. |
 | Startup instructions | [Text parts in systemInstruction][gemini-wire] | Gemini 4 Live context budget | Google publishes a [131072-token input limit][gemini-4-context] with no separate instruction field limit. On WebSocket, OVH estimates Google tokens using o200k_base plus 5%. The startup budget uses the context bridge ratio (85% by default) minus tool declarations. Overflow uses paged references. Custom model IDs with unknown limits have no startup estimate. |
