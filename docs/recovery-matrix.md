@@ -139,3 +139,39 @@ member generations remain, every state is unknown, and orphaned questions expire
 Retries return the original acceptances. The peer-side process and prompt log
 stays unchanged. Neither running nor queued work resumes automatically.
 This proves crash recovery with synthetic peers, not remote-effect completion.
+
+## Agent work after hangup
+
+[Agent continuation tests](../tests/integration/agent-continuation.test.ts)
+send the same test-check request from conversation A to a local Agent Client
+Protocol (ACP) subprocess and an independent Model Context Protocol (MCP)
+Tasks peer over HTTP. The peer owns the external work. Its acknowledged task
+handle lets the existing MCP return path poll and store the result in A.
+A remote caller using [the agent jobs API](backchannel.md#agent-jobs) can also
+submit an ACP job. That API still runs the agent process on the OVH host, as
+exercised by [the ACP session tests](../tests/integration/acp-session.test.ts).
+
+| Interruption | Local ACP process | Independent MCP Tasks peer |
+| --- | --- | --- |
+| Hang up in A, talk in B, return to A | One confirmed prompt keeps running. A records one result with the task ID and agent name. | One accepted tool call continues at the peer. A records one reply with the call ID and server name. |
+| Connection loss | Reconnecting the voice client preserves the pending ACP permission. Losing the agent process itself makes the outcome unknown. The same submission key returns the original acceptance. | A temporary HTTP failure leaves the last observed status and task handle intact. Polling can resume with that handle. An invalid reply leaves the result unknown without a second tool call. |
+| OVH process killed after acceptance | The unfinished task becomes unknown. Its unanswered ACP permission expires. An old answer is rejected and retrying the submission key starts zero processes. | OVH polls the stored handle after boot and observes the external peer's status. The result can arrive while there is no voice call. |
+| Input still required | An open permission forwards only a valid explicit choice under the tested ask-first policy. Reconnect forwards zero answers. An explicit rejection and its retry produce one rejection on the wire. | The peer reports `input_required` before and after restart. The step needs input at the peer. Hangup and recovery send zero permission or input decisions. |
+
+B receives no transcript or model input from A in the tested window. Returning
+to A exposes the same saved result. The tests count actual ACP processes,
+prompts and permission replies, and HTTP tool calls, task polls and terminal
+replies. Receiving and recording the result adds zero model response requests
+or dispatcher turns in the tested profile with summarization disabled.
+An injected second ACP submission fails the one-task assertion. The unmodified
+runtime passes. The scripted peers establish protocol behavior. Provider
+billing, vendor-specific continuation and acoustic playback need separate
+evidence.
+
+An existing agent can continue its accepted turn under its own authority and
+billing. Saving an arriving reply is a separate OVH operation. A new model API
+request from OVH would have its own cost. Before expanding the interface,
+decide whether OVH should initiate paid coordination after hangup and what
+permission and budget would cover it. Also decide how someone should resolve
+remote input or reconcile an unknown outcome when the integration provides no
+answer or recovery operation.

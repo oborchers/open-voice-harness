@@ -17,7 +17,12 @@ import type {
   DeliveryReceipt,
 } from '@ovh/core/contracts';
 
-const options = JSON.parse(process.argv[2]!) as { home: string; cwd: string; port: number };
+const options = JSON.parse(process.argv[2]!) as {
+  home: string;
+  cwd: string;
+  port: number;
+  observeModels?: boolean;
+};
 const send = (value: object) => process.stdout.write(JSON.stringify(value) + '\n');
 const event = (name: string, value: unknown) => send({ event: name, value });
 let provider!: LiveSocketEvents;
@@ -102,6 +107,14 @@ class CheckpointAgent extends FakeAgent {
 }
 const runtime = start(options, {
   liveSockets: sockets,
+  ...(options.observeModels && {
+    dispatcherModel: {
+      turn: () => {
+        requests.push({ type: 'dispatcher.turn' });
+        return Promise.reject(new Error('Unexpected dispatcher model request'));
+      },
+    },
+  }),
   agents: {
     backends: new Map([
       [
