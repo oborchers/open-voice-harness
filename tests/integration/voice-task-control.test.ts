@@ -338,22 +338,18 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
           { name: 'other', capabilities: { steer: false } },
         ],
       });
-      const { result } = await s.call('agent_tasks', { offset: null }, 'tasks');
-      expect(result).toMatchObject({
-        tasks: expect.arrayContaining([
-          expect.objectContaining({
-            taskId: supported,
-            agent: 'worker',
-            state: 'running',
-            canSteer: true,
-          }),
-          expect.objectContaining({
-            taskId: unsupported,
-            agent: 'other',
-            state: 'running',
-            canSteer: false,
-          }),
-        ]),
+      const page = await s.call('agent_tasks', { offset: null }, 'tasks');
+      const { tasks } = page.result as { tasks: { taskId: TaskId }[] };
+      expect(tasks).toHaveLength(2);
+      expect(tasks.find(({ taskId }) => taskId === supported)).toMatchObject({
+        agent: 'worker',
+        state: 'running',
+        canSteer: true,
+      });
+      expect(tasks.find(({ taskId }) => taskId === unsupported)).toMatchObject({
+        agent: 'other',
+        state: 'running',
+        canSteer: false,
       });
       expect(await s.call('agent_status', { task_id: unsupported }, 'other')).toMatchObject({
         result: { taskId: unsupported, canSteer: false },

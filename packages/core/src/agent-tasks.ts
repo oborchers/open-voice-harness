@@ -12,6 +12,7 @@ import {
   usageFields,
 } from './agent-task-metadata';
 import { requestCancellation } from './agent-cancellation';
+import { forwardFollowUp, steeringBackend } from './agent-follow-up';
 import type { CancellationPresentation } from './agent-cancellation';
 import { conversationId, taskTitle } from './backend-contracts';
 import { askMessageForRequest } from './messages';
@@ -366,11 +367,7 @@ export class AgentTasks {
   async fetchResult(taskId: TaskId): Promise<StoredTaskResult> {
     const task = this.task(taskId),
       target = this.forTask(task);
-    if (
-      ['queued', 'starting', 'completed', 'failed', 'cancelled'].includes(task.state) ||
-      unrecoverable(task, target)
-    )
-      return this.result(taskId);
+    if (usesStoredResult(task, target)) return this.result(taskId);
     const result = await target.backend.result(taskId);
     return this.refresh(task, result);
   }
@@ -383,11 +380,7 @@ export class AgentTasks {
   async status(taskId: TaskId): Promise<StoredTaskResult> {
     const task = this.task(taskId),
       target = this.forTask(task);
-    if (
-      ['queued', 'starting', 'completed', 'failed', 'cancelled'].includes(task.state) ||
-      unrecoverable(task, target)
-    )
-      return this.result(taskId);
+    if (usesStoredResult(task, target)) return this.result(taskId);
     if (task.state === 'cancel_requested' && task.data['backendGen'] === undefined)
       return this.result(taskId);
     const state = await target.backend.status(taskId);
@@ -399,15 +392,15 @@ export class AgentTasks {
   }
   private refresh(before: Task, result: AgentResult): StoredTaskResult {
     if (this.closed) {
-      const terminal = ['completed', 'failed', 'cancelled'].includes(before.state);
+      const finished = terminal(before.state);
       return {
         taskId: before.id,
-        state: terminal ? before.state : 'unknown',
+        state: finished ? before.state : 'unknown',
         agent: before.data.agent,
         title: before.data.title,
         output: asText(before.data['output']),
         ...usageData(before.data),
-        ...activityData({ activity: before.data['activity'] }, terminal ? 'historical' : 'unknown'),
+        ...activityData({ activity: before.data['activity'] }, finished ? 'historical' : 'unknown'),
       };
     }
     const current = this.task(before.id);
@@ -438,36 +431,23 @@ export class AgentTasks {
     return 'requested';
   }
   canSteer(result: Pick<AgentResult, 'taskId' | 'state'>): boolean {
-    return this.steerRestriction(this.task(result.taskId), result.state) === undefined;
+    const task = this.task(result.taskId);
+    return (
+      !this.closed &&
+      typeof steeringBackend(task, result.state, this.targets.get(task.data.agent)) !== 'string'
+    );
   }
-  private steerRestriction(task: Task, observed: Task['state']): string | undefined {
-    if (observed === 'unknown' || task.state === 'unknown') return 'Task status is unknown';
-    const active = ['running', 'waiting_input'];
-    if (!active.includes(observed) || !active.includes(task.state)) return 'Task is not running';
-    const target = this.targets.get(task.data.agent);
-    if (!target?.backend.capabilities.steer) return 'Steering unavailable for this agent';
-    if (
-      this.closed ||
-      task.data['agentId'] !== target.id ||
-      task.data['backendGen'] !== target.backend.backendGen
-    )
-      return 'Steering unavailable for this task connection';
-  }
-  async steer(taskId: TaskId, prompt: TaskText, voiceCallId?: string): Promise<void> {
-    const before = this.task(taskId);
-    const blocked = this.steerRestriction(before, before.state);
-    if (blocked) throw new Error(blocked);
-    const observed = await this.status(taskId).catch(() => {
-      throw new Error('Task status is unknown');
-    });
-    const task = this.task(taskId);
-    const restriction = this.steerRestriction(task, observed.state);
-    if (restriction) throw new Error(restriction);
-    const target = this.forTask(task);
-    await target.backend.steer(taskId, prompt);
-    this.ports.store.transcript(
-      task.sessionId,
-      agentCallTranscript(task, 'agent_steer', prompt, voiceCallId),
+  steer(taskId: TaskId, prompt: TaskText, voiceCallId?: string): Promise<void> {
+    return forwardFollowUp(
+      {
+        task: (id) => this.task(id),
+        status: (id) => this.status(id),
+        target: (task) => (this.closed ? undefined : this.targets.get(task.data.agent)),
+        store: this.ports.store,
+      },
+      taskId,
+      prompt,
+      voiceCallId,
     );
   }
   private event(target: Target, value: AgentEvent): void {
@@ -621,6 +601,9 @@ export class AgentTasks {
     this.closed = true;
   }
 }
-function unrecoverable(task: Task, target: Target): boolean {
-  return task.state === 'unknown' && target.backend.capabilities.recovery === 'lost';
+function usesStoredResult(task: Task, target: Target): boolean {
+  return (
+    ['queued', 'starting', 'completed', 'failed', 'cancelled'].includes(task.state) ||
+    (task.state === 'unknown' && target.backend.capabilities.recovery === 'lost')
+  );
 }
