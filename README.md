@@ -20,6 +20,10 @@
   A vendor-neutral, local-first voice harness that talks with you in full duplex.
 </p>
 
+> **Early alpha.** Expect bugs and changes to configuration, APIs and stored
+> data. Try OVH on a disposable project first. Live calls and delegated work
+> can incur charges, and agents can change files with the permissions you grant.
+
 <p align="center">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-75d6a0"></a>
   <img alt="Bun 1.4.5" src="https://img.shields.io/badge/Bun-1.4.5-000000?logo=bun">
@@ -600,8 +604,8 @@ verify setup and task delivery without paid calls. Real speech, provider logins
 and acoustic playback still require a manual check.
 
 See the [contribution guide](CONTRIBUTING.md) to set up a fork and run the checks.
-See the [lean test strategy](docs/test-strategy.md) and required
-[release listening checklist](docs/release-listening-checklist.md).
+See the [lean test strategy](docs/test-strategy.md) and
+[when to run a listening check](docs/release-listening-checklist.md).
 The [neutrality evidence](docs/neutrality.md) describes the isolated process test,
 the scan and their limits. See also [runtime setup and contracts](docs/runtime-contract.md),
 [architecture](docs/architecture.md) and [requirements](docs/core-requirements.md).

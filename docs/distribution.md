@@ -162,7 +162,8 @@ also downloads and builds the gate tools.
 when the maintainer pushes a stable `vMAJOR.MINOR.PATCH` tag on a commit in
 `main`. The tag is the approval to publish. Before pushing it:
 
-1. Record the [candidate listening checks](release-listening-checklist.md).
+1. Apply the [listening criteria](release-listening-checklist.md). Record the
+   affected scenes and results, or why no listening check is needed.
 2. Update the version in the root package, CLI package and Claude plugin metadata.
 3. Add a nonempty `## vMAJOR.MINOR.PATCH` section to [CHANGELOG.md](../CHANGELOG.md).
    Use level-three headings for subsections. GitHub uses the matching section as
