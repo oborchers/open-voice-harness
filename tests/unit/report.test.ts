@@ -38,6 +38,80 @@ const start = () => [event('connection.client'), event('connection.provider')];
 const checks = (events: Event[], overrides = {}) =>
   sessionReport(events, { ...profile, report: overrides }).findings.map((f) => f.check);
 
+test('only repeated failures of the same tool trigger a repeated failure finding', () => {
+  const log = [
+    event('tool.requested', 1, { id: 'a', name: 'mcp_call', input: { name: 'peer__first' } }),
+    event('tool.failed', 2, { id: 'a', name: 'mcp_call' }),
+    event('tool.requested', 3, { id: 'b', name: 'mcp_call', input: { name: 'peer__second' } }),
+    event('tool.failed', 4, { id: 'b', name: 'mcp_call' }),
+    event('tool.denied', 5, { id: 'c', name: 'peer__first' }),
+    event('tool.cancelled', 6, { id: 'd', name: 'peer__first' }),
+    event('runtime.failure', 7, {
+      category: 'provider',
+      errorClass: 'exception',
+      location: 'tool.result_delivery',
+    }),
+  ];
+  expect(sessionReport(log, defaults).status).toBe('PASS');
+  const report = sessionReport(
+    [...log, event('tool.timeout', 8, { id: 'e', name: 'peer__first' })],
+    defaults,
+  );
+  expect(report.status).toBe('FAIL');
+  expect(report.findings).toEqual([
+    {
+      check: 'repeated_tool_failure',
+      seq: 8001,
+      detail: 'The same tool failed 2 times (first failure at #2001).',
+    },
+  ]);
+});
+
+test('a successful call ends its tool failure streak', () => {
+  const name = 'peer__first';
+  const calls = [
+    event('tool.failed', 1, { name }),
+    event('tool.succeeded', 2, { name }),
+    event('tool.failed', 3, { name }),
+  ];
+  expect(sessionReport(calls, defaults).status).toBe('PASS');
+  const report = sessionReport(
+    [...calls, event('tool.failed', 4, { name }), event('tool.succeeded', 5, { name })],
+    defaults,
+  );
+  expect(report.findings).toEqual([
+    {
+      check: 'repeated_tool_failure',
+      seq: 4001,
+      detail: 'The same tool failed 2 times (first failure at #3001).',
+    },
+  ]);
+});
+
+test('an internal failure produces a finding even when no tool failure follows', () => {
+  const report = sessionReport(
+    [
+      event('runtime.failure', 1, {
+        category: 'internal',
+        location: 'tool.execution',
+        errorClass: 'schema',
+        count: 3,
+      }),
+    ],
+    defaults,
+  );
+  expect(report.status).toBe('FAIL');
+  expect(report.findings).toEqual([
+    {
+      check: 'internal_error',
+      seq: 1001,
+      detail:
+        'Open Voice Harness failure at tool.execution (schema) (3 occurrences in one minute).',
+    },
+  ]);
+  expect(checks([event('server.error', 1)])).toEqual(['internal_error']);
+});
+
 test('owner-log excerpts detect restart output and idle failures without treating queue depth as delay', () => {
   const failed = sessionReport(faulty.map(parseEvent), profile);
   expect(failed.status).toBe('FAIL');

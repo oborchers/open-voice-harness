@@ -682,6 +682,13 @@ answer forwarding returns 409. An unknown answer-forwarding outcome remains 500,
 since the server cannot prove whether the backend received the answer.
 Normal browser page requests still receive the HTML sign-in page.
 
+The first runtime failure of each category, location, and error class in a
+session during a UTC minute emits a `runtime.failure` event and a server log
+entry. The diagnostic contains no exception text or request contents. Further
+occurrences update the retained event's `count`. Live subscribers receive the
+first event. A fresh report or replay from before the event reads the current
+count.
+
 Server-sent events carry `id: <seq>` and a JSON event in `data`. The
 `Last-Event-ID` header takes precedence over the `after` query value. Reconnect
 with the last processed sequence. A connection without a cursor starts live at

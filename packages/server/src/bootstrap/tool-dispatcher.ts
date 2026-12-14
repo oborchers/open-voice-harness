@@ -1,5 +1,5 @@
 import { externalEnvelope, profileText } from '@ovh/core';
-import { voiceToolName } from '@ovh/core/contracts';
+import { runtimeErrorClass, voiceToolName } from '@ovh/core/contracts';
 import { ToolOrder } from '@ovh/agents';
 import type { EffectGate, Store } from '@ovh/core';
 import type {
@@ -12,6 +12,7 @@ import type {
   ToolSchedule,
   Scheduler,
   RuntimeConfig,
+  RuntimeFailure,
 } from '@ovh/core/contracts';
 
 type ToolRequest = Extract<LiveEvent, { type: 'toolRequested' }>;
@@ -147,14 +148,27 @@ export class ToolDispatcher {
           }
         },
       );
-    } catch {
+    } catch (error) {
       if (
         group.some(
           ({ event, abort }) => !abort.signal.aborted && this.generation === event.providerGen,
         )
-      )
+      ) {
+        this.failure('internal', 'tool.dispatch', error);
         this.interrupt();
+      }
     }
+  }
+  private failure(
+    category: RuntimeFailure['category'],
+    location: RuntimeFailure['location'],
+    error: unknown,
+  ): void {
+    this.options.store.runtimeFailure(this.options.sessionId, {
+      category,
+      location,
+      errorClass: runtimeErrorClass(error),
+    });
   }
   private release(entry: PendingCall): void {
     entry.clearTimers?.();
@@ -210,8 +224,8 @@ export class ToolDispatcher {
               const text = profileText(progress);
               if (this.options.live.toolProgress) this.options.live.toolProgress(text);
               else this.options.live.inject(text, 'spoken');
-            } catch {
-              // Progress is best effort. The effect and its result are independent.
+            } catch (error) {
+              this.failure('provider', 'tool.progress', error);
             }
           })
         : undefined;
@@ -229,7 +243,12 @@ export class ToolDispatcher {
   private detach(entry: PendingCall, instruction: string | undefined): void {
     const { event } = entry;
     if (this.generation !== event.providerGen || entry.abort.signal.aborted) return;
-    if (!this.options.gate.defer(correlation(event))) return;
+    try {
+      if (!this.options.gate.defer(correlation(event))) return;
+    } catch (error) {
+      this.failure('internal', 'tool.journal', error);
+      return;
+    }
     entry.deferred = true;
     entry.slot.resolve();
     if (entry.approvalReceipt) return;
@@ -238,11 +257,7 @@ export class ToolDispatcher {
       JSON.stringify({ status: 'pending', message: instruction }),
       `tool:${event.name}`,
     );
-    try {
-      this.submit(event, result);
-    } catch {
-      // A reconnect can close the result channel. The back-channel still owns the outcome.
-    }
+    this.submit(event, result, false);
   }
   get hasDeferred(): boolean {
     return [...this.pending.values()].some(({ deferred }) => deferred);
@@ -250,13 +265,21 @@ export class ToolDispatcher {
   private submit(
     event: Extract<LiveEvent, { type: 'toolRequested' }>,
     result: ExternalEnvelope,
+    interruptOnFailure = true,
   ): void {
     if (
       !this.closed &&
       this.generation === event.providerGen &&
       this.options.store.accepts(this.options.sessionId, { providerGen: event.providerGen })
-    )
-      this.options.live.submitToolResult(event.callId, result, event.providerGen);
+    ) {
+      try {
+        this.options.live.submitToolResult(event.callId, result, event.providerGen);
+      } catch (error) {
+        this.failure('provider', 'tool.result_delivery', error);
+        // Deferred results can still arrive through the back-channel.
+        if (interruptOnFailure) this.interrupt();
+      }
+    }
   }
   private interrupt(): void {
     this.generation = undefined;

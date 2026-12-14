@@ -1,6 +1,7 @@
 import { diagnosticSecrets } from '../platform/diagnostic-secrets';
 import { Store, Tokens } from '@ovh/core';
 import { openDatabase } from '../platform/database';
+import { logRuntimeFailure } from '../platform/process-diagnostics';
 import { clock, digest, identity, newToken } from '../platform/runtime';
 import { configuration, type LaunchOptions } from './configuration';
 
@@ -8,7 +9,7 @@ export function openState(path: string) {
   try {
     return openDatabase(path, (db) => ({
       db,
-      store: new Store(db, clock, identity, diagnosticSecrets),
+      store: new Store(db, clock, identity, diagnosticSecrets, logRuntimeFailure),
     }));
   } catch (error) {
     const reason = (error as Error).message;

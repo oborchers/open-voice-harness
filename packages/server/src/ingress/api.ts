@@ -1,4 +1,5 @@
 import { auditRejection } from './request-audit';
+import { runtimeErrorClass } from '@ovh/core/contracts';
 import { InputError } from '@ovh/core/contracts';
 import { readJson } from './request-json';
 import { conversationInputApi } from './conversation-input-api';
@@ -248,8 +249,12 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
     const response = await handle(request, peer);
     try {
       await auditRejection(request, response, options);
-    } catch {
-      // A diagnostic write must not change the result of a request.
+    } catch (error) {
+      options.store.runtimeFailure(options.sessionId, {
+        category: 'internal',
+        location: 'api.audit',
+        errorClass: runtimeErrorClass(error),
+      });
     }
     if (new URL(request.url).pathname === '/v1/setup')
       response.headers.set('Cache-Control', 'no-store');
@@ -475,13 +480,11 @@ function apiError(error: unknown, options: ApiOptions): Response {
               ? 400
               : 500;
   if (status === 500) {
-    options.store.diagnostic(
-      options.conversations?.current() ?? options.sessionId,
-      'server.error',
-      { component: 'api' },
-      'stack',
-      error instanceof Error ? (error.stack ?? error.message) : 'Internal API error',
-    );
+    options.store.runtimeFailure(options.conversations?.current() ?? options.sessionId, {
+      category: 'internal',
+      location: 'api.request',
+      errorClass: runtimeErrorClass(error),
+    });
     return json({ error: 'Internal server error' }, status);
   }
   return json({ error: (error as Error).message }, status);

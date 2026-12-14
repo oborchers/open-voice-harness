@@ -5331,6 +5331,55 @@
           }
         ]
       },
+      "RuntimeFailure": {
+        "description": "Metadata for a runtime.failure event. It contains no request, tool, or exception text.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "internal",
+              "provider"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Occurrences of this category, class, and location in the session during the event's minute."
+          },
+          "errorClass": {
+            "enum": [
+              "schema",
+              "database",
+              "type_error",
+              "syntax_error",
+              "exception",
+              "unknown"
+            ]
+          },
+          "location": {
+            "enum": [
+              "api.request",
+              "api.audit",
+              "approval.background",
+              "setup.rollback",
+              "oauth.cleanup",
+              "server.lock_probe",
+              "runtime.record_failure",
+              "tool.execution",
+              "tool.journal",
+              "tool.dispatch",
+              "tool.progress",
+              "tool.result_delivery"
+            ]
+          }
+        },
+        "required": [
+          "category",
+          "errorClass",
+          "location"
+        ]
+      },
       "Event": {
         "type": "object",
         "additionalProperties": false,

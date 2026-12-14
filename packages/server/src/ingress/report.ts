@@ -10,6 +10,7 @@ import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
 import { reportTimeline, interruptedOutput, eventData } from './report-data';
 import { ReportChecks } from './report-checks';
+import { reportFailures } from './report-failures';
 
 export function sessionReport(
   events: Event[],
@@ -27,6 +28,7 @@ export function sessionReport(
     idleEnabled: idleEnabled(profile),
   });
   for (const event of events) checks.event(event);
+  checks.findings.push(...reportFailures(events));
   checks.findings.push(...interruptedOutput(events));
   const interruptions = interruptionReport(events, thresholds.rtcMutedOutputSeconds);
   checks.findings.push(...interruptions.findings);
