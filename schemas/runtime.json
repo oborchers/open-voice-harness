@@ -7793,7 +7793,8 @@
         },
         "submit": {
           "type": "boolean"
-        }
+        },
+        "transcriptVerify": { "const": true }
       },
       "required": ["id", "sender", "submit"]
     },

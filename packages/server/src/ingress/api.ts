@@ -210,8 +210,6 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
     const session = state.current();
     const folder = state.folder;
     const url = new URL(request.url);
-    if (operationFor(request) === 'transcript:verify')
-      return transcriptApi(url, options.store, folder, identity);
     const key = request.headers.get('idempotency-key') ?? '';
     switch (`${request.method} ${url.pathname}`) {
       case 'GET /v1/openapi.json':
@@ -246,7 +244,11 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return (await options.assets?.(request)) ?? json({ error: 'Route not found' }, 404);
     }
   }
-  const handle = apiHandler(options, route);
+  const handle = apiHandler(options, async (request, identity) =>
+    operationFor(request) === 'transcript:verify'
+      ? transcriptApi(new URL(request.url), options.store, state.folder, identity)
+      : route(request, identity),
+  );
   return async (request, peer) => {
     const response = await handle(request, peer);
     try {

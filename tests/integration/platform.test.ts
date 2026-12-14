@@ -347,9 +347,11 @@ test('CLI parses all start options and supports trust and token commands', () =>
   const output = spyOn(console, 'log').mockImplementation(() => {});
   try {
     void main(['trust', '--home', config.home]);
-    void main(['token', 'create', 'test', '--home', config.home]);
-    expect(output.mock.calls).toHaveLength(2);
+    void main(['token', 'create', 'test', '--transcript-verify', '--home', config.home]);
+    void main(['token', 'list', '--home', config.home]);
+    expect(output.mock.calls).toHaveLength(3);
     expect(String(output.mock.calls[1]?.[0]).length).toBeGreaterThan(32);
+    expect(String(output.mock.calls[2]?.[0])).toEndWith('\ttest\ttranscript:verify');
   } finally {
     output.mockRestore();
   }

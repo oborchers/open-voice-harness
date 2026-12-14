@@ -4272,6 +4272,7 @@ export interface CodingAgentToken {
   id: string;
   sender: string;
   submit: boolean;
+  transcriptVerify?: true;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
