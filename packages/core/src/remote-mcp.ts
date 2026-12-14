@@ -1,9 +1,17 @@
 import { parseId } from './contracts';
-import type { Call, DatabasePort, RemoteMcpTask, SessionId } from './contracts';
+import type { Call, DatabasePort, RemoteMcpTask, SessionId, ToolCallData } from './contracts';
 import { ToolCallData as validData } from './generated/validators.js';
 import type { Store } from './store';
 
 const open = `kind='call' AND json_extract(value,'$.data.remoteTask.state') IN ('dispatching','working','input_required')`;
+
+type JournaledCall = Omit<Call, 'data'> & { data: ToolCallData };
+
+function decode(call: Call): JournaledCall {
+  const data: unknown = call.data;
+  if (!validData(data)) throw new Error('Invalid persisted tool call');
+  return { ...call, data };
+}
 
 export class RemoteMcpJournal {
   constructor(
@@ -13,21 +21,19 @@ export class RemoteMcpJournal {
   read(sessionId: SessionId, id: string) {
     if (!id.startsWith('call_')) return;
     const call = this.store.record(parseId('call', id)) as Call | undefined;
-    if (call?.sessionId === sessionId && validData(call.data)) return call;
+    if (call?.sessionId === sessionId) return decode(call);
   }
-  save(call: Call, task?: RemoteMcpTask): void {
-    const value: unknown = call.data;
-    if (!validData(value)) throw new Error('Invalid persisted tool call');
-    const { result, ...data } = value;
-    if (task) data.remoteTask = task;
-    else delete data.remoteTask;
+  save(call: JournaledCall, task?: RemoteMcpTask): void {
+    const { result, ...data } = call.data;
+    delete data.remoteTask;
     this.store.putRecord({
       ...call,
-      data: { ...data, ...(result ? { result: { ...result } } : {}) },
+      data: {
+        ...data,
+        ...(result ? { result: { ...result } } : {}),
+        ...(task ? { remoteTask: task } : {}),
+      },
     });
-  }
-  task(call: Call): RemoteMcpTask | undefined {
-    if (validData(call.data)) return call.data.remoteTask;
   }
   owners(folder: string): SessionId[] {
     const rows = this.db
@@ -38,14 +44,14 @@ export class RemoteMcpJournal {
       .all(folder);
     return (rows as { id: SessionId }[]).map(({ id }) => id);
   }
-  pending(sessionId: SessionId, limit = -1, offset = 0): Call[] {
+  pending(sessionId: SessionId, limit = -1, offset = 0): JournaledCall[] {
     const rows = this.db
       .query(
         `SELECT value FROM records WHERE session_id=? AND ${open}
       ORDER BY id LIMIT ? OFFSET ?`,
       )
       .all(sessionId, limit, offset) as { value: string }[];
-    return rows.map(({ value }) => JSON.parse(value) as Call);
+    return rows.map(({ value }) => decode(JSON.parse(value) as Call));
   }
   known(sessionId: SessionId, task: RemoteMcpTask): Call['id'] | undefined {
     const row = this.db

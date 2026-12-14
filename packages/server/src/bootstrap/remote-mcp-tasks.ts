@@ -29,7 +29,7 @@ interface RemoteTaskOptions {
 export class RemoteMcpTasks implements McpTaskPort {
   private readonly abort = new AbortController();
   private readonly timers = new Map<string, () => void>();
-  private messages: Messages | undefined;
+  private messages!: Messages;
   constructor(private readonly options: RemoteTaskOptions) {}
   private get journal() {
     return this.options.store.remoteMcp;
@@ -54,7 +54,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     const id = this.options.store.transaction(() => {
       const call = this.read(callId);
       if (!call) return callId;
-      const prior = this.journal.task(call);
+      const prior = call.data.remoteTask;
       const task: RemoteMcpTask = {
         ...prior,
         ...target,
@@ -75,7 +75,7 @@ export class RemoteMcpTasks implements McpTaskPort {
   }
   settleDispatch(callId: string, retry: boolean): void {
     const call = this.read(callId);
-    if (!call || this.journal.task(call)?.state !== 'dispatching') return;
+    if (call?.data.remoteTask?.state !== 'dispatching') return;
     if (retry) this.schedule(callId, retryPoll);
     else this.journal.save(call);
   }
@@ -83,7 +83,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     const calls = this.journal.pending(this.options.sessionId, pageSize + 1, offset);
     return {
       tasks: calls.slice(0, pageSize).map((call) => {
-        const task = this.journal.task(call)!;
+        const task = call.data.remoteTask!;
         return {
           callId: call.id,
           server: task.server,
@@ -98,11 +98,12 @@ export class RemoteMcpTasks implements McpTaskPort {
     };
   }
   async cancel(callId: string): Promise<JsonValue> {
-    const task = this.current(callId);
-    if (!task?.taskId || !pending(task)) return { status: 'unavailable' };
+    const task = this.open(callId)?.task;
+    if (!task?.taskId) return { status: 'unavailable' };
     const client = this.clientFor(task);
     if (!client) return { status: 'unavailable', reason: 'MCP server or account changed' };
     const status = await client.cancelTask(task.taskId, this.abort.signal);
+    this.abort.signal.throwIfAborted();
     if (status !== 'ok') return { status: 'failed', reason: `MCP task cancellation ${status}` };
     this.finish(callId, 'cancelled');
     return { status: 'cancelled', taskId: task.taskId };
@@ -125,7 +126,12 @@ export class RemoteMcpTasks implements McpTaskPort {
   }
   private current(callId: string): RemoteMcpTask | undefined {
     const call = this.read(callId);
-    if (call) return this.journal.task(call);
+    return call?.data.remoteTask;
+  }
+  private open(callId: string) {
+    const call = this.read(callId);
+    const task = call?.data.remoteTask;
+    if (task && pending(task)) return { call, task };
   }
   private clientFor(task: RemoteMcpTask): McpClient | undefined {
     const client = this.options.client(task.server);
@@ -133,8 +139,8 @@ export class RemoteMcpTasks implements McpTaskPort {
   }
   private schedule(callId: string, retry?: number): void {
     if (this.abort.signal.aborted || this.timers.has(callId)) return;
-    const task = this.current(callId);
-    if (!task || !pending(task)) return;
+    const task = this.open(callId)?.task;
+    if (!task) return;
     const remaining = task.nextPollAt
       ? Date.parse(task.nextPollAt) - Date.parse(this.options.clock.now())
       : 0;
@@ -145,8 +151,8 @@ export class RemoteMcpTasks implements McpTaskPort {
     this.timers.set(callId, cancel);
   }
   private async poll(callId: string): Promise<void> {
-    const task = this.current(callId);
-    if (!task || !pending(task)) return;
+    const task = this.open(callId)?.task;
+    if (!task) return;
     const client = this.clientFor(task);
     if (!client) {
       this.finish(callId, 'unknown', { reason: 'MCP server or account changed' });
@@ -154,6 +160,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     }
     if (!task.taskId) return this.recover(callId, client, task);
     const response = await client.getTask(task.taskId, this.abort.signal);
+    this.abort.signal.throwIfAborted();
     if (response.status === 'ok') {
       this.observe(callId, task, client, response.task);
       return;
@@ -171,6 +178,7 @@ export class RemoteMcpTasks implements McpTaskPort {
   }
   private async recover(callId: string, client: McpClient, task: RemoteMcpTask): Promise<void> {
     const response = await client.repeatTask(task.tool, task.input!, this.abort.signal);
+    this.abort.signal.throwIfAborted();
     if (response.status === 'unavailable') {
       this.schedule(callId, retryPoll);
       return;
@@ -187,9 +195,9 @@ export class RemoteMcpTasks implements McpTaskPort {
       this.finish(callId, reply.status, client.redact(reply.error));
     else if (reply.status === 'cancelled') this.finish(callId, reply.status);
     else {
-      const call = this.read(callId);
-      if (!call || !pending(this.journal.task(call)!)) return;
-      this.journal.save(call, {
+      const open = this.open(callId);
+      if (!open) return;
+      this.journal.save(open.call, {
         ...task,
         ...pollTime(this.options.clock, reply),
         state: reply.status,
@@ -198,16 +206,15 @@ export class RemoteMcpTasks implements McpTaskPort {
     }
   }
   private finish(callId: string, state: RemoteMcpTask['state'], result?: JsonValue): void {
-    if (this.abort.signal.aborted) return;
     const { store, clock, sessionId } = this.options;
     store.transaction(() => {
-      const call = this.read(callId);
-      const task = call && this.journal.task(call);
-      if (!task || !pending(task)) return;
+      const open = this.open(callId);
+      if (!open) return;
+      const { call, task } = open;
       this.journal.save(call, { ...task, state, ...(result === undefined ? {} : { result }) });
       const json = result === undefined ? '' : JSON.stringify(result);
       const output = json.length <= resultPageSize ? result : this.result(callId, 0);
-      this.messages?.toolResult(
+      this.messages.toolResult(
         `${task.server}/${task.tool}`,
         externalEnvelope(store, sessionId, {
           id: callId,

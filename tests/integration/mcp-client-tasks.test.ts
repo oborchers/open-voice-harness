@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { Database } from 'bun:sqlite';
 import type { ConversationSelection, SessionId } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import fixture from '../fixtures/mcp-tasks.json';
@@ -17,10 +18,29 @@ const time = '2026-12-14T08:00:00+00:00';
 const base = { taskId, createdAt: time, lastUpdatedAt: time };
 const askInput = { name: 'research', text: 'Which build?' };
 
-type State = 'working' | 'completed' | 'cancelled' | 'expired';
-function taskServer() {
+type State =
+  | 'working'
+  | 'completed'
+  | 'cancelled'
+  | 'expired'
+  | 'failed'
+  | 'input_required'
+  | 'lost'
+  | 'invalid';
+interface ServerOptions {
+  taskId?: string;
+  answer?: string;
+  ttlMs?: number;
+  refuseCancel?: boolean;
+  immediate?: boolean;
+}
+
+function taskServer(options: ServerOptions = {}) {
+  const taskId = options.taskId ?? base.taskId;
+  const answerText = options.answer ?? answer;
   let state: State = 'working';
   let loseReceipt = false;
+  let rejectRepeat = false;
   const calls: unknown[] = [];
   const requests: { method: string; at: number }[] = [];
   const listener = Bun.serve({
@@ -73,40 +93,55 @@ function taskServer() {
       expect(params._meta['io.modelcontextprotocol/clientCapabilities']).toEqual(
         fixture.clientCapabilities,
       );
-      expect(request.headers.get('mcp-name')).toBe(params.name ?? params.taskId!);
+      const routed = params.name ?? params.taskId!;
+      expect(request.headers.get('mcp-name')).toBe(
+        routed === 'résultat' ? '=?base64?csOpc3VsdGF0?=' : routed,
+      );
       if (method === 'tools/call') {
         calls.push(params.arguments);
+        if (options.immediate)
+          return success({ resultType: 'complete', content: [{ type: 'text', text: answer }] });
         if (loseReceipt && calls.length === 1) return new Response(null, { status: 503 });
+        if (rejectRepeat && calls.length > 1) return error(-32602, 'Key unavailable');
+        if (state === 'invalid') return success({ resultType: 'task', taskId });
         return success({
           ...base,
           ...fixture.create,
+          taskId,
+          ttlMs: options.ttlMs ?? null,
           pollIntervalMs: 120,
           _meta: { ansage: acknowledgement },
         });
       }
       if (method === 'tasks/cancel') {
+        if (options.refuseCancel) return error(-32602, 'Already completing');
         state = 'cancelled';
         return success(fixture.cancelAcknowledgement);
       }
       if (state === 'expired') return error(-32602, 'Task not found');
+      if (state === 'lost') return new Response(null, { status: 503 });
+      if (state === 'invalid') return success({ resultType: 'complete', taskId: 'wrong' });
+      const task = { ...base, ...fixture.poll, taskId, status: state };
+      if (state === 'failed')
+        return success({ ...task, error: { code: -32000, message: 'Task failed' } });
+      if (state === 'input_required')
+        return success({ ...task, inputRequests: {}, pollIntervalMs: 180 });
       if (state === 'completed')
         return success({
-          ...base,
-          ...fixture.poll,
-          status: state,
+          ...task,
           result: {
             resultType: 'complete',
-            content: [{ type: 'text', text: answer }],
+            content: [{ type: 'text', text: answerText }],
             structuredContent: {
               id: taskId,
               name: 'research',
-              answer,
+              answer: answerText,
               ansage: acknowledgement,
               done: true,
             },
           },
         });
-      return success({ ...base, ...fixture.poll, status: state, pollIntervalMs: 180 });
+      return success({ ...task, pollIntervalMs: 180 });
     },
   });
   cleanup.push(() => {
@@ -119,13 +154,14 @@ function taskServer() {
     set: (value: State) => {
       state = value;
     },
-    loseReceipt: () => {
+    loseReceipt: (reject = false) => {
       loseReceipt = true;
+      rejectRepeat = reject;
     },
   };
 }
 
-function setup() {
+function setup(serverOptions?: ServerOptions, useStdio = false) {
   const options = workspace(`[profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
@@ -138,15 +174,17 @@ adapter="openai"
 model="test"
 api_key="env:OPENAI_API_KEY"
 `);
-  const server = taskServer();
-  put(
-    join(options.home, 'mcp.toml'),
-    `config_version=1
+  const server = taskServer(serverOptions);
+  if (useStdio)
+    put(
+      join(options.home, 'mcp.toml'),
+      `config_version=1
 [servers.sessions]
-transport="http"
-url="${server.url}mcp"
-`,
-  );
+transport="stdio"
+command=${JSON.stringify(process.execPath)}
+args=${JSON.stringify([resolve('tests/fixtures/mcp/tasks-stdio.mjs')])}`,
+    );
+  else configure(options.home, server.url);
   const launch = () => {
     const peer = provider();
     const runtime = start(options, { liveSockets: peer.factory });
@@ -158,30 +196,45 @@ url="${server.url}mcp"
     cleanup.push(close);
     return { peer, runtime, close };
   };
-  return { ...launch(), launch, server };
+  return { ...launch(), launch, server, options };
+}
+
+function configure(home: string, url: URL) {
+  put(
+    join(home, 'mcp.toml'),
+    `config_version=1
+[servers.sessions]
+transport="http"
+url="${url}mcp"
+`,
+  );
 }
 
 type App = ReturnType<typeof setup>;
 async function ask({ peer, runtime }: App) {
   await runtime.mcp.discover('sessions');
   const connection = await client(runtime.url, cleanup);
-  const confirmation = peer.result('question');
-  peer.call('question', 'mcp_call', {
+  return { connection, receipt: await question(peer, 'question') };
+}
+
+async function question(peer: App['peer'], id: string) {
+  const confirmation = peer.result(id);
+  peer.call(id, 'mcp_call', {
     name: 'sessions__ask_session',
     arguments: JSON.stringify(askInput),
   });
   const { item } = await confirmation;
   const { external } = JSON.parse(item.output) as { external: { text: string } };
-  return { connection, receipt: outcome(external) };
+  return outcome(external);
 }
 
-function notices(runtime: App['runtime'], id: SessionId) {
-  return runtime.store.messages(id).filter((entry) => JSON.stringify(entry.data).includes(taskId));
+function notices(runtime: App['runtime'], id: SessionId, task = taskId) {
+  return runtime.store.messages(id).filter((entry) => JSON.stringify(entry.data).includes(task));
 }
-function delivered(runtime: App['runtime'], id: SessionId) {
+function delivered(runtime: App['runtime'], id: SessionId, task = taskId) {
   const deferred = Promise.withResolvers<void>();
   const off = runtime.store.subscribe(() => {
-    if (!notices(runtime, id).length) return;
+    if (!notices(runtime, id, task).length) return;
     off();
     deferred.resolve();
   });
@@ -262,4 +315,170 @@ test('lost MCP receipt is recovered after restart with identical arguments', asy
   expect((app.server.calls[0] as { request_id: string }).request_id).toMatch(/^call_/);
   expect(app.server.calls[1]).toEqual(app.server.calls[0]);
   expect(notices(next.runtime, id)).toHaveLength(1);
+});
+
+function waitFor(runtime: App['runtime'], condition: () => boolean) {
+  if (condition()) return Promise.resolve();
+  const deferred = Promise.withResolvers<void>();
+  const off = runtime.store.subscribe(() => {
+    if (!condition()) return;
+    off();
+    deferred.resolve();
+  });
+  cleanup.push(off);
+  return deferred.promise;
+}
+
+function receiptId(receipt: Awaited<ReturnType<typeof question>>) {
+  return (receipt.result as { callId: string }).callId;
+}
+
+test('provider poll interval changes apply while input is pending, and a remote cancellation closes it', async () => {
+  const app = setup({ refuseCancel: true });
+  const { receipt } = await ask(app);
+  const id = app.runtime.messages.ports.sessionId;
+  const callId = receiptId(receipt);
+  app.server.set('input_required');
+  await waitFor(
+    app.runtime,
+    () => app.runtime.store.remoteMcp.pending(id)[0]?.data.remoteTask?.state === 'input_required',
+  );
+  const rejected = await app.runtime.tools.invoke('mcp_task_cancel', { call_id: callId });
+  expect(outcome(rejected).result).toMatchObject({ status: 'failed' });
+  expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(1);
+  const done = delivered(app.runtime, id);
+  app.server.set('cancelled');
+  await done;
+  const polls = app.server.requests.filter(({ method }) => method === 'tasks/get');
+  expect(polls).toHaveLength(2);
+  expect(polls[1]!.at - polls[0]!.at).toBeGreaterThanOrEqual(175);
+  expect(
+    outcome(await app.runtime.tools.invoke('mcp_task_cancel', { call_id: callId })).result,
+  ).toEqual({ status: 'unavailable' });
+});
+
+test('duplicate receipts share one journal result and large output stays pageable after another restart', async () => {
+  const remoteId = 'résultat';
+  const text = answer.repeat(900);
+  const app = setup({ taskId: remoteId, answer: text });
+  const { receipt } = await ask(app);
+  const repeated = await question(app.peer, 'repeated');
+  expect(receiptId(repeated)).toEqual(receiptId(receipt));
+  const id = app.runtime.messages.ports.sessionId;
+  const done = delivered(app.runtime, id, remoteId);
+  app.server.set('completed');
+  await done;
+  app.close();
+  const next = app.launch().runtime;
+  const resultId = receiptId(receipt);
+  const read = async (offset: number) =>
+    outcome(
+      await next.tools.invoke('mcp_result', {
+        result_id: resultId,
+        offset,
+      }),
+    ).result as { output: string; nextOffset: number | null };
+  let page = await read(0);
+  let output = page.output;
+  while (page.nextOffset !== null) {
+    page = await read(page.nextOffset);
+    output += page.output;
+  }
+  expect(JSON.parse(output)).toMatchObject({ content: [{ text }] });
+  expect(notices(next, id, remoteId)).toHaveLength(1);
+  expect(
+    next.store
+      .events(0)
+      .some(
+        ({ type, data }) => type === 'external.input' && JSON.stringify(data).includes(remoteId),
+      ),
+  ).toBe(true);
+});
+
+test.each([
+  ['failed', 'failed', undefined],
+  ['invalid', 'unknown', undefined],
+  ['lost', 'expired', 0],
+] as const)('MCP poll status %s closes as %s', async (remote, final, ttlMs) => {
+  const app = setup(ttlMs === undefined ? undefined : { ttlMs });
+  const { receipt } = await ask(app);
+  const id = app.runtime.messages.ports.sessionId;
+  const done = delivered(app.runtime, id);
+  app.server.set(remote);
+  await done;
+  expect(app.runtime.store.remoteMcp.read(id, receiptId(receipt))?.data.remoteTask?.state).toBe(
+    final,
+  );
+});
+
+test('a different server cannot poll a saved task', async () => {
+  const app = setup();
+  const { receipt } = await ask(app);
+  const id = app.runtime.messages.ports.sessionId;
+  app.close();
+  const replacement = taskServer();
+  configure(app.options.home, replacement.url);
+  const next = app.launch();
+  await delivered(next.runtime, id);
+  expect(next.runtime.store.remoteMcp.read(id, receiptId(receipt))?.data.remoteTask?.state).toBe(
+    'unknown',
+  );
+  expect(replacement.requests).toEqual([]);
+});
+
+test('a rejected replay records an unknown outcome without fabricating a task receipt', async () => {
+  const app = setup();
+  app.server.loseReceipt(true);
+  await ask(app);
+  const id = app.runtime.messages.ports.sessionId;
+  const [call] = app.runtime.store.remoteMcp.pending(id);
+  app.close();
+  const next = app.launch().runtime;
+  await waitFor(
+    next,
+    () => next.store.remoteMcp.read(id, call!.id)?.data.remoteTask?.state === 'unknown',
+  );
+  expect(app.server.calls).toHaveLength(2);
+  expect(app.server.calls[1]).toEqual(app.server.calls[0]);
+  expect(next.store.messages(id)).toHaveLength(1);
+});
+
+test('a failed result transaction leaves the MCP task open and queues one message on recovery', async () => {
+  const app = setup();
+  const { receipt } = await ask(app);
+  const id = app.runtime.messages.ports.sessionId;
+  using db = new Database(join(app.options.home, 'state/runtime.sqlite'));
+  db.exec(`CREATE TRIGGER reject_notice BEFORE INSERT ON records WHEN NEW.id LIKE 'msg_%'
+    BEGIN SELECT RAISE(FAIL, 'Fixture rejected notice'); END`);
+  const failed = waitFor(app.runtime, () =>
+    app.runtime.store.events(0).some(({ type }) => type === 'mcp.task_poll_failed'),
+  );
+  app.server.set('completed');
+  await failed;
+  expect(app.runtime.store.remoteMcp.read(id, receiptId(receipt))?.data.remoteTask?.state).toBe(
+    'working',
+  );
+  expect(notices(app.runtime, id)).toHaveLength(0);
+  db.exec('DROP TRIGGER reject_notice');
+  app.close();
+  const next = app.launch().runtime;
+  await delivered(next, id);
+  expect(notices(next, id)).toHaveLength(1);
+});
+
+test('a Tasks server can still return a normal tool result', async () => {
+  const app = setup({ immediate: true });
+  const { receipt } = await ask(app);
+  expect(receipt).toMatchObject({ status: 'succeeded', result: { content: [{ text: answer }] } });
+  expect(app.runtime.store.remoteMcp.pending(app.runtime.messages.ports.sessionId)).toHaveLength(0);
+  expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(0);
+});
+
+test('a July stdio peer accepts the negotiated request and delivers its final result', async () => {
+  const app = setup(undefined, true);
+  const { receipt } = await ask(app);
+  expect(receipt).toMatchObject({ status: 'succeeded', result: { taskId, acknowledgement } });
+  const id = app.runtime.messages.ports.sessionId;
+  await delivered(app.runtime, id);
+  expect(JSON.stringify(notices(app.runtime, id))).toContain(answer);
 });
