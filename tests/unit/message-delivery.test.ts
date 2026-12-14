@@ -401,6 +401,7 @@ test('approval questions retain options while task announcements contain only sh
   expect((JSON.parse(first.envelope.text) as { quote: string }).quote).toBe(JSON.stringify(input));
   const page = () => f.store.conversations.page('/test', conversationId(f.sessionId), 100);
   expect(page().entries).toMatchObject([
+    { taskId, toolEvent: { kind: 'agent_result', state: 'unknown' } },
     {
       kind: 'input_request',
       role: 'agent',
@@ -419,7 +420,7 @@ test('approval questions retain options while task announcements contain only sh
       text: 'Agent task (Verify tests): unknown.',
     },
   ]);
-  for (const entry of page().entries) {
+  for (const entry of page().entries.filter(({ kind }) => kind)) {
     expect(entry.messageId).toBeDefined();
     expect(() => {
       JSON.parse(entry.text);
@@ -490,6 +491,7 @@ test('malformed requests are logged and skipped while blank questions and later 
     const item = f.delivery.take('pause')!;
     expect((JSON.parse(item.envelope.text) as { quote: string }).quote).toBe(JSON.stringify(input));
     expect(f.store.conversations.history(f.sessionId)).toMatchObject([
+      { taskId, toolEvent: { kind: 'agent_result', state: 'unknown' } },
       { kind: 'input_request', requestId, text: 'Input requested.' },
       { kind: 'task_notice', taskId, text: 'Agent task (Write report): unknown.' },
     ]);

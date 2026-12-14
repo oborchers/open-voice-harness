@@ -118,7 +118,10 @@ test('retention processes bounded batches during uptime and preserves transcript
     time.advance(50);
     expect(store.events(expired).map(({ type }) => type)).toEqual(['test.current']);
     expect(() => store.events(0)).toThrow('cursor expired');
-    expect(store.conversations.history(id)[0]?.text).toBe('keep me');
+    expect(store.conversations.history(id)).toMatchObject([
+      { toolEvent: { kind: 'tool_call', tool: 'lookup' } },
+      { role: 'user', text: 'keep me' },
+    ]);
     expect(journal.prepare(call).fresh).toBe(false);
   } finally {
     retention.close();
