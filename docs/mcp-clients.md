@@ -57,27 +57,44 @@ unanswered questions again through Tasks.
 
 ## Verify the user's words on inbound voice tool calls
 
-Open Voice Harness sends `params._meta["ovh/userTranscript"]` on outgoing
-MCP tool calls from the conversation model during a call. It carries the
-session ID, the start time of the transcript window (`since`), the sequence
-of the last model contribution (`sinceSequence`), and the original entries
-(`id`, `sequence`, `time`, `text`). The window starts after that model
-contribution. When there is none in the call, `sinceSequence` is null and the
-window starts with the call. It ends when the model requests the tool. A retry
-preserves the original proof.
+Set `transcript_proof = true` in the receiving server's table in `mcp.toml` to
+receive `params._meta["ovh/userTranscript"]` on calls from the conversation model.
+The switch defaults to off for every server. The proof carries the session ID,
+the Open Voice Harness `call_` ID, and the UTC request time (`requestedAt`).
+The lower bound (`sinceSequence`) is the latest model transcript contribution
+from an earlier response or round. A preamble in the same response does not
+move the lower bound. Before the first such contribution in a call, the
+sequence is null and the window starts at the beginning of that call.
+`since` continues to carry the timestamp of the lower bound.
+
+The proof contains the original user entries (`id`, `sequence`, `time`,
+`text`). Every entry's time is at or before `requestedAt`. Tools invoked by
+the text model for a typed message receive a proof too. Outside a voice call
+it contains only typed entries. A retry preserves the original proof.
+
+If there are more than 64 entries or any entry exceeds 4,096 UTF-8 bytes, the
+proof has `overflow: true`, `none: false`, and an empty `entries` array.
+`references` then carries every entry's `id` and `sequence`. Fetch those IDs
+in batches of at most 64 to obtain their original text and time.
 
 On a trusted connection from Open Voice Harness, verify the proof using
 [the local transcript route](runtime-contract.md#user-transcript-verification).
-Send the session ID and the IDs from the proof with a local bearer that has
-`transcript:verify`. Require all cited entries to match by ID, sequence, time
-and exact text. Accept only the `user` and `typed` roles. When `sinceSequence`
-is set, require every entry's `sequence` to be greater than that value. Entries
-in the same millisecond can share a timestamp. The `since` timestamp remains
-available for existing clients.
+Send the session ID and `callId` with a local bearer that has
+`transcript:verify`. Compare the attached proof with the record in the response.
+Use the recorded `since`, `sinceSequence`, `requestedAt`, and entry lists for
+verification. If the proof contains references, request their IDs separately as
+described above. Accept only `user` and `typed` entries and require times at or
+before `requestedAt`. When `sinceSequence` is set, require every entry's
+`sequence` to be greater than that value.
 
 Missing metadata, `none: true`, or a failed verification provides no user
 statement. Tool arguments such as `text` come from the model and carry no
 authority to speak for the user.
+
+Speaker echo can appear in the input transcript as user speech. A late speech
+recognition fragment can arrive during the next request's window. Treat typed
+entries as user statements only in authenticated deployments or with
+`server.api_scope = "local"`. The verification grant covers the whole serving workspace.
 
 ## Observed on 2026-12-12
 

@@ -606,9 +606,19 @@ export type LiveEvent =
  */
 export type UserTranscriptProof = {
   sessionId: SessionId;
+  callId: CallId;
+  requestedAt: string;
   since: string;
   sinceSequence: number | null;
+  /**
+   * @maxItems 64
+   */
   entries: TranscriptProofEntry[];
+  /**
+   * @minItems 1
+   */
+  references?: [TranscriptProofReference, ...TranscriptProofReference[]];
+  overflow?: true;
   none: boolean;
 };
 /**
@@ -620,6 +630,14 @@ export type TranscriptProofEntry = {
   sequence: number;
   time: string;
   text: string;
+};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptProofReference".
+ */
+export type TranscriptProofReference = {
+  id: string;
+  sequence: number;
 };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -651,6 +669,11 @@ export type ProviderCloseReason =
   | "client_replaced"
   | "silence_timeout"
   | "cost_limit";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptVerificationResponse".
+ */
+export type TranscriptVerificationResponse = TranscriptVerification | TranscriptCallVerification;
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CapabilityTool".
@@ -2117,6 +2140,10 @@ export interface McpServerConfig {
   env_vars?: string[];
   url?: string;
   bearer_token_env_var?: string;
+  /**
+   * Include user transcript proof on conversation tool calls to this server.
+   */
+  transcript_proof?: boolean;
   enabled_tools?: string[];
   disabled_tools?: string[];
   oauth?: boolean;
@@ -2693,13 +2720,13 @@ export interface ToolCallData {
   step?: number;
   index?: number;
   typedMessageId?: TypedMessageId;
+  userTranscript?: UserTranscriptProof;
   remoteTask?: {
     server: string;
     endpoint: string;
     account: string;
     tool: string;
     input?: JsonValue;
-    userTranscript?: UserTranscriptProof;
     state: "dispatching" | "working" | "input_required" | "completed" | "cancelled" | "failed" | "expired" | "unknown";
     taskId?: string;
     createdAt: string;
@@ -3828,7 +3855,7 @@ export interface VerifiedTranscriptEntry {
   sequence: number;
   time: string;
   role: "user" | "typed" | "assistant" | "agent";
-  text: string;
+  text?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3836,6 +3863,34 @@ export interface VerifiedTranscriptEntry {
  */
 export interface TranscriptVerification {
   entries: VerifiedTranscriptEntry[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptCallProof".
+ */
+export interface TranscriptCallProof {
+  sessionId: SessionId;
+  callId: CallId;
+  requestedAt: string;
+  since: string | null;
+  sinceSequence: number | null;
+  none: boolean;
+  overflow: boolean;
+  /**
+   * @maxItems 64
+   */
+  entries: (VerifiedTranscriptEntry & {
+    role?: "user" | "typed";
+    [k: string]: unknown;
+  })[];
+  references: TranscriptProofReference[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptCallVerification".
+ */
+export interface TranscriptCallVerification {
+  proof: TranscriptCallProof;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

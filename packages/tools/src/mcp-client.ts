@@ -39,14 +39,6 @@ interface DispatchOptions {
   dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;
 }
 
-function toolParams(name: string, input: JsonValue, proof?: UserTranscriptProof) {
-  return {
-    name,
-    arguments: input as Record<string, JsonValue>,
-    ...(proof ? { _meta: { 'ovh/userTranscript': proof } satisfies McpToolRequestMeta } : {}),
-  };
-}
-
 export class McpClient {
   private client: Client | undefined;
   private readonly expired = new WeakSet<Client>();
@@ -350,6 +342,15 @@ export class McpClient {
       };
     }
   }
+  get transcriptProofEnabled(): boolean {
+    return this.source.config.transcript_proof === true;
+  }
+  private toolParams(name: string, input: JsonValue, proof?: UserTranscriptProof) {
+    const params = { name, arguments: input as Record<string, JsonValue> };
+    if (!this.transcriptProofEnabled || !proof) return params;
+    this.runtime.recordTranscriptProof?.(proof);
+    return { ...params, _meta: { 'ovh/userTranscript': proof } satisfies McpToolRequestMeta };
+  }
   private dispatch(
     client: Client,
     name: string,
@@ -360,7 +361,7 @@ export class McpClient {
     const july = client instanceof JulyClient && client.supportsTasks ? client : undefined;
     const account = options?.dispatching && this.taskAccount();
     const args = options?.dispatching?.(!!july, account) ?? input;
-    const params = toolParams(name, args, options?.userTranscript);
+    const params = this.toolParams(name, args, options?.userTranscript);
     if (july && account) return july.taskRequest('tools/call', params, this.options(signal));
     return client.callTool(params, undefined, this.options(signal));
   }
@@ -419,7 +420,8 @@ export class McpClient {
     signal: AbortSignal,
     proof: UserTranscriptProof,
   ) {
-    const response = await this.taskRequest('tools/call', toolParams(name, input, proof), signal);
+    const params = this.toolParams(name, input, proof);
+    const response = await this.taskRequest('tools/call', params, signal);
     return response.status === 'ok'
       ? { ...response, reply: this.redact(response.reply) }
       : response;

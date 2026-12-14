@@ -60,7 +60,7 @@ test('transcript proof uses sequence order when model and user entries share a t
     store.transcript(id, { ...user, text: 'Previous call.' });
     store.claimVoice(id, 0, { token: 'resume', newStart: true }, { hash: (text) => text });
     const start = store.voice.transcriptStart(id)!;
-    expect(store.conversations.userTranscript(id, start)).toMatchObject({
+    expect(store.conversations.userTranscript(id, { start })).toMatchObject({
       sinceSequence: null,
       entries: [],
       none: true,
@@ -75,10 +75,11 @@ test('transcript proof uses sequence order when model and user entries share a t
     })!;
     const input = store.transcript(id, { ...user, text: 'New request.' })!;
     expect(input.time).toBe(model.time);
-    expect(store.conversations.userTranscript(id, start)).toEqual({
+    expect(store.conversations.userTranscript(id, { start })).toEqual({
       sessionId: id,
       since: model.time,
       sinceSequence: model.sequence,
+      requestedAt: model.time,
       entries: [
         {
           id: String(input.sequence),
@@ -93,6 +94,40 @@ test('transcript proof uses sequence order when model and user entries share a t
     store.close();
   }
 });
+
+test.each(['long entry', 'many entries'])(
+  'transcript proof stores only references for %s',
+  (mode) => {
+    const {
+      store,
+      first: { id },
+    } = fixture();
+    try {
+      const texts = mode === 'long entry' ? ['ä'.repeat(2049)] : Array<string>(65).fill('Go on.');
+      const rows = texts.map((text) =>
+        store.transcript(id, {
+          role: 'user',
+          origin: 'typed',
+          hearing: 'received',
+          text,
+        })!,
+      );
+      const proof = store.conversations.userTranscript(id, { typedOnly: true });
+      expect(proof).toMatchObject({ none: false, overflow: true, entries: [] });
+      expect([...(proof.references ?? [])]).toEqual(
+        rows.map(({ sequence }) => ({ sequence, id: String(sequence) })),
+      );
+      const { entries } = store.conversations.verifyTranscript(
+        '/project',
+        id,
+        rows.slice(0, 64).map(({ sequence }) => sequence),
+      );
+      expect(entries.map(({ text }) => text)).toEqual(texts.slice(0, 64));
+    } finally {
+      store.close();
+    }
+  },
+);
 
 test('conversation pages are stable, folder-scoped and preserve transcript beyond summary and retention', async () => {
   const f = fixture();

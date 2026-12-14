@@ -957,25 +957,39 @@ and a session check returns 401.
 ### User transcript verification
 
 `GET /v1/sessions/{sessionId}/transcript?ids=12,14` reads transcript entries
-from one session in the serving workspace. Use the local agent listener, or the
-shared listener in a local setup. The browser listener and remote OAuth do not
+from one session in the serving workspace. Use a direct loopback connection to the
+local agent listener, or the shared listener in a local setup. Forwarding headers
+are rejected. The browser listener and remote OAuth do not
 expose this operation. Create a bearer token with
 `ovh token create verifier --transcript-verify`. The `transcript:verify` grant
-permits this read. Rotation retains the grant.
+permits this read across the serving workspace. Rotation retains the grant.
 
-The response is `{"entries":[{"id":"12","sequence":12,"time":"2026-12-14T18:00:00.123Z","role":"user","text":"Read the draft."}]}`.
+The `ids` response is `{"entries":[{"id":"12","sequence":12,"time":"2026-12-14T18:00:00.123Z","role":"user","text":"Read the draft."}]}`.
 IDs are decimal strings representing the stored transcript sequence. Entries
 are in sequence order. The server omits unknown IDs and IDs from another
-session. It returns 400 for missing or malformed IDs, 401 for a missing or
+session. It returns 400 for missing or malformed IDs or more than 64 IDs, 401 for a missing or
 invalid bearer, 403 for a token without the grant, and 404 for a session outside
 the serving workspace or one that does not exist. Clients can split long ID
 lists across requests. The roles are `user` for transcribed speech, `typed`
 for user text, `assistant` for model output, and `agent` for agent entries.
+Only `user` and `typed` entries include text.
+
+Use `?callId=call_…` instead of `ids` to retrieve the proof recorded before the
+MCP request was sent. The response wraps it in `{"proof":{…}}`. The proof
+contains `sessionId`, `callId`, `requestedAt`, `since`, `sinceSequence`,
+`none`, `overflow`, `entries`, and `references`. Normal proofs have
+`overflow: false`, an empty `references` list, and entries with their roles.
+Overflow proofs have `overflow: true`, an empty `entries` list, and references
+for every entry. Both lists are empty for `none: true`. The route returns 404
+when the session or its proof cannot be found.
 
 The outbound MCP metadata includes `sinceSequence`, the global transcript
-sequence of the last model contribution in the call. It is null before the
-first model contribution. Verify that every cited entry follows that sequence
-when it is set. The `since` timestamp remains available for compatibility.
+sequence of the last model contribution from an earlier response or round.
+Verify that every cited entry follows that sequence when it is set and that
+the entry's timestamp is at or before the UTC `requestedAt` of the associated
+`callId`. The `since` timestamp remains available for compatibility. See
+[MCP clients](mcp-clients.md#verify-the-users-words-on-inbound-voice-tool-calls)
+for the opt-in setting, overflow behavior, and limits of transcript evidence.
 
 ### Remote OAuth for REST and MCP
 

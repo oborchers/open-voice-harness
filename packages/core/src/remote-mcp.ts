@@ -6,6 +6,7 @@ import type {
   RemoteMcpTask,
   SessionId,
   ToolCallData,
+  UserTranscriptProof,
 } from './contracts';
 import { ToolCallData as validData } from './generated/validators.js';
 
@@ -43,6 +44,17 @@ export class RemoteMcpJournal {
         ...(task ? { remoteTask: task } : {}),
       },
     });
+  }
+  recordProof(proof: UserTranscriptProof): void {
+    const call = this.read(proof.sessionId, proof.callId);
+    if (!call) throw new Error('MCP tool call is missing from the journal');
+    const prior = call.data.userTranscript;
+    if (prior) {
+      if (JSON.stringify(prior) !== JSON.stringify(proof))
+        throw new Error('MCP tool call transcript proof changed');
+      return;
+    }
+    this.save({ ...call, data: { ...call.data, userTranscript: proof } }, call.data.remoteTask);
   }
   owners(folder: string): SessionId[] {
     const rows = this.db

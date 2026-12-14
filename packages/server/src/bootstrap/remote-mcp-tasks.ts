@@ -55,18 +55,12 @@ export class RemoteMcpTasks implements McpTaskPort {
   private read(callId: string) {
     return this.journal.read(this.options.sessionId, callId);
   }
-  prepare(
-    callId: string,
-    target: McpTaskTarget,
-    input: JsonValue,
-    userTranscript?: RemoteMcpTask['userTranscript'],
-  ): void {
+  prepare(callId: string, target: McpTaskTarget, input: JsonValue): void {
     const call = this.read(callId);
     if (call)
       this.journal.save(call, {
         ...target,
         input,
-        ...(userTranscript ? { userTranscript } : {}),
         state: 'dispatching',
         createdAt: this.options.clock.now(),
       });
@@ -265,8 +259,10 @@ export class RemoteMcpTasks implements McpTaskPort {
       task.tool,
       task.input!,
       signal,
-      task.userTranscript ?? {
+      this.read(callId)?.data.userTranscript ?? {
         sessionId: this.options.sessionId,
+        callId: parseId('call', callId),
+        requestedAt: task.createdAt,
         since: task.createdAt,
         sinceSequence: null,
         entries: [],

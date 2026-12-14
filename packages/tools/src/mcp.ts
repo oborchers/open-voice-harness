@@ -349,12 +349,11 @@ export class McpTools implements McpCall {
     const validate = this.validator(route);
     if (!validate) return { status: 'failed', reason: 'Invalid or unsupported MCP input schema' };
     if (!validate(input)) return { status: 'failed', reason: 'Invalid MCP arguments' };
+    const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
     const result =
       context.voiceCallId && this.tasks
-        ? await this.callForVoice(route, context.voiceCallId, input, signal, context.userTranscript)
-        : await route.server.call(route.tool, input, signal, {
-            userTranscript: context.userTranscript,
-          });
+        ? await this.callForVoice(route, context.voiceCallId, input, signal, userTranscript)
+        : await route.server.call(route.tool, input, signal, { userTranscript });
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
   }
   private async callForVoice(
@@ -381,7 +380,7 @@ export class McpTools implements McpCall {
             tool: route.tool,
           };
           const args = retryableArguments(route, input, callId);
-          if (args) journal.prepare(callId, target, args, userTranscript);
+          if (args) journal.prepare(callId, target, args);
           return args;
         },
       });

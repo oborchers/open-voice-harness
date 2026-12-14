@@ -13,7 +13,7 @@ import type {
   Scheduler,
   RuntimeConfig,
   RuntimeFailure,
-  UserTranscriptProof,
+  PendingTranscriptProof,
 } from '@ovh/core/contracts';
 
 type ToolRequest = Extract<LiveEvent, { type: 'toolRequested' }>;
@@ -28,7 +28,7 @@ interface PendingCall {
   approvalReceipt?: true;
   slot: { promise: Promise<void>; resolve(): void };
   clearTimers?: () => void;
-  userTranscript?: UserTranscriptProof;
+  userTranscript?: PendingTranscriptProof;
 }
 
 export class ToolDispatcher {
@@ -56,7 +56,7 @@ export class ToolDispatcher {
       allowed?: (name: string, input: JsonValue) => boolean;
       tools?(): LiveTool[];
       canonical?(): boolean;
-      userTranscript?(name: string): UserTranscriptProof | undefined;
+      userTranscript?(event: ToolRequest): PendingTranscriptProof | undefined;
     },
   ) {
     this.unsubscribers = [
@@ -122,7 +122,7 @@ export class ToolDispatcher {
   private request(event: ToolRequest): void {
     const key = JSON.stringify([event.providerGen, event.callScope, event.callId]);
     if (this.pending.has(key)) return;
-    const userTranscript = this.options.userTranscript?.(event.name);
+    const userTranscript = this.options.userTranscript?.(event);
     const pending = {
       key,
       event,

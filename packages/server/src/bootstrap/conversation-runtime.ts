@@ -235,7 +235,8 @@ function voiceDispatcher(
     allowed: (name, input) => callPolicy(provider, services)(name, input),
     tools: () => services.tools.modelDefinitions(),
     canonical: () => provider.resolved().canonicalTools === true,
-    userTranscript: (name) => {
+    userTranscript: (event) => {
+      const { name } = event;
       if (
         name !== 'mcp_call' &&
         !services.mcp.serverFor(name) &&
@@ -243,9 +244,16 @@ function voiceDispatcher(
       )
         return;
       const start = store.voice.transcriptStart(sessionId);
-      return start
-        ? store.conversations.userTranscript(sessionId, start)
-        : { sessionId, since: clock.now(), sinceSequence: null, entries: [], none: true };
+      if (start) return store.conversations.userTranscript(sessionId, { start, response: event });
+      const time = clock.now();
+      return {
+        sessionId,
+        since: time,
+        requestedAt: time,
+        sinceSequence: null,
+        entries: [],
+        none: true,
+      };
     },
   });
 }

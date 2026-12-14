@@ -172,11 +172,15 @@ export function TranscriptTiming(data: unknown): data is import('../contracts/ge
 export function TranscriptToolEvent(data: unknown): data is import('../contracts/generated').TranscriptToolEvent;
 export function TranscriptInput(data: unknown): data is import('../contracts/generated').TranscriptInput;
 export function TranscriptEntry(data: unknown): data is import('../contracts/generated').TranscriptEntry;
+export function TranscriptProofReference(data: unknown): data is import('../contracts/generated').TranscriptProofReference;
 export function TranscriptProofEntry(data: unknown): data is import('../contracts/generated').TranscriptProofEntry;
 export function UserTranscriptProof(data: unknown): data is import('../contracts/generated').UserTranscriptProof;
 export function McpToolRequestMeta(data: unknown): data is import('../contracts/generated').McpToolRequestMeta;
 export function VerifiedTranscriptEntry(data: unknown): data is import('../contracts/generated').VerifiedTranscriptEntry;
 export function TranscriptVerification(data: unknown): data is import('../contracts/generated').TranscriptVerification;
+export function TranscriptCallProof(data: unknown): data is import('../contracts/generated').TranscriptCallProof;
+export function TranscriptCallVerification(data: unknown): data is import('../contracts/generated').TranscriptCallVerification;
+export function TranscriptVerificationResponse(data: unknown): data is import('../contracts/generated').TranscriptVerificationResponse;
 export function ConversationPage(data: unknown): data is import('../contracts/generated').ConversationPage;
 export function ConversationView(data: unknown): data is import('../contracts/generated').ConversationView;
 export function ConversationSelection(data: unknown): data is import('../contracts/generated').ConversationSelection;

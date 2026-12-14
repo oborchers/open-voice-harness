@@ -5,6 +5,7 @@ import type {
   ModelStep,
   ModelTurn,
 } from './generated';
+import type { PendingTranscriptProof } from './mcp';
 
 export type ModelAttachmentSource = Omit<AttachmentContent, 'data'> & { load: () => string };
 
@@ -33,7 +34,7 @@ export interface TaskEffectGate {
 }
 export interface EffectRunOptions {
   voice?: boolean;
-  userTranscript?: import('./generated').UserTranscriptProof;
+  userTranscript?: PendingTranscriptProof;
   /** MCP and model callers use canonical JSON Schema rather than live-provider restrictions. */
   canonical?: boolean;
   retainResultSource?: boolean;

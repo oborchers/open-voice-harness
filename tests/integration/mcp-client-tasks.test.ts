@@ -240,6 +240,7 @@ function configure(home: string, url: URL) {
     `config_version=1
 [servers.sessions]
 transport="http"
+transcript_proof=true
 url="${url}mcp"
 `,
   );

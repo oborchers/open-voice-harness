@@ -2,6 +2,7 @@ import { conversationId } from './backend-contracts';
 import {
   joinsVoiceContribution,
   parseId,
+  transcriptVerificationLimit,
   transcriptTitle,
   voiceContributionId,
   voiceOverlapOpen,
@@ -17,9 +18,10 @@ import type {
   SessionId,
   TranscriptEntry,
   TranscriptProofEntry,
+  PendingTranscriptProof,
+  TranscriptVerification,
   TranscriptInput,
   TypedMessageId,
-  UserTranscriptProof,
   VerifiedTranscriptEntry,
 } from './contracts';
 import { parseTranscriptInput } from './validation';
@@ -36,8 +38,19 @@ interface Row {
   value: string;
 }
 type Prepared = { sequence: number; model_value: string };
-const transcriptProofFields = `CAST(sequence AS TEXT) AS id,sequence,
-  json_extract(value,'$.time') AS time,json_extract(value,'$.text') AS text`;
+const transcriptReference = `CAST(sequence AS TEXT) AS id,sequence,json_extract(value,'$.time') AS time`;
+const modelTranscript = "json_extract(value,'$.role')='assistant'";
+const inlineTextBytes = 4096;
+
+interface TranscriptWindow {
+  start?: { sequence: number; time: string } | undefined;
+  through?: number;
+  typedOnly?: boolean;
+  response?: { providerGen: number; responseId?: string; toolRoundId?: string };
+}
+function reference({ id, sequence }: TranscriptProofEntry) {
+  return { id, sequence };
+}
 const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
   NOT IN ('tool_call','tool_result','agent_call')`;
 export interface LiveRecordingCheckpoint {
@@ -200,47 +213,103 @@ export class Conversations {
   voiceHistory(id: SessionId): TranscriptEntry[] {
     return this.rows(id, 0, Number.MAX_SAFE_INTEGER, true);
   }
-  userTranscript(
-    id: SessionId,
-    start: { sequence: number; time: string },
-    through = Number.MAX_SAFE_INTEGER,
-  ): UserTranscriptProof {
-    const previous = this.db
-      .query(
-        `SELECT sequence,json_extract(value,'$.time') AS time FROM transcript
-         WHERE session_id=? AND sequence>? AND sequence<=? AND json_extract(value,'$.role')='assistant'
-         ORDER BY sequence DESC LIMIT 1`,
-      )
-      .get(id, start.sequence, through) as typeof start | null;
-    const since = previous ?? start;
+  userTranscript(id: SessionId, options: TranscriptWindow): PendingTranscriptProof {
+    const { start, through = Number.MAX_SAFE_INTEGER, typedOnly } = options;
+    const requestedAt = this.clock.now();
+    const firstSequence = start?.sequence ?? 0;
+    const previous = this.previousModelContribution(id, firstSequence, through, options.response);
+    const boundary = previous ?? start;
     const entries = this.db
       .query(
-        `SELECT ${transcriptProofFields} FROM transcript
+        `SELECT ${transcriptReference},json_extract(value,'$.text') AS text FROM transcript
          WHERE session_id=? AND sequence>? AND sequence<=? AND json_extract(value,'$.role')='user'
-         AND json_extract(value,'$.origin') IN ('voice','typed') ORDER BY sequence`,
+         AND json_extract(value,'$.origin') IN ('typed',?) AND json_extract(value,'$.time')<=?
+         AND json_extract(value,'$.text')<>''
+         ORDER BY sequence`,
       )
-      .all(id, since.sequence, through) as TranscriptProofEntry[];
-    return {
+      .all(
+        id,
+        boundary?.sequence ?? firstSequence,
+        through,
+        typedOnly ? 'typed' : 'voice',
+        requestedAt,
+      ) as TranscriptProofEntry[];
+    const proof = {
       sessionId: id,
-      since: since.time,
+      since: boundary?.time ?? this.createdAt(id),
       sinceSequence: previous?.sequence ?? null,
+      requestedAt,
+    };
+    const first = entries[0];
+    if (
+      first &&
+      (entries.length > transcriptVerificationLimit ||
+        entries.some(({ text }) => new TextEncoder().encode(text).length > inlineTextBytes))
+    )
+      return {
+        ...proof,
+        entries: [],
+        overflow: true,
+        none: false,
+        references: [reference(first), ...entries.slice(1).map(reference)],
+      };
+    return {
+      ...proof,
       entries,
       none: entries.length === 0,
     };
   }
-  verifyTranscript(folder: string, id: SessionId, sequences: number[]): VerifiedTranscriptEntry[] {
-    if (!this.db.query('SELECT 1 FROM sessions WHERE id=? AND folder=?').get(id, folder))
-      throw new ConversationMissing('Conversation not found');
+  private previousModelContribution(
+    id: SessionId,
+    after: number,
+    through: number,
+    response: TranscriptWindow['response'],
+  ): { sequence: number; time: string } | null {
+    const responseIds = [response?.responseId, response?.toolRoundId].filter(Boolean);
     return this.db
       .query(
-        `SELECT ${transcriptProofFields}, CASE json_extract(value,'$.role')
+        `SELECT sequence,json_extract(value,'$.time') AS time FROM transcript
+         WHERE session_id=? AND sequence>? AND sequence<=? AND ${modelTranscript}
+         AND NOT (json_extract(value,'$.providerGen') IS ?
+          AND coalesce(json_extract(value,'$.responseId'),'') IN (SELECT value FROM json_each(?)))
+         ORDER BY sequence DESC LIMIT 1`,
+      )
+      .get(id, after, through, response?.providerGen ?? null, JSON.stringify(responseIds)) as {
+      sequence: number;
+      time: string;
+    } | null;
+  }
+  private createdAt(id: SessionId): string {
+    const result = this.db
+      .query('SELECT created_at FROM conversations WHERE session_id=?')
+      .get(id) as { created_at: string };
+    return result.created_at;
+  }
+  verifyTranscript(folder: string, id: SessionId, sequences: number[]): TranscriptVerification {
+    if (!this.db.query('SELECT 1 FROM sessions WHERE id=? AND folder=?').get(id, folder))
+      throw new ConversationMissing('Conversation not found');
+    const rows = this.db
+      .query(
+        `SELECT id,sequence,time,role,
+         CASE WHEN role IN ('user','typed') THEN json_extract(value,'$.text') END AS text
+         FROM (SELECT ${transcriptReference}, value, CASE json_extract(value,'$.role')
           WHEN 'user' THEN CASE json_extract(value,'$.origin')
             WHEN 'voice' THEN 'user' WHEN 'typed' THEN 'typed' ELSE 'agent' END
           WHEN 'assistant' THEN 'assistant' ELSE 'agent' END AS role
-         FROM transcript WHERE session_id=? AND sequence IN (SELECT value FROM json_each(?))
+         FROM transcript WHERE session_id=? AND sequence IN (SELECT value FROM json_each(?)))
          ORDER BY sequence`,
       )
-      .all(id, JSON.stringify(sequences)) as VerifiedTranscriptEntry[];
+      .all(id, JSON.stringify(sequences)) as (Omit<VerifiedTranscriptEntry, 'text'> & {
+      text: string | null;
+    })[];
+    const entries = rows.map(({ id, sequence, time, role, text }) => ({
+      id,
+      sequence,
+      time,
+      role,
+      ...(text === null ? {} : { text }),
+    }));
+    return { entries };
   }
   typedSequence(id: SessionId, message: TypedMessageId): number {
     const row = this.db

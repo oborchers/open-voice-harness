@@ -4,7 +4,7 @@
 
 ### Added
 
-- MCP tool requests from a call carry a verbatim user transcript proof. A local bearer with `transcript:verify` can verify the cited entries.
+- MCP servers can opt in to verbatim user transcript proof from conversation tool requests. A direct loopback caller with `transcript:verify` can verify the proof recorded for a call and read the cited entries.
 
 ## v0.8.0
 
