@@ -119,17 +119,15 @@ test('Gemini sends typed text directly during a call and uses the text model for
       state: 'completed',
       response: 'Text model answered.',
     });
-    expect(turns.at(-1)?.attachments).toContainEqual(
-      expect.objectContaining({ attachment: expect.objectContaining({ id: image.id }), data: png }),
-    );
+    expect(
+      turns.at(-1)?.attachments?.find(({ attachment }) => attachment.id === image.id),
+    ).toMatchObject({ data: png });
     expect(JSON.stringify(provider.frames)).not.toContain(png);
-    expect(runtime.store.conversations.history(id)).toContainEqual(
-      expect.objectContaining({
-        role: 'user',
-        text: 'Describe the image',
-        attachments: [expect.objectContaining({ kind: 'image', name: 'pixel.png' })],
-      }),
-    );
+    expect(
+      runtime.store.conversations
+        .history(id)
+        .find(({ text, role }) => role === 'user' && text === 'Describe the image')?.attachments,
+    ).toMatchObject([{ kind: 'image', name: 'pixel.png' }]);
   } finally {
     s.close();
   }
