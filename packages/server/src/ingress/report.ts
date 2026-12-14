@@ -41,6 +41,7 @@ export function sessionReport(
     thresholds,
     webrtc,
     callStartup: reportStartup(events),
+    call: reportCall(events, asOf),
     tail,
     findings: checks.findings,
     information: interruptions.information,
@@ -62,6 +63,30 @@ export function sessionReport(
   };
 }
 export type SessionReport = ReturnType<typeof sessionReport>;
+
+function reportCall(events: Event[], asOf: string) {
+  let start: Event | undefined;
+  let client: Event | undefined;
+  let end: Event | undefined;
+  for (const event of events) {
+    if (event.type === 'call.started') {
+      start = client = event;
+      end = undefined;
+    } else if (start && !end) {
+      if (event.type === 'call.client') client = event;
+      else if (['voice.finished', 'server.stopped', 'server.started'].includes(event.type))
+        end = event;
+    }
+  }
+  if (!start) return null;
+  const userAgent = eventData(client ?? start)['userAgent'];
+  return {
+    active: !end,
+    startedAt: start.time,
+    durationMs: Math.max(0, Date.parse(end?.time ?? asOf) - Date.parse(start.time)),
+    userAgent: typeof userAgent === 'string' && userAgent ? userAgent : null,
+  };
+}
 
 function idleEnabled(profile: RuntimeConfig['profile']): boolean {
   return (profile.idle?.policy ?? idleDefaults.policy) !== 'active';

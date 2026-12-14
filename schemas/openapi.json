@@ -1035,6 +1035,103 @@
         }
       }
     },
+    "/v1/call/end": {
+      "post": {
+        "operationId": "post__v1_call_end",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallEnd"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/session/connections": {
       "post": {
         "operationId": "post__v1_session_connections",
@@ -7881,6 +7978,33 @@
             "additionalProperties": false,
             "properties": {
               "type": {
+                "const": "keep_call"
+              },
+              "clientGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "playbackEpoch": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "type",
+              "clientGen",
+              "providerGen",
+              "playbackEpoch"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
                 "const": "call_start"
               },
               "clientGen": {
@@ -9043,6 +9167,11 @@
                 "type": "number",
                 "minimum": 0
               },
+              "remainingSeconds": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Remaining provider session time reported by the provider."
+              },
               "tokens": {
                 "$ref": "#/components/schemas/LiveUsageTokens"
               },
@@ -9558,7 +9687,7 @@
           },
           "message": {
             "type": "string",
-            "description": "Actionable local call startup error shown to the caller."
+            "description": "Local call notice shown to the caller."
           },
           "providerGen": {
             "type": "integer",
@@ -10241,7 +10370,20 @@
             "type": "number",
             "minimum": 0,
             "maximum": 86400,
-            "description": "End an active-policy conversation after this many quiet seconds. Zero disables it (default)."
+            "description": "End a call after this many seconds without speech, typed input or model output. Defaults to 600. Zero disables it."
+          },
+          "maxCallSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "Maximum wall-clock duration of a call, including reconnections. Defaults to 7200. Zero disables it."
+          },
+          "reconnectActivitySeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 86400,
+            "default": 300,
+            "description": "Require activity within this many seconds or ongoing work for a planned provider handover. Zero disables this activity requirement."
           }
         },
         "required": []
@@ -10910,6 +11052,19 @@
           "now",
           "pause",
           "silent"
+        ]
+      },
+      "CallEnd": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ended": {
+            "type": "boolean",
+            "description": "Whether a running call was ended."
+          }
+        },
+        "required": [
+          "ended"
         ]
       },
       "VoiceStatus": {
@@ -11933,6 +12088,7 @@
           "client_away",
           "shutdown",
           "client_replaced",
+          "provider_expired",
           "silence_timeout",
           "cost_limit"
         ]

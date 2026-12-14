@@ -33,7 +33,6 @@ test('a live idle tick and journal correlation use the same indexed queries afte
     signal() {},
     closeProvider() {},
     openProvider() {},
-    endSession() {},
   });
   const journal = new ToolCalls(store, id, ids);
   const request = {
@@ -71,8 +70,8 @@ test('a live idle tick and journal correlation use the same indexed queries afte
     expect(store.watermark() - watermark).toBe(100_000);
     const after = measure();
     expect(after).toEqual(before);
-    expect(after.tick).toHaveLength(3);
-    for (const index of ['records_live_calls', 'records_working_tasks', 'records_call_key']) {
+    expect(after.tick).toHaveLength(2);
+    for (const index of ['records_live_calls', 'records_call_key']) {
       const sql = [...after.tick, ...after.lookup].find((statement) => statement.includes(index))!;
       const bindings =
         index === 'records_call_key' ? [id, '', request.scope, request.providerCallId] : [id];

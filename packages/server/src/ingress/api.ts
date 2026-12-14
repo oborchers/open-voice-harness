@@ -55,9 +55,10 @@ import {
   type RemoteOAuth,
 } from './credentials';
 import type { ListenerAccess } from './access';
-import { eventStream } from './events';
+import { readEvents } from './events';
 import { setupRequired, setupRoute, type SetupControl } from './setup';
 import { capabilityRoute, type CapabilityControl } from './capabilities';
+import { callEnd } from './call-api';
 import { transcriptApi } from './transcript-api';
 
 export interface ApiOptions {
@@ -69,6 +70,7 @@ export interface ApiOptions {
   store: Store;
   conversations?: ConversationControl;
   conversationInputs?: ConversationInputControl;
+  endCall?: (owner?: string) => boolean;
   tokens: Tokens;
   watchToken?: (valid: () => boolean, expired: () => void) => () => void;
   config: EffectiveConfig;
@@ -188,12 +190,6 @@ function authenticatedOperation(request: Request, options: ApiOptions, operation
   return identity;
 }
 
-function cursor(request: Request, url: URL, watermark: number): number {
-  const raw =
-    request.headers.get('last-event-id') ?? url.searchParams.get('after') ?? String(watermark);
-  if (!/^\d+$/.test(raw)) throw new InputError('Invalid event cursor');
-  return Number(raw);
-}
 export function api(options: ApiOptions): (request: Request, peer?: string) => Promise<Response> {
   const state = apiState(options);
   const inputs = options.conversationInputs
@@ -292,29 +288,6 @@ function apiState(options: ApiOptions) {
   };
 }
 
-function readEvents(
-  request: Request,
-  url: URL,
-  options: ApiOptions,
-  identity: RequestIdentity,
-  current: () => SessionId,
-): Response {
-  const store = options.store;
-  const folder = store.session(options.sessionId).folder;
-  const own =
-    identity.kind === 'local-token'
-      ? { owner: identity.owner, principal: principal(identity) }
-      : undefined;
-  return eventStream(store, cursor(request, url, store.watermark()), request.signal, {
-    limit: options.config.values.profile.event_replay_limit ?? 10000,
-    scope: { folder, ...(own ? { own } : {}) },
-    ...(identity.kind === 'operator'
-      ? { currentSession: options.conversations ? current : () => options.sessionId }
-      : {}),
-    ...(identity.kind !== 'local' ? { valid: identity.valid, watch: identity.watch } : {}),
-  });
-}
-
 function apiHandler(
   options: ApiOptions,
   route: (request: Request, identity: RequestIdentity) => Promise<Response>,
@@ -333,6 +306,7 @@ function apiHandler(
         const response = await options.mcpSettings(request, identity, peer);
         return validIdentity(identity) ? response : revoked();
       }
+      if (operation === 'call-end') return callEnd(request, options, identity, peer);
       if (operation === 'setup-read' || operation === 'setup-write')
         return await authorizedSetup(request, options, identity, operation, peer);
       return await protectedRoute(request, options, identity, operation, { route, peer });

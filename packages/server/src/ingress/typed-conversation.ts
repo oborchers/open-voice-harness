@@ -124,9 +124,9 @@ export class TypedConversation {
       return id;
     });
     if (fresh) {
-      const start = this.options.audio().callState.active
-        ? store.voice.transcriptStart(session)
-        : undefined;
+      const audio = this.options.audio();
+      audio.typedActivity(true);
+      const start = audio.callState.active ? store.voice.transcriptStart(session) : undefined;
       this.tail = this.tail.then(() => this.run(id, start));
     }
     return store.typed.get(id)!;
@@ -232,6 +232,7 @@ export class TypedConversation {
       this.voiceContext(message);
       const answer = await cancellable(this.answer(message, signal, start), signal);
       signal.throwIfAborted();
+      if (answer.trim()) this.options.audio().typedActivity(false);
       store.transaction(() => {
         if (this.options.audio().callState.active && this.canInject)
           this.options.messages.reply(id, answer, id);

@@ -4,7 +4,15 @@
 
 ### Added
 
+- End the active call from the server with `ovh call end` or `POST /v1/call/end`.
+- The idle warning offers **Continue**, sent as `keep_call`. Provider expiry reports `provider_expired` when it ends the call.
 - MCP servers can opt in to verbatim user transcript proof from conversation tool requests. A direct loopback caller with `transcript:verify` can verify the proof recorded for a call and read the cited entries.
+
+### Changed
+
+- Calls end after 600 seconds without conversation activity or 7200 seconds of total time. The activity window for a planned provider handover is 300 seconds. Set each limit to 0 to disable it.
+- An `expired` provider session ends the call unless a tool, agent or remote MCP task is still working.
+- Paused calls ignore model output after the user idle deadline. Ongoing work can extend that deadline by up to 30 minutes.
 
 ## v0.8.0
 

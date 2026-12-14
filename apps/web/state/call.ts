@@ -6,6 +6,8 @@ export interface CallState {
   phase: Phase;
   status: string;
   message?: string;
+  idleWarning?: string;
+  providerWarning?: string;
   context?: AudioContext;
   muted?: boolean;
   /** Provider audio is coming out of this device. */
@@ -23,9 +25,11 @@ const phaseLabels: Record<Phase, string> = {
 };
 const notices: Record<string, string> = {
   silence_timeout: 'Conversation ended after a long silence. Start again to continue.',
+  call_ended: 'The call was ended on the server.',
   client_outdated: 'Browser client outdated. Reload this page before starting again.',
   instructions_too_long: 'Live instructions exceed the startup budget. Run ovh doctor for details.',
   provider_ended: 'The voice provider ended the conversation.',
+  provider_expired: 'The voice provider’s time limit was reached.',
   provider_unavailable:
     'The voice provider refused the connection. Check your API key under Settings > API keys, then try again.',
   lost: 'The connection was lost. Start again to continue.',

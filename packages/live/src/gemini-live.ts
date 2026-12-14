@@ -280,6 +280,7 @@ export class GeminiLive implements LiveAdapter {
     if (text(object(content['interimInputTranscription'])['text'])) {
       this.observeInput();
       this.busy(true);
+      this.emit({ type: 'userActivity', providerGen: this.generation, observation: 'observed' });
     }
     for (const [field, role] of [
       ['inputTranscription', 'user'],

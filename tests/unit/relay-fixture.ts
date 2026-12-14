@@ -101,7 +101,13 @@ export function fixture(
         sent
           .filter((data): data is string => typeof data === 'string')
           .map(
-            (data) => JSON.parse(data) as { type: string; resumeToken?: string; reason?: string },
+            (data) =>
+              JSON.parse(data) as {
+                type: string;
+                resumeToken?: string;
+                reason?: string;
+                message?: string;
+              },
           ),
     };
     value.link = {

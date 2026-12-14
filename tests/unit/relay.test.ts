@@ -168,6 +168,7 @@ test('a resumed browser receives the latest context reading from the same provid
       reading: contextReading,
     };
     expect(next.controls()).toContainEqual(expected);
+    f.emit({ type: 'transcript', providerGen, role: 'user', text: 'Recent speech' });
     f.emit({ type: 'closed', providerGen, reason: 'transport_closed' });
     f.time.advance(3000);
     expect(f.state().providerGen).toBeGreaterThan(providerGen);
@@ -239,7 +240,7 @@ test('invalid resume is a new takeover without buffered audio', () => {
   expect(f.state().playbackEpoch).toBe(2);
   f.done();
 });
-test('expiry and closed restore roles and external state; no fabricated rollover', () => {
+test('scheduled renewal restores roles and external state; a reported expiry ends the call', () => {
   const f = fixture();
   const a = f.client();
   f.hello(a);
@@ -268,7 +269,8 @@ test('expiry and closed restore roles and external state; no fabricated rollover
   expect(f.inputs[1]!.stateBrief).toMatchObject({ source: 'runtime', kind: 'state' });
   f.emit({ type: 'closed', providerGen: 2, reason: 'expired' });
   f.time.advance(5000);
-  expect(f.inputs).toHaveLength(3);
+  expect(f.inputs).toHaveLength(2);
+  expect(a.controls().at(-1)).toMatchObject({ reason: 'provider_expired' });
   f.time.advance(60000);
   expect(f.injected.some((item) => item.mode === 'silent')).toBe(false);
   f.done();
@@ -294,7 +296,7 @@ test('provider failures have bounded retries and cancel every timer', () => {
   g.done();
 });
 test('ten renewals share one hard budget; explicit start can open again', () => {
-  const f = fixture({ maxSessionSeconds: 15 });
+  const f = fixture({ maxSessionSeconds: 15, idle: { reconnectActivitySeconds: 0 } });
   const a = f.client();
   f.hello(a);
   for (let i = 0; i < 10; i++) {
@@ -602,6 +604,7 @@ test('provider renewal drops old-generation recovery PCM before the next resume'
   const f = fixture();
   const a = f.client();
   f.hello(a);
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
   f.output(100);
   f.emit({
     type: 'ready',
@@ -624,7 +627,7 @@ test('provider renewal drops old-generation recovery PCM before the next resume'
   f.done();
 });
 
-test('already expired provider connections retry with growing spacing until canceled', () => {
+test('a provider connection already past its expiry ends without retry', () => {
   const f = fixture();
   let connects = 0;
   f.live.connect = (input) => {
@@ -634,18 +637,14 @@ test('already expired provider connections retry with growing spacing until canc
   const a = f.client();
   f.hello(a);
   f.time.advance(20000);
-  expect(connects).toBe(7);
-  expect(a.controls().at(-1)).toMatchObject({ reason: 'reconnecting' });
-  expect(a.closes).toBe(0);
-  f.relay.receive(a.link, JSON.stringify({ type: 'finish' }));
-  f.time.advance(120000);
-  expect(connects).toBe(7);
+  expect(connects).toBe(1);
+  expect(a.controls().at(-1)).toMatchObject({ reason: 'provider_expired' });
   expect(a.closes).toBe(1);
   f.done();
 });
 
 test('provider transport loss stops after ten retries even when a second tab starts', () => {
-  const f = fixture();
+  const f = fixture({ idle: { safetyCloseAfterSeconds: 0 } });
   const connect = f.live.connect.bind(f.live);
   f.live.connect = (input) => {
     if (input.providerGen === 11) connect(input);
@@ -679,7 +678,10 @@ test('provider transport loss stops after ten retries even when a second tab sta
 
 test('near-future expiry has a minimum connection interval and a persistent renewal ceiling', () => {
   for (const expirySeconds of [1, 4]) {
-    const f = fixture({ recovery: { renewalMinSeconds: 5, maxRenewals: 2 } });
+    const f = fixture({
+      idle: { reconnectActivitySeconds: 0 },
+      recovery: { renewalMinSeconds: 5, maxRenewals: 2 },
+    });
     const opened: number[] = [];
     f.live.connect = (input) => {
       opened.push(Date.parse(f.time.clock.now()));

@@ -282,6 +282,7 @@ export type ProviderFailure =
   | 'command'
   | 'rejected'
   | 'ended'
+  | 'go_away'
   | 'transport_lost'
   | 'provider_expired'
   | 'provider_failure'
@@ -299,6 +300,7 @@ export function providerFailure(event: LiveEvent): ProviderFailure | undefined {
     if (['content', 'remote_hangup', 'close_requested'].includes(event.reason ?? ''))
       return 'ended';
     if (event.reason === 'expired') return 'provider_expired';
+    if (event.reason === 'go_away') return 'go_away';
     return event.reason === 'transport_closed' ? 'transport_lost' : 'provider_failure';
   }
 }

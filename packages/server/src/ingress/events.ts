@@ -1,3 +1,6 @@
+import { InputError } from '@ovh/core/contracts';
+import type { EffectiveConfig } from '@ovh/core/contracts';
+import { principal, type RequestIdentity } from './credentials';
 import { CursorExpired, ownsResource } from '@ovh/core';
 import type { EventScope, Store } from '@ovh/core';
 import { textPage, type Event, type JsonValue, type SessionId } from '@ovh/core/contracts';
@@ -157,4 +160,33 @@ function eventBody(store: Store, after: number, signal: AbortSignal, options: St
     },
     { highWaterMark: 0 },
   );
+}
+
+function cursor(request: Request, url: URL, watermark: number): number {
+  const raw =
+    request.headers.get('last-event-id') ?? url.searchParams.get('after') ?? String(watermark);
+  if (!/^\d+$/.test(raw)) throw new InputError('Invalid event cursor');
+  return Number(raw);
+}
+export function readEvents(
+  request: Request,
+  url: URL,
+  options: { store: Store; sessionId: SessionId; config: EffectiveConfig; conversations?: object },
+  identity: RequestIdentity,
+  current: () => SessionId,
+): Response {
+  const store = options.store;
+  const folder = store.session(options.sessionId).folder;
+  const own =
+    identity.kind === 'local-token'
+      ? { owner: identity.owner, principal: principal(identity) }
+      : undefined;
+  return eventStream(store, cursor(request, url, store.watermark()), request.signal, {
+    limit: options.config.values.profile.event_replay_limit ?? 10000,
+    scope: { folder, ...(own ? { own } : {}) },
+    ...(identity.kind === 'operator'
+      ? { currentSession: options.conversations ? current : () => options.sessionId }
+      : {}),
+    ...(identity.kind !== 'local' ? { valid: identity.valid, watch: identity.watch } : {}),
+  });
 }

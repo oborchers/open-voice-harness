@@ -1,0 +1,226 @@
+import { idleDefaults } from '@ovh/core';
+import type { Store } from '@ovh/core';
+import type {
+  ClientLink,
+  LiveAdapter,
+  LiveEvent,
+  RuntimeConfig,
+  Scheduler,
+  SessionId,
+} from '@ovh/core/contracts';
+
+type CallLimit = 'silence_timeout' | 'time_limit';
+export type RecoveryKind = 'control' | 'loss' | 'handover';
+const pausedWorkGraceMs = 30 * 60 * 1000;
+export class CallOwnerMismatch extends Error {}
+
+/** Call deadlines survive provider and browser reconnects. Only conversation evidence renews idle time. */
+export class CallGuard {
+  private readonly idleMs: number;
+  private readonly maxMs: number;
+  private readonly recentMs: number;
+  private readonly warningMs: number;
+  private caller: string | undefined;
+  private startedAt: number | undefined;
+  private lastActivity: number | undefined;
+  private lastUserInput: number | undefined;
+  private continuedAt: number | undefined;
+  private idleResetAt: number | undefined;
+  private microphonePaused = false;
+  private attentionHeld = false;
+  private established = false;
+  private warned = false;
+  private expiryWarned = false;
+  private cancelIdle: (() => void) | undefined;
+  private cancelMax: (() => void) | undefined;
+
+  constructor(
+    private readonly options: {
+      profile: RuntimeConfig['profile'];
+      store: Store;
+      sessionId: SessionId;
+      scheduler: Scheduler;
+      live: LiveAdapter;
+      backgroundWork?: () => boolean;
+    },
+    private readonly actions: {
+      signal(reason: string, message?: string): void;
+      end(reason: CallLimit): void;
+    },
+  ) {
+    const config = { ...idleDefaults, ...options.profile.idle };
+    this.idleMs = config.safetyCloseAfterSeconds * 1000;
+    this.maxMs = config.maxCallSeconds * 1000;
+    this.recentMs = config.reconnectActivitySeconds * 1000;
+    this.warningMs = Math.min(30000, this.idleMs / 2);
+  }
+
+  claim(link: ClientLink): void {
+    const { store, sessionId } = this.options;
+    this.caller = link.caller;
+    store.recordEvent(sessionId, this.startedAt === undefined ? 'call.started' : 'call.client', {
+      userAgent: link.userAgent ?? null,
+    });
+    if (this.startedAt !== undefined) return;
+    this.startedAt = this.now();
+    this.lastUserInput = this.startedAt;
+    this.attentionHeld = false;
+    if (this.idleMs) this.scheduleIdle();
+    if (this.maxMs) this.scheduleMax();
+  }
+
+  ownedBy(owner: string): boolean {
+    return this.caller === owner;
+  }
+
+  private now(): number {
+    return this.options.store.voice.now();
+  }
+
+  hasWork(): boolean {
+    return this.now() < this.workDeadline() && this.runningWork();
+  }
+
+  private runningWork(): boolean {
+    const { live, store, sessionId, backgroundWork } = this.options;
+    return (
+      live.immediateWork === true ||
+      store.voice.hasLiveCalls(sessionId) ||
+      store.hasWorkingTasks(sessionId) ||
+      store.remoteMcp.hasRunning(sessionId) ||
+      backgroundWork?.() === true
+    );
+  }
+
+  private notice(reason: string, key: string): void {
+    const { strings, language } = this.options.profile;
+    this.actions.signal(reason, strings[`${key}_${language?.split('-')[0]}`] ?? strings[key]);
+  }
+
+  providerOpening(): void {
+    this.expiryWarned = false;
+  }
+
+  observe(event: LiveEvent): void {
+    if (event.type === 'transcript' && event.text.trim()) this.activity(event.role === 'user');
+    if (event.type === 'userActivity' && event.observation === 'observed') this.activity(true);
+    if (event.type === 'outputTurn' && event.endPosition > event.startPosition) this.activity();
+    if (event.type === 'usage') this.warnExpiry(event.remainingSeconds);
+  }
+
+  private warnExpiry(remaining?: number): void {
+    if (remaining === undefined || remaining > 30 || remaining <= 0 || this.expiryWarned) return;
+    this.expiryWarned = true;
+    this.notice('provider_expiring', 'call_provider_expiring');
+  }
+
+  activity(userInput = false): void {
+    if (this.startedAt === undefined || (!userInput && this.holdAttention())) return;
+    this.lastActivity = this.now();
+    if (userInput) {
+      this.lastUserInput = this.lastActivity;
+      this.attentionHeld = false;
+    }
+    this.resetIdle();
+  }
+
+  keepCall(): void {
+    if (this.startedAt === undefined) return;
+    this.continuedAt = this.now();
+    this.resetIdle();
+  }
+
+  private resetIdle(): void {
+    this.idleResetAt = this.now();
+    if (!this.warned) return;
+    this.warned = false;
+    this.cancelIdle?.();
+    this.scheduleIdle();
+    this.actions.signal('idle_warning_cleared');
+  }
+
+  microphone(state: 'on' | 'off' | 'paused'): void {
+    if (state === 'on' && this.microphonePaused) this.holdAttention();
+    this.microphonePaused = state !== 'on';
+  }
+
+  holdAttention(): boolean {
+    this.attentionHeld ||=
+      this.idleMs > 0 &&
+      this.startedAt !== undefined &&
+      this.microphonePaused &&
+      this.now() - (this.lastUserInput ?? this.startedAt) >= this.idleMs;
+    return this.attentionHeld;
+  }
+
+  providerReady(): void {
+    this.established = true;
+  }
+
+  mayRecover(kind: RecoveryKind): boolean {
+    const window = kind === 'handover' ? this.recentMs : this.idleMs;
+    const activity = kind === 'control' ? (this.idleResetAt ?? this.startedAt) : this.lastActivity;
+    return (
+      !this.established ||
+      window === 0 ||
+      (activity !== undefined && this.now() - activity <= window) ||
+      this.hasWork()
+    );
+  }
+
+  private workDeadline(): number {
+    if (!this.microphonePaused || !this.idleMs || this.lastUserInput === undefined) return Infinity;
+    return Math.max(this.lastUserInput, this.continuedAt ?? 0) + this.idleMs + pausedWorkGraceMs;
+  }
+
+  private scheduleMax(): void {
+    const remaining = this.startedAt! + this.maxMs - this.now();
+    if (remaining <= 0) this.actions.end('time_limit');
+    else this.cancelMax = this.options.scheduler.after(remaining, () => this.scheduleMax());
+  }
+
+  private scheduleIdle(): void {
+    const now = this.now();
+    const workDeadline = this.workDeadline();
+    const working = this.runningWork();
+    const untilWorkWarning = workDeadline - this.warningMs - now;
+    if (working && untilWorkWarning > 0) {
+      this.idleResetAt = now;
+      this.cancelIdle = this.options.scheduler.after(Math.min(1000, untilWorkWarning), () =>
+        this.scheduleIdle(),
+      );
+      if (this.warned) {
+        this.warned = false;
+        this.actions.signal('idle_warning_cleared');
+      }
+      return;
+    }
+    const idleDeadline = (this.idleResetAt ?? this.startedAt!) + this.idleMs;
+    const remaining = (working ? workDeadline : Math.min(workDeadline, idleDeadline)) - now;
+    if (remaining <= 0) {
+      this.actions.end('silence_timeout');
+      return;
+    }
+    const beforeWarning = remaining - this.warningMs;
+    const delay = beforeWarning > 0 ? beforeWarning : remaining;
+    this.cancelIdle = this.options.scheduler.after(delay, () => this.scheduleIdle());
+    if (beforeWarning <= 0 && !this.warned) {
+      this.warned = true;
+      this.notice('idle_warning', 'call_idle_warning');
+    }
+  }
+
+  close(): void {
+    this.cancelIdle?.();
+    this.cancelMax?.();
+    this.cancelIdle = this.cancelMax = undefined;
+    this.caller = undefined;
+    this.startedAt =
+      this.lastActivity =
+      this.lastUserInput =
+      this.idleResetAt =
+      this.continuedAt =
+        undefined;
+    this.warned = this.established = this.microphonePaused = false;
+  }
+}

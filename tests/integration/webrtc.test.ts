@@ -392,7 +392,7 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   expect(configuredLive(config.values)).toBeInstanceOf(GptWebRtc);
   expect(config.values.profile.idle?.policy).toBe('active');
   expect(config.values.profile.live.adapters?.['gpt-live']?.maxSessionSeconds).toBeUndefined();
-  expect(config.values.profile.idle?.safetyCloseAfterSeconds).toBe(0);
+  expect(config.values.profile.idle?.safetyCloseAfterSeconds).toBe(600);
   expect(config.values.profile.idle?.standbyAfterSeconds).toBe(5);
   const p = peer();
   const app = start(options('', example), { webRtc: p.provider });
@@ -540,6 +540,11 @@ test('unclaimed, stale and duplicate offers cannot create extra provider session
   b.send({ type: 'webrtc_offer', ...g, providerGen: 0, sdp: offer });
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
   await b.until('connection', 'webrtc_answer');
+  await b.until('ready');
+  p.sockets[0]!.send(
+    JSON.stringify({ type: 'session.input_transcript.delta', delta: 'Recent speech' }),
+  );
+  await b.until('transcript');
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
@@ -765,6 +770,10 @@ test('WebRTC reconnects with a slow tool and an approval still pending', async (
   });
   await b.until('connection', 'webrtc_answer');
   await b.until('ready');
+  p.sockets[0]!.send(
+    JSON.stringify({ type: 'session.input_transcript.delta', delta: 'Recent speech' }),
+  );
+  await b.until('transcript');
   expect(p.requests[0]?.body).not.toHaveProperty('session.delegation.acknowledgement_delay_ms');
   const progress = p.wait('session.commentary.append');
   const pending = p.wait('response.item.create');
@@ -874,4 +883,64 @@ test('close-only retries report unconfirmed finalization when the provider never
   expect(session.close()).rejects.toThrow('finalization unconfirmed');
   expect(p.requests).toHaveLength(1);
   expect(p.attached).toHaveLength(2);
+});
+
+test('the local call-end endpoint closes the attached WebRTC provider session', async () => {
+  const rtc = peer();
+  const runtime = start(options(), { webRtc: rtc.provider });
+  cleanup.push(() => runtime.close());
+  const call = browser(runtime.url);
+  await call.opened;
+  call.send({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] });
+  const { clientGen, providerGen, playbackEpoch } = await call.until('welcome');
+  await call.until('rtc.offer_requested');
+  call.send({ type: 'webrtc_offer', clientGen, providerGen, playbackEpoch, sdp: offer });
+  await call.until('ready');
+
+  const closed = rtc.wait('session.close');
+  const response = await fetch(new URL('/v1/call/end', runtime.url), { method: 'POST' });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ended: true });
+  await closed;
+  await rtc.finalized;
+  await call.closed;
+  expect(rtc.requests).toHaveLength(1);
+  expect(rtc.attached).toHaveLength(1);
+});
+
+test('WebRTC provider expiry closes the call, even after speech, and rejects automatic resume', async () => {
+  const rtc = peer();
+  const runtime = start(options(), { webRtc: rtc.provider });
+  cleanup.push(() => runtime.close());
+  const call = browser(runtime.url);
+  await call.opened;
+  call.send({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] });
+  const welcome = await call.until('welcome');
+  await call.until('rtc.offer_requested');
+  const { clientGen, providerGen, playbackEpoch, resumeToken } = welcome;
+  call.send({ type: 'webrtc_offer', clientGen, providerGen, playbackEpoch, sdp: offer });
+  await call.until('ready');
+  rtc.sockets[0]!.send(JSON.stringify({ type: 'session.input_transcript.delta', delta: 'Hello' }));
+  await call.until('transcript');
+  rtc.sockets[0]!.send(
+    JSON.stringify({
+      type: 'session.usage.updated',
+      usage: { seconds: 115 },
+      limits: { session: { remaining_seconds: 24 } },
+    }),
+  );
+  expect(await call.until('connection', 'provider_expiring')).toHaveProperty(
+    'message',
+    expect.any(String),
+  );
+  rtc.sockets[0]!.send(JSON.stringify({ type: 'session.closed', reason: 'expired' }));
+  await call.until('connection', 'provider_expired');
+  await call.closed;
+
+  const stale = browser(runtime.url);
+  await stale.opened;
+  stale.send({ type: 'hello', version: 1, capabilities: ['rtc'], resumeToken });
+  await stale.until('connection', 'provider_expired');
+  await stale.closed;
+  expect(rtc.requests).toHaveLength(1);
 });

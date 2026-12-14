@@ -1,12 +1,12 @@
 import { connect } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { taskText, effectiveConfig } from '@ovh/core';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import { report } from '@ovh/server';
+import { formatReport, report } from '@ovh/server';
 import { FakeAgent } from '@ovh/agents';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts';
@@ -15,6 +15,8 @@ import { gptSockets } from '../live/transport';
 import { scheduler } from '../../packages/server/src/platform/provider';
 import { fixture as relayFixture } from '../unit/relay-fixture';
 import { listen } from '../../packages/server/src/platform/listener';
+import { provider as gptPeer } from './live-tool-helper';
+import { main } from '../../apps/cli';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -35,7 +37,13 @@ function options(live = false) {
   return { cwd: root, home, port: 0 };
 }
 function browser(url: string) {
-  const socket = new WebSocket(url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
+  const Socket = WebSocket as unknown as {
+    new (url: string, options: Bun.WebSocketOptions): WebSocket;
+  };
+  const socket = new Socket(url.replace('http:', 'ws:') + 'v1/audio', {
+    protocols: ['ovh.audio.v1'],
+    headers: { 'User-Agent': 'OVH audio test browser' },
+  });
   socket.binaryType = 'arraybuffer';
   const queue: unknown[] = [];
   const waiting: ((value: unknown) => void)[] = [];
@@ -344,7 +352,7 @@ test('provider WebSocket classifies real HTTP upgrade rejection separately from 
 test('a large socket burst drains in order without losing or resending frames', async () => {
   const count = 256;
   const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
-    authorize: () => ({ localBrowser: false }),
+    authorize: () => ({ localBrowser: false, caller: 'test' }),
     relay: {
       attach(link) {
         for (let index = 0; index < count; index++) {
@@ -382,7 +390,7 @@ test('a stalled TCP receiver reaches the send queue limit', async () => {
     complete = resolve;
   });
   const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
-    authorize: () => ({ localBrowser: false }),
+    authorize: () => ({ localBrowser: false, caller: 'test' }),
     relay: {
       attach(link) {
         const frame = new Uint8Array(48000);
@@ -465,7 +473,7 @@ test('real socket resumes with a rotated token and same provider, while old-gene
     detached = resolve;
   });
   const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
-    authorize: () => ({ localBrowser: false }),
+    authorize: () => ({ localBrowser: false, caller: 'test' }),
     relay: {
       attach: (link) => f.relay.attach(link),
       receive: (link, data) => f.relay.receive(link, data),
@@ -768,3 +776,94 @@ test('agent completion wakes a closed provider through the shared signal and inj
   client.socket.send(JSON.stringify({ type: 'finish' }));
   await client.closed;
 }, 10000);
+
+test('ovh call end finds an ephemeral listener, closes Live, and leaves call details in the report', async () => {
+  const launch = options();
+  const command = ['call', 'end', '--home', launch.home];
+  const missing = await Promise.resolve(main(command)).catch((error: unknown) => error);
+  expect(String(missing)).toContain('No running OVH server');
+  writeFileSync(
+    join(launch.home, 'config.toml'),
+    'config_version=1\n[auth]\ntoken_env="OVH_TEST_CALL_CONTROL_TOKEN"\n',
+  );
+  process.env['OVH_TEST_CALL_CONTROL_TOKEN'] = 'synthetic-call-control-token-for-testing';
+  cleanup.push(() => {
+    delete process.env['OVH_TEST_CALL_CONTROL_TOKEN'];
+  });
+  const runtime = start(launch);
+  cleanup.push(() => runtime.close());
+  const client = browser(runtime.url);
+  await client.opened;
+  client.socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  expect(await client.next()).toMatchObject({ type: 'welcome' });
+  expect(await client.next()).toMatchObject({ type: 'ready' });
+  const running = report(launch);
+  expect(running.call).toMatchObject({ active: true, userAgent: 'OVH audio test browser' });
+  expect(typeof running.call?.startedAt).toBe('string');
+  expect(running.call?.durationMs).toBeGreaterThanOrEqual(0);
+  expect(formatReport(running)).toContain('Call: {"active":true');
+
+  const end = async () => {
+    const child = Bun.spawn(
+      [process.execPath, 'apps/cli/index.ts', 'call', 'end', '--home', launch.home],
+      {
+        stdout: 'pipe',
+        stderr: 'pipe',
+      },
+    );
+    const [exit, out, error] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect({ exit, error }).toEqual({ exit: 0, error: '' });
+    return out.trim();
+  };
+  expect(await end()).toBe('Call ended.');
+  expect(await client.next()).toMatchObject({ type: 'connection', reason: 'call_ended' });
+  await client.closed;
+  const finished = report(launch).call;
+  expect(finished).toMatchObject({ active: false, startedAt: running.call?.startedAt });
+  expect(finished?.durationMs).toBeGreaterThanOrEqual(running.call!.durationMs);
+  const log = spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    await main(command);
+    expect(log).toHaveBeenCalledWith('No call is running.');
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test.each([false, true])(
+  'GPT-Live WebSocket reconnect after recent transcript: %s',
+  async (active) => {
+    const peer = gptPeer();
+    const runtime = start(options(true), { liveSockets: peer.factory });
+    cleanup.push(() => runtime.close());
+    const c = browser(runtime.url);
+    await c.opened;
+    c.socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+    expect(await c.next()).toMatchObject({ type: 'welcome' });
+    expect(await c.next()).toMatchObject({ type: 'ready' });
+    if (active) {
+      peer.receive({ type: 'session.input_transcript.delta', delta: 'Recent speech' });
+      expect(await c.next()).toMatchObject({ type: 'transcript', role: 'user' });
+    }
+    peer.disconnect();
+    if (active) {
+      for (;;) {
+        const event = (await c.next()) as { type: string; providerGen?: number };
+        if (event.type === 'ready') {
+          expect(event.providerGen).toBe(2);
+          break;
+        }
+      }
+    } else {
+      expect(await c.next()).toMatchObject({ type: 'connection', reason: 'provider_ended' });
+      await c.closed;
+    }
+    expect(peer.requests.filter((request) => request['type'] === 'session.start')).toHaveLength(
+      active ? 2 : 1,
+    );
+  },
+);

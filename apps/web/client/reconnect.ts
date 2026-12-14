@@ -1,6 +1,12 @@
 import { retryDelay } from '@ovh/core/contracts';
-import type { AudioWelcome, ClientLink, PlaybackProgress, Scheduler } from '@ovh/core/contracts';
-import type { ClientPorts } from './ports';
+import type {
+  AudioSignal,
+  AudioWelcome,
+  ClientLink,
+  PlaybackProgress,
+  Scheduler,
+} from '@ovh/core/contracts';
+import type { ClientPorts, VoiceDevice } from './ports';
 
 /** Socket generations suppress late close/data callbacks from replaced links. */
 export class Reconnect {
@@ -94,7 +100,40 @@ export function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | un
       'invalid_audio_control',
       'taken_over',
       'provider_ended',
+      'provider_expired',
+      'call_ended',
+      'silence_timeout',
+      'time_limit',
     ].includes(reason) ||
     (!welcome && ['cost_limit', 'limit', 'provider_limit', 'wake_limit'].includes(reason))
   );
+}
+
+export function callWarning(
+  event: AudioSignal,
+  device: VoiceDevice | undefined,
+  ports: Pick<ClientPorts, 'status'>,
+): boolean {
+  if (event.reason === 'idle_warning_cleared') ports.status(event.reason);
+  else if (event.reason === 'idle_warning' || event.reason === 'provider_expiring') {
+    ports.status(event.reason, event.message);
+    if (event.message) void device?.say?.(event.message).catch(() => {});
+  } else return false;
+  return true;
+}
+
+export async function endTone(
+  device: VoiceDevice | undefined,
+  reason: string,
+  everReady: boolean,
+): Promise<void> {
+  const tone = endingSound(reason, everReady);
+  if (tone) await device?.play(tone).catch(() => {});
+}
+
+function endingSound(reason: string, everReady: boolean): string | undefined {
+  if (reason === 'silence_timeout') return 'standby';
+  if (reason === 'ended' || reason === 'call_ended') return 'ended';
+  const quiet = ['taken_over', 'limit', 'time_limit', 'cost_limit', 'provider_limit', 'wake_limit'];
+  if (everReady && !quiet.includes(reason)) return 'lost';
 }

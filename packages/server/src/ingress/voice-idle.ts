@@ -23,7 +23,6 @@ export class VoiceIdle {
   private cancel: (() => void) | undefined;
   private readonly unsubscribe: (() => void) | undefined;
   private lastActivity: number;
-  private lastAgentActivity = 0;
   private speaking = false;
   private outputPlaying = false;
   private outputObserved = false;
@@ -50,11 +49,11 @@ export class VoiceIdle {
       attention?: AttentionSignal;
       state(): { ready: boolean; active: boolean; away: boolean; started: boolean };
       closeProvider(): void;
-      endSession(): void;
       openProvider(): void;
       signal(power: string): void;
       stopPlayback?(): void;
       pause?(): void;
+      holdAttention?(): boolean;
     },
   ) {
     this.delivery = options.attention?.take
@@ -111,17 +110,12 @@ export class VoiceIdle {
       this.options.store.voice.hasLiveCalls(this.options.id)
     );
   }
-  private agentWorking(): boolean {
-    return this.settings.policy === 'active' && this.options.store.hasWorkingTasks(this.options.id);
-  }
   private decision(away: boolean) {
     const busy = this.busy();
     if (busy) this.activity();
-    const agentWorking = this.agentWorking();
-    if (agentWorking) this.lastAgentActivity = this.now();
     return this.policy.decide({
-      quietSeconds: (this.now() - Math.max(this.lastActivity, this.lastAgentActivity)) / 1000,
-      busy: busy || agentWorking,
+      quietSeconds: (this.now() - this.lastActivity) / 1000,
+      busy,
       away,
       standby: this.power === 'standby' || this.standbyRequested,
       canStandby: this.options.live.power !== undefined,
@@ -137,10 +131,7 @@ export class VoiceIdle {
     if (!state.ready || this.power === 'closed' || this.power === 'waking') return;
     if (this.atPause(state.away)) o.pause?.();
     const decision = this.decision(state.away);
-    if (decision === 'timeout') {
-      this.transition('timeout');
-      o.endSession();
-    } else if (decision === 'closed') {
+    if (decision === 'closed') {
       this.transition('closed');
       o.closeProvider();
       o.signal('closed');
@@ -322,6 +313,7 @@ export class VoiceIdle {
   private deliver(): void {
     const o = this.options,
       state = o.state();
+    if (o.holdAttention?.()) return;
     if (!state.active || this.power === 'standby') {
       if (this.pending === 'silent') return;
       if (this.policy.message(this.power === 'standby') === 'queued') {

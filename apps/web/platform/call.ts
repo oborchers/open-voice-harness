@@ -14,6 +14,7 @@ export interface Call {
   stopPlayback(): void;
   mute(muted: boolean): void;
   finish(this: void): void;
+  keepCall?(this: void): void;
   resumeAudio?(this: void): void;
   watch?(): () => void;
 }
@@ -23,6 +24,7 @@ interface CallClient {
   start(): Promise<void>;
   stopPlayback(): void;
   finish(): Promise<void>;
+  keepCall?(): void;
   audioInterrupted?(): boolean;
   resumeAudio?(): Promise<void> | undefined;
 }
@@ -87,12 +89,23 @@ const voiceClient: ClientFactory = (status, claim, { mobile, record, health, out
   });
 
 function callSignals(mobile: MobileCall | undefined, changed: () => void) {
-  const values: Pick<CallState, 'playing' | 'context'> = {};
+  const values: Pick<CallState, 'playing' | 'context' | 'idleWarning' | 'providerWarning'> = {};
   return {
     values,
     reset(this: void) {
       delete values.playing;
       delete values.context;
+      delete values.idleWarning;
+      delete values.providerWarning;
+    },
+    warning(this: void, key: string, detail?: string) {
+      if (key === 'idle_warning_cleared') delete values.idleWarning;
+      else if (key === 'idle_warning') values.idleWarning = detail ?? 'The call is about to end.';
+      else if (key === 'provider_expiring')
+        values.providerWarning = detail ?? 'The voice provider is about to disconnect.';
+      else return false;
+      changed();
+      return true;
     },
     output(this: void, playing: boolean) {
       mobile?.output(playing);
@@ -103,7 +116,9 @@ function callSignals(mobile: MobileCall | undefined, changed: () => void) {
       changed();
     },
     context(this: void, snapshot: AudioContext | undefined) {
-      if (snapshot === values.context) return;
+      const clearWarning = values.providerWarning !== undefined && snapshot === undefined;
+      if (snapshot === values.context && !clearWarning) return;
+      if (clearWarning) delete values.providerWarning;
       if (snapshot) values.context = snapshot;
       else delete values.context;
       changed();
@@ -129,12 +144,13 @@ export function createCall(
     changed(state);
   };
   const report = (next: string, detail?: string) => {
+    if (warning(next, detail)) return;
     if (client.phase === 'idle' || client.phase === 'ending') {
       muted = interrupted = false;
       reset();
     }
-    notice = callNotice(client.phase, next, detail, !interrupted && !!mobile?.tapForCapture);
-    record?.('call', `${client.phase} / ${notice.status}`);
+    const covered = !interrupted && !!mobile?.tapForCapture;
+    notice = callNotice(client.phase, next, detail, covered, record);
     publish();
   };
   const health = () => {
@@ -147,7 +163,7 @@ export function createCall(
       notice = { status: client.phase };
     publish();
   };
-  const { values, reset, ...observations } = callSignals(mobile, publish);
+  const { values, reset, warning, ...observations } = callSignals(mobile, publish);
   const client = factory(report, () => pending, { ...options, health, ...observations });
   const call: Call = {
     start(next) {
@@ -175,26 +191,35 @@ export function createCall(
       const own = attempt;
       recovering = true;
       record?.('audio recovery', 'resume tapped');
-      void Promise.resolve(client.resumeAudio?.())
-        .then(
-          () => true,
-          () => false,
-        )
-        .then((resumed) => {
-          if (own !== attempt) return;
-          recovering = false;
-          if (resumed) health();
-          else report('audio_resume_failed');
-        });
+      void resumeAudio(client).then((resumed) => {
+        if (own !== attempt) return;
+        recovering = false;
+        if (resumed) health();
+        else report('audio_resume_failed');
+      });
     },
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
-  return call;
+  return { ...call, keepCall: () => client.keepCall?.() };
 }
 
-function callNotice(phase: Phase, next: string, message: string | undefined, covered: boolean) {
+function resumeAudio(client: CallClient): Promise<boolean> {
+  return Promise.resolve(client.resumeAudio?.()).then(
+    () => true,
+    () => false,
+  );
+}
+
+function callNotice(
+  phase: Phase,
+  next: string,
+  message: string | undefined,
+  covered: boolean,
+  record: RecordEvent | undefined,
+) {
   // Where a tap resumes capture, the recovery control replaces the raw device state.
   const status = covered && ['suspended', 'interrupted'].includes(next) ? phase : next;
+  record?.('call', `${phase} / ${status}`);
   return message ? { status, message } : { status };
 }
 
@@ -203,7 +228,7 @@ function callState(
   notice: Pick<CallState, 'status' | 'message'>,
   muted: boolean,
   audioInterrupted: boolean,
-  signals: Pick<CallState, 'playing' | 'context'>,
+  signals: Pick<CallState, 'playing' | 'context' | 'idleWarning' | 'providerWarning'>,
 ): CallState {
   return {
     phase,

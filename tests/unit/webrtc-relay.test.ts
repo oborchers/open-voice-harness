@@ -177,11 +177,12 @@ test('RTC provider failures require a new budgeted offer and stop at the durable
   c.offer();
   await settle();
   expect(f.requests).toHaveLength(1);
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
   f.peers[0]!.message(
     JSON.stringify({
       type: 'session.closed',
       event_id: 'closed',
-      reason: 'expired',
+      reason: 'transport_closed',
       usage: { seconds: 0 },
     }),
   );
@@ -198,7 +199,7 @@ test('RTC provider failures require a new budgeted offer and stop at the durable
     JSON.stringify({
       type: 'session.closed',
       event_id: 'closed_again',
-      reason: 'expired',
+      reason: 'transport_closed',
       usage: { seconds: 0 },
     }),
   );
@@ -247,6 +248,7 @@ test('sideband recovery stays inside the original session budget and late attach
   c.hello();
   c.offer();
   await settle();
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
   f.peers[0]!.closed();
   expect(c.sent.at(-1)).toMatchObject({ type: 'rtc.disconnected' });
   f.time.advance(1000);
@@ -270,6 +272,35 @@ test('RTC control disconnection closes provider after the existing grace without
   expect(f.store.snapshot(f.id).session.state).toBe('detached');
   expect(f.requests).toHaveLength(1);
   expect(f.live.power('standby')).toBe(false);
+  f.done();
+});
+
+test('a silent call can reattach its sideband and resume its browser within the idle window', async () => {
+  const f = fixture();
+  const c = f.client();
+  c.hello();
+  c.offer();
+  await settle();
+  f.time.advance(400000);
+  f.peers[0]!.closed();
+  expect(c.sent.at(-1)).toMatchObject({ type: 'rtc.disconnected' });
+  f.time.advance(1000);
+  await settle();
+  expect(f.peers).toHaveLength(2);
+  expect(f.requests).toHaveLength(1);
+
+  const next = f.client();
+  const welcome = c.sent.find(({ type }) => type === 'welcome');
+  next.send({
+    type: 'hello',
+    version: 1,
+    capabilities: ['rtc'],
+    resumeToken: welcome?.['resumeToken'],
+  });
+  expect(next.sent.at(-1)).toMatchObject({ type: 'rtc.offer_requested', providerGen: 2 });
+  next.offer();
+  await settle();
+  expect(f.requests).toHaveLength(2);
   f.done();
 });
 
@@ -551,6 +582,7 @@ test('a WebRTC provider transport error reopens media on the existing browser so
   c.offer();
   await settle();
   const id = f.state().id;
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
   f.emit({
     type: 'error',
     providerGen: 1,

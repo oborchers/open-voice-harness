@@ -13,6 +13,7 @@ import { fakeIdp, invalidTokens } from '../fixtures/oidc-provider';
 import { parseConfig } from '@ovh/core';
 import { readLayer, writeLayer } from '../../packages/server/src/platform/runtime';
 import { oidcProtocol } from '../../packages/server/src/platform/oidc';
+import { endRunningCall } from '../../packages/server/src/platform/call-control';
 import type {
   AudioWelcome,
   WebRtcProvider,
@@ -1245,4 +1246,42 @@ test('hosted browser operators see rule file locations relative to home or proje
     { path: '~/home/AGENTS.md', kind: 'global-rule', loaded: true },
     { path: './CLAUDE.md', kind: 'project-rule', loaded: true },
   ]);
+});
+
+test('only the browser call owner or a direct local bearer can end a hosted call', async () => {
+  const other = { claim: 'email', value: 'elsewhere@example.test' };
+  const s = setup('', [...email, other]);
+  const app = launch(s);
+  const owner = await login(app);
+  s.idp.identity('other-subject', other.value);
+  const separate = await login(app);
+  const local = createToken(s.options, 'call-control-test');
+  const authorization = { Authorization: `Bearer ${local}` };
+  const audio = socket(app, owner.cookie);
+  await audio.opened;
+  audio.ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  expect(await audio.next()).toMatchObject({ type: 'welcome' });
+
+  const end = (headers?: Record<string, string>) =>
+    app.request('/v1/call/end', { method: 'POST', headers: { Origin: origin, ...headers } });
+  expect((await end()).status).toBe(401);
+  expect((await end({ Cookie: separate.cookie })).status).toBe(403);
+  expect((await end(authorization)).status).toBe(401);
+  const localEnd = new URL('/v1/call/end', app.runtime.apiUrl);
+  const denied = await endRunningCall(s.options.home, undefined).catch((error: unknown) => error);
+  expect(String(denied)).toContain('Set OVH_CALL_TOKEN');
+  const proxied = await fetch(localEnd, {
+    method: 'POST',
+    headers: { ...authorization, 'x-forwarded-for': '127.0.0.1' },
+  });
+  expect(proxied.status).toBe(403);
+  expect(await (await end({ Cookie: owner.cookie })).json()).toEqual({ ended: true });
+  await audio.closed;
+
+  const another = socket(app, owner.cookie);
+  await another.opened;
+  another.ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  expect(await another.next()).toMatchObject({ type: 'welcome' });
+  expect(await endRunningCall(s.options.home, local)).toEqual({ ended: true });
+  await another.closed;
 });

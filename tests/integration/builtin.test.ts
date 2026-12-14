@@ -168,7 +168,7 @@ test('builtin survives provider renewal during its effect and completes through 
     idempotency_key: 'once',
   })) as { result: AgentAcceptance };
   await child.wait('effect');
-  await child.command('provider-loss');
+  await child.command('provider', { type: 'session.closed', reason: 'expired' });
   await child.wait('provider:opening');
   const during = await child.command<RecoveryState>('state');
   expect(

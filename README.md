@@ -181,10 +181,12 @@ bun run ovh --home "$HOME/.ovh/voice-only" --profile voice-only
 
 Open the printed loopback address in a browser. Click Start, allow microphone
 access and speak. GPT-Live uses WebRTC by default. The default idle policy,
-`active`, keeps the provider connected through silence. Set `policy = "auto"`
-under `[profile.idle]` to opt into cost-saving standby. Calls have no time or
-cost limit by default. Set `maxSessionSeconds` or `maxCostUsd` in the adapter
-block or in Settings, then Voice and preferences, to add a limit. You can also
+`active`, keeps the provider connected through short pauses. Calls end after
+10 quiet minutes or two hours by default. Set the limits under `[profile.idle]`
+and use `ovh call end` to hang up from the machine running the server.
+Set `policy = "auto"` to opt into cost-saving standby. Adapter limits
+`maxSessionSeconds` and `maxCostUsd` are available in the adapter block or in
+Settings, then Voice and preferences. You can also
 select the voice adapter, model, voice and transport there. Changes apply to the
 next call. The key stays in the server process.
 The [standalone distribution guide](docs/distribution.md)
