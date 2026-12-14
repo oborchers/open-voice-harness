@@ -1664,7 +1664,7 @@ export interface IdleConfig {
    */
   maxCallSeconds?: number;
   /**
-   * Require recent activity or ongoing work to replace an established provider connection automatically. Zero disables the activity requirement.
+   * Require activity within this many seconds or ongoing work for a planned provider handover. Zero disables this activity requirement.
    */
   reconnectActivitySeconds?: number;
 }

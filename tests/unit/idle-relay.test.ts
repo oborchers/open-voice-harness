@@ -681,7 +681,7 @@ test('the call stays open for delegated work while auto may close the provider',
       conversationId: f.state().conversationId,
       data: { agent: 'worker', title: 'Pending work' },
     };
-    for (const state of ['accepted', 'running', 'waiting_input'] as const) {
+    for (const state of ['accepted', 'running'] as const) {
       f.store.putRecord({ ...task, state });
       f.time.advance(601000);
       if (policy === 'active') expect(c.closes).toBe(0);

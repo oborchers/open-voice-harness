@@ -885,6 +885,29 @@ test('close-only retries report unconfirmed finalization when the provider never
   expect(p.attached).toHaveLength(2);
 });
 
+test('the local call-end endpoint closes the attached WebRTC provider session', async () => {
+  const rtc = peer();
+  const runtime = start(options(), { webRtc: rtc.provider });
+  cleanup.push(() => runtime.close());
+  const call = browser(runtime.url);
+  await call.opened;
+  call.send({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] });
+  const { clientGen, providerGen, playbackEpoch } = await call.until('welcome');
+  await call.until('rtc.offer_requested');
+  call.send({ type: 'webrtc_offer', clientGen, providerGen, playbackEpoch, sdp: offer });
+  await call.until('ready');
+
+  const closed = rtc.wait('session.close');
+  const response = await fetch(new URL('/v1/call/end', runtime.url), { method: 'POST' });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ended: true });
+  await closed;
+  await rtc.finalized;
+  await call.closed;
+  expect(rtc.requests).toHaveLength(1);
+  expect(rtc.attached).toHaveLength(1);
+});
+
 test('WebRTC provider expiry closes the call, even after speech, and rejects automatic resume', async () => {
   const rtc = peer();
   const runtime = start(options(), { webRtc: rtc.provider });

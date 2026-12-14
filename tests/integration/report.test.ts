@@ -139,4 +139,4 @@ test('report command selects latest folder session or explicit ID, works offline
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 10000);

@@ -10,6 +10,8 @@ import type {
 } from '@ovh/core/contracts';
 
 type CallLimit = 'silence_timeout' | 'time_limit';
+export type RecoveryKind = 'control' | 'loss' | 'handover';
+const pausedWorkGraceMs = 30 * 60 * 1000;
 export class CallOwnerMismatch extends Error {}
 
 /** Call deadlines survive provider and browser reconnects. Only conversation evidence renews idle time. */
@@ -22,6 +24,7 @@ export class CallGuard {
   private startedAt: number | undefined;
   private lastActivity: number | undefined;
   private lastUserInput: number | undefined;
+  private continuedAt: number | undefined;
   private idleResetAt: number | undefined;
   private microphonePaused = false;
   private attentionHeld = false;
@@ -60,11 +63,10 @@ export class CallGuard {
     });
     if (this.startedAt !== undefined) return;
     this.startedAt = this.now();
+    this.lastUserInput = this.startedAt;
+    this.attentionHeld = false;
     if (this.idleMs) this.scheduleIdle();
-    if (this.maxMs)
-      this.cancelMax = this.options.scheduler.after(this.maxMs, () =>
-        this.actions.end('time_limit'),
-      );
+    if (this.maxMs) this.scheduleMax();
   }
 
   ownedBy(owner: string): boolean {
@@ -76,12 +78,16 @@ export class CallGuard {
   }
 
   hasWork(): boolean {
+    return this.now() < this.workDeadline() && this.runningWork();
+  }
+
+  private runningWork(): boolean {
     const { live, store, sessionId, backgroundWork } = this.options;
     return (
       live.immediateWork === true ||
       store.voice.hasLiveCalls(sessionId) ||
       store.hasWorkingTasks(sessionId) ||
-      store.remoteMcp.pending(sessionId, 1).length > 0 ||
+      store.remoteMcp.hasRunning(sessionId) ||
       backgroundWork?.() === true
     );
   }
@@ -109,17 +115,22 @@ export class CallGuard {
   }
 
   activity(userInput = false): void {
-    if (this.startedAt === undefined) return;
+    if (this.startedAt === undefined || (!userInput && this.holdAttention())) return;
     this.lastActivity = this.now();
     if (userInput) {
       this.lastUserInput = this.lastActivity;
       this.attentionHeld = false;
     }
-    this.keepCall();
+    this.resetIdle();
   }
 
   keepCall(): void {
     if (this.startedAt === undefined) return;
+    this.continuedAt = this.now();
+    this.resetIdle();
+  }
+
+  private resetIdle(): void {
     this.idleResetAt = this.now();
     if (!this.warned) return;
     this.warned = false;
@@ -146,33 +157,52 @@ export class CallGuard {
     this.established = true;
   }
 
-  mayRecover(): boolean {
+  mayRecover(kind: RecoveryKind): boolean {
+    const window = kind === 'handover' ? this.recentMs : this.idleMs;
+    const activity = kind === 'control' ? (this.idleResetAt ?? this.startedAt) : this.lastActivity;
     return (
       !this.established ||
-      this.recentMs === 0 ||
-      (this.lastActivity !== undefined && this.now() - this.lastActivity <= this.recentMs) ||
+      window === 0 ||
+      (activity !== undefined && this.now() - activity <= window) ||
       this.hasWork()
     );
   }
 
+  private workDeadline(): number {
+    if (!this.microphonePaused || !this.idleMs || this.lastUserInput === undefined) return Infinity;
+    return Math.max(this.lastUserInput, this.continuedAt ?? 0) + this.idleMs + pausedWorkGraceMs;
+  }
+
+  private scheduleMax(): void {
+    const remaining = this.startedAt! + this.maxMs - this.now();
+    if (remaining <= 0) this.actions.end('time_limit');
+    else this.cancelMax = this.options.scheduler.after(remaining, () => this.scheduleMax());
+  }
+
   private scheduleIdle(): void {
     const now = this.now();
-    if (this.hasWork()) {
+    const workDeadline = this.workDeadline();
+    const working = this.runningWork();
+    const untilWorkWarning = workDeadline - this.warningMs - now;
+    if (working && untilWorkWarning > 0) {
       this.idleResetAt = now;
-      this.cancelIdle = this.options.scheduler.after(1000, () => this.scheduleIdle());
+      this.cancelIdle = this.options.scheduler.after(Math.min(1000, untilWorkWarning), () =>
+        this.scheduleIdle(),
+      );
       if (this.warned) {
         this.warned = false;
         this.actions.signal('idle_warning_cleared');
       }
       return;
     }
-    const quiet = now - (this.idleResetAt ?? this.startedAt!);
-    if (quiet >= this.idleMs) {
+    const idleDeadline = (this.idleResetAt ?? this.startedAt!) + this.idleMs;
+    const remaining = (working ? workDeadline : Math.min(workDeadline, idleDeadline)) - now;
+    if (remaining <= 0) {
       this.actions.end('silence_timeout');
       return;
     }
-    const beforeWarning = this.idleMs - this.warningMs - quiet;
-    const delay = beforeWarning > 0 ? beforeWarning : this.idleMs - quiet;
+    const beforeWarning = remaining - this.warningMs;
+    const delay = beforeWarning > 0 ? beforeWarning : remaining;
     this.cancelIdle = this.options.scheduler.after(delay, () => this.scheduleIdle());
     if (beforeWarning <= 0 && !this.warned) {
       this.warned = true;
@@ -181,12 +211,16 @@ export class CallGuard {
   }
 
   close(): void {
-    this.holdAttention();
     this.cancelIdle?.();
     this.cancelMax?.();
     this.cancelIdle = this.cancelMax = undefined;
     this.caller = undefined;
-    this.startedAt = this.lastActivity = this.lastUserInput = this.idleResetAt = undefined;
+    this.startedAt =
+      this.lastActivity =
+      this.lastUserInput =
+      this.idleResetAt =
+      this.continuedAt =
+        undefined;
     this.warned = this.established = this.microphonePaused = false;
   }
 }

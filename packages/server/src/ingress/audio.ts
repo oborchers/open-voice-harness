@@ -121,7 +121,7 @@ export class VoiceRelay implements AudioRelay {
       end: (reason) => this.endCall(reason, reason, 'call.deadline'),
     });
     this.recovery = new ProviderRecovery(options, {
-      mayRecover: () => this.guard.mayRecover(),
+      mayRecover: (kind) => this.guard.mayRecover(kind),
       declined: (path, failure) => this.endCall('provider_ended', 'error', path, failure),
       exhausted: () => this.endRecovery('provider_unavailable', 'provider_retries_exhausted'),
       diagnose: (error, path, attempt) =>
@@ -145,7 +145,11 @@ export class VoiceRelay implements AudioRelay {
         this.context.close();
       },
       retry: () =>
-        this.recovery.retry('WebRTC negotiation or media connection failed', 'rtc.control'),
+        this.recovery.retry(
+          'WebRTC negotiation or media connection failed',
+          'rtc.control',
+          'control',
+        ),
     });
     this.idle = new VoiceIdle({
       store: options.store,
@@ -353,7 +357,7 @@ export class VoiceRelay implements AudioRelay {
     // A replacement browser cannot resume the previous peer's direct media session.
     if (this.options.live.negotiate && this.active) this.closeProvider('client_replaced');
     if (this.active) return false;
-    if (!resumed || idleClosed || this.recovery.allow('client.resume', 'transport_lost'))
+    if (!resumed || idleClosed || this.recovery.allow('client.resume', 'transport_lost', 'control'))
       this.openProvider(false, welcome, idleClosed);
     return true;
   }
@@ -468,8 +472,7 @@ export class VoiceRelay implements AudioRelay {
     this.idle.deliveryEvent(event);
     if (!recordLiveEvent(this.options.store, this.session.id, event)) return;
     if (event.type === 'transportRenewed') {
-      if (event.phase === 'started' && !this.recovery.allow('live.transportRenewed', event.reason))
-        return;
+      if (event.phase === 'started' && !this.recovery.allowTransportRenewal(event.reason)) return;
       this.renewingTransport = event.phase === 'started';
       this.ready = event.phase === 'completed';
       if (this.ready) this.readyWaiters.settle(true);
@@ -478,7 +481,7 @@ export class VoiceRelay implements AudioRelay {
     }
     if (
       event.type === 'rtc.disconnected' &&
-      !this.recovery.allow('live.rtc.disconnected', 'transport_lost')
+      !this.recovery.allow('live.rtc.disconnected', 'transport_lost', 'control')
     )
       return;
     this.relayEvent(event);
@@ -519,7 +522,9 @@ export class VoiceRelay implements AudioRelay {
       const reason = failure === 'rejected' ? 'provider_unavailable' : 'provider_ended';
       this.signal(details ? 'instructions_too_long' : reason, details);
       this.finish('error', path, details ? 'instructions_too_long' : reason);
-    } else if (failure !== 'command') this.recovery.retry(failure, path);
+    } else if (failure !== 'command') {
+      this.recovery.retry(failure, path, failure === 'go_away' ? 'handover' : 'loss');
+    }
   }
   private providerReady(event: Extract<LiveEvent, { type: 'ready' }>): void {
     this.ready = true;

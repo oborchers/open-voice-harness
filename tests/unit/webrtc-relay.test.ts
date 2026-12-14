@@ -275,6 +275,35 @@ test('RTC control disconnection closes provider after the existing grace without
   f.done();
 });
 
+test('a silent call can reattach its sideband and resume its browser within the idle window', async () => {
+  const f = fixture();
+  const c = f.client();
+  c.hello();
+  c.offer();
+  await settle();
+  f.time.advance(400000);
+  f.peers[0]!.closed();
+  expect(c.sent.at(-1)).toMatchObject({ type: 'rtc.disconnected' });
+  f.time.advance(1000);
+  await settle();
+  expect(f.peers).toHaveLength(2);
+  expect(f.requests).toHaveLength(1);
+
+  const next = f.client();
+  const welcome = c.sent.find(({ type }) => type === 'welcome');
+  next.send({
+    type: 'hello',
+    version: 1,
+    capabilities: ['rtc'],
+    resumeToken: welcome?.['resumeToken'],
+  });
+  expect(next.sent.at(-1)).toMatchObject({ type: 'rtc.offer_requested', providerGen: 2 });
+  next.offer();
+  await settle();
+  expect(f.requests).toHaveLength(2);
+  f.done();
+});
+
 test('WebRTC durable attention receives relay receipts and finishes uncertain without content attribution', async () => {
   const attention: StateAttention = new StateAttention((): { count: number; summary: string } => ({
     count:

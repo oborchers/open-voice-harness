@@ -644,7 +644,7 @@ test('a provider connection already past its expiry ends without retry', () => {
 });
 
 test('provider transport loss stops after ten retries even when a second tab starts', () => {
-  const f = fixture({ idle: { reconnectActivitySeconds: 0 } });
+  const f = fixture({ idle: { safetyCloseAfterSeconds: 0 } });
   const connect = f.live.connect.bind(f.live);
   f.live.connect = (input) => {
     if (input.providerGen === 11) connect(input);

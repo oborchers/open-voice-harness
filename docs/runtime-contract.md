@@ -473,9 +473,9 @@ settings under `[profile.idle]` control the call:
 
 | Setting                    | Default | Effect                                                                                                          |
 | -------------------------- | ------: | --------------------------------------------------------------------------------------------------------------- |
-| `safetyCloseAfterSeconds`  |     600 | End the call after this much time without speech, typed input or model output.                                  |
-| `maxCallSeconds`           |    7200 | End the call after this much wall-clock time, including disconnects and standby.                                |
-| `reconnectActivitySeconds` |     300 | Recover an established provider connection automatically while work is running or after activity this recently. |
+| `safetyCloseAfterSeconds`  |     600 | End the call after this much time without conversation activity. Apply the same window to unplanned reconnects. |
+| `maxCallSeconds`           |    7200 | End the call after this much wall-clock time, including disconnects, standby and computer sleep.                |
+| `reconnectActivitySeconds` |     300 | Allow a planned handover while work is running or after activity within this many seconds.                      |
 
 Set any of these to zero to disable it. The browser speaks the profile's
 `call_idle_warning` before an idle hangup when it can play speech. Select
@@ -483,15 +483,21 @@ Set any of these to zero to disable it. The browser speaks the profile's
 Transcript and turn events and typed input count as conversation activity.
 Media packets, an open microphone or page, and usage and connection telemetry
 do not. The idle deadline waits while a tool, agent or remote MCP task is
-working. The hard call limit continues to run. When the microphone is paused
-long enough without user input, late results appear in the conversation and
-wait for the next user contribution before spoken delivery.
+working. Work waiting for input gives no extension. With the microphone
+paused and no new input, work can extend the deadline by up to 30 minutes.
+Once the user has been idle for the configured interval with the microphone
+paused, model output no longer resets the deadline. Late results appear in
+the conversation and wait for the next user contribution before spoken delivery.
+The maximum runs through those extensions. The server keeps this deadline in
+memory, so it starts again if a call is started after a server restart.
 
 The call ends with `silence_timeout` or `time_limit` when its deadline expires.
 A provider-reported expiry ends the call with `provider_expired` unless a tool,
 agent or remote MCP task is still working. Pending work can continue across
-the replacement connection. A planned handover or recovery from another
-connection failure requires recent activity or ongoing work.
+the replacement connection. Browser and sideband reconnects use the call's
+idle deadline. Unplanned provider loss requires conversation activity within
+that same interval or ongoing work. Planned handovers use
+`reconnectActivitySeconds` or ongoing work.
 When the provider reports its remaining time, the browser warns as its limit
 approaches. Independent agents and per-adapter time and cost limits retain
 their own lifetimes.
@@ -2277,9 +2283,11 @@ lease loss, call end or a new provider generation.
 WebRTC waits for ICE gathering, session creation and sideband attachment.
 Ending the call cancels the setup. If a provider session is created after its
 owner has left, OVH attempts to close that specific session.
-A lost or unreachable sideband can leave finalization unconfirmed. The browser
-closing its peer stops its own media and ICE. Whether this also ends provider
-billing remains an unmeasured cost risk, not a guarantee.
+When the sideband is attached, the server sends OpenAI's `session.close` and
+waits for `session.closed` with final usage. If the sideband is unavailable,
+OVH makes bounded close-only attempts. When the sideband remains unreachable,
+provider finalization and the end of billing remain unconfirmed. The browser
+closes its peer to stop local media and ICE.
 
 Replay event IDs are deduplicated across attachments. The provider documents
 three seconds of replay but no replay-end marker. A three-second local window

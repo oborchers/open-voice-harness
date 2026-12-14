@@ -4714,7 +4714,7 @@
           "minimum": 0,
           "maximum": 86400,
           "default": 300,
-          "description": "Require recent activity or ongoing work to replace an established provider connection automatically. Zero disables the activity requirement."
+          "description": "Require activity within this many seconds or ongoing work for a planned provider handover. Zero disables this activity requirement."
         }
       },
       "required": []

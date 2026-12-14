@@ -2,6 +2,7 @@ import type { Store } from '@ovh/core';
 import { retryDelay } from '@ovh/core/contracts';
 import type { Scheduler, SessionId } from '@ovh/core/contracts';
 import { atProviderExpiry } from './relay-output';
+import type { RecoveryKind } from './call-guard';
 
 export class ProviderRecovery {
   private attempts = 0;
@@ -12,7 +13,7 @@ export class ProviderRecovery {
   constructor(
     private readonly options: { store: Store; sessionId: SessionId; scheduler: Scheduler },
     private readonly actions: {
-      mayRecover(): boolean;
+      mayRecover(kind: RecoveryKind): boolean;
       declined(path: string, failure: string): void;
       exhausted(): void;
       diagnose(error: string, path: string, attempt: number): void;
@@ -26,14 +27,18 @@ export class ProviderRecovery {
     this.attempts = 0;
   }
 
-  allow(path: string, failure: string): boolean {
-    if (this.actions.mayRecover()) return true;
+  allow(path: string, failure: string, kind: RecoveryKind = 'loss'): boolean {
+    if (this.actions.mayRecover(kind)) return true;
     this.actions.declined(path, failure);
     return false;
   }
 
-  retry(error: string, path: string): void {
-    if (!this.allow(path, error)) return;
+  allowTransportRenewal(reason: string): boolean {
+    return this.allow('live.transportRenewed', reason, reason === 'go_away' ? 'handover' : 'loss');
+  }
+
+  retry(error: string, path: string, kind?: RecoveryKind): void {
+    if (!this.allow(path, error, kind)) return;
     // Ten attempts span about two minutes with the capped exponential delay.
     if (this.attempts >= 10) return this.actions.exhausted();
     this.actions.diagnose(error, path, this.attempts + 1);
@@ -62,7 +67,7 @@ export class ProviderRecovery {
       Math.max(store.voice.now(), deadline - 1000),
       () => {
         if (deadline <= store.voice.now()) this.actions.expired();
-        else if (this.allow('provider.expiry', 'provider_expired')) this.actions.open();
+        else if (this.allow('provider.expiry', 'provider_expired', 'handover')) this.actions.open();
       },
     );
   }
