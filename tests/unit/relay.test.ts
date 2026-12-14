@@ -137,13 +137,15 @@ test('a late resume preserves the provider and replays only unplayed samples', (
   f.done();
 });
 test('a resumed browser receives the latest context reading from the same provider session', () => {
-  const f = fixture({ live: { adapter: 'fake', adapters: { fake: { model: 'fixture' } } } });
+  const f = fixture({
+    live: { adapter: 'gemini-live', adapters: { 'gemini-live': { model: 'gemini-4-live' } } },
+  });
   try {
     const first = f.client();
     f.hello(first);
     const token = first.controls()[0]!.resumeToken;
     const providerGen = f.state().providerGen;
-    const contextReading = { source: 'provider-measured', ratio: 0.2, limit: 128000 } as const;
+    const contextReading = { source: 'prompt-estimate', ratio: 0.2, limit: 131072 } as const;
     f.relay.detach(first.link);
     f.emit({
       type: 'usage',
@@ -159,8 +161,8 @@ test('a resumed browser receives the latest context reading from the same provid
     expect(next.controls()).toContainEqual({
       type: 'context',
       providerGen,
-      adapter: 'fake',
-      model: 'fixture',
+      adapter: 'gemini-live',
+      model: 'gemini-4-live',
       receivedAt,
       reading: contextReading,
     });
