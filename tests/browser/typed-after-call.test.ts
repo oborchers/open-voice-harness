@@ -1,0 +1,218 @@
+import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { LiveSocketFactory } from '@ovh/core/contracts';
+import { chromium, type Page } from 'playwright';
+import { startTestRuntime } from '../fixtures/runtime';
+import { responsesPeer } from '../integration/responses-peer';
+
+const opening = 'Voice history';
+const question = 'Please answer my typed message.';
+const answer = 'Answer complete';
+
+function liveSocket(): LiveSocketFactory {
+  return {
+    open(events) {
+      queueMicrotask(() => events.open());
+      const emit = (value: object) => events.message(JSON.stringify(value));
+      return {
+        send(raw) {
+          const message = JSON.parse(raw) as { type?: string; setup?: unknown };
+          if (message.type === 'session.start') {
+            emit({ type: 'session.started', session: {} });
+            emit({ type: 'session.input_transcript.delta', delta: opening });
+          }
+          if (message.setup) {
+            emit({ setupComplete: {} });
+            queueMicrotask(() =>
+              emit({ serverContent: { inputTranscription: { text: opening } } }),
+            );
+          }
+          return true;
+        },
+        close: () => events.closed(),
+      };
+    },
+  };
+}
+
+function fixture(gemini: boolean) {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-browser-typed-'));
+  const home = join(root, 'home');
+  mkdirSync(home);
+  const voice = gemini
+    ? `[profile.live]
+adapter = "gemini-live"
+[profile.live.adapters.gemini-live]
+model = "gemini-4-live"
+voice = "Kore"
+transport = "websocket"
+[profile.dispatcher]
+adapter = "openai"
+model = "gpt-6-luna"
+api_key = "env:OPENAI_API_KEY"`
+    : `[profile.live]
+adapter = "gpt-live"
+[profile.live.adapters.gpt-live]
+model = "gpt-live-1.1"
+voice = "nuri"
+transport = "websocket"
+responsesModel = "gpt-6-luna"`;
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1
+[profile]
+prompt = "Browser fixture"
+${voice}
+`,
+  );
+  const peer = responsesPeer();
+  const runtime = startTestRuntime(
+    { cwd: root, home, port: 0 },
+    {
+      liveSockets: liveSocket(),
+      textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+      liveModelGet: () => Promise.resolve({ data: [], models: [] }),
+    },
+  );
+  return {
+    runtime,
+    peer,
+    close() {
+      runtime.close();
+      peer.close();
+      rmSync(root, { force: true, recursive: true });
+    },
+  };
+}
+
+async function endCall(page: Page) {
+  await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+  await page.getByRole('log').getByText(opening, { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'End conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+}
+
+async function send(page: Page, withImage: boolean) {
+  if (withImage) {
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 400;
+      canvas.height = 600;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#779955';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    });
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'photo.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(png, 'base64'),
+    });
+  }
+  await page.getByRole('textbox', { name: 'Message' }).fill(question);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+}
+
+async function expectTurn(page: Page, releaseImage: (() => void) | undefined) {
+  const log = page.getByRole('log');
+  const message = log.getByText(question, { exact: true });
+  const reply = log.getByText(answer, { exact: true });
+  await message.waitFor();
+  await reply.waitFor();
+  let photo;
+  if (releaseImage) {
+    const image = log.getByRole('img', { name: 'photo.png' });
+    await image.waitFor({ state: 'attached' });
+    expect(await image.evaluate((img: HTMLImageElement) => img.complete)).toBe(false);
+    photo = await image.elementHandle();
+    releaseImage();
+  }
+  // Image decode changes the content height. Check the rendered frame after the viewport follows.
+  await page.waitForFunction(
+    ({ viewport, message, reply, photo }) => {
+      if (photo && (!(photo instanceof HTMLImageElement) || !photo.naturalWidth)) return false;
+      const { top, bottom } = viewport.getBoundingClientRect();
+      return [message, reply, ...(photo ? [photo] : [])].every((row) => {
+        const bounds = row.getBoundingClientRect();
+        return bounds.height > 0 && bounds.top >= top && bounds.bottom <= bottom;
+      });
+    },
+    {
+      viewport: await log.locator('..').elementHandle(),
+      message: await message.elementHandle(),
+      reply: await reply.elementHandle(),
+      photo,
+    },
+  );
+  expect(await message.count()).toBe(1);
+  expect(await reply.count()).toBe(1);
+}
+
+for (const provider of ['GPT-Live', 'Gemini Live']) {
+  for (const withImage of [true, false]) {
+    test(`${provider} shows a typed message ${withImage ? 'with an image' : 'without an image'} and its reply after hangup`, async () => {
+      const browser = await chromium.launch();
+      const f = fixture(provider === 'Gemini Live');
+      const releaseSnapshot = Promise.withResolvers<void>();
+      let imageLoad = Promise.withResolvers<void>();
+      try {
+        const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
+        page.setDefaultTimeout(5000);
+        await page.addInitScript(() => {
+          navigator.mediaDevices.getUserMedia = () => {
+            const context = new AudioContext();
+            return Promise.resolve(context.createMediaStreamDestination().stream);
+          };
+        });
+        await page.goto(f.runtime.url);
+        await endCall(page);
+        // Opening a tool's details pauses the viewport's usual follow behavior.
+        const session = f.runtime.store.events(0).at(-1)!.sessionId;
+        f.runtime.store.transcript(session, {
+          role: 'agent',
+          origin: 'agent',
+          hearing: 'received',
+          text: 'Tool result',
+          toolEvent: {
+            kind: 'tool_result',
+            state: 'completed',
+            tool: 'fixture_read',
+            detail: 'Details from the completed tool\n'.repeat(30),
+          },
+        });
+        await page.getByText('fixture_read', { exact: true }).click();
+        // Keep the existing event stream alive but delay any replacement snapshot.
+        const snapshotPath = '**/v1/session';
+        await page.route(snapshotPath, async (route) => {
+          await releaseSnapshot.promise;
+          await route.continue().catch(() => {});
+        });
+        if (withImage)
+          await page.route('**/v1/conversations/*/attachments/*', async (route) => {
+            await imageLoad.promise;
+            await route.continue().catch(() => {});
+          });
+        await send(page, withImage);
+        const log = page.getByRole('log');
+        await log.getByText(question, { exact: true }).waitFor();
+        await log.getByText('Answer', { exact: true }).waitFor();
+        f.peer.release();
+        await expectTurn(page, withImage ? imageLoad.resolve : undefined);
+        expect(f.peer.requests).toHaveLength(1);
+        releaseSnapshot.resolve();
+        await page.unroute(snapshotPath);
+        imageLoad = Promise.withResolvers<void>();
+        await page.reload();
+        await page.getByRole('button', { name: opening, exact: true }).click();
+        await expectTurn(page, withImage ? imageLoad.resolve : undefined);
+      } finally {
+        imageLoad.resolve();
+        releaseSnapshot.resolve();
+        await browser.close();
+        f.close();
+      }
+    }, 30_000);
+  }
+}

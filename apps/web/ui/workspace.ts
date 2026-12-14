@@ -3,7 +3,7 @@ import { endNotice, inCall } from '../state/call';
 import type { Phase } from '../state/call';
 import { taskBoard } from '../state/tasks';
 import { threadItems, type ThreadItem } from '../state/thread';
-import type { Conversation, TypedMessageInput } from '@ovh/core/contracts';
+import type { Conversation, TypedMessage, TypedMessageInput } from '@ovh/core/contracts';
 import { transcriptTitle } from '@ovh/core/contracts';
 import type { Deletion } from './delete-dialog';
 import { displayTitle, emptyTitle } from './title';
@@ -17,6 +17,7 @@ import type { Deliver } from './use-draft';
 export function useWorkspace(ports: Ports) {
   const { state, call } = useCall(ports);
   const [generation, setGeneration] = useState(0);
+  const [sentCount, setSentCount] = useState(0);
   const shown = useRef<string>(undefined);
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
   const switched = useCallback(
@@ -32,7 +33,7 @@ export function useWorkspace(ports: Ports) {
   const [viewed, setViewed] = useState<string>();
   const spoken = Object.values(session.entries).some((entry) => entry.role === 'user');
   const calling = inCall(state.phase);
-  const revision = `${session.sessionId} ${calling} ${spoken} ${generation}`;
+  const revision = `${session.sessionId} ${calling} ${spoken} ${generation} ${sentCount}`;
   const conversations = useConversations(ports, revision);
   const history = useHistory(ports, viewed, `${session.sessionId} ${session.snapshots}`);
   useEffect(() => {
@@ -55,6 +56,7 @@ export function useWorkspace(ports: Ports) {
     calling,
     setViewed,
     refresh,
+    onSent: () => setSentCount((count) => count + 1),
   });
   const muted = state.muted === true;
   const typed = useTypedStatus(ports, history, session.typed);
@@ -67,10 +69,7 @@ export function useWorkspace(ports: Ports) {
     [session.tasks, session.requests, session.activeVoiceTools],
   );
   const { title, page } = visibleConversation(viewed, conversations.page, history, items);
-  const pending = Object.values(typed).filter(
-    (message) => message.conversationId === viewed && ['queued', 'running'].includes(message.state),
-  );
-  const currentTyped = pending.find(({ state }) => state === 'running') ?? pending[0];
+  const currentTyped = activeTypedMessage(typed, viewed);
   return {
     state,
     call,
@@ -87,6 +86,7 @@ export function useWorkspace(ports: Ports) {
     board,
     conversations: { ...conversations, page },
     deliver,
+    sentCount,
     working: currentTyped !== undefined,
     currentTyped,
     muted,
@@ -97,6 +97,13 @@ export function useWorkspace(ports: Ports) {
 export type Workspace = ReturnType<typeof useWorkspace>;
 
 type Page = ReturnType<typeof useConversations>['page'];
+
+function activeTypedMessage(typed: Record<string, TypedMessage>, viewed: string | undefined) {
+  const pending = Object.values(typed).filter(
+    (message) => message.conversationId === viewed && ['queued', 'running'].includes(message.state),
+  );
+  return pending.find(({ state }) => state === 'running') ?? pending[0];
+}
 
 function visibleConversation(
   viewed: string | undefined,
@@ -136,6 +143,7 @@ function useDelivery({
   calling,
   setViewed,
   refresh,
+  onSent,
 }: {
   ports: Ports;
   page: Page;
@@ -144,6 +152,7 @@ function useDelivery({
   calling: boolean;
   setViewed: (id: string) => void;
   refresh: () => void;
+  onSent: () => void;
 }): Deliver {
   // Kept until a send succeeds: the server recognises a retry only in the same conversation.
   const started = useRef<string>(undefined);
@@ -169,7 +178,9 @@ function useDelivery({
     }
     started.current = undefined;
     setViewed(id);
-    refresh();
+    // Keep reading the stream that will deliver this message and its reply.
+    if (id !== selected) refresh();
+    onSent();
   };
 }
 

@@ -7,6 +7,10 @@
 - The call header shows a context ring with the last measured share for GPT-Live and an estimated share for Gemini 4 Live. The details show the model, token limit, receipt time, and source.
 - Live `usage` events can include an optional `contextReading`. The audio channel carries the latest reading in a `context` frame.
 
+### Fixed
+
+- Typed messages and their replies keep appearing in the conversation after a call ends, including messages sent with an image.
+
 ## v0.7.1
 
 Session answers read as plain text, tool and agent activity shows as compact rows, and typed messages work without a separate dispatcher.
