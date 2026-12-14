@@ -1,14 +1,17 @@
 import type { Ref } from 'react';
+import type { AudioContext } from '@ovh/core/contracts';
 import { CircleAlert, ListTree, LoaderCircle, Moon, PanelLeft, Sun, Zap } from 'lucide-react';
 import type { Board } from '../state/tasks';
 import { Button, IconButton } from './button';
 import { cn } from './cn';
 import { Brand } from './logo';
+import { ContextRing } from './context-ring';
 
 export interface HeaderProps {
   conversationsButton?: Ref<HTMLButtonElement>;
   title: string;
   board: Board;
+  context: AudioContext | null | undefined;
   dark: boolean;
   autoApprove: boolean;
   /** The task panel or the transcript already says what waits. */
@@ -99,6 +102,7 @@ export function Header(props: HeaderProps) {
         {board.summary && !props.quiet && <StatusLine board={board} toggle={props.toggleTasks} />}
         <div className="col-start-3 flex flex-wrap items-center justify-end gap-x-2 md:flex-nowrap">
           {props.autoApprove && <AutoApprove />}
+          {props.context !== undefined && <ContextRing snapshot={props.context} />}
           <TasksButton board={board} toggle={props.toggleTasks} />
           <IconButton
             label={props.dark ? 'Use light theme' : 'Use dark theme'}

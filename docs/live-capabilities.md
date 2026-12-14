@@ -54,6 +54,7 @@ and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 | Client tool catalog | [The application supplies the tools][openai-tools] | Profile tools and optional read-only mode | Writes and unknown effects require an explicit profile grant before the tool gate runs. |
 | Context updates | [Acknowledged][openai-context] | Acknowledged | |
 | Context window | [128000 tokens by default][openai-context] | 128000 tokens | Profile can set an explicit context limit. |
+| Context display | [Latest context usage ratio][openai-context-usage] | Last measured share on GPT-Live 1 and 1.1 | WebSocket and WebRTC sideband use the provider ratio against the documented 128000-token model window. The receipt time identifies the latest available measurement. |
 | Context message size | [500 content tokens][openai-context] | 500 content tokens | Larger updates are split without shortening the content. |
 | Startup instructions | [16384 tokens in session.instructions][openai-context] | 16384 tokens | GPT-Live 1 and 1.1 share this API limit on WebSocket and WebRTC. OVH uses a 15564-token startup budget, 5% below the provider cap, with the local OpenAI o200k_base tokenizer. Overflow can use instruction appends. |
 | Responses startup instructions | [Separate backend instructions][openai-create] | No separate field limit documented | Checked on 2026-12-13. The 16,384-token cap is documented for the voice field. The selected Responses model still has a context window, for example [1,050,000 tokens for GPT-6 Luna][openai-luna]. That window is shared with the rest of the model input and output. |
@@ -170,7 +171,8 @@ end of that answer.
 | Cancel a pending tool | [Cancel by tool call ID][gemini-cancel] | Cancel by tool call ID | Other pending calls can still finish. |
 | Provider-run tools | [Google Search][gemini-tools] | None | Gap: The integration has no path for provider-run tools. |
 | Context updates | [Client content updates][gemini-wire] | Unacknowledged | Silent updates wait for an idle turn. Sending the update gives OVH no confirmation that Gemini used it. |
-| Context window | [Gemini Live context and session limits][gemini-resume] | 131072 tokens | OVH uses this value to estimate when context is full. Connection lifetime is a separate limit. |
+| Context window | [Gemini Live context and session limits][gemini-resume] | 131072 tokens | The limit applies to Gemini 4 Live. Connection lifetime is a separate limit. |
+| Context display | [Prompt token count][gemini-wire] | Estimated share on Gemini 4 Live over WebSocket | OVH divides the latest reported prompt size by the documented input limit. Other model IDs show an unavailable value until their limits are documented. |
 | Context message size | [Client content messages][gemini-wire] | 131072 content tokens | OVH declares the model window as the context budget. |
 | Startup instructions | [Text parts in systemInstruction][gemini-wire] | Gemini 4 Live context budget | Google publishes a [131072-token input limit][gemini-4-context] with no separate instruction field limit. On WebSocket, OVH estimates Google tokens using o200k_base plus 5%. The startup budget uses the context bridge ratio (85% by default) minus tool declarations. Overflow uses paged references. Custom model IDs with unknown limits have no startup estimate. |
 | Keep the same provider session | [Provider resumption handle][gemini-resume] | Supported | Resumption can lose data during generation or tool calls. OVH resumes at an idle turn boundary with a current handle and otherwise restores context in a fresh session. Google documentation checked 2026-12-12. |
@@ -374,6 +376,7 @@ delegation.
 [openai-audio]: https://developers.openai.com/api/docs/guides/voice-websockets#choose-the-audio-format
 [openai-live]: https://developers.openai.com/api/docs/guides/live
 [openai-context]: https://developers.openai.com/api/docs/guides/live-conversations
+[openai-context-usage]: https://developers.openai.com/api/reference/resources/live/primary-websocket#session-usage-updated
 [openai-context-ack]: https://developers.openai.com/api/docs/guides/live-conversations#understand-when-context-reaches-the-model
 [openai-tools]: https://developers.openai.com/api/docs/guides/live-delegation
 [openai-update]: https://developers.openai.com/api/reference/resources/live#session-update-config

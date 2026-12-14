@@ -110,6 +110,7 @@ if (browserBoundary(Object.keys(metadata.inputs)).length)
 run(['bun', 'node_modules/.bin/playwright', 'install', 'chromium', '--only-shell']);
 run(['bun', 'test', 'tests/browser/remote-oauth.test.ts']);
 run(['bun', 'test', 'tests/browser/setup.test.ts']);
+run(['bun', 'test', 'tests/browser/context-ring.test.ts']);
 run(['bun', 'test', 'tests/browser/settings.test.ts']);
 run(['bun', 'run', 'test:browser-burst']);
 run(

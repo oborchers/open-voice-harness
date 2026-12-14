@@ -1,5 +1,6 @@
 /** Type-only browser ports. Executable browser APIs stay in platform. */
 import type {
+  AudioContext,
   AudioControl,
   AudioPacket,
   AudioWelcome,
@@ -62,5 +63,6 @@ export interface ClientPorts {
   startupClock?(this: void): number;
   health?(): void;
   output?(playing: boolean): void;
+  context?(snapshot: AudioContext | undefined): void;
   record?(event: string, detail: string): void;
 }

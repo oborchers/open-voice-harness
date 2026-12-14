@@ -113,6 +113,37 @@ test('start, interrupt and end run one call and failures are explained', async (
   await click('End conversation');
   expect(page()).toContain('Audio could not be closed');
 });
+test('the call header discloses context provenance and clears the value on hangup', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  await click('Context window. Context value missing');
+  expect(page()).toContain('Context value missing');
+  for (const [source, ratio] of [
+    ['provider-measured', 0.95],
+    ['prompt-estimate', 0.8],
+    ['prompt-estimate', 0],
+  ] as const) {
+    await push(() =>
+      app.context({
+        type: 'context',
+        providerGen: 1,
+        adapter: 'fixture-adapter',
+        model: 'fixture-model',
+        receivedAt: '2026-12-14T12:00:00Z',
+        reading: { source, ratio, limit: 128000 },
+      }),
+    );
+    expect(page()).toContain(`${ratio * 100}% used`);
+  }
+  expect(page()).toContain('fixture-model');
+  expect(page()).toContain('Estimated (fixture-adapter)');
+  await click('End conversation');
+  expect(named('Context window. 0% used, estimated')).toBeUndefined();
+  await click('Resume conversation');
+  expect(named('Context window. Context value missing')).toBeDefined();
+});
+
 test('opening a conversation only reads it; Resume selects it and starts the call', async () => {
   const app = fakes();
   await render(app);

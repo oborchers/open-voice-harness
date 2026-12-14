@@ -1,4 +1,5 @@
 import type {
+  AudioContext,
   CapabilitySettings,
   AttachmentId,
   AttachmentPolicy,
@@ -236,6 +237,7 @@ export interface Fakes {
   /** The device reporting whether provider audio is audible. */
   playing: (playing: boolean) => void;
   status: (key: string, phase?: Phase) => void;
+  context: (snapshot: AudioContext | undefined) => void;
   fail: Set<string>;
   busy: Task[];
   /** Pending work the next call start or older page waits for. */
@@ -295,6 +297,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     busy: [],
     gate: Promise.resolve(),
     playing: () => {},
+    context: () => {},
     slow: Promise.resolve(),
     auth: 'none',
     mode: 'ask',
@@ -491,9 +494,10 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       return () => value.log.push('disconnect');
     },
     createCall: (changed) =>
-      createCall(changed, (status, claim, { output }) => {
+      createCall(changed, (status, claim, { output, context }) => {
         report = status;
         value.playing = output;
+        value.context = context;
         return {
           get phase() {
             return phase;

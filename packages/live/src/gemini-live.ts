@@ -53,6 +53,7 @@ export class GeminiLive implements LiveAdapter {
   private readonly session: GeminiSession;
   private restoration: ReturnType<typeof geminiRestoration>;
   private generation = 0;
+  private contextLimit: number | undefined;
   private segment = 0;
   private position = 0;
   private turn = 0;
@@ -121,6 +122,7 @@ export class GeminiLive implements LiveAdapter {
       );
     this.close();
     this.generation = input.providerGen;
+    this.contextLimit = limit;
     this.tools.open(input);
     this.active = true;
     this.input = new GeminiInput();
@@ -183,10 +185,7 @@ export class GeminiLive implements LiveAdapter {
         this.emit({
           type: 'usage',
           providerGen: this.generation,
-          ...geminiUsage(
-            event[geminiProviderKeys.usageMetadata],
-            geminiLiveCapabilities.contextLimit,
-          ),
+          ...geminiUsage(event[geminiProviderKeys.usageMetadata], this.contextLimit),
         });
         if (!this.active) return;
       }
