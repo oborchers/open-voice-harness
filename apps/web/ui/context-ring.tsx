@@ -23,7 +23,7 @@ export function ContextRing({ snapshot }: { snapshot: AudioContext | null }) {
   const fill = ratio >= 0.9 ? 'var(--bad)' : ratio >= 0.75 ? 'var(--warn)' : 'var(--accent)';
   const label = source
     ? `${percent.format(ratio)} used, ${source.label.toLowerCase()}`
-    : 'Context value unavailable';
+    : 'Context value missing';
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
@@ -34,15 +34,22 @@ export function ContextRing({ snapshot }: { snapshot: AudioContext | null }) {
           aria-label={`Context window. ${label}`}
           title={label}
         >
-          <span
-            aria-hidden="true"
-            className="grid size-5 place-items-center rounded-full"
-            style={{
-              background: `conic-gradient(${fill} ${Math.min(ratio, 1)}turn, var(--muted) 0)`,
-            }}
-          >
-            <span className="size-3 rounded-full bg-bg" />
-          </span>
+          {snapshot ? (
+            <span
+              aria-hidden="true"
+              className="grid size-5 place-items-center rounded-full"
+              style={{
+                background: `conic-gradient(${fill} ${Math.min(ratio, 1)}turn, var(--muted) 0)`,
+              }}
+            >
+              <span className="size-3 rounded-full bg-bg" />
+            </span>
+          ) : (
+            <span
+              aria-hidden="true"
+              className="size-5 rounded-full border-2 border-dashed border-muted"
+            />
+          )}
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -78,7 +85,7 @@ export function ContextRing({ snapshot }: { snapshot: AudioContext | null }) {
               <p className="text-muted">{source.detail}</p>
             </>
           ) : (
-            <p className="text-muted">Context value unavailable</p>
+            <p className="text-muted">Context value missing</p>
           )}
         </Popover.Content>
       </Popover.Portal>

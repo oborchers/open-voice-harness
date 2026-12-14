@@ -117,8 +117,8 @@ test('the call header discloses context provenance and clears the value on hangu
   const app = fakes();
   await render(app);
   await click('Start conversation');
-  await click('Context window. Context value unavailable');
-  expect(page()).toContain('Context value unavailable');
+  await click('Context window. Context value missing');
+  expect(page()).toContain('Context value missing');
   for (const [source, ratio] of [
     ['provider-measured', 0.95],
     ['prompt-estimate', 0.8],
@@ -141,7 +141,7 @@ test('the call header discloses context provenance and clears the value on hangu
   await click('End conversation');
   expect(named('Context window. 0% used, estimated')).toBeUndefined();
   await click('Resume conversation');
-  expect(named('Context window. Context value unavailable')).toBeDefined();
+  expect(named('Context window. Context value missing')).toBeDefined();
 });
 
 test('opening a conversation only reads it; Resume selects it and starts the call', async () => {

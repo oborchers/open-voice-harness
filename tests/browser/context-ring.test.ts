@@ -105,9 +105,11 @@ for (const layout of cases) {
       await page.goto(runtime.url);
       await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
       await page.getByText('Listening', { exact: true }).waitFor();
-      await page
-        .getByRole('button', { name: 'Context window. Context value unavailable' })
-        .waitFor();
+      const missing = page.getByRole('button', { name: 'Context window. Context value missing' });
+      await missing.locator('span').evaluate((el) => {
+        if (getComputedStyle(el).borderTopStyle !== 'dashed')
+          throw new Error('The missing value must have a dashed ring');
+      });
       report();
       const ring = page.getByRole('button', { name: `Context window. ${layout.label}` });
       await ring.focus();
