@@ -7,8 +7,6 @@ import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import { responsesPeer } from '../integration/responses-peer';
 
-const png =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=';
 const opening = 'Voice history';
 const question = 'Please answer my typed message.';
 const answer = 'Answer complete';
@@ -97,12 +95,22 @@ async function endCall(page: Page) {
 }
 
 async function send(page: Page, withImage: boolean) {
-  if (withImage)
+  if (withImage) {
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 400;
+      canvas.height = 600;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#779955';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    });
     await page.locator('input[type=file]').setInputFiles({
       name: 'photo.png',
       mimeType: 'image/png',
       buffer: Buffer.from(png, 'base64'),
     });
+  }
   await page.getByRole('textbox', { name: 'Message' }).fill(question);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 }
@@ -112,6 +120,17 @@ async function expectTurn(page: Page, withImage: boolean) {
   if (withImage) await log.getByRole('img', { name: 'photo.png' }).waitFor();
   await log.getByText(question, { exact: true }).waitFor();
   await log.getByText(answer, { exact: true }).waitFor();
+  const viewport = (await log.locator('..').boundingBox())!;
+  const rows = [
+    log.getByText(question, { exact: true }),
+    log.getByText(answer, { exact: true }),
+    ...(withImage ? [log.getByRole('img', { name: 'photo.png' })] : []),
+  ];
+  for (const row of rows) {
+    const bounds = (await row.boundingBox())!;
+    expect(bounds.y).toBeGreaterThanOrEqual(viewport.y);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.y + viewport.height);
+  }
   expect(await log.getByText(question, { exact: true }).count()).toBe(1);
   expect(await log.getByText(answer, { exact: true }).count()).toBe(1);
 }
@@ -123,7 +142,7 @@ for (const provider of ['GPT-Live', 'Gemini Live']) {
       const f = fixture(provider === 'Gemini Live');
       const releaseSnapshot = Promise.withResolvers<void>();
       try {
-        const page = await browser.newPage();
+        const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
         page.setDefaultTimeout(5000);
         await page.addInitScript(() => {
           navigator.mediaDevices.getUserMedia = () => {
@@ -133,6 +152,21 @@ for (const provider of ['GPT-Live', 'Gemini Live']) {
         });
         await page.goto(f.runtime.url);
         await endCall(page);
+        // Opening a tool's details pauses the viewport's usual follow behavior.
+        const session = f.runtime.store.events(0).at(-1)!.sessionId;
+        f.runtime.store.transcript(session, {
+          role: 'agent',
+          origin: 'agent',
+          hearing: 'received',
+          text: 'Tool result',
+          toolEvent: {
+            kind: 'tool_result',
+            state: 'completed',
+            tool: 'fixture_read',
+            detail: 'Details from the completed tool\n'.repeat(30),
+          },
+        });
+        await page.getByText('fixture_read', { exact: true }).click();
         // Keep the existing event stream alive but delay any replacement snapshot.
         const snapshotPath = '**/v1/session';
         await page.route(snapshotPath, async (route) => {

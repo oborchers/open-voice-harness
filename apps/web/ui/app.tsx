@@ -141,6 +141,7 @@ function Content({ ws, panels, ports, answer, auth, livePreferences }: ContentPr
         items={ws.items}
         inCall={here}
         playing={state.playing === true}
+        sentCount={ws.sentCount}
         empty={emptyText(ws, here)}
         footer={<Waiting ws={ws} panels={panels} />}
       />

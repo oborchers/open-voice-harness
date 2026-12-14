@@ -3,7 +3,7 @@ import { endNotice, inCall } from '../state/call';
 import type { Phase } from '../state/call';
 import { taskBoard } from '../state/tasks';
 import { threadItems, type ThreadItem } from '../state/thread';
-import type { Conversation, TypedMessageInput } from '@ovh/core/contracts';
+import type { Conversation, TypedMessage, TypedMessageInput } from '@ovh/core/contracts';
 import { transcriptTitle } from '@ovh/core/contracts';
 import type { Deletion } from './delete-dialog';
 import { displayTitle, emptyTitle } from './title';
@@ -54,12 +54,9 @@ export function useWorkspace(ports: Ports) {
     viewed,
     selected: session.conversationId,
     calling,
-    onSent: (id) => {
-      setViewed(id);
-      // Keep reading the stream that will deliver this message and its reply.
-      if (id !== session.conversationId) refresh();
-      setSentCount((count) => count + 1);
-    },
+    setViewed,
+    refresh,
+    onSent: () => setSentCount((count) => count + 1),
   });
   const muted = state.muted === true;
   const typed = useTypedStatus(ports, history, session.typed);
@@ -72,10 +69,7 @@ export function useWorkspace(ports: Ports) {
     [session.tasks, session.requests, session.activeVoiceTools],
   );
   const { title, page } = visibleConversation(viewed, conversations.page, history, items);
-  const pending = Object.values(typed).filter(
-    (message) => message.conversationId === viewed && ['queued', 'running'].includes(message.state),
-  );
-  const currentTyped = pending.find(({ state }) => state === 'running') ?? pending[0];
+  const currentTyped = activeTypedMessage(typed, viewed);
   return {
     state,
     call,
@@ -92,6 +86,7 @@ export function useWorkspace(ports: Ports) {
     board,
     conversations: { ...conversations, page },
     deliver,
+    sentCount,
     working: currentTyped !== undefined,
     currentTyped,
     muted,
@@ -102,6 +97,13 @@ export function useWorkspace(ports: Ports) {
 export type Workspace = ReturnType<typeof useWorkspace>;
 
 type Page = ReturnType<typeof useConversations>['page'];
+
+function activeTypedMessage(typed: Record<string, TypedMessage>, viewed: string | undefined) {
+  const pending = Object.values(typed).filter(
+    (message) => message.conversationId === viewed && ['queued', 'running'].includes(message.state),
+  );
+  return pending.find(({ state }) => state === 'running') ?? pending[0];
+}
 
 function visibleConversation(
   viewed: string | undefined,
@@ -139,6 +141,8 @@ function useDelivery({
   viewed,
   selected,
   calling,
+  setViewed,
+  refresh,
   onSent,
 }: {
   ports: Ports;
@@ -146,7 +150,9 @@ function useDelivery({
   viewed: string | undefined;
   selected: string | undefined;
   calling: boolean;
-  onSent: (id: string) => void;
+  setViewed: (id: string) => void;
+  refresh: () => void;
+  onSent: () => void;
 }): Deliver {
   // Kept until a send succeeds: the server recognises a retry only in the same conversation.
   const started = useRef<string>(undefined);
@@ -171,7 +177,10 @@ function useDelivery({
       throw error;
     }
     started.current = undefined;
-    onSent(id);
+    setViewed(id);
+    // Keep reading the stream that will deliver this message and its reply.
+    if (id !== selected) refresh();
+    onSent();
   };
 }
 
