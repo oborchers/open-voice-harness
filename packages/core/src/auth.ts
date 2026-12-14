@@ -4,6 +4,23 @@ interface TokenEntry {
   id: string;
   sender: string;
   agent_submit: number;
+  transcript_verify: number;
+}
+
+interface TokenInfo {
+  id: string;
+  sender: string;
+  submit: boolean;
+  transcriptVerify?: true;
+}
+
+function tokenInfo(row: TokenEntry): TokenInfo {
+  return {
+    id: row.id,
+    sender: row.sender,
+    submit: row.agent_submit === 1,
+    ...(row.transcript_verify === 1 ? { transcriptVerify: true } : {}),
+  };
 }
 
 const configured = 'configured';
@@ -15,15 +32,17 @@ export class Tokens {
     private readonly identity: Identity,
   ) {}
 
-  register(token: string, sender: string, agentSubmit = false): string {
+  register(token: string, sender: string, agentSubmit = false, transcriptVerify = false): string {
     if (sender === configured || sender === 'local' || /^(oauth|operator|token):/.test(sender))
       throw new Error('Token sender is reserved');
     if (token.length < 32 || !sender.trim())
       throw new Error('Token requires 32 characters and a sender');
     const id = this.identity.next('tok');
     this.db
-      .query('INSERT INTO issued_tokens(id,digest,sender,agent_submit) VALUES(?,?,?,?)')
-      .run(id, this.digest.hash(token), sender, Number(agentSubmit));
+      .query(
+        'INSERT INTO issued_tokens(id,digest,sender,agent_submit,transcript_verify) VALUES(?,?,?,?,?)',
+      )
+      .run(id, this.digest.hash(token), sender, Number(agentSubmit), Number(transcriptVerify));
     return id;
   }
 
@@ -46,15 +65,13 @@ export class Tokens {
     });
   }
 
-  list(): { id: string; sender: string; submit: boolean }[] {
+  list(): TokenInfo[] {
     const rows = this.db
-      .query('SELECT id,sender,agent_submit FROM issued_tokens ORDER BY sender,id')
+      .query(
+        'SELECT id,sender,agent_submit,transcript_verify FROM issued_tokens ORDER BY sender,id',
+      )
       .all() as TokenEntry[];
-    const entries = rows.map((row) => ({
-      id: row.id,
-      sender: row.sender,
-      submit: row.agent_submit === 1,
-    }));
+    const entries = rows.map(tokenInfo);
     if (this.db.query('SELECT 1 FROM configured_token WHERE enabled=1 AND revoked=0').get())
       entries.unshift({ id: configured, sender: configured, submit: false });
     return entries;
@@ -92,12 +109,15 @@ export class Tokens {
     return this.digest.hash(token);
   }
 
-  credential(token: string): { owner: string; submit: boolean; sender: string } | undefined {
+  credential(token: string): (Omit<TokenInfo, 'id'> & { owner: string }) | undefined {
     const digest = this.digest.hash(token);
     const row = this.db
-      .query('SELECT id,sender,agent_submit FROM issued_tokens WHERE digest=?')
+      .query('SELECT id,sender,agent_submit,transcript_verify FROM issued_tokens WHERE digest=?')
       .get(digest) as TokenEntry | null;
-    if (row) return { owner: row.id, sender: row.sender, submit: row.agent_submit === 1 };
+    if (row) {
+      const { id, ...grants } = tokenInfo(row);
+      return { owner: id, ...grants };
+    }
     const active = this.db
       .query(
         'SELECT id FROM configured_token WHERE singleton=1 AND digest=? AND enabled=1 AND revoked=0',

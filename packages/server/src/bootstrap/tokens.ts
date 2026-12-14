@@ -26,9 +26,14 @@ function withTokens<T>(options: LaunchOptions, run: (tokens: Tokens) => T): T {
   }
 }
 
-export function createToken(options: LaunchOptions, sender: string, agentSubmit = false): string {
+export function createToken(
+  options: LaunchOptions,
+  sender: string,
+  agentSubmit = false,
+  transcriptVerify = false,
+): string {
   const token = newToken();
-  withTokens(options, (tokens) => tokens.register(token, sender, agentSubmit));
+  withTokens(options, (tokens) => tokens.register(token, sender, agentSubmit, transcriptVerify));
   return token;
 }
 

@@ -10,6 +10,7 @@ export interface CredentialLifetime {
 interface LocalCredential extends Omit<JobAccess, 'valid' | 'watch'>, CredentialLifetime {
   kind: 'local-token';
   sender: string;
+  transcriptVerify?: true;
   ownsSender(): boolean;
 }
 
@@ -49,7 +50,11 @@ export function credential(
   if (!local) return;
   const valid = () => {
     const current = options.tokens.credential(token);
-    return current?.owner === local.owner && current.submit === local.submit;
+    return (
+      current?.owner === local.owner &&
+      current.submit === local.submit &&
+      current.transcriptVerify === local.transcriptVerify
+    );
   };
   return {
     ...local,

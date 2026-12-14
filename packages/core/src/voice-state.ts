@@ -11,6 +11,7 @@ interface VoiceData {
   providerOpens: number;
   lastOpenAt: number | null;
   idleOpens: number[];
+  transcriptStart?: { sequence: number; time: string };
 }
 /** Durable resume ownership and conservative conversation memory, never PCM. */
 export class VoiceState {
@@ -84,6 +85,12 @@ export class VoiceState {
     const gap = data.awayAt === null ? 0 : this.now() - data.awayAt;
     data.token = digest.hash(input.token);
     data.awayAt = null;
+    if (!resumed || !data.transcriptStart) {
+      const { sequence } = this.db
+        .query('SELECT coalesce(max(sequence),0) AS sequence FROM transcript WHERE session_id=?')
+        .get(id) as { sequence: number };
+      data.transcriptStart = { sequence, time: this.clock.now() };
+    }
     if (input.newStart && input.resumeToken === undefined) data.callGen++;
     if (input.newStart) {
       data.spentMs = 0;
@@ -93,6 +100,9 @@ export class VoiceState {
     }
     this.write(id, data);
     return { gap, resumed };
+  }
+  transcriptStart(id: SessionId): VoiceData['transcriptStart'] {
+    return this.read(id).transcriptStart;
   }
   callGeneration(id: SessionId): number {
     return this.read(id).callGen;

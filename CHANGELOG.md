@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- MCP servers can opt in to verbatim user transcript proof from conversation tool requests. A direct loopback caller with `transcript:verify` can verify the proof recorded for a call and read the cited entries.
+
 ## v0.8.0
 
 Calls show a context ring, speech reads as whole blocks, tool calls collapse into readable groups, and typed messages stay visible after a call.

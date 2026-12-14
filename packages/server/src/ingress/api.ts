@@ -58,6 +58,7 @@ import type { ListenerAccess } from './access';
 import { eventStream } from './events';
 import { setupRequired, setupRoute, type SetupControl } from './setup';
 import { capabilityRoute, type CapabilityControl } from './capabilities';
+import { transcriptApi } from './transcript-api';
 
 export interface ApiOptions {
   access?: ListenerAccess;
@@ -326,6 +327,7 @@ function apiHandler(
       if (!request.headers.has('authorization') && (operation === 'login' || operation === 'oauth'))
         return await publicRoute(request, operation, options);
       const identity = authenticatedOperation(request, options, operation);
+      if (operation === 'transcript:verify') return transcriptApi(request, options, identity, peer);
       if (identity instanceof Response) return identity;
       if (operation === 'mcp-settings' && options.mcpSettings) {
         const response = await options.mcpSettings(request, identity, peer);

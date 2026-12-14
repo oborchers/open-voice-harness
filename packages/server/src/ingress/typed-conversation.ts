@@ -30,6 +30,7 @@ interface SentMessage {
   generation: number;
   release(): void;
 }
+type TranscriptStart = ReturnType<Store['voice']['transcriptStart']>;
 
 export interface TypedConversationOptions {
   store: Store;
@@ -122,7 +123,12 @@ export class TypedConversation {
       store.recordEvent(session, 'conversation.message', message);
       return id;
     });
-    if (fresh) this.tail = this.tail.then(() => this.run(id));
+    if (fresh) {
+      const start = this.options.audio().callState.active
+        ? store.voice.transcriptStart(session)
+        : undefined;
+      this.tail = this.tail.then(() => this.run(id, start));
+    }
     return store.typed.get(id)!;
   }
   cancel(id: TypedMessageId): TypedMessage {
@@ -211,7 +217,7 @@ export class TypedConversation {
     else this.save({ ...message, state: 'delivered' });
     return true;
   }
-  private async run(id: TypedMessageId): Promise<void> {
+  private async run(id: TypedMessageId, start: TranscriptStart): Promise<void> {
     const { store, session } = this.options;
     const message = store.typed.get(id)!;
     if (this.closed || message.state !== 'queued') return;
@@ -224,7 +230,7 @@ export class TypedConversation {
       signal.throwIfAborted();
       active.inject = true;
       this.voiceContext(message);
-      const answer = await cancellable(this.answer(message, signal), signal);
+      const answer = await cancellable(this.answer(message, signal, start), signal);
       signal.throwIfAborted();
       store.transaction(() => {
         if (this.options.audio().callState.active && this.canInject)
@@ -250,8 +256,14 @@ export class TypedConversation {
       this.active = undefined;
     }
   }
-  private async answer(message: TypedMessage, signal: AbortSignal): Promise<string> {
+  private async answer(
+    message: TypedMessage,
+    signal: AbortSignal,
+    start: TranscriptStart,
+  ): Promise<string> {
     const turn = this.context.turn(this.options.model(), message);
+    const { store, session } = this.options;
+    const through = store.conversations.typedSequence(session, message.id);
     const exchanges: ModelExchange[] = [];
     const allowed = this.options.policy?.();
     const tools = this.options.tools().filter((tool) => !allowed || allowed(tool.name));
@@ -290,6 +302,11 @@ export class TypedConversation {
         if (!response.text.trim()) throw new InputError('Text model returned no answer');
         return answer;
       }
+      const userTranscript = store.conversations.userTranscript(session, {
+        start,
+        through,
+        typedOnly: !start,
+      });
       const results = await this.options.runToolBatch(
         response.toolCalls,
         tools,
@@ -307,6 +324,7 @@ export class TypedConversation {
             {
               canonical: true,
               signal,
+              userTranscript,
               allowedTools:
                 allowed && !allowed(call.name, call.input) ? [] : tools.map((tool) => tool.name),
             },

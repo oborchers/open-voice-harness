@@ -212,9 +212,12 @@ function diagnosedMcp(
   });
   const mcp: McpTools = new McpTools(
     sources,
-    mcpRuntime(loaded.cwd, `${loaded.home}/state`, (source, text) => {
-      if (!closed) store.diagnostic(sessionId, 'mcp.stderr', { source }, 'stderr', text);
-    }),
+    {
+      ...mcpRuntime(loaded.cwd, `${loaded.home}/state`, (source, text) => {
+        if (!closed) store.diagnostic(sessionId, 'mcp.stderr', { source }, 'stderr', text);
+      }),
+      recordTranscriptProof: (proof) => store.remoteMcp.recordProof(proof),
+    },
     remoteTasks,
   );
   return {
