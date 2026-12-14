@@ -67,6 +67,51 @@ test('only repeated failures of the same tool trigger a repeated failure finding
   ]);
 });
 
+test('a successful call ends its tool failure streak', () => {
+  const name = 'peer__first';
+  const calls = [
+    event('tool.failed', 1, { name }),
+    event('tool.succeeded', 2, { name }),
+    event('tool.failed', 3, { name }),
+  ];
+  expect(sessionReport(calls, defaults).status).toBe('PASS');
+  const report = sessionReport(
+    [...calls, event('tool.failed', 4, { name }), event('tool.succeeded', 5, { name })],
+    defaults,
+  );
+  expect(report.findings).toEqual([
+    {
+      check: 'repeated_tool_failure',
+      seq: 4001,
+      detail: 'The same tool failed 2 times (first failure at #3001).',
+    },
+  ]);
+});
+
+test('an internal failure produces a finding even when no tool failure follows', () => {
+  const report = sessionReport(
+    [
+      event('runtime.failure', 1, {
+        category: 'internal',
+        location: 'tool.execution',
+        errorClass: 'schema',
+        count: 3,
+      }),
+    ],
+    defaults,
+  );
+  expect(report.status).toBe('FAIL');
+  expect(report.findings).toEqual([
+    {
+      check: 'internal_error',
+      seq: 1001,
+      detail:
+        'Open Voice Harness failure at tool.execution (schema) (3 occurrences in one minute).',
+    },
+  ]);
+  expect(checks([event('server.error', 1)])).toEqual(['internal_error']);
+});
+
 test('owner-log excerpts detect restart output and idle failures without treating queue depth as delay', () => {
   const failed = sessionReport(faulty.map(parseEvent), profile);
   expect(failed.status).toBe('FAIL');

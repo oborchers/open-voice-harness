@@ -456,6 +456,11 @@ test('doctor recommends migration for a version 1 database and leaves it untouch
   expectFailure(checks, 'version 1, expected 2');
   expectFailure(checks, 'start this version of OVH to apply migrations');
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+  db.exec('PRAGMA user_version=999');
+  const newer = await doctor(options);
+  expectFailure(newer, 'version 999, expected 2');
+  expectFailure(newer, 'Upgrade OVH to a version that supports this database');
+  expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 999 });
 });
 
 test('doctor names the failed checks for invalid config, missing credentials and a busy API port', async () => {

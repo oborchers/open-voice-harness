@@ -4910,6 +4910,11 @@
               "provider"
             ]
           },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Occurrences of this category, class, and location in the session during the event's minute."
+          },
           "errorClass": {
             "enum": [
               "schema",

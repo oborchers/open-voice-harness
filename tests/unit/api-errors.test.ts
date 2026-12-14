@@ -85,6 +85,7 @@ test('unknown exceptions are logged and concealed even before route dispatch', a
         expect(await response.json()).toEqual({ error: 'Internal server error' });
         expect(f.store.events(0).find((event) => event.type === 'runtime.failure')?.data).toEqual({
           category: 'internal',
+          count: 1,
           location: 'api.request',
           errorClass:
             failure instanceof SyntaxError

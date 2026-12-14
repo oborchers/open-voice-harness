@@ -43,13 +43,9 @@ export function databaseCheck(path: string) {
         status: 'OK' as const,
         message: `Runtime database matches schema version ${reference.version}.`,
       };
-    const fix =
-      actual.version > 0 && actual.version < reference.version
-        ? 'Back up the database, then start this version of OVH to apply migrations and rerun ovh doctor.'
-        : 'Restore a healthy backup or configure state_path to a new file to start with empty state. Keep the existing database.';
     return {
       status: 'FAIL' as const,
-      message: `Runtime database schema differs: ${issues.join('; ')}. ${fix}`,
+      message: `Runtime database schema differs: ${issues.join('; ')}. ${databaseFix(actual.version, reference.version)}`,
     };
   } catch {
     return {
@@ -58,6 +54,14 @@ export function databaseCheck(path: string) {
         'Could not inspect the runtime database. Check state_path and read permissions, then rerun ovh doctor.',
     };
   }
+}
+
+function databaseFix(actual: number, expected: number): string {
+  if (actual > expected)
+    return 'Upgrade OVH to a version that supports this database, then rerun ovh doctor.';
+  if (actual > 0 && actual < expected)
+    return 'Back up the database, then start this version of OVH to apply migrations and rerun ovh doctor.';
+  return 'Restore a healthy backup or configure state_path to a new file to start with empty state. Keep the existing database.';
 }
 
 function expectedSchema() {

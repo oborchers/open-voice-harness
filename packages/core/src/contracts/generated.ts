@@ -906,6 +906,10 @@ export interface Agent {
  */
 export interface RuntimeFailure {
   category: "internal" | "provider";
+  /**
+   * Occurrences of this category, class, and location in the session during the event's minute.
+   */
+  count?: number;
   errorClass: "schema" | "database" | "type_error" | "syntax_error" | "exception" | "unknown";
   location:
     | "api.request"

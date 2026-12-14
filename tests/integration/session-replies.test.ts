@@ -155,6 +155,7 @@ test('a local database failure during a tool call is a report finding', async ()
   const events = runtime.store.events(0);
   expect(events.find(({ type }) => type === 'runtime.failure')?.data).toEqual({
     category: 'internal',
+    count: 1,
     errorClass: 'schema',
     location: 'tool.execution',
   });
