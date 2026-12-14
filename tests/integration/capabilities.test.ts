@@ -82,7 +82,7 @@ test('switching off one tool of an unrestricted profile writes an explicit list'
   const effective = (await (
     await f.call('/v1/settings/effective')
   ).json()) as BrowserEffectiveConfig;
-  for (const name of ['skills_list', 'skill_load']) {
+  for (const name of ['skills_list', 'skill_load'] as const) {
     expect(settings.tools).toContainEqual({ name, enabled: true });
     expect(effective.capabilities?.tools).toContainEqual({
       label: name,
