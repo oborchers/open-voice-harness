@@ -5,6 +5,7 @@
 ### Fixed
 
 - Tools and Agents show the active settings and their sources when opened through a public address. The pages are read only and explain how to change the profile on the server.
+- Existing runtime databases gain the session questions table and missing indexes on startup. Conversations and other saved data stay in place.
 
 ## v0.5.0
 
