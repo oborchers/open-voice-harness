@@ -22,7 +22,7 @@ import type {
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
-import { base64, gptTranscript, gptUsage, number, object, text } from './protocol';
+import { base64, gptTranscript, number, object, text } from './protocol';
 import { Responses } from './responses';
 import {
   appendContent,
@@ -34,6 +34,7 @@ import {
 } from './gpt-injection';
 import { startupContext } from './gpt-context';
 import { gptLiveCapabilities, gptPriceVersion } from './gpt-capabilities';
+import { gptUsage } from './gpt-usage';
 import { ClientDispatcher } from './client-dispatcher';
 import { GptAudio } from './gpt-audio';
 import { GptRecording, socketForkStart } from './gpt-recording';
