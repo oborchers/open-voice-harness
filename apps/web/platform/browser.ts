@@ -10,6 +10,8 @@ const setupProgressKey = 'ovh.setup-progress';
 /** The address of the current view. Changing it never reloads the page, so a call keeps running. */
 interface Route {
   path: () => string;
+  search: () => string;
+  navigate: (url: string) => void;
   go: (path: string) => void;
   replace: (path: string) => void;
   /** Returns to the previous view of this app, or shows the fallback when there is none. */
@@ -30,6 +32,8 @@ function browserRoute(view: Window): Route {
   };
   return {
     path: () => view.location.pathname,
+    search: () => view.location.search,
+    navigate: (url) => view.location.assign(url),
     go(path) {
       const { ovh = 0, home } = depth();
       const fromHome = ovh ? home : view.location.pathname === '/';

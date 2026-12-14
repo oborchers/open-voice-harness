@@ -5,6 +5,7 @@ import type {
   LiveSettings,
   LiveSettingsInput,
   LiveSelectionStatus,
+  McpServerStatus,
 } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
@@ -1633,6 +1634,68 @@ test('Personalization explains when there are no rule files', async () => {
   await settings(fakes());
   await click('Personalization');
   expect(activePanel().textContent).toContain('No rule files found.');
+});
+
+test('MCP settings show profile membership, authorize and remove a shared grant', async () => {
+  const app = fakes([narrowQuery]);
+  const sourcePath = '~/.ovh/mcp.toml';
+  const server: McpServerStatus = {
+    name: 'linear',
+    sourcePath,
+    transport: 'http',
+    status: 'needs auth',
+    selected: true,
+    oauth: true,
+    signedIn: false,
+  };
+  app.ports.api.mcpSettings = () =>
+    Promise.resolve({
+      configFiles: [sourcePath],
+      profileFile: '~/.ovh/profiles/work/profile.toml',
+      configError: true,
+      servers: [
+        { ...server },
+        {
+          ...server,
+          name: 'chief',
+          selected: false,
+          status: 'ok',
+          transport: 'stdio',
+          oauth: false,
+        },
+        { ...server, name: 'circleback', status: 'ok', signedIn: true },
+      ],
+    });
+  app.ports.api.mcpSignIn = () => Promise.reject(new ApiError(502));
+  app.ports.api.mcpSignOut = () => Promise.reject(new ApiError(500));
+  app.ports.env.route.navigate = (url) => void app.log.push(url);
+  app.ports.env.route.go('/settings/mcp?signin=failed');
+  await render(app);
+  expect(page()).toContain('Inactive in this profile');
+  expect(page()).toContain('Some server settings could not be loaded');
+  expect(page()).toContain('Sign-in did not complete');
+  expect(page()).not.toContain('Access token expires');
+  await click('Sign in to linear');
+  expect(page()).toContain('Could not start sign-in');
+  await click('Sign out of circleback');
+  expect(page()).toContain('Could not sign out');
+
+  const url = 'https://example.test/authorize';
+  app.ports.api.mcpSignIn = () => Promise.resolve({ authorizationUrl: url });
+  await click('Sign in to linear');
+  expect(app.log).toContain(url);
+  Object.assign(server, { status: 'ok', signedIn: true, expiresAt: 1800000000000 });
+  await click('Refresh status');
+  expect(page()).toContain('Access token expires');
+  expect(named('Sign in to linear')).toBeUndefined();
+  app.ports.api.mcpSignOut = (name) => {
+    expect(name).toBe('linear');
+    Object.assign(server, { status: 'needs auth', signedIn: false });
+    return Promise.resolve();
+  };
+  await click('Sign out of linear');
+  expect(page()).toContain('Signed out.');
+  expect(named('Sign in to linear')).toBeDefined();
 });
 
 test('the account page warns that signing out leaves a running call', async () => {

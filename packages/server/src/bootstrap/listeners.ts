@@ -1,12 +1,7 @@
 import type { EffectiveConfig } from '@ovh/core/contracts';
 import { api, authorizeAudio } from '../ingress/api';
 import type { ApiOptions } from '../ingress/api';
-import {
-  allowedOrigins,
-  checkWebBoundary,
-  directLoopback,
-  localOperatorRequest,
-} from '../ingress/security';
+import { allowedOrigins, directLoopbackOrigin, localOperatorRequest } from '../ingress/security';
 import { listen } from '../platform/listener';
 import type { serverLock } from '../platform/server-lock';
 import type { BrowserAuth } from '../ingress/browser-auth';
@@ -73,12 +68,7 @@ function localHealth(
   peer: string | undefined,
   browser: boolean,
 ) {
-  if (
-    !browser ||
-    request.method !== 'GET' ||
-    !directLoopback(request, server.host, peer) ||
-    !checkWebBoundary(request, allowedOrigins(server.host, server.port))
-  )
+  if (!browser || request.method !== 'GET' || !directLoopbackOrigin(request, server, peer))
     return new Response(null, { status: 404 });
   return new Response(`ok ${version}\n`, {
     headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },

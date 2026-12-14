@@ -6,7 +6,11 @@ import {
   operationFor,
   type ListenerAccess,
 } from '../../packages/server/src/ingress/access';
-import { bindPolicy } from '../../packages/server/src/ingress/security';
+import {
+  bindPolicy,
+  directLoopbackOrigin,
+  localOperatorRequest,
+} from '../../packages/server/src/ingress/security';
 
 const request = (path: string, method = 'GET') =>
   new Request(`http://localhost${path}`, { method });
@@ -83,6 +87,10 @@ test('only explicit browser methods and paths escape API isolation', () => {
     ['GET', '/v1/settings/live'],
     ['GET', '/v1/settings/effective'],
     ['GET', '/v1/settings/rule-files'],
+    ['GET', '/v1/settings/mcp'],
+    ['POST', '/v1/settings/mcp/sign-in'],
+    ['POST', '/v1/settings/mcp/sign-out'],
+    ['GET', '/v1/settings/mcp/callback'],
     ['PUT', '/v1/settings/live'],
     ['GET', '/v1/settings/approvals'],
     ['PUT', '/v1/settings/approvals'],
@@ -153,6 +161,7 @@ test('authorization matrix covers every role and operation on each listener', ()
     'mcp',
     'assets',
     'secrets',
+    'mcp-settings',
     'login',
     'account',
     'oauth',
@@ -164,6 +173,7 @@ test('authorization matrix covers every role and operation on each listener', ()
     'events',
     'assets',
     'secrets',
+    'mcp-settings',
     'login',
     'account',
     'consent',
@@ -184,4 +194,23 @@ test('authorization matrix covers every role and operation on each listener', ()
           allowed(identity as keyof typeof identities, operation, listener as ListenerAccess),
         ).toBe((rights as Rule[]).includes(operation));
       }
+});
+
+test('direct browser access requires a loopback Host on the active listener port', () => {
+  const server = { ...effectiveConfig([], false).values.server, host: '127.0.0.1', port: 7878 };
+  for (const [host, permitted] of [
+    ['localhost:7878', true],
+    ['127.0.0.1:7878', true],
+    ['[::1]:7878', true],
+    ['outside.example:7878', false],
+    ['localhost:8080', false],
+  ] as const) {
+    const origin = `http://${host}`;
+    const req = new Request(`${origin}/v1/settings/mcp/sign-in`, {
+      method: 'POST',
+      headers: { Host: host, Origin: origin },
+    });
+    expect(directLoopbackOrigin(req, server, '127.0.0.1')).toBe(permitted ? origin : undefined);
+    expect(localOperatorRequest(req, server, '127.0.0.1', 'local')).toBe(permitted);
+  }
 });

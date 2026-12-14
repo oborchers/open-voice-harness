@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Settings shows configured MCP servers, connection status and known access token expiry. Browser operators can sign in or out on the local or public address.
+
 ### Fixed
 
 - New and existing runtime databases follow the same SQLite migration sequence. Release fixtures verify that upgrades produce the same schema as a fresh install.
