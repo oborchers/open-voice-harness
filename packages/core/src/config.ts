@@ -36,7 +36,7 @@ const defaults: ConfigLayer = {
   config_version: 1,
   default_profile: 'default',
   trusted_folders: [],
-  server: { host: '127.0.0.1', port: 7878, api_port: 0 },
+  server: { host: '127.0.0.1', port: 7878, api_port: 0, audio_websocket_idle_seconds: 60 },
   auth: { mode: 'none' },
   profile: {
     attachments: {

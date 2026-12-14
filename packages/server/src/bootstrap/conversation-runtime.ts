@@ -189,7 +189,8 @@ function assembleVoice(
       callToolPolicy,
       callProfile: provider.profile,
     },
-    () => callAudio(loaded, ports, store, sessionId, { provider, services, agentControl }),
+    () =>
+      callAudio(loaded, ports, store, sessionId, { provider, services, agentControl, dispatcher }),
     profileRevision(loaded.config, provider),
   );
   cleanup.splice(0, cleanup.length, () => owned.close());
@@ -265,9 +266,10 @@ function callAudio(
     provider: ReturnType<typeof runtimeLive>;
     services: ReturnType<typeof toolServices>;
     agentControl: ReturnType<typeof agentRuntime>;
+    dispatcher: ToolDispatcher;
   },
 ) {
-  const { provider, services, agentControl } = context;
+  const { provider, services, agentControl, dispatcher } = context;
   const profile = provider.profile();
   const resolved = provider.resolved();
   return voiceRelay(
@@ -289,7 +291,10 @@ function callAudio(
       hearingCapture: ports.hearingCapture,
       summarySecrets: summarySecrets(profile, { home: loaded.home, ...ports.secrets }).resolve,
       attention: agentControl.attention,
-      endSession: () => agentControl.inputs.endSession(),
+      endSession: () => {
+        dispatcher.endCall();
+        agentControl.inputs.endSession();
+      },
       expireVoiceMessages: () => agentControl.messages.expireVoiceMessages(),
       earconAssets:
         typeof ports.earconAssets === 'function' ? ports.earconAssets() : ports.earconAssets,

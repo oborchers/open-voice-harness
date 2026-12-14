@@ -156,14 +156,14 @@ function peer() {
     commands,
     sockets,
     finalized,
-    wait(type: string, accepted = () => true) {
+    wait(type: string, accepted: (command: Record<string, unknown>) => boolean = () => true) {
       return new Promise<Record<string, unknown>>((resolve, reject) => {
         const timer = setTimeout(() => {
           waiting.delete(type);
           reject(new Error('WebRTC peer did not receive expected ' + type));
         }, 3000);
         waiting.set(type, (command) => {
-          if (!accepted()) return;
+          if (!accepted(command)) return;
           clearTimeout(timer);
           waiting.delete(type);
           resolve(command);
@@ -516,13 +516,14 @@ test('unclaimed, stale and duplicate offers cannot create extra provider session
   cleanup.push(() => app.close());
   const unclaimed = browser(app.url);
   await unclaimed.opened;
-  unclaimed.send({
+  const early = {
     type: 'webrtc_offer',
     clientGen: 1,
     providerGen: 1,
     playbackEpoch: 0,
     sdp: offer,
-  });
+  };
+  for (let i = 0; i < 3; i++) unclaimed.send(early);
   expect((await unclaimed.until('connection'))['reason']).toBe('invalid_audio_control');
   await unclaimed.closed;
   expect(p.requests).toHaveLength(0);
@@ -540,9 +541,30 @@ test('unclaimed, stale and duplicate offers cannot create extra provider session
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
   await b.until('connection', 'webrtc_answer');
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
-  expect((await b.until('connection'))['reason']).toBe('invalid_audio_control');
+  b.send({ type: 'webrtc_offer', ...g, sdp: offer });
+  b.send({ type: 'webrtc_offer', ...g, sdp: offer });
   await b.closed;
   expect(p.requests).toHaveLength(1);
+  const resumed = browser(app.url);
+  await resumed.opened;
+  resumed.send({
+    type: 'hello',
+    version: 1,
+    capabilities: ['rtc'],
+    resumeToken: w['resumeToken'],
+  });
+  const welcome = await resumed.until('welcome');
+  expect(welcome).toMatchObject({ resumed: true, clientGen: 2, providerGen: 2 });
+  await resumed.until('rtc.offer_requested');
+  resumed.send({
+    type: 'webrtc_offer',
+    clientGen: welcome['clientGen'],
+    providerGen: welcome['providerGen'],
+    playbackEpoch: welcome['playbackEpoch'],
+    sdp: offer,
+  });
+  await resumed.until('connection', 'webrtc_answer');
+  expect(p.requests).toHaveLength(2);
 });
 test('lease takeover requests fresh media and closes the old provider within renewal limits', async () => {
   const p = peer();
@@ -718,9 +740,12 @@ test('WebRTC uses the existing tool dispatcher during standby and acknowledgment
   await p.finalized;
 });
 
-test('a slow WebRTC tool reports progress and unblocks Responses over the sideband', async () => {
+test('WebRTC reconnects with a slow tool and an approval still pending', async () => {
   const p = peer();
-  const app = start(options('[profile.tools]\nlive_progress_ms=50\nlive_wait_ms=150'), {
+  const launch = options(
+    '[profile.tools]\nenabled=["write","slow_tool"]\nlive_progress_ms=50\nlive_wait_ms=150\n[profile.approvals]\nmode="ask"',
+  );
+  const app = start(launch, {
     webRtc: p.provider,
   });
   cleanup.push(() => app.close());
@@ -744,9 +769,9 @@ test('a slow WebRTC tool reports progress and unblocks Responses over the sideba
   const progress = p.wait('session.commentary.append');
   const pending = p.wait('response.item.create');
   const continued = p.wait('response.create');
-  const event = (event: object) =>
+  const event = (event: object, delegationId = 'slow-delegation') =>
     p.sockets[0]!.send(
-      JSON.stringify({ type: 'response.event', delegation_id: 'slow-delegation', event }),
+      JSON.stringify({ type: 'response.event', delegation_id: delegationId, event }),
     );
   event({
     type: 'response.output_item.done',
@@ -764,10 +789,82 @@ test('a slow WebRTC tool reports progress and unblocks Responses over the sideba
   await continued;
   event({ type: 'response.created', response: { id: 'continuation' } });
   event({ type: 'response.completed', response: { id: 'continuation' } });
-  const result = p.wait('session.commentary.append');
+  const approvalOutput = p.wait('response.item.create');
+  event(
+    {
+      type: 'response.output_item.done',
+      response_id: 'write-response',
+      item: {
+        type: 'function_call',
+        call_id: 'write',
+        name: 'write',
+        arguments: JSON.stringify({ path: 'marker.txt', text: 'Approved after reconnect' }),
+      },
+    },
+    'write-delegation',
+  );
+  event({ type: 'response.completed', response: { id: 'write-response' } }, 'write-delegation');
+  expect(JSON.stringify(await approvalOutput)).toContain('approval_required');
+  const approval = app.inputs.list().find((input) => input.kind === 'permission')!;
+  const sessionId = app.store.events(0)[0]!.sessionId;
+  expect(app.store.record(approval.requestId)?.state).toBe('open');
+
+  const approvalNotice = p.wait('session.commentary.append', (command) =>
+    String(command['content']).includes(approval.requestId),
+  );
+  p.sockets[0]!.send(JSON.stringify({ type: 'session.closed', reason: 'transport_closed' }));
+  const generations = await b.until('connection', 'provider_generation');
+  expect(generations['providerGen']).toBe(2);
+  await b.until('rtc.offer_requested');
+  b.send({
+    type: 'webrtc_offer',
+    clientGen: welcome['clientGen'],
+    providerGen: generations['providerGen'],
+    playbackEpoch: generations['playbackEpoch'],
+    sdp: offer,
+  });
+  await b.until('connection', 'webrtc_answer');
+  expect(await b.until('ready')).toMatchObject({ providerGen: 2 });
+  expect(p.requests).toHaveLength(2);
+  expect(app.store.record(approval.requestId)?.state).toBe('open');
+  expect(app.inputs.list()).toContainEqual(approval);
+  expect(app.store.calls(sessionId).map((call) => call.state)).toContain('running');
+
+  await approvalNotice;
+  for (const playing of [true, false]) {
+    b.send({
+      type: 'media_output',
+      clientGen: welcome['clientGen'],
+      providerGen: generations['providerGen'],
+      playbackEpoch: generations['playbackEpoch'],
+      playing,
+      time: Date.now(),
+    });
+  }
+  const result = p.wait('session.commentary.append', (command) =>
+    String(command['content']).includes('sideband slow result'),
+  );
   release.resolve('sideband slow result');
   expect((await result)['content']).toContain('sideband slow result');
-  expect(p.commands.filter(({ type }) => type === 'response.item.create')).toHaveLength(1);
+  const answer = await fetch(app.url + 'v1/requests/answer', {
+    method: 'POST',
+    headers: { Origin: new URL(app.url).origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requestId: approval.requestId, outcome: 'answered', optionId: 'allow' }),
+  });
+  expect(answer.status).toBe(200);
+  expect(readFileSync(join(launch.cwd, 'marker.txt'), 'utf8')).toBe('Approved after reconnect');
+  expect(app.store.record(approval.requestId)?.state).toBe('resolved');
+  expect(
+    p.commands.filter(
+      (command) =>
+        command['type'] === 'session.commentary.append' &&
+        String(command['content']).includes('sideband slow result'),
+    ),
+  ).toHaveLength(1);
+  b.send({ type: 'finish' });
+  await b.closed;
+  expect(p.requests).toHaveLength(2);
+  expect(app.store.events(0).filter((event) => event.type === 'provider.retry')).toHaveLength(1);
 });
 
 test('close-only retries report unconfirmed finalization when the provider never acknowledges closure', async () => {

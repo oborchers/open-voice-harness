@@ -60,7 +60,7 @@ export class ToolDispatcher {
       options.live.subscribe((event) => this.event(event)),
       options.store.subscribe((event) => {
         if (event.sessionId === options.sessionId && event.type === 'connection.provider')
-          this.interrupt();
+          this.interrupt(event.source === 'audio');
       }),
     ];
   }
@@ -82,7 +82,7 @@ export class ToolDispatcher {
     if (event.type === 'ready') {
       this.generation = event.providerGen;
       this.options.background?.warmCatalog();
-    } else if (event.type === 'closed') this.interrupt();
+    } else if (event.type === 'closed') this.interrupt(true);
     else if (event.type === 'toolRequested' && this.generation === event.providerGen)
       this.request(event);
     else if (event.type === 'toolCancelled') {
@@ -281,16 +281,20 @@ export class ToolDispatcher {
       }
     }
   }
-  private interrupt(): void {
+  private interrupt(preserveApprovals = false): void {
     this.generation = undefined;
     for (const entry of this.pending.values()) {
-      if (entry.deferred && !this.closed) continue;
+      if (!this.closed && (entry.deferred || (preserveApprovals && entry.approvalReceipt)))
+        continue;
       entry.abort.abort();
       this.release(entry);
     }
     this.batches.clear();
     this.order = this.order.follow();
     this.options.stop();
+  }
+  endCall(): void {
+    this.interrupt();
   }
   close(): void {
     this.closed = true;
