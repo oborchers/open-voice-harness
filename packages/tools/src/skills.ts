@@ -25,7 +25,7 @@ export function skillTools(
   tools.registerTool(
     builtinDefinitions.find(({ name }) => name === 'skills_list')!,
     (input) => {
-      const { offset } = input as SkillsListInput;
+      const { offset } = input as unknown as SkillsListInput;
       const catalog = skillCatalog(sources, offset);
       return Promise.resolve({ ...catalog, skills: catalog.skills.map((skill) => ({ ...skill })) });
     },
@@ -34,7 +34,7 @@ export function skillTools(
   tools.registerTool(
     builtinDefinitions.find(({ name }) => name === 'skill_load')!,
     (input) => {
-      const args = input as SkillLoadInput;
+      const args = input as unknown as SkillLoadInput;
       const skill = sources.skills.find((entry) => entry.name === args.name);
       if (!skill) throw new Error('Unknown skill');
       return options.load(skill, args.resource);

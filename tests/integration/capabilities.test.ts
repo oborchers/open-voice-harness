@@ -307,7 +307,7 @@ test('an unrestricted client delegation profile gains no grant when a tool is sw
       .filter(({ enabled }) => enabled)
       .map(({ name }) => name)
       .sort(),
-  ).toEqual(['glob', 'grep']);
+  ).toEqual(['glob', 'grep', 'skill_load', 'skills_list']);
 });
 
 test('a reload still serves requests after the startup conversation was deleted', async () => {
