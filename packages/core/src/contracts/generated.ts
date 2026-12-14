@@ -3034,7 +3034,11 @@ export interface VoiceInactiveError {
  * via the `definition` "NotifyInput".
  */
 export interface NotifyInput {
-  in_reply_to?: SessionReplyReference;
+  /**
+   * @deprecated
+   * Opaque reference supplied to the session when Open Voice Harness asked a question on a call.
+   */
+  in_reply_to?: string;
   text: string;
   priority: MessagePriority;
   sender: string;
@@ -3280,7 +3284,11 @@ export interface AskInput {
  * via the `definition` "MessageData".
  */
 export interface MessageData {
-  in_reply_to?: SessionReplyReference;
+  /**
+   * @deprecated
+   * Opaque reference supplied to the session when Open Voice Harness asked a question on a call.
+   */
+  in_reply_to?: string;
   type: "notify" | "ask";
   /**
    * This message expires if its voice call ends before delivery.
@@ -3838,7 +3846,11 @@ export interface ConversationBusy {
  * via the `definition` "McpNotifyInput".
  */
 export interface McpNotifyInput {
-  in_reply_to?: SessionReplyReference;
+  /**
+   * @deprecated
+   * Opaque reference supplied to the session when Open Voice Harness asked a question on a call.
+   */
+  in_reply_to?: string;
   text: string;
   priority: MessagePriority;
   sender?: string;

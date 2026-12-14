@@ -171,7 +171,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'session_questions',
     description:
-      'Read open questions sent to external sessions from this conversation. Call when the caller asks which sessions still owe an answer. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages.',
+      'Read open questions sent to external sessions from this conversation. Call when the caller asks which sessions still owe an answer. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages. Deprecated for removal on or after 2026-12-15. The replacement is the MCP Task result (io.modelcontextprotocol/tasks).',
     effect: 'read',
     parameters: {
       type: 'object',

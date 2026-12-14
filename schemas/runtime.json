@@ -5227,7 +5227,9 @@
       "additionalProperties": false,
       "properties": {
         "in_reply_to": {
-          "$ref": "#/$defs/SessionReplyReference"
+          "$ref": "#/$defs/SessionReplyReference",
+          "deprecated": true,
+          "x-sunset": "2026-12-15"
         },
         "text": {
           "type": "string",
@@ -5317,7 +5319,9 @@
       "additionalProperties": false,
       "properties": {
         "in_reply_to": {
-          "$ref": "#/$defs/SessionReplyReference"
+          "$ref": "#/$defs/SessionReplyReference",
+          "deprecated": true,
+          "x-sunset": "2026-12-15"
         },
         "type": {
           "enum": ["notify", "ask"]
@@ -7308,7 +7312,9 @@
       "additionalProperties": false,
       "properties": {
         "in_reply_to": {
-          "$ref": "#/$defs/SessionReplyReference"
+          "$ref": "#/$defs/SessionReplyReference",
+          "deprecated": true,
+          "x-sunset": "2026-12-15"
         },
         "text": {
           "type": "string",
@@ -9524,7 +9530,9 @@
     },
     "session_questions": {
       "input": "AgentTasksInput",
-      "description": "Read open questions sent to external sessions from this conversation. Call when the caller asks which sessions still owe an answer. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages.",
+      "description": "Read open questions sent to external sessions from this conversation. Call when the caller asks which sessions still owe an answer. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages. Deprecated for removal on or after 2026-12-15. The replacement is the MCP Task result (io.modelcontextprotocol/tasks).",
+      "deprecated": true,
+      "x-sunset": "2026-12-15",
       "effect": "read"
     },
     "agent_tasks": {
@@ -9570,7 +9578,7 @@
     },
     "notify": {
       "input": "McpNotifyInput",
-      "description": "Queue an external message for voice delivery. Use in_reply_to to answer an Open Voice Harness call question. Only the requested session can answer. A linked reply always uses pause priority."
+      "description": "Queue an external message for voice delivery. The optional in_reply_to field answers an Open Voice Harness call question and is deprecated for removal on or after 2026-12-15. Its replacement is the MCP Task result (io.modelcontextprotocol/tasks). Only the requested session can send a linked reply. A linked reply always uses pause priority."
     },
     "ask": {
       "input": "McpAskInput",
