@@ -10,9 +10,12 @@ import addFormats from 'ajv-formats';
 import type { AnySchema } from 'ajv';
 import standaloneCode from 'ajv/dist/standalone/index.js';
 
-interface Route {
+interface Deprecation {
   deprecated?: boolean;
   'x-sunset'?: string;
+}
+
+interface Route extends Deprecation {
   request?: string;
   response?: string;
   redirect?: boolean;
@@ -33,7 +36,10 @@ const { 'x-live-provider-defs': privateDefinitions, ...schema } = (await Bun.fil
   'x-agent-job-tools': Record<string, { input: string; description: string }>;
   'x-mcp': Record<string, { input: string; description: string; effect?: string }>;
   'x-builtins': Record<string, { input: string; description: string; effect?: string }>;
-  'x-agent-tools': Record<string, { input: string; description: string; effect?: string }>;
+  'x-agent-tools': Record<
+    string,
+    Deprecation & { input: string; description: string; effect?: string }
+  >;
   'x-routes': Record<string, Record<string, Route>>;
   'x-audio-framing': Record<string, string | number>;
 };
@@ -120,9 +126,9 @@ await output(
 function messageSchema(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(messageSchema);
   if (!value || typeof value !== 'object') return value;
-  const object = value as Record<string, unknown>;
-  if (typeof object['$ref'] === 'string')
-    return messageSchema(schema.$defs[object['$ref'].replace('#/$defs/', '')]);
+  const { $ref, ...object } = value as Record<string, unknown>;
+  if (typeof $ref === 'string')
+    return messageSchema({ ...schema.$defs[$ref.replace('#/$defs/', '')], ...object });
   return Object.fromEntries(
     Object.entries(object)
       .filter(([key]) => key !== 'tsType')
@@ -288,6 +294,10 @@ const paths = Object.fromEntries(
 const components: unknown = JSON.parse(
   JSON.stringify(schema.$defs).replaceAll('#/$defs/', '#/components/schemas/'),
 );
+const agentToolDeprecations = Object.entries(schema['x-agent-tools']).flatMap(([name, entry]) => {
+  const deprecation = operationDeprecation(entry, `x-agent-tools.${name}`);
+  return Object.keys(deprecation).length ? [[name, deprecation] as const] : [];
+});
 await output(
   'schemas/openapi.json',
   JSON.stringify(
@@ -298,6 +308,7 @@ await output(
         JSON.stringify(paths).replaceAll('#/$defs/', '#/components/schemas/'),
       ) as unknown,
       components: { schemas: openApiValue(components) },
+      'x-agent-tools': Object.fromEntries(agentToolDeprecations),
     },
     null,
     2,
