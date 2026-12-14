@@ -11,7 +11,7 @@ import { ToolCallData as validCallData } from './generated/validators.js';
 import { taskTitle } from './backend-contracts';
 import { jsonObject } from './json';
 
-export function toolTranscript(toolEvent: TranscriptToolEvent, text = ''): TranscriptInput {
+function toolTranscript(toolEvent: TranscriptToolEvent, text = ''): TranscriptInput {
   return { role: 'agent', origin: 'agent', hearing: 'received', text, toolEvent };
 }
 export function agentCallTranscript(

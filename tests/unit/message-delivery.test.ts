@@ -439,7 +439,7 @@ test('approval questions retain options while task announcements contain only sh
   });
   f.delivery.settle(second.attemptId, { outcome: 'interrupted' });
   f.delivery.take('pause');
-  expect(page().entries).toHaveLength(2);
+  expect(page().entries).toHaveLength(3);
   const completed = {
     ...task,
     state: 'completed' as const,
@@ -452,9 +452,12 @@ test('approval questions retain options while task announcements contain only sh
   };
   f.store.putRecord(completed);
   f.store.putRecord(completed);
-  expect(page().entries).toHaveLength(3);
-  expect(page().entries[2]).toMatchObject({ taskId, text: 'Tests passed' });
-  expect(page().entries[2]!.kind).toBeUndefined();
+  expect(page().entries).toHaveLength(4);
+  expect(page().entries.at(-1)).toMatchObject({
+    taskId,
+    text: 'Tests passed',
+    toolEvent: { kind: 'agent_result', state: 'completed' },
+  });
   f.close();
 });
 
