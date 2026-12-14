@@ -39,7 +39,7 @@ async function workflow(name: string): Promise<Workflow> {
   return Bun.YAML.parse(await Bun.file(`.github/workflows/${name}.yml`).text()) as Workflow;
 }
 
-test('PR checks cover Linux and macOS, Bun and dependency caches, cancellation and the unchanged local gate', async () => {
+test('PR checks run only on Linux and retain caching, cancellation and the full local gate', async () => {
   const check = await workflow('check');
   expect(Object.keys(check.jobs)).toEqual(['check']);
   expect(Object.keys(check.on).sort()).toEqual(['pull_request', 'push']);
@@ -48,7 +48,7 @@ test('PR checks cover Linux and macOS, Bun and dependency caches, cancellation a
   expect(check.concurrency.group).toContain('github.ref');
   const job = check.jobs.check!;
   expect(check.on.push).toEqual({ branches: ['main'] });
-  expect(job.strategy?.matrix.os).toEqual(['ubuntu-latest', 'macos-latest']);
+  expect(job.strategy?.matrix.os).toEqual(['ubuntu-latest']);
   expect(job['runs-on']).toBe('${{ matrix.os }}');
   expect(job.permissions).toBeUndefined();
   expect(

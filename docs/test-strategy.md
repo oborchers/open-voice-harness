@@ -1,6 +1,6 @@
 # Lean test strategy
 
-Every pull request runs `bun run check` through GitHub Actions on Linux and macOS.
+Every pull request runs `bun run check` through GitHub Actions on Linux.
 The target is below five minutes with warm caches. The gate includes unit tests
 with network access blocked, integration tests with local fakes, backend
 conformance, the native standalone smoke and eight listening-test replays. No paid
