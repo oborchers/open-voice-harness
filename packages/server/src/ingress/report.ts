@@ -65,14 +65,21 @@ export function sessionReport(
 export type SessionReport = ReturnType<typeof sessionReport>;
 
 function reportCall(events: Event[], asOf: string) {
-  const start = events.findLast((event) => event.type === 'call.started');
+  let start: Event | undefined;
+  let client: Event | undefined;
+  let end: Event | undefined;
+  for (const event of events) {
+    if (event.type === 'call.started') {
+      start = client = event;
+      end = undefined;
+    } else if (start && !end) {
+      if (event.type === 'call.client') client = event;
+      else if (['voice.finished', 'server.stopped', 'server.started'].includes(event.type))
+        end = event;
+    }
+  }
   if (!start) return null;
-  const call = events.filter((event) => event.seq >= start.seq);
-  const client = call.findLast((event) => event.type === 'call.client') ?? start;
-  const end = call.find((event) =>
-    ['voice.finished', 'server.stopped', 'server.started'].includes(event.type),
-  );
-  const userAgent = eventData(client)['userAgent'];
+  const userAgent = eventData(client ?? start)['userAgent'];
   return {
     active: !end,
     startedAt: start.time,

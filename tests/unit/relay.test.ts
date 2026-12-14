@@ -168,6 +168,7 @@ test('a resumed browser receives the latest context reading from the same provid
       reading: contextReading,
     };
     expect(next.controls()).toContainEqual(expected);
+    f.emit({ type: 'transcript', providerGen, role: 'user', text: 'Recent speech' });
     f.emit({ type: 'closed', providerGen, reason: 'transport_closed' });
     f.time.advance(3000);
     expect(f.state().providerGen).toBeGreaterThan(providerGen);
@@ -603,6 +604,7 @@ test('provider renewal drops old-generation recovery PCM before the next resume'
   const f = fixture();
   const a = f.client();
   f.hello(a);
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
   f.output(100);
   f.emit({
     type: 'ready',
@@ -625,7 +627,7 @@ test('provider renewal drops old-generation recovery PCM before the next resume'
   f.done();
 });
 
-test('already expired provider connections retry with growing spacing until canceled', () => {
+test('a provider connection already past its expiry ends without retry', () => {
   const f = fixture();
   let connects = 0;
   f.live.connect = (input) => {
@@ -635,12 +637,8 @@ test('already expired provider connections retry with growing spacing until canc
   const a = f.client();
   f.hello(a);
   f.time.advance(20000);
-  expect(connects).toBe(7);
-  expect(a.controls().at(-1)).toMatchObject({ reason: 'reconnecting' });
-  expect(a.closes).toBe(0);
-  f.relay.receive(a.link, JSON.stringify({ type: 'finish' }));
-  f.time.advance(120000);
-  expect(connects).toBe(7);
+  expect(connects).toBe(1);
+  expect(a.controls().at(-1)).toMatchObject({ reason: 'provider_expired' });
   expect(a.closes).toBe(1);
   f.done();
 });

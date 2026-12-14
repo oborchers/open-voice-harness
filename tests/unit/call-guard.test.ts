@@ -83,6 +83,7 @@ test('the call deadline spans a provider renewal and a browser reconnect', () =>
 
 test('hold late spoken delivery while paused and idle, then release on the next user turn', () => {
   let listener: Parameters<AttentionSignal['subscribe']>[0] = () => {};
+  let count = 0;
   const f = fixture(
     { idle: { safetyCloseAfterSeconds: 3 } },
     {
@@ -90,7 +91,8 @@ test('hold late spoken delivery while paused and idle, then release on the next 
         listener = next;
         return () => {};
       },
-      snapshot: () => ({ count: 1, summary: 'Late result available' }),
+      ready: (priority) => listener(priority),
+      snapshot: () => ({ count, summary: 'Late result available' }),
     },
     gptLiveCapabilities,
   );
@@ -101,6 +103,7 @@ test('hold late spoken delivery while paused and idle, then release on the next 
   control(f, c, { type: 'diagnostic', time: 0, microphoneState: 'paused' });
   f.time.advance(4000);
   busy = false;
+  count = 1;
   listener('now');
   expect(f.injected).toEqual([]);
   control(f, c, { type: 'diagnostic', time: 4000, microphoneState: 'on' });
