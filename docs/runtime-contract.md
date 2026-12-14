@@ -1966,6 +1966,31 @@ token refresh share a per-grant lock. Concurrent refresh requests reuse the
 tokens written by the first exchange.
 Logout removes local access. Provider-side revocation is separate.
 
+Open **Settings → MCP servers** to check configured servers and sign in or out
+from the browser. The page shows the same connection checks as the command line,
+including servers outside the current profile. It also shows access token expiry
+when the provider supplies it. Older grants show an expiry after their next
+token exchange if the provider supplies one. Sign-out removes the shared local
+grant. It affects all operators using this OVH home.
+
+The browser uses the same OAuth discovery, PKCE, refresh and grant store as the
+command line. Its callback is `<public_url>/v1/settings/mcp/callback` for an
+OpenID Connect deployment. On a direct loopback browser, it uses the current
+browser origin with the same path. The provider must accept that exact callback.
+Register it with providers that require a pre-registered client. The
+`oauth_redirect_uri` setting applies to the command line and voice login.
+Providers that only accept a separate loopback callback can still use
+`ovh mcp login` on the host. A browser sign-in expires after five minutes.
+
+The browser listener admits the list, sign-in, callback and sign-out routes to
+signed-in browser operators or a direct unauthenticated loopback browser.
+Sign-in and sign-out are same-origin writes for already configured HTTP OAuth
+servers. The callback also requires the initiating browser session or, on
+loopback, its short-lived HttpOnly cookie. A callback can be used once.
+The browser receives no grant credentials, command arguments, or MCP endpoint
+configuration. Add, remove and select servers in the configuration files on
+the host.
+
 An OAuth server without usable credentials reports `needs auth`. Repeated
 discovery does not restart authorization. `mcp_auth(server)` explicitly starts
 login and returns an authorization URL. A temporary loopback HTTP callback

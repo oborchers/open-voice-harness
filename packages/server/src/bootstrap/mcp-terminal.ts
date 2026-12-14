@@ -4,6 +4,7 @@ import { terminalInput, interactiveTerminal } from '../platform/secret-input';
 import { openBrowser } from '../platform/browser-open';
 import { mcpRuntime, removeMcpGrant } from '../platform/mcp-runtime';
 import { configuration, type LaunchOptions } from './configuration';
+import { probeMcp } from './mcp-account';
 import { mcpSources } from './mcp-sources';
 
 export async function listMcp(options: LaunchOptions) {
@@ -12,20 +13,7 @@ export async function listMcp(options: LaunchOptions) {
   const runtime = mcpRuntime(loaded.cwd, `${loaded.home}/state`);
   return {
     diagnostics,
-    servers: await Promise.all(
-      servers.map(async (source) => {
-        const { name, config } = source;
-        if (config.transport === 'stdio')
-          return { name, transport: 'stdio', status: config.command ? 'ok' : 'error' };
-        if (config.transport !== 'http') return { name, transport: 'unsupported', status: 'error' };
-        const client = new McpClient(source, runtime);
-        try {
-          return { name, transport: 'http', status: await client.probe(AbortSignal.timeout(5000)) };
-        } finally {
-          client.close();
-        }
-      }),
-    ),
+    servers: await Promise.all(servers.map((source) => probeMcp(source, runtime))),
   };
 }
 

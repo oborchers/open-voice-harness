@@ -4399,6 +4399,53 @@ export interface EffectiveSetting {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpServerStatus".
+ */
+export interface McpServerStatus {
+  name: string;
+  /**
+   * Configuration path for display only.
+   */
+  sourcePath: string;
+  transport: "stdio" | "http" | "unsupported";
+  status: "ok" | "needs auth" | "error";
+  selected: boolean;
+  oauth: boolean;
+  /**
+   * An OAuth grant is stored for this server.
+   */
+  signedIn: boolean;
+  /**
+   * Known access token expiry in Unix milliseconds.
+   */
+  expiresAt?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpSettings".
+ */
+export interface McpSettings {
+  servers: McpServerStatus[];
+  configFiles: string[];
+  configError: boolean;
+  profileFile: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpSignIn".
+ */
+export interface McpSignIn {
+  authorizationUrl: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpSignOut".
+ */
+export interface McpSignOut {
+  signedOut: true;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "BrowserEffectiveConfig".
  */
 export interface BrowserEffectiveConfig {

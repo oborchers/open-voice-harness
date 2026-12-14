@@ -19,6 +19,11 @@ export function mcpSources(loaded: { cwd: string; home: string; config: Effectiv
     }
   }
   const servers = new Map<string, McpSource>();
+  const paths = {
+    global: `${loaded.home}/mcp.toml`,
+    ...(loaded.config.projectTrusted ? { project: `${loaded.cwd}/.ovh/mcp.toml` } : {}),
+  };
+  let codexPath: string | undefined;
   const imports = [...layers]
     .reverse()
     .find((layer) => layer.value.import_codex !== undefined)?.value;
@@ -27,6 +32,7 @@ export function mcpSources(loaded: { cwd: string; home: string; config: Effectiv
       const path = imports.codex_path
         ? absolute(imports.codex_path, loaded.home)
         : codexConfigPath();
+      codexPath = path;
       const value = readLayer(path);
       if (value === undefined) diagnostics.push('Codex: configuration missing');
       const imported = importCodex(value);
@@ -42,8 +48,11 @@ export function mcpSources(loaded: { cwd: string; home: string; config: Effectiv
     }
   }
   const selected = loaded.config.values.profile.mcp_servers;
+  const allServers = [...servers.values()];
   return {
-    servers: [...servers.values()].filter(({ name }) => !selected || selected.includes(name)),
+    allServers,
+    servers: allServers.filter(({ name }) => !selected || selected.includes(name)),
+    paths: { ...paths, ...(codexPath ? { codex: codexPath } : {}) },
     diagnostics,
   };
 }

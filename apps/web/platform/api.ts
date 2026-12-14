@@ -5,6 +5,8 @@ import type {
   CodingAgentTokenResult,
   Task,
   UserRequestAnswer,
+  McpSettings,
+  McpSignIn,
 } from '@ovh/core/contracts';
 import type {
   AttachmentId,
@@ -38,6 +40,9 @@ export interface Api {
   saveSecret(reference: string, value: string): Promise<void>;
   effectiveConfig(): Promise<BrowserEffectiveConfig>;
   ruleFiles(): Promise<RuleFiles>;
+  mcpSettings(): Promise<McpSettings>;
+  mcpSignIn(server: string): Promise<McpSignIn>;
+  mcpSignOut(server: string): Promise<void>;
   saveSetup(input: SetupInput): Promise<SetupResult>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
   saveEarconSettings(
@@ -82,6 +87,7 @@ export class ApiError extends Error {
   }
 }
 const base = '/v1/conversations';
+const mcpSettings = '/v1/settings/mcp';
 
 async function failure(response: Response): Promise<ApiError> {
   const body = (await response.json().catch(() => ({}))) as { error?: unknown; code?: unknown };
@@ -182,6 +188,11 @@ export function httpApi(
     setupStatus: () => json('/v1/setup'),
     effectiveConfig: () => json('/v1/settings/effective'),
     ruleFiles: () => json('/v1/settings/rule-files'),
+    mcpSettings: () => json(mcpSettings),
+    mcpSignIn: (server) => json(`${mcpSettings}/sign-in`, 'POST', { server }),
+    async mcpSignOut(server) {
+      await json(`${mcpSettings}/sign-out`, 'POST', { server });
+    },
     saveSetup: (input) => saveSetup(fetch, input),
     ...voiceSettingsApi(json),
     async setApprovalMode(mode) {

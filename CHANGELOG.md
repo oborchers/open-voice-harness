@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Settings shows configured MCP servers, connection status and known access token expiry. Browser operators can sign in or out on the local or public address.
+
 ### Fixed
 
 - Tools and Agents show the active settings and their sources when opened through a public address. The pages are read only and explain how to change the profile on the server.

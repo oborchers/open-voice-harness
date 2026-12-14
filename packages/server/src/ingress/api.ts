@@ -57,11 +57,13 @@ import type { ListenerAccess } from './access';
 import { eventStream } from './events';
 import { setupRequired, setupRoute, type SetupControl } from './setup';
 import { capabilityRoute, type CapabilityControl } from './capabilities';
+import { mcpSettingsRoute, type McpSettingsControl } from './mcp-settings';
 
 export interface ApiOptions {
   access?: ListenerAccess;
   setup?: SetupControl;
   capabilities?: CapabilityControl;
+  mcpSettings?: McpSettingsControl;
   setupOnly?: boolean;
   store: Store;
   conversations?: ConversationControl;
@@ -372,6 +374,16 @@ async function protectedRoute(
 ) {
   if (['login', 'oauth', 'account', 'consent'].includes(operation))
     return await publicRoute(request, operation, options);
+  if (operation === 'mcp-settings' && options.mcpSettings) {
+    const response = await mcpSettingsRoute(request, {
+      control: options.mcpSettings,
+      server: options.config.values.server,
+      identity,
+      browserAuth: options.browserAuth,
+      peer: handlers.peer,
+    });
+    return validIdentity(identity) ? response : revoked();
+  }
   const rejected = await runtimeRejection(request, options, operation);
   if (rejected) return rejected;
   const response =

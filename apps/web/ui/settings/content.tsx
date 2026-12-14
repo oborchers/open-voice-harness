@@ -14,7 +14,8 @@ import { UnlockConnect } from '../unlock-connect';
 import { UnlockSearch } from '../unlock-search';
 import { UnlockTools } from '../unlock-tools';
 import { ApiKeys } from './api-keys';
-import { Account, Advanced, McpServers } from './file-pages';
+import { Account, Advanced } from './file-pages';
+import { McpServers } from './mcp-servers';
 import { Personalization } from './personalization';
 import { Loaded, LoadResult } from './loaded';
 import { pathOf, type PageId } from './pages';
@@ -118,7 +119,7 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
         </Loaded>
       );
     case 'mcp':
-      return <McpServers profile={profile} />;
+      return <McpServers api={api} env={env} calling={props.calling} signIn={signIn} />;
     case 'account':
       return <Account auth={props.auth} calling={props.calling} signIn={signIn} />;
     case 'advanced':
