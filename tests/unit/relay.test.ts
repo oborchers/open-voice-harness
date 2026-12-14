@@ -3,7 +3,7 @@ import { voiceContext } from '../../packages/server/src/ingress/voice-context';
 import { expect, test } from 'bun:test';
 import { effectiveConfig, profileText } from '@ovh/core';
 import { encodeAudio, decodeAudio, parseId } from '@ovh/core/contracts';
-import type { AudioPacket, Call, PlaybackProgress, Task } from '@ovh/core/contracts';
+import type { AudioContext, AudioPacket, Call, PlaybackProgress, Task } from '@ovh/core/contracts';
 import { RecoveryBuffer } from '../../packages/server/src/ingress/recovery-buffer';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { fixture } from './relay-fixture';
@@ -159,14 +159,15 @@ test('a resumed browser receives the latest context reading from the same provid
     f.time.advance(1000);
     const next = f.client();
     f.hello(next, { resumeToken: token });
-    expect(next.controls()).toContainEqual({
+    const expected: AudioContext = {
       type: 'context',
       providerGen,
       adapter: 'gemini-live',
       model: 'gemini-4-live',
       receivedAt,
       reading: contextReading,
-    });
+    };
+    expect(next.controls()).toContainEqual(expected);
     f.emit({ type: 'closed', providerGen, reason: 'transport_closed' });
     f.time.advance(3000);
     expect(f.state().providerGen).toBeGreaterThan(providerGen);
