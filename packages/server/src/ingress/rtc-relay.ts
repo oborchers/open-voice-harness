@@ -5,6 +5,7 @@ import type {
   LiveEvent,
   Session,
 } from '@ovh/core/contracts';
+import { AudioFrameError } from './audio-channel';
 
 export class RtcRelay {
   private offerGeneration: number | undefined;
@@ -37,7 +38,7 @@ export class RtcRelay {
       !o.live.negotiate ||
       this.offerGeneration !== state.session.providerGen
     )
-      throw new Error('WebRTC negotiation unavailable');
+      throw new AudioFrameError('WebRTC offer is out of sequence');
     this.offerGeneration = undefined;
     const generation = state.session.providerGen;
     o.startup('offer_received');

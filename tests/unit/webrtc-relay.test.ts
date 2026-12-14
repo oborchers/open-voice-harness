@@ -15,6 +15,7 @@ import type {
   AudioWelcome,
   AttentionSignal,
   LiveSocketEvents,
+  LiveEvent,
   RuntimeConfig,
   WebRtcProvider,
 } from '@ovh/core/contracts';
@@ -57,6 +58,12 @@ function fixture(
     },
   };
   const live = new GptWebRtc(provider, time.scheduler, digest, 1000);
+  let emit!: (event: LiveEvent) => void;
+  const subscribe = live.subscribe.bind(live);
+  live.subscribe = (listener) => {
+    emit = listener;
+    return subscribe(listener);
+  };
   let tokens = 0;
   const { maxSessionSeconds, ...overrides } = profile;
   const configured = {
@@ -136,6 +143,9 @@ function fixture(
     state,
     generations,
     client,
+    emit(event: LiveEvent) {
+      emit(event);
+    },
     done() {
       relay.close();
       store.close();
@@ -531,5 +541,35 @@ test('a slow RTC offer does not restart the provider, and an observed failed pee
   );
   f.time.advance(250);
   expect(c.sent.filter((event) => event['type'] === 'rtc.offer_requested')).toHaveLength(2);
+  f.done();
+});
+
+test('a WebRTC provider transport error reopens media on the existing browser socket', async () => {
+  const f = fixture();
+  const c = f.client();
+  c.hello();
+  c.offer();
+  await settle();
+  const id = f.state().id;
+  f.emit({
+    type: 'error',
+    providerGen: 1,
+    code: 'transport_error',
+    message: 'Socket write failed',
+  });
+  f.time.advance(1000);
+  expect(
+    c.sent.find((event) => event['type'] === 'rtc.offer_requested' && event['providerGen'] === 2),
+  ).toBeDefined();
+  c.offer();
+  await settle();
+  expect(f.requests).toHaveLength(2);
+  expect(f.state()).toMatchObject({ id, clientGen: 1, providerGen: 2 });
+  expect(f.relay.callState).toEqual({ active: true, ready: true });
+  expect(c.closes).toBe(0);
+  c.send({ type: 'finish' });
+  f.time.advance(120_000);
+  expect(f.requests).toHaveLength(2);
+  expect(f.store.events(0).filter((event) => event.type === 'provider.retry')).toHaveLength(1);
   f.done();
 });

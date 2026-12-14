@@ -39,7 +39,7 @@ test('RTC relay retries only failed current negotiation and fences late answers'
   } as const;
   rtc.event({ type: 'rtc.disconnected', providerGen: 0 });
   expect(disconnected).toBe(1);
-  expect(() => rtc.control(offer, link)).toThrow('unavailable');
+  expect(() => rtc.control(offer, link)).toThrow('WebRTC offer is out of sequence');
   const adapter = live as FakeLive & { negotiate(sdp: string): Promise<string> };
   adapter.negotiate = () => Promise.reject(new Error('offline'));
   rtc.event({ type: 'rtc.offer_requested', providerGen: 0 });

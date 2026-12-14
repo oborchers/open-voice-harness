@@ -229,7 +229,7 @@ export class Store {
       return value;
     });
   }
-  connect(id: SessionId, kind: ConnectionRequest['kind']): Session {
+  connect(id: SessionId, kind: ConnectionRequest['kind'], source?: 'audio'): Session {
     return this.transaction(() => {
       const session = this.session(id);
       const field = {
@@ -241,7 +241,7 @@ export class Store {
       session[field[kind]]++;
       if (kind === 'client') session.state = 'live';
       this.db.query('UPDATE sessions SET value=? WHERE id=?').run(JSON.stringify(session), id);
-      this.append(session, `connection.${kind}`, 'runtime', [id], session);
+      this.append(session, `connection.${kind}`, source ?? 'runtime', [id], session);
       return session;
     });
   }

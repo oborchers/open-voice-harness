@@ -36,35 +36,42 @@ function options() {
 function statePath(config: ReturnType<typeof options>) {
   return join(config.home, 'state/runtime.sqlite');
 }
-function versionOneDatabase(config: ReturnType<typeof options>) {
+function versionOneDatabase(config: ReturnType<typeof options>, fixture = 'v0.3.0') {
   const db = openDatabase(statePath(config));
-  db.exec(readFileSync(new URL('../fixtures/runtime-schema-v1.sql', import.meta.url), 'utf8'));
+  db.exec(
+    readFileSync(new URL(`../fixtures/runtime-schema-${fixture}.sql`, import.meta.url), 'utf8'),
+  );
   return db;
+}
+function normalizeSql(sql: string | null): string | null {
+  // Collapse formatting whitespace without changing quoted identifiers or values.
+  return (
+    sql
+      ?.replace(
+        /('(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\])|\s+/g,
+        (_match, quoted: string | undefined) => quoted ?? ' ',
+      )
+      .trim() ?? null
+  );
 }
 function runtimeSchema(config: ReturnType<typeof options>) {
   const db = openDatabase(statePath(config));
   try {
+    const objects = db
+      .query('SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name')
+      .all() as { type: string; name: string; tbl_name: string; sql: string | null }[];
     return {
-      objects: db
-        .query(
-          `
-        SELECT type, name, tbl_name FROM sqlite_schema ORDER BY type, name
-      `,
-        )
-        .all(),
-      columns: db
-        .query(
-          `
-        SELECT s.name AS table_name, c.* FROM sqlite_schema AS s
-        JOIN pragma_table_xinfo(s.name) AS c
-        WHERE s.type = 'table' AND s.name NOT GLOB 'sqlite_*' ORDER BY s.name, c.cid
-      `,
-        )
-        .all(),
+      version: db.query('PRAGMA user_version').get(),
+      objects: objects.map((object) => ({ ...object, sql: normalizeSql(object.sql) })),
     };
   } finally {
     db.close();
   }
+}
+function expectFreshSchema(config: ReturnType<typeof options>) {
+  const fresh = options();
+  start(fresh).close();
+  expect(runtimeSchema(config)).toEqual(runtimeSchema(fresh));
 }
 test('runtime paths and in-memory database stay behind the platform port', () => {
   const db = openDatabase(':memory:');
@@ -174,13 +181,49 @@ test('startup upgrades an existing version 1 database and preserves its conversa
     upgraded.close();
   }
 });
-test('version 1 upgrades to the same objects and columns as a fresh runtime database', () => {
-  const legacy = options();
-  versionOneDatabase(legacy).close();
-  start(legacy).close();
-  const fresh = options();
-  start(fresh).close();
-  expect(runtimeSchema(legacy)).toEqual(runtimeSchema(fresh));
+test.each(['v0.3.0', 'v0.4.0', 'v0.5.0'])(
+  '%s upgrades to the same SQL schema as a fresh runtime database',
+  (fixture) => {
+    const legacy = options();
+    const original = versionOneDatabase(legacy, fixture);
+    expect(original.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+    original.close();
+    start(legacy).close();
+    expectFreshSchema(legacy);
+  },
+);
+test('startup upgrades v0.4.0 with a manually added session questions table and index', () => {
+  const config = options();
+  const db = versionOneDatabase(config, 'v0.4.0');
+  try {
+    db.exec(`
+      CREATE TABLE session_questions (
+        reference TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        sender TEXT NOT NULL, question TEXT NOT NULL, reply_id TEXT, delivery_unknown INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX session_questions_open ON session_questions(session_id,reference) WHERE reply_id IS NULL;
+    `);
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+  } finally {
+    db.close();
+  }
+  start(config).close();
+  expectFreshSchema(config);
+});
+test('two startups leave an existing version 2 database on the fresh runtime schema', () => {
+  const config = options();
+  const db = versionOneDatabase(config, 'v0.5.0');
+  try {
+    db.exec('PRAGMA user_version = 2');
+  } finally {
+    db.close();
+  }
+  const original = runtimeSchema(config);
+  start(config).close();
+  expect(runtimeSchema(config)).toEqual(original);
+  start(config).close();
+  expect(runtimeSchema(config)).toEqual(original);
+  expectFreshSchema(config);
 });
 test.each([0, 3])('startup rejects schema version %i without changing the state', (version) => {
   const raw = options();

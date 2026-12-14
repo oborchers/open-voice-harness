@@ -23,6 +23,8 @@ const timelineFields = new Set([
   'attemptId',
   'messageId',
   'attempts',
+  'active',
+  'ready',
   'role',
   'reason',
   'closeCode',

@@ -400,17 +400,61 @@ test('a stalled TCP receiver reaches the send queue limit', async () => {
   cleanup.push(() => {
     void server.stop(true);
   });
-  const socket = connect({ host: '127.0.0.1', port: server.port! }, () => {
-    socket.write(
-      `GET /v1/audio HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: ovh.audio.v1\r\n\r\n`,
-    );
-    socket.pause();
-  });
-  cleanup.push(() => socket.destroy());
+  const socket = rawAudioSocket(server.port!);
+  socket.pause();
   const sent = await accepted;
   expect(sent).toBeGreaterThan(300);
   expect(sent).toBeLessThan(1024);
 });
+
+function rawAudioSocket(port: number) {
+  const socket = connect({ host: '127.0.0.1', port }, () => {
+    socket.write(
+      `GET /v1/audio HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: ovh.audio.v1\r\n\r\n`,
+    );
+  });
+  cleanup.push(() => socket.destroy());
+  return socket;
+}
+
+function observeIdleAudioSocket(idleSeconds: number) {
+  const launch = options();
+  writeFileSync(
+    join(launch.home, 'config.toml'),
+    `config_version=1\n[server]\naudio_websocket_idle_seconds=${idleSeconds}\n`,
+  );
+  const runtime = start(launch);
+  cleanup.push(() => runtime.close());
+  const socket = rawAudioSocket(Number(new URL(runtime.url).port));
+  const opened = Promise.withResolvers<void>();
+  const frames: number[] = [];
+  const firstFrame = Promise.withResolvers<number>();
+  let bytes = Buffer.alloc(0);
+  socket.on('error', opened.reject);
+  socket.on('data', (data) => {
+    bytes = Buffer.concat([bytes, typeof data === 'string' ? Buffer.from(data) : data]);
+    const end = bytes.indexOf('\r\n\r\n');
+    if (end === -1) return;
+    if (!bytes.toString().startsWith('HTTP/1.1 101'))
+      return opened.reject(new Error('Upgrade failed'));
+    opened.resolve();
+    const frame = bytes[end + 4];
+    if (frame !== undefined) {
+      frames.push(frame & 0x0f);
+      firstFrame.resolve(frame & 0x0f);
+    }
+  });
+  return { opened: opened.promise, firstFrame: firstFrame.promise, frames };
+}
+
+test('audio WebSocket sends a protocol ping before the configured idle deadline', async () => {
+  const disabled = observeIdleAudioSocket(0);
+  await disabled.opened;
+  const enabled = observeIdleAudioSocket(8);
+  await enabled.opened;
+  expect(await enabled.firstFrame).toBe(9);
+  expect(disabled.frames).toEqual([]);
+}, 12_000);
 
 test('real socket resumes with a rotated token and same provider, while old-generation receipts fail', async () => {
   // Exercise the real listener and relay without unrelated bootstrap work or wall-clock expiry.
