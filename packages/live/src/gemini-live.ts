@@ -64,6 +64,7 @@ export class GeminiLive implements LiveAdapter {
   private inputAtOutput: number | undefined;
   private modelSeen = false;
   private localActivity = false;
+  private activitySeen = false;
   private speaking = false;
   private prefix = '';
   private outputActive = false;
@@ -131,6 +132,7 @@ export class GeminiLive implements LiveAdapter {
     this.inputAtOutput = undefined;
     this.modelSeen = false;
     this.localActivity = input.interruptionSource === 'local';
+    this.activitySeen = false;
     this.prefix = '';
     this.restoration = geminiRestoration(input);
     this.session.connect(input);
@@ -250,8 +252,8 @@ export class GeminiLive implements LiveAdapter {
     if (processing) this.busy();
     else {
       this.context.boundary(this.turnInterrupted);
-      // Automatic detection can start a question without a client activity or interim caption.
-      if (!this.localActivity && !this.speaking && !this.turnInterrupted && this.modelSeen)
+      // Use idle as an input boundary only when the browser has never signaled speech.
+      if (!this.localActivity && !this.activitySeen && !this.turnInterrupted && this.modelSeen)
         this.observeInput();
     }
     this.modelSeen = false;
@@ -367,6 +369,7 @@ export class GeminiLive implements LiveAdapter {
     this.context.activity(speaking);
     this.speaking = speaking;
     if (speaking) {
+      this.activitySeen = true;
       this.inputBoundary = true;
       this.session.invalidateHandle();
     }

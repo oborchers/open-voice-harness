@@ -465,15 +465,18 @@ test('Gemini projects independent input across generation and turn boundaries', 
       tools: [{ name: 'read', description: 'Read an item', parameters: { type: 'object' } }],
     });
     s.ready();
+    s.live.activity(true);
     s.receive({ serverContent: { inputTranscription: { text: 'Rück' } } });
+    s.live.activity(false);
     s.receive({ serverContent: { outputTranscription: { text: 'Ich ' } } });
     s.receive({ toolCall: { functionCalls: [{ id: 'tool', name: 'read', args: {} }] } });
     expect(s.events.at(-1)).toMatchObject({ type: 'toolRequested', callId: 'tool' });
     s.receive({
       serverContent: { outputTranscription: { text: 'lese.' }, generationComplete: true },
     });
-    s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } });
+    s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
     s.receive({ serverContent: { inputTranscription: { text: 'meldung' } } });
+    expect(s.events.at(-1)).toMatchObject({ inputId: 'gemini_1_0_in', text: 'meldung' });
     s.receive({ serverContent: { interimInputTranscription: { text: 'Einen' } } });
     s.receive({ serverContent: { inputTranscription: { text: 'Einen Moment.' } } });
     s.receive({ serverContent: { outputTranscription: { text: 'Lange' } } });
