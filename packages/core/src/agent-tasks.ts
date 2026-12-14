@@ -392,7 +392,10 @@ export class AgentTasks {
       return this.result(taskId);
     const state = await target.backend.status(taskId);
     const result = await target.backend.result(taskId);
-    return this.refresh(task, { ...result, state });
+    // The later result can establish completion or loss without a backend event.
+    const resultSettled = terminal(result.state) || result.state === 'unknown';
+    const observed = !terminal(state) && resultSettled ? result.state : state;
+    return this.refresh(task, { ...result, state: observed });
   }
   private refresh(before: Task, result: AgentResult): StoredTaskResult {
     if (this.closed) {
