@@ -12,7 +12,7 @@ export const noTextModel =
 
 export function typedModelRoute(
   profile: Profile,
-  live: SelectedLive,
+  live: SelectedLive | undefined,
   secrets: SecretOptions,
   http?: ModelHttp,
 ) {
@@ -28,8 +28,8 @@ export function typedModelRoute(
           ...(http ? { http } : {}),
         }),
     };
-  const fallback = live.resolved.textModel;
-  if (fallback)
+  const fallback = live?.resolved.textModel;
+  if (live && fallback)
     return {
       model: fallback.config.model,
       source: 'live-adapter' as const,

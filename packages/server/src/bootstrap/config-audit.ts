@@ -72,14 +72,16 @@ export function auditedSettings(
         const id = current();
         const value = await settings.get(includeCatalog);
         const call = selection.get(id);
-        return { ...value, ...(call ? { call } : {}), typedInput: typedInput(id) };
+        const typing = typedInput(id);
+        return { ...value, ...(call ? { call } : {}), ...(typing ? { typedInput: typing } : {}) };
       },
       async set(value: Parameters<typeof settings.set>[0], includeCatalog?: boolean) {
         const before = structuredClone(config.values);
         const id = current();
         const result = await settings.set(value, selection.onSave(id), includeCatalog);
         auditConfig(store, id, before, config.values);
-        return { ...result, typedInput: typedInput(id) };
+        const typing = typedInput(id);
+        return { ...result, ...(typing ? { typedInput: typing } : {}) };
       },
     },
     earconSettings: {
