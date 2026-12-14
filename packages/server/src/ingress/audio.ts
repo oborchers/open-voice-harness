@@ -249,13 +249,7 @@ export class VoiceRelay implements AudioRelay {
       return;
     if (control.type === 'keep_call') return this.guard.keepCall();
     if (control.type === 'hearing_pcm')
-      return captureBrowserOutput(
-        this.options,
-        this.session,
-        control,
-        link,
-        this.options.store.voice.now(),
-      );
+      return captureBrowserOutput(this.options, this.session, control, link);
     if (this.idle.powerControl(control, this.session.playbackEpoch)) return;
     if (this.rtc.control(control, link)) return;
     if (control.type === 'clear') {

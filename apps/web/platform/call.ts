@@ -149,13 +149,8 @@ export function createCall(
       muted = interrupted = false;
       reset();
     }
-    notice = callNotice(
-      client.phase,
-      next,
-      detail,
-      !interrupted && !!mobile?.tapForCapture,
-      record,
-    );
+    const covered = !interrupted && !!mobile?.tapForCapture;
+    notice = callNotice(client.phase, next, detail, covered, record);
     publish();
   };
   const health = () => {
@@ -196,31 +191,23 @@ export function createCall(
       const own = attempt;
       recovering = true;
       record?.('audio recovery', 'resume tapped');
-      void resumeAudio(
-        client,
-        () => own === attempt,
-        (resumed) => {
-          recovering = false;
-          if (resumed) health();
-          else report('audio_resume_failed');
-        },
-      );
+      void resumeAudio(client).then((resumed) => {
+        if (own !== attempt) return;
+        recovering = false;
+        if (resumed) health();
+        else report('audio_resume_failed');
+      });
     },
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
   return { ...call, keepCall: () => client.keepCall?.() };
 }
 
-async function resumeAudio(
-  client: CallClient,
-  current: () => boolean,
-  done: (resumed: boolean) => void,
-) {
-  const resumed = await Promise.resolve(client.resumeAudio?.()).then(
+function resumeAudio(client: CallClient): Promise<boolean> {
+  return Promise.resolve(client.resumeAudio?.()).then(
     () => true,
     () => false,
   );
-  if (current()) done(resumed);
 }
 
 function callNotice(
