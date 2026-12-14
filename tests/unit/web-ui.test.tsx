@@ -1085,6 +1085,35 @@ test('the composer shows an explicit dispatcher as a fixed model', async () => {
   expect(named('Choose reasoning model and effort')).toBeUndefined();
 });
 
+for (const managed of [false, true]) {
+  test(`the composer explains agent execution with ${managed ? 'managed access' : 'a direct route'}`, async () => {
+    const app = fakes();
+    reasoningFixture(app);
+    const read = app.ports.api.liveSettings.bind(app.ports.api);
+    app.ports.api.liveSettings = async () => ({
+      ...(await read()),
+      callReasoning: managed
+        ? { model: 'call-model' }
+        : { model: 'voice-model', usesVoiceModel: true },
+      typedInput: { direct: false, model: 'text-dispatcher' },
+      agents: [
+        { name: 'writer', executionRoute: 'direct_model_api' },
+        { name: 'legacy', executionRoute: 'unknown' },
+        ...(managed ? [{ name: 'coder', executionRoute: 'agent_managed' as const }] : []),
+      ],
+    });
+    await render(app);
+    await click('Start conversation');
+    expect(page()).toContain(managed ? 'Call reasoning · call-model' : 'Call model · voice-model');
+    expect(page()).toContain('Text · text-dispatcher');
+    await click('Agent routes');
+    const routes = document.querySelector('[aria-label="Agent execution routes"]')!;
+    expect(routes.textContent).toContain('writerDirect model API');
+    expect(routes.textContent).toContain('legacyExecution route unknown');
+    expect(routes.textContent.includes('may still incur charges')).toBe(managed);
+  });
+}
+
 test('direct GPT-Live text keeps the reasoning picker available during a call', async () => {
   const app = fakes();
   const f = reasoningFixture(app);

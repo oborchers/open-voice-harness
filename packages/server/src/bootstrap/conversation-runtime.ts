@@ -218,12 +218,14 @@ function callReasoning(
 ): import('@ovh/core/contracts').LiveSettings['callReasoning'] {
   const { connection, delegationSelection, needsDispatcher } = provider.resolved();
   if (needsDispatcher && dispatcherOverride) return undefined;
+  const usesVoiceModel = !needsDispatcher && !delegationSelection;
   const model = needsDispatcher
     ? provider.profile().dispatcher?.model
     : (delegationSelection?.model ?? connection.model);
   return model
     ? {
         model,
+        ...(usesVoiceModel ? { usesVoiceModel: true } : {}),
         ...(delegationSelection && provider.adapterId() === selected ? { selectable: true } : {}),
       }
     : undefined;

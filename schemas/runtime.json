@@ -8660,7 +8660,8 @@
           "additionalProperties": false,
           "properties": {
             "model": { "type": "string" },
-            "selectable": { "const": true }
+            "selectable": { "const": true },
+            "usesVoiceModel": { "const": true }
           },
           "required": ["model"],
           "description": "Reasoning model for the active call, independent of typed input and agent execution."

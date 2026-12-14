@@ -4610,6 +4610,7 @@ export interface LiveSettings {
   callReasoning?: {
     model: string;
     selectable?: true;
+    usesVoiceModel?: true;
   };
   /**
    * Configured agent execution routes, separate from the call model.

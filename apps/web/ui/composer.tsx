@@ -299,7 +299,9 @@ function ModelChoice({
   if (call && !call.selectable)
     return (
       <p className="flex min-h-9 min-w-0 items-center px-2 text-sm text-muted">
-        <span className="truncate">Call reasoning · {call.model}</span>
+        <span className="truncate">
+          {call.usesVoiceModel ? 'Call model' : 'Call reasoning'} · {call.model}
+        </span>
       </p>
     );
   if (!call && typedInput && !typedInput.selectable) return null;
