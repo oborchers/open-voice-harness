@@ -327,10 +327,10 @@ export class GptWebRtc extends GptLive {
     this.replayFingerprints = new Set(this.recent);
     this.cancelReplay?.();
     this.replaying = false;
-    this.emit({ type: 'rtc.disconnected', providerGen: this.input!.providerGen });
     ++this.epoch;
     old?.close();
-    this.reattach();
+    this.emit({ type: 'rtc.disconnected', providerGen: this.input!.providerGen });
+    if (this.input) this.reattach();
   }
   private reattach(): void {
     const revision = this.revision;

@@ -149,13 +149,13 @@ Restart any running OVH service after upgrading. See the [service guide](local-s
 ## GitHub Actions
 
 [Runtime checks](../.github/workflows/check.yml) runs `bun run check` on
-`ubuntu-latest` and `macos-latest` for pull requests and pushes to main. It runs
-the native standalone smoke on each runner. The same gate runs locally if you
+`ubuntu-latest` for pull requests and pushes to main. It includes the native
+standalone smoke test on Linux. The same gate runs locally if you
 enable the [optional pre-push hook](../CONTRIBUTING.md#optional-pre-push-hook).
 
 The workflow caches Bun, lockfile-keyed workspace dependencies and the two gate
 tools separately for each operating system and architecture. It cancels older
-runs on the same ref. Each job has a ten-minute timeout. A run with empty caches
+runs on the same ref. The job has a 20-minute timeout. A run with empty caches
 also downloads and builds the gate tools.
 
 [Platform builds and release](../.github/workflows/platform-builds.yml) starts

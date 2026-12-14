@@ -12,6 +12,7 @@ export function gptUsage(
   const measured = number(window['usage_ratio']);
   const ratio = measured ?? (used === undefined || !contextLimit ? undefined : used / contextLimit);
   const seconds = number(object(event['usage'])['seconds']);
+  const remainingSeconds = number(object(object(event['limits'])['session'])['remaining_seconds']);
   const usage: Extract<LiveEvent, { type: 'usage' }> = {
     type: 'usage',
     providerGen,
@@ -19,6 +20,7 @@ export function gptUsage(
     estimate: false,
     priceVersion: gptPriceVersion,
     ...(seconds === undefined ? {} : { seconds }),
+    ...(remainingSeconds === undefined ? {} : { remainingSeconds }),
     ...(ratio === undefined ? {} : { contextUsageRatio: ratio }),
     ...(measured === undefined
       ? {}

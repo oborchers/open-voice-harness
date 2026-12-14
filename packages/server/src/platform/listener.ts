@@ -7,10 +7,11 @@ interface AudioListener {
   valid?(request: Request): boolean;
   watch?(request: Request, expired: () => void): () => void;
 }
-type AudioAccess = { localBrowser: boolean } | Response;
+type AudioAccess = { localBrowser: boolean; caller: string } | Response;
 interface AudioUpgrade {
   request: Request;
   localBrowser: boolean;
+  caller: string;
 }
 type Links = Map<
   Bun.ServerWebSocket<AudioUpgrade>,
@@ -49,7 +50,7 @@ export function listen(
         return new Response('Audio subprotocol required', { status: 400 });
       if (
         server.upgrade(request, {
-          data: { request, localBrowser: access.localBrowser },
+          data: { request, ...access },
           headers: { 'Sec-WebSocket-Protocol': 'ovh.audio.v1' },
         })
       )
@@ -134,6 +135,8 @@ function audioLink(
   };
   const link: ClientLink = {
     localBrowser: socket.data.localBrowser,
+    caller: socket.data.caller,
+    userAgent: socket.data.request.headers.get('user-agent')?.slice(0, 512) ?? '',
     send(data) {
       if (socket.readyState !== WebSocket.OPEN || !valid()) return false;
       if (!backlog.length && canSend()) return socket.send(data) !== 0;

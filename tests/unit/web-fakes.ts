@@ -236,7 +236,7 @@ export interface Fakes {
   events: () => EventConsumer;
   /** The device reporting whether provider audio is audible. */
   playing: (playing: boolean) => void;
-  status: (key: string, phase?: Phase) => void;
+  status: (key: string, phase?: Phase, message?: string) => void;
   context: (snapshot: AudioContext | undefined) => void;
   fail: Set<string>;
   busy: Task[];
@@ -280,7 +280,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     [conversationId(2)]: [entry(2, 1, 'user', 'Write the notes'), entry(2, 2, 'assistant', 'Done')],
   };
   let consumer: EventConsumer | undefined;
-  let report: (key: string) => void = () => {};
+  let report: (key: string, message?: string) => void = () => {};
   let phase: Phase = 'idle';
   let selected = 1;
   const value: Fakes = {
@@ -302,9 +302,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     auth: 'none',
     mode: 'ask',
     events: () => consumer!,
-    status(key, next) {
+    status(key, next, message) {
       if (next) phase = next;
-      report(key);
+      report(key, message);
     },
     ports: undefined as unknown as Ports,
   };
@@ -522,6 +522,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
             status('ready');
           },
           stopPlayback: () => void value.log.push('stop'),
+          keepCall: () => void value.log.push('continue call'),
           mute: (muted) => void value.log.push(`mute ${muted}`),
           finish() {
             value.log.push('finish');

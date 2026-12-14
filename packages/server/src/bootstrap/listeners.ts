@@ -29,7 +29,11 @@ export function runtimeListeners(
     browserOrigins(config.values, browser.port!).forEach((origin) => origins.add(origin));
     if (settings.api_scope === 'local') {
       const agentOrigins = new Set<string>();
-      agent = listen('127.0.0.1', settings.api_port ?? 0, runtimeHandler(current, agentOrigins));
+      agent = listen(
+        '127.0.0.1',
+        settings.api_port ?? 0,
+        lock.handler(runtimeHandler(current, agentOrigins)),
+      );
       allowedOrigins('127.0.0.1', agent.port!).forEach((origin) => agentOrigins.add(origin));
       if (!settings.api_port) config.origins['server.api_port'] = 'listener';
       settings.api_port = agent.port!;
@@ -87,6 +91,7 @@ export function audioAccess(
       return identity instanceof Response
         ? identity
         : {
+            caller: identity.sender,
             localBrowser:
               hearing &&
               localOperatorRequest(request, options.config.values.server, peer, identity.kind),

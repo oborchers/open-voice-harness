@@ -85,7 +85,8 @@ export class ToolDispatcher {
     if (event.type === 'ready') {
       this.generation = event.providerGen;
       this.options.background?.warmCatalog();
-    } else if (event.type === 'closed') this.interrupt(true);
+    } else if (event.type === 'closed')
+      this.interrupt(true, ['expired', 'renewal', 'go_away'].includes(event.reason ?? ''));
     else if (event.type === 'toolRequested' && this.generation === event.providerGen)
       this.request(event);
     else if (event.type === 'toolCancelled') {
@@ -277,21 +278,25 @@ export class ToolDispatcher {
   private detach(entry: PendingCall, instruction: string | undefined): void {
     const { event } = entry;
     if (this.generation !== event.providerGen || entry.abort.signal.aborted) return;
-    try {
-      if (!this.options.gate.defer(correlation(event))) return;
-    } catch (error) {
-      this.failure('internal', 'tool.journal', error);
-      return;
-    }
-    entry.deferred = true;
-    entry.slot.resolve();
-    if (entry.approvalReceipt) return;
+    if (!this.deferRunning(entry) || entry.approvalReceipt) return;
     const result = this.envelope(
       `pending:${event.callId}`,
       JSON.stringify({ status: 'pending', message: instruction }),
       `tool:${event.name}`,
     );
     this.submit(event, result, false);
+  }
+  private deferRunning(entry: PendingCall): boolean {
+    try {
+      if (!this.options.gate.defer(correlation(entry.event))) return false;
+    } catch (error) {
+      this.failure('internal', 'tool.journal', error);
+      return false;
+    }
+    entry.deferred = true;
+    entry.clearTimers?.();
+    entry.slot.resolve();
+    return true;
   }
   get hasDeferred(): boolean {
     return [...this.pending.values()].some(({ deferred }) => deferred);
@@ -315,11 +320,12 @@ export class ToolDispatcher {
       }
     }
   }
-  private interrupt(preserveApprovals = false): void {
+  private interrupt(preserveApprovals = false, preserveRunning = false): void {
     this.generation = undefined;
     for (const entry of this.pending.values()) {
       if (!this.closed && (entry.deferred || (preserveApprovals && entry.approvalReceipt)))
         continue;
+      if (preserveRunning && this.options.background && this.deferRunning(entry)) continue;
       entry.abort.abort();
       this.release(entry);
     }

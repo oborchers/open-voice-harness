@@ -185,6 +185,7 @@ test('configured context threshold applies and provider replacement resets one-s
   f.pressure(0.85);
   f.time.advance(250);
   expect(f.bridges()).toHaveLength(1);
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
   f.emit({ type: 'error', providerGen: 1, code: 'test', message: 'test' });
   f.time.advance(5000);
   expect(f.state().providerGen).toBe(2);

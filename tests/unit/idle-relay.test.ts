@@ -553,16 +553,18 @@ test('probe PCM needs explicit speech activity to prevent idle closure while inp
   }
 });
 
-test('default stays active beyond the old ten-minute silence limit', () => {
+test('default stays active during short pauses and warns before the ten-minute hangup', () => {
   const f = fixture({}, undefined, gptLiveCapabilities);
   const c = f.client();
   f.hello(c);
   f.time.advance(30000);
   expect(f.live.accepts(1)).toBe(true);
   expect(c.controls().some((event) => event.reason === 'power')).toBe(false);
-  f.time.advance(1170000);
-  expect(c.closes).toBe(0);
-  expect(f.live.accepts(1)).toBe(true);
+  f.time.advance(540000);
+  expect(c.controls().at(-1)).toMatchObject({ reason: 'idle_warning' });
+  f.time.advance(30000);
+  expect(c.closes).toBe(1);
+  expect(f.live.accepts(1)).toBe(false);
   f.done();
 });
 
@@ -575,9 +577,9 @@ test('active safety limit is configurable and waits for a full quiet interval af
   f.time.advance(5000);
   expect(c.closes).toBe(0);
   busy = false;
-  f.time.advance(1750);
+  f.time.advance(1999);
   expect(c.closes).toBe(0);
-  f.time.advance(250);
+  f.time.advance(1);
   expect(c.closes).toBe(1);
   f.done();
 });
@@ -642,7 +644,7 @@ test('auto holds standby and closure during hosted tools and the remaining open 
   f.done();
 });
 
-test('default provider budget permits continuous work beyond two hours', () => {
+test('the per-call cap ends even with provider work pending and can be disabled', () => {
   const f = fixture({}, undefined, gptLiveCapabilities);
   const c = f.client();
   Object.defineProperty(f.live, 'immediateWork', { value: true });
@@ -651,11 +653,19 @@ test('default provider budget permits continuous work beyond two hours', () => {
   f.time.advance(59999);
   expect(c.closes).toBe(0);
   f.time.advance(1);
-  expect(c.closes).toBe(0);
+  expect(c.closes).toBe(1);
+  expect(c.controls().at(-1)).toMatchObject({ reason: 'time_limit' });
   f.done();
+
+  const unlimited = fixture({ idle: { maxCallSeconds: 0, safetyCloseAfterSeconds: 0 } });
+  const next = unlimited.client();
+  unlimited.hello(next);
+  for (let minute = 0; minute < 121; minute++) unlimited.time.advance(60000);
+  expect(unlimited.relay.callActive).toBe(true);
+  unlimited.done();
 });
 
-test('active waits for delegated work beyond ten minutes while allowing spoken attention, auto still closes', () => {
+test('the call stays open for delegated work while auto may close the provider', () => {
   for (const policy of ['active', 'auto']) {
     const signal = attention();
     const f = fixture(
@@ -671,7 +681,7 @@ test('active waits for delegated work beyond ten minutes while allowing spoken a
       conversationId: f.state().conversationId,
       data: { agent: 'worker', title: 'Pending work' },
     };
-    for (const state of ['accepted', 'running', 'waiting_input'] as const) {
+    for (const state of ['accepted', 'running'] as const) {
       f.store.putRecord({ ...task, state });
       f.time.advance(601000);
       if (policy === 'active') expect(c.closes).toBe(0);
@@ -688,9 +698,7 @@ test('active waits for delegated work beyond ten minutes while allowing spoken a
       signal.ready('pause');
       f.time.advance(500);
       expect(f.injected.filter((entry) => entry.mode === 'spoken')).toHaveLength(2);
-      f.time.advance(599500);
-      expect(c.closes).toBe(0);
-      f.time.advance(500);
+      f.time.advance(600000);
       expect(c.controls().at(-1)).toMatchObject({ reason: 'silence_timeout' });
     }
     f.done();

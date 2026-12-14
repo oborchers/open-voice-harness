@@ -589,6 +589,10 @@ test('outbound MCP transport loss after the remote effect returns one failure an
   expect(
     (await state(child)).requests.filter((r) => r['type'] === 'response.item.create'),
   ).toHaveLength(2);
+  await child.command('provider', {
+    type: 'session.input_transcript.delta',
+    delta: 'Recent speech before the voice connection broke',
+  });
   await child.command('provider-loss');
   await browser.until('ready');
   expect(await invoke(child, 'lost', 'mcp_call', input)).toEqual(failed);

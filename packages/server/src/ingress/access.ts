@@ -17,6 +17,7 @@ export type Operation =
   | 'mcp-settings'
   | 'login'
   | 'account'
+  | 'call-end'
   | 'oauth'
   | 'consent';
 
@@ -50,6 +51,7 @@ const operations = new Map<string, Operation>([
   ['POST /v1/session/connections', 'local-operator'],
   ['POST /v1/agents/events', 'backend-event'],
   ['GET /v1/voice/status', 'agent'],
+  ['POST /v1/call/end', 'call-end'],
   ['POST /v1/messages/notify', 'agent'],
   ['POST /v1/messages/ask', 'agent'],
   ['POST /v1/messages/get', 'agent'],
@@ -120,12 +122,14 @@ const browserOperations = new Set<Operation>([
   'mcp-settings',
   'login',
   'account',
+  'call-end',
 ]);
 const remoteOperations = new Set<Operation>(['agent', 'submit', 'mcp']);
 const localOperations = new Set<Operation>([
   'service-info',
   'local-operator',
   'backend-event',
+  'call-end',
   'transcript:verify',
   ...remoteOperations,
 ]);

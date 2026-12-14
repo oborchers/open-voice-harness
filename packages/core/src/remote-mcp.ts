@@ -74,6 +74,14 @@ export class RemoteMcpJournal {
       .all(sessionId, limit, offset) as { value: string }[];
     return rows.map(({ value }) => decode(JSON.parse(value) as Call));
   }
+  hasRunning(sessionId: SessionId): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records WHERE session_id=? AND ${open}
+        AND json_extract(value,'$.data.remoteTask.state') <> 'input_required' LIMIT 1`,
+      )
+      .get(sessionId);
+  }
   known(sessionId: SessionId, task: RemoteMcpTask): Call['id'] | undefined {
     const row = this.db
       .query(

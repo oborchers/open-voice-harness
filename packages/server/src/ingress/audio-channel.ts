@@ -1,5 +1,5 @@
 import { parseAudioControl } from '@ovh/core';
-import { decodeAudio, InputError } from '@ovh/core/contracts';
+import { decodeAudio, encodeAudio, InputError } from '@ovh/core/contracts';
 import type { Store } from '@ovh/core';
 import type {
   AudioContext,
@@ -14,7 +14,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 
-import { connectionSignal } from './relay-output';
+import { connectionSignal, playbackPacket } from './relay-output';
 
 export class AudioFrameError extends Error {}
 
@@ -56,7 +56,14 @@ class AudioFrameErrors {
 }
 
 type DisconnectReason = 'transport_lost' | 'invalid_audio_control';
-type TerminalRecovery = 'invalid_audio_control' | 'provider_unavailable';
+type TerminalRecovery =
+  | 'invalid_audio_control'
+  | 'provider_unavailable'
+  | 'call_ended'
+  | 'provider_ended'
+  | 'provider_expired'
+  | 'silence_timeout'
+  | 'time_limit';
 
 export class AudioChannel {
   private readonly frameErrors = new AudioFrameErrors();
@@ -122,6 +129,13 @@ export class AudioChannel {
       this.detach(link);
       link.close();
     }
+  }
+
+  packet(packet: AudioPacket, session: Session): void {
+    if (this.options.lease.current) this.send(encodeAudio(playbackPacket(packet, session)));
+  }
+  packets(packets: AudioPacket[], session: Session): void {
+    for (const packet of packets) this.packet(packet, session);
   }
 
   sendLive(event: LiveEvent): void {

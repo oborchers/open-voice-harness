@@ -168,6 +168,12 @@ export type IceCandidateKind = "host" | "srflx" | "prflx" | "relay";
  */
 export type AudioControl =
   | {
+      type: "keep_call";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+    }
+  | {
       type: "call_start";
       clientGen: number;
       providerGen: number;
@@ -523,6 +529,10 @@ export type LiveEvent =
       providerGen: number;
       reporting: "delta" | "cumulative";
       seconds?: number;
+      /**
+       * Remaining provider session time reported by the provider.
+       */
+      remainingSeconds?: number;
       tokens?: LiveUsageTokens;
       estimatedUsd?: number;
       priceVersion?: string;
@@ -667,6 +677,7 @@ export type ProviderCloseReason =
   | "client_away"
   | "shutdown"
   | "client_replaced"
+  | "provider_expired"
   | "silence_timeout"
   | "cost_limit";
 /**
@@ -1689,9 +1700,17 @@ export interface IdleConfig {
    */
   continuationTimeoutSeconds?: number;
   /**
-   * End an active-policy conversation after this many quiet seconds. Zero disables it (default).
+   * End a call after this many seconds without speech, typed input or model output. Defaults to 600. Zero disables it.
    */
   safetyCloseAfterSeconds?: number;
+  /**
+   * Maximum wall-clock duration of a call, including reconnections. Defaults to 7200. Zero disables it.
+   */
+  maxCallSeconds?: number;
+  /**
+   * Require activity within this many seconds or ongoing work for a planned provider handover. Zero disables this activity requirement.
+   */
+  reconnectActivitySeconds?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2684,7 +2703,7 @@ export interface AudioSignal {
   type: "connection";
   reason: string;
   /**
-   * Actionable local call startup error shown to the caller.
+   * Local call notice shown to the caller.
    */
   message?: string;
   providerGen: number;
@@ -3084,6 +3103,16 @@ export interface RequestAnswerToolInput {
    * Only the scope explicitly chosen by the user after reading the concrete action and target aloud. Missing or null means once.
    */
   scope: "once" | "task" | "session" | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallEnd".
+ */
+export interface CallEnd {
+  /**
+   * Whether a running call was ended.
+   */
+  ended: boolean;
 }
 /**
  * Voice client presence in the conversation resolved for this caller.

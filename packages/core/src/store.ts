@@ -374,7 +374,7 @@ export class Store {
   hasWorkingTasks(id: SessionId): boolean {
     return !!this.db
       .query(
-        `SELECT 1 FROM records INDEXED BY records_working_tasks WHERE session_id=? AND ${workingTasks} LIMIT 1`,
+        `SELECT 1 FROM records INDEXED BY records_working_tasks WHERE session_id=? AND ${workingTasks} AND state<>'waiting_input' LIMIT 1`,
       )
       .get(id);
   }

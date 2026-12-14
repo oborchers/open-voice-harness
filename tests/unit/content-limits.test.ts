@@ -263,6 +263,7 @@ test('stable ready connections reset renewal and error budgets while rapid failu
   const c = f.client();
   f.hello(c);
   f.time.advance(60000);
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
   f.emit({
     type: 'error',
     providerGen: f.state().providerGen,

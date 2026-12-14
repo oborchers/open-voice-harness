@@ -157,7 +157,7 @@ complete diff and run the full gate before delivery. Push your branch to your
 fork with `git push -u origin my-change`. Open a pull request from your fork's
 branch into `oborchers/open-voice-harness:main`.
 
-The GitHub Actions checks on Linux and macOS are required. The first workflow
+The GitHub Actions check on Linux is required. The first workflow
 run from a new contributor's fork may need a maintainer's approval.
 
 Explain the problem, resulting behavior, and exact verification. Link the

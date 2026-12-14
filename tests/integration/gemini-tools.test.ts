@@ -291,7 +291,7 @@ test('native shell and read calls stay ordered across packets and report shell o
   }
 });
 
-test('GoAway during a Gemini tool effect falls back once and never submits the stale result', async () => {
+test('GoAway during a Gemini tool effect delivers the result after one fallback', async () => {
   const queries: string[] = [];
   let started!: () => void;
   let finish!: (value: Response) => void;
@@ -335,12 +335,20 @@ test('GoAway during a Gemini tool effect falls back once and never submits the s
     await Bun.sleep(1050);
     time.advance(251);
     await ready;
+    const delivered = Promise.withResolvers<void>();
+    const stop = runtime.store.subscribe(({ type }) => {
+      if (type !== 'conversation.transcript') return;
+      stop();
+      delivered.resolve();
+    });
     finish(Response.json({ results: [] }));
+    await delivered.promise;
     const fresh = provider.result('fresh');
     provider.call({ id: 'fresh', name: 'web_search', args: { query: 'fresh', count: null } });
     expect(await fresh).toMatchObject({ response: { output: { status: 'succeeded' } } });
     expect(queries).toEqual(['running', 'fresh']);
-    expect(runtime.store.calls(id).map(({ state }) => state)).toEqual(['unknown', 'succeeded']);
+    expect(runtime.store.calls(id).map(({ state }) => state)).toEqual(['succeeded', 'succeeded']);
+    expect(runtime.store.messages(id)).toHaveLength(1);
     const setups = provider.frames.filter((frame) => frame.setup);
     expect(setups).toMatchObject([
       { setup: { sessionResumption: {} } },

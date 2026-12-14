@@ -9,6 +9,7 @@ import {
   trust,
   setSecret,
   report,
+  endCall,
   formatReport,
   exportReportAudio,
   exportDiagnosticBundle,
@@ -41,7 +42,8 @@ Commands:
   mcp logout <server>            Remove saved OAuth credentials from this computer
   setup                         Choose a Live provider and enter its key without echo
   doctor                        Check configuration, credentials, connectivity, and ports
-  report [session-id]           Report the folder's latest session, or the latest in this home
+  report [session-id]           Report the active call or latest recorded session
+  call end                      End the running voice call in this home
 
 Options:
   --home <path>       Configuration directory (default: ~/.ovh)
@@ -216,6 +218,11 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
     return secretCommand(args);
   } else if (command === 'report') {
     return printReport(args.slice(1), process.cwd());
+  } else if (command === 'call') {
+    if (args[1] !== 'end') throw new Error('Usage: ovh call end [--home <path>]');
+    return endCall(argumentsFor(args.slice(2), process.cwd())).then(({ ended }) => {
+      console.log(ended ? 'Call ended.' : 'No call is running.');
+    });
   } else if (command === 'trust') {
     trust(argumentsFor(args.slice(1), process.cwd()));
     console.log('Project configuration trusted.');

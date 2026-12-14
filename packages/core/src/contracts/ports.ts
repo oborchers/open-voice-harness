@@ -147,6 +147,8 @@ export interface WebRtcSession {
 }
 export interface ClientLink {
   readonly localBrowser?: boolean;
+  readonly caller?: string;
+  readonly userAgent?: string;
   send(data: string | Uint8Array): boolean;
   close(): void;
 }

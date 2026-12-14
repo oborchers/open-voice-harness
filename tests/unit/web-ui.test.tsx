@@ -144,6 +144,28 @@ test('the call header discloses context provenance and clears the value on hangu
   expect(named('Context window. Context value missing')).toBeDefined();
 });
 
+test('the idle warning can be dismissed by continuing, and the provider warning clears on renewal', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  await push(() => app.status('provider_expiring'));
+  expect(page()).toContain('The voice provider is about to disconnect.');
+  expect(named('Continue')).toBeUndefined();
+  await push(() => app.status('idle_warning', 'active', 'Quiet call ending soon.'));
+  expect(page()).toContain('Quiet call ending soon.');
+  await click('Continue');
+  expect(app.log).toContain('continue call');
+  await push(() => app.status('idle_warning_cleared'));
+  expect(named('Continue')).toBeUndefined();
+  expect(page()).toContain('The voice provider is about to disconnect.');
+  await push(() => app.context(undefined));
+  expect(page()).not.toContain('The voice provider is about to disconnect.');
+  await push(() => app.status('idle_warning'));
+  expect(page()).toContain('The call is about to end.');
+  await click('End conversation');
+  expect(named('Continue')).toBeUndefined();
+});
+
 test('opening a conversation only reads it; Resume selects it and starts the call', async () => {
   const app = fakes();
   await render(app);

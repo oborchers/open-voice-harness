@@ -6,6 +6,7 @@ import type {
   ResolvedLive,
   Session,
 } from '@ovh/core/contracts';
+import type { Store } from '@ovh/core';
 
 export interface CaptureOptions {
   hearingCapture?: HearingCapture | undefined;
@@ -35,11 +36,10 @@ export function captureRelayOutput(
 }
 
 export function captureBrowserOutput(
-  options: CaptureOptions,
+  options: CaptureOptions & { store: Store },
   session: Session,
   control: HearingPcm,
   link: ClientLink,
-  receivedAtMs: number,
 ): void {
   if (!link.localBrowser || !options.hearingCapture) return;
   const {
@@ -64,6 +64,6 @@ export function captureBrowserOutput(
     ...(sourceSegment === undefined ? {} : { sourceSegment }),
     ...(sourcePosition === undefined ? {} : { sourcePosition }),
     source: options.resolved.transport === 'webrtc' ? 'webrtc-track' : 'worklet',
-    receivedAtMs,
+    receivedAtMs: options.store.voice.now(),
   });
 }

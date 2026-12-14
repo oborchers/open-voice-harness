@@ -8,7 +8,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import { summaryBrief } from './summary-context';
-import { voiceContext, voiceSnapshot } from './voice-context';
+import { resumeLine, voiceContext, voiceSnapshot } from './voice-context';
 
 interface RejectedContext {
   text: string;
@@ -29,11 +29,12 @@ export class VoiceRefresh {
   constructor(
     private readonly options: {
       store: Store;
-      id: SessionId;
+      sessionId: SessionId;
       live: LiveAdapter;
       scheduler: Scheduler;
       profile: RuntimeConfig['profile'];
     },
+    private readonly holdAttention: () => boolean,
   ) {}
   event(event: LiveEvent): void {
     if (event.type === 'usage') this.pressure(event.contextUsageRatio);
@@ -46,7 +47,7 @@ export class VoiceRefresh {
   pressure(ratio?: number): void {
     if (ratio === undefined || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) return;
     this.ratio = ratio;
-    const generation = this.options.store.session(this.options.id).providerGen;
+    const generation = this.options.store.session(this.options.sessionId).providerGen;
     if (generation !== this.generation) {
       this.generation = generation;
       this.bridged = false;
@@ -61,14 +62,22 @@ export class VoiceRefresh {
       (this.ratio !== undefined && (rejected.ratio === undefined || this.ratio < rejected.ratio))
     );
   }
+  reentry(line: string | undefined, gap: number): string | undefined {
+    if (!line || this.holdAttention()) return;
+    this.refresh();
+    const { live, store, sessionId: id } = this.options;
+    if (live.capabilities.contextInjection === 'unsupported') return line;
+    live.inject(resumeLine(store, id, line, gap), 'spoken');
+  }
   bridge(): void {
+    if (this.holdAttention()) return;
     if (
       this.options.live.capabilities.contextInjection === 'unsupported' ||
       this.options.live.capabilities.autoRollover === 'unsupported'
     )
       return;
     if (!this.pending || this.bridged) return;
-    const { store, id, profile, live } = this.options;
+    const { store, sessionId: id, profile, live } = this.options;
     const brief = summaryBrief(store, id, profile.strings['summary_context'] ?? '');
     if (!brief || !this.retry(this.rejectedBridge, brief.text)) return;
     if (live.inject(brief, 'silent') === false) {
@@ -83,17 +92,18 @@ export class VoiceRefresh {
     });
   }
   refresh(force = true): void {
+    if (this.holdAttention()) return;
     if (this.options.live.capabilities.contextInjection === 'unsupported') return;
-    const snapshot = this.options.store.snapshot(this.options.id);
+    const snapshot = this.options.store.snapshot(this.options.sessionId);
     if (!force && snapshot.watermark === this.watermark) return;
-    const state = JSON.stringify(voiceSnapshot(this.options.store, this.options.id));
+    const state = JSON.stringify(voiceSnapshot(this.options.store, this.options.sessionId));
     if (!force && state === this.state) {
       this.watermark = snapshot.watermark;
       return;
     }
     if (!this.retry(this.rejectedState, state)) return;
     const delivered = this.options.live.inject(
-      voiceContext(this.options.store, this.options.id),
+      voiceContext(this.options.store, this.options.sessionId),
       'silent',
     );
     if (delivered === false) {
@@ -107,8 +117,8 @@ export class VoiceRefresh {
   start(): void {
     if (this.options.live.capabilities.contextInjection === 'unsupported') return;
     if (this.watermark < 0) {
-      this.state = JSON.stringify(voiceSnapshot(this.options.store, this.options.id));
-      this.watermark = this.options.store.snapshot(this.options.id).watermark;
+      this.state = JSON.stringify(voiceSnapshot(this.options.store, this.options.sessionId));
+      this.watermark = this.options.store.snapshot(this.options.sessionId).watermark;
     }
     this.cancel?.();
     this.cancel = this.options.scheduler.after(
