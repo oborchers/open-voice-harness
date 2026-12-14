@@ -216,6 +216,7 @@ test('a stored failure wins over a state the stream stopped following', async ()
   };
   app.states['txt_9'] = { ...message, state: 'failed', error: 'Text response failed' };
   await render(app);
+  await push(() => app.events().snapshot(snapshot(2)));
   await push(() =>
     app.events().event({
       type: 'conversation.message',
@@ -252,10 +253,10 @@ test('a running typed answer catches up from its stored state and then follows s
       } as never),
     );
   await render(app);
+  await push(() => app.events().snapshot(snapshot(2)));
   await publish('Stored');
   await click('Release notes');
   expect(page()).toContain('Stored preview');
-  await push(() => app.events().snapshot(snapshot(2)));
   await publish('Stored preview and more');
   expect(page()).toContain('Stored preview and more');
 });
