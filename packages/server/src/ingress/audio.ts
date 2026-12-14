@@ -367,7 +367,7 @@ export class VoiceRelay implements AudioRelay {
       return;
     }
     this.turnPlayback.reset();
-    this.session = this.options.store.connect(this.session.id, 'provider');
+    this.session = this.options.store.connect(this.session.id, 'provider', 'audio');
     this.active = true;
     recordProviderOpened(
       this.options.store,
