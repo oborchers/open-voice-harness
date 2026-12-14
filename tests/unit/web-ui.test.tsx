@@ -1,4 +1,5 @@
 import { gptDescriptor } from '../../packages/live/src/adapter-descriptors';
+import { parseId } from '@ovh/core/contracts';
 import type {
   AdapterSettingsValues,
   LiveAdapterDescriptor,
@@ -179,6 +180,80 @@ test('a playback update removes the hint for the rendered answer only', async ()
   expect(
     all().filter((node) => node.getAttribute('aria-label') === 'About playback of this answer'),
   ).toHaveLength(1);
+});
+
+test('tool disclosures update one row and keep the delayed reply readable when closed', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const callId = parseId('call', 'call_00000000000000000000000001');
+  const source = { callId, source: 'fixture', tool: 'ask_session' };
+  await push(() => {
+    app.events().event(
+      spoken({
+        ...entry(1, 3, 'agent', ''),
+        toolEvent: { ...source, kind: 'tool_call', state: 'running', detail: '{"ask":true}' },
+      }),
+    );
+    app.events().event(
+      spoken({
+        ...entry(1, 4, 'agent', ''),
+        toolEvent: { ...source, kind: 'tool_result', state: 'waiting_reply' },
+      }),
+    );
+  });
+  const details = () => [...document.querySelectorAll<HTMLDetailsElement>('[role=log] details')];
+  const first = details()[0]!;
+  expect(details()).toHaveLength(1);
+  expect(first.open).toBe(false);
+  expect(first.querySelector('summary')?.textContent).toContain('Waiting for reply');
+  await push(() => {
+    app.events().event(
+      spoken({
+        ...entry(1, 5, 'agent', 'The debug build is ready.'),
+        toolEvent: { ...source, kind: 'task_reply', state: 'completed', detail: '{"saved":true}' },
+      }),
+    );
+    app.events().event(
+      spoken({
+        ...entry(1, 6, 'agent', 'No permission.'),
+        taskId: task().id,
+        toolEvent: {
+          kind: 'agent_result',
+          source: 'worker',
+          title: 'Run tests',
+          tool: 'agent_submit',
+          state: 'failed',
+        },
+      }),
+    );
+    app.events().event(
+      spoken({
+        ...entry(1, 7, 'agent', ''),
+        toolEvent: { kind: 'tool_result', tool: 'read', state: 'cancelled' },
+      }),
+    );
+  });
+  expect(details()).toHaveLength(3);
+  expect(details()[0]).toBe(first);
+  expect(first.querySelector('summary')?.textContent).toContain('fixture · ask_sessionDone');
+  expect(first.nextElementSibling?.textContent).toContain('The debug build is ready.');
+  expect(details()[1]?.querySelector('summary')?.textContent).toContain(
+    'Agent · worker · Run testsFailed',
+  );
+  expect(details()[2]?.querySelector('pre')?.textContent).toBe('No details recorded.');
+  let scrolled = false;
+  first.scrollIntoView = () => {
+    scrolled = true;
+  };
+  await push(() => {
+    first.open = true;
+    first.dispatchEvent(new Event('toggle'));
+  });
+  expect(scrolled).toBe(true);
+  expect(first.querySelector('pre')?.textContent).toBe(
+    '{"ask":true}\n\n{"saved":true}\n\nThe debug build is ready.',
+  );
 });
 
 test('the sidebar and header follow the complete first voice contribution as it streams', async () => {
@@ -936,15 +1011,22 @@ test('the composer shows an explicit dispatcher as a fixed model', async () => {
 
 test('direct GPT-Live text keeps the reasoning picker available during a call', async () => {
   const app = fakes();
-  reasoningFixture(app);
+  const f = reasoningFixture(app);
   const read = app.ports.api.liveSettings.bind(app.ports.api);
   app.ports.api.liveSettings = async () => ({
     ...(await read()),
     typedInput: { direct: true, model: 'gpt-6-luna', selectable: true },
   });
   await render(app);
-  await click('Start conversation');
   expect(page()).toContain('GPT-6 Luna · Medium');
+  f.set({
+    model: 'gpt-6.1-terra',
+    previousModel: 'gpt-6-luna',
+    changeId: 'live-switch',
+    status: 'pending',
+  });
+  await click('Start conversation');
+  expect(page()).toContain('Switching…');
   await click('Choose reasoning model and effort');
   expect(page()).toContain('Applies from the next answer');
 });

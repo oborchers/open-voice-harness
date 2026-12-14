@@ -312,7 +312,13 @@ non-blocking declarations but has no response scheduling. Google sources
 checked on 2026-12-13.
 
 Gemini uses the [documented realtime text input][gemini-live] for a typed
-user turn. Its separate history update path continues to carry silent context.
+user turn without attachments during a call. Outside a call, the configured
+text model answers typed messages. It also handles image attachments during a
+Gemini call, because OVH does not send image bytes to Gemini Live. Gemini's
+separate history update path continues to carry silent context. Delayed MCP Task
+replies use the back-channel at an idle boundary, with the server name and the
+reply text quoted as external content. Sending that update confirms transport
+acceptance, without evidence of playback.
 
 Set `clientReadOnly = true` in the same section to restrict Client delegation
 to tools classified as reads. Use `profile.tools.enabled` to grant named

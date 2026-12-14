@@ -8,62 +8,17 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   AgentEvent,
   AgentId,
+  ConversationAttachment,
   JsonValue,
-  LiveSocketEvents,
+  ModelTurn,
   PendingInput,
   RequestAnswer,
   TaskId,
+  TypedMessage,
 } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import { client } from './live-tool-helper';
+import { client, geminiPeer, type GeminiFunctionCall } from './live-tool-helper';
 import { virtualTime } from '../unit/time';
-
-type FunctionCall = { id: string; name: string; args: JsonValue };
-type FunctionResponse = {
-  id: string;
-  name: string;
-  scheduling: string;
-  response: { output: { status: string; result: JsonValue }; error?: string };
-};
-type Frame = {
-  setup?: object;
-  realtimeInput?: { text?: string };
-  toolResponse?: { functionResponses: FunctionResponse[] };
-  clientContent?: { turns: { parts: { text: string }[] }[]; turnComplete: boolean };
-};
-
-function peer() {
-  let socket!: LiveSocketEvents;
-  const frames: Frame[] = [];
-  const outputs = new Map<string, (response: FunctionResponse) => void>();
-  return {
-    frames,
-    factory: {
-      open(events: LiveSocketEvents) {
-        socket = events;
-        queueMicrotask(() => events.open());
-        return {
-          close() {},
-          send(raw: string) {
-            const frame = JSON.parse(raw) as Frame;
-            frames.push(frame);
-            if (frame.setup) queueMicrotask(() => events.message('{"setupComplete":{}}'));
-            for (const response of frame.toolResponse?.functionResponses ?? [])
-              outputs.get(response.id)?.(response);
-            return true;
-          },
-        };
-      },
-    },
-    emit(value: object) {
-      socket.message(JSON.stringify(value));
-    },
-    call(...functionCalls: FunctionCall[]) {
-      socket.message(JSON.stringify({ toolCall: { functionCalls } }));
-    },
-    result: (id: string) => new Promise<FunctionResponse>((resolve) => outputs.set(id, resolve)),
-  };
-}
 
 function fixture(
   extra: string,
@@ -73,7 +28,7 @@ function fixture(
   const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-tools-'));
   const cleanup: (() => void)[] = [];
   const time = virtualTime();
-  const provider = peer();
+  const provider = geminiPeer();
   const profile = readFileSync('examples/gemini-live/profile.toml', 'utf8');
   writeFileSync(join(root, 'config.toml'), profile + extra);
   prepare?.(root);
@@ -96,6 +51,87 @@ function fixture(
 }
 
 const automatic = '\n[profile.approvals]\nmode="auto"\n';
+
+test('Gemini sends typed text directly during a call and uses the text model for images or offline turns', async () => {
+  const turns: ModelTurn[] = [];
+  const s = fixture(automatic, undefined, {
+    textModel: {
+      turn(input) {
+        turns.push(input);
+        return Promise.resolve({ text: 'Text model answered.', toolCalls: [], finish: 'stop' });
+      },
+    },
+  });
+  const { runtime, provider } = s;
+  const id = runtime.messages.ports.sessionId;
+  const base = `/v1/conversations/${runtime.store.session(id).conversationId}`;
+  const post = (name: string, value: unknown, key: string) =>
+    fetch(new URL(`${base}/${name}`, runtime.url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify(value),
+    });
+  async function send(text: string, attachments?: ConversationAttachment['id'][]) {
+    const response = await post(
+      'messages',
+      { text, ...(attachments ? { attachments } : {}) },
+      text,
+    );
+    expect(response.status).toBe(200);
+    const message = (await response.json()) as TypedMessage;
+    const finished = () => {
+      const current = runtime.store.typed.get(message.id);
+      if (current && !['queued', 'running', 'sent'].includes(current.state)) return current;
+    };
+    const initial = finished();
+    if (initial) return initial;
+    return new Promise<TypedMessage>((resolve) => {
+      const stop = runtime.store.subscribe(() => {
+        const current = finished();
+        if (current) {
+          stop();
+          resolve(current);
+        }
+      });
+    });
+  }
+  try {
+    expect(await send('Offline question')).toMatchObject({
+      state: 'completed',
+      response: 'Text model answered.',
+    });
+    expect(provider.frames).toHaveLength(0);
+    await s.audio();
+    expect(await send('Live question')).toMatchObject({ state: 'delivered' });
+    expect(provider.frames.at(-1)?.realtimeInput?.text).toContain('Live question');
+    expect(turns).toHaveLength(1);
+    provider.emit({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5cAAAAASUVORK5CYII=';
+    const upload = await post(
+      'attachments',
+      { name: 'pixel.png', mediaType: 'image/png', data: png },
+      'pixel',
+    );
+    expect(upload.ok).toBe(true);
+    const image = (await upload.json()) as ConversationAttachment;
+    expect(await send('Describe the image', [image.id])).toMatchObject({
+      state: 'completed',
+      response: 'Text model answered.',
+    });
+    expect(
+      turns.at(-1)?.attachments?.find(({ attachment }) => attachment.id === image.id),
+    ).toMatchObject({ data: png });
+    expect(JSON.stringify(provider.frames)).not.toContain(png);
+    expect(
+      runtime.store.conversations
+        .history(id)
+        .find(({ text, role }) => role === 'user' && text === 'Describe the image')?.attachments,
+    ).toMatchObject([{ kind: 'image', name: 'pixel.png' }]);
+  } finally {
+    s.close();
+  }
+});
 
 for (const interruption of ['provider cancellation', 'generation change']) {
   test(`native search distinguishes pending and running effects after ${interruption}`, async () => {
@@ -134,7 +170,7 @@ for (const interruption of ['provider cancellation', 'generation change']) {
     const { provider, runtime } = s;
     try {
       await s.audio();
-      const search = (id: string, query: string): FunctionCall => ({
+      const search = (id: string, query: string): GeminiFunctionCall => ({
         id,
         name: 'web_search',
         args: { query, count: null },
@@ -192,7 +228,7 @@ for (const interruption of ['provider cancellation', 'generation change']) {
 test('native shell and read calls stay ordered across packets and report shell outcomes', async () => {
   const s = fixture(automatic + '\n[profile.tools]\ntimeout_ms=1000\n');
   const { provider, runtime } = s;
-  const shell = (id: string, command: string): FunctionCall => ({
+  const shell = (id: string, command: string): GeminiFunctionCall => ({
     id,
     name: 'bash',
     args: { command },

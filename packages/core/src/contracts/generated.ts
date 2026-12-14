@@ -2631,6 +2631,7 @@ export interface ToolCallData {
   providerCallId: string;
   providerGen: number;
   name: string;
+  source?: string;
   input: JsonValue;
   deferred?: true;
   startedAt?: string;
@@ -3687,10 +3688,34 @@ export interface TranscriptAttachment {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptToolEvent".
+ */
+export interface TranscriptToolEvent {
+  kind: "tool_call" | "tool_result" | "task_reply" | "agent_call" | "agent_result";
+  source?: string;
+  tool: string;
+  title?: string;
+  callId?: CallId;
+  state:
+    | "running"
+    | "waiting_reply"
+    | "completed"
+    | "failed"
+    | "cancelled"
+    | "expired"
+    | "denied"
+    | "unknown"
+    | "input_required";
+  detail?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "TranscriptInput".
  */
 export interface TranscriptInput {
   kind?: "input_request" | "task_notice";
+  toolEvent?: TranscriptToolEvent;
+  toolDelivery?: true;
   requestId?: RequestId;
   role: "user" | "assistant" | "agent";
   text: string;
@@ -3714,6 +3739,8 @@ export interface TranscriptEntry {
   conversationId: ConversationId;
   time: string;
   kind?: "input_request" | "task_notice";
+  toolEvent?: TranscriptToolEvent;
+  toolDelivery?: true;
   requestId?: RequestId;
   role: "user" | "assistant" | "agent";
   text: string;

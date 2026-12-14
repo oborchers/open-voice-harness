@@ -1961,8 +1961,11 @@ after task creation. A known handle can resume after sign-in when the original
 server confirms access. An expired or missing handle closes the task as expired.
 A successful `tasks/cancel` closes it as cancelled. Ask first requires explicit
 approval for cancellation. The final state and back-channel message commit together.
-The message arrives once, as external content, and long results are paged by
-`mcp_result` using the call ID.
+The message arrives once as external content from the server. Completed tasks
+deliver their text blocks in order, or compact structured content when no text
+is present. Other final states deliver a short status with the server message
+when available. Long replies include an excerpt and a call ID for paging the
+full result with `mcp_tasks`.
 
 Use `mcp_tasks` to list outstanding work in the current conversation. It reports
 `input_required` in the list and sends that state to the voice model on the

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- MCP Task replies arrive as readable text from the server in voice calls and the conversation view. The complete result stays available through `mcp_tasks`.
+- The conversation shows tool and background agent activity as compact rows with expandable details.
+- Conversation transcript entries support optional `toolEvent` metadata, including a call ID, agent task title and `waiting_reply` state, and an optional `toolDelivery` flag for delivery tracking.
+
 ### Fixed
 
 - Typed messages can use the selected GPT-Live Responses model without a separate dispatcher. The composer shows the text route before sending, and image attachments reach models that support them. An explicit dispatcher still takes priority for separate text replies.

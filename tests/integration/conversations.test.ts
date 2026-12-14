@@ -336,7 +336,14 @@ test('agent work and its result stay with the original conversation across voice
         role: 'agent',
         origin: 'agent',
         taskId: task.id,
+        toolEvent: { kind: 'agent_call', state: 'running', title: 'Run the migration check' },
+      },
+      {
+        role: 'agent',
+        origin: 'agent',
+        taskId: task.id,
         text: 'Migration check passed. Keep PostgreSQL.',
+        toolEvent: { kind: 'agent_result', state: 'completed' },
       },
     ]);
     expect(

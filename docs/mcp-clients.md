@@ -42,7 +42,8 @@ Personal bearer tokens stay on the loopback API. See
 When Open Voice Harness calls a tool on a server that advertises MCP Tasks,
 the server can acknowledge the call with a task handle and publish the answer
 through `tasks/get`. Open Voice Harness sends the answer to the conversation
-that asked the question. Use `mcp_tasks` in that conversation to see outstanding
+that asked the question. The reply is delivered as readable text from the server,
+with compact structured content as a fallback. Use `mcp_tasks` in that conversation to see outstanding
 requests. Supply a call ID to `mcp_tasks` to look up its saved result, or to
 `mcp_task_cancel` to request cancellation. Ask first requires approval for
 cancellation.
@@ -101,7 +102,6 @@ documents HTTP transport and `${VAR}` expansion in headers. The
 [Codex configuration reference](https://developers.openai.com/codex/config-reference)
 documents `bearer_token_env_var` and per-tool approvals. The installed CLIs'
 `claude mcp add --help` and `codex mcp add --help` were also checked.
-
 
 ## External job proof
 

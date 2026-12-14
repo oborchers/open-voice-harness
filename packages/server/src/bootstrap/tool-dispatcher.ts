@@ -99,6 +99,19 @@ export class ToolDispatcher {
         JSON.stringify([adapter, event.id]),
         () => {
           this.envelope(event.id, event.text, `${adapter}:${event.source}`);
+          this.options.store.transcript(this.options.sessionId, {
+            role: 'agent',
+            origin: 'agent',
+            hearing: 'received',
+            text: '',
+            toolEvent: {
+              kind: 'tool_result',
+              source: event.source,
+              tool: event.name,
+              state: 'completed',
+              detail: event.text,
+            },
+          });
         },
       );
     }
