@@ -434,11 +434,33 @@ export class AgentTasks {
     }
     return 'requested';
   }
+  canSteer(result: Pick<AgentResult, 'taskId' | 'state'>): boolean {
+    return this.steerRestriction(this.task(result.taskId), result.state) === undefined;
+  }
+  private steerRestriction(task: Task, observed: Task['state']): string | undefined {
+    if (observed === 'unknown' || task.state === 'unknown') return 'Task status is unknown';
+    const active = ['running', 'waiting_input'];
+    if (!active.includes(observed) || !active.includes(task.state)) return 'Task is not running';
+    const target = this.targets.get(task.data.agent);
+    if (!target?.backend.capabilities.steer) return 'Steering unavailable for this agent';
+    if (
+      this.closed ||
+      task.data['agentId'] !== target.id ||
+      task.data['backendGen'] !== target.backend.backendGen
+    )
+      return 'Steering unavailable for this task connection';
+  }
   async steer(taskId: TaskId, prompt: TaskText, voiceCallId?: string): Promise<void> {
+    const before = this.task(taskId);
+    const blocked = this.steerRestriction(before, before.state);
+    if (blocked) throw new Error(blocked);
+    const observed = await this.status(taskId).catch(() => {
+      throw new Error('Task status is unknown');
+    });
     const task = this.task(taskId);
-    if (!['running', 'waiting_input'].includes(task.state)) throw new Error('Task is not running');
+    const restriction = this.steerRestriction(task, observed.state);
+    if (restriction) throw new Error(restriction);
     const target = this.forTask(task);
-    if (!target.backend.capabilities.steer) throw new Error('Steering unavailable');
     await target.backend.steer(taskId, prompt);
     this.ports.store.transcript(
       task.sessionId,

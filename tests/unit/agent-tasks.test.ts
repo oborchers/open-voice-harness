@@ -746,13 +746,15 @@ test('recorded ACP activity reaches voice status, REST, MCP and the session repo
         expect.objectContaining({ name: 'agent_status' }) as unknown,
       ]) as unknown,
     });
+    const { canSteer, ...sharedStatus } = voice as { [key: string]: JsonValue };
+    expect(canSteer).toBe(false);
     expect(
       await mcp.call(
         'tools/call',
         { name: 'agent_status', arguments: { task_id: taskId } },
         context,
       ),
-    ).toMatchObject({ structuredContent: voice });
+    ).toMatchObject({ structuredContent: sharedStatus });
     for (const args of [null, [], {}, { task_id: 7 }, { task_id: taskId, extra: true }]) {
       expect(
         mcp.call('tools/call', { name: 'agent_status', arguments: args }, context),
