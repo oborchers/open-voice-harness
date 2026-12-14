@@ -625,7 +625,7 @@ test('equal conversation titles cannot move an open question or a late event to 
   expect(page()).not.toContain('Write the notes');
   expect(document.activeElement?.textContent).toBe('Tasks');
   await click('Allow once');
-  expect(app.answers.map(({ requestId }) => requestId)).toEqual([permission().id]);
+  expect(app.answers.map(({ requestId }) => requestId)).toEqual([parseId('req', permission().id)]);
   expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
 });
 
