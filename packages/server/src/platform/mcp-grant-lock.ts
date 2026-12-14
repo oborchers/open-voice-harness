@@ -2,10 +2,18 @@ import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+export class McpGrantLockTimeout extends Error {
+  constructor() {
+    super(
+      'Timed out waiting for the OAuth grant lock. Retry when the other OAuth operation finishes.',
+    );
+  }
+}
+
 export async function withMcpGrantLock<T>(
   state: string,
   key: string,
-  signal: AbortSignal,
+  signal: AbortSignal | undefined,
   work: () => Promise<T>,
 ): Promise<T> {
   const directory = join(state, 'oauth-locks');
@@ -20,9 +28,12 @@ export async function withMcpGrantLock<T>(
   }
 }
 
-async function lock(db: Database, signal: AbortSignal): Promise<void> {
+async function lock(db: Database, signal?: AbortSignal): Promise<void> {
+  // Surface contention before the CLI's five-second probe deadline.
+  const deadline = AbortSignal.timeout(3000);
   for (;;) {
-    signal.throwIfAborted();
+    signal?.throwIfAborted();
+    if (deadline.aborted) throw new McpGrantLockTimeout();
     try {
       db.exec('BEGIN IMMEDIATE');
       return;

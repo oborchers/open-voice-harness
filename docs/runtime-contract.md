@@ -1988,9 +1988,13 @@ registered loopback redirect.
 Run `ovh mcp logout <server> [--home <path>]` to remove the local grant.
 Use the same home and, for trusted project entries, working folder as the
 service. Pass the same profile when the service uses a named profile. The
-service picks up grant changes on its next MCP request. Login, logout and
-token refresh share a per-grant lock. Concurrent refresh requests reuse the
-tokens written by the first exchange.
+grant for a server such as `example` is saved in `state/oauth/example.json`
+under that home before sign-in success is displayed. The default home is
+`~/.ovh`, so `--home ~/.ovh` selects the same grant. The service picks up
+changes on its next MCP request. Login, logout and token refresh share a
+per-grant lock. Waiting for the lock times out after three seconds. Concurrent
+refresh requests that acquire the lock reuse the tokens written by the first
+exchange.
 Logout removes local access. Provider-side revocation is separate.
 
 An OAuth server without usable credentials reports `needs auth`. Repeated

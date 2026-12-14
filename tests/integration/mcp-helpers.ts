@@ -48,6 +48,8 @@ export function httpPeer(
     oauth?: boolean;
     refreshGate?: Promise<void>;
     onUnauthorized?: () => void;
+    onToken?: () => Promise<void>;
+    fallbackResourceMetadata?: boolean;
     rejectDiscoveryScopes?: boolean;
     hang?: boolean;
     mode?: 'paged' | 'repeated' | 'oversized' | 'call-error' | 'agent';
@@ -78,6 +80,11 @@ export function httpPeer(
     async fetch(request): Promise<Response> {
       const base = listener.url.origin;
       const url = new URL(request.url);
+      if (
+        options.fallbackResourceMetadata &&
+        url.pathname === '/.well-known/oauth-protected-resource/mcp'
+      )
+        return new Response('No metadata at this path', { status: 404 });
       if (url.pathname === '/.well-known/oauth-protected-resource')
         return Response.json({
           resource: `${base}/mcp`,
@@ -149,6 +156,7 @@ export function httpPeer(
           expired = false;
         } else {
           counts.token++;
+          await options.onToken?.();
           const bytes = await crypto.subtle.digest(
             'SHA-256',
             new TextEncoder().encode(body.get('code_verifier')!),
@@ -182,7 +190,9 @@ export function httpPeer(
         return new Response(null, {
           status: 401,
           headers: {
-            'WWW-Authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"`,
+            'WWW-Authenticate': options.fallbackResourceMetadata
+              ? 'Bearer'
+              : `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"`,
           },
         });
       }
