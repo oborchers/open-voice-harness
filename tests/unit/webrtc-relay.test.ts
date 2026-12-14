@@ -558,9 +558,9 @@ test('a WebRTC provider transport error reopens media on the existing browser so
     message: 'Socket write failed',
   });
   f.time.advance(1000);
-  expect(c.sent).toContainEqual(
-    expect.objectContaining({ type: 'rtc.offer_requested', providerGen: 2 }),
-  );
+  expect(
+    c.sent.find((event) => event['type'] === 'rtc.offer_requested' && event['providerGen'] === 2),
+  ).toBeDefined();
   c.offer();
   await settle();
   expect(f.requests).toHaveLength(2);
