@@ -26,8 +26,7 @@ function readAudioControl(data: string) {
   }
   try {
     return parseAudioControl(value);
-  } catch (error) {
-    if (!(error instanceof InputError)) throw error;
+  } catch {
     throw new AudioFrameError('Invalid audio control fields');
   }
 }
@@ -55,10 +54,13 @@ class AudioFrameErrors {
 }
 
 type DisconnectReason = 'transport_lost' | 'invalid_audio_control';
+type TerminalRecovery = 'invalid_audio_control' | 'provider_unavailable';
 
 export class AudioChannel {
   private readonly frameErrors = new AudioFrameErrors();
   private readonly pending = new Map<ClientLink, number>();
+  private invalidReconnects = 0;
+  private terminalRecovery: TerminalRecovery | undefined;
   constructor(
     private readonly options: {
       store: Store;
@@ -72,6 +74,7 @@ export class AudioChannel {
       packet(frame: AudioPacket): void;
       away(reason: DisconnectReason): void;
       retry(error: string, path: string): void;
+      exhausted(): void;
     },
   ) {}
 
@@ -84,11 +87,15 @@ export class AudioChannel {
     return this.pending.get(link);
   }
 
-  claim(link: ClientLink, session: Session): void {
+  claim(link: ClientLink, session: Session, newCall: boolean): void {
     const { lease } = this.options;
     lease.current?.send(JSON.stringify(connectionSignal(session, 'taken_over')));
     lease.attach(link);
     this.pending.delete(link);
+    if (newCall) {
+      this.terminalRecovery = undefined;
+      this.invalidReconnects = 0;
+    }
   }
 
   revoke(link: ClientLink): boolean {
@@ -127,6 +134,8 @@ export class AudioChannel {
       if (typeof data === 'string') {
         const control = readAudioControl(data);
         path += `.${control.type}`;
+        if (control.type === 'hello' && this.terminalRecovery && !explicitCallStart(control))
+          return this.reject(link, this.terminalRecovery);
         this.relay.control(control, link);
         return;
       }
@@ -145,6 +154,9 @@ export class AudioChannel {
     this.diagnose('audio.frame_discarded', path, error, link, count);
     if (count < 3) return;
     if (link !== this.options.lease.current) return this.reject(link, 'invalid_audio_control');
+    // Allow three replacements for bad frames across the whole call.
+    if (this.invalidReconnects >= 3) return this.relay.exhausted();
+    this.invalidReconnects++;
     // Let the browser reconnect with its existing call and resume token.
     this.detach(link, 'invalid_audio_control');
     link.close();
@@ -176,10 +188,19 @@ export class AudioChannel {
     if (link && lease.detach(link)) link.close();
   }
 
+  stopRecovery(reason: TerminalRecovery, session: Session): void {
+    this.terminalRecovery = reason;
+    this.send(JSON.stringify(connectionSignal(session, reason)));
+  }
+
   closePending(): void {
     for (const link of this.pending.keys()) link.close();
     this.pending.clear();
   }
+}
+
+export function explicitCallStart(control: Extract<AudioControl, { type: 'hello' }>): boolean {
+  return control.newStart === true && !control.resumeToken;
 }
 
 export function forwardAudio(

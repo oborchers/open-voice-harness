@@ -55,7 +55,7 @@ import { VoiceLimits } from './voice-limits';
 import type { LiveSpend } from './voice-limits';
 import { captureBrowserOutput } from './hearing-capture';
 import { connectVoiceProvider } from './voice-recording';
-import { AudioChannel, AudioFrameError, forwardAudio } from './audio-channel';
+import { AudioChannel, AudioFrameError, explicitCallStart, forwardAudio } from './audio-channel';
 
 export interface RelayOptions {
   store: Store;
@@ -118,6 +118,7 @@ export class VoiceRelay implements AudioRelay {
         ),
       away: (reason) => this.clientAway(reason),
       retry: (error, path) => this.retry(error, path),
+      exhausted: () => this.endRecovery('invalid_audio_control', 'audio_reconnects_exhausted'),
     });
     this.limits = new VoiceLimits(options, (reason) => this.limit(reason));
     this.turnPlayback = new TurnPlayback(options.store, options.sessionId);
@@ -286,7 +287,7 @@ export class VoiceRelay implements AudioRelay {
       this.channel.reject(link, 'taken_over');
       return;
     }
-    if (control.newStart && !control.resumeToken) this.attempts = 0;
+    if (explicitCallStart(control)) this.attempts = 0;
     if (this.claimed && !claim.resumed) {
       this.options.store.voice.detached(this.session.id);
       this.options.expireVoiceMessages?.();
@@ -303,7 +304,7 @@ export class VoiceRelay implements AudioRelay {
     this.options.summary?.start();
     this.claimed = true;
     this.gap = claim.gap;
-    this.channel.claim(link, this.session);
+    this.channel.claim(link, this.session, explicitCallStart(control));
     this.options.store.voice.attached(this.session.id);
     this.session = claim.session;
     this.stopped = false;
@@ -392,12 +393,25 @@ export class VoiceRelay implements AudioRelay {
     });
   }
   private retry(error: string, path: string): void {
-    this.channel.diagnose('provider.retry', path, error, this.options.lease.current);
+    // Ten attempts span about two minutes with the capped exponential delay.
+    if (this.attempts >= 10)
+      return this.endRecovery('provider_unavailable', 'provider_retries_exhausted');
+    this.channel.diagnose(
+      'provider.retry',
+      path,
+      error,
+      this.options.lease.current,
+      this.attempts + 1,
+    );
     this.closeProvider('error');
     if (this.stopped || !this.options.lease.current) return;
     this.signal('reconnecting');
     const delay = retryDelay(this.attempts++, this.options.scheduler);
     this.cancelRetry = this.options.scheduler.after(delay, () => this.openProvider(true));
+  }
+  private endRecovery(reason: Parameters<AudioChannel['stopRecovery']>[0], error: string): void {
+    this.channel.stopRecovery(reason, this.session);
+    this.finish('error', 'recovery.limit', error);
   }
   private closeProvider(reason: ProviderCloseReason): void {
     this.cancelStable?.();

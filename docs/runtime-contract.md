@@ -374,9 +374,13 @@ deadline off.
 
 The relay drops invalid or premature audio frames. Three in ten seconds close
 the affected WebSocket. A browser with an active call reconnects with its resume
-token and keeps the conversation. The session report includes the receive path,
-safe error text, and connection state. A provider rejection or an explicit end
-stops the call. A transport loss or provider expiry can trigger recovery.
+token and keeps the conversation. The call allows three such reconnects so a
+browser that keeps sending invalid frames cannot loop indefinitely. The session
+report includes the receive path, safe error text, and connection state. A provider rejection or an explicit end
+stops the call. A transport loss or provider expiry can trigger recovery. The
+relay allows ten consecutive provider retries, with increasing delays spanning
+roughly two minutes, to cover brief outages and bound repeated provider starts.
+Sixty seconds of provider readiness resets this retry count.
 
 `server.audio_websocket_idle_seconds` sets the browser audio WebSocket idle
 deadline and defaults to 60 seconds. Bun sends a WebSocket ping before that

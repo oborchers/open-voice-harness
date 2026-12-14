@@ -258,16 +258,20 @@ export class ToolDispatcher {
     )
       this.options.live.submitToolResult(event.callId, result, event.providerGen);
   }
-  private interrupt(): void {
+  private interrupt(preserveApprovals = true): void {
     this.generation = undefined;
     for (const entry of this.pending.values()) {
-      if (entry.deferred && !this.closed) continue;
+      if (!this.closed && (entry.deferred || (preserveApprovals && entry.approvalReceipt)))
+        continue;
       entry.abort.abort();
       this.release(entry);
     }
     this.batches.clear();
     this.order = this.order.follow();
     this.options.stop();
+  }
+  endCall(): void {
+    this.interrupt(false);
   }
   close(): void {
     this.closed = true;

@@ -266,6 +266,7 @@ test('one malformed or invalid frame does not end an active call', () => {
   for (const bad of [
     '{',
     new Uint8Array(2),
+    new Uint8Array([1, 0, 0, 0, 123]),
     JSON.stringify({ type: 'receipt', progress: { status: 'heard' } }),
     JSON.stringify({
       type: 'clear',
@@ -328,6 +329,37 @@ test('repeated bad frames drop the socket and the browser can resume the same ca
   f.done();
 });
 
+test('a permanently broken browser stops after three reconnects in one call', () => {
+  const f = fixture();
+  let client = f.client();
+  f.hello(client, { newStart: true });
+  let resumeToken = client.controls()[0]!.resumeToken;
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) f.relay.receive(client.link, '{');
+    expect(client.closes).toBe(1);
+    client = f.client();
+    f.hello(client, { resumeToken });
+    expect(client.controls()[0]).toMatchObject({ resumed: true });
+    resumeToken = client.controls()[0]!.resumeToken;
+  }
+  for (let j = 0; j < 3; j++) f.relay.receive(client.link, '{');
+  expect(client.controls().at(-1)).toMatchObject({ reason: 'invalid_audio_control' });
+  expect(client.closes).toBe(1);
+  expect(f.relay.callActive).toBe(false);
+  expect(f.store.events(0).find((event) => event.type === 'voice.finished')?.data).toMatchObject({
+    path: 'recovery.limit',
+    error: 'audio_reconnects_exhausted',
+  });
+  const stale = f.client();
+  f.hello(stale, { resumeToken });
+  expect(stale.controls().at(-1)).toMatchObject({ reason: 'invalid_audio_control' });
+  expect(stale.closes).toBe(1);
+  const fresh = f.client();
+  f.hello(fresh, { newStart: true });
+  expect(f.relay.callState).toEqual({ active: true, ready: true });
+  f.done();
+});
+
 test('a provider send failure reconnects without finishing the call or losing its history', () => {
   const f = fixture();
   const a = f.client();
@@ -371,7 +403,13 @@ test('a provider send failure reconnects without finishing the call or losing it
     ready: true,
   });
   expect(JSON.stringify(retry)).not.toContain('Untrusted provider detail');
+  const providerRetries = f.store.events(0).filter((event) => event.type === 'provider.retry');
   f.relay.receive(a.link, JSON.stringify({ type: 'finish' }));
+  f.time.advance(120_000);
+  expect(f.inputs).toHaveLength(2);
+  expect(f.store.events(0).filter((event) => event.type === 'provider.retry')).toEqual(
+    providerRetries,
+  );
   expect(f.store.events(0).find((event) => event.type === 'voice.finished')?.data).toMatchObject({
     path: 'receive.control.finish',
     error: 'user_ended',
@@ -522,6 +560,31 @@ test('already expired provider connections retry with growing spacing until canc
   f.time.advance(120000);
   expect(connects).toBe(7);
   expect(a.closes).toBe(1);
+  f.done();
+});
+
+test('permanent provider transport loss stops after ten retries and requires a fresh start', () => {
+  const f = fixture();
+  f.live.connect = ({ providerGen }) => {
+    f.emit({ type: 'closed', providerGen, reason: 'transport_closed' });
+  };
+  const a = f.client();
+  f.hello(a, { newStart: true });
+  f.time.advance(600_000);
+  expect(f.state().providerGen).toBe(11);
+  expect(a.controls().at(-1)).toMatchObject({ reason: 'provider_unavailable' });
+  expect(a.closes).toBe(1);
+  expect(f.time.pending).toBe(0);
+  const events = f.store.events(0);
+  expect(events.filter((event) => event.type === 'provider.retry')).toHaveLength(10);
+  expect(events.find((event) => event.type === 'voice.finished')?.data).toMatchObject({
+    path: 'recovery.limit',
+    error: 'provider_retries_exhausted',
+  });
+  const stale = f.client();
+  f.hello(stale, { resumeToken: a.controls()[0]!.resumeToken });
+  expect(stale.controls().at(-1)).toMatchObject({ reason: 'provider_unavailable' });
+  expect(f.state().providerGen).toBe(11);
   f.done();
 });
 

@@ -29,6 +29,7 @@ export function listen(
   audio?: AudioListener,
 ) {
   const links: Links = new Map();
+  const idleSeconds = audio?.idleSeconds ?? 60;
   return Bun.serve<AudioUpgrade>({
     hostname,
     port,
@@ -56,8 +57,8 @@ export function listen(
       return new Response('WebSocket upgrade required', { status: 400 });
     },
     websocket: {
-      idleTimeout: audio?.idleSeconds ?? 60,
-      sendPings: true,
+      idleTimeout: idleSeconds,
+      sendPings: idleSeconds > 0,
       maxPayloadLength: 65536,
       backpressureLimit: 192000,
       closeOnBackpressureLimit: true,
