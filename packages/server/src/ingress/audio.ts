@@ -205,6 +205,7 @@ export class VoiceRelay implements AudioRelay {
     if (grace > 0)
       this.cancelGrace = this.options.scheduler.after(grace * 1000, () => {
         this.options.expireVoiceMessages?.();
+        this.options.endSession?.();
         this.closeProvider('client_away');
         this.options.store.voiceStatus(this.session.id, 'detached');
         this.options.callState?.(false);
@@ -275,25 +276,26 @@ export class VoiceRelay implements AudioRelay {
       return;
     }
     const token = this.options.token();
+    const newStart = explicitCallStart(control) && !this.active && !this.options.lease.current;
     let claim;
     try {
       claim = this.options.store.claimVoice(
         this.session.id,
         expected,
-        { ...control, token, newStart: control.newStart === true && !this.active },
+        { ...control, token, newStart },
         this.options.digest,
       );
     } catch {
       this.channel.reject(link, 'taken_over');
       return;
     }
-    if (explicitCallStart(control)) this.attempts = 0;
+    if (newStart) this.attempts = 0;
     if (this.claimed && !claim.resumed) {
       this.options.store.voice.detached(this.session.id);
       this.options.expireVoiceMessages?.();
     }
     this.options.callState?.(true);
-    this.resumeClient(control, link, claim, token);
+    this.resumeClient({ ...control, newStart }, link, claim, token);
   }
   private resumeClient(
     control: Extract<AudioControl, { type: 'hello' }>,

@@ -329,7 +329,7 @@ test('repeated bad frames drop the socket and the browser can resume the same ca
   f.done();
 });
 
-test('a permanently broken browser stops after three reconnects in one call', () => {
+test('a permanently broken browser stops after three reconnects even when a second tab starts', () => {
   const f = fixture();
   let client = f.client();
   f.hello(client, { newStart: true });
@@ -342,6 +342,9 @@ test('a permanently broken browser stops after three reconnects in one call', ()
     expect(client.controls()[0]).toMatchObject({ resumed: true });
     resumeToken = client.controls()[0]!.resumeToken;
   }
+  client = f.client();
+  f.hello(client, { newStart: true });
+  resumeToken = client.controls()[0]!.resumeToken;
   for (let j = 0; j < 3; j++) f.relay.receive(client.link, '{');
   expect(client.controls().at(-1)).toMatchObject({ reason: 'invalid_audio_control' });
   expect(client.closes).toBe(1);
@@ -356,6 +359,28 @@ test('a permanently broken browser stops after three reconnects in one call', ()
   expect(stale.closes).toBe(1);
   const fresh = f.client();
   f.hello(fresh, { newStart: true });
+  expect(f.relay.callState).toEqual({ active: true, ready: true });
+  f.done();
+});
+
+test('sixty seconds without a bad frame restore the browser retry budget', () => {
+  const f = fixture();
+  let client = f.client();
+  f.hello(client, { newStart: true });
+  for (let i = 0; i < 3; i++) {
+    const resumeToken = client.controls()[0]!.resumeToken;
+    for (let j = 0; j < 3; j++) f.relay.receive(client.link, '{');
+    expect(client.closes).toBe(1);
+    client = f.client();
+    f.hello(client, { resumeToken });
+  }
+  f.time.advance(60_000);
+  const resumeToken = client.controls()[0]!.resumeToken;
+  for (let j = 0; j < 3; j++) f.relay.receive(client.link, '{');
+  expect(f.state().state).toBe('client_away');
+  client = f.client();
+  f.hello(client, { resumeToken });
+  expect(client.controls()[0]).toMatchObject({ resumed: true });
   expect(f.relay.callState).toEqual({ active: true, ready: true });
   f.done();
 });
@@ -563,17 +588,25 @@ test('already expired provider connections retry with growing spacing until canc
   f.done();
 });
 
-test('permanent provider transport loss stops after ten retries and requires a fresh start', () => {
+test('provider transport loss stops after ten retries even when a second tab starts', () => {
   const f = fixture();
-  f.live.connect = ({ providerGen }) => {
-    f.emit({ type: 'closed', providerGen, reason: 'transport_closed' });
+  const connect = f.live.connect.bind(f.live);
+  f.live.connect = (input) => {
+    if (input.providerGen === 11) connect(input);
+    else f.emit({ type: 'closed', providerGen: input.providerGen, reason: 'transport_closed' });
   };
   const a = f.client();
   f.hello(a, { newStart: true });
+  f.time.advance(130_000);
+  expect(f.relay.callState).toEqual({ active: true, ready: true });
+  const tab = f.client();
+  f.hello(tab, { newStart: true });
+  const resumeToken = tab.controls()[0]!.resumeToken;
+  f.emit({ type: 'closed', providerGen: 11, reason: 'transport_closed' });
   f.time.advance(600_000);
   expect(f.state().providerGen).toBe(11);
-  expect(a.controls().at(-1)).toMatchObject({ reason: 'provider_unavailable' });
-  expect(a.closes).toBe(1);
+  expect(tab.controls().at(-1)).toMatchObject({ reason: 'provider_unavailable' });
+  expect(tab.closes).toBe(1);
   expect(f.time.pending).toBe(0);
   const events = f.store.events(0);
   expect(events.filter((event) => event.type === 'provider.retry')).toHaveLength(10);
@@ -582,7 +615,7 @@ test('permanent provider transport loss stops after ten retries and requires a f
     error: 'provider_retries_exhausted',
   });
   const stale = f.client();
-  f.hello(stale, { resumeToken: a.controls()[0]!.resumeToken });
+  f.hello(stale, { resumeToken });
   expect(stale.controls().at(-1)).toMatchObject({ reason: 'provider_unavailable' });
   expect(f.state().providerGen).toBe(11);
   f.done();

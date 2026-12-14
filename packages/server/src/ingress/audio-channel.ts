@@ -60,6 +60,7 @@ export class AudioChannel {
   private readonly frameErrors = new AudioFrameErrors();
   private readonly pending = new Map<ClientLink, number>();
   private invalidReconnects = 0;
+  private lastInvalidAt = -Infinity;
   private terminalRecovery: TerminalRecovery | undefined;
   constructor(
     private readonly options: {
@@ -95,6 +96,7 @@ export class AudioChannel {
     if (newCall) {
       this.terminalRecovery = undefined;
       this.invalidReconnects = 0;
+      this.lastInvalidAt = -Infinity;
     }
   }
 
@@ -150,10 +152,16 @@ export class AudioChannel {
   }
 
   private discard(link: ClientLink, path: string, error: string): void {
-    const count = this.frameErrors.add(link, this.options.store.voice.now());
+    const now = this.options.store.voice.now();
+    const current = link === this.options.lease.current;
+    if (current) {
+      if (now - this.lastInvalidAt >= 60_000) this.invalidReconnects = 0;
+      this.lastInvalidAt = now;
+    }
+    const count = this.frameErrors.add(link, now);
     this.diagnose('audio.frame_discarded', path, error, link, count);
     if (count < 3) return;
-    if (link !== this.options.lease.current) return this.reject(link, 'invalid_audio_control');
+    if (!current) return this.reject(link, 'invalid_audio_control');
     // Allow three replacements for bad frames across the whole call.
     if (this.invalidReconnects >= 3) return this.relay.exhausted();
     this.invalidReconnects++;
