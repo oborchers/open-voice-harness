@@ -161,6 +161,16 @@ function voiceSettingsApi(
   };
 }
 
+function mcpSettingsApi(json: Json): Pick<Api, 'mcpSettings' | 'mcpSignIn' | 'mcpSignOut'> {
+  return {
+    mcpSettings: () => json(mcpSettings),
+    mcpSignIn: (server) => json(`${mcpSettings}/sign-in`, 'POST', { server }),
+    async mcpSignOut(server) {
+      await json(`${mcpSettings}/sign-out`, 'POST', { server });
+    },
+  };
+}
+
 export function httpApi(
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   key: () => string = () => crypto.randomUUID(),
@@ -188,11 +198,7 @@ export function httpApi(
     setupStatus: () => json('/v1/setup'),
     effectiveConfig: () => json('/v1/settings/effective'),
     ruleFiles: () => json('/v1/settings/rule-files'),
-    mcpSettings: () => json(mcpSettings),
-    mcpSignIn: (server) => json(`${mcpSettings}/sign-in`, 'POST', { server }),
-    async mcpSignOut(server) {
-      await json(`${mcpSettings}/sign-out`, 'POST', { server });
-    },
+    ...mcpSettingsApi(json),
     saveSetup: (input) => saveSetup(fetch, input),
     ...voiceSettingsApi(json),
     async setApprovalMode(mode) {

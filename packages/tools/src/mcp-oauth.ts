@@ -26,7 +26,7 @@ export type McpLogin =
       status: 'needs auth';
       authorizationUrl: string;
       completion: Promise<boolean>;
-      acceptRedirect(url: string): Promise<boolean>;
+      acceptRedirect(this: void, url: string): Promise<boolean>;
     }
   | { status: 'failed' | 'unavailable' };
 
@@ -250,7 +250,7 @@ export class McpOAuth implements OAuthClientProvider {
         resource: serverUrl,
         client: expectedClient,
         redirect: this.redirect,
-        browser: Boolean(browserRedirect),
+        ...(browserRedirect ? { browser: true } : {}),
       });
     }
     return receive;

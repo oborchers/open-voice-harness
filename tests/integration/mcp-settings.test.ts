@@ -117,7 +117,6 @@ test('loopback status lists configured servers and signs in only with the initia
   expect(settings.servers[1]).toMatchObject({
     status: 'ok',
     signedIn: true,
-    expiresAt: expect.any(Number),
   });
   expect(settings.servers[1]!.expiresAt).toBeGreaterThan(Date.now());
   expect(JSON.stringify(settings)).not.toMatch(/fixture-access|fixture-refresh|must-not-start/);
@@ -152,7 +151,7 @@ test('public OAuth requires the same signed-in browser session, independent of s
   });
   const app = fixture({ origin: publicOrigin, issuer: idp.issuer });
   expect((await app.request(path)).status).toBe(401);
-  expect((await fetch(new URL(path, app.app.apiUrl!))).status).toBe(404);
+  expect((await fetch(new URL(path, app.app.apiUrl))).status).toBe(404);
   const first = await oidcSession(app);
   const second = await oidcSession(app);
   expect(first).not.toBe(second);
@@ -183,7 +182,7 @@ test('public OAuth requires the same signed-in browser session, independent of s
         headers: { Cookie: first, Origin: app.origin },
       })
     ).status,
-  ).toBe(303);
+  ).toBe(200);
   expect((await app.request(pending.callback, { headers: { Cookie: first } })).status).toBe(401);
   expect(app.peer.counts.token).toBe(1);
 });

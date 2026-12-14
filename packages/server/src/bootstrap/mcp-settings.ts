@@ -32,7 +32,8 @@ async function list(loaded: Loaded): Promise<McpSettings> {
 
 interface Pending {
   owner: string;
-  close(): void;
+  close(this: void): void;
+  unwatch?: () => void;
   state?: string;
   finish?: Flow['acceptRedirect'];
 }
@@ -49,18 +50,20 @@ export function mcpSettings(current: () => Loaded): McpSettingsControl & { close
     if (!source) return;
     pending.get(name)?.close();
     const client = new McpClient(source, mcpRuntime(loaded.cwd, `${loaded.home}/state`));
-    let unwatch: (() => void) | undefined;
     const entry: Pending = {
       owner: owner.id,
       close() {
         client.close();
-        unwatch?.();
+        entry.unwatch?.();
         if (pending.get(name) === entry) pending.delete(name);
       },
     };
     pending.set(name, entry);
-    unwatch = owner.watch?.(entry.close);
-    if (pending.get(name) !== entry) return 'failed' as const;
+    if (owner.watch) entry.unwatch = owner.watch(entry.close);
+    if (pending.get(name) !== entry) {
+      entry.close();
+      return 'failed' as const;
+    }
     const login = await client.login(AbortSignal.timeout(15000), redirect);
     if (login.status !== 'needs auth' || pending.get(name) !== entry) {
       entry.close();

@@ -323,6 +323,16 @@ function apiHandler(
         return await publicRoute(request, operation, options);
       const identity = authenticatedOperation(request, options, operation);
       if (identity instanceof Response) return identity;
+      if (operation === 'mcp-settings' && options.mcpSettings) {
+        const response = await mcpSettingsRoute(request, {
+          control: options.mcpSettings,
+          server: options.config.values.server,
+          identity,
+          browserAuth: options.browserAuth,
+          peer,
+        });
+        return validIdentity(identity) ? response : revoked();
+      }
       if (operation === 'setup-read' || operation === 'setup-write')
         return await authorizedSetup(request, options, identity, operation, peer);
       return await protectedRoute(request, options, identity, operation, { route, peer });
@@ -374,16 +384,6 @@ async function protectedRoute(
 ) {
   if (['login', 'oauth', 'account', 'consent'].includes(operation))
     return await publicRoute(request, operation, options);
-  if (operation === 'mcp-settings' && options.mcpSettings) {
-    const response = await mcpSettingsRoute(request, {
-      control: options.mcpSettings,
-      server: options.config.values.server,
-      identity,
-      browserAuth: options.browserAuth,
-      peer: handlers.peer,
-    });
-    return validIdentity(identity) ? response : revoked();
-  }
   const rejected = await runtimeRejection(request, options, operation);
   if (rejected) return rejected;
   const response =
