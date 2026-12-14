@@ -11,6 +11,8 @@ import {
 } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
+import { conversationId } from '@ovh/core';
+import { parseId, type Session } from '@ovh/core/contracts';
 import { createToken, start } from '@ovh/server';
 import { useFakeProfile } from '../fixtures/runtime';
 import { openDatabase } from '../../packages/server/src/platform/database';
@@ -109,10 +111,10 @@ test('startup stamps a new runtime database and reopens the same state', () => {
 test('startup upgrades an existing version 1 database and preserves its conversation', () => {
   const config = options();
   const cwd = realpathSync(config.cwd);
-  const id = 'ses_00000000000000000000000001';
-  const session = {
+  const id = parseId('ses', 'ses_00000000000000000000000001');
+  const session: Session = {
     id,
-    conversationId: 'conv_00000000000000000000000001',
+    conversationId: conversationId(id),
     folder: cwd,
     state: 'created',
     clientGen: 0,
@@ -141,9 +143,9 @@ test('startup upgrades an existing version 1 database and preserves its conversa
     const selected = runtime.store.conversations.selected(cwd)!;
     expect(selected).toBe(id);
     expect(runtime.store.session(selected)).toEqual(session);
-    expect(
-      runtime.store.conversations.get(cwd, runtime.store.session(selected).conversationId).title,
-    ).toBe('Keep my conversation');
+    expect(runtime.store.conversations.get(cwd, session.conversationId).title).toBe(
+      'Keep my conversation',
+    );
     runtime.store.sessionQuestions.begin('question-ref', selected, 'example', 'Still there?');
     expect(runtime.store.sessionQuestions.open(selected, 0).questions).toEqual([
       { reference: 'question-ref', sender: 'example', question: 'Still there?' },
