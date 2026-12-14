@@ -6,7 +6,7 @@ import type { JsonValue, ToolBoundary } from '@ovh/core/contracts';
 import { McpTools, Tools } from '@ovh/tools';
 import { mcpRuntime } from '../../packages/server/src/platform/mcp-runtime';
 import { harness } from '../unit/helpers';
-import { cleanup, launch, outcome, put, workspace } from './mcp-helpers';
+import { classicDiscovery, cleanup, launch, outcome, put, workspace } from './mcp-helpers';
 
 afterEach(() => {
   cleanup.reverse().forEach((fn) => fn());
@@ -44,6 +44,7 @@ function protocolPeer(
         return new Response(null, { status: 202 });
       }
       const response = (result: unknown) => Response.json({ jsonrpc: '2.0', id: call.id, result });
+      if (call.method === 'server/discover') return classicDiscovery(call.id);
       if (call.method === 'initialize')
         return response({
           protocolVersion: call.params['protocolVersion'],
@@ -126,7 +127,7 @@ test('MCP context sends negotiated list, template, resource, subscription and pr
     status: 'failed',
     reason: 'MCP error -32602: MCP prompt arguments must be string values',
   });
-  expect(peer.requests.slice(2)).toMatchObject([
+  expect(peer.requests.slice(3)).toMatchObject([
     { method: 'resources/list', params: { cursor: 'prior' } },
     { method: 'resources/templates/list' },
     { method: 'resources/read', params: { uri } },
@@ -162,7 +163,7 @@ test('MCP returns unsupported for unadvertised capabilities and reports a lost r
   expect(
     outcome(await app.tools.invoke('mcp_context', { ...context, action: 'resource' })).result,
   ).toMatchObject({ status: 'unavailable', reason: 'connection_lost' });
-  expect(peer.requests.slice(2).map(({ method }) => method)).toEqual(['resources/read']);
+  expect(peer.requests.slice(3).map(({ method }) => method)).toEqual(['resources/read']);
 });
 
 test('MCP collects three pages and can still reach a tool from any visited page', async () => {
@@ -502,6 +503,7 @@ test.each(['resumed', 'expired', 'unresumable'] as const)(
             { jsonrpc: '2.0', id: call.id, result },
             { headers: { 'Mcp-Session-Id': 'fixture-session' } },
           );
+        if (call.method === 'server/discover') return classicDiscovery(call.id);
         if (call.method === 'initialize')
           return reply({
             protocolVersion: call.params['protocolVersion'],

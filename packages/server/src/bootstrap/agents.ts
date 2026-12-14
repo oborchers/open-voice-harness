@@ -54,7 +54,6 @@ export function agentRuntime(ports: {
   ) => import('@ovh/core/contracts').AttachmentContent[];
   beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
   messageRouting?: MessageRouting;
-  replyBridgeTokenId?: string;
 }) {
   const { store, sessionId } = ports;
   let closed = false;
@@ -63,7 +62,6 @@ export function agentRuntime(ports: {
   const unsubscribeMode = store.approvals.subscribe(() => inputs.modeChanged());
   const messages = new Messages({
     ...ports.messageRouting,
-    ...(ports.replyBridgeTokenId ? { replyBridgeTokenId: ports.replyBridgeTokenId } : {}),
     store,
     sessionId,
     clock,
@@ -194,7 +192,6 @@ function installAgentTools(
         ),
       askAnswer: (id, text) => messages.answer(id, text),
       backchannel: services.delivery,
-      sessionQuestions: (offset) => store.sessionQuestions.open(sessionId, offset),
     });
 }
 function data(value: unknown): { [key: string]: unknown } {

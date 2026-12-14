@@ -348,7 +348,8 @@ export class McpClient {
   taskAccount(): string {
     this.syncGrant();
     const { transport, url, command, args, env_vars, bearer_token_env_var } = this.source.config;
-    const names = bearer_token_env_var ? [bearer_token_env_var] : (env_vars ?? []);
+    const names = bearer_token_env_var ? [bearer_token_env_var] : [...(env_vars ?? [])];
+    const environment = this.runtime.environment(names);
     return this.runtime.digest.hash(
       JSON.stringify([
         transport,
@@ -356,7 +357,7 @@ export class McpClient {
         command,
         args,
         this.oauth?.taskAccount(),
-        Object.entries(this.runtime.environment(names)).sort(),
+        names.sort().map((name) => [name, environment[name]]),
       ]),
     );
   }

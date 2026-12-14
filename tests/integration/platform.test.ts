@@ -94,7 +94,7 @@ test('startup stamps a new runtime database and reopens the same state', () => {
   expect(sessionId).toBeDefined();
   const db = openDatabase(join(config.home, 'state/runtime.sqlite'));
   try {
-    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 2 });
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 3 });
     expect(
       db.query("SELECT name FROM sqlite_schema WHERE name GLOB 'oauth_*' ORDER BY name").all(),
     ).toEqual([
@@ -153,30 +153,22 @@ test('startup upgrades an existing version 1 database and preserves its conversa
     expect(runtime.store.conversations.get(cwd, session.conversationId).title).toBe(
       'Keep my conversation',
     );
-    runtime.store.sessionQuestions.begin('question-ref', selected, 'example', 'Still there?');
-    expect(runtime.store.sessionQuestions.open(selected, 0).questions).toEqual([
-      { reference: 'question-ref', sender: 'example', question: 'Still there?' },
-    ]);
   } finally {
     runtime.close();
   }
   const upgraded = openDatabase(statePath(config));
   try {
-    expect(upgraded.query('PRAGMA user_version').get()).toEqual({ user_version: 2 });
+    expect(upgraded.query('PRAGMA user_version').get()).toEqual({ user_version: 3 });
     expect(
       upgraded
         .query(
           `
       SELECT name FROM sqlite_schema WHERE name IN
-        ('session_questions', 'session_questions_open', 'transcript_voice_input') ORDER BY name
+        ('records_open_mcp_tasks', 'session_questions', 'session_questions_open', 'transcript_voice_input') ORDER BY name
     `,
         )
         .all(),
-    ).toEqual([
-      { name: 'session_questions' },
-      { name: 'session_questions_open' },
-      { name: 'transcript_voice_input' },
-    ]);
+    ).toEqual([{ name: 'records_open_mcp_tasks' }, { name: 'transcript_voice_input' }]);
   } finally {
     upgraded.close();
   }
@@ -210,22 +202,42 @@ test('startup upgrades v0.4.0 with a manually added session questions table and 
   start(config).close();
   expectFreshSchema(config);
 });
-test('two startups leave an existing version 2 database on the fresh runtime schema', () => {
+test('version 2 data keeps delivered text and removes the old session questions table', () => {
   const config = options();
-  const db = versionOneDatabase(config, 'v0.5.0');
+  useFakeProfile(config);
+  const cwd = realpathSync(config.cwd);
+  const first = start(config);
+  const id = first.messages.ports.sessionId;
+  const message = first.messages.notify({
+    text: 'Keep my answer',
+    sender: 'worker',
+    priority: 'pause',
+  });
+  first.close();
+  const db = openDatabase(statePath(config));
   try {
-    db.exec('PRAGMA user_version = 2');
+    db.exec(`PRAGMA user_version=2; DROP INDEX records_open_mcp_tasks;
+      CREATE TABLE session_questions (reference TEXT PRIMARY KEY);`);
+    db.query(
+      "UPDATE records SET value=json_set(value,'$.data.in_reply_to','old-question') WHERE id=?",
+    ).run(message.message.id);
   } finally {
     db.close();
   }
-  const original = runtimeSchema(config);
+  const next = start(config);
+  try {
+    expect(next.store.conversations.selected(cwd)).toBe(id);
+    const restored = next.messages.get(message.message.id);
+    expect(restored.details.text).toBe('Keep my answer');
+    expect(restored.details).not.toHaveProperty('in_reply_to');
+  } finally {
+    next.close();
+  }
+  expectFreshSchema(config);
   start(config).close();
-  expect(runtimeSchema(config)).toEqual(original);
-  start(config).close();
-  expect(runtimeSchema(config)).toEqual(original);
   expectFreshSchema(config);
 });
-test.each([0, 3])('startup rejects schema version %i without changing the state', (version) => {
+test.each([0, 4])('startup rejects schema version %i without changing the state', (version) => {
   const raw = options();
   const config = { ...raw, home: realpathSync(raw.home) };
   const path = join(config.home, 'state/runtime.sqlite');
@@ -236,7 +248,7 @@ test.each([0, 3])('startup rejects schema version %i without changing the state'
     db.exec("INSERT INTO probe VALUES('keep')");
     const original = readFileSync(path);
     const permissions = statSync(path).mode;
-    const message = `Cannot open runtime state at ${path}: SQLite schema version ${version} is unsupported. Expected 2.`;
+    const message = `Cannot open runtime state at ${path}: SQLite schema version ${version} is unsupported. Expected 3.`;
     expect(() => start(config)).toThrow(message);
     expect(() => createToken(config, 'test-agent')).toThrow(message);
     expect(readFileSync(path)).toEqual(original);

@@ -427,20 +427,18 @@ test('doctor reports a missing database table without repairing it', async () =>
   ).toBe(true);
   using db = new Database(statePath);
   db.exec(
-    'DROP TABLE session_questions; DROP INDEX events_session_seq; ALTER TABLE sessions DROP COLUMN folder; PRAGMA user_version=0',
+    'DROP TABLE oauth_key; DROP INDEX events_session_seq; ALTER TABLE sessions DROP COLUMN folder; PRAGMA user_version=0',
   );
   const checks = await doctor(options);
   for (const finding of [
-    'missing table session_questions',
+    'missing table oauth_key',
     'missing index events_session_seq on events',
     'missing column sessions.folder',
     'version 0, expected',
     'Restore a healthy backup',
   ])
     expectFailure(checks, finding);
-  expect(
-    db.query("SELECT name FROM sqlite_schema WHERE name='session_questions'").get(),
-  ).toBeNull();
+  expect(db.query("SELECT name FROM sqlite_schema WHERE name='oauth_key'").get()).toBeNull();
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 0 });
 });
 

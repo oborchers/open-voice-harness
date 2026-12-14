@@ -208,13 +208,6 @@ function diagnosedMcp(
     mcpRuntime(loaded.cwd, `${loaded.home}/state`, (source, text) => {
       if (!closed) store.diagnostic(sessionId, 'mcp.stderr', { source }, 'stderr', text);
     }),
-    {
-      begin: (reference, sender, question) =>
-        store.sessionQuestions.begin(reference, sessionId, sender, question),
-      acknowledge: (reference, sender) => store.sessionQuestions.acknowledge(reference, sender),
-      reject: (reference) => store.sessionQuestions.reject(reference),
-      markUnknown: (reference) => store.sessionQuestions.markUnknown(reference),
-    },
     remoteTasks,
   );
   return {

@@ -37,15 +37,19 @@ public HTTPS URL, enable [remote OAuth for REST and MCP](runtime-contract.md#rem
 Personal bearer tokens stay on the loopback API. See
 [the listener contract](runtime-contract.md#separate-local-api-listener).
 
-## Reply sender setup
+## Session answers in a voice call
 
-A session can answer a question from a voice call by setting `in_reply_to`
-on `notify`. Use a local bearer token issued to that session. For a trusted
-bridge that authenticates sessions itself, use `ovh token list` to find the
-bridge's issued token ID and set `auth.reply_bridge_token_id` to that ID in
-the server configuration. The bridge sends the bearer token and supplies the
-authenticated session name as `sender`. The bridge token can attest any
-session name, so it belongs in the bridge's credential store.
+When Open Voice Harness calls a tool on a server that advertises MCP Tasks,
+the server can acknowledge the call with a task handle and publish the answer
+through `tasks/get`. Open Voice Harness sends the answer to the conversation
+that asked the question. Use `mcp_tasks` in that conversation to see outstanding
+requests and `mcp_task_cancel` to request cancellation.
+
+When upgrading a deployment that used the linked reply bridge, remove
+`auth.reply_bridge_token_id` from its configuration and enable `mcp_tasks` and
+`mcp_task_cancel` in its explicit voice tool list. The runtime drops the old
+question table. Previously delivered answers remain in the conversation. Send any
+unanswered questions again through Tasks.
 
 ## Observed on 2026-12-12
 

@@ -40,13 +40,11 @@ export function agentToolCatalog(options: {
   approvalMode: boolean;
   askAnswer: boolean;
   backchannel?: boolean;
-  sessionQuestions?: boolean;
 }) {
   return agentDefinitions.filter(
     ({ name }) =>
       (name !== 'approval_mode' || options.approvalMode) &&
       (name !== 'ask_answer' || options.askAnswer) &&
-      (name !== 'session_questions' || options.sessionQuestions) &&
       (!['message_defer', 'message_resume'].includes(name) || options.backchannel),
   );
 }
@@ -58,7 +56,6 @@ export function registerAgentTools(ports: {
   pending?: () => PendingInput[];
   approvalMode?: (mode: 'get' | 'ask' | 'auto') => JsonValue;
   askAnswer?: (id: string, text: string) => Promise<RequestAnswer>;
-  sessionQuestions?: (offset: number) => JsonValue;
   backchannel?: {
     defer(id: MessageDeferInput['msg_id']): { deferred: number };
     resume(): { scheduled: number };
@@ -110,15 +107,12 @@ export function registerAgentTools(ports: {
         ports.backchannel!.defer(args['msg_id'] === null ? null : text(args['msg_id'])),
       ),
     message_resume: () => Promise.resolve(ports.backchannel!.resume()),
-    session_questions: (args) =>
-      Promise.resolve(ports.sessionQuestions!(Number(args['offset'] ?? 0))),
     request_answer: async (args) => ({ ...(await ports.answer(requestAnswer(args))) }),
   };
   for (const definition of agentToolCatalog({
     approvalMode: Boolean(ports.approvalMode),
     askAnswer: Boolean(ports.askAnswer),
     backchannel: Boolean(ports.backchannel),
-    sessionQuestions: Boolean(ports.sessionQuestions),
   }))
     ports.registry.register(definition, (input) => handlers[definition.name]!(object(input)));
 }

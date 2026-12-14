@@ -163,33 +163,6 @@ test('heard requires accepted injection, observed complete content and all sampl
   expect(f.attention.take('pause')).toBeUndefined();
   f.close();
 });
-test('a session reply is never offered again after confirmed playback and a retry', () => {
-  const f = messagesFixture();
-  try {
-    const reference = 'live-reference';
-    const questions = f.store.sessionQuestions;
-    questions.begin(reference, f.sessionId, 'worker', 'How did the tests go?');
-    const reply = { ...notice, in_reply_to: reference };
-    const notify = () => f.messages.notify(reply, 'token:worker', 'worker');
-    const view = notify();
-    const item = f.delivery.take('pause')!;
-    expect(JSON.parse(item.envelope.text)).toMatchObject({
-      quote: notice.text,
-      replyToQuestion: 'How did the tests go?',
-    });
-    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-    f.delivery.settle(item.attemptId, { outcome: 'attributed', evidence: proof });
-    f.delivery.settle(item.attemptId, { outcome: 'played', progress: progress() });
-    f.store.voice.attached(f.sessionId);
-    expect(notify()).toMatchObject({
-      message: { id: view.message.id, state: 'heard' },
-      attempts: [{ state: 'heard' }],
-    });
-    expect(f.delivery.take('pause')).toBeUndefined();
-  } finally {
-    f.close();
-  }
-});
 test('missing or partial evidence can never manufacture heard', () => {
   for (const change of [
     { attribution: 'estimated' },

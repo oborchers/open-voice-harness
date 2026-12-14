@@ -169,18 +169,6 @@ export const agentDefinitions: LiveTool[] = [
     parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
   },
   {
-    name: 'session_questions',
-    description:
-      'Read open questions sent to external sessions from this conversation. Call when the caller asks which sessions still owe an answer. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages. Deprecated for removal on or after 2026-12-14. The replacement is the MCP Task result (io.modelcontextprotocol/tasks).',
-    effect: 'read',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { offset: { type: ['integer', 'null'], minimum: 0, maximum: 9007199254740991 } },
-      required: ['offset'],
-    },
-  },
-  {
     name: 'agent_tasks',
     description:
       'Read up to 10 session tasks with observed status, agent and title. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list.',

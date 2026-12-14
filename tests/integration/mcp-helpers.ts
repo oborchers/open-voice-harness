@@ -203,6 +203,7 @@ export function httpPeer(
       if (options.hang) return new Promise<Response>(() => {});
       options.onMethod?.(value.method, value.params);
       if (value.id === undefined) return new Response(null, { status: 202 });
+      if (value.method === 'server/discover') return classicDiscovery(value.id);
       let result: unknown;
       if (value.method === 'initialize') {
         counts.initialize++;
@@ -327,4 +328,12 @@ export function httpPeer(
       expired = true;
     },
   };
+}
+
+export function classicDiscovery(id: number) {
+  return Response.json({
+    jsonrpc: '2.0',
+    id,
+    error: { code: -32601, message: 'Method not found' },
+  });
 }
