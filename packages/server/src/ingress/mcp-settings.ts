@@ -1,4 +1,5 @@
 import { parseMcpServerInput } from '@ovh/core';
+import { mcpGrantLockTimeoutMessage } from '@ovh/core/contracts';
 import type { McpSettings, McpSignIn, McpSignOut, RuntimeConfig } from '@ovh/core/contracts';
 import { cookie, type BrowserAuth } from './browser-auth';
 import { readJson } from './request-json';
@@ -10,7 +11,7 @@ const callbackPath = `${base}/callback`;
 const page = '/settings/mcp';
 const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 
-export interface McpBrowserOwner {
+interface McpBrowserOwner {
   id: string;
   watch?: CredentialLifetime['watch'];
 }
@@ -20,9 +21,9 @@ export interface McpSettingsControl {
     server: string,
     redirect: string,
     owner: McpBrowserOwner,
-  ): Promise<McpSignIn | 'failed' | undefined>;
+  ): Promise<McpSignIn | 'failed' | 'locked' | undefined>;
   finish(state: string, callback: string, owner: string): Promise<boolean>;
-  signOut(server: string): Promise<boolean>;
+  signOut(server: string): Promise<boolean | 'locked'>;
 }
 
 interface Context {
@@ -34,6 +35,7 @@ interface Context {
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
+const grantLocked = () => json({ error: mcpGrantLockTimeoutMessage }, 409);
 
 export async function mcpSettingsRoute(request: Request, context: Context): Promise<Response> {
   const url = new URL(request.url);
@@ -47,17 +49,14 @@ export async function mcpSettingsRoute(request: Request, context: Context): Prom
     return json({ error: 'Same-origin browser request required' }, 403);
   const { server } = parseMcpServerInput(await readJson(request));
   if (!validIdentity(identity)) return json({ error: 'Browser session expired' }, 401);
-  if (url.pathname === `${base}/sign-out`) {
-    return (await control.signOut(server))
-      ? json({ signedOut: true } satisfies McpSignOut)
-      : json({ error: 'Configured OAuth server not found' }, 404);
-  }
+  if (url.pathname === `${base}/sign-out`) return signOut(control, server);
   const owner =
     session && identity.kind === 'operator'
       ? { id: session.id, watch: identity.watch }
       : { id: crypto.randomUUID() };
   const result = await control.begin(server, origin + callbackPath, owner);
   if (result === undefined) return json({ error: 'Configured OAuth server not found' }, 404);
+  if (result === 'locked') return grantLocked();
   if (result === 'failed')
     return json({ error: 'Could not start sign-in. Check the server’s OAuth settings.' }, 502);
   const response = json(result);
@@ -66,6 +65,14 @@ export async function mcpSettingsRoute(request: Request, context: Context): Prom
     response.headers.set('Set-Cookie', flowCookie(state, owner.id, 300));
   }
   return response;
+}
+
+async function signOut(control: McpSettingsControl, server: string) {
+  const signedOut = await control.signOut(server);
+  if (signedOut === 'locked') return grantLocked();
+  return signedOut
+    ? json({ signedOut: true } satisfies McpSignOut)
+    : json({ error: 'Configured OAuth server not found' }, 404);
 }
 
 function browserOrigin(request: Request, { server, identity, peer }: Context): string | undefined {

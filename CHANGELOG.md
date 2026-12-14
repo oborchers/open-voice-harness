@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- `ovh mcp login` exits after saving the OAuth grant when metadata discovery falls back to another URL. Listing servers, signing out and starting browser sign-in report a timeout when the grant is busy.
 - New and existing runtime databases follow the same SQLite migration sequence. Release fixtures verify that upgrades produce the same schema as a fresh install.
 - An invalid or early audio frame no longer ends a call. Repeated failures can reconnect the browser or provider within retry limits. Deferred tools and open approvals survive reconnection. The session report records the cause and connection state without including frame contents.
 - Browser audio WebSockets send keepalive pings within a configurable idle deadline. Set `server.audio_websocket_idle_seconds` to zero to disable the deadline and its pings.
