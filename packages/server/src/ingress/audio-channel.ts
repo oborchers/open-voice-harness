@@ -42,15 +42,15 @@ function readAudioPacket(data: Uint8Array) {
   }
 }
 
-/** Reset after ten quiet seconds so occasional bad frames do not accumulate. */
+/** Count a burst of invalid frames per socket without accumulating isolated errors. */
 class AudioFrameErrors {
-  private readonly counts = new WeakMap<ClientLink, { since: number; count: number }>();
+  private readonly times = new WeakMap<ClientLink, number[]>();
 
   add(link: ClientLink, now: number): number {
-    const previous = this.counts.get(link);
-    if (previous && now - previous.since < 10_000) return ++previous.count;
-    this.counts.set(link, { since: now, count: 1 });
-    return 1;
+    const recent = (this.times.get(link) ?? []).filter((time) => now - time < 10_000);
+    recent.push(now);
+    this.times.set(link, recent);
+    return recent.length;
   }
 }
 

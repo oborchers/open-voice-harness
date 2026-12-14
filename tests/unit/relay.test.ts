@@ -333,6 +333,21 @@ test('a provider send failure reconnects without finishing the call or losing it
   const a = f.client();
   f.hello(a);
   const id = f.state().id;
+  const task = {
+    id: parseId('task', 'task_00000000000000000000000001'),
+    sessionId: id,
+    conversationId: f.state().conversationId,
+    state: 'running',
+    data: { agent: 'worker', title: 'Pending work' },
+  };
+  const unknownCall = {
+    id: parseId('call', 'call_00000000000000000000000002'),
+    sessionId: id,
+    state: 'unknown',
+    data: { name: 'effect', scope: 'local', providerCallId: 'once', providerGen: 1, input: {} },
+  };
+  f.store.putRecord(task);
+  f.store.putRecord(unknownCall);
   f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Keep this conversation' });
   f.live.sendAudio = () => {
     throw new Error('Untrusted provider detail');
@@ -341,6 +356,10 @@ test('a provider send failure reconnects without finishing the call or losing it
   f.time.advance(5_000);
   expect(f.state().id).toBe(id);
   expect(f.inputs[1]?.history).toMatchObject([{ role: 'user', text: 'Keep this conversation' }]);
+  expect(f.inputs[1]?.stateBrief?.text).toContain('Pending work');
+  expect(f.inputs[1]?.stateBrief?.text).toContain('unknown');
+  expect(f.store.record(task.id)).toEqual(task);
+  expect(f.store.record(unknownCall.id)).toEqual(unknownCall);
   expect(a.closes).toBe(0);
   expect(f.relay.callState).toEqual({ active: true, ready: true });
   const retry = f.store.events(0).find((event) => event.type === 'provider.retry');
