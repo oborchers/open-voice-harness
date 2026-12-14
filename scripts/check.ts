@@ -112,6 +112,7 @@ run(['bun', 'test', 'tests/browser/remote-oauth.test.ts']);
 run(['bun', 'test', 'tests/browser/setup.test.ts']);
 run(['bun', 'test', 'tests/browser/context-ring.test.ts']);
 run(['bun', 'test', 'tests/browser/settings.test.ts']);
+run(['bun', 'test', 'tests/browser/typed-after-call.test.ts']);
 run(['bun', 'run', 'test:browser-burst']);
 run(
   [

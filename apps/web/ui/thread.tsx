@@ -2,9 +2,10 @@ import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
   useExternalStoreRuntime,
+  useThreadViewport,
 } from '@assistant-ui/react';
 import type { ThreadMessageLike } from '@assistant-ui/react';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { ThreadItem } from '../state/thread';
 import type { BrowserEnv } from '../platform/browser';
@@ -60,11 +61,23 @@ function converter({ liveId, playingId, inCall }: Now) {
 /** The input row below sends by itself, so the thread's own composer stays unused. */
 export const refuse = () => Promise.resolve();
 
+function FollowSentMessage({ sentCount }: { sentCount: number }) {
+  const scrollToBottom = useThreadViewport((viewport) => viewport.scrollToBottom);
+  const previous = useRef(sentCount);
+  useEffect(() => {
+    if (previous.current === sentCount) return;
+    previous.current = sentCount;
+    scrollToBottom();
+  }, [sentCount, scrollToBottom]);
+  return null;
+}
+
 export function Thread({
   env,
   items,
   inCall,
   playing,
+  sentCount,
   empty,
   footer,
 }: {
@@ -73,6 +86,7 @@ export function Thread({
   inCall: boolean;
   /** Provider audio is coming out of this device. */
   playing: boolean;
+  sentCount: number;
   empty: string;
   footer?: ReactNode;
 }) {
@@ -89,6 +103,7 @@ export function Thread({
       <AssistantRuntimeProvider runtime={runtime}>
         <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
           <ThreadPrimitive.Viewport className="fade-top min-h-0 flex-1 overflow-y-auto px-4">
+            <FollowSentMessage sentCount={sentCount} />
             <div
               role="log"
               aria-label="Transcript"
