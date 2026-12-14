@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.8.1
+
+Calls now have idle and duration limits. You can end a call from the server. Tool servers can verify cited entries in the user transcript.
 
 ### Added
 
