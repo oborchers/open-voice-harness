@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.8.0
+
+Calls show a context ring, speech reads as whole blocks, tool calls collapse into readable groups, and typed messages stay visible after a call.
+
 ### Added
 
 - The call header shows a context ring with the last measured share for GPT-Live and an estimated share for Gemini 4 Live. The details show the model, token limit, receipt time, and source.
