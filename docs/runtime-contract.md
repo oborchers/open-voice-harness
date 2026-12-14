@@ -972,6 +972,11 @@ the serving workspace or one that does not exist. Clients can split long ID
 lists across requests. The roles are `user` for transcribed speech, `typed`
 for user text, `assistant` for model output, and `agent` for agent entries.
 
+The outbound MCP metadata includes `sinceSequence`, the global transcript
+sequence of the last model contribution in the call. It is null before the
+first model contribution. Verify that every cited entry follows that sequence
+when it is set. The `since` timestamp remains available for compatibility.
+
 ### Remote OAuth for REST and MCP
 
 Enable remote access with the single `auth.remote_oauth.enabled` switch. Its

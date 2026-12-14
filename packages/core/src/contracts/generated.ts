@@ -607,6 +607,7 @@ export type LiveEvent =
 export type UserTranscriptProof = {
   sessionId: SessionId;
   since: string;
+  sinceSequence: number | null;
   entries: TranscriptProofEntry[];
   none: boolean;
 };

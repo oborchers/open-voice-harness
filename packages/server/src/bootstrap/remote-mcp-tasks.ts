@@ -268,6 +268,7 @@ export class RemoteMcpTasks implements McpTaskPort {
       task.userTranscript ?? {
         sessionId: this.options.sessionId,
         since: task.createdAt,
+        sinceSequence: null,
         entries: [],
         none: true,
       },

@@ -59,19 +59,21 @@ unanswered questions again through Tasks.
 
 Open Voice Harness sends `params._meta["ovh/userTranscript"]` on outgoing
 MCP tool calls from the conversation model during a call. It carries the
-session ID, the start time of the transcript window (`since`), and the
-original entries (`id`, `sequence`, `time`, `text`). The window starts after
-the last model transcript contribution, or at the start of the call if there
-is none. It ends when the model requests the tool. A retry preserves the
-original proof.
+session ID, the start time of the transcript window (`since`), the sequence
+of the last model contribution (`sinceSequence`), and the original entries
+(`id`, `sequence`, `time`, `text`). The window starts after that model
+contribution. When there is none in the call, `sinceSequence` is null and the
+window starts with the call. It ends when the model requests the tool. A retry
+preserves the original proof.
 
 On a trusted connection from Open Voice Harness, verify the proof using
 [the local transcript route](runtime-contract.md#user-transcript-verification).
 Send the session ID and the IDs from the proof with a local bearer that has
 `transcript:verify`. Require all cited entries to match by ID, sequence, time
-and exact text. Accept only the `user` and `typed` roles, with timestamps at
-or after `since`. Timestamps can match to the millisecond. Sequence numbers
-preserve transcript order in that case.
+and exact text. Accept only the `user` and `typed` roles. When `sinceSequence`
+is set, require every entry's `sequence` to be greater than that value. Entries
+in the same millisecond can share a timestamp. The `since` timestamp remains
+available for existing clients.
 
 Missing metadata, `none: true`, or a failed verification provides no user
 statement. Tool arguments such as `text` come from the model and carry no

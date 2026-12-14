@@ -451,6 +451,7 @@ test('lost MCP receipt is recovered after restart with identical arguments and t
   expect(app.server.calls[1]).toEqual(app.server.calls[0]);
   expect(app.server.proofs[0] as UserTranscriptProof).toMatchObject({
     sessionId: id,
+    sinceSequence: null,
     none: false,
     entries: [{ text: 'Ask which build to use.' }],
   });

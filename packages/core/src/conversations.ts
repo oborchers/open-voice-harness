@@ -220,7 +220,13 @@ export class Conversations {
          AND json_extract(value,'$.origin') IN ('voice','typed') ORDER BY sequence`,
       )
       .all(id, since.sequence, through) as TranscriptProofEntry[];
-    return { sessionId: id, since: since.time, entries, none: entries.length === 0 };
+    return {
+      sessionId: id,
+      since: since.time,
+      sinceSequence: previous?.sequence ?? null,
+      entries,
+      none: entries.length === 0,
+    };
   }
   verifyTranscript(folder: string, id: SessionId, sequences: number[]): VerifiedTranscriptEntry[] {
     if (!this.db.query('SELECT 1 FROM sessions WHERE id=? AND folder=?').get(id, folder))

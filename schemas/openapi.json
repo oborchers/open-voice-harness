@@ -13445,6 +13445,14 @@
                 "type": "string",
                 "format": "date-time"
               },
+              "sinceSequence": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
               "entries": {
                 "type": "array",
                 "items": {
@@ -13458,6 +13466,7 @@
             "required": [
               "sessionId",
               "since",
+              "sinceSequence",
               "entries",
               "none"
             ]

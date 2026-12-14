@@ -94,6 +94,13 @@ ${adapter === 'gpt-live' ? 'responsesModel="test"' : ''}
     });
     await runtime.mcp.discover('fixture');
     await client(runtime.url, cleanup);
+    await peer.invoke('fresh-call', 'fixture__echo', { text: invented });
+    expect(requests[0]!._meta['ovh/userTranscript']).toMatchObject({
+      sessionId: id,
+      sinceSequence: null,
+      entries: [],
+      none: true,
+    });
     peer.transcript('input', 'Before the last model contribution');
     peer.transcript('output', 'Which draft?');
     const previous = runtime.store.conversations.history(id).at(-1)!;
@@ -112,16 +119,17 @@ ${adapter === 'gpt-live' ? 'responsesModel="test"' : ''}
       },
       spoken,
     );
-    const metadata = requests[0]!._meta['ovh/userTranscript'];
+    const metadata = requests[1]!._meta['ovh/userTranscript'];
     const expected = runtime.store.conversations
       .history(id)
       .filter(({ text }) => text === typed || text === spoken)
       .map(({ sequence, time, text }) => ({ id: String(sequence), sequence, time, text }));
     expect(expected).toHaveLength(2);
-    expect(requests[0]!.arguments).toEqual({ text: invented });
+    expect(requests[1]!.arguments).toEqual({ text: invented });
     expect(metadata).toEqual({
       sessionId: id,
       since: previous.time,
+      sinceSequence: previous.sequence,
       entries: expected,
       none: false,
     });
@@ -140,9 +148,10 @@ ${adapter === 'gpt-live' ? 'responsesModel="test"' : ''}
     peer.transcript('output', 'I have a tool result.');
     const boundary = runtime.store.conversations.history(id).at(-1)!;
     await peer.invoke('no-user', 'fixture__echo', { text: invented });
-    expect(requests[1]!._meta['ovh/userTranscript']).toEqual({
+    expect(requests[2]!._meta['ovh/userTranscript']).toEqual({
       sessionId: id,
       since: boundary.time,
+      sinceSequence: boundary.sequence,
       entries: [],
       none: true,
     });

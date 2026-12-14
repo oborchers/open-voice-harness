@@ -210,6 +210,8 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
     const session = state.current();
     const folder = state.folder;
     const url = new URL(request.url);
+    if (operationFor(request) === 'transcript:verify')
+      return transcriptApi(url, options.store, folder, identity);
     const key = request.headers.get('idempotency-key') ?? '';
     switch (`${request.method} ${url.pathname}`) {
       case 'GET /v1/openapi.json':
@@ -386,14 +388,6 @@ async function protectedRoute(
   const rejected = await runtimeRejection(request, options, operation);
   if (rejected) return rejected;
   const response =
-    (operation === 'transcript:verify'
-      ? transcriptApi(
-          new URL(request.url),
-          options.store,
-          options.store.session(options.sessionId).folder,
-          identity,
-        )
-      : undefined) ??
     (await (operation === 'secrets'
       ? options.settings?.(request, handlers.peer, () => validIdentity(identity))
       : undefined)) ??

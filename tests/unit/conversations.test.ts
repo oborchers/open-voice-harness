@@ -50,6 +50,50 @@ function fixture(live?: RuntimeConfig['profile']['live']) {
   return { ...h, first, request, config };
 }
 
+test('transcript proof uses sequence order when model and user entries share a timestamp', () => {
+  const {
+    store,
+    first: { id },
+  } = fixture();
+  try {
+    const user = { role: 'user', origin: 'voice', hearing: 'received' } as const;
+    store.transcript(id, { ...user, text: 'Previous call.' });
+    store.claimVoice(id, 0, { token: 'resume', newStart: true }, { hash: (text) => text });
+    const start = store.voice.transcriptStart(id)!;
+    expect(store.conversations.userTranscript(id, start)).toMatchObject({
+      sinceSequence: null,
+      entries: [],
+      none: true,
+    });
+
+    store.transcript(id, { ...user, text: 'Old request.' });
+    const model = store.transcript(id, {
+      role: 'assistant',
+      origin: 'voice',
+      hearing: 'played',
+      text: 'What next?',
+    })!;
+    const input = store.transcript(id, { ...user, text: 'New request.' })!;
+    expect(input.time).toBe(model.time);
+    expect(store.conversations.userTranscript(id, start)).toEqual({
+      sessionId: id,
+      since: model.time,
+      sinceSequence: model.sequence,
+      entries: [
+        {
+          id: String(input.sequence),
+          sequence: input.sequence,
+          time: input.time,
+          text: input.text,
+        },
+      ],
+      none: false,
+    });
+  } finally {
+    store.close();
+  }
+});
+
 test('conversation pages are stable, folder-scoped and preserve transcript beyond summary and retention', async () => {
   const f = fixture();
   const id = conversationId(f.first.id);

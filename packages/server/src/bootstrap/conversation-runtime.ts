@@ -245,7 +245,7 @@ function voiceDispatcher(
       const start = store.voice.transcriptStart(sessionId);
       return start
         ? store.conversations.userTranscript(sessionId, start)
-        : { sessionId, since: clock.now(), entries: [], none: true };
+        : { sessionId, since: clock.now(), sinceSequence: null, entries: [], none: true };
     },
   });
 }
