@@ -4448,6 +4448,7 @@
             "input": {
               "$ref": "#/$defs/JsonValue"
             },
+            "userTranscript": { "$ref": "#/$defs/UserTranscriptProof" },
             "state": {
               "enum": [
                 "dispatching",
@@ -7303,6 +7304,66 @@
       },
       "required": ["sequence", "conversationId", "time", "role", "text", "origin", "hearing"]
     },
+    "TranscriptProofEntry": {
+      "allOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "pattern": "^[1-9][0-9]{0,15}$" },
+            "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+            "time": { "type": "string", "format": "date-time" },
+            "text": { "type": "string" }
+          },
+          "required": ["id", "sequence", "time", "text"]
+        }
+      ]
+    },
+    "UserTranscriptProof": {
+      "allOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sessionId": { "$ref": "#/$defs/SessionId" },
+            "since": { "type": "string", "format": "date-time" },
+            "entries": { "type": "array", "items": { "$ref": "#/$defs/TranscriptProofEntry" } },
+            "none": { "type": "boolean" }
+          },
+          "required": ["sessionId", "since", "entries", "none"]
+        }
+      ],
+      "if": { "properties": { "none": { "const": true } } },
+      "then": { "properties": { "entries": { "maxItems": 0 } } },
+      "else": { "properties": { "entries": { "minItems": 1 } } }
+    },
+    "McpToolRequestMeta": {
+      "type": "object",
+      "properties": {
+        "ovh/userTranscript": { "$ref": "#/$defs/UserTranscriptProof" }
+      },
+      "required": ["ovh/userTranscript"]
+    },
+    "VerifiedTranscriptEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[1-9][0-9]{0,15}$" },
+        "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "time": { "type": "string", "format": "date-time" },
+        "role": { "enum": ["user", "typed", "assistant", "agent"] },
+        "text": { "type": "string" }
+      },
+      "required": ["id", "sequence", "time", "role", "text"]
+    },
+    "TranscriptVerification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entries": { "type": "array", "items": { "$ref": "#/$defs/VerifiedTranscriptEntry" } }
+      },
+      "required": ["entries"]
+    },
     "ConversationPage": {
       "type": "object",
       "additionalProperties": false,
@@ -9367,6 +9428,32 @@
       "post": {
         "request": "AgentTaskInput",
         "response": "ExternalAgentResult"
+      }
+    },
+    "/v1/sessions/{sessionId}/transcript": {
+      "get": {
+        "response": "TranscriptVerification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": { "$ref": "#/$defs/SessionId" }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "required": true,
+            "style": "form",
+            "explode": false,
+            "description": "Comma-separated transcript IDs. Requires the local transcript:verify bearer grant.",
+            "schema": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "pattern": "^[1-9][0-9]{0,15}$" }
+            }
+          }
+        ]
       }
     },
     "/v1/conversations/{id}/messages": {

@@ -58,6 +58,7 @@ import type { ListenerAccess } from './access';
 import { eventStream } from './events';
 import { setupRequired, setupRoute, type SetupControl } from './setup';
 import { capabilityRoute, type CapabilityControl } from './capabilities';
+import { transcriptApi } from './transcript-api';
 
 export interface ApiOptions {
   access?: ListenerAccess;
@@ -385,6 +386,14 @@ async function protectedRoute(
   const rejected = await runtimeRejection(request, options, operation);
   if (rejected) return rejected;
   const response =
+    (operation === 'transcript:verify'
+      ? transcriptApi(
+          new URL(request.url),
+          options.store,
+          options.store.session(options.sessionId).folder,
+          identity,
+        )
+      : undefined) ??
     (await (operation === 'secrets'
       ? options.settings?.(request, handlers.peer, () => validIdentity(identity))
       : undefined)) ??

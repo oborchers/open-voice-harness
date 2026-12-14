@@ -33,6 +33,7 @@ export interface TaskEffectGate {
 }
 export interface EffectRunOptions {
   voice?: boolean;
+  userTranscript?: import('./generated').UserTranscriptProof;
   /** MCP and model callers use canonical JSON Schema rather than live-provider restrictions. */
   canonical?: boolean;
   retainResultSource?: boolean;

@@ -16,7 +16,14 @@ import {
   ResourceUpdatedNotificationSchema,
   PromptListChangedNotificationSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import type { JsonValue, McpContextInput, McpRuntime, McpSource } from '@ovh/core/contracts';
+import type {
+  JsonValue,
+  McpContextInput,
+  McpRuntime,
+  McpSource,
+  McpToolRequestMeta,
+  UserTranscriptProof,
+} from '@ovh/core/contracts';
 import { mcpMessageBytes } from './mcp-limits';
 import { McpOAuth, type McpLogin } from './mcp-oauth';
 import { JulyClient, julyHeaders, reuseStdio } from './mcp-july';
@@ -26,6 +33,19 @@ import {
 } from '@modelcontextprotocol/ext-tasks/core/v2';
 
 const transportErrors = new Set<number>([ErrorCode.ConnectionClosed, ErrorCode.RequestTimeout]);
+
+interface DispatchOptions {
+  userTranscript?: UserTranscriptProof | undefined;
+  dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;
+}
+
+function toolParams(name: string, input: JsonValue, proof?: UserTranscriptProof) {
+  return {
+    name,
+    arguments: input as Record<string, JsonValue>,
+    ...(proof ? { _meta: { 'ovh/userTranscript': proof } satisfies McpToolRequestMeta } : {}),
+  };
+}
 
 export class McpClient {
   private client: Client | undefined;
@@ -310,13 +330,13 @@ export class McpClient {
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
-    dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void,
+    options?: DispatchOptions,
   ): Promise<JsonValue> {
     let client: Client | undefined;
     try {
       client = await this.connect(signal);
       signal?.throwIfAborted();
-      return this.redact(await this.dispatch(client, name, input, signal, dispatching));
+      return this.redact(await this.dispatch(client, name, input, signal, options));
     } catch (error) {
       signal?.throwIfAborted();
       if (!client) return { status: this.status };
@@ -335,12 +355,12 @@ export class McpClient {
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
-    dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void,
+    options?: DispatchOptions,
   ) {
     const july = client instanceof JulyClient && client.supportsTasks ? client : undefined;
-    const account = dispatching && this.taskAccount();
-    const args = dispatching?.(!!july, account) ?? input;
-    const params = { name, arguments: args as Record<string, JsonValue> };
+    const account = options?.dispatching && this.taskAccount();
+    const args = options?.dispatching?.(!!july, account) ?? input;
+    const params = toolParams(name, args, options?.userTranscript);
     if (july && account) return july.taskRequest('tools/call', params, this.options(signal));
     return client.callTool(params, undefined, this.options(signal));
   }
@@ -393,8 +413,13 @@ export class McpClient {
       return { status: 'unavailable' as const };
     }
   }
-  async repeatTask(name: string, input: JsonValue, signal: AbortSignal) {
-    const response = await this.taskRequest('tools/call', { name, arguments: input }, signal);
+  async repeatTask(
+    name: string,
+    input: JsonValue,
+    signal: AbortSignal,
+    proof: UserTranscriptProof,
+  ) {
+    const response = await this.taskRequest('tools/call', toolParams(name, input, proof), signal);
     return response.status === 'ok'
       ? { ...response, reply: this.redact(response.reply) }
       : response;

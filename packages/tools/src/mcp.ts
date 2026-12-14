@@ -9,6 +9,7 @@ import type {
   JsonValue,
   McpCall,
   McpContextInput,
+  McpInvocationOptions,
   McpDiscoverInput,
   McpResultInput,
   ToolInvocation,
@@ -19,6 +20,8 @@ import type {
   McpTaskCancelInput,
   ResolvedSources,
   McpServerConfig,
+  ToolExecutionContext,
+  UserTranscriptProof,
 } from '@ovh/core/contracts';
 import { plainMcpServer } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
@@ -273,7 +276,7 @@ export class McpTools implements McpCall {
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
-    options?: { attachmentSubmission: true },
+    options?: McpInvocationOptions,
   ): Promise<JsonValue> {
     await this.prepare(name, signal);
     const gate = (options?.attachmentSubmission ? this.attachmentGate : undefined) ?? this.gate;
@@ -288,13 +291,13 @@ export class McpTools implements McpCall {
                   arguments: JSON.stringify(input),
                 },
                 undefined,
-                true,
+                options?.userTranscript ? { userTranscript: options.userTranscript } : true,
                 signal,
               )
             ).text,
           ) as { result: JsonValue }
         ).result
-      : await this.execute(name, input, signal);
+      : await this.execute(name, input, signal, { userTranscript: options?.userTranscript });
     return mcpValue(this.results.resolve(result));
   }
   async search(
@@ -302,6 +305,7 @@ export class McpTools implements McpCall {
     tool: string,
     input: JsonValue,
     signal: AbortSignal,
+    userTranscript?: UserTranscriptProof,
   ): Promise<JsonValue> {
     if (!this.gate) throw new Error('MCP search unavailable');
     const client = this.servers.get(server);
@@ -322,7 +326,8 @@ export class McpTools implements McpCall {
         (await this.gate.invoke('mcp_discover', args, undefined, true, signal)).text,
       ) as { status: string; result: { status?: string; nextCursor?: string | null } };
       if (page.status !== 'succeeded' || page.result.status !== 'ready') break;
-      if (this.routes.has(name)) return this.invoke(name, input, signal);
+      if (this.routes.has(name))
+        return this.invoke(name, input, signal, userTranscript ? { userTranscript } : undefined);
       cursor = page.result.nextCursor ?? null;
       if (cursor !== null) {
         if (cursors.has(cursor)) break;
@@ -335,7 +340,7 @@ export class McpTools implements McpCall {
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
-    context: { approvalKey?: string | undefined; voiceCallId?: string | undefined } = {},
+    context: ToolExecutionContext = {},
   ): Promise<JsonValue> {
     const route = this.routes.get(name);
     if (!route) return { status: 'unavailable' };
@@ -344,19 +349,20 @@ export class McpTools implements McpCall {
     const validate = this.validator(route);
     if (!validate) return { status: 'failed', reason: 'Invalid or unsupported MCP input schema' };
     if (!validate(input)) return { status: 'failed', reason: 'Invalid MCP arguments' };
-    const result = await this.call(route, input, signal, context.voiceCallId);
+    const result =
+      context.voiceCallId && this.tasks
+        ? await this.callForVoice(route, context.voiceCallId, input, signal, context.userTranscript)
+        : await route.server.call(route.tool, input, signal, {
+            userTranscript: context.userTranscript,
+          });
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
-  }
-  private call(route: Route, args: JsonValue, signal?: AbortSignal, callId?: string) {
-    return callId && this.tasks
-      ? this.callForVoice(route, callId, args, signal)
-      : route.server.call(route.tool, args, signal);
   }
   private async callForVoice(
     route: Route,
     callId: string,
     input: JsonValue,
     signal?: AbortSignal,
+    userTranscript?: UserTranscriptProof,
   ): Promise<JsonValue> {
     const journal = this.tasks!;
     let target: McpTaskTarget | undefined;
@@ -364,17 +370,20 @@ export class McpTools implements McpCall {
     const onAbort = () => journal.settleDispatch(callId, false);
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
-      const result = await route.server.call(route.tool, input, signal, (supported, account) => {
-        if (!supported || account === undefined) return;
-        target = {
-          server: route.server.source.name,
-          endpoint: route.server.taskEndpoint(),
-          account,
-          tool: route.tool,
-        };
-        const args = retryableArguments(route, input, callId);
-        if (args) journal.prepare(callId, target, args);
-        return args;
+      const result = await route.server.call(route.tool, input, signal, {
+        userTranscript,
+        dispatching(supported, account) {
+          if (!supported || account === undefined) return;
+          target = {
+            server: route.server.source.name,
+            endpoint: route.server.taskEndpoint(),
+            account,
+            tool: route.tool,
+          };
+          const args = retryableArguments(route, input, callId);
+          if (args) journal.prepare(callId, target, args, userTranscript);
+          return args;
+        },
       });
       retry = !signal?.aborted && fields(result)['status'] === 'unknown';
       if (!target || fields(result)['resultType'] !== 'task') return result;

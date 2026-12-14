@@ -16,8 +16,11 @@ import type {
   DatabasePort,
   SessionId,
   TranscriptEntry,
+  TranscriptProofEntry,
   TranscriptInput,
   TypedMessageId,
+  UserTranscriptProof,
+  VerifiedTranscriptEntry,
 } from './contracts';
 import { parseTranscriptInput } from './validation';
 import { transcriptInputId, transcriptProviderGen, transcriptUserVoice } from './sqlite-schema';
@@ -33,6 +36,8 @@ interface Row {
   value: string;
 }
 type Prepared = { sequence: number; model_value: string };
+const transcriptProofFields = `CAST(sequence AS TEXT) AS id,sequence,
+  json_extract(value,'$.time') AS time,json_extract(value,'$.text') AS text`;
 const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
   NOT IN ('tool_call','tool_result','agent_call')`;
 export interface LiveRecordingCheckpoint {
@@ -194,6 +199,42 @@ export class Conversations {
   }
   voiceHistory(id: SessionId): TranscriptEntry[] {
     return this.rows(id, 0, Number.MAX_SAFE_INTEGER, true);
+  }
+  userTranscript(
+    id: SessionId,
+    start: { sequence: number; time: string },
+    through = Number.MAX_SAFE_INTEGER,
+  ): UserTranscriptProof {
+    const previous = this.db
+      .query(
+        `SELECT sequence,json_extract(value,'$.time') AS time FROM transcript
+         WHERE session_id=? AND sequence>? AND sequence<=? AND json_extract(value,'$.role')='assistant'
+         ORDER BY sequence DESC LIMIT 1`,
+      )
+      .get(id, start.sequence, through) as typeof start | null;
+    const since = previous ?? start;
+    const entries = this.db
+      .query(
+        `SELECT ${transcriptProofFields} FROM transcript
+         WHERE session_id=? AND sequence>? AND sequence<=? AND json_extract(value,'$.role')='user'
+         AND json_extract(value,'$.origin') IN ('voice','typed') ORDER BY sequence`,
+      )
+      .all(id, since.sequence, through) as TranscriptProofEntry[];
+    return { sessionId: id, since: since.time, entries, none: entries.length === 0 };
+  }
+  verifyTranscript(folder: string, id: SessionId, sequences: number[]): VerifiedTranscriptEntry[] {
+    if (!this.db.query('SELECT 1 FROM sessions WHERE id=? AND folder=?').get(id, folder))
+      throw new ConversationMissing('Conversation not found');
+    return this.db
+      .query(
+        `SELECT ${transcriptProofFields}, CASE json_extract(value,'$.role')
+          WHEN 'user' THEN CASE json_extract(value,'$.origin')
+            WHEN 'voice' THEN 'user' WHEN 'typed' THEN 'typed' ELSE 'agent' END
+          WHEN 'assistant' THEN 'assistant' ELSE 'agent' END AS role
+         FROM transcript WHERE session_id=? AND sequence IN (SELECT value FROM json_each(?))
+         ORDER BY sequence`,
+      )
+      .all(id, JSON.stringify(sequences)) as VerifiedTranscriptEntry[];
   }
   typedSequence(id: SessionId, message: TypedMessageId): number {
     const row = this.db

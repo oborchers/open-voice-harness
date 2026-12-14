@@ -55,12 +55,18 @@ export class RemoteMcpTasks implements McpTaskPort {
   private read(callId: string) {
     return this.journal.read(this.options.sessionId, callId);
   }
-  prepare(callId: string, target: McpTaskTarget, input: JsonValue): void {
+  prepare(
+    callId: string,
+    target: McpTaskTarget,
+    input: JsonValue,
+    userTranscript?: RemoteMcpTask['userTranscript'],
+  ): void {
     const call = this.read(callId);
     if (call)
       this.journal.save(call, {
         ...target,
         input,
+        ...(userTranscript ? { userTranscript } : {}),
         state: 'dispatching',
         createdAt: this.options.clock.now(),
       });
@@ -255,7 +261,17 @@ export class RemoteMcpTasks implements McpTaskPort {
     task: RemoteMcpTask,
     signal: AbortSignal,
   ): Promise<void> {
-    const response = await client.repeatTask(task.tool, task.input!, signal);
+    const response = await client.repeatTask(
+      task.tool,
+      task.input!,
+      signal,
+      task.userTranscript ?? {
+        sessionId: this.options.sessionId,
+        since: task.createdAt,
+        entries: [],
+        none: true,
+      },
+    );
     this.abort.signal.throwIfAborted();
     if (response.status === 'unavailable' || response.status === 'needs auth') {
       this.retry(callId, response.status === 'needs auth');

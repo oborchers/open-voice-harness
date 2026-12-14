@@ -189,21 +189,25 @@ export class GeminiLive implements LiveAdapter {
         });
         if (!this.active) return;
       }
-      if (event[geminiProviderKeys.toolCall]) {
-        this.session.invalidateHandle();
-        this.tools.request(event[geminiProviderKeys.toolCall], this.generation, this.responseId());
-        this.context.tools(this.tools.hasPending);
-      }
-      if (event[geminiProviderKeys.toolCallCancellation]) {
-        this.session.invalidateHandle();
-        this.tools.cancel(event[geminiProviderKeys.toolCallCancellation], this.generation);
-        this.context.tools(this.tools.hasPending);
-      }
-      if (event[geminiProviderKeys.serverContent])
-        this.content(object(event[geminiProviderKeys.serverContent]));
+      const tools = () => this.toolEvents(event);
+      const content = event[geminiProviderKeys.serverContent];
+      if (content) this.content(object(content), tools);
+      else tools();
       this.sessionEvents(event);
     } catch {
       this.error('invalid_provider_event');
+    }
+  }
+  private toolEvents(event: { [key: string]: unknown }): void {
+    if (event[geminiProviderKeys.toolCall]) {
+      this.session.invalidateHandle();
+      this.tools.request(event[geminiProviderKeys.toolCall], this.generation, this.responseId());
+      this.context.tools(this.tools.hasPending);
+    }
+    if (event[geminiProviderKeys.toolCallCancellation]) {
+      this.session.invalidateHandle();
+      this.tools.cancel(event[geminiProviderKeys.toolCallCancellation], this.generation);
+      this.context.tools(this.tools.hasPending);
     }
   }
   private sessionEvents(event: { [key: string]: unknown }): void {
@@ -218,7 +222,7 @@ export class GeminiLive implements LiveAdapter {
     if (user) this.context.userInput();
     else this.context.busy();
   }
-  private content(content: { [key: string]: unknown }): void {
+  private content(content: { [key: string]: unknown }, tools: () => void): void {
     if (content['interrupted'] === true) {
       this.outputActive = false;
       this.turnInterrupted = true;
@@ -231,6 +235,7 @@ export class GeminiLive implements LiveAdapter {
       });
     }
     this.transcriptions(content);
+    tools();
     const parts = object(content['modelTurn'])['parts'];
     if (Array.isArray(parts) && content['interrupted'] !== true) {
       this.busy();

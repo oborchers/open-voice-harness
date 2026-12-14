@@ -745,7 +745,7 @@ bun run ovh token rotate <id>
 ```
 
 Create and rotate print the bearer once. SQLite stores a random token ID,
-its SHA-256 digest, sender and submission grant. List displays the ID and
+its SHA-256 digest, sender and grants. List displays the ID and
 permissions. Rotation changes the digest and retains the ID. The replacement
 can continue existing jobs and read earlier messages. The create command
 warns if the sender name is already in use. Reissue keys created before token
@@ -953,6 +953,24 @@ with code 4401, releases their lease and closes the active provider session,
 including WebRTC media. Normal network disconnects retain the existing recovery
 policy. The web client returns to sign-in on code 4401, or when an upgrade fails
 and a session check returns 401.
+
+### User transcript verification
+
+`GET /v1/sessions/{sessionId}/transcript?ids=12,14` reads transcript entries
+from one session in the serving workspace. Use the local agent listener, or the
+shared listener in a local setup. The browser listener and remote OAuth do not
+expose this operation. Create a bearer token with
+`ovh token create verifier --transcript-verify`. The `transcript:verify` grant
+permits this read. Rotation retains the grant.
+
+The response is `{"entries":[{"id":"12","sequence":12,"time":"2026-12-14T18:00:00.123Z","role":"user","text":"Read the draft."}]}`.
+IDs are decimal strings representing the stored transcript sequence. Entries
+are in sequence order. The server omits unknown IDs and IDs from another
+session. It returns 400 for missing or malformed IDs, 401 for a missing or
+invalid bearer, 403 for a token without the grant, and 404 for a session outside
+the serving workspace or one that does not exist. Clients can split long ID
+lists across requests. The roles are `user` for transcribed speech, `typed`
+for user text, `assistant` for model output, and `agent` for agent entries.
 
 ### Remote OAuth for REST and MCP
 

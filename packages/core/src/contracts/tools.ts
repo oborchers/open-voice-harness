@@ -6,7 +6,13 @@ import type {
   HostedTool,
   RuntimeFailure,
   TaskId,
+  UserTranscriptProof,
 } from './generated';
+
+export interface McpInvocationOptions {
+  attachmentSubmission?: true;
+  userTranscript?: UserTranscriptProof;
+}
 
 export interface McpCall {
   accepts?(name: string, input: JsonValue): boolean | Promise<boolean>;
@@ -14,18 +20,20 @@ export interface McpCall {
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
-    options?: { attachmentSubmission: true },
+    options?: McpInvocationOptions,
   ): Promise<JsonValue>;
 }
 export type ToolHandler = (
   input: JsonValue,
   signal?: AbortSignal,
-  context?: {
-    approvalKey?: string | undefined;
-    voiceCallId?: string | undefined;
-    taskId?: TaskId | undefined;
-  },
+  context?: ToolExecutionContext,
 ) => Promise<JsonValue>;
+export interface ToolExecutionContext {
+  approvalKey?: string | undefined;
+  voiceCallId?: string | undefined;
+  taskId?: TaskId | undefined;
+  userTranscript?: UserTranscriptProof | undefined;
+}
 export interface ToolRegistration {
   register(definition: LiveTool, handler: ToolHandler): void;
 }
@@ -35,7 +43,7 @@ export interface ToolInvocation {
     name: string,
     input: JsonValue,
     callId?: string,
-    background?: boolean,
+    background?: boolean | { userTranscript: UserTranscriptProof },
     signal?: AbortSignal,
   ): Promise<ExternalEnvelope>;
 }

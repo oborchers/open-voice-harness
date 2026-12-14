@@ -21,6 +21,7 @@ import { bindPolicy } from '../../packages/server/src/ingress/security';
 import { argumentsFor, main } from '../../apps/cli';
 import { withoutGitEnvironment } from '../../scripts/environment';
 import { run } from '../../scripts/run';
+import { migrations } from '../../packages/core/src/migrations';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -94,7 +95,7 @@ test('startup stamps a new runtime database and reopens the same state', () => {
   expect(sessionId).toBeDefined();
   const db = openDatabase(join(config.home, 'state/runtime.sqlite'));
   try {
-    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: migrations.length });
     expect(
       db.query("SELECT name FROM sqlite_schema WHERE name GLOB 'oauth_*' ORDER BY name").all(),
     ).toEqual([
@@ -158,7 +159,9 @@ test('startup upgrades an existing version 1 database and preserves its conversa
   }
   const upgraded = openDatabase(statePath(config));
   try {
-    expect(upgraded.query('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+    expect(upgraded.query('PRAGMA user_version').get()).toEqual({
+      user_version: migrations.length,
+    });
     expect(
       upgraded
         .query(
@@ -217,6 +220,7 @@ test('version 2 data keeps delivered text and removes the old session questions 
   const db = openDatabase(statePath(config));
   try {
     db.exec(`PRAGMA user_version=2; DROP INDEX records_open_mcp_tasks;
+      ALTER TABLE issued_tokens DROP COLUMN transcript_verify;
       CREATE TABLE session_questions (reference TEXT PRIMARY KEY);`);
     db.query(
       "UPDATE records SET value=json_set(value,'$.data.in_reply_to','old-question') WHERE id=?",
@@ -237,30 +241,33 @@ test('version 2 data keeps delivered text and removes the old session questions 
   start(config).close();
   expectFreshSchema(config);
 });
-test.each([0, 4])('startup rejects schema version %i without changing the state', (version) => {
-  const raw = options();
-  const config = { ...raw, home: realpathSync(raw.home) };
-  const path = join(config.home, 'state/runtime.sqlite');
-  mkdirSync(join(config.home, 'state'));
-  const db = new Database(path, { create: true, strict: true });
-  try {
-    db.exec(`PRAGMA user_version = ${version}; CREATE TABLE probe(value TEXT);`);
-    db.exec("INSERT INTO probe VALUES('keep')");
-    const original = readFileSync(path);
-    const permissions = statSync(path).mode;
-    const message = `Cannot open runtime state at ${path}: SQLite schema version ${version} is unsupported. Expected 3.`;
-    expect(() => start(config)).toThrow(message);
-    expect(() => createToken(config, 'test-agent')).toThrow(message);
-    expect(readFileSync(path)).toEqual(original);
-    expect(statSync(path).mode).toBe(permissions);
-    expect(db.query('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'delete' });
-    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: version });
-    expect(db.query('SELECT name FROM sqlite_schema').all()).toEqual([{ name: 'probe' }]);
-    expect(db.query('SELECT value FROM probe').get()).toEqual({ value: 'keep' });
-  } finally {
-    db.close();
-  }
-});
+test.each([0, migrations.length + 1])(
+  'startup rejects schema version %i without changing the state',
+  (version) => {
+    const raw = options();
+    const config = { ...raw, home: realpathSync(raw.home) };
+    const path = join(config.home, 'state/runtime.sqlite');
+    mkdirSync(join(config.home, 'state'));
+    const db = new Database(path, { create: true, strict: true });
+    try {
+      db.exec(`PRAGMA user_version = ${version}; CREATE TABLE probe(value TEXT);`);
+      db.exec("INSERT INTO probe VALUES('keep')");
+      const original = readFileSync(path);
+      const permissions = statSync(path).mode;
+      const message = `Cannot open runtime state at ${path}: SQLite schema version ${version} is unsupported. Expected ${migrations.length}.`;
+      expect(() => start(config)).toThrow(message);
+      expect(() => createToken(config, 'test-agent')).toThrow(message);
+      expect(readFileSync(path)).toEqual(original);
+      expect(statSync(path).mode).toBe(permissions);
+      expect(db.query('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'delete' });
+      expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: version });
+      expect(db.query('SELECT name FROM sqlite_schema').all()).toEqual([{ name: 'probe' }]);
+      expect(db.query('SELECT value FROM probe').get()).toEqual({ value: 'keep' });
+    } finally {
+      db.close();
+    }
+  },
+);
 test('configured environment tokens are consumed without entering effective config', async () => {
   const config = options();
   writeFileSync(

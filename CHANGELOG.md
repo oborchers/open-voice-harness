@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- MCP tool requests from a call carry a verbatim user transcript proof. A local bearer with `transcript:verify` can verify the cited entries.
+
 ## v0.8.0
 
 Calls show a context ring, speech reads as whole blocks, tool calls collapse into readable groups, and typed messages stay visible after a call.

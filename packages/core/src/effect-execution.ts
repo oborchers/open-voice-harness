@@ -1,4 +1,11 @@
-import type { Call, ExternalEnvelope, JsonValue, TaskId, ToolBoundary } from './contracts';
+import type {
+  Call,
+  ExternalEnvelope,
+  JsonValue,
+  TaskId,
+  ToolBoundary,
+  UserTranscriptProof,
+} from './contracts';
 import { InputError, runtimeErrorClass } from './contracts';
 import type { EffectExecutor, EffectPermit, ToolEffect } from './contracts/effect-executor';
 
@@ -12,6 +19,7 @@ interface ExecutionContext {
   approvalDenial?: string | undefined;
   onStart?: () => void;
   taskId?: TaskId;
+  userTranscript?: UserTranscriptProof;
 }
 type ExecutionStatus =
   | 'succeeded'
@@ -156,6 +164,7 @@ export class EffectExecution {
           approvalKey: target.approvalKey,
           voiceCallId: context.voice ? id : undefined,
           taskId: context.taskId,
+          userTranscript: context.userTranscript,
         });
         status = resultState(result);
       }

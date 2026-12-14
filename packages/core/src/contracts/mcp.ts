@@ -1,4 +1,4 @@
-import type { JsonValue, ToolCallData } from './generated';
+import type { JsonValue, ToolCallData, UserTranscriptProof } from './generated';
 import type { Digest, Scheduler } from './ports';
 
 export const mcpGrantLockTimeoutMessage =
@@ -52,7 +52,12 @@ export interface McpTaskReceipt {
 }
 
 export interface McpTaskPort {
-  prepare(callId: string, target: McpTaskTarget, input: JsonValue): void;
+  prepare(
+    callId: string,
+    target: McpTaskTarget,
+    input: JsonValue,
+    userTranscript?: UserTranscriptProof,
+  ): void;
   accept(callId: string, target: McpTaskTarget, receipt: McpTaskReceipt): string;
   settleDispatch(callId: string, retry: boolean): void;
   list(offset: number): JsonValue;

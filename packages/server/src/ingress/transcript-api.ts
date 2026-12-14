@@ -1,0 +1,22 @@
+import type { Store } from '@ovh/core';
+import { InputError, parseId, type TranscriptVerification } from '@ovh/core/contracts';
+import type { RequestIdentity } from './credentials';
+
+export function transcriptApi(url: URL, store: Store, folder: string, identity: RequestIdentity) {
+  if (identity.kind !== 'local-token' || !identity.transcriptVerify)
+    return Response.json({ error: 'transcript:verify permission required' }, { status: 403 });
+
+  const sessionId = parseId('ses', url.pathname.split('/')[3] ?? '');
+  const ids = url.searchParams.getAll('ids');
+  if (ids.length !== 1) throw new InputError('Supply one comma-separated ids parameter');
+  const sequences = ids[0]!.split(',').map((id) => {
+    const sequence = Number(id);
+    if (!Number.isSafeInteger(sequence) || sequence < 1 || String(sequence) !== id)
+      throw new InputError('Invalid transcript ID');
+    return sequence;
+  });
+  const result: TranscriptVerification = {
+    entries: store.conversations.verifyTranscript(folder, sessionId, sequences),
+  };
+  return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
+}

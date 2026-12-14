@@ -602,6 +602,26 @@ export type LiveEvent =
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "UserTranscriptProof".
+ */
+export type UserTranscriptProof = {
+  sessionId: SessionId;
+  since: string;
+  entries: TranscriptProofEntry[];
+  none: boolean;
+};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptProofEntry".
+ */
+export type TranscriptProofEntry = {
+  id: string;
+  sequence: number;
+  time: string;
+  text: string;
+};
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ApprovalScope".
  */
 export type ApprovalScope = "once" | "task" | "session";
@@ -2678,6 +2698,7 @@ export interface ToolCallData {
     account: string;
     tool: string;
     input?: JsonValue;
+    userTranscript?: UserTranscriptProof;
     state: "dispatching" | "working" | "input_required" | "completed" | "cancelled" | "failed" | "expired" | "unknown";
     taskId?: string;
     createdAt: string;
@@ -3788,6 +3809,32 @@ export interface TranscriptEntry {
   inputId?: string;
   responseId?: string;
   providerGen?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpToolRequestMeta".
+ */
+export interface McpToolRequestMeta {
+  "ovh/userTranscript": UserTranscriptProof;
+  [k: string]: unknown;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "VerifiedTranscriptEntry".
+ */
+export interface VerifiedTranscriptEntry {
+  id: string;
+  sequence: number;
+  time: string;
+  role: "user" | "typed" | "assistant" | "agent";
+  text: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TranscriptVerification".
+ */
+export interface TranscriptVerification {
+  entries: VerifiedTranscriptEntry[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
