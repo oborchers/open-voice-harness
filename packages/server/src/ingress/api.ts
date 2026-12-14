@@ -244,11 +244,7 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return (await options.assets?.(request)) ?? json({ error: 'Route not found' }, 404);
     }
   }
-  const handle = apiHandler(options, async (request, identity) =>
-    operationFor(request) === 'transcript:verify'
-      ? transcriptApi(new URL(request.url), options.store, state.folder, identity)
-      : route(request, identity),
-  );
+  const handle = apiHandler(options, route);
   return async (request, peer) => {
     const response = await handle(request, peer);
     try {
@@ -332,6 +328,7 @@ function apiHandler(
         return await publicRoute(request, operation, options);
       const identity = authenticatedOperation(request, options, operation);
       if (identity instanceof Response) return identity;
+      if (operation === 'transcript:verify') return transcriptApi(request, options, identity);
       if (operation === 'mcp-settings' && options.mcpSettings) {
         const response = await options.mcpSettings(request, identity, peer);
         return validIdentity(identity) ? response : revoked();
