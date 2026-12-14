@@ -255,7 +255,20 @@ export class RemoteMcpTasks implements McpTaskPort {
     task: RemoteMcpTask,
     signal: AbortSignal,
   ): Promise<void> {
-    const response = await client.repeatTask(task.tool, task.input!, signal);
+    const response = await client.repeatTask(
+      task.tool,
+      task.input!,
+      signal,
+      this.read(callId)?.data.userTranscript ?? {
+        sessionId: this.options.sessionId,
+        callId: parseId('call', callId),
+        requestedAt: task.createdAt,
+        since: task.createdAt,
+        sinceSequence: null,
+        entries: [],
+        none: true,
+      },
+    );
     this.abort.signal.throwIfAborted();
     if (response.status === 'unavailable' || response.status === 'needs auth') {
       this.retry(callId, response.status === 'needs auth');

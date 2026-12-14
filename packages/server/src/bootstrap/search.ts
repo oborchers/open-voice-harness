@@ -9,6 +9,7 @@ import type {
   WebSearchInput,
   RuntimeConfig,
   SlotResolver,
+  UserTranscriptProof,
 } from '@ovh/core/contracts';
 import { searchWeb } from '@ovh/live';
 import { searchHttp } from '../platform/web-search';
@@ -21,11 +22,15 @@ export function searchHandler(
   ports: {
     secret: SlotResolver;
     http?: SearchHttp | undefined;
-    mcp: (input: JsonValue, signal: AbortSignal) => Promise<JsonValue>;
+    mcp: (input: JsonValue, signal: AbortSignal, proof?: UserTranscriptProof) => Promise<JsonValue>;
   },
   timeout: number,
 ) {
-  return async (input: JsonValue, signal?: AbortSignal): Promise<JsonValue> => {
+  return async (
+    input: JsonValue,
+    signal?: AbortSignal,
+    proof?: UserTranscriptProof,
+  ): Promise<JsonValue> => {
     // Reserve synchronously before the first await, including concurrent task calls.
     scope.store.transaction(() => {
       if (
@@ -38,7 +43,7 @@ export function searchHandler(
     return searchWeb(
       config,
       input as unknown as WebSearchInput,
-      ports,
+      { ...ports, mcp: (args, abort) => ports.mcp(args, abort, proof) },
       signal
         ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
         : AbortSignal.timeout(timeout),
@@ -67,16 +72,16 @@ export function builtinExecutor(context: {
       {
         secret: searchSecrets(profile, { home, ...ports.secrets }).resolve,
         http: ports.searchHttp ?? searchHttp,
-        mcp: (input, signal) => {
+        mcp: (input, signal, proof) => {
           if (!search.mcp_server || !search.mcp_tool)
             throw new Error('MCP search server and tool required');
-          return mcp.search(search.mcp_server, search.mcp_tool, input, signal);
+          return mcp.search(search.mcp_server, search.mcp_tool, input, signal, proof);
         },
       },
       profile.tools?.timeout_ms ?? 600000,
     );
-  return (name: string, input: JsonValue, signal?: AbortSignal) =>
+  return (name: string, input: JsonValue, signal?: AbortSignal, proof?: UserTranscriptProof) =>
     name === 'web_search' && runSearch
-      ? runSearch(input, signal)
+      ? runSearch(input, signal, proof)
       : runtime.execute(name, input, signal);
 }

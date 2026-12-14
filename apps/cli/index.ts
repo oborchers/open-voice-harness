@@ -32,7 +32,7 @@ Start the voice server in the current folder and print its browser URL.
 
 Commands:
   trust                         Trust this folder's project configuration and sources
-  token create <sender> [--agent-submit]  Create a sender token, optionally allowing agent jobs
+  token create <sender> [--agent-submit] [--transcript-verify]  Create a sender token with optional grants
   token list                    List active token IDs and permissions
   token revoke <id>             Revoke a token by its listed ID
   token rotate <id>             Replace an issued token and print the new value
@@ -129,20 +129,34 @@ function tokenCommand(args: string[]): void {
   const [action, target, ...rest] = args;
   const options = (values: string[]) => argumentsFor(values, process.cwd());
   if (action === 'list') {
-    for (const token of listTokens(options(args.slice(1))))
-      console.log(`${token.id}	${token.sender}${token.submit ? '\tagent-submit' : ''}`);
+    for (const token of listTokens(options(args.slice(1)))) {
+      const grants = [
+        token.submit && 'agent-submit',
+        token.transcriptVerify && 'transcript:verify',
+      ];
+      console.log([token.id, token.sender, ...grants.filter(Boolean)].join('\t'));
+    }
     return;
   }
   if (!action || !target || target.startsWith('--'))
     throw new Error('Usage: ovh token create <sender> | list | revoke <id> | rotate <id>');
   switch (action) {
     case 'create': {
-      const config = options(rest.filter((arg) => arg !== '--agent-submit'));
+      const config = options(
+        rest.filter((arg) => !['--agent-submit', '--transcript-verify'].includes(arg)),
+      );
       if (listTokens(config).some((entry) => entry.sender === target))
         console.warn(
           'This sender already has a token. Each token owns separate messages and jobs.',
         );
-      console.log(createToken(config, target, rest.includes('--agent-submit')));
+      console.log(
+        createToken(
+          config,
+          target,
+          rest.includes('--agent-submit'),
+          rest.includes('--transcript-verify'),
+        ),
+      );
       return;
     }
     case 'revoke':

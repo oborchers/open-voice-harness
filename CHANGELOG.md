@@ -6,6 +6,7 @@
 
 - End the active call from the server with `ovh call end` or `POST /v1/call/end`.
 - The idle warning offers **Continue**, sent as `keep_call`. Provider expiry reports `provider_expired` when it ends the call.
+- MCP servers can opt in to verbatim user transcript proof from conversation tool requests. A direct loopback caller with `transcript:verify` can verify the proof recorded for a call and read the cited entries.
 
 ### Changed
 

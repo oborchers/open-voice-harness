@@ -6,6 +6,7 @@ import type {
   JsonValue,
   SessionId,
   TranscriptEntry,
+  UserTranscriptProof,
 } from '@ovh/core/contracts';
 import { threadItems } from '../../apps/web/state/thread';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -55,6 +56,7 @@ function taskServer(options: ServerOptions = {}) {
   let holdReceipt = false;
   let rejectRepeat = false;
   const calls: unknown[] = [];
+  const proofs: unknown[] = [];
   const requests: { method: string; at: number }[] = [];
   const listener = Bun.serve({
     hostname: '127.0.0.1',
@@ -113,6 +115,7 @@ function taskServer(options: ServerOptions = {}) {
       );
       if (method === 'tools/call') {
         calls.push(params.arguments);
+        proofs.push(params._meta['ovh/userTranscript']);
         called.resolve();
         if (holdReceipt) await blocked.promise;
         if (options.immediate)
@@ -175,6 +178,7 @@ function taskServer(options: ServerOptions = {}) {
   return {
     url: listener.url,
     calls,
+    proofs,
     requests,
     hold() {
       holdReceipt = true;
@@ -236,6 +240,7 @@ function configure(home: string, url: URL) {
     `config_version=1
 [servers.sessions]
 transport="http"
+transcript_proof=true
 url="${url}mcp"
 `,
   );
@@ -421,14 +426,23 @@ for (const [state, text] of [
   });
 }
 
-test('lost MCP receipt is recovered after restart with identical arguments', async () => {
+test('lost MCP receipt is recovered after restart with identical arguments and transcript proof', async () => {
   const app = setup();
   app.server.loseReceipt();
-  const { receipt } = await ask(app);
+  await app.runtime.mcp.discover('sessions');
+  await client(app.runtime.url, cleanup);
+  app.peer.receive({ type: 'session.input_transcript.delta', delta: 'Ask which build to use.' });
+  const receipt = await question(app.peer, 'question');
   expect(receipt.status).toBe('unknown');
   const id = app.runtime.messages.ports.sessionId;
   app.close();
   const next = app.launch();
+  next.runtime.store.transcript(id, {
+    role: 'user',
+    origin: 'typed',
+    hearing: 'received',
+    text: 'A later question.',
+  });
   const done = delivered(next.runtime, id);
   app.server.set('completed');
   await done;
@@ -436,6 +450,13 @@ test('lost MCP receipt is recovered after restart with identical arguments', asy
   expect(app.server.calls[0]).toMatchObject(askInput);
   expect((app.server.calls[0] as { request_id: string }).request_id).toMatch(/^call_/);
   expect(app.server.calls[1]).toEqual(app.server.calls[0]);
+  expect(app.server.proofs[0] as UserTranscriptProof).toMatchObject({
+    sessionId: id,
+    sinceSequence: null,
+    none: false,
+    entries: [{ text: 'Ask which build to use.' }],
+  });
+  expect(app.server.proofs[1]).toEqual(app.server.proofs[0]);
   expect(notices(next.runtime, id)).toHaveLength(1);
 }, 10000);
 

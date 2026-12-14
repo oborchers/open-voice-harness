@@ -158,6 +158,7 @@ test('authorization matrix covers every role and operation on each listener', ()
     'backend-event',
     'agent',
     'submit',
+    'transcript:verify',
     'mcp',
     'assets',
     'secrets',
@@ -178,9 +179,16 @@ test('authorization matrix covers every role and operation on each listener', ()
     'account',
     'consent',
   ];
-  const agent: Rule[] = ['service-info', 'backend-event', 'agent', 'submit', 'mcp'];
+  const agent: Rule[] = [
+    'service-info',
+    'backend-event',
+    'agent',
+    'submit',
+    'mcp',
+    'transcript:verify',
+  ];
   const local = operations.filter(
-    (operation) => !['submit', 'oauth', 'consent'].includes(operation),
+    (operation) => !['submit', 'oauth', 'consent', 'transcript:verify'].includes(operation),
   );
   const matrix = {
     shared: { operator, local, 'local-token': [...agent, 'events'], 'oauth-client': [] },

@@ -7,6 +7,7 @@ export type Operation =
   | 'backend-event'
   | 'agent'
   | 'submit'
+  | 'transcript:verify'
   | 'mcp'
   | 'assets'
   | 'secrets'
@@ -85,6 +86,7 @@ export function isSettingsPath(path: string): boolean {
 }
 
 const patterns: readonly [RegExp, Operation][] = [
+  [/^GET \/v1\/sessions\/[^/]+\/transcript$/, 'transcript:verify'],
   [/^(GET|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],
@@ -128,6 +130,7 @@ const localOperations = new Set<Operation>([
   'local-operator',
   'backend-event',
   'call-end',
+  'transcript:verify',
   ...remoteOperations,
 ]);
 
@@ -195,6 +198,7 @@ export function allowed(
       return (
         listener === 'shared' &&
         operation !== 'submit' &&
+        operation !== 'transcript:verify' &&
         operation !== 'consent' &&
         operation !== 'oauth'
       );

@@ -4205,6 +4205,11 @@
         "bearer_token_env_var": {
           "type": "string"
         },
+        "transcript_proof": {
+          "type": "boolean",
+          "default": false,
+          "description": "Include user transcript proof on conversation tool calls to this server."
+        },
         "enabled_tools": {
           "type": "array",
           "items": {
@@ -4444,6 +4449,7 @@
         "typedMessageId": {
           "$ref": "#/$defs/TypedMessageId"
         },
+        "userTranscript": { "$ref": "#/$defs/UserTranscriptProof" },
         "remoteTask": {
           "type": "object",
           "additionalProperties": false,
@@ -7344,6 +7350,176 @@
       },
       "required": ["sequence", "conversationId", "time", "role", "text", "origin", "hearing"]
     },
+    "TranscriptProofReference": {
+      "allOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "pattern": "^[1-9][0-9]{0,15}$" },
+            "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+          },
+          "required": ["id", "sequence"]
+        }
+      ]
+    },
+    "TranscriptProofEntry": {
+      "allOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "pattern": "^[1-9][0-9]{0,15}$" },
+            "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+            "time": { "type": "string", "format": "date-time" },
+            "text": { "type": "string", "maxLength": 4096 }
+          },
+          "required": ["id", "sequence", "time", "text"]
+        }
+      ]
+    },
+    "UserTranscriptProof": {
+      "allOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sessionId": { "$ref": "#/$defs/SessionId" },
+            "callId": { "$ref": "#/$defs/CallId" },
+            "requestedAt": { "type": "string", "format": "date-time" },
+            "since": { "type": "string", "format": "date-time" },
+            "sinceSequence": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "entries": {
+              "type": "array",
+              "maxItems": 64,
+              "items": { "$ref": "#/$defs/TranscriptProofEntry" }
+            },
+            "references": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/TranscriptProofReference" }
+            },
+            "overflow": { "const": true },
+            "none": { "type": "boolean" }
+          },
+          "required": [
+            "sessionId",
+            "callId",
+            "requestedAt",
+            "since",
+            "sinceSequence",
+            "entries",
+            "none"
+          ]
+        }
+      ],
+      "if": { "required": ["overflow"] },
+      "then": {
+        "required": ["references"],
+        "properties": { "entries": { "maxItems": 0 }, "none": { "const": false } }
+      },
+      "else": {
+        "not": { "required": ["references"] },
+        "if": { "properties": { "none": { "const": true } } },
+        "then": { "properties": { "entries": { "maxItems": 0 } } },
+        "else": { "properties": { "entries": { "minItems": 1 } } }
+      }
+    },
+    "McpToolRequestMeta": {
+      "type": "object",
+      "properties": {
+        "ovh/userTranscript": { "$ref": "#/$defs/UserTranscriptProof" }
+      },
+      "required": ["ovh/userTranscript"]
+    },
+    "VerifiedTranscriptEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[1-9][0-9]{0,15}$" },
+        "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "time": { "type": "string", "format": "date-time" },
+        "role": { "enum": ["user", "typed", "assistant", "agent"] },
+        "text": { "type": "string" }
+      },
+      "required": ["id", "sequence", "time", "role"],
+      "if": { "properties": { "role": { "enum": ["user", "typed"] } } },
+      "then": { "required": ["text"] },
+      "else": { "not": { "required": ["text"] } }
+    },
+    "TranscriptVerification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entries": { "type": "array", "items": { "$ref": "#/$defs/VerifiedTranscriptEntry" } }
+      },
+      "required": ["entries"]
+    },
+    "TranscriptCallProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sessionId": { "$ref": "#/$defs/SessionId" },
+        "callId": { "$ref": "#/$defs/CallId" },
+        "requestedAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
+        "since": { "type": ["string", "null"], "format": "date-time" },
+        "sinceSequence": { "type": ["integer", "null"], "minimum": 1, "maximum": 9007199254740991 },
+        "none": { "type": "boolean" },
+        "overflow": { "type": "boolean" },
+        "entries": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/VerifiedTranscriptEntry" },
+              { "properties": { "role": { "enum": ["user", "typed"] } }, "required": ["text"] }
+            ]
+          }
+        },
+        "references": { "type": "array", "items": { "$ref": "#/$defs/TranscriptProofReference" } }
+      },
+      "required": [
+        "sessionId",
+        "callId",
+        "requestedAt",
+        "since",
+        "sinceSequence",
+        "none",
+        "overflow",
+        "entries",
+        "references"
+      ],
+      "if": { "properties": { "overflow": { "const": true } } },
+      "then": {
+        "properties": {
+          "none": { "const": false },
+          "entries": { "maxItems": 0 },
+          "references": { "minItems": 1 }
+        }
+      },
+      "else": {
+        "properties": { "references": { "maxItems": 0 } },
+        "if": { "properties": { "none": { "const": true } } },
+        "then": { "properties": { "entries": { "maxItems": 0 } } },
+        "else": { "properties": { "entries": { "minItems": 1 } } }
+      }
+    },
+    "TranscriptCallVerification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "proof": { "$ref": "#/$defs/TranscriptCallProof" } },
+      "required": ["proof"]
+    },
+    "TranscriptVerificationResponse": {
+      "oneOf": [
+        { "$ref": "#/$defs/TranscriptVerification" },
+        { "$ref": "#/$defs/TranscriptCallVerification" }
+      ]
+    },
     "ConversationPage": {
       "type": "object",
       "additionalProperties": false,
@@ -7768,7 +7944,8 @@
         },
         "submit": {
           "type": "boolean"
-        }
+        },
+        "transcriptVerify": { "const": true }
       },
       "required": ["id", "sender", "submit"]
     },
@@ -9413,6 +9590,38 @@
       "post": {
         "request": "AgentTaskInput",
         "response": "ExternalAgentResult"
+      }
+    },
+    "/v1/sessions/{sessionId}/transcript": {
+      "get": {
+        "response": "TranscriptVerificationResponse",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": { "$ref": "#/$defs/SessionId" }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "style": "form",
+            "explode": false,
+            "description": "Comma-separated transcript IDs. Supply exactly one of ids or callId. Requires the local transcript:verify bearer grant.",
+            "schema": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": { "type": "string", "pattern": "^[1-9][0-9]{0,15}$" }
+            }
+          },
+          {
+            "in": "query",
+            "name": "callId",
+            "description": "Look up the stored user transcript proof by call ID. Supply exactly one of ids or callId. Requires the local transcript:verify bearer grant.",
+            "schema": { "$ref": "#/$defs/CallId" }
+          }
+        ]
       }
     },
     "/v1/conversations/{id}/messages": {

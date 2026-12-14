@@ -7,8 +7,15 @@ export { audioSpec } from './audio-spec';
 export { parseId } from './ids';
 export type { IdTypes } from './ids';
 export type * from './tools';
-export type { McpRuntime, McpTaskPort, McpTaskReceipt, McpTaskTarget, RemoteMcpTask } from './mcp';
-export { mcpGrantLockTimeoutMessage, plainMcpServer } from './mcp';
+export type {
+  McpRuntime,
+  McpTaskPort,
+  McpTaskReceipt,
+  McpTaskTarget,
+  RemoteMcpTask,
+  PendingTranscriptProof,
+} from './mcp';
+export { mcpGrantLockTimeoutMessage, plainMcpServer, transcriptVerificationLimit } from './mcp';
 export type * from './model';
 export type * from './http';
 

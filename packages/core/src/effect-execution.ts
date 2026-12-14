@@ -1,5 +1,13 @@
-import type { Call, ExternalEnvelope, JsonValue, TaskId, ToolBoundary } from './contracts';
-import { InputError, runtimeErrorClass } from './contracts';
+import type {
+  Call,
+  ExternalEnvelope,
+  JsonValue,
+  TaskId,
+  ToolBoundary,
+  PendingTranscriptProof,
+  UserTranscriptProof,
+} from './contracts';
+import { InputError, parseId, runtimeErrorClass } from './contracts';
 import type { EffectExecutor, EffectPermit, ToolEffect } from './contracts/effect-executor';
 
 interface ExecutionContext {
@@ -12,6 +20,12 @@ interface ExecutionContext {
   approvalDenial?: string | undefined;
   onStart?: () => void;
   taskId?: TaskId;
+  userTranscript?: PendingTranscriptProof | UserTranscriptProof;
+}
+
+function transcriptForCall(id: string, proof: ExecutionContext['userTranscript']) {
+  if (!proof || 'callId' in proof) return proof;
+  return { ...proof, callId: parseId('call', id) };
 }
 type ExecutionStatus =
   | 'succeeded'
@@ -156,6 +170,7 @@ export class EffectExecution {
           approvalKey: target.approvalKey,
           voiceCallId: context.voice ? id : undefined,
           taskId: context.taskId,
+          userTranscript: transcriptForCall(id, context.userTranscript),
         });
         status = resultState(result);
       }

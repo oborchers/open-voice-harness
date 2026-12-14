@@ -1,8 +1,12 @@
-import type { JsonValue, ToolCallData } from './generated';
+import type { JsonValue, ToolCallData, UserTranscriptProof } from './generated';
 import type { Digest, Scheduler } from './ports';
 
 export const mcpGrantLockTimeoutMessage =
   'Timed out waiting for the OAuth grant lock. Retry when the other OAuth operation finishes.';
+
+export const transcriptVerificationLimit = 64;
+
+export type PendingTranscriptProof = Omit<UserTranscriptProof, 'callId'>;
 
 /** Host services used by the SDK adapter. Grants never enter source configuration. */
 export interface McpRuntime {
@@ -12,6 +16,7 @@ export interface McpRuntime {
   now(): number;
   nonce(): string;
   stderr?(source: string, text: string): void;
+  recordTranscriptProof?(proof: UserTranscriptProof): void;
   environment(names: string[]): { [name: string]: string };
   readGrant(server: string): JsonValue | undefined;
   writeGrant(server: string, value: JsonValue): void;
