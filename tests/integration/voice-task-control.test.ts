@@ -51,6 +51,7 @@ function fixture(extra = '', capacity = 4, adapter: 'gpt-live' | 'gemini-live' =
   let state: AgentStatus = 'running';
   let failStatus = false;
   let statusReads = 0;
+  let backendGeneration = 1;
   let cancellations = 0;
   const submitted: AgentSubmission[] = [];
   const steered: { taskId: TaskId; prompt: TaskText }[] = [];
@@ -99,7 +100,9 @@ function fixture(extra = '', capacity = 4, adapter: 'gpt-live' | 'gemini-live' =
               return {
                 connect: () => Promise.resolve(),
                 backend: {
-                  backendGen: 1,
+                  get backendGen() {
+                    return backendGeneration;
+                  },
                   capabilities: { ...backend.capabilities, steer: name === 'worker' },
                   listAgents: () => backend.listAgents(),
                   startAgent: (input) => backend.startAgent(input),
@@ -195,6 +198,9 @@ function fixture(extra = '', capacity = 4, adapter: 'gpt-live' | 'gemini-live' =
       unsubscribe();
     },
     statusReads: () => statusReads,
+    replaceAgentConnection: () => {
+      backendGeneration++;
+    },
     cancellations: () => cancellations,
     state: (next: AgentStatus) => {
       state = next;
@@ -452,6 +458,27 @@ test('a failed status read is explicit instead of repeating a stale running stat
       result: { error: 'Task status is unknown' },
     });
     expect(s.steered).toEqual([]);
+  } finally {
+    s.close();
+  }
+});
+
+test('a replaced agent connection cannot take a follow-up for its previous task', async () => {
+  const s = fixture();
+  try {
+    const taskId = await submit(s);
+    s.replaceAgentConnection();
+    expect(await s.call('agent_status', { task_id: taskId }, 'stale-status')).toMatchObject({
+      result: { taskId, state: 'running', canSteer: false },
+    });
+    expect(
+      await s.call('agent_steer', { task_id: taskId, prompt: 'More work' }, 'stale-steer'),
+    ).toMatchObject({
+      status: 'failed',
+      result: { error: 'Steering unavailable for this task connection' },
+    });
+    expect(s.steered).toEqual([]);
+    expect(s.submitted.map((task) => task.taskId)).toEqual([taskId]);
   } finally {
     s.close();
   }
