@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.7.0
+
+Questions to other sessions run as MCP Tasks, so answers reach the right conversation even after a hangup or restart.
+
 ### Added
 
 - Voice calls receive an immediate acknowledgement from MCP Tasks tools. Answers arrive in the conversation that asked, even after hangup or restart. `mcp_tasks` lists outstanding work and `mcp_task_cancel` requests cancellation.
