@@ -289,7 +289,8 @@ test('OAuth refresh reuses a grant rotated elsewhere and cannot restore a remove
   afterChallenge = { ...rotated, accountId: 'different-account' };
   const replaced = provider();
   expect(replaced.taskAccount()).toBe('original-account');
-  await expect(replaced.fetch(resource)).rejects.toThrow('Unauthorized');
+  const replacementError = await replaced.fetch(resource).catch((error: unknown) => error);
+  expect(replacementError).toMatchObject({ message: 'Unauthorized' });
   grant = undefined;
   expect(provider().taskAccount()).toBeUndefined();
 });
