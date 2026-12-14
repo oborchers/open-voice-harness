@@ -9,7 +9,8 @@ import type {
   Task,
 } from './contracts';
 import type { Messages } from './messages';
-import { askMessageForRequest, jsonObject } from './messages';
+import { askMessageForRequest } from './messages';
+import { jsonObject } from './json';
 import { externalEnvelope } from './envelope';
 import { parsePendingInput } from './validation';
 

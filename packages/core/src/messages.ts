@@ -25,6 +25,7 @@ import type {
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
 import { parseAsk, parseMessageData, parseNotify, parsePendingInput } from './validation';
+import { jsonObject } from './json';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
 export interface MessagePorts {
@@ -421,12 +422,6 @@ export class Messages {
     this.waiters.forEach((done) => done(deleted));
   }
 }
-export function jsonObject(value: unknown): { [key: string]: JsonValue } {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as { [key: string]: JsonValue })
-    : {};
-}
-
 /** Only a reciprocal record link identifies a core-owned ask, never arbitrary backend details. */
 export function askMessageForRequest(store: Store, request: StateRecord): MessageId | undefined {
   if (!request.id.startsWith('req_')) return;
