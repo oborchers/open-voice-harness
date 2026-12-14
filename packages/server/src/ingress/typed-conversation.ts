@@ -173,6 +173,15 @@ export class TypedConversation {
   private get canInject(): boolean {
     return this.options.live.capabilities.contextInjection !== 'unsupported';
   }
+  supportsLiveText(): boolean {
+    const { live } = this.options;
+    const mode = live.capabilities.typedInput;
+    return (
+      !!live.sendText &&
+      mode !== 'text-model' &&
+      (mode !== 'acknowledged' || !!this.options.liveReply?.().trim())
+    );
+  }
   private async deliverLiveText(message: TypedMessage, signal: AbortSignal): Promise<boolean> {
     const { live } = this.options;
     const reply = profileText(this.options.liveReply?.() ?? '');
@@ -180,9 +189,7 @@ export class TypedConversation {
     if (
       message.input.attachments?.length ||
       !this.options.audio().callState.active ||
-      live.capabilities.typedInput === 'text-model' ||
-      (acknowledged && !reply.trim()) ||
-      !live.sendText
+      !this.supportsLiveText()
     )
       return false;
     const ready = await this.options.audio().waitForReady(signal);

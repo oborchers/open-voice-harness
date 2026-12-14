@@ -969,6 +969,103 @@ function reasonSelect(label: string) {
   return document.querySelector<HTMLElement>(`[role=dialog] [aria-label="${label}"]`)!;
 }
 
+test('the composer shows the server text route and blocks sending when no model is available', async () => {
+  const app = fakes();
+  reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  const problem = 'Configure a text model for the selected voice adapter.';
+  app.ports.api.liveSettings = async () => ({
+    ...(await read()),
+    typedInput: { direct: false, problem },
+  });
+  await render(app);
+  expect(page()).toContain(problem);
+  expect(named('Choose reasoning model and effort')).toBeUndefined();
+  const field = document.querySelector<HTMLTextAreaElement>('textarea')!;
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      field,
+      'Hello',
+    );
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect((get('Send') as HTMLButtonElement).disabled).toBe(true);
+  await push(() =>
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+  );
+  expect(field.value).toBe('Hello');
+});
+
+test('the composer shows an explicit dispatcher as a fixed model', async () => {
+  const app = fakes();
+  reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async () => ({
+    ...(await read()),
+    typedInput: { direct: false, model: 'dispatcher-fixture' },
+  });
+  await render(app);
+  expect(page()).toContain('dispatcher-fixture');
+  expect(named('Choose reasoning model and effort')).toBeUndefined();
+});
+
+test('direct GPT-Live text keeps the reasoning picker available during a call', async () => {
+  const app = fakes();
+  const f = reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async () => ({
+    ...(await read()),
+    typedInput: { direct: true, model: 'gpt-6-luna', selectable: true },
+  });
+  await render(app);
+  expect(page()).toContain('GPT-6 Luna · Medium');
+  f.set({
+    model: 'gpt-6.1-terra',
+    previousModel: 'gpt-6-luna',
+    changeId: 'live-switch',
+    status: 'pending',
+  });
+  await click('Start conversation');
+  expect(page()).toContain('Switching…');
+  await click('Choose reasoning model and effort');
+  expect(page()).toContain('Applies from the next answer');
+});
+
+test('Gemini text works at call startup while the settings refresh is pending', async () => {
+  const app = fakes();
+  voiceSettings(app);
+  const problem = 'Configure a text model for the selected voice adapter.';
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  let reads = 0;
+  const gate = Promise.withResolvers<void>();
+  app.ports.api.liveSettings = async () => {
+    if (reads++ > 0) await gate.promise;
+    return {
+      ...(await read()),
+      selected: 'gemini-live',
+      typedInput: { direct: true, problem },
+    };
+  };
+  await render(app);
+  expect(page()).toContain(problem);
+  try {
+    await click('Start conversation');
+    expect(reads).toBeGreaterThan(1);
+    expect(page()).not.toContain(problem);
+    const field = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    await push(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        field,
+        'Hello',
+      );
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect((get('Send') as HTMLButtonElement).disabled).toBe(false);
+  } finally {
+    await push(gate.resolve);
+  }
+});
+
 test('the composer exposes reasoning only for Responses and saves compatible model and effort choices', async () => {
   const app = fakes();
   const f = reasoningFixture(app, { responsesEffort: 'none' });

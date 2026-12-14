@@ -50,6 +50,8 @@ async function post(url: string, key: string, body: object): Promise<Response> {
   return response;
 }
 function terminalMessage(store: ReturnType<typeof start>['store'], id: TypedMessageId) {
+  const current = store.typed.get(id);
+  if (current && !['queued', 'running'].includes(current.state)) return Promise.resolve(current);
   return new Promise<TypedMessage>((resolve) => {
     const unsubscribe = store.subscribe((event) => {
       if (event.type !== 'conversation.message') return;
@@ -90,6 +92,7 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     path = '',
     reads = 0;
   let audioReceived!: () => void;
+  const toolResponse = Promise.withResolvers<unknown>();
   const received = new Promise<void>((resolve) => {
     audioReceived = resolve;
   });
@@ -115,6 +118,7 @@ test('Gemini example profile connects through local Gemini socket, clears playba
         if ((value['clientContent'] as { turnComplete?: boolean } | undefined)?.turnComplete)
           typedReply(ws);
         if (realtime?.audio) audioReceived();
+        if (value['toolResponse']) toolResponse.resolve(value['toolResponse']);
       },
     },
   });
@@ -146,6 +150,19 @@ test('Gemini example profile connects through local Gemini socket, clears playba
         .map(({ descriptor }) => descriptor.id),
     ).toEqual(['fake', 'gemini-live']);
     expect(reads).toBe(0);
+    const id = runtime.store.events(0)[0]!.sessionId;
+    const conversation = new URL(`/v1/conversations/${conversationId(id)}/`, runtime.url);
+    const messages = new URL('messages', conversation).href;
+    const offline = (await (
+      await post(messages, 'offline', { text: 'Antworte nach dem Auflegen.' })
+    ).json()) as TypedMessage;
+    expect(await terminalMessage(runtime.store, offline.id)).toMatchObject({
+      state: 'completed',
+      response: 'Datei gelesen.',
+    });
+    expect(reads).toBe(0);
+    expect(requests).toEqual([]);
+    expect(textTurns.splice(0)).toHaveLength(1);
     const connection = await client(runtime.url, cleanup);
     connection.ws.binaryType = 'arraybuffer';
     expect(reads).toBe(1);
@@ -170,9 +187,6 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     });
     const setup = requests[0]?.['setup'] as { systemInstruction: { parts: { text: string }[] } };
     expect(setup.systemInstruction.parts[0]?.text).toContain('Speak in the language "de-DE".');
-    const id = runtime.store.events(0)[0]!.sessionId;
-    const conversation = new URL(`/v1/conversations/${conversationId(id)}/`, runtime.url);
-    const messages = new URL('messages', conversation).href;
     const audioFrame = () => nextMessage(connection.ws, (value) => value instanceof ArrayBuffer);
     const audio = audioFrame();
     const input = { text: 'Hallo per Tastatur' };
@@ -189,7 +203,7 @@ test('Gemini example profile connects through local Gemini socket, clears playba
       id: typed.id,
       state: 'delivered',
     });
-    expect(runtime.store.conversations.history(id)).toMatchObject([
+    expect(runtime.store.conversations.history(id).slice(-1)).toMatchObject([
       { role: 'user', text: input.text, origin: 'typed', typedMessageId: typed.id },
     ]);
     const tail = audioFrame();
@@ -250,6 +264,15 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     expect(
       runtime.store.conversations.history(id).filter((entry) => entry.responseId === 'gemini_1_0'),
     ).toMatchObject([{ text: 'Hallo zurück.', hearing: 'played' }]);
+    remote!.send(
+      JSON.stringify({
+        toolCall: { functionCalls: [{ id: 'list-typed', name: 'agent_list', args: {} }] },
+      }),
+    );
+    expect(await toolResponse.promise).toMatchObject({
+      functionResponses: [{ id: 'list-typed', name: 'agent_list' }],
+    });
+    expect(runtime.store.calls(id)).toHaveLength(1);
     const change = nextMessage(
       connection.ws,
       (value) =>
@@ -293,19 +316,19 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     const playingBeforeFile = nextMessage(connection.ws, (value) => isType(value, 'outputStarted'));
     typedReply(remote!);
     await playingBeforeFile;
-    const upload = { name: 'memo.txt', mediaType: 'text/plain', data: btoa('hello') };
+    const upload = { name: 'photo.png', mediaType: 'image/png', data: btoa('image') };
     const attachment = (await (
       await post(new URL('attachments', conversation).href, 'upload', upload)
     ).json()) as ConversationAttachment;
     const withFile = (await (
-      await post(messages, 'file', { text: 'Lies die Datei', attachments: [attachment.id] })
+      await post(messages, 'image', { text: 'Was ist auf dem Bild?', attachments: [attachment.id] })
     ).json()) as TypedMessage;
     expect(await (await fetch(`${messages}/${withFile.id}`)).json()).toMatchObject({
       state: 'completed',
       response: 'Datei gelesen.',
     });
     expect(textTurns.map((turn) => turn.attachments)).toMatchObject([
-      [{ attachment: { id: attachment.id }, data: upload.data }],
+      [{ attachment: { id: attachment.id, kind: 'image' }, data: upload.data }],
     ]);
     expect(requests.filter((r) => (r['realtimeInput'] as { text?: string })?.text)).toEqual([
       { realtimeInput: input },
@@ -431,6 +454,15 @@ test('typed Gemini input queues through slow startup and reconnect, and fails on
   try {
     const session = runtime.store.events(0)[0]!.sessionId;
     const messages = new URL(`/v1/conversations/${conversationId(session)}/messages`, runtime.url);
+    const outside = (await (
+      await post(messages.href, 'without-model', { text: 'Text ohne Anruf' })
+    ).json()) as TypedMessage;
+    const missing = await terminalMessage(runtime.store, outside.id);
+    expect(missing.state).toBe('failed');
+    expect(missing.error).toContain('Configure a text model');
+    expect(
+      await (await fetch(new URL('/v1/settings/live?catalog=false', runtime.url))).json(),
+    ).toMatchObject({ typedInput: { direct: true, problem: missing.error } });
     const first = observeSetup();
     const call = client(runtime.url, cleanup);
     const socket = await first;
@@ -446,6 +478,16 @@ test('typed Gemini input queues through slow startup and reconnect, and fails on
     const { ws } = await call;
     expect((await delivered).state).toBe('delivered');
     expect(requests.at(-1)).toEqual({ realtimeInput: input });
+    const upload = new URL('attachments', new URL('./', messages));
+    const image = (await (
+      await post(upload.href, 'image', { name: 'photo.png', mediaType: 'image/png', data: 'YWJj' })
+    ).json()) as ConversationAttachment;
+    const withImage = (await (
+      await post(messages.href, 'without-image-model', { text: '', attachments: [image.id] })
+    ).json()) as TypedMessage;
+    const imageFailure = await terminalMessage(runtime.store, withImage.id);
+    expect(imageFailure.state).toBe('failed');
+    expect(imageFailure.error).toContain('Configure a text model');
 
     const renewed = observeSetup();
     socket.message(

@@ -235,7 +235,8 @@ test('summary and dispatcher each resolve their own credentials independently of
   const { spyOn } = await import('bun:test');
   const { effectiveConfig } = await import('@ovh/core');
   const { conversationSummary } = await import('../../packages/server/src/bootstrap/summary');
-  const { typedModel } = await import('../../packages/server/src/bootstrap/typed-model');
+  const { requireTextModel, typedModelRoute } =
+    await import('../../packages/server/src/bootstrap/typed-model');
   const { secretStore } = await import('../../packages/server/src/platform/secrets');
   const { harness } = await import('../unit/helpers');
   const { modelTurn } = await import('../model-turn');
@@ -289,7 +290,7 @@ test('summary and dispatcher each resolve their own credentials independently of
           }),
         ]);
         expect(authorization.at(-1)).toBe('Bearer fixture-profile-only');
-        await typedModel(profile, { home: folder })
+        await requireTextModel(typedModelRoute(profile, undefined, { home: folder }))
           .turn(modelTurn(), new AbortController().signal)
           .catch(() => {});
         expect(authorization.at(-1)).toBe('Bearer fixture-openai-only');

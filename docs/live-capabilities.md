@@ -205,7 +205,8 @@ and identifies sources that cannot fit.
 
 ## Text inference
 
-This matrix applies to `profile.dispatcher` and the built-in agent's `model`.
+This matrix applies to `profile.dispatcher`, the built-in agent's `model`, and
+the GPT-Live Responses fallback for separate typed replies.
 Provider references were checked on 2026-12-12. Protocol probes are offline and
 inspect actual HTTP requests from the SDK. Live probes inspect the request for
 each model and transport, including omitted, explicit and disabled options.
@@ -214,6 +215,7 @@ Invalid combinations must fail before creating a provider connection.
 | Endpoint | Model selection | Transport | Settings and limits | Offline conformance |
 | --- | --- | --- | --- | --- |
 | [OpenAI Responses][text-responses] | Default for `openai`. Select any supported model ID. GPT-5.1 covers reasoning and function calls. | HTTP with server-sent events by default. Set `stream = false` for JSON. | Output tokens, reasoning effort, text verbosity, storage and sampling where the model supports it. The API has no stop sequences, seed, top-k or frequency/presence penalty fields. | `model-responses.test.ts` checks the default request, incremental text, completion, partial arguments, abort and replay with `store = false`. |
+| [GPT-Live Responses fallback][text-luna] | Uses `responsesModel` and the Live credential when no dispatcher is configured. GPT-6 Luna accepts image input. | Responses over HTTP with server-sent events for both Live voice transports. | `responsesEffort` selects reasoning effort. Separate inference uses the local tool catalog. | `typed-messages.test.ts` checks the endpoint, model, credential, reasoning, image bytes and dispatcher priority. |
 | [OpenAI Chat Completions][text-chat] | Select `api = "chat-completions"`. GPT-4.1 covers sampling and tool calls. | HTTP with server-sent events or JSON. | Sampling, penalties, seed, stop sequences and output tokens depend on the model. The endpoint has no top-k field. Use the model's documented reasoning effort and text verbosity where supported. | `model-provider.test.ts` checks the endpoint, generation fields, usage and tool exchange. |
 | [OpenRouter Chat Completions][text-openrouter] | Default with `openai-compatible`. Select a model with the required parameters and tool support, for example DeepSeek V4 Flash. | HTTP with server-sent events or JSON. | OpenRouter routes parameters according to model and provider. Use `reasoning_enabled` or `reasoning_effort` for models that accept them. | `model-provider.test.ts` checks reasoning settings, function arguments and replay of indexed reasoning details. |
 | [Ollama OpenAI endpoints][text-ollama] | Chat Completions is the default with `openai-compatible`. Opt into `api = "responses"` on a server that supports it. Choose an installed, tool-capable model, for example Gemma 4 or GPT-OSS. | HTTP with server-sent events or JSON. | Chat uses `max_tokens` and supports model-defined thinking effort. Use `store = false` on Ollama's stateless Responses endpoint. Ollama documents that stateful Responses and built-in web search are unavailable there. | `model-provider.test.ts` and `model-responses.test.ts` check both endpoints without credentials or network calls to Ollama. |
@@ -236,6 +238,12 @@ existing parallel execution policy. The client dispatcher uses its tool decision
 without publishing its internal model text. The typed thread and built-in
 agent panel receive display text while inference runs.
 
+Gemini Live sends plain typed messages over its active WebSocket using
+`realtimeInput.text`. The adapter configures a Live audio model and has no
+separate text model selection. Use a dispatcher for images and out-of-call
+text. The fake Gemini peer in `gemini-live.test.ts` checks typed delivery, tool
+responses, routing to text inference and the error when a text model is missing.
+
 A browser reconnect reads the latest typed message or task state from OVH.
 The connection to the text provider stays open while a browser reconnects.
 The HTTP transports here supply no stream-resumption cursor. A lost provider
@@ -244,6 +252,7 @@ releases the queue. An already dispatched effect remains subject to its own
 journal outcome.
 
 [text-responses]: https://developers.openai.com/api/reference/resources/responses/methods/create
+[text-luna]: https://developers.openai.com/api/docs/models/gpt-6-luna
 [text-chat]: https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create
 [text-openrouter]: https://openrouter.ai/docs/api/reference/parameters
 [text-ollama]: https://docs.ollama.com/api/openai-compatibility

@@ -141,7 +141,22 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
     return {
       ...resolveDetection(input, input.detection, 'local'),
       connection: input.connection,
-      ...(delegationSelection ? { delegationSelection } : {}),
+      ...(delegationSelection
+        ? {
+            delegationSelection,
+            textModel: {
+              credentialSlot: 'api_key',
+              config: {
+                adapter: 'openai',
+                api: 'responses',
+                model: delegationSelection.model,
+                ...(delegationSelection.reasoningEffort === undefined
+                  ? {}
+                  : { reasoning_effort: delegationSelection.reasoningEffort }),
+              },
+            },
+          }
+        : {}),
       transport: input.transport,
       capabilities: gptCapabilities(input),
       offerTools: true,

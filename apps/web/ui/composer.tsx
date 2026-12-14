@@ -35,10 +35,12 @@ function Field({
   draft,
   disabled,
   placeholder,
+  sendDisabled,
 }: {
   draft: Draft;
   disabled: boolean;
   placeholder: string;
+  sendDisabled: boolean;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [wrapped, setWrapped] = useState(false);
@@ -69,7 +71,7 @@ function Field({
       onKeyDown={(event) => {
         if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
         event.preventDefault();
-        draft.send();
+        if (!sendDisabled) draft.send();
       }}
       className={cn(
         'max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50',
@@ -176,57 +178,99 @@ function Mute({ muted, toggle }: { muted: boolean; toggle: (() => void) | undefi
   );
 }
 
+function ConversationControls(props: ComposerProps) {
+  if (!props.inCall && !props.start && !props.stopMessage) return null;
+  return (
+    <div
+      className="flex flex-wrap justify-center gap-2"
+      role="group"
+      aria-label="Conversation controls"
+    >
+      <CallControls {...props} />
+      {props.stopMessage && <Button onClick={props.stopMessage}>Stop message</Button>}
+    </div>
+  );
+}
+
 /** The one input row, shared by typing, attaching and the call. */
 export function Composer(props: ComposerProps) {
-  const { draft, bare, busy = false } = props;
-  const content = !!draft.text.trim() || !!draft.files.length;
+  const typed = props.livePreferences?.settings?.typedInput;
+  const direct = props.inCall && typed?.direct === true && !props.draft.files.length;
+  const problem = props.asked || direct ? undefined : typed?.problem;
   return (
     <div
       className={cn(
         'space-y-2 text-left',
-        bare ? 'w-full' : 'shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
+        props.bare ? 'w-full' : 'shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
       )}
     >
       <Status {...props} />
-      {(props.inCall || props.start || props.stopMessage) && (
-        <div
-          className="flex flex-wrap justify-center gap-2"
-          role="group"
-          aria-label="Conversation controls"
-        >
-          <CallControls {...props} />
-          {props.stopMessage && <Button onClick={props.stopMessage}>Stop message</Button>}
-        </div>
+      {problem && (
+        <p role="status" className="mx-auto max-w-3xl px-2 text-sm text-muted">
+          {problem}
+        </p>
       )}
+      <ConversationControls {...props} />
       <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
-        <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
-        <div className="flex flex-wrap items-end gap-1">
-          <AttachMenu
-            touch={props.touch}
-            accept={draft.accept}
-            disabled={busy || draft.sending || !!props.asked}
-            add={draft.add}
-          />
-          <Field draft={draft} disabled={busy} placeholder={placeholder(props)} />
-          {content && (
-            <IconButton
-              label="Send"
-              variant="primary"
-              onClick={draft.send}
-              disabled={draft.sending || busy}
-            >
-              <ArrowUp className="size-5" />
-            </IconButton>
-          )}
-        </div>
-        {props.livePreferences && (
-          <ReasoningPicker
-            preferences={props.livePreferences}
-            inCall={props.inCall}
-            disabled={busy}
-          />
-        )}
+        <MessageEntry composer={props} blocked={!!problem} noAttachments={!!typed?.problem} />
+        <TextModelChoice composer={props} direct={direct} />
       </div>
     </div>
   );
+}
+
+function MessageEntry({
+  composer,
+  blocked,
+  noAttachments,
+}: {
+  composer: ComposerProps;
+  blocked: boolean;
+  noAttachments: boolean;
+}) {
+  const { draft, busy = false, touch, asked } = composer;
+  const content = !!draft.text.trim() || !!draft.files.length;
+  const sendDisabled = busy || draft.sending || blocked;
+  return (
+    <>
+      <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
+      <div className="flex flex-wrap items-end gap-1">
+        <AttachMenu
+          touch={touch}
+          accept={draft.accept}
+          disabled={busy || draft.sending || !!asked || noAttachments}
+          add={draft.add}
+        />
+        <Field
+          draft={draft}
+          disabled={busy}
+          placeholder={placeholder(composer)}
+          sendDisabled={sendDisabled}
+        />
+        {content && (
+          <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
+            <ArrowUp className="size-5" />
+          </IconButton>
+        )}
+      </div>
+    </>
+  );
+}
+
+function TextModelChoice({ composer, direct }: { composer: ComposerProps; direct: boolean }) {
+  const { livePreferences, asked, inCall, busy = false } = composer;
+  if (!livePreferences || asked) return null;
+  const typed = livePreferences.settings?.typedInput;
+  if (!typed || typed.selectable)
+    return (
+      <ReasoningPicker
+        preferences={livePreferences}
+        inCall={inCall}
+        disabled={busy}
+        textOnly={!!typed && !direct}
+      />
+    );
+  return typed.model && !direct ? (
+    <p className="truncate px-4 pb-2 text-sm text-muted">{typed.model}</p>
+  ) : null;
 }

@@ -11,6 +11,12 @@ settings as built-in agents. It supports Anthropic, OpenAI and compatible
 endpoints, including local endpoints without a key. GPT-Live uses its own
 credential for audio.
 
+Client delegation always requires an explicit `profile.dispatcher`. It also
+uses that dispatcher for separate typed replies. With Responses delegation and
+no dispatcher configured, GPT-Live instead uses its own Responses model and
+credential for separate text inference. This fallback does not handle client
+delegation.
+
 ## Request formation
 
 OVH uses a 600 ms quiet interval to form spoken requests. If a transcript

@@ -468,13 +468,10 @@ function runtimeApi(
       browserEffectiveConfig(loaded, ports.liveRegistry, access.settings.earcons.get()),
     ruleFiles: () => runtimes.current().ruleFiles,
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
-    ...auditedSettings(
-      access.settings,
-      loaded.config,
-      store,
-      runtimes.id,
-      liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity),
-    ),
+    ...auditedSettings(access.settings, loaded.config, store, runtimes.id, {
+      selection: liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity),
+      typedInput: (id) => runtimes.peek(id)?.typedInput(),
+    }),
     approvals: approvalSettings(store, loaded, runtimes.id),
     ...browserPages(loaded, ports.secrets, {
       ...browser,

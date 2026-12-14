@@ -34,7 +34,7 @@ import { identity } from '../platform/runtime';
 import { scheduler } from '../platform/provider';
 import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
-import { typedModel } from './typed-model';
+import { noTextModel, requireTextModel, typedModelRoute } from './typed-model';
 export interface RuntimePorts {
   hearingCapture?: HearingCapture | undefined;
   liveDefinitions?: readonly RegisteredLiveAdapter[];
@@ -45,6 +45,7 @@ export interface RuntimePorts {
   earconAssets?: AudioWelcome['earconAssets'] | (() => NonNullable<AudioWelcome['earconAssets']>);
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
+  textModelHttp?: import('@ovh/core/contracts').ModelHttp;
   /** Test seam for the live connection. Adapter extensions use liveDefinitions. */
   live?: (id: SessionId) => LiveAdapter;
   dispatcherModel?: import('@ovh/core/contracts').ModelProvider;
@@ -307,7 +308,7 @@ function attachTyped(
   owned: ReturnType<typeof ownedVoice>,
   options: {
     loaded: ReturnType<typeof configuration>;
-    ports: RuntimePorts;
+    ports: VoiceRuntimePorts;
     store: Store;
     sessionId: SessionId;
     files: AttachmentFiles;
@@ -315,16 +316,26 @@ function attachTyped(
 ) {
   const { loaded, ports, store, sessionId, files } = options;
   const { services, gate, live, agentControl, callToolPolicy } = owned;
+  const route = () => {
+    const configured = loaded.config.values.profile;
+    const call = owned.callProfile();
+    const profile =
+      owned.audio.callActive && call.live.adapter !== configured.live.adapter ? call : configured;
+    return typedModelRoute(
+      profile,
+      ports.liveRegistry.resolveLive(profile),
+      { home: loaded.home, ...ports.secrets },
+      ports.textModelHttp,
+    );
+  };
+  const override = ports.textModel ?? ports.dispatcherModel;
   const typed = new TypedConversation({
     store,
     session: sessionId,
     files,
     next: () => identity.next('txt'),
     now: () => clock.now(),
-    model: () =>
-      ports.textModel ??
-      ports.dispatcherModel ??
-      typedModel(owned.callProfile(), { home: loaded.home, ...ports.secrets }),
+    model: () => override ?? requireTextModel(route()),
     tools: () =>
       services.tools
         .modelDefinitions()
@@ -349,6 +360,22 @@ function attachTyped(
       return owned.audio;
     },
     typed,
+    typedInput: (): NonNullable<import('@ovh/core/contracts').LiveSettings['typedInput']> => {
+      const direct = typed.supportsLiveText();
+      const selected = route();
+      if (override) return { direct };
+      return selected
+        ? {
+            direct,
+            model: selected.model,
+            ...(selected.source === 'live-adapter' &&
+            (!owned.audio.callActive ||
+              owned.callProfile().live.adapter === loaded.config.values.profile.live.adapter)
+              ? { selectable: true }
+              : {}),
+          }
+        : { direct, problem: noTextModel };
+    },
     close(deleted = false) {
       typed.close();
       owned.close(deleted);

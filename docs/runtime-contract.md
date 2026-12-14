@@ -321,10 +321,11 @@ responsesModel = "gpt-6-luna"
 ```
 
 `responsesModel` selects the OpenAI-hosted Responses model. Set
-`profile.backend_prompt` to supply its instructions. Client delegation and
-typed messages requiring model inference use `profile.dispatcher` with a
-separate model and credential. Direct live text delivery needs no dispatcher.
-Agent models are configured under `profile.agents`.
+`profile.backend_prompt` to supply its instructions. Client delegation
+requires `profile.dispatcher`. For separate typed replies, an explicit
+dispatcher uses its own model and credential. Without one, GPT-Live in
+Responses mode uses `responsesModel` and the Live credential. Direct live text
+delivery needs no dispatcher. Agent models are configured under `profile.agents`.
 
 Set `store = true` in `[profile.live.adapters.gpt-live.options]` to let
 OpenAI store a recording. When you return to the conversation, WebSocket and

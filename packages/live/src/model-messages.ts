@@ -30,6 +30,7 @@ function attachmentMessage(
   { attachment, load, external, historical }: ModelAttachmentSource,
   endpoint: string,
   canDelegate: boolean,
+  imageInput: boolean,
 ): ModelMessage {
   // Chat providers differ in text-file support. Quote text documents explicitly.
   if (
@@ -47,7 +48,11 @@ function attachmentMessage(
       }),
     };
   }
-  if (!supportsNative(attachment, endpoint)) {
+  if (attachment.kind === 'image' && !imageInput && !historical)
+    throw new InputError(
+      'The selected text model cannot read images. Choose a model that supports images and resend the attachment.',
+    );
+  if ((attachment.kind === 'image' && !imageInput) || !supportsNative(attachment, endpoint)) {
     const reason = `${attachment.name} (${attachment.mediaType}) is unavailable as a file input for ${endpoint}. The original remains downloadable.`;
     if (!historical && !canDelegate) throw new InputError(reason);
     return {
@@ -90,6 +95,7 @@ export function modelMessages(
   adapter: ModelConfig['adapter'] = 'openai',
   responses = false,
   sources: readonly ModelAttachmentSource[] = [],
+  imageInput = true,
 ): ModelMessage[] {
   const result: ModelMessage[] = [{ role: 'user', content: input.task }];
   if (input.summary)
@@ -97,8 +103,11 @@ export function modelMessages(
   const canDelegate = input.tools.some(({ name }) => name === 'agent_submit');
   const endpoint = responses ? 'responses' : adapter;
   for (const { data, ...attachment } of input.attachments ?? [])
-    result.push(attachmentMessage({ ...attachment, load: () => data }, endpoint, canDelegate));
-  for (const source of sources) result.push(attachmentMessage(source, endpoint, canDelegate));
+    result.push(
+      attachmentMessage({ ...attachment, load: () => data }, endpoint, canDelegate, imageInput),
+    );
+  for (const source of sources)
+    result.push(attachmentMessage(source, endpoint, canDelegate, imageInput));
   for (const [step, exchange] of input.exchanges.entries()) {
     if (exchange.results.length !== exchange.response.toolCalls.length)
       throw new Error('Model history requires one envelope per call');
