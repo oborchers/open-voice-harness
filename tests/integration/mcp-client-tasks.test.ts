@@ -331,6 +331,13 @@ for (const restart of [false, true]) {
     expect(items).toMatchObject([
       {
         id: receiptId(receipt),
+        text: '',
+        toolEvent: { kind: 'tool_result', state: 'completed' },
+      },
+      {
+        id: String(entry.sequence),
+        replyTo: receiptId(receipt),
+        time: entry.time,
         text: answer,
         toolEvent: {
           kind: 'task_reply',
