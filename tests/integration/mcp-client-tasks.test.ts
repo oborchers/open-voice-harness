@@ -38,6 +38,7 @@ interface ServerOptions {
   taskId?: string;
   answer?: string;
   content?: JsonValue[];
+  omitStructured?: boolean;
   ttlMs?: number;
   refuseCancel?: boolean;
   immediate?: boolean;
@@ -150,13 +151,15 @@ function taskServer(options: ServerOptions = {}) {
           result: {
             resultType: 'complete',
             content: options.content ?? [{ type: 'text', text: answerText }],
-            structuredContent: {
-              id: taskId,
-              name: 'research',
-              answer: answerText,
-              ansage: acknowledgement,
-              done: true,
-            },
+            ...(!options.omitStructured && {
+              structuredContent: {
+                id: taskId,
+                name: 'research',
+                answer: answerText,
+                ansage: acknowledgement,
+                done: true,
+              },
+            }),
           },
         });
       if (state === 'cancelled')
@@ -321,17 +324,7 @@ for (const restart of [false, true]) {
     );
     expect(items).toMatchObject([
       {
-        toolEvent: { kind: 'tool_call', source: 'sessions', tool: 'ask_session', state: 'running' },
-      },
-      {
-        toolEvent: {
-          kind: 'tool_result',
-          source: 'sessions',
-          tool: 'ask_session',
-          state: 'completed',
-        },
-      },
-      {
+        id: receiptId(receipt),
         text: answer,
         toolEvent: {
           kind: 'task_reply',
@@ -369,21 +362,29 @@ test.each([
       done: true,
     }),
   },
-])('delivers $name', async ({ content, text }) => {
-  const app = setup({ content: [...content] });
+  {
+    name: 'a completion message when there is no text or structured content',
+    content: [],
+    omitStructured: true,
+  },
+])('delivers $name', async ({ content, text, omitStructured }) => {
+  const app = setup({ content: [...content], ...(omitStructured ? { omitStructured } : {}) });
   const { receipt } = await ask(app);
   const id = app.runtime.messages.ports.sessionId;
   const done = delivered(app.runtime, id);
   app.server.set('completed');
   await done;
-  expect(notices(app.runtime, id)[0]?.data.text).toBe(text);
+  expect(notices(app.runtime, id)[0]?.data.text).toBe(
+    text ??
+      `Task completed. Read the full result with mcp_tasks using call_id ${receiptId(receipt)}.`,
+  );
   const lookup = outcome(
     await app.runtime.tools.invoke('mcp_tasks', { call_id: receiptId(receipt), offset: 0 }),
   ).result as { result: { output: string } };
-  expect(JSON.parse(lookup.result.output)).toMatchObject({
-    content,
-    structuredContent: { answer },
-  });
+  const saved = JSON.parse(lookup.result.output);
+  expect(saved).toMatchObject({ content });
+  if (omitStructured) expect(saved.structuredContent).toBeUndefined();
+  else expect(saved.structuredContent).toMatchObject({ answer });
 });
 
 for (const [state, text] of [

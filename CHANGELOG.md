@@ -6,6 +6,7 @@
 
 - MCP Task replies arrive as readable text from the server in voice calls and the conversation view. The complete result stays available through `mcp_tasks`.
 - The conversation shows tool and background agent activity as compact rows with expandable details.
+- Conversation transcript entries support optional `toolEvent` metadata and a `tool_delivery` kind for delivery tracking.
 
 ## v0.7.0
 

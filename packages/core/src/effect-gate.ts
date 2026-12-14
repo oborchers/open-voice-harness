@@ -75,8 +75,7 @@ export class EffectGate {
     if (this.closed) return;
     const signal = options.signal;
     signal?.throwIfAborted();
-    const source = this.options.toolSource?.(voiceToolName(input.name, input.input));
-    const { call, fresh } = this.journal.prepare(source ? { ...input, source } : input);
+    const { call, fresh } = this.prepare(input);
     if (!fresh) return this.repeat(call, input);
     const cancel = () => {
       if (!this.closed) this.journal.cancel(call.id);
@@ -100,6 +99,10 @@ export class EffectGate {
     } finally {
       signal?.removeEventListener('abort', cancel);
     }
+  }
+  private prepare(input: Omit<ToolCallData, 'result'>) {
+    const source = this.options.toolSource?.(voiceToolName(input.name, input.input));
+    return this.journal.prepare(source && source !== 'mcp:catalog' ? { ...input, source } : input);
   }
   private directApprovalDenial(name: string): string | undefined {
     if (this.options.approval?.required(name)) return noApprovalChannel;

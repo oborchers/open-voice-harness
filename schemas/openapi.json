@@ -12981,10 +12981,16 @@
           "tool": {
             "type": "string"
           },
+          "title": {
+            "type": "string"
+          },
+          "callId": {
+            "$ref": "#/components/schemas/CallId"
+          },
           "state": {
             "enum": [
-              "requested",
               "running",
+              "waiting_reply",
               "completed",
               "failed",
               "cancelled",

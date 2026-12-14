@@ -20,7 +20,10 @@ interface Now {
 function content(item: ThreadItem): ThreadMessageLike['content'] {
   const tool = item.toolEvent;
   if (!tool) return [{ type: 'text', text: item.text }];
-  const details = [tool.detail, tool.kind === 'agent_result' ? item.text : '']
+  const details = [
+    tool.detail,
+    tool.kind === 'agent_result' || tool.kind === 'task_reply' ? item.text : '',
+  ]
     .filter(Boolean)
     .join('\n\n');
   return [
@@ -44,7 +47,7 @@ function converter({ liveId, playingId, inCall }: Now) {
     content: content(item),
     metadata: {
       custom: {
-        time: item.time,
+        time: item.replyTime ?? item.time,
         ...(item.playback ? { playback: item.playback } : {}),
         speaking: item.id === playingId,
         ...(item.source ? { source: item.source } : {}),

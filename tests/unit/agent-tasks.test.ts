@@ -236,6 +236,10 @@ test('failed startup is reported once and retry can start later without repeatin
   await flush();
   await flush();
   expect(s.agents.result(accepted.taskId).state).toBe('failed');
+  expect(s.store.conversations.voiceHistory(s.session.id).at(-1)).toMatchObject({
+    toolEvent: { kind: 'agent_result', state: 'failed' },
+    text: 'The start could not be confirmed.',
+  });
   expect(s.signals).toEqual(['pause']);
   const started = s.agents.start('worker');
   expect(started).rejects.toThrow('no executable');

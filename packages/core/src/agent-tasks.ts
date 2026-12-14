@@ -39,7 +39,7 @@ import type { PendingInputs } from './pending-input';
 import { parseAgentEvent } from './validation';
 import { activityData } from './agent-presentation';
 import { resolveAgentAttachments } from './agent-attachments';
-import { toolTranscript } from './tool-transcript';
+import { agentCallTranscript } from './tool-transcript';
 
 type StoredTaskResult = AgentResult & Pick<Task['data'], 'agent' | 'title'>;
 
@@ -160,17 +160,22 @@ export class AgentTasks {
           resumeSessionId = this.resumeReference(name, target, options.resumeTaskId, options.owner);
         created = true;
         const taskId = parseId('task', this.ports.ids.next('task'));
+        const title = taskTitle(prompt, name);
         this.write(taskId, 'starting', {
           agentId: target.id,
           agent: name,
           principal: target.principal,
           ...(options?.owner ? { requester: options.owner } : {}),
           createdAt: this.ports.clock.now(),
-          title: taskTitle(prompt, name),
+          title,
           output: '',
           attachments,
           noticePending: false,
         });
+        this.ports.store.transcript(
+          this.ports.sessionId,
+          agentCallTranscript({ id: taskId, data: { agent: name, title } }, 'agent_submit', prompt),
+        );
         return { state: 'accepted', taskId, startState: 'starting' } as const;
       },
     );
@@ -430,16 +435,7 @@ export class AgentTasks {
     const target = this.forTask(task);
     if (!target.backend.capabilities.steer) throw new Error('Steering unavailable');
     await target.backend.steer(taskId, prompt);
-    this.ports.store.transcript(task.sessionId, {
-      ...toolTranscript({
-        kind: 'agent_call',
-        source: task.data.agent,
-        tool: 'agent_steer',
-        state: 'running',
-        detail: prompt,
-      }),
-      taskId,
-    });
+    this.ports.store.transcript(task.sessionId, agentCallTranscript(task, 'agent_steer', prompt));
   }
   private event(target: Target, value: AgentEvent): void {
     const event = parseAgentEvent(value);

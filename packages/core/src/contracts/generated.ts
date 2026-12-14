@@ -3690,9 +3690,11 @@ export interface TranscriptToolEvent {
   kind: "tool_call" | "tool_result" | "task_reply" | "agent_call" | "agent_result";
   source?: string;
   tool: string;
+  title?: string;
+  callId?: CallId;
   state:
-    | "requested"
     | "running"
+    | "waiting_reply"
     | "completed"
     | "failed"
     | "cancelled"

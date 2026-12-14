@@ -7122,10 +7122,12 @@
         },
         "source": { "type": "string" },
         "tool": { "type": "string" },
+        "title": { "type": "string" },
+        "callId": { "$ref": "#/$defs/CallId" },
         "state": {
           "enum": [
-            "requested",
             "running",
+            "waiting_reply",
             "completed",
             "failed",
             "cancelled",

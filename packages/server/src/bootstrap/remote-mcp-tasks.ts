@@ -1,5 +1,5 @@
 import { externalEnvelope, type Messages, type Store } from '@ovh/core';
-import { diagnosticMessage, textPage } from '@ovh/core/contracts';
+import { diagnosticMessage, parseId, textPage } from '@ovh/core/contracts';
 import type {
   Clock,
   JsonValue,
@@ -334,6 +334,7 @@ export class RemoteMcpTasks implements McpTaskPort {
       }),
       {
         kind: 'task_reply',
+        callId: parseId('call', callId),
         source: task.server,
         tool: task.tool,
         state,

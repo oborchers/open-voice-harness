@@ -9,6 +9,7 @@ export interface ThreadItem {
   source?: 'Agent request' | 'Task update' | 'Agent message' | 'Agent result';
   text: string;
   toolEvent?: TranscriptEntry['toolEvent'];
+  replyTime?: string;
   time: string;
   /** Absent once all of it is known to have been played, and for the user's own words. */
   playback?: Playback;
@@ -72,6 +73,7 @@ function threadItem(
         ? { source: source(entry) }
         : {}),
     text: entry.text,
+    ...(entry.toolEvent?.kind === 'task_reply' ? { replyTime: entry.time } : {}),
     time: entry.time,
     ...playback(entry),
     fresh,
@@ -80,6 +82,37 @@ function threadItem(
 }
 
 type VoiceItem = { entry: TranscriptEntry; item: ThreadItem };
+type ToolRow = { item: ThreadItem; startDetail: string };
+
+function toolKey({ toolEvent, taskId }: TranscriptEntry): string | undefined {
+  if (!toolEvent) return;
+  const { kind, callId, tool } = toolEvent;
+  if (kind === 'tool_call' || kind === 'tool_result' || kind === 'task_reply') return callId;
+  if (kind === 'agent_result' || (kind === 'agent_call' && tool === 'agent_submit')) return taskId;
+}
+
+/** Match outcomes even when speech or other calls occurred in between. */
+function mergeToolRow(
+  rows: Map<string, ToolRow>,
+  entry: TranscriptEntry,
+  item: ThreadItem,
+): boolean {
+  const key = toolKey(entry);
+  if (!key || !item.toolEvent) return false;
+  const prior = rows.get(key);
+  if (!prior) {
+    item.id = key;
+    const start = item.toolEvent.kind === 'tool_call' || item.toolEvent.kind === 'agent_call';
+    rows.set(key, { item, startDetail: start ? (item.toolEvent.detail ?? '') : '' });
+    return false;
+  }
+  const detail = [prior.startDetail, item.toolEvent.detail].filter(Boolean).join('\n\n');
+  prior.item.toolEvent = { ...item.toolEvent, ...(detail ? { detail } : {}) };
+  prior.item.text = item.text;
+  if (item.replyTime) prior.item.replyTime = item.replyTime;
+  prior.item.fresh ||= item.fresh;
+  return true;
+}
 
 function voiceKey(entry: TranscriptEntry): string | undefined {
   const id = voiceContributionId(entry);
@@ -94,27 +127,45 @@ function appendFragment(item: ThreadItem, entry: TranscriptEntry, fresh: boolean
   Object.assign(item, playback(entry));
 }
 
+function visibleEntries(
+  history: readonly TranscriptEntry[],
+  live: Record<number, TranscriptEntry>,
+  conversationId: string,
+): TranscriptEntry[] {
+  const bySequence = new Map<number, TranscriptEntry>();
+  for (const entry of [...history, ...Object.values(live)])
+    if (entry.conversationId === conversationId && entry.kind !== 'tool_delivery')
+      bySequence.set(entry.sequence, entry);
+  const entries = [...bySequence.values()].sort((a, b) => a.sequence - b.sequence);
+  const representedTasks = new Set(
+    entries
+      .filter(
+        ({ toolEvent }) => toolEvent?.kind === 'agent_call' || toolEvent?.kind === 'agent_result',
+      )
+      .map(({ taskId }) => taskId),
+  );
+  return entries.filter(
+    ({ kind, taskId }) => kind !== 'task_notice' || !representedTasks.has(taskId),
+  );
+}
+
 export function threadItems(
   history: readonly TranscriptEntry[],
   live: Record<number, TranscriptEntry>,
   conversationId: string,
   typed: Record<string, TypedMessage> = {},
 ): ThreadItem[] {
-  const bySequence = new Map<number, TranscriptEntry>();
   const known = new Set(history.map((entry) => entry.sequence));
-  for (const entry of [...history, ...Object.values(live)])
-    if (entry.conversationId === conversationId && entry.kind !== 'tool_delivery')
-      bySequence.set(entry.sequence, entry);
+  const entries = visibleEntries(history, live, conversationId);
   const answered = new Set(
-    [...bySequence.values()]
-      .filter((entry) => entry.role === 'assistant')
-      .map((entry) => entry.typedMessageId),
+    entries.filter((entry) => entry.role === 'assistant').map((entry) => entry.typedMessageId),
   );
   const items: ThreadItem[] = [];
   const identified = new Map<string, ThreadItem>();
+  const tools = new Map<string, ToolRow>();
   const recent = new Map<TranscriptEntry['role'], VoiceItem>();
   let previous: TranscriptEntry | undefined;
-  for (const entry of [...bySequence.values()].sort((a, b) => a.sequence - b.sequence)) {
+  for (const entry of entries) {
     const key = voiceKey(entry);
     const prior = recent.get(entry.role);
     const match = key
@@ -125,7 +176,7 @@ export function threadItems(
     const fresh = !known.has(entry.sequence) && entry.origin !== 'typed';
     const item = match ?? threadItem(entry, fresh, typed);
     if (match) appendFragment(match, entry, fresh);
-    else items.push(item);
+    else if (!mergeToolRow(tools, entry, item)) items.push(item);
     if (key) identified.set(key, item);
     if (entry.origin === 'voice') recent.set(entry.role, { entry, item });
     else recent.clear();

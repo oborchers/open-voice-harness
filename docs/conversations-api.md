@@ -73,6 +73,15 @@ Their `text` is the readable question or task status, never the serialized runti
 record. `requestId` links an input request and `taskId` links its task when known.
 Both retain `messageId` for delivery tracking. Ordinary entries can omit `kind`.
 
+Optional `toolEvent` metadata describes a tool call, tool result, delayed task
+reply, background agent start or agent result. It includes the tool and state,
+and may include a source and expandable detail. Match tool calls to their
+results through `toolEvent.callId`, and agent submissions to their results
+through `taskId`. The conversation view updates the existing row when a result
+arrives. Delayed task replies keep their own row with readable `text`.
+Entries with `kind: tool_delivery` track delivery of a result already represented
+by its tool event. Clients can omit that duplicate from the conversation view.
+
 `hearing: received` means the runtime received user input. `uncertain` means
 there is no complete playback evidence. Voice assistant text and agent results are
 initially stored as uncertain. `interrupted` means a provider turn with a

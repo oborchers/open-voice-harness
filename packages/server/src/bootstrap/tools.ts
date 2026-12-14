@@ -108,6 +108,9 @@ function toolBoundary(
     },
   };
 }
+function createGate(options: ConstructorParameters<typeof EffectGate>[0], mcp: McpTools) {
+  return new EffectGate({ ...options, toolSource: (name) => mcp.source(name) });
+}
 export function toolServices(
   store: Store,
   sessionId: SessionId,
@@ -161,18 +164,7 @@ export function toolServices(
     httpBridge: http.bridge,
     approval,
     createGate: () =>
-      new EffectGate({
-        store,
-        sessionId,
-        identity,
-        executor: tools,
-        boundary,
-        approval,
-        toolSource: (name) => {
-          const source = mcp.source(name);
-          if (source !== 'mcp:catalog') return source;
-        },
-      }),
+      createGate({ store, sessionId, identity, executor: tools, boundary, approval }, mcp),
     bind(effectGate: EffectGate) {
       gate = effectGate;
       return {
