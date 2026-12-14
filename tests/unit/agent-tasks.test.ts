@@ -804,7 +804,11 @@ test('1000 metadata updates produce bounded task journal writes and flush the la
       title: 'Final title',
     });
     await s.script.finish();
-    expect(s.store.events(0).length - before).toBe(4);
+    const completion = s.store.events(0).slice(before);
+    expect(completion.filter(({ type }) => type !== 'conversation.transcript')).toHaveLength(4);
+    expect(completion.filter(({ type }) => type === 'conversation.transcript')).toMatchObject([
+      { data: { taskId, toolEvent: { kind: 'agent_result', state: 'completed' } } },
+    ]);
     expect(s.agents.result(taskId).activity?.toolCalls[0]?.title).toBe('Final title');
     expect(JSON.stringify(s.store.events(0))).not.toContain('never persist');
   } finally {

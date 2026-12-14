@@ -287,6 +287,11 @@ for (const restart of [false, true]) {
       receipt,
     } = await ask(app);
     expect(receipt).toMatchObject({ status: 'succeeded', result: { taskId, acknowledgement } });
+    expect(
+      app.runtime.store.conversations
+        .history(original)
+        .find(({ toolEvent }) => toolEvent?.kind === 'tool_result')?.toolEvent,
+    ).toMatchObject({ callId: receiptId(receipt), state: 'waiting_reply' });
     expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(0);
     expect(
       outcome(await app.runtime.tools.invoke('mcp_tasks', { offset: 0 })).result,
