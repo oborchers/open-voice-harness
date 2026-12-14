@@ -112,6 +112,8 @@ export function DeliveryReceipt(data: unknown): data is import('../contracts/gen
 export function McpLayer(data: unknown): data is import('../contracts/generated').McpLayer;
 export function McpListInput(data: unknown): data is import('../contracts/generated').McpListInput;
 export function McpDiscoverInput(data: unknown): data is import('../contracts/generated').McpDiscoverInput;
+export function McpTasksInput(data: unknown): data is import('../contracts/generated').McpTasksInput;
+export function McpTaskCancelInput(data: unknown): data is import('../contracts/generated').McpTaskCancelInput;
 export function McpServerInput(data: unknown): data is import('../contracts/generated').McpServerInput;
 export function McpContextInput(data: unknown): data is import('../contracts/generated').McpContextInput;
 export function McpResultInput(data: unknown): data is import('../contracts/generated').McpResultInput;

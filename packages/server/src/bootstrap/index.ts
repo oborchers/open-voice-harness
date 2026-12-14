@@ -360,6 +360,7 @@ function assembleRuntime(
     current: runtimes.id,
     use: runtimes.use,
   });
+  for (const id of store.remoteMcp.owners(loaded.cwd)) runtimes.load(id);
   const access = { browserAuth, attachments, earcons, settings };
   const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { base, jobs }, access);
   return {

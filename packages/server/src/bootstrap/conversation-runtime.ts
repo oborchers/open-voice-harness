@@ -171,6 +171,7 @@ function assembleVoice(
   });
   cleanup.unshift(() => agentControl.close());
   services.approval.bind(agentControl.inputs);
+  services.remoteTasks.start(agentControl.messages);
   const live = provider.adapter;
   const dispatcher = voiceDispatcher(store, sessionId, provider, services, {
     gate,

@@ -25,6 +25,8 @@ import type { SecretOptions } from '../platform/secrets';
 import { preTool } from '../platform/tool-process';
 import { installHttp } from './http';
 import { builtinApproval } from './builtin-approval';
+import { scheduler } from '../platform/provider';
+import { RemoteMcpTasks } from './remote-mcp-tasks';
 
 function hookLayers(loaded: { cwd: string; home: string; config: EffectiveConfig }): SourceLayer[] {
   const { config, cwd, home } = loaded;
@@ -122,7 +124,7 @@ export function toolServices(
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const approval = builtinApproval({ store, sessionId, loaded });
   const tools = new Tools(boundary, profile.tools?.enabled);
-  const { mcp, closeMcp } = diagnosedMcp(loaded, sources, store, sessionId);
+  const { mcp, closeMcp, remoteTasks } = diagnosedMcp(loaded, sources, store, sessionId);
   let gate: EffectGate;
   if (sources.mcpServers.length)
     mcp.install(
@@ -177,6 +179,7 @@ export function toolServices(
       };
     },
     mcp,
+    remoteTasks,
     sources,
     ruleFiles,
     runtime,
@@ -193,7 +196,14 @@ function diagnosedMcp(
   sessionId: SessionId,
 ) {
   let closed = false;
-  const mcp = new McpTools(
+  const remoteTasks = new RemoteMcpTasks({
+    store,
+    sessionId,
+    clock,
+    scheduler,
+    client: (name) => mcp.taskClient(name),
+  });
+  const mcp: McpTools = new McpTools(
     sources,
     mcpRuntime(loaded.cwd, `${loaded.home}/state`, (source, text) => {
       if (!closed) store.diagnostic(sessionId, 'mcp.stderr', { source }, 'stderr', text);
@@ -205,10 +215,13 @@ function diagnosedMcp(
       reject: (reference) => store.sessionQuestions.reject(reference),
       markUnknown: (reference) => store.sessionQuestions.markUnknown(reference),
     },
+    remoteTasks,
   );
   return {
     mcp,
+    remoteTasks,
     closeMcp(this: void) {
+      remoteTasks.close();
       mcp.close();
       closed = true;
     },

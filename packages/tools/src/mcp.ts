@@ -1,6 +1,7 @@
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import Ajv2020 from 'ajv/dist/2020.js';
+import { CreateTaskResultV2Schema } from '@modelcontextprotocol/ext-tasks/core/v2';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ValidateFunction, AnySchema } from 'ajv';
 import type {
@@ -12,6 +13,10 @@ import type {
   McpResultInput,
   ToolInvocation,
   McpRuntime,
+  McpTaskPort,
+  McpTaskTarget,
+  McpTasksInput,
+  McpTaskCancelInput,
   ResolvedSources,
   McpServerConfig,
 } from '@ovh/core/contracts';
@@ -95,6 +100,7 @@ export class McpTools implements McpCall {
     sources: ResolvedSources,
     private readonly runtime: McpRuntime,
     private readonly replies?: ReplyTracking,
+    private readonly tasks?: McpTaskPort,
   ) {
     this.results = new McpResults(() => runtime.nonce());
     this.servers = new Map(
@@ -103,6 +109,9 @@ export class McpTools implements McpCall {
         return [source.name, client];
       }),
     );
+  }
+  taskClient(server: string): McpClient | undefined {
+    return this.servers.get(server);
   }
   warmCatalog(): void {
     for (const server of this.servers.values()) {
@@ -362,8 +371,45 @@ export class McpTools implements McpCall {
     if (!validate(args)) return { status: 'failed', reason: 'Invalid MCP arguments' };
     const result = reference
       ? await this.callWithReply(route, reference, args, signal)
-      : await route.server.call(route.tool, args, signal);
+      : await this.call(route, args, signal, context.voiceCallId);
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
+  }
+  private call(route: Route, args: JsonValue, signal?: AbortSignal, callId?: string) {
+    return callId && this.tasks
+      ? this.callForVoice(route, callId, args, signal)
+      : route.server.call(route.tool, args, signal);
+  }
+  private async callForVoice(
+    route: Route,
+    callId: string,
+    input: JsonValue,
+    signal?: AbortSignal,
+  ): Promise<JsonValue> {
+    const journal = this.tasks!;
+    let target: McpTaskTarget | undefined;
+    let retry = true;
+    try {
+      const result = await route.server.call(route.tool, input, signal, (supported, account) => {
+        if (!supported) return;
+        target = { server: route.server.source.name, account, tool: route.tool };
+        const args = retryableArguments(route, input, callId);
+        if (args) journal.prepare(callId, target, args);
+        return args;
+      });
+      retry = fields(result)['status'] === 'unknown';
+      if (!target || fields(result)['resultType'] !== 'task') return result;
+      const receipt = mcpTaskReceipt(result);
+      if (!receipt) return { status: 'failed', reason: 'Invalid MCP task receipt' };
+      const id = journal.accept(callId, target, receipt);
+      const acknowledgement = receipt._meta?.['ansage'];
+      return {
+        ...fields(result),
+        callId: id,
+        ...(typeof acknowledgement === 'string' ? { acknowledgement } : {}),
+      };
+    } finally {
+      journal.settleDispatch(callId, retry);
+    }
   }
   private async callWithReply(
     route: Route,
@@ -468,15 +514,34 @@ export class McpTools implements McpCall {
       mcpDefinitions.mcp_result,
       (input) => {
         const args = input as unknown as McpResultInput;
-        return Promise.resolve(this.results.page(args.result_id, args.offset));
+        return Promise.resolve(
+          this.tasks?.result(args.result_id, args.offset) ??
+            this.results.page(args.result_id, args.offset),
+        );
       },
-      (input) => this.results.source((input as unknown as McpResultInput).result_id),
+      (input) => {
+        const id = (input as unknown as McpResultInput).result_id;
+        return this.tasks?.resultSource(id) ?? this.results.source(id);
+      },
     );
     tools.registerTool(
       mcpDefinitions.mcp_auth,
       (input, signal) => this.login((input as { server: string }).server, signal),
       'mcp:auth',
     );
+    if (this.tasks) {
+      const tasks = this.tasks;
+      tools.registerTool(
+        mcpDefinitions.mcp_tasks,
+        (input) => Promise.resolve(tasks.list((input as unknown as McpTasksInput).offset ?? 0)),
+        'mcp:tasks',
+      );
+      tools.registerTool(
+        mcpDefinitions.mcp_task_cancel,
+        (input) => tasks.cancel((input as unknown as McpTaskCancelInput).call_id),
+        'mcp:tasks',
+      );
+    }
   }
   close(): void {
     this.servers.forEach((server) => {
@@ -485,6 +550,18 @@ export class McpTools implements McpCall {
     });
     this.results.close();
   }
+}
+
+/** These tools define request_id as an idempotency key. Other MCP tools are never replayed. */
+function retryableArguments(route: Route, input: JsonValue, callId: string): JsonValue | undefined {
+  if (
+    !['ask_session', 'ask_chief'].includes(route.tool) ||
+    !route.schema.properties?.['request_id']
+  )
+    return;
+  const args = fields(input);
+  const effective = { ...args, request_id: args['request_id'] ?? callId };
+  return route.validate?.(effective) ? effective : undefined;
 }
 
 function contextSource(input: McpContextInput): string {
@@ -533,4 +610,9 @@ export function mcpValue(result: JsonValue): JsonValue {
     }
   }
   return result;
+}
+
+export function mcpTaskReceipt(result: JsonValue) {
+  const parsed = CreateTaskResultV2Schema.safeParse(result);
+  return parsed.success ? parsed.data : undefined;
 }

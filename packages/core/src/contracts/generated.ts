@@ -2650,6 +2650,17 @@ export interface ToolCallData {
   step?: number;
   index?: number;
   typedMessageId?: TypedMessageId;
+  remoteTask?: {
+    server: string;
+    account: string;
+    tool: string;
+    input?: JsonValue;
+    state: "dispatching" | "working" | "input_required" | "completed" | "cancelled" | "failed" | "expired" | "unknown";
+    taskId?: string;
+    nextPollAt?: string;
+    expiresAt?: string | null;
+    result?: JsonValue;
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3377,6 +3388,20 @@ export interface McpListInput {}
 export interface McpDiscoverInput {
   server: string;
   cursor?: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpTasksInput".
+ */
+export interface McpTasksInput {
+  offset?: number | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpTaskCancelInput".
+ */
+export interface McpTaskCancelInput {
+  call_id: CallId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

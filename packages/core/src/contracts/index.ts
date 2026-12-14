@@ -7,7 +7,7 @@ export { audioSpec } from './audio-spec';
 export { parseId } from './ids';
 export type { IdTypes } from './ids';
 export type * from './tools';
-export type { McpRuntime } from './mcp';
+export type { McpRuntime, McpTaskPort, McpTaskReceipt, McpTaskTarget, RemoteMcpTask } from './mcp';
 export { plainMcpServer } from './mcp';
 export type * from './model';
 export type * from './http';

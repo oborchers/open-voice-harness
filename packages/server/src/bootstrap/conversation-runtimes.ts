@@ -41,7 +41,11 @@ interface OwnedRuntime {
 function ownsWork(store: Store, id: SessionId, runtime: OwnedRuntime): boolean {
   const { tasks, requests } = store.snapshot(id);
   return Boolean(
-    runtime.dispatcher?.hasDeferred || tasks.length || requests.length || store.typed.pending(id),
+    runtime.dispatcher?.hasDeferred ||
+    tasks.length ||
+    requests.length ||
+    store.typed.pending(id) ||
+    store.remoteMcp.pending(id, 1).length,
   );
 }
 
