@@ -1664,7 +1664,7 @@ export interface IdleConfig {
    */
   maxCallSeconds?: number;
   /**
-   * Require activity within this many seconds to replace an established provider connection automatically. Defaults to 60. Zero disables the activity requirement.
+   * Require recent activity or ongoing work to replace an established provider connection automatically. Zero disables the activity requirement.
    */
   reconnectActivitySeconds?: number;
 }

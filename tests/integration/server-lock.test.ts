@@ -350,3 +350,32 @@ test('stale cleanup restores an unexpected owner moved into its tombstone', asyn
     rmSync(options.home, { recursive: true, force: true });
   }
 });
+
+test('the call command rejects unsupported and malformed responses from a verified local instance', async () => {
+  const { endRunningCall } = await import('../../packages/server/src/platform/call-control');
+  const { home } = setup();
+  const lock = serverLock(home);
+  let supported = false;
+  const respond = lock.handler(() =>
+    Promise.resolve(
+      supported ? Response.json({ ended: 'invalid' }) : new Response(null, { status: 404 }),
+    ),
+  );
+  const peer = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: (request) => respond(request),
+  });
+  try {
+    lock.publish(peer.url.toString());
+    const unsupported = await endRunningCall(home, undefined).catch((error: unknown) => error);
+    expect(String(unsupported)).toContain('HTTP 404');
+    supported = true;
+    const malformed = await endRunningCall(home, undefined).catch((error: unknown) => error);
+    expect(String(malformed)).toContain('Invalid response from the local server');
+  } finally {
+    await peer.stop(true);
+    lock.release();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

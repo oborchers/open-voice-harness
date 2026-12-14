@@ -782,6 +782,14 @@ test('ovh call end finds an ephemeral listener, closes Live, and leaves call det
   const command = ['call', 'end', '--home', launch.home];
   const missing = await Promise.resolve(main(command)).catch((error: unknown) => error);
   expect(String(missing)).toContain('No running OVH server');
+  writeFileSync(
+    join(launch.home, 'config.toml'),
+    'config_version=1\n[auth]\ntoken_env="OVH_TEST_CALL_CONTROL_TOKEN"\n',
+  );
+  process.env['OVH_TEST_CALL_CONTROL_TOKEN'] = 'synthetic-call-control-token-for-testing';
+  cleanup.push(() => {
+    delete process.env['OVH_TEST_CALL_CONTROL_TOKEN'];
+  });
   const runtime = start(launch);
   cleanup.push(() => runtime.close());
   const client = browser(runtime.url);

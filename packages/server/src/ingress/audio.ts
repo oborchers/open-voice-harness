@@ -132,13 +132,7 @@ export class VoiceRelay implements AudioRelay {
     });
     this.turnPlayback = new TurnPlayback(options.store, options.sessionId);
     this.buffer = new RecoveryBuffer(options.profile.recovery?.bufferSeconds);
-    this.context = new VoiceRefresh({
-      store: options.store,
-      id: options.sessionId,
-      live: options.live,
-      scheduler: options.scheduler,
-      profile: options.profile,
-    });
+    this.context = new VoiceRefresh(options, () => this.guard.holdAttention());
     this.session = options.store.session(options.sessionId);
     this.rtc = new RtcRelay({
       live: options.live,
@@ -388,10 +382,7 @@ export class VoiceRelay implements AudioRelay {
       (recovery?.renewalMinSeconds ?? 0) * 1000,
     );
     if (delay > 0) {
-      this.recovery.delay(delay, () => {
-        if (!update || idleWake || this.recovery.allow('provider.reopen', 'provider_idle'))
-          this.openProvider(update, before, idleWake);
-      });
+      this.recovery.delay(delay, () => this.openProvider(update, before, idleWake));
       return;
     }
     if (!reserveProvider(this.options.store, this.session.id, this.options.profile, idleWake)) {
@@ -519,8 +510,11 @@ export class VoiceRelay implements AudioRelay {
     if (event.type === 'ready') this.providerReady(event);
   }
   private handleFailure(failure: ProviderFailure, path: string, details?: string): void {
-    if (failure === 'provider_expired')
-      return this.endCall('provider_expired', 'provider_expired', path);
+    if (failure === 'provider_expired') {
+      if (this.guard.hasWork()) this.recovery.retry(failure, path);
+      else this.endCall('provider_expired', 'provider_expired', path);
+      return;
+    }
     if (failure === 'rejected' || failure === 'ended') {
       const reason = failure === 'rejected' ? 'provider_unavailable' : 'provider_ended';
       this.signal(details ? 'instructions_too_long' : reason, details);

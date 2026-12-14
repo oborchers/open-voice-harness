@@ -75,7 +75,7 @@ export class CallGuard {
     return this.options.store.voice.now();
   }
 
-  private busy(): boolean {
+  hasWork(): boolean {
     const { live, store, sessionId, backgroundWork } = this.options;
     return (
       live.immediateWork === true ||
@@ -150,13 +150,14 @@ export class CallGuard {
     return (
       !this.established ||
       this.recentMs === 0 ||
-      (this.lastActivity !== undefined && this.now() - this.lastActivity <= this.recentMs)
+      (this.lastActivity !== undefined && this.now() - this.lastActivity <= this.recentMs) ||
+      this.hasWork()
     );
   }
 
   private scheduleIdle(): void {
     const now = this.now();
-    if (this.busy()) {
+    if (this.hasWork()) {
       this.idleResetAt = now;
       this.cancelIdle = this.options.scheduler.after(1000, () => this.scheduleIdle());
       if (this.warned) {

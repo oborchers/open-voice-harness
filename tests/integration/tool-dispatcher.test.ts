@@ -916,3 +916,45 @@ test('the progress and deferral timers start only after pre-tool approval', asyn
   expect(outcome(await pending).status).toBe('pending');
   finish.resolve('approval granted and effect completed');
 });
+
+test('provider expiry preserves a running voice tool and delivers its result after replacement', async () => {
+  const peer = provider();
+  const time = virtualTime();
+  const runtime = start(options(), { liveSockets: peer.factory, liveScheduler: time.scheduler });
+  cleanup.push(() => runtime.close());
+  const started = Promise.withResolvers<void>();
+  const complete = Promise.withResolvers<JsonValue>();
+  let effects = 0;
+  runtime.tools.register(definition('slow_expiry', 'Tool running during expiry', {}), () => {
+    effects++;
+    started.resolve();
+    return complete.promise;
+  });
+  cleanup.push(() => complete.resolve('Late expiry result'));
+  await client(runtime.url, cleanup);
+  peer.call('expiry', 'slow_expiry', {});
+  await started.promise;
+
+  peer.receive({ type: 'session.closed', reason: 'expired' });
+  time.advance(5000);
+  await Bun.sleep(0);
+  expect(peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(2);
+  const id = runtime.store.events(0)[0]!.sessionId;
+  expect(runtime.store.calls(id)[0]).toMatchObject({ state: 'running', data: { deferred: true } });
+
+  const delivered = Promise.withResolvers<void>();
+  cleanup.push(
+    runtime.store.subscribe((event) => {
+      if (
+        event.type === 'conversation.transcript' &&
+        JSON.stringify(event.data).includes('Late expiry result')
+      )
+        delivered.resolve();
+    }),
+  );
+  complete.resolve('Late expiry result');
+  await delivered.promise;
+  expect(runtime.store.calls(id)[0]?.state).toBe('succeeded');
+  expect(effects).toBe(1);
+  expect(peer.requests.filter(({ type }) => type === 'response.item.create')).toHaveLength(0);
+});

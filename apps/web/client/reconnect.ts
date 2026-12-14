@@ -127,14 +127,13 @@ export async function endTone(
   reason: string,
   everReady: boolean,
 ): Promise<void> {
-  if (reason === 'silence_timeout') await device?.play('standby').catch(() => {});
-  else if (reason === 'ended' || reason === 'call_ended')
-    await device?.play('ended').catch(() => {});
-  else if (
-    everReady &&
-    !['taken_over', 'limit', 'time_limit', 'cost_limit', 'provider_limit', 'wake_limit'].includes(
-      reason,
-    )
-  )
-    await device?.play('lost').catch(() => {});
+  const tone = endingSound(reason, everReady);
+  if (tone) await device?.play(tone).catch(() => {});
+}
+
+function endingSound(reason: string, everReady: boolean): string | undefined {
+  if (reason === 'silence_timeout') return 'standby';
+  if (reason === 'ended' || reason === 'call_ended') return 'ended';
+  const quiet = ['taken_over', 'limit', 'time_limit', 'cost_limit', 'provider_limit', 'wake_limit'];
+  if (everReady && !quiet.includes(reason)) return 'lost';
 }

@@ -40,7 +40,7 @@ test('paused microphone and traffic stay quiet, and Continue resets only the idl
   f.done();
 });
 
-test('a remote MCP task holds the idle deadline after the opening tool returned', () => {
+test('a remote MCP task survives provider expiry while both call deadlines still apply', () => {
   const f = fixture({ idle: { safetyCloseAfterSeconds: 2, maxCallSeconds: 10 } });
   const c = f.client();
   f.hello(c);
@@ -70,6 +70,9 @@ test('a remote MCP task holds the idle deadline after the opening tool returned'
   f.time.advance(5000);
   expect(f.relay.callActive).toBe(true);
   expect(c.controls().some(({ reason }) => reason === 'idle_warning')).toBe(false);
+  f.emit({ type: 'closed', providerGen: 1, reason: 'expired' });
+  f.time.advance(1500);
+  expect(f.inputs).toHaveLength(2);
   f.store.putRecord({
     ...call,
     data: { ...data, remoteTask: { ...remoteTask, state: 'completed' } },
@@ -122,7 +125,7 @@ test('hold late spoken delivery while paused and idle, then release on the next 
   let listener: Parameters<AttentionSignal['subscribe']>[0] = () => {};
   let count = 0;
   const f = fixture(
-    { idle: { safetyCloseAfterSeconds: 3 } },
+    { idle: { safetyCloseAfterSeconds: 3 }, recovery: { refreshIntervalSeconds: 1 } },
     {
       subscribe(next) {
         listener = next;
@@ -149,5 +152,17 @@ test('hold late spoken delivery while paused and idle, then release on the next 
   transcript(f);
   f.time.advance(250);
   expect(f.injected.map(({ mode }) => mode)).toEqual(['silent', 'spoken']);
+  f.done();
+});
+
+test.each([180, 301])('the default reconnect window covers five minutes: %s seconds', (seconds) => {
+  const f = fixture();
+  const c = f.client();
+  f.hello(c);
+  transcript(f);
+  f.time.advance(seconds * 1000);
+  f.emit({ type: 'closed', providerGen: 1, reason: 'transport_closed' });
+  f.time.advance(2000);
+  expect(f.inputs).toHaveLength(seconds < 300 ? 2 : 1);
   f.done();
 });

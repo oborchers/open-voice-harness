@@ -5,7 +5,7 @@ export const idleDefaults = {
   policy: 'active',
   safetyCloseAfterSeconds: 600,
   maxCallSeconds: 7200,
-  reconnectActivitySeconds: 60,
+  reconnectActivitySeconds: 300,
   closeAfterSeconds: 15,
   standbyAfterSeconds: 5,
   awayAfterSeconds: 5,

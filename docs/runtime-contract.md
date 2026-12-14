@@ -471,11 +471,11 @@ provider. `profile.idle.policy` is an open selector (`active`, the default, or
 The server tracks each call across browser and provider reconnects. Three
 settings under `[profile.idle]` control the call:
 
-| Setting                    | Default | Effect                                                                                                   |
-| -------------------------- | ------: | -------------------------------------------------------------------------------------------------------- |
-| `safetyCloseAfterSeconds`  |     600 | End the call after this much time without speech, typed input or model output.                           |
-| `maxCallSeconds`           |    7200 | End the call after this much wall-clock time, including disconnects and standby.                         |
-| `reconnectActivitySeconds` |      60 | Require conversation activity this recently to recover an established provider connection automatically. |
+| Setting                    | Default | Effect                                                                                                          |
+| -------------------------- | ------: | --------------------------------------------------------------------------------------------------------------- |
+| `safetyCloseAfterSeconds`  |     600 | End the call after this much time without speech, typed input or model output.                                  |
+| `maxCallSeconds`           |    7200 | End the call after this much wall-clock time, including disconnects and standby.                                |
+| `reconnectActivitySeconds` |     300 | Recover an established provider connection automatically while work is running or after activity this recently. |
 
 Set any of these to zero to disable it. The browser speaks the profile's
 `call_idle_warning` before an idle hangup when it can play speech. Select
@@ -488,8 +488,10 @@ long enough without user input, late results appear in the conversation and
 wait for the next user contribution before spoken delivery.
 
 The call ends with `silence_timeout` or `time_limit` when its deadline expires.
-A provider-reported expiry ends the call with `provider_expired`. A planned
-handover or recovery from a connection failure requires recent activity.
+A provider-reported expiry ends the call with `provider_expired` unless a tool,
+agent or remote MCP task is still working. Pending work can continue across
+the replacement connection. A planned handover or recovery from another
+connection failure requires recent activity or ongoing work.
 When the provider reports its remaining time, the browser warns as its limit
 approaches. Independent agents and per-adapter time and cost limits retain
 their own lifetimes.

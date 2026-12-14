@@ -38,9 +38,7 @@ export class ProviderRecovery {
     if (this.attempts >= 10) return this.actions.exhausted();
     this.actions.diagnose(error, path, this.attempts + 1);
     if (!this.actions.prepare()) return;
-    this.delay(retryDelay(this.attempts++, this.options.scheduler), () => {
-      if (this.allow(path, error)) this.actions.open();
-    });
+    this.delay(retryDelay(this.attempts++, this.options.scheduler), () => this.actions.open());
   }
 
   delay(milliseconds: number, work: () => void): void {

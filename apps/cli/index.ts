@@ -42,7 +42,7 @@ Commands:
   mcp logout <server>            Remove saved OAuth credentials from this computer
   setup                         Choose a Live provider and enter its key without echo
   doctor                        Check configuration, credentials, connectivity, and ports
-  report [session-id]           Report the folder's latest session, or the latest in this home
+  report [session-id]           Report the active call or latest recorded session
   call end                      End the running voice call in this home
 
 Options:
