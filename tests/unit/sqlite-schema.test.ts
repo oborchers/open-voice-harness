@@ -31,15 +31,16 @@ test('the SQLite migration register lists every numbered module in order', () =>
 });
 
 test('production SQLite schema creation stays inside the numbered migration modules', async () => {
-  const sources = new Bun.Glob(
-    '{packages/*/src,apps,scripts}/**/*.{cts,mts,ts,tsx,cjs,mjs,js,sql}',
-  );
+  const sources = ['packages/*/src', 'apps', 'scripts'].flatMap((root) => [
+    ...new Bun.Glob(`${root}/**/*.{cts,mts,ts,tsx,cjs,mjs,js,sql}`).scanSync('.'),
+  ]);
+  expect(sources).toContain('packages/core/src/sqlite-schema.ts');
   const migration =
     /^(packages\/core\/src\/migrations\/\d{3}|packages\/server\/src\/platform\/migrations\/001-hearing-capture)\.ts$/;
   const schemaCreation =
     /\bCREATE\s+(?:(?:TEMP(?:ORARY)?|UNIQUE|VIRTUAL)\s+)?(?:TABLE|INDEX|TRIGGER)\b/i;
   const violations: string[] = [];
-  for await (const path of sources.scan('.')) {
+  for (const path of sources) {
     if (/(?:^|\/)(?:node_modules|dist)\//.test(path) || migration.test(path)) continue;
     if (schemaCreation.test(await Bun.file(path).text())) violations.push(path);
   }
