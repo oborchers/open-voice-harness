@@ -234,8 +234,10 @@ test('tool disclosures update one row and keep the delayed reply readable when c
     );
   });
   const details = () => [...document.querySelectorAll<HTMLDetailsElement>('[role=log] details')];
-  const first = details()[0]!;
-  expect(details()).toHaveLength(1);
+  const group = details()[0]!;
+  const first = details()[1]!;
+  expect(details()).toHaveLength(2);
+  expect(group.open).toBe(false);
   expect(first.open).toBe(false);
   expect(first.querySelector('summary')?.textContent).toContain('Waiting for reply');
   await push(() => {
@@ -266,23 +268,26 @@ test('tool disclosures update one row and keep the delayed reply readable when c
       }),
     );
   });
-  expect(details()).toHaveLength(4);
-  expect(details()[0]).toBe(first);
-  expect(first.querySelector('summary')?.textContent).toContain('fixture · ask_sessionDone');
+  expect(details()).toHaveLength(5);
+  expect(details()[0]).toBe(group);
+  expect(details()[1]).toBe(first);
+  expect(first.querySelector('summary')?.textContent).toContain('Asked a session for a replyDone');
   const transcript = document.querySelector('[role=log]')?.textContent ?? '';
   expect(transcript).toMatch(/The build is still running\.[\s\S]*The debug build is ready\./);
   expect(transcript.match(/The debug build is ready\./g)).toHaveLength(1);
   expect(get('View ask_session call').getAttribute('href')).toBe(`#${first.id}`);
-  expect(details()[1]?.querySelector('pre')?.textContent).toBe('{"saved":true}');
-  expect(details()[2]?.querySelector('summary')?.textContent).toContain(
-    'Agent · worker · Run testsFailed',
+  expect(details()[2]?.querySelector('pre')?.textContent).toBe('{"saved":true}');
+  expect(details()[3]?.querySelector('summary')?.textContent).toContain(
+    'Assign a task to workerFailed',
   );
-  expect(details()[3]?.querySelector('pre')?.textContent).toBe('No details recorded.');
+  expect(details()[3]?.textContent).toContain('worker · Run tests');
+  expect(details()[4]?.querySelector('pre')?.textContent).toBe('No details recorded.');
   let scrolled = false;
   first.scrollIntoView = () => {
     scrolled = true;
   };
   await click('View ask_session call');
+  expect(group.open).toBe(true);
   expect(first.open).toBe(true);
   await push(() => {
     first.dispatchEvent(new Event('toggle'));

@@ -25,7 +25,6 @@ export interface MessageMeta {
   attachments?: Attachment[];
   error?: string;
   toolEvent?: ThreadItem['toolEvent'];
-  toolStart?: ThreadItem['toolStart'];
   calls?: ThreadItem[];
   replyTo?: string;
 }
@@ -195,6 +194,9 @@ function ToolDetails({
     <details
       id={event.callId ? `tool-${event.callId}` : undefined}
       className="group/tool min-w-0 text-sm"
+      onToggle={({ currentTarget }) => {
+        if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest' });
+      }}
     >
       <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0 rounded-lg px-2.5 py-1.5 [&::-webkit-details-marker]:hidden">
         <ChevronRight
@@ -209,9 +211,9 @@ function ToolDetails({
         </span>
       </summary>
       <div className="px-3 pb-3">
-        {event.source && (
-          <p className="text-xs text-muted [overflow-wrap:anywhere]">{event.source}</p>
-        )}
+        <p className="text-xs text-muted [overflow-wrap:anywhere]">
+          {[event.source, event.title].filter(Boolean).join(' · ')}
+        </p>
         <pre className="max-h-64 overflow-auto font-mono text-xs break-words whitespace-pre-wrap">
           {detail || 'No details recorded.'}
         </pre>
@@ -221,8 +223,7 @@ function ToolDetails({
 }
 
 function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
-  const { toolEvent, toolStart } = useMeta();
-  return <ToolDetails event={toolEvent!} detail={argsText} input={toolStart?.detail ?? ''} />;
+  return <ToolDetails event={useMeta().toolEvent!} detail={argsText} input="" />;
 }
 
 const byTool = groupPartByType({ 'tool-call': ['group-tool'] });

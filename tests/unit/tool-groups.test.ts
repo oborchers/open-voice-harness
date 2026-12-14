@@ -96,4 +96,55 @@ test('tool descriptions use a checked argument, a metadata title, or the tool na
     'Find a note',
   );
   expect(toolDescription({ ...event, tool: 'lookup' }, '')).toBe('Call lookup');
+  expect(toolDescription({ ...event, tool: 'skill_load', state: 'failed' }, '{}')).toBe(
+    'Load a skill',
+  );
+  expect(toolDescription({ ...event, tool: 'agent_steer' }, '{}')).toBe(
+    'Send instructions to an agent',
+  );
+});
+
+test('a known round spans a late reply, and its status counts each non-success state', () => {
+  const first = start(1, 1, 'a');
+  const row = (sequence: number, state: TranscriptToolEvent['state']) => {
+    const call = start(sequence - 1, 1, 'a');
+    return [
+      call,
+      {
+        ...entry(1, sequence, 'agent', ''),
+        toolEvent: { ...call.toolEvent, kind: 'tool_result' as const, state },
+      },
+    ];
+  };
+  const reply = (sequence: number, callId: typeof first.toolEvent.callId) => ({
+    ...entry(1, sequence, 'agent', 'A reply'),
+    toolEvent: {
+      ...first.toolEvent,
+      callId,
+      kind: 'task_reply' as const,
+      state: 'completed' as const,
+    },
+  });
+  const second = start(3, 1, 'a');
+  const rows = groupToolCalls(
+    threadItems(
+      [
+        first,
+        reply(2, first.toolEvent.callId),
+        second,
+        reply(4, second.toolEvent.callId),
+        ...row(6, 'failed'),
+        ...row(8, 'failed'),
+        ...row(10, 'cancelled'),
+        ...row(12, 'unknown'),
+      ],
+      {},
+      conversationId(1),
+    ),
+  );
+  expect(rows[0]?.calls).toHaveLength(6);
+  expect(groupStatus(rows[0]!.calls!)).toBe(
+    '2 failed · 1 cancelled · 1 unknown · 2 replies received',
+  );
+  expect(rows.slice(1).map(({ text }) => text)).toEqual(['A reply', 'A reply']);
 });

@@ -182,7 +182,7 @@ for (const provider of ['GPT-Live', 'Gemini Live']) {
             detail: 'Details from the completed tool\n'.repeat(30),
           },
         });
-        await page.getByText('fixture_read', { exact: true }).click();
+        await page.getByText('Call fixture_read', { exact: true }).click();
         // Keep the existing event stream alive but delay any replacement snapshot.
         const snapshotPath = '**/v1/session';
         await page.route(snapshotPath, async (route) => {

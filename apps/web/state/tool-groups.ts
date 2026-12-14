@@ -7,23 +7,23 @@ type ToolEvent = NonNullable<ThreadItem['toolEvent']>;
 /** Place a round at its first start. Outcomes update the calls without starting a round. */
 export function groupToolCalls(items: readonly ThreadItem[]): ThreadRow[] {
   const rows: ThreadRow[] = [];
-  let active: { first: ThreadItem; calls: ThreadItem[] } | undefined;
+  let active:
+    | { roundId: string | undefined; providerGen: number | undefined; calls: ThreadItem[] }
+    | undefined;
   for (const item of items) {
     if (!item.toolStart) {
       rows.push(item);
-      if (!active?.first.toolEvent?.toolRoundId || !item.toolEvent) active = undefined;
+      if (!active?.roundId || !item.toolEvent) active = undefined;
       continue;
     }
-    if (
-      active &&
-      active.first.toolEvent?.toolRoundId === item.toolEvent?.toolRoundId &&
-      active.first.toolStart?.providerGen === item.toolStart.providerGen
-    ) {
+    const roundId = item.toolEvent!.toolRoundId;
+    const { providerGen } = item.toolStart;
+    if (active && active.roundId === roundId && active.providerGen === providerGen) {
       active.calls.push(item);
     } else {
       const calls = [item];
       rows.push({ ...item, calls });
-      active = { first: item, calls };
+      active = { roundId, providerGen, calls };
     }
   }
   return rows;
@@ -93,9 +93,9 @@ export const toolStates: Readonly<Record<ToolEvent['state'], string>> = {
 
 export function groupStatus(calls: readonly ThreadItem[]): string {
   const counts = new Map<ToolEvent['state'], number>();
-  for (const { toolEvent } of calls) {
-    if (toolEvent && toolEvent.state !== 'completed')
-      counts.set(toolEvent.state, (counts.get(toolEvent.state) ?? 0) + 1);
+  for (const call of calls) {
+    const { state } = call.toolEvent!;
+    if (state !== 'completed') counts.set(state, (counts.get(state) ?? 0) + 1);
   }
   const status = [...counts].map(([state, count]) => `${count} ${toolStates[state].toLowerCase()}`);
   const replies = calls.filter((call) => call.replyReceived).length;

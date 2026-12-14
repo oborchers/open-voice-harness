@@ -26,6 +26,44 @@ test('the tool transcript tracks live approvals and skips repeated record writes
   expect(callTranscript({ ...call, state: 'failed' }, 'failed')).toBeUndefined();
 });
 
+test('a live call persists round and catalog title through its result', () => {
+  const record = {
+    id: parseId('call', 'call_00000000000000000000000002'),
+    sessionId: parseId('ses', 'ses_00000000000000000000000001'),
+    state: 'requested',
+    data: {
+      scope: 'live:provider',
+      providerCallId: 'message',
+      providerGen: 3,
+      toolRoundId: 'round',
+      displayName: 'Find a note',
+      source: 'mcp:fixture/find_note',
+      name: 'fixture__find_note',
+      input: { name: 'test' },
+    },
+  } satisfies Call;
+  const event = {
+    tool: 'find_note',
+    source: 'fixture',
+    toolRoundId: 'round',
+    displayName: 'Find a note',
+  };
+  expect(callTranscript(record)).toMatchObject({
+    providerGen: 3,
+    toolEvent: { ...event, kind: 'tool_call', detail: '{"name":"test"}' },
+  });
+  expect(callTranscript({ ...record, state: 'unknown' }, 'running')).toMatchObject({
+    toolEvent: { ...event, kind: 'tool_result', state: 'unknown' },
+  });
+  expect(callTranscript(record, 'waiting_input')).toBeUndefined();
+  const typed = {
+    ...record,
+    state: 'waiting_input' as const,
+    data: { ...record.data, scope: 'typed' },
+  };
+  expect(callTranscript(typed, 'requested')).toBeUndefined();
+});
+
 test.each(['denied', 'failed'] as const)(
   'a %s agent submission appears as one agent action',
   (state) => {
