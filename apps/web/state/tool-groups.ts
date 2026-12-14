@@ -32,8 +32,8 @@ export function groupToolCalls(items: readonly ThreadItem[]): ThreadRow[] {
 function argumentsOf(detail: string) {
   try {
     const args = fields(JSON.parse(detail));
-    return typeof args['name'] === 'string' && 'arguments' in args
-      ? fields(args['arguments'])
+    return typeof args['name'] === 'string' && typeof args['arguments'] === 'string'
+      ? fields(JSON.parse(args['arguments']))
       : args;
   } catch {
     return {};

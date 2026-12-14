@@ -4,7 +4,7 @@ import type { Call } from '@ovh/core/contracts';
 import { agentTranscript, callTranscript } from '../../packages/core/src/tool-transcript';
 import { task } from './web-fakes';
 
-test('the tool transcript skips approval transitions and repeated record writes', () => {
+test('the tool transcript tracks live approvals and skips repeated record writes', () => {
   const call: Call = {
     id: parseId('call', 'call_00000000000000000000000001'),
     sessionId: parseId('ses', 'ses_00000000000000000000000001'),

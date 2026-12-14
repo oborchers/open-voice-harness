@@ -37,7 +37,11 @@ adapter = "none"
     { liveSockets: gemini ? native.factory : gpt.factory },
   );
   function round(id: string, names: string[]) {
-    const calls = names.map((name, index) => ({ id: `${id}-${index}`, name, args: {} }));
+    const calls = names.map((name, index) => ({
+      id: `${id}-${index}`,
+      name,
+      args: name === 'skills_list' ? { offset: 0 } : {},
+    }));
     if (gemini) native.call(...calls);
     else {
       for (const call of calls)
@@ -100,7 +104,7 @@ for (const layout of layouts) {
         await page.keyboard.press('Enter');
       }
       await list.waitFor();
-      expect(await first.locator('details > summary').count()).toBe(4);
+      expect(await first.locator(':scope > div > details > summary').count()).toBe(4);
       const output = process.env['OVH_TOOL_GROUP_SCREENSHOTS'];
       if (output) await page.screenshot({ path: join(output, `tools-${layout.device}.png`) });
       if (mobile) await summary.tap();

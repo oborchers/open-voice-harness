@@ -19,7 +19,7 @@ interface Now {
   playingId: string | undefined;
   inCall: boolean;
 }
-function content(item: ThreadItem, text: string): ThreadMessageLike['content'] {
+function content(item: ThreadItem, text: string): Exclude<ThreadMessageLike['content'], string> {
   const { id, toolEvent: tool } = item;
   if (!tool || tool.kind === 'task_reply' || item.replyTo) return [{ type: 'text', text }];
   const details = [tool.detail, tool.kind === 'agent_result' ? text : '']
