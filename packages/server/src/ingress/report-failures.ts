@@ -3,18 +3,27 @@ import { voiceToolName, type Event } from '@ovh/core/contracts';
 
 const failedTool = new Set(['tool.failed', 'tool.timeout', 'tool.unavailable', 'tool.needs auth']);
 
+function toolRecord({ data }: Event) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+  if (typeof data['name'] !== 'string') return;
+  return {
+    name: data['name'],
+    id: typeof data['id'] === 'string' ? data['id'] : undefined,
+    input: data['input'] ?? null,
+  };
+}
+
 function repeatedToolFailures(events: Event[]) {
   const requested = new Map<string, string>();
   const failures = new Map<string, { first: number; last: number; count: number }>();
   for (const event of events) {
-    const data = event.data;
-    if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
-    const { id, name, input } = data;
-    if (typeof name !== 'string') continue;
-    if (event.type === 'tool.requested' && typeof id === 'string') {
-      requested.set(id, voiceToolName(name, input ?? null));
+    const tool = toolRecord(event);
+    if (!tool) continue;
+    const { id, name, input } = tool;
+    if (event.type === 'tool.requested' && id) {
+      requested.set(id, voiceToolName(name, input));
     } else if (failedTool.has(event.type)) {
-      const target = typeof id === 'string' ? (requested.get(id) ?? name) : name;
+      const target = id ? (requested.get(id) ?? name) : name;
       if (!target) continue;
       const previous = failures.get(target);
       failures.set(target, {

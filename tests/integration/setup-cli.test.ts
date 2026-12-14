@@ -444,6 +444,20 @@ test('doctor reports a missing database table without repairing it', async () =>
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 0 });
 });
 
+test('doctor recommends migration for a version 1 database and leaves it untouched', async () => {
+  const path = home();
+  const statePath = join(path, 'runtime.sqlite');
+  writeFileSync(join(path, 'config.toml'), 'config_version=1\nstate_path="runtime.sqlite"');
+  catalogMock(() => new Response(null, { status: 503 }));
+  const options = { cwd: path, home: path, port: 0 };
+  using db = new Database(statePath);
+  db.exec(readFileSync('tests/fixtures/runtime-schema-v1.sql', 'utf8'));
+  const checks = await doctor(options);
+  expectFailure(checks, 'version 1, expected 2');
+  expectFailure(checks, 'start this version of OVH to apply migrations');
+  expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+});
+
 test('doctor names the failed checks for invalid config, missing credentials and a busy API port', async () => {
   const path = home();
   const config = join(path, 'config.toml');
