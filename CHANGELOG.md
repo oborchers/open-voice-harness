@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.6.0
+
+Calls recover from audio glitches, MCP servers sign in from the settings page, and existing databases upgrade cleanly.
+
 ### Added
 
 - New setups enable the read-only List skills and Load skills tools. Profiles without a tool list include both by default, and the Tools page shows their status.
