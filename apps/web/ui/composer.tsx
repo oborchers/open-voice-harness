@@ -230,12 +230,12 @@ export function Composer(props: ComposerProps) {
             </IconButton>
           )}
         </div>
-        {props.livePreferences && !props.asked && !direct && (!typed || typed.selectable) && (
+        {props.livePreferences && !props.asked && (!typed || typed.selectable) && (
           <ReasoningPicker
             preferences={props.livePreferences}
             inCall={props.inCall}
             disabled={busy}
-            textOnly={!!typed}
+            textOnly={!!typed && !direct}
           />
         )}
         {typed?.model && !typed.selectable && !direct && !props.asked && (
