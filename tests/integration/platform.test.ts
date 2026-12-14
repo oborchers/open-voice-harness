@@ -31,6 +31,39 @@ function options() {
   mkdirSync(join(root, 'global'));
   return { cwd: root, home: join(root, 'global'), port: 0 };
 }
+function statePath(config: ReturnType<typeof options>) {
+  return join(config.home, 'state/runtime.sqlite');
+}
+function versionOneDatabase(config: ReturnType<typeof options>) {
+  const db = openDatabase(statePath(config));
+  db.exec(readFileSync(new URL('../fixtures/runtime-schema-v1.sql', import.meta.url), 'utf8'));
+  return db;
+}
+function runtimeSchema(config: ReturnType<typeof options>) {
+  const db = openDatabase(statePath(config));
+  try {
+    return {
+      objects: db
+        .query(
+          `
+        SELECT type, name, tbl_name FROM sqlite_schema ORDER BY type, name
+      `,
+        )
+        .all(),
+      columns: db
+        .query(
+          `
+        SELECT s.name AS table_name, c.* FROM sqlite_schema AS s
+        JOIN pragma_table_xinfo(s.name) AS c
+        WHERE s.type = 'table' AND s.name NOT GLOB 'sqlite_*' ORDER BY s.name, c.cid
+      `,
+        )
+        .all(),
+    };
+  } finally {
+    db.close();
+  }
+}
 test('runtime paths and in-memory database stay behind the platform port', () => {
   const db = openDatabase(':memory:');
   db.exec('CREATE TABLE probe(value TEXT)');
@@ -52,7 +85,7 @@ test('startup stamps a new runtime database and reopens the same state', () => {
   expect(sessionId).toBeDefined();
   const db = openDatabase(join(config.home, 'state/runtime.sqlite'));
   try {
-    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 2 });
     expect(
       db.query("SELECT name FROM sqlite_schema WHERE name GLOB 'oauth_*' ORDER BY name").all(),
     ).toEqual([
@@ -73,7 +106,81 @@ test('startup stamps a new runtime database and reopens the same state', () => {
     reopened.close();
   }
 });
-test.each([0, 2])('startup rejects schema version %i without changing the state', (version) => {
+test('startup upgrades an existing version 1 database and preserves its conversation', () => {
+  const config = options();
+  const cwd = realpathSync(config.cwd);
+  const id = 'ses_00000000000000000000000001';
+  const session = {
+    id,
+    conversationId: 'conv_00000000000000000000000001',
+    folder: cwd,
+    state: 'created',
+    clientGen: 0,
+    providerGen: 0,
+    backendGen: 0,
+    playbackEpoch: 0,
+  };
+  const db = versionOneDatabase(config);
+  try {
+    db.query('INSERT INTO sessions VALUES(?,?,?)').run(id, cwd, JSON.stringify(session));
+    db.query(
+      'INSERT INTO conversations(session_id,title,created_at,activity_at) VALUES(?,?,?,?)',
+    ).run(id, '', '2026-12-10T12:00:00Z', '2026-12-10T12:00:00Z');
+    db.query('INSERT INTO selected_conversations VALUES(?,?)').run(cwd, id);
+    const text = JSON.stringify({ role: 'user', text: 'Keep my conversation' });
+    db.query('INSERT INTO transcript(session_id,value,model_value) VALUES(?,?,?)').run(
+      id,
+      text,
+      text,
+    );
+  } finally {
+    db.close();
+  }
+  const runtime = start(config);
+  try {
+    const selected = runtime.store.conversations.selected(cwd)!;
+    expect(selected).toBe(id);
+    expect(runtime.store.session(selected)).toEqual(session);
+    expect(
+      runtime.store.conversations.get(cwd, runtime.store.session(selected).conversationId).title,
+    ).toBe('Keep my conversation');
+    runtime.store.sessionQuestions.begin('question-ref', selected, 'example', 'Still there?');
+    expect(runtime.store.sessionQuestions.open(selected, 0).questions).toEqual([
+      { reference: 'question-ref', sender: 'example', question: 'Still there?' },
+    ]);
+  } finally {
+    runtime.close();
+  }
+  const upgraded = openDatabase(statePath(config));
+  try {
+    expect(upgraded.query('PRAGMA user_version').get()).toEqual({ user_version: 2 });
+    expect(
+      upgraded
+        .query(
+          `
+      SELECT name FROM sqlite_schema WHERE name IN
+        ('session_questions', 'session_questions_open', 'transcript_voice_input') ORDER BY name
+    `,
+        )
+        .all(),
+    ).toEqual([
+      { name: 'session_questions' },
+      { name: 'session_questions_open' },
+      { name: 'transcript_voice_input' },
+    ]);
+  } finally {
+    upgraded.close();
+  }
+});
+test('version 1 upgrades to the same objects and columns as a fresh runtime database', () => {
+  const legacy = options();
+  versionOneDatabase(legacy).close();
+  start(legacy).close();
+  const fresh = options();
+  start(fresh).close();
+  expect(runtimeSchema(legacy)).toEqual(runtimeSchema(fresh));
+});
+test.each([0, 3])('startup rejects schema version %i without changing the state', (version) => {
   const raw = options();
   const config = { ...raw, home: realpathSync(raw.home) };
   const path = join(config.home, 'state/runtime.sqlite');
@@ -84,7 +191,7 @@ test.each([0, 2])('startup rejects schema version %i without changing the state'
     db.exec("INSERT INTO probe VALUES('keep')");
     const original = readFileSync(path);
     const permissions = statSync(path).mode;
-    const message = `Cannot open runtime state at ${path}: SQLite schema version ${version} is unsupported. Expected 1.`;
+    const message = `Cannot open runtime state at ${path}: SQLite schema version ${version} is unsupported. Expected 2.`;
     expect(() => start(config)).toThrow(message);
     expect(() => createToken(config, 'test-agent')).toThrow(message);
     expect(readFileSync(path)).toEqual(original);
