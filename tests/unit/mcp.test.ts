@@ -275,6 +275,7 @@ test('OAuth refresh reuses a grant rotated elsewhere and cannot restore a remove
   const first = provider();
   expect((await first.fetch(resource)).status).toBe(204);
   expect(first.isCurrent()).toBe(true);
+  expect(first.taskAccount()).toBe('existing');
   afterChallenge = undefined;
   grant = original;
   const removed = provider();
@@ -284,4 +285,11 @@ test('OAuth refresh reuses a grant rotated elsewhere and cannot restore a remove
   expect(removed.isCurrent()).toBe(false);
   grant = afterChallenge = makeGrant('access-only');
   expect(provider().fetch(resource)).rejects.toThrow('Unauthorized');
+  grant = { ...original, accountId: 'original-account' };
+  afterChallenge = { ...rotated, accountId: 'different-account' };
+  const replaced = provider();
+  expect(replaced.taskAccount()).toBe('original-account');
+  await expect(replaced.fetch(resource)).rejects.toThrow('Unauthorized');
+  grant = undefined;
+  expect(provider().taskAccount()).toBeUndefined();
 });
