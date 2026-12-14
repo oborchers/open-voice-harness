@@ -19,28 +19,57 @@ function start(sequence: number, providerGen?: number, toolRoundId?: string) {
   };
 }
 
-test('speech, a different round, and a new connection break groups', () => {
+// The four calls seen in GPT-Live, with synthetic response and call IDs and no private results.
+const gptLiveCalls = ['skill_load', 'mcp_list', 'mcp_discover', 'sessions'].flatMap((tool, i) => {
+  const sequence = i * 2 + 1;
+  const call = start(sequence, 1, JSON.stringify([1, 'gpt-live', `resp_fixture_${i}`]));
+  const toolEvent = {
+    ...call.toolEvent,
+    tool,
+    ...(tool === 'sessions' ? { displayName: 'Sessions' } : {}),
+  };
+  return [
+    { ...call, toolEvent: { ...toolEvent, detail: i === 0 ? '{"name":"ovh"}' : '{}' } },
+    {
+      ...entry(1, sequence + 1, 'agent', ''),
+      toolEvent: { ...toolEvent, kind: 'tool_result', state: 'completed' } as const,
+    },
+  ];
+});
+
+test('successive GPT-Live responses produce one group live and in history', () => {
+  const live = Object.fromEntries(gptLiveCalls.map((item) => [item.sequence, item]));
+  const running = groupToolCalls(threadItems([], live, conversationId(1)));
+  const restored = groupToolCalls(threadItems(gptLiveCalls, {}, conversationId(1)));
+  expect(running).toHaveLength(1);
+  expect(restored).toHaveLength(1);
+  for (const row of [running[0]!, restored[0]!]) {
+    expect(
+      row.calls?.map((call) => toolDescription(call.toolEvent!, call.toolStart!.detail)),
+    ).toEqual(['Loaded skill ovh', 'Listed MCP servers', 'Called mcp_discover', 'Sessions']);
+  }
+});
+
+test('speech, a new provider session and non-tool rows break groups', () => {
   const starts = [
     start(1, 1, 'a'),
-    start(2, 1, 'a'),
+    start(2, 1, 'b'),
     entry(1, 3, 'user', 'What about the second file?'),
-    start(4, 1, 'a'),
-    start(5, 1, 'b'),
+    start(4, 1, 'b'),
+    start(5),
     start(6, 2, 'b'),
-    start(7),
-    start(8),
-    start(9, 2),
-    start(10, 2),
+    start(7, 2),
+    entry(1, 8, 'agent', 'A task update'),
+    start(9),
+    start(10),
   ];
   const rows = groupToolCalls(threadItems(starts, {}, conversationId(1)));
   expect(rows.map((row) => row.calls?.length ?? row.text)).toEqual([
     2,
     'What about the second file?',
-    1,
-    1,
-    1,
-    1,
-    1,
+    2,
+    2,
+    'A task update',
     2,
   ]);
 });
@@ -133,7 +162,7 @@ test('descriptions use one form per state and constrain foreign names and titles
   ).toBe(`Notes ${'x'.repeat(73)}…`);
 });
 
-test('a known round spans a late reply, and its status counts each non-success state', () => {
+test('late replies split a group even within a round and update their original calls', () => {
   const first = start(1, 1, 'a');
   const row = (sequence: number, state: TranscriptToolEvent['state']) => {
     const call = start(sequence - 1, 1, 'a');
@@ -171,9 +200,16 @@ test('a known round spans a late reply, and its status counts each non-success s
       conversationId(1),
     ),
   );
-  expect(rows[0]?.calls).toHaveLength(6);
-  expect(groupStatus(rows[0]!.calls!)).toBe(
-    '2 failed · 1 cancelled · 1 unknown · 2 replies received',
-  );
-  expect(rows.slice(1).map(({ text }) => text)).toEqual(['A reply', 'A reply']);
+  expect(rows.map((item) => item.calls?.length ?? item.text)).toEqual([
+    1,
+    'A reply',
+    1,
+    'A reply',
+    4,
+  ]);
+  expect(rows[1]?.replyTo).toBe(first.toolEvent.callId);
+  expect(rows[3]?.replyTo).toBe(second.toolEvent.callId);
+  expect(groupStatus(rows[0]!.calls!)).toBe('reply received');
+  expect(groupStatus(rows[2]!.calls!)).toBe('reply received');
+  expect(groupStatus(rows[4]!.calls!)).toBe('2 failed · 1 cancelled · 1 unknown');
 });

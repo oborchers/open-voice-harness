@@ -4,29 +4,29 @@ import { fields, text } from './json';
 export type ThreadRow = ThreadItem & { calls?: ThreadItem[] };
 type ToolEvent = NonNullable<ThreadItem['toolEvent']>;
 
-/** Place a round at its first start. Outcomes update the calls without starting a round. */
+/** Group adjacent calls after their outcomes have been folded into the start rows. */
 export function groupToolCalls(items: readonly ThreadItem[]): ThreadRow[] {
   const rows: ThreadRow[] = [];
-  let active:
-    | { roundId: string | undefined; providerGen: number | undefined; calls: ThreadItem[] }
-    | undefined;
+  let active: { providerGen: number | undefined; calls: ThreadItem[] } | undefined;
   for (const item of items) {
     if (!item.toolStart) {
       rows.push(item);
-      if (!active?.roundId || !item.toolEvent) active = undefined;
+      active = undefined;
       continue;
     }
-    const roundId = item.toolEvent!.toolRoundId;
     const { providerGen } = item.toolStart;
-    if (active && active.roundId === roundId && active.providerGen === providerGen) {
+    if (
+      active &&
+      (providerGen === undefined ||
+        active.providerGen === undefined ||
+        active.providerGen === providerGen)
+    ) {
       active.calls.push(item);
+      active.providerGen ??= providerGen;
     } else {
       const calls = [item];
       rows.push({ ...item, calls });
-      active =
-        roundId !== undefined || providerGen !== undefined
-          ? { roundId, providerGen, calls }
-          : undefined;
+      active = { providerGen, calls };
     }
   }
   return rows;

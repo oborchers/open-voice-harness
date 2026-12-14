@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.
+
 ## v0.8.1
 
 Calls now have idle and duration limits. You can end a call from the server. Tool servers can verify cited entries in the user transcript.

@@ -20,7 +20,7 @@ function fixture(home: string, layout: (typeof layouts)[number]) {
     join(home, 'config.toml'),
     `config_version=1
 [profile]
-prompt = "Tool round fixture"
+prompt = "Adjacent tool calls fixture"
 [profile.live]
 adapter = "${layout.adapter}"
 [profile.live.adapters.${layout.adapter}]
@@ -71,7 +71,7 @@ async function mockMicrophone(page: Page) {
 }
 
 for (const layout of layouts) {
-  test(`tool rounds and late replies stay accessible on ${layout.device}`, async () => {
+  test(`adjacent tool calls and late replies stay accessible on ${layout.device}`, async () => {
     const home = mkdtempSync(join(tmpdir(), 'ovh-tool-groups-'));
     const { runtime, round } = fixture(home, layout);
     const browser = await chromium.launch();
@@ -87,16 +87,46 @@ for (const layout of layouts) {
       await page.goto(runtime.url);
       await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
       await page.getByText('Listening', { exact: true }).waitFor();
-      round('first', tools);
+      const store = runtime.store;
+      const sessionId = store.events(0)[0]!.sessionId;
+      const title = 'Check the tools';
+      store.transcript(sessionId, {
+        role: 'user',
+        origin: 'voice',
+        hearing: 'received',
+        text: title,
+      });
+      await page.getByRole('log').getByText(title, { exact: true }).waitFor();
+      const say = (responseId: string, text: string) =>
+        store.transcript(sessionId, {
+          role: 'assistant',
+          origin: 'voice',
+          hearing: 'played',
+          responseId,
+          text,
+        });
+      if (mobile) round('first', tools.slice(0, 2));
+      else {
+        round('first-0', [tools[0]!]);
+        await page.getByText('Listing MCP servers', { exact: true }).waitFor();
+        round('first-1', [tools[1]!]);
+      }
       const groups = page.locator('[data-tool-group]');
+      await groups
+        .filter({ hasText: '2 tool calls' })
+        .getByText('1 failed', { exact: true })
+        .waitFor();
+      round('first-next', tools.slice(2));
       const first = groups.filter({ hasText: '4 tool calls' });
       await first.getByText('2 failed', { exact: true }).waitFor();
+      say('speech-1', 'Now check the other tools.');
       round('second', ['mcp_list', 'agent_list']);
       await groups.filter({ hasText: '2 tool calls' }).waitFor();
       expect(await groups.count()).toBe(2);
 
       const summary = first.locator(':scope > summary');
       await summary.getByText('Listing MCP servers, Listed skills …', { exact: true }).waitFor();
+      say('speech-2', 'One last check.');
       round('third', ['agent_list']);
       const single = page
         .locator('details:not([data-tool-group] details) > summary')
@@ -126,8 +156,6 @@ for (const layout of layouts) {
       else await page.keyboard.press('Space');
       await list.waitFor({ state: 'hidden' });
 
-      const store = runtime.store;
-      const sessionId = store.events(0)[0]!.sessionId;
       const { id: callId } = store.calls(sessionId)[1]!;
       store.transcript(sessionId, {
         role: 'agent',
@@ -145,6 +173,17 @@ for (const layout of layouts) {
       const call = page.locator(`#tool-${callId}`);
       expect(await call.evaluate((node) => (node as HTMLDetailsElement).open)).toBe(true);
       expect(await call.locator('summary').and(page.locator(':focus')).count()).toBe(1);
+      await page.getByRole('button', { name: 'End conversation', exact: true }).click();
+      await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+      await page.reload();
+      if (mobile)
+        await page.getByRole('button', { name: 'Show conversations', exact: true }).click();
+      await page.getByRole('button', { name: title, exact: true }).click();
+      await first.getByText('2 failed · reply received', { exact: true }).waitFor();
+      await groups.filter({ hasText: '2 tool calls' }).waitFor();
+      await single.waitFor();
+      expect(await reply.count()).toBe(1);
+      expect(await groups.count()).toBe(2);
     } finally {
       await browser.close();
       runtime.close();
