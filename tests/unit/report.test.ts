@@ -38,6 +38,35 @@ const start = () => [event('connection.client'), event('connection.provider')];
 const checks = (events: Event[], overrides = {}) =>
   sessionReport(events, { ...profile, report: overrides }).findings.map((f) => f.check);
 
+test('only repeated failures of the same tool trigger a repeated failure finding', () => {
+  const log = [
+    event('tool.requested', 1, { id: 'a', name: 'mcp_call', input: { name: 'peer__first' } }),
+    event('tool.failed', 2, { id: 'a', name: 'mcp_call' }),
+    event('tool.requested', 3, { id: 'b', name: 'mcp_call', input: { name: 'peer__second' } }),
+    event('tool.failed', 4, { id: 'b', name: 'mcp_call' }),
+    event('tool.denied', 5, { id: 'c', name: 'peer__first' }),
+    event('tool.cancelled', 6, { id: 'd', name: 'peer__first' }),
+    event('runtime.failure', 7, {
+      category: 'provider',
+      errorClass: 'exception',
+      location: 'tool.result_delivery',
+    }),
+  ];
+  expect(sessionReport(log, defaults).status).toBe('PASS');
+  const report = sessionReport(
+    [...log, event('tool.timeout', 8, { id: 'e', name: 'peer__first' })],
+    defaults,
+  );
+  expect(report.status).toBe('FAIL');
+  expect(report.findings).toEqual([
+    {
+      check: 'repeated_tool_failure',
+      seq: 8001,
+      detail: 'The same tool failed 2 times (first failure at #2001).',
+    },
+  ]);
+});
+
 test('owner-log excerpts detect restart output and idle failures without treating queue depth as delay', () => {
   const failed = sessionReport(faulty.map(parseEvent), profile);
   expect(failed.status).toBe('FAIL');

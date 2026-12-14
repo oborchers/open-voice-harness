@@ -66,6 +66,7 @@ function toolBoundary(
     now: () => clock.now(),
     next: () => identity.next('call'),
     event: (type, data) => store.recordEvent(sessionId, type, data),
+    failure: (failure) => store.runtimeFailure(sessionId, failure),
     diagnostic: (type, data, error) => store.diagnostic(sessionId, type, data, 'error', error),
     before: async (callId, name, input, { source, approvalKey }, signal) => {
       const decision = await preTool(

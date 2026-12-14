@@ -1,5 +1,5 @@
 import { Conflict } from './store';
-import { InputError } from './contracts';
+import { InputError, runtimeErrorClass } from './contracts';
 import { ApprovalScopes } from './approval-scopes';
 import type {
   ApprovalMode,
@@ -34,6 +34,7 @@ export class RequestAnswerConflict extends Conflict {
     super(`Already answered: ${choice}`);
   }
 }
+class AnswerForwardUnknown extends Error {}
 
 export class PendingInputs implements PendingInputPort {
   private readonly scopes = new ApprovalScopes();
@@ -85,7 +86,7 @@ export class PendingInputs implements PendingInputPort {
       entry.cancel = this.ports.scheduler.after(
         Math.max(0, Date.parse(input.expiresAt) - Date.parse(this.ports.clock.now())),
         () => {
-          void this.answer({ requestId: input.requestId, outcome: 'timeout' }).catch(() => {});
+          this.answerInBackground({ requestId: input.requestId, outcome: 'timeout' });
         },
       );
     const automatic = this.automatic(entry);
@@ -95,7 +96,7 @@ export class PendingInputs implements PendingInputPort {
       (input.expiresAt === undefined ||
         Date.parse(input.expiresAt) > Date.parse(this.ports.clock.now()))
     )
-      void this.answer(approved, automatic !== undefined).catch(() => {});
+      this.answerInBackground(approved, automatic !== undefined);
     else this.ports.attention.ready('pause');
   }
   restore(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
@@ -286,7 +287,7 @@ export class PendingInputs implements PendingInputPort {
         requestId: answer.requestId,
       });
       this.ports.attention.ready('pause');
-      throw new Error('Answer forwarding outcome unknown', { cause: error });
+      throw new AnswerForwardUnknown('Answer forwarding outcome unknown', { cause: error });
     }
   }
   private automatic(entry: Entry): RequestAnswer | undefined {
@@ -309,8 +310,27 @@ export class PendingInputs implements PendingInputPort {
     for (const entry of this.entries.values()) {
       if (entry.answer) continue;
       const answer = this.automatic(entry);
-      if (answer) void this.answer(answer, true).catch(() => {});
+      if (answer) this.answerInBackground(answer, true);
     }
+  }
+  private answerInBackground(answer: RequestAnswer, automatic = false): void {
+    void this.answer(answer, automatic).catch((error: unknown) => {
+      if (error instanceof Conflict || error instanceof InputError) return;
+      const errorClass = runtimeErrorClass(
+        error instanceof AnswerForwardUnknown ? error.cause : error,
+      );
+      if (
+        error instanceof AnswerForwardUnknown &&
+        errorClass !== 'database' &&
+        errorClass !== 'schema'
+      )
+        return; // The approval path already records the uncertain forwarding outcome.
+      this.ports.store.runtimeFailure(this.ports.sessionId, {
+        category: 'internal',
+        location: 'approval.background',
+        errorClass,
+      });
+    });
   }
   private async permission(entry: Entry, answer: RequestAnswer): Promise<RequestAnswer> {
     if (

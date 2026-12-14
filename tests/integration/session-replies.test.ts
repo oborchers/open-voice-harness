@@ -1,11 +1,13 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
+import { Database } from 'bun:sqlite';
 import type { ConversationSelection, JsonValue, MessageView } from '@ovh/core/contracts';
 import { createToken, listTokens } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { rpc } from './mcp-helper';
 import { cleanup, httpPeer, put, workspace } from './mcp-helpers';
 import { client, provider } from './live-tool-helper';
+import { report } from '../../packages/server/src/bootstrap/report';
 
 afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
@@ -104,7 +106,7 @@ ${gpt}`,
     cleanup.push(close);
     return { peer, runtime, close };
   }
-  return { ...launch(), launch, calls, reply, unrelated, bridge, alias, methods };
+  return { ...launch(), options, launch, calls, reply, unrelated, bridge, alias, methods };
 }
 
 async function invoke(
@@ -125,6 +127,42 @@ async function invoke(
   expect(result.status).toBe(status);
   return result.result;
 }
+
+test('a local database failure during a tool call is a report finding', async () => {
+  const { peer, runtime, options, calls } = fixture();
+  await runtime.mcp.discover('session');
+  await client(runtime.url, cleanup);
+  using db = new Database(join(options.home, 'state/runtime.sqlite'));
+  db.exec('DROP TABLE session_questions');
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  cleanup.push(() => log.mockRestore());
+  const failure = await invoke(
+    peer,
+    'question',
+    'mcp_call',
+    {
+      name: 'session__ask_session',
+      arguments: JSON.stringify({ name: 'research', text: 'Private question' }),
+    },
+    'failed',
+  );
+  expect(calls).toHaveLength(0);
+  expect(failure).toEqual({
+    status: 'failed',
+    error: 'Open Voice Harness could not execute the tool. Check the runtime log.',
+  });
+  expect(log.mock.calls).toEqual([['OVH internal failure at tool.execution (schema)']]);
+  const events = runtime.store.events(0);
+  expect(events.find(({ type }) => type === 'runtime.failure')?.data).toEqual({
+    category: 'internal',
+    errorClass: 'schema',
+    location: 'tool.execution',
+  });
+  expect(events.find(({ type }) => type === 'tool.failed')?.data).not.toHaveProperty('error');
+  const result = report(options, runtime.store.events(0)[0]!.sessionId);
+  expect(result.status).toBe('FAIL');
+  expect(result.findings).toContainEqual(expect.objectContaining({ check: 'internal_error' }));
+});
 
 test('a provider function call sends a reference, and its session can reply through MCP', async () => {
   const { peer, runtime, calls, reply, unrelated, alias, methods } = fixture();

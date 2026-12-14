@@ -83,10 +83,15 @@ test('unknown exceptions are logged and concealed even before route dispatch', a
             : await f.request(stage === 'settings' ? '/settings/secrets' : '/client.js');
         expect(response.status).toBe(500);
         expect(await response.json()).toEqual({ error: 'Internal server error' });
-        expect(f.store.events(0).find((event) => event.type === 'server.error')?.data).toEqual({
-          component: 'api',
-          stack:
-            failure instanceof Error ? (failure.stack ?? failure.message) : 'Internal API error',
+        expect(f.store.events(0).find((event) => event.type === 'runtime.failure')?.data).toEqual({
+          category: 'internal',
+          location: 'api.request',
+          errorClass:
+            failure instanceof SyntaxError
+              ? 'syntax_error'
+              : failure instanceof Error
+                ? 'exception'
+                : 'unknown',
         });
       } finally {
         f.store.close();

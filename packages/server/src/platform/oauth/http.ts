@@ -10,6 +10,8 @@ import {
 } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import type { OAuthStore } from './store';
 import type { oauthRedirects } from './redirects';
+import { runtimeErrorClass } from '@ovh/core/contracts';
+import { logRuntimeFailure } from '../process-diagnostics';
 
 const metadataPath = '/.well-known/oauth-authorization-server';
 const sdkPaths = new Set([
@@ -91,8 +93,12 @@ const socketDirectoryName = /^ovh-oauth-([1-9]\d{0,9})-[A-Za-z0-9]{6}$/;
 function removeSocketDirectory(path: string): void {
   try {
     rmSync(path, { recursive: true, force: true });
-  } catch {
-    // Cleanup must not interrupt shutdown.
+  } catch (error) {
+    logRuntimeFailure({
+      category: 'internal',
+      location: 'oauth.cleanup',
+      errorClass: runtimeErrorClass(error),
+    });
   }
 }
 
@@ -118,8 +124,13 @@ function removeOrphans(): void {
         (status.mode & 0o777) === 0o700
       )
         removeSocketDirectory(directory);
-    } catch {
-      // Another startup may already have removed this directory.
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      logRuntimeFailure({
+        category: 'internal',
+        location: 'oauth.cleanup',
+        errorClass: runtimeErrorClass(error),
+      });
     }
   }
 }

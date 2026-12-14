@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { chmodSync, mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { DatabasePort, Statement } from '@ovh/core/contracts';
 
@@ -11,7 +11,34 @@ export function openDatabase<T>(
 ): DatabasePort | T {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new Database(path, { create: true, strict: true });
-  const port: DatabasePort = {
+  const port = databasePort(db);
+  try {
+    db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+    const initialized = initialize ? initialize(port) : port;
+    if (path !== ':memory:') chmodSync(path, 0o600);
+    db.exec('PRAGMA journal_mode=WAL');
+    return initialized;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+export function readDatabase<T>(
+  path: string,
+  read: (db: Pick<DatabasePort, 'query'>) => T,
+): T | undefined {
+  if (!statSync(path, { throwIfNoEntry: false })) return;
+  const db = new Database(path, { readonly: true, strict: true });
+  try {
+    return db.transaction(() => read(databasePort(db))).deferred();
+  } finally {
+    db.close();
+  }
+}
+
+function databasePort(db: Database): DatabasePort {
+  return {
     exec: (sql) => db.exec(sql),
     query(sql): Statement {
       const statement = db.query(sql);
@@ -26,14 +53,4 @@ export function openDatabase<T>(
     transaction: (work) => db.transaction(work).immediate(),
     close: () => db.close(),
   };
-  try {
-    db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-    const initialized = initialize ? initialize(port) : port;
-    if (path !== ':memory:') chmodSync(path, 0o600);
-    db.exec('PRAGMA journal_mode=WAL');
-    return initialized;
-  } catch (error) {
-    db.close();
-    throw error;
-  }
 }

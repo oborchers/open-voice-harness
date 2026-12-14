@@ -16,6 +16,7 @@ import { configuredLiveSettings } from './live-settings';
 import { providerReachable, validateLiveModel } from './model-check';
 import { liveSecrets } from './secrets';
 import { loadSources } from './sources';
+import { databaseCheck } from './doctor-database';
 
 type Check = { status: 'OK' | 'FAIL' | 'WARN' | 'INFO'; message: string };
 
@@ -29,6 +30,7 @@ export async function doctor(options: LaunchOptions): Promise<Check[]> {
   ];
   try {
     const loaded = configuration(options);
+    checks.unshift(databaseCheck(loaded.statePath));
     bindPolicy(loaded.config.values);
     const registry = liveRegistry();
     configuredLiveSettings(loaded, registry);

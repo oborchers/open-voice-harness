@@ -1,5 +1,5 @@
 import { diagnosticPreview } from './contracts/diagnostic-text';
-import { InputError, parseId } from './contracts';
+import { InputError, parseId, runtimeErrorClass } from './contracts';
 import type {
   Call,
   Attempt,
@@ -19,6 +19,7 @@ import type {
   SecretAudit,
   Task,
   ToolCallData,
+  RuntimeFailure,
 } from './contracts';
 import { ApprovalModes } from './approval-mode';
 import { TypedInputs } from './typed-inputs';
@@ -94,6 +95,7 @@ export class Store {
     private readonly clock: Clock,
     private readonly ids: Identity,
     private readonly scrub?: { text(value: string): string; data(value: unknown): unknown },
+    private readonly logFailure?: (failure: RuntimeFailure) => void,
   ) {
     initializeSchema(db);
     this.typed = new TypedInputs(db);
@@ -448,6 +450,20 @@ export class Store {
   }
   recordEvent(id: SessionId, type: string, data: unknown): void {
     this.transaction(() => this.append(this.session(id), type, 'audio', [id], data));
+  }
+  runtimeFailure(id: SessionId, failure: RuntimeFailure): void {
+    this.logFailure?.(failure);
+    try {
+      this.transaction(() =>
+        this.append(this.session(id), 'runtime.failure', 'runtime', [id], failure),
+      );
+    } catch (error) {
+      this.logFailure?.({
+        category: 'internal',
+        location: 'runtime.record_failure',
+        errorClass: runtimeErrorClass(error),
+      });
+    }
   }
   diagnostic(
     id: SessionId,

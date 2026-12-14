@@ -44,6 +44,8 @@ export type { BrowserSession } from './browser-sessions';
 export { conversationId, taskTitle, requireEffectGuarantee } from './backend-contracts';
 
 export { EffectGate } from './effect-gate';
+export { RuntimeFailure as isRuntimeFailure } from './generated/validators.js';
+export { initializeSchema } from './sqlite-schema';
 
 export { parseSecretWrite } from './validation';
 
