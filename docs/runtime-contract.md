@@ -100,17 +100,17 @@ Closed enums must not prevent adding another implementation later.
 
 ### SQLite schema version
 
-OVH creates a fresh runtime database with SQLite schema version 1. Startup and
-token commands require that version for an existing database. An unversioned
-database with existing tables or other schema objects is rejected. OVH reports
-the database path and the found and expected versions before changing the
-database. The schema includes the tables for remote OAuth even when the feature
-is off.
+OVH creates a fresh runtime database with SQLite schema version 2. Startup and
+token commands upgrade version 1 in place, preserving existing data. The upgrade
+adds the session questions table and missing indexes in one transaction. OVH
+rejects newer versions and unversioned databases with existing schema objects.
+The error reports the database path and the found and expected versions. The
+schema includes the tables for remote OAuth even when the feature is off.
 
 To start with empty state, keep your current database and set `state_path` in
 your OVH configuration to an unused path, for example
-`state_path = "state/runtime-v1.sqlite"`. Conversation history, tokens and other
-state stay in the original database. OVH has no schema migration.
+`state_path = "state/runtime-new.sqlite"`. Conversation history, tokens and other
+state stay in the original database.
 
 ## First-run setup
 
@@ -1079,10 +1079,9 @@ request `refresh_token` in the registration's grant types to receive refresh tok
 
 ## Durability and generations
 
-The core initializes one SQLite schema in a transaction. The runtime can reopen
-a database created by the same version. Start with an empty database when switching
-from an earlier development build. WAL and foreign keys are enabled. Only the
-platform implementation imports `bun:sqlite`.
+The core creates or upgrades the SQLite schema in a transaction. Upgrades apply
+migration steps in order and update the database version when they all succeed.
+WAL and foreign keys are enabled. Only the platform implementation imports `bun:sqlite`.
 
 Every state write and its event share one SQLite transaction. Sequence numbers
 are assigned by SQLite and do not reset after retention deletes all events.
