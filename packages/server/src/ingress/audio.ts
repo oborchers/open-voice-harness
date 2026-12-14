@@ -507,10 +507,14 @@ export class VoiceRelay implements AudioRelay {
     if (event.type === 'ready') this.providerReady(event);
   }
   private publishContext(reading: AudioContext['reading']): void {
-    const model = this.options.resolved.connection.model;
-    if (!model || !this.active) return;
+    const {
+      connection: { model },
+      billing,
+    } = this.options.resolved;
+    if (!model || !billing || !this.active) return;
     this.contextReading = {
       type: 'context',
+      adapter: billing.adapter,
       providerGen: this.session.providerGen,
       model,
       receivedAt: new Date(this.now()).toISOString(),

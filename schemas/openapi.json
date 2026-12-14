@@ -9274,8 +9274,8 @@
         "properties": {
           "source": {
             "enum": [
-              "gpt-live-usage-ratio",
-              "gemini-prompt-tokens"
+              "provider-measured",
+              "prompt-estimate"
             ]
           },
           "ratio": {
@@ -9306,6 +9306,10 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
+          "adapter": {
+            "type": "string",
+            "minLength": 1
+          },
           "model": {
             "type": "string",
             "minLength": 1
@@ -9321,6 +9325,7 @@
         "required": [
           "type",
           "providerGen",
+          "adapter",
           "model",
           "receivedAt",
           "reading"

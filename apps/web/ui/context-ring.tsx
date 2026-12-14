@@ -3,14 +3,14 @@ import { Popover } from 'radix-ui';
 import { Button } from './button';
 
 const sources = {
-  'gpt-live-usage-ratio': {
+  'provider-measured': {
     label: 'Last measured',
-    detail: 'GPT-Live reports the fraction of the context window in use.',
+    detail: 'The voice provider reports the fraction of the context window in use.',
   },
-  'gemini-prompt-tokens': {
+  'prompt-estimate': {
     label: 'Estimated',
     detail:
-      'Gemini reports the prompt token count. The estimate divides it by the model input limit.',
+      'The voice provider reports the prompt token count. The estimate divides it by the model input limit.',
   },
 };
 const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
@@ -20,8 +20,7 @@ const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle
 export function ContextRing({ snapshot }: { snapshot: AudioContext | null }) {
   const ratio = snapshot?.reading.ratio ?? 0;
   const source = snapshot && sources[snapshot.reading.source];
-  const fill =
-    ratio >= 0.9 ? 'var(--color-bad)' : ratio >= 0.75 ? 'var(--color-warn)' : 'var(--color-accent)';
+  const fill = ratio >= 0.9 ? 'var(--bad)' : ratio >= 0.75 ? 'var(--warn)' : 'var(--accent)';
   const label = source
     ? `${percent.format(ratio)} used, ${source.label.toLowerCase()}`
     : 'Context value unavailable';
@@ -39,7 +38,7 @@ export function ContextRing({ snapshot }: { snapshot: AudioContext | null }) {
             aria-hidden="true"
             className="grid size-5 place-items-center rounded-full"
             style={{
-              background: `conic-gradient(${fill} ${Math.min(ratio, 1)}turn, var(--color-muted) 0)`,
+              background: `conic-gradient(${fill} ${Math.min(ratio, 1)}turn, var(--muted) 0)`,
             }}
           >
             <span className="size-3 rounded-full bg-bg" />
@@ -72,7 +71,9 @@ export function ContextRing({ snapshot }: { snapshot: AudioContext | null }) {
                   </time>
                 </dd>
                 <dt className="text-muted">Source</dt>
-                <dd>{source.label}</dd>
+                <dd>
+                  {source.label} ({snapshot.adapter})
+                </dd>
               </dl>
               <p className="text-muted">{source.detail}</p>
             </>

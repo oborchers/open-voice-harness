@@ -3982,7 +3982,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "source": { "enum": ["gpt-live-usage-ratio", "gemini-prompt-tokens"] },
+        "source": { "enum": ["provider-measured", "prompt-estimate"] },
         "ratio": { "type": "number", "minimum": 0 },
         "limit": { "type": "integer", "minimum": 1 }
       },
@@ -3995,11 +3995,12 @@
       "properties": {
         "type": { "const": "context" },
         "providerGen": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "adapter": { "type": "string", "minLength": 1 },
         "model": { "type": "string", "minLength": 1 },
         "receivedAt": { "type": "string", "format": "date-time" },
         "reading": { "$ref": "#/$defs/ContextReading" }
       },
-      "required": ["type", "providerGen", "model", "receivedAt", "reading"]
+      "required": ["type", "providerGen", "adapter", "model", "receivedAt", "reading"]
     },
     "AudioWelcome": {
       "type": "object",

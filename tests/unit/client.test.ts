@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test';
 import { parseAudioControl } from '@ovh/core';
 import { decodeAudio, encodeAudio, retryDelay } from '@ovh/core/contracts';
-import type { AudioWelcome, AudioPacket, PlaybackProgress } from '@ovh/core/contracts';
+import type {
+  AudioContext,
+  AudioWelcome,
+  AudioPacket,
+  PlaybackProgress,
+} from '@ovh/core/contracts';
 import { virtualTime } from './time';
 import { VoiceClient } from '../../apps/web/client/controller';
 import { callLabel } from '../../apps/web/state/call';
@@ -46,6 +51,7 @@ function fixture(
   startup?: { connected: boolean; playTone: boolean },
 ) {
   const records: string[] = [];
+  const context: (AudioContext | undefined)[] = [];
   const output: boolean[] = [];
   let health = 0;
   let audioResumes = 0;
@@ -83,6 +89,7 @@ function fixture(
       health++;
     },
     output: (playing) => output.push(playing),
+    context: (snapshot) => context.push(snapshot),
     record: (event, detail) => records.push(event + ': ' + detail),
     status: (state) => states.push(state),
     device(events) {
@@ -167,6 +174,7 @@ function fixture(
   return {
     client,
     records,
+    context,
     output,
     get health() {
       return health;
@@ -231,6 +239,40 @@ function fixture(
     },
   };
 }
+test('context snapshots survive transport renewal and reset for a new provider generation', async () => {
+  const f = fixture();
+  await f.start();
+  const reading: AudioContext = {
+    type: 'context',
+    providerGen: 1,
+    adapter: 'gemini-live',
+    model: 'gemini-4-live',
+    receivedAt: '2026-12-14T12:00:00Z',
+    reading: { source: 'prompt-estimate', ratio: 0.5, limit: 131072 },
+  };
+  const send = (frame: object) => f.network.data(JSON.stringify(frame));
+  send(reading);
+  send({ type: 'transportRenewed', providerGen: 1, phase: 'started' });
+  send({ type: 'transportRenewed', providerGen: 1, phase: 'completed' });
+  send({ type: 'connection', reason: 'provider_generation', providerGen: 1, playbackEpoch: 2 });
+  send({ ...welcome, resumed: true });
+  expect(f.context).toEqual([undefined, reading]);
+
+  send({ type: 'connection', reason: 'provider_generation', providerGen: 2, playbackEpoch: 3 });
+  send(reading);
+  expect(f.context).toEqual([undefined, reading, undefined]);
+  const replacement: AudioContext = {
+    ...reading,
+    providerGen: 2,
+    adapter: 'gpt-live',
+    model: 'gpt-live-1.1',
+    reading: { source: 'provider-measured', ratio: 0, limit: 128000 },
+  };
+  send(replacement);
+  expect(f.context.at(-1)).toEqual(replacement);
+  await f.client.finish();
+});
+
 test('the initial ready tone requires active ICE and records its actual scheduling', async () => {
   const startup = { connected: false, playTone: true };
   const f = fixture(false, false, undefined, startup);

@@ -2580,7 +2580,7 @@ export interface TranscriptTiming {
  * via the `definition` "ContextReading".
  */
 export interface ContextReading {
-  source: "gpt-live-usage-ratio" | "gemini-prompt-tokens";
+  source: "provider-measured" | "prompt-estimate";
   ratio: number;
   limit: number;
 }
@@ -2593,6 +2593,7 @@ export interface ContextReading {
 export interface AudioContext {
   type: "context";
   providerGen: number;
+  adapter: string;
   model: string;
   receivedAt: string;
   reading: ContextReading;

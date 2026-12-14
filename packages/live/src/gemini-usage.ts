@@ -56,7 +56,7 @@ export function geminiUsage(value: unknown, contextLimit?: number) {
     ...(ratio !== undefined && contextLimit
       ? {
           contextUsageRatio: Math.min(1, ratio),
-          contextReading: { source: 'gemini-prompt-tokens' as const, ratio, limit: contextLimit },
+          contextReading: { source: 'prompt-estimate' as const, ratio, limit: contextLimit },
         }
       : {}),
     estimatedUsd: estimatedUsd(tokens, extra),

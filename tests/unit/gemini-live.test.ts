@@ -73,7 +73,7 @@ test('Gemini context estimates use the latest prompt and a documented model limi
     s.receive({ usageMetadata: { promptTokenCount, totalTokenCount: 90000 } });
     expect(s.events.at(-1)).toMatchObject({
       type: 'usage',
-      contextReading: { source: 'gemini-prompt-tokens', ratio, limit: 131072 },
+      contextReading: { source: 'prompt-estimate', ratio, limit: 131072 },
     });
   }
   s.receive({ usageMetadata: { totalTokenCount: 90000 } });

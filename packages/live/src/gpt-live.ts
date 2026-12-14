@@ -411,7 +411,7 @@ export class GptLive implements LiveAdapter {
         ? {}
         : {
             contextReading: {
-              source: 'gpt-live-usage-ratio',
+              source: 'provider-measured',
               ratio: measured,
               limit: gptLiveCapabilities.contextLimit!,
             },
