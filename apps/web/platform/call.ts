@@ -86,19 +86,29 @@ const voiceClient: ClientFactory = (status, claim, { mobile, record, health, out
     },
   });
 
-/** Whether provider audio is coming out of this device. */
-function playbackSignal(mobile: MobileCall | undefined, changed: () => void) {
-  const signal = {
-    playing: false,
-    report(this: void, next: boolean) {
-      mobile?.output(next);
+function callSignals(mobile: MobileCall | undefined, changed: () => void) {
+  const values: Pick<CallState, 'playing' | 'context'> = {};
+  return {
+    values,
+    reset() {
+      delete values.playing;
+      delete values.context;
+    },
+    output(this: void, playing: boolean) {
+      mobile?.output(playing);
       // The player reports on every progress tick, only a change is news.
-      if (next === signal.playing) return;
-      signal.playing = next;
+      if (playing === (values.playing === true)) return;
+      if (playing) values.playing = true;
+      else delete values.playing;
+      changed();
+    },
+    context(this: void, snapshot: AudioContext | undefined) {
+      if (snapshot === values.context) return;
+      if (snapshot) values.context = snapshot;
+      else delete values.context;
       changed();
     },
   };
-  return signal;
 }
 
 export function createCall(
@@ -113,19 +123,15 @@ export function createCall(
   let notice: Pick<CallState, 'status' | 'message'> = { status: '' };
   let muted = false;
   let interrupted = false;
-  let snapshot: AudioContext | undefined;
   const publish = () => {
-    const state = {
-      ...callState(client.phase, notice, muted, interrupted, speaker.playing),
-      ...(snapshot ? { context: snapshot } : {}),
-    };
+    const state = callState(client.phase, notice, muted, interrupted, values);
     mobile?.update(state);
     changed(state);
   };
   const report = (next: string, detail?: string) => {
     if (client.phase === 'idle' || client.phase === 'ending') {
-      muted = interrupted = speaker.playing = false;
-      snapshot = undefined;
+      muted = interrupted = false;
+      reset();
     }
     notice = callNotice(client.phase, next, detail, !interrupted && !!mobile?.tapForCapture);
     record?.('call', `${client.phase} / ${notice.status}`);
@@ -141,17 +147,8 @@ export function createCall(
       notice = { status: client.phase };
     publish();
   };
-  const speaker = playbackSignal(mobile, publish);
-  const client = factory(report, () => pending, {
-    ...options,
-    health,
-    output: speaker.report,
-    context(next) {
-      if (next === snapshot) return;
-      snapshot = next;
-      publish();
-    },
-  });
+  const { values, reset, ...observations } = callSignals(mobile, publish);
+  const client = factory(report, () => pending, { ...options, health, ...observations });
   const call: Call = {
     start(next) {
       if (client.phase !== 'idle') return;
@@ -178,18 +175,17 @@ export function createCall(
       const own = attempt;
       recovering = true;
       record?.('audio recovery', 'resume tapped');
-      void Promise.resolve(client.resumeAudio?.()).then(
-        () => {
+      void Promise.resolve(client.resumeAudio?.())
+        .then(
+          () => true,
+          () => false,
+        )
+        .then((resumed) => {
           if (own !== attempt) return;
           recovering = false;
-          health();
-        },
-        () => {
-          if (own !== attempt) return;
-          recovering = false;
-          report('audio_resume_failed');
-        },
-      );
+          if (resumed) health();
+          else report('audio_resume_failed');
+        });
     },
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
@@ -207,13 +203,13 @@ function callState(
   notice: Pick<CallState, 'status' | 'message'>,
   muted: boolean,
   audioInterrupted: boolean,
-  playing: boolean,
+  signals: Pick<CallState, 'playing' | 'context'>,
 ): CallState {
   return {
     phase,
     ...notice,
+    ...(phase === 'idle' ? {} : signals),
     ...(muted ? { muted } : {}),
     ...(audioInterrupted ? { audioInterrupted } : {}),
-    ...(playing && phase !== 'idle' ? { playing } : {}),
   };
 }

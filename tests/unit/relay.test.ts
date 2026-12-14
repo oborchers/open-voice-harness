@@ -138,6 +138,7 @@ test('a late resume preserves the provider and replays only unplayed samples', (
 });
 test('a resumed browser receives the latest context reading from the same provider session', () => {
   const f = fixture({
+    prompt: 'Synthetic voice prompt.',
     live: { adapter: 'gemini-live', adapters: { 'gemini-live': { model: 'gemini-4-live' } } },
   });
   try {

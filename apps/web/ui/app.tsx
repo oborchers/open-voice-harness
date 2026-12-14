@@ -297,6 +297,11 @@ function useAnswerFeedback(ports: Ports, closePanels: () => void) {
   return { notice, send, dismiss: () => setNotice(undefined) };
 }
 
+function viewedCallContext({ calling, viewed, live, state }: Workspace) {
+  if (calling && ((viewed && viewed === live) || state.phase === 'starting'))
+    return state.context ?? null;
+}
+
 function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
   const panels = usePanels(ports);
   const auth = useAuth(ports);
@@ -330,11 +335,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
             conversationsButton={settings.conversationsButton}
             title={ws.title}
             board={ws.board}
-            context={
-              ws.calling && (viewedLive || ws.state.phase === 'starting')
-                ? (ws.state.context ?? null)
-                : undefined
-            }
+            context={viewedCallContext(ws)}
             dark={theme.dark}
             autoApprove={ws.autoApprove}
             quiet={panels.tasksOpen || (!!viewedLive && ws.board.waiting > 0)}

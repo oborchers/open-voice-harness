@@ -1,8 +1,6 @@
-import { retryDelay } from '@ovh/core/contracts';
 import type { Store } from '@ovh/core';
-import { encodeAudio } from '@ovh/core/contracts';
+import { encodeAudio, retryDelay } from '@ovh/core/contracts';
 import type {
-  AudioContext,
   AudioControl,
   HearingCapture,
   ProviderCloseReason,
@@ -85,7 +83,6 @@ export class VoiceRelay implements AudioRelay {
   private started = false;
   private active = false;
   private ready = false;
-  private contextReading: AudioContext | undefined;
   private renewingTransport = false;
   private readonly context: VoiceRefresh;
   private stopped = false;
@@ -330,7 +327,7 @@ export class VoiceRelay implements AudioRelay {
     };
     if (!this.active) return this.openProvider(false, welcome, idleClosed);
     welcome();
-    if (this.contextReading) this.channel.send(JSON.stringify(this.contextReading));
+    this.channel.replayContext(this.session.providerGen);
     if (this.ready) {
       this.channel.send(JSON.stringify({ type: 'ready', providerGen: this.session.providerGen }));
       if (replay && !this.options.live.negotiate) this.replay(control.lastPlayed);
@@ -429,7 +426,6 @@ export class VoiceRelay implements AudioRelay {
     const active = this.active;
     this.active = false;
     this.ready = false;
-    this.contextReading = undefined;
     this.renewingTransport = false;
     this.idle.providerClosed();
     if (active) {
@@ -499,28 +495,11 @@ export class VoiceRelay implements AudioRelay {
     }
     const failure = providerFailure(event);
     if (failure) return this.handleFailure(failure, `live.${event.type}`);
-    this.channel.send(JSON.stringify(event));
-    if (event.type === 'usage' && event.contextReading) this.publishContext(event.contextReading);
+    this.channel.sendLive(event);
     this.context.event(event);
     if (event.type === 'paused') this.idle.observed('standby');
     if (event.type === 'resumed') this.idle.observed('active');
     if (event.type === 'ready') this.providerReady(event);
-  }
-  private publishContext(reading: AudioContext['reading']): void {
-    const {
-      connection: { model },
-      billing,
-    } = this.options.resolved;
-    if (!model || !billing || !this.active) return;
-    this.contextReading = {
-      type: 'context',
-      adapter: billing.adapter,
-      providerGen: this.session.providerGen,
-      model,
-      receivedAt: new Date(this.now()).toISOString(),
-      reading,
-    };
-    this.channel.send(JSON.stringify(this.contextReading));
   }
   private handleFailure(failure: ProviderFailure, path: string, details?: string): void {
     if (failure === 'rejected' || failure === 'ended') {

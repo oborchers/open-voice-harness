@@ -22,7 +22,7 @@ import type {
   ProfileText,
   Scheduler,
 } from '@ovh/core/contracts';
-import { base64, gptTranscript, number, object, text } from './protocol';
+import { base64, gptTranscript, gptUsage, number, object, text } from './protocol';
 import { Responses } from './responses';
 import {
   appendContent,
@@ -386,37 +386,13 @@ export class GptLive implements LiveAdapter {
     });
     return true;
   }
-  private usage(event: { [key: string]: unknown }): void {
-    const window = object(event['context_window']);
-    const used = number(window['used_tokens']);
-    const measured = number(window['usage_ratio']);
-    const ratio =
-      measured ??
-      (used !== undefined && this.capabilities.contextLimit
-        ? used / this.capabilities.contextLimit
-        : undefined);
+  private usage(event: Record<string, unknown>): void {
+    const { used, usage } = gptUsage(event, this.generation, this.capabilities.contextLimit);
+    const ratio = usage.contextUsageRatio;
     if (used !== undefined) this.setContextUsed(Math.ceil(used));
     else if (ratio !== undefined && ratio <= 1)
       this.setContextUsed(Math.ceil(ratio * this.capabilities.contextLimit!));
-    const seconds = number(object(event['usage'])['seconds']);
-    this.emit({
-      type: 'usage',
-      providerGen: this.generation,
-      reporting: 'cumulative',
-      estimate: false,
-      priceVersion: gptPriceVersion,
-      ...(seconds === undefined ? {} : { seconds }),
-      ...(ratio !== undefined ? { contextUsageRatio: ratio } : {}),
-      ...(measured === undefined
-        ? {}
-        : {
-            contextReading: {
-              source: 'provider-measured',
-              ratio: measured,
-              limit: gptLiveCapabilities.contextLimit!,
-            },
-          }),
-    });
+    this.emit(usage);
   }
   private closedEvent(event: { [key: string]: unknown }): void {
     const seconds = number(object(event['usage'])['seconds']);

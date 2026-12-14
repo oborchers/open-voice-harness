@@ -1,5 +1,6 @@
 import { gptConnectionOptions } from './adapter-settings';
 import { responsesProviderSettings } from './responses-selection';
+import { gptLiveCapabilities, gptPriceVersion } from './gpt-capabilities';
 import { gptProviderEvents } from './provider-events';
 import type { ExternalEnvelope, LiveConnect, LiveEvent, ProfileText } from '@ovh/core/contracts';
 
@@ -14,6 +15,37 @@ export function text(value: unknown): string {
 export function number(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
+export function gptUsage(
+  event: Record<string, unknown>,
+  providerGen: number,
+  contextLimit?: number,
+) {
+  const window = object(event['context_window']);
+  const used = number(window['used_tokens']);
+  const measured = number(window['usage_ratio']);
+  const ratio = measured ?? (used === undefined || !contextLimit ? undefined : used / contextLimit);
+  const seconds = number(object(event['usage'])['seconds']);
+  const usage: Extract<LiveEvent, { type: 'usage' }> = {
+    type: 'usage',
+    providerGen,
+    reporting: 'cumulative',
+    estimate: false,
+    priceVersion: gptPriceVersion,
+    ...(seconds === undefined ? {} : { seconds }),
+    ...(ratio === undefined ? {} : { contextUsageRatio: ratio }),
+    ...(measured === undefined
+      ? {}
+      : {
+          contextReading: {
+            source: 'provider-measured',
+            ratio: measured,
+            limit: gptLiveCapabilities.contextLimit!,
+          },
+        }),
+  };
+  return { used, usage };
+}
+
 export function gptTranscript(
   type: string,
   event: Record<string, unknown>,
