@@ -24,6 +24,7 @@ export interface MessageMeta {
   attachments?: Attachment[];
   error?: string;
   toolEvent?: ThreadItem['toolEvent'];
+  replyTo?: string;
 }
 type Attachment = NonNullable<ThreadItem['attachments']>[number];
 export const MessageEnv = createContext<BrowserEnv | undefined>(undefined);
@@ -198,6 +199,7 @@ function ToolEventPart({ argsText, toolName }: ToolCallMessagePartProps) {
     : [event.source, toolName].filter(Boolean).join(' · ');
   return (
     <details
+      id={event.callId ? `tool-${event.callId}` : undefined}
       className="group w-full min-w-0 rounded-lg bg-soft text-sm"
       onToggle={({ currentTarget }) => {
         if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest' });
@@ -226,12 +228,28 @@ function ToolEventPart({ argsText, toolName }: ToolCallMessagePartProps) {
 
 function ToolReply() {
   const meta = useMeta();
+  const event = meta.toolEvent!;
   return (
     <div className="min-w-0 text-base break-words">
-      <span className="text-xs text-muted">
-        {meta.toolEvent?.source} {clock(meta.time)}
-      </span>
+      <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+        <span>{[event.source, clock(meta.time)].filter(Boolean).join(' · ')}</span>
+        {meta.replyTo ? (
+          <a className="underline hover:text-ink" href={`#tool-${meta.replyTo}`}>
+            View {event.tool} call
+          </a>
+        ) : (
+          <span>{event.tool}</span>
+        )}
+      </div>
       <Markdown />
+      {event.detail && (
+        <details className="text-xs text-muted">
+          <summary className="cursor-pointer">Result details</summary>
+          <pre className="max-h-64 overflow-auto break-words whitespace-pre-wrap">
+            {event.detail}
+          </pre>
+        </details>
+      )}
     </div>
   );
 }

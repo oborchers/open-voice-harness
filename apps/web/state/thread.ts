@@ -1,5 +1,5 @@
 import type { TranscriptEntry, TypedMessage } from '@ovh/core/contracts';
-import { joinsVoiceContribution, voiceContributionId } from '@ovh/core/contracts';
+import { voiceBlocks } from '@ovh/core/contracts';
 
 export type Playback = 'unconfirmed' | 'interrupted';
 export interface ThreadItem {
@@ -9,7 +9,7 @@ export interface ThreadItem {
   source?: 'Agent request' | 'Task update' | 'Agent message' | 'Agent result';
   text: string;
   toolEvent?: TranscriptEntry['toolEvent'];
-  replyTime?: string;
+  replyTo?: string;
   time: string;
   /** Absent once all of it is known to have been played, and for the user's own words. */
   playback?: Playback;
@@ -73,7 +73,6 @@ function threadItem(
         ? { source: source(entry) }
         : {}),
     text: entry.text,
-    ...(entry.toolEvent?.kind === 'task_reply' ? { replyTime: entry.time } : {}),
     time: entry.time,
     ...playback(entry),
     fresh,
@@ -81,13 +80,12 @@ function threadItem(
   };
 }
 
-type VoiceItem = { entry: TranscriptEntry; item: ThreadItem };
 type ToolRow = { item: ThreadItem; startDetail: string };
 
 function toolKey({ toolEvent, taskId }: TranscriptEntry): string | undefined {
   if (!toolEvent) return;
   const { kind, callId, tool } = toolEvent;
-  if (kind === 'tool_call' || kind === 'tool_result' || kind === 'task_reply') return callId;
+  if (kind === 'tool_call' || kind === 'tool_result') return callId;
   if (kind === 'agent_result' || (kind === 'agent_call' && tool === 'agent_submit')) return taskId;
 }
 
@@ -97,6 +95,15 @@ function mergeToolRow(
   entry: TranscriptEntry,
   item: ThreadItem,
 ): boolean {
+  if (item.toolEvent?.kind === 'task_reply') {
+    const callId = item.toolEvent.callId;
+    const call = callId && rows.get(callId)?.item;
+    if (call && call.toolEvent) {
+      call.toolEvent = { ...call.toolEvent, state: item.toolEvent.state };
+      item.replyTo = callId;
+    }
+    return false;
+  }
   const key = toolKey(entry);
   if (!key || !item.toolEvent) return false;
   const prior = rows.get(key);
@@ -109,22 +116,18 @@ function mergeToolRow(
   const detail = [prior.startDetail, item.toolEvent.detail].filter(Boolean).join('\n\n');
   prior.item.toolEvent = { ...item.toolEvent, ...(detail ? { detail } : {}) };
   prior.item.text = item.text;
-  if (item.replyTime) prior.item.replyTime = item.replyTime;
   prior.item.fresh ||= item.fresh;
   return true;
 }
 
-function voiceKey(entry: TranscriptEntry): string | undefined {
-  const id = voiceContributionId(entry);
-  if (id !== undefined) return JSON.stringify([entry.role, entry.providerGen, id]);
-}
-
-function appendFragment(item: ThreadItem, entry: TranscriptEntry, fresh: boolean): void {
-  item.text += entry.text;
-  item.fresh ||= fresh;
-  if (item.playback === 'interrupted') return;
-  // Every fragment must be confirmed before dropping the playback hint.
-  Object.assign(item, playback(entry));
+function speech(item: ThreadItem, fragments: TranscriptEntry[], known: Set<number>): void {
+  item.text = fragments.map(({ text }) => text).join('');
+  item.fresh = fragments.some(({ sequence }) => !known.has(sequence));
+  for (const entry of fragments) {
+    if (item.playback === 'interrupted') break;
+    // Every fragment must be confirmed before dropping the playback hint.
+    Object.assign(item, playback(entry));
+  }
 }
 
 function visibleEntries(
@@ -161,29 +164,21 @@ export function threadItems(
     entries.filter((entry) => entry.role === 'assistant').map((entry) => entry.typedMessageId),
   );
   const items: ThreadItem[] = [];
-  const identified = new Map<string, ThreadItem>();
+  const blocks = voiceBlocks(entries);
+  const shown = new Set<TranscriptEntry[]>();
   const tools = new Map<string, ToolRow>();
-  const recent = new Map<TranscriptEntry['role'], VoiceItem>();
-  let previous: TranscriptEntry | undefined;
   for (const entry of entries) {
-    const key = voiceKey(entry);
-    const prior = recent.get(entry.role);
-    const match = key
-      ? identified.get(key)
-      : prior && joinsVoiceContribution(prior.entry, entry, prior.entry === previous)
-        ? prior.item
-        : undefined;
+    const fragments = blocks.get(entry.sequence);
+    if (fragments && shown.has(fragments)) continue;
     const fresh = !known.has(entry.sequence) && entry.origin !== 'typed';
-    const item = match ?? threadItem(entry, fresh, typed);
-    if (match) appendFragment(match, entry, fresh);
-    else if (!mergeToolRow(tools, entry, item)) items.push(item);
-    if (key) identified.set(key, item);
-    if (entry.origin === 'voice') recent.set(entry.role, { entry, item });
-    else recent.clear();
+    const item = threadItem(entry, fresh, typed);
+    if (fragments) {
+      speech(item, fragments, known);
+      shown.add(fragments);
+    }
+    if (!mergeToolRow(tools, entry, item)) items.push(item);
     const draft = pendingAnswer(entry, typed, answered);
     if (draft) items.push(draft);
-    previous = entry;
   }
-  // Provider fragments carry their own leading space.
-  return items.map((item) => ({ ...item, text: item.text.trimStart() }));
+  return items;
 }

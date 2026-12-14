@@ -90,7 +90,10 @@ The [GPT-Live conversation guide][openai-context] and [sideband reference][opena
 describe `session.output_transcript.delta` as a fragment with approximate session
 times. The fragment has no documented response ID, and the stream has no final
 transcript event per answer. The input delta likewise has no input ID. The
-conversation view uses the provider's fragment timestamps when available.
+conversation view joins timed fragments by speaker and provider session on
+WebSocket and the WebRTC sideband. It keeps explicit IDs separate when present.
+The first received fragment sets the row position, even when fragments arrive
+out of audio order. Tool events and overlapping speech leave those blocks open.
 Reflected sideband audio has session timestamps,
 but no completed answer range or link to rendered browser samples.
 `session.paused` reports inference standby. Nested `response.event` messages
@@ -156,6 +159,7 @@ end of that answer.
 | Transports | [Native WebSocket][gemini-wire] | WebSocket | WebRTC integrations use a separate bridge or partner. |
 | Audio input | [Mono PCM16LE at 16000 Hz][gemini-live] | Mono PCM16LE at 16000 Hz | |
 | Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Mono PCM16LE at 24000 Hz | |
+| Transcript grouping | [Independent input transcripts and output completion signals][gemini-wire] | Input and output have separate contribution IDs | Output generation ends at `generationComplete` or `interrupted`. `turnComplete` advances the output ID. Local activity, interim input or a provider interruption can identify a new input. A late input delta without a new input signal keeps its current ID. Playback still requires device evidence. |
 | Audio format conversion | Native rates above | Input resampling | The browser relay produces 24000 Hz input. |
 | Conversation language | [Live supported languages][gemini-languages] and the narrower [SpeechConfig language codes][gemini-speech] | The Gemini 4 Live WebSocket picker uses the Live list and accepts a custom tag. An explicit language goes in system instructions. OVH also sends `speechConfig.languageCode` for documented SpeechConfig codes. | Unset language leaves both the instruction and code out. Languages outside the SpeechConfig list use instructions alone. Sources checked 2026-12-13. |
 | Other media input | [Text and images][gemini-live] | User text | Gap: DR-1263 (Bilder und Video aus dem Chat direkt an Gemini Live im Open Voice Harness übergeben). |

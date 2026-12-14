@@ -16,6 +16,7 @@ export { textPage } from './text';
 export {
   joinsVoiceContribution,
   transcriptTitle,
+  voiceBlocks,
   voiceContributionId,
   voiceOverlapOpen,
 } from './transcript';

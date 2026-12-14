@@ -208,15 +208,16 @@ test('tool disclosures update one row and keep the delayed reply readable when c
   expect(first.open).toBe(false);
   expect(first.querySelector('summary')?.textContent).toContain('Waiting for reply');
   await push(() => {
+    app.events().event(spoken(entry(1, 5, 'assistant', 'The build is still running.')));
     app.events().event(
       spoken({
-        ...entry(1, 5, 'agent', 'The debug build is ready.'),
+        ...entry(1, 6, 'agent', 'The debug build is ready.'),
         toolEvent: { ...source, kind: 'task_reply', state: 'completed', detail: '{"saved":true}' },
       }),
     );
     app.events().event(
       spoken({
-        ...entry(1, 6, 'agent', 'No permission.'),
+        ...entry(1, 7, 'agent', 'No permission.'),
         taskId: task().id,
         toolEvent: {
           kind: 'agent_result',
@@ -229,19 +230,23 @@ test('tool disclosures update one row and keep the delayed reply readable when c
     );
     app.events().event(
       spoken({
-        ...entry(1, 7, 'agent', ''),
+        ...entry(1, 8, 'agent', ''),
         toolEvent: { kind: 'tool_result', tool: 'read', state: 'cancelled' },
       }),
     );
   });
-  expect(details()).toHaveLength(3);
+  expect(details()).toHaveLength(4);
   expect(details()[0]).toBe(first);
   expect(first.querySelector('summary')?.textContent).toContain('fixture · ask_sessionDone');
-  expect(first.nextElementSibling?.textContent).toContain('The debug build is ready.');
-  expect(details()[1]?.querySelector('summary')?.textContent).toContain(
+  const transcript = document.querySelector('[role=log]')?.textContent ?? '';
+  expect(transcript).toMatch(/The build is still running\.[\s\S]*The debug build is ready\./);
+  expect(transcript.match(/The debug build is ready\./g)).toHaveLength(1);
+  expect(get('View ask_session call').getAttribute('href')).toBe(`#${first.id}`);
+  expect(details()[1]?.querySelector('pre')?.textContent).toBe('{"saved":true}');
+  expect(details()[2]?.querySelector('summary')?.textContent).toContain(
     'Agent · worker · Run testsFailed',
   );
-  expect(details()[2]?.querySelector('pre')?.textContent).toBe('No details recorded.');
+  expect(details()[3]?.querySelector('pre')?.textContent).toBe('No details recorded.');
   let scrolled = false;
   first.scrollIntoView = () => {
     scrolled = true;
@@ -251,9 +256,7 @@ test('tool disclosures update one row and keep the delayed reply readable when c
     first.dispatchEvent(new Event('toggle'));
   });
   expect(scrolled).toBe(true);
-  expect(first.querySelector('pre')?.textContent).toBe(
-    '{"ask":true}\n\n{"saved":true}\n\nThe debug build is ready.',
-  );
+  expect(first.querySelector('pre')?.textContent).toBe('{"ask":true}');
 });
 
 test('the sidebar and header follow the complete first voice contribution as it streams', async () => {

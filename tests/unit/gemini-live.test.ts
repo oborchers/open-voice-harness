@@ -7,6 +7,8 @@ import { geminiUsage } from '../../packages/live/src/gemini-usage';
 import { configuredLive, resolvedLive } from '../live/configured-adapter';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
 import { LastClient } from '../../packages/server/src/ingress/lease';
+import { rememberTranscript } from '../../packages/server/src/ingress/relay-output';
+import { threadItems } from '../../apps/web/state/thread';
 import { virtualTime } from './time';
 import { harness } from './helpers';
 
@@ -383,8 +385,8 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
       responseId: 'gemini_1_0',
     },
   ]);
-  s.receive({ serverContent: { inputTranscription: { text: 'Noch eine Frage' } } });
-  expect(s.events.at(-1)).toMatchObject({ role: 'user', inputId: 'gemini_1_1_in' });
+  s.receive({ serverContent: { inputTranscription: { text: ' zusammen' } } });
+  expect(s.events.at(-1)).toMatchObject({ role: 'user', inputId: 'gemini_1_0_in' });
   s.receive({
     serverContent: {
       interrupted: true,
@@ -399,8 +401,9 @@ test('Gemini sends only trusted setup, streams converted input and splits PCM ou
   ]);
   s.receive({ serverContent: { outputTranscription: { text: 'Neu' } } });
   expect(s.events.at(-1)).toMatchObject({ responseId: 'gemini_1_1' });
+  s.live.activity(true);
   s.receive({ serverContent: { inputTranscription: { text: 'Neue Frage' } } });
-  expect(s.events.at(-1)).toMatchObject({ role: 'user', inputId: 'gemini_1_2_in' });
+  expect(s.events.at(-1)).toMatchObject({ role: 'user', inputId: 'gemini_1_1_in' });
   s.live.reportPlayed({} as never);
   s.live.cancelResponse();
   s.live.submitToolResult('unknown', {} as never);
@@ -428,6 +431,47 @@ test('Gemini separates interrupted input from the preceding question before turn
     { inputId: 'gemini_1_2_in', text: 'Next question.' },
   ]);
   s.live.close();
+});
+
+test('Gemini projects independent input across generation and turn boundaries', () => {
+  const s = fixture();
+  const { store } = harness();
+  const { id, conversationId } = store.create('/test');
+  try {
+    s.live.subscribe((event) => {
+      if (event.type === 'transcript') rememberTranscript(store, id, event);
+    });
+    s.live.connect({
+      ...input,
+      tools: [{ name: 'read', description: 'Read an item', parameters: { type: 'object' } }],
+    });
+    s.ready();
+    s.receive({ serverContent: { inputTranscription: { text: 'Rück' } } });
+    s.receive({ serverContent: { outputTranscription: { text: 'Ich ' } } });
+    s.receive({ toolCall: { functionCalls: [{ id: 'tool', name: 'read', args: {} }] } });
+    expect(s.events.at(-1)).toMatchObject({ type: 'toolRequested', callId: 'tool' });
+    s.receive({
+      serverContent: { outputTranscription: { text: 'lese.' }, generationComplete: true },
+    });
+    s.receive({ serverContent: { turnComplete: true } });
+    s.receive({ serverContent: { inputTranscription: { text: 'meldung' } } });
+    s.receive({ serverContent: { interimInputTranscription: { text: 'Einen' } } });
+    s.receive({ serverContent: { inputTranscription: { text: 'Einen Moment.' } } });
+    s.receive({ serverContent: { outputTranscription: { text: 'Lange' } } });
+    s.receive({ serverContent: { interrupted: true, turnComplete: true } });
+    s.receive({ serverContent: { outputTranscription: { text: 'Neu.' }, turnComplete: true } });
+    expect(s.events.filter((event) => event.type === 'outputTurn')).toMatchObject([
+      { responseId: 'gemini_1_0', interrupted: false },
+      { responseId: 'gemini_1_1', interrupted: true },
+      { responseId: 'gemini_1_2', interrupted: false },
+    ]);
+    expect(
+      threadItems(store.conversations.history(id), {}, conversationId).map((row) => row.text),
+    ).toEqual(['Rückmeldung', 'Ich lese.', 'Einen Moment.', 'Lange', 'Neu.']);
+  } finally {
+    s.live.close();
+    store.close();
+  }
 });
 
 test('streaming resampling keeps duration, polarity and carry across packet boundaries', () => {

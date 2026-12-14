@@ -61,13 +61,19 @@ test('tool and agent rows keep their position and use the latest outcome after r
   expect(rows).toMatchObject([
     {
       id: callId,
-      toolEvent: { state: 'completed', detail: 'question\n\nsaved result' },
-      text: 'The answer.',
+      toolEvent: { kind: 'tool_result', state: 'completed', detail: 'question\n\nreceipt' },
+      text: '',
     },
     {
       id: taskId,
       toolEvent: { state: 'completed', detail: 'assignment' },
       text: 'All tests passed.',
+    },
+    {
+      id: '6',
+      replyTo: callId,
+      toolEvent: { kind: 'task_reply', state: 'completed', detail: 'saved result' },
+      text: 'The answer.',
     },
   ]);
   expect(threadItems([...history, ...Object.values(live)], {}, conversationId(1))).toEqual(
@@ -113,7 +119,7 @@ test('speech fragments join into one message until the speaker or the moment cha
   expect(items.map((item) => [item.role, item.text, item.playback])).toEqual([
     ['user', 'Why so?', undefined],
     ['assistant', 'Because', 'unconfirmed'],
-    ['assistant', 'later', 'unconfirmed'],
+    ['assistant', ' later', 'unconfirmed'],
     ['agent', 'report', 'unconfirmed'],
   ]);
   expect(items.at(-1)!.source).toBe('Agent result');
@@ -184,20 +190,20 @@ test('saved transcripts without IDs can join a clipped word across a brief overl
     {},
     conversationId(1),
   );
-  expect(items.map(({ text }) => text)).toEqual(['Hi, grüß dich.', 'Hello.', 'A separate turn.']);
+  expect(items.map(({ text }) => text)).toEqual(['Hi, grüß dich.', 'Hello.', ' A separate turn.']);
 });
 
 test('GPT-Live transcript timing keeps delayed fragments together and separates a later turn', () => {
   const first = entry(1, 1, 'user', 'What is');
   const fragments = [
-    { ...first, providerTiming: { startMs: 1000, endMs: 1200 } },
-    { ...entry(1, 2, 'assistant', 'Hello.'), providerTiming: { startMs: 1300, endMs: 1400 } },
+    { ...first, providerTiming: { startMs: 2000, endMs: 2200 } },
+    { ...entry(1, 2, 'assistant', 'Hello.'), providerTiming: { startMs: 2300, endMs: 2400 } },
     {
       ...first,
       sequence: 3,
       text: ' the time?',
       time: '2026-12-12T13:00:05.000Z',
-      providerTiming: { startMs: 1200, endMs: 1700 },
+      providerTiming: { startMs: 2200, endMs: 2700 },
     },
     {
       ...first,
@@ -218,6 +224,51 @@ test('GPT-Live transcript timing keeps delayed fragments together and separates 
     'Another question.',
     'earlier material',
   ]);
+});
+test('audio order is independent of receipt order, tools and the other speaker', () => {
+  const timed = (sequence: number, role: 'user' | 'assistant', text: string, startMs: number) => ({
+    ...entry(1, sequence, role, text),
+    providerTiming: { startMs, endMs: startMs + 200 },
+    providerGen: 1,
+  });
+  const items = threadItems(
+    [
+      timed(1, 'user', 'meldung', 33200),
+      timed(2, 'assistant', 'Mhm.', 33100),
+      entry(1, 3, 'agent', 'Tool update'),
+      timed(4, 'user', 'Another turn.', 36000),
+      timed(5, 'user', ' Rück', 33000),
+      { ...timed(6, 'user', 'New session.', 33200), providerGen: 2 },
+    ],
+    {},
+    conversationId(1),
+  );
+  expect(items.map(({ id, text }) => [id, text])).toEqual([
+    ['1', ' Rückmeldung'],
+    ['2', 'Mhm.'],
+    ['3', 'Tool update'],
+    ['4', 'Another turn.'],
+    ['6', 'New session.'],
+  ]);
+});
+
+test('explicit contribution IDs separate speech even when its audio intervals touch', () => {
+  const first = {
+    ...entry(1, 1, 'assistant', 'er'),
+    responseId: 'one',
+    providerTiming: { startMs: 200, endMs: 300 },
+  };
+  const items = threadItems(
+    [
+      first,
+      { ...first, sequence: 2, responseId: 'two', text: 'Separate.' },
+      { ...first, sequence: 3, text: 'Und', providerTiming: { startMs: 100, endMs: 200 } },
+      { ...first, sequence: 4, text: 'New session.', providerGen: 2 },
+    ],
+    {},
+    conversationId(1),
+  );
+  expect(items.map(({ text }) => text)).toEqual(['Under', 'Separate.', 'New session.']);
 });
 test('mode and cancellation questions keep their own wording', () => {
   const base = permission() as unknown as Request;
