@@ -259,6 +259,8 @@ test('hosted capability pages show active rows and a profile path without edit c
         { label: 'read', value: true, source: 'unlock' },
         { label: 'bash', value: false, source: 'unlock' },
         { label: 'web_search', value: false, source: 'defaults' },
+        { label: 'skills_list', value: true, source: 'defaults' },
+        { label: 'skill_load', value: true, source: 'defaults' },
       ],
       agents: [
         { label: 'claude', value: true, source: 'profile' },
@@ -276,6 +278,8 @@ test('hosted capability pages show active rows and a profile path without edit c
   expect(rows()).toContain('Read filesOnSource: unlock.toml');
   expect(rows()).toContain('Run shell commandsOffSource: unlock.toml');
   expect(rows()).toContain('Web searchOffSource: Default');
+  expect(rows()).toContain('List skillsOnSource: Default');
+  expect(rows()).toContain('Load skillsOnSource: Default');
   expect(page()).toContain('~/.ovh/profiles/default/profile.toml');
   expect(page()).not.toContain('local address');
   expect(editControls()).toBe(0);

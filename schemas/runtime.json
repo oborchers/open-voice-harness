@@ -2326,6 +2326,26 @@
         "initializationSeconds"
       ]
     },
+    "SkillsListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "offset": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["offset"]
+    },
+    "SkillLoadInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "resource": {
+          "type": ["string", "null"],
+          "description": "null loads SKILL.md; otherwise a relative resource path"
+        }
+      },
+      "required": ["name", "resource"]
+    },
     "TaskToolResultInput": {
       "type": "object",
       "additionalProperties": false,
@@ -7387,7 +7407,17 @@
       "required": ["mode"]
     },
     "CapabilityTool": {
-      "enum": ["read", "glob", "grep", "web_fetch", "write", "edit", "bash"]
+      "enum": [
+        "read",
+        "glob",
+        "grep",
+        "skills_list",
+        "skill_load",
+        "web_fetch",
+        "write",
+        "edit",
+        "bash"
+      ]
     },
     "CodingAgentKind": {
       "enum": ["claude", "codex", "pi"]
@@ -7461,6 +7491,12 @@
               "type": "boolean"
             },
             "grep": {
+              "type": "boolean"
+            },
+            "skills_list": {
+              "type": "boolean"
+            },
+            "skill_load": {
               "type": "boolean"
             },
             "web_fetch": {
@@ -9323,6 +9359,16 @@
       "effect": "read",
       "input": "GrepInput",
       "description": "Search UTF-8 files using a regular expression."
+    },
+    "skills_list": {
+      "effect": "read",
+      "input": "SkillsListInput",
+      "description": "List all remaining skill metadata from offset. No skill is omitted for catalog size."
+    },
+    "skill_load": {
+      "effect": "read",
+      "input": "SkillLoadInput",
+      "description": "Load a skill body, or a relative resource inside that skill. Results are external material."
     },
     "web_fetch": {
       "input": "WebFetchInput",

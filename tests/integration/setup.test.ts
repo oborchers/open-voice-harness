@@ -197,12 +197,18 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
     expect(profile).not.toMatch(/^language\s*=/m);
     expect(profile).toContain('Reply in the language the user speaks');
     expect(lstatSync(f.profile).mode & 0o777).toBe(0o600);
-    expect(f.runtime.tools.definitions()).toEqual([]);
+    expect(
+      f.runtime.tools
+        .definitions()
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(['skill_load', 'skills_list']);
     expect(f.runtime.sources.mcpServers).toEqual([]);
     if (provider === 'gemini-live') {
       await client(f.runtime.url, cleanup);
       expect(peer.payloads[0]?.setup).toMatchObject({ model: 'models/gemini-4-live' });
-      expect(peer.payloads[0]?.setup?.tools).toBeUndefined();
+      expect(JSON.stringify(peer.payloads[0]?.setup?.tools)).toContain('"name":"skills_list"');
+      expect(JSON.stringify(peer.payloads[0]?.setup?.tools)).toContain('"name":"skill_load"');
       expect(JSON.stringify(peer.payloads[0]?.setup)).toContain(
         'Reply in the language the user speaks',
       );
@@ -222,6 +228,8 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
         delegation: { type: 'responses', responses: { model: 'gpt-6-luna' } },
       });
       expect(JSON.stringify(rtc.sessions[0])).toContain('Reply in the language the user speaks');
+      expect(JSON.stringify(rtc.sessions[0])).toContain('"name":"skills_list"');
+      expect(JSON.stringify(rtc.sessions[0])).toContain('"name":"skill_load"');
       expect(JSON.stringify(rtc.sessions[0])).not.toContain(key);
     }
     expect(await (await fetch(f.route())).json()).toEqual({
@@ -246,12 +254,17 @@ test('tools and hosted search switched on in the settings reach the GPT-Live ses
   const response = await fetch(new URL('/v1/settings/capabilities', f.runtime.url), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tools: { read: true }, search: { mode: 'hosted' } }),
+    body: JSON.stringify({
+      tools: { read: true, skills_list: false, skill_load: false },
+      search: { mode: 'hosted' },
+    }),
   });
   expect(await response.json()).toMatchObject({ pending: false, search: { mode: 'hosted' } });
   await gptCall(f.runtime.url);
   const session = JSON.stringify(rtc.sessions[0]);
   expect(session).toContain('"name":"read"');
+  expect(session).not.toContain('"name":"skills_list"');
+  expect(session).not.toContain('"name":"skill_load"');
   expect(session).toContain('"type":"web_search"');
   expect(session).not.toContain('"name":"bash"');
 });

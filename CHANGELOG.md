@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- New setups enable the read-only List skills and Load skills tools. Profiles without a tool list include both by default, and the Tools page shows their status.
+
 ### Fixed
 
 - An invalid or early audio frame no longer ends a call. Repeated failures can reconnect the browser or provider within retry limits. Deferred tools and open approvals survive reconnection. The session report records the cause and connection state without including frame contents.

@@ -77,11 +77,28 @@ test('tool switches live in unlock.toml and apply without a restart', async () =
 test('switching off one tool of an unrestricted profile writes an explicit list', async () => {
   const f = fixture('config_version = 1\n[profile.live]\nadapter = "fake"\n');
   expect((await f.settings()).allTools).toBe(true);
+  expect((await f.settings()).tools).toEqual(
+    expect.arrayContaining([
+      { name: 'skills_list', enabled: true },
+      { name: 'skill_load', enabled: true },
+    ]),
+  );
+  const effective = await (await f.call('/v1/settings/effective')).json();
+  expect(effective).toMatchObject({
+    capabilities: {
+      tools: expect.arrayContaining([
+        { label: 'skills_list', value: true, source: 'defaults' },
+        { label: 'skill_load', value: true, source: 'defaults' },
+      ]),
+    },
+  });
   expect(f.toolNames()).toContain('bash');
   const next = await f.change({ tools: { bash: false } });
   expect(next.allTools).toBe(false);
   expect(f.toolNames()).not.toContain('bash');
   expect(f.toolNames()).toContain('read');
+  expect(f.toolNames()).toContain('skills_list');
+  expect(f.toolNames()).toContain('skill_load');
   expect(f.toolNames()).toContain('agent_list');
 });
 

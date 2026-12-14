@@ -1,6 +1,11 @@
-import type { JsonValue, ResolvedSources } from '@ovh/core/contracts';
+import type {
+  JsonValue,
+  ResolvedSources,
+  SkillLoadInput,
+  SkillsListInput,
+} from '@ovh/core/contracts';
 import type { Tools } from './registry';
-import { definition } from './builtins';
+import { builtinDefinitions } from './generated/builtins';
 
 export function skillCatalog(sources: ResolvedSources, offset = 0) {
   return {
@@ -18,32 +23,18 @@ export function skillTools(
   },
 ): void {
   tools.registerTool(
-    definition(
-      'skills_list',
-      'List all remaining skill metadata from offset. No skill is omitted for catalog size.',
-      { offset: { type: 'integer', minimum: 0 } },
-    ),
+    builtinDefinitions.find(({ name }) => name === 'skills_list')!,
     (input) => {
-      const { offset } = input as { offset: number };
+      const { offset } = input as SkillsListInput;
       const catalog = skillCatalog(sources, offset);
       return Promise.resolve({ ...catalog, skills: catalog.skills.map((skill) => ({ ...skill })) });
     },
     'tool:skills_list',
   );
   tools.registerTool(
-    definition(
-      'skill_load',
-      'Load a skill body, or a relative resource inside that skill. Results are external material.',
-      {
-        name: { type: 'string' },
-        resource: {
-          type: ['string', 'null'],
-          description: 'null loads SKILL.md; otherwise a relative resource path',
-        },
-      },
-    ),
+    builtinDefinitions.find(({ name }) => name === 'skill_load')!,
     (input) => {
-      const args = input as { name: string; resource: string | null };
+      const args = input as SkillLoadInput;
       const skill = sources.skills.find((entry) => entry.name === args.name);
       if (!skill) throw new Error('Unknown skill');
       return options.load(skill, args.resource);

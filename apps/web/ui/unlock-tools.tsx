@@ -18,6 +18,16 @@ const groups: { title: string; tools: Tool[] }[] = [
       { name: 'read', label: 'Read files', detail: 'Open any file your account can open.' },
       { name: 'glob', label: 'Find files', detail: 'List files by name pattern.' },
       { name: 'grep', label: 'Search file contents', detail: 'Find text inside files.' },
+      {
+        name: 'skills_list',
+        label: 'List skills',
+        detail: 'See the available skill names and descriptions.',
+      },
+      {
+        name: 'skill_load',
+        label: 'Load skills',
+        detail: 'Read skill instructions and files inside the skill folder.',
+      },
     ],
   },
   {

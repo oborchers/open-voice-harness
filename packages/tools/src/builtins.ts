@@ -3,6 +3,13 @@ import type { Tools } from './registry';
 
 import { builtinDefinitions } from './generated/builtins';
 
+const separatelyRegistered = new Set([
+  'http_result',
+  'task_tool_result',
+  'skills_list',
+  'skill_load',
+]);
+
 export function definition(
   name: string,
   description: string,
@@ -26,7 +33,7 @@ export function builtins(
 ): void {
   for (const descriptor of builtinDefinitions) {
     const { name } = descriptor;
-    if (name === 'http_result' || name === 'task_tool_result') continue;
+    if (separatelyRegistered.has(name)) continue;
     if (name === 'web_search' && !profile.tools?.search) continue;
     if (profile.tools?.enabled && !profile.tools.enabled.includes(name)) continue;
     tools.registerTool(

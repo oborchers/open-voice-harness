@@ -42,6 +42,8 @@ export function AgentSubmission(data: unknown): data is import('../contracts/gen
 export function AgentAcceptance(data: unknown): data is import('../contracts/generated').AgentAcceptance;
 export function AgentStatus(data: unknown): data is import('../contracts/generated').AgentStatus;
 export function IdleCapabilities(data: unknown): data is import('../contracts/generated').IdleCapabilities;
+export function SkillsListInput(data: unknown): data is import('../contracts/generated').SkillsListInput;
+export function SkillLoadInput(data: unknown): data is import('../contracts/generated').SkillLoadInput;
 export function TaskToolResultInput(data: unknown): data is import('../contracts/generated').TaskToolResultInput;
 export function LiveTool(data: unknown): data is import('../contracts/generated').LiveTool;
 export function DetectorConfig(data: unknown): data is import('../contracts/generated').DetectorConfig;
