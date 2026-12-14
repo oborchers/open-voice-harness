@@ -129,7 +129,7 @@ for (const layout of cases) {
       if (output) await page.screenshot({ path: join(output, `context-${layout.name}.png`) });
       await page.keyboard.press('Escape');
       await details.waitFor({ state: 'hidden' });
-      expect(await ring.evaluate((el) => el === document.activeElement)).toBe(true);
+      await ring.and(page.locator(':focus')).waitFor();
     } finally {
       await browser.close();
       runtime.close();
