@@ -1,0 +1,75 @@
+import { parseId } from './contracts';
+import type {
+  Call,
+  DatabasePort,
+  Record as StateRecord,
+  RemoteMcpTask,
+  SessionId,
+  ToolCallData,
+} from './contracts';
+import { ToolCallData as validData } from './generated/validators.js';
+
+const open = `kind='call' AND json_extract(value,'$.data.remoteTask.state') IN ('dispatching','working','input_required')`;
+
+type JournaledCall = Omit<Call, 'data'> & { data: ToolCallData };
+
+function decode(call: Call): JournaledCall {
+  const data: unknown = call.data;
+  if (!validData(data)) throw new Error('Invalid persisted tool call');
+  return { ...call, data };
+}
+
+export class RemoteMcpJournal {
+  constructor(
+    private readonly store: {
+      record(id: string): StateRecord | undefined;
+      putRecord(record: StateRecord): void;
+    },
+    private readonly db: DatabasePort,
+  ) {}
+  read(sessionId: SessionId, id: string) {
+    if (!id.startsWith('call_')) return;
+    const call = this.store.record(parseId('call', id)) as Call | undefined;
+    if (call?.sessionId === sessionId) return decode(call);
+  }
+  save(call: JournaledCall, task?: RemoteMcpTask): void {
+    const { result, ...data } = call.data;
+    delete data.remoteTask;
+    this.store.putRecord({
+      ...call,
+      data: {
+        ...data,
+        ...(result ? { result: { ...result } } : {}),
+        ...(task ? { remoteTask: task } : {}),
+      },
+    });
+  }
+  owners(folder: string): SessionId[] {
+    const rows = this.db
+      .query(
+        `SELECT DISTINCT session_id AS id FROM records WHERE ${open}
+      AND session_id IN (SELECT id FROM sessions WHERE folder=?)`,
+      )
+      .all(folder);
+    return (rows as { id: SessionId }[]).map(({ id }) => id);
+  }
+  pending(sessionId: SessionId, limit = -1, offset = 0): JournaledCall[] {
+    const rows = this.db
+      .query(
+        `SELECT value FROM records WHERE session_id=? AND ${open}
+      ORDER BY id LIMIT ? OFFSET ?`,
+      )
+      .all(sessionId, limit, offset) as { value: string }[];
+    return rows.map(({ value }) => decode(JSON.parse(value) as Call));
+  }
+  known(sessionId: SessionId, task: RemoteMcpTask): Call['id'] | undefined {
+    const row = this.db
+      .query(
+        `SELECT id FROM records WHERE session_id=? AND kind='call'
+      AND json_extract(value,'$.data.remoteTask.server')=? AND json_extract(value,'$.data.remoteTask.account')=?
+      AND json_extract(value,'$.data.remoteTask.taskId')=? LIMIT 1`,
+      )
+      .get(sessionId, task.server, task.account, task.taskId!) as { id: Call['id'] } | null;
+    return row?.id;
+  }
+}

@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { doctor, start } from '@ovh/server';
+import { migrations } from '../../packages/core/src/migrations';
 import { main } from '../../apps/cli';
 import { version } from '../../package.json';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
@@ -427,20 +428,18 @@ test('doctor reports a missing database table without repairing it', async () =>
   ).toBe(true);
   using db = new Database(statePath);
   db.exec(
-    'DROP TABLE session_questions; DROP INDEX events_session_seq; ALTER TABLE sessions DROP COLUMN folder; PRAGMA user_version=0',
+    'DROP TABLE oauth_key; DROP INDEX events_session_seq; ALTER TABLE sessions DROP COLUMN folder; PRAGMA user_version=0',
   );
   const checks = await doctor(options);
   for (const finding of [
-    'missing table session_questions',
+    'missing table oauth_key',
     'missing index events_session_seq on events',
     'missing column sessions.folder',
     'version 0, expected',
     'Restore a healthy backup',
   ])
     expectFailure(checks, finding);
-  expect(
-    db.query("SELECT name FROM sqlite_schema WHERE name='session_questions'").get(),
-  ).toBeNull();
+  expect(db.query("SELECT name FROM sqlite_schema WHERE name='oauth_key'").get()).toBeNull();
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 0 });
 });
 
@@ -453,12 +452,13 @@ test('doctor recommends migration for a version 1 database and leaves it untouch
   using db = new Database(statePath);
   db.exec(readFileSync('tests/fixtures/runtime-schema-v0.3.0.sql', 'utf8'));
   const checks = await doctor(options);
-  expectFailure(checks, 'version 1, expected 2');
+  const current = migrations.at(-1)!.version;
+  expectFailure(checks, `version 1, expected ${current}`);
   expectFailure(checks, 'start this version of OVH to apply migrations');
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
   db.exec('PRAGMA user_version=999');
   const newer = await doctor(options);
-  expectFailure(newer, 'version 999, expected 2');
+  expectFailure(newer, `version 999, expected ${current}`);
   expectFailure(newer, 'Upgrade OVH to a version that supports this database');
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 999 });
 });
@@ -675,4 +675,32 @@ test('doctor verifies owner identity without clearing stale or malformed locks',
     expect(await runningServer(path, target)).toBeUndefined();
     expect(readFileSync(lock, 'utf8')).toBe(data);
   }
+});
+
+test('the retired reply bridge setting is ignored and reported once without its value', async () => {
+  const path = home();
+  const config = 'config_version=1\n[auth]\nreply_bridge_token_id="fixture-retired-setting"\n';
+  writeFileSync(join(path, 'config.toml'), config);
+  mkdirSync(join(path, 'profiles/default'), { recursive: true });
+  writeFileSync(
+    join(path, 'profiles/default/profile.toml'),
+    config + '[profile.live]\nadapter="fake"',
+  );
+  const options = { cwd: path, home: path, port: 0 };
+  const log = spyOn(console, 'warn').mockImplementation(() => {});
+  cleanup.push(() => log.mockRestore());
+  const warning = 'Ignoring removed auth.reply_bridge_token_id. Remove it from the configuration.';
+  const runtime = start(options);
+  try {
+    expect(runtime.config.values.auth).not.toHaveProperty('reply_bridge_token_id');
+    expect(log.mock.calls).toEqual([[warning]]);
+  } finally {
+    runtime.close();
+  }
+  const checks = await doctor(options);
+  expect(checks.filter(({ message }) => message.includes('reply_bridge_token_id'))).toEqual([
+    { status: 'WARN', message: warning },
+  ]);
+  expect(JSON.stringify(checks)).not.toContain('fixture-retired-setting');
+  expect(readFileSync(join(path, 'config.toml'), 'utf8')).toBe(config);
 });

@@ -33,8 +33,21 @@ function validateHarnessModels<T extends ConfigLayer | RuntimeConfig>(config: T)
   }
   return config;
 }
-export const parseConfig = (value: unknown): ConfigLayer =>
-  validateHarnessModels(assertValid(validators.ConfigLayer, value, 'configuration'));
+const retiredReplyBridge = 'reply_bridge_token_id';
+function withoutRetiredReplyBridge(value: unknown, warn?: (message: string) => void): unknown {
+  if (!value || typeof value !== 'object' || !('auth' in value)) return value;
+  const auth = value.auth;
+  if (!auth || typeof auth !== 'object' || !Object.hasOwn(auth, retiredReplyBridge)) return value;
+  const retained = { ...auth } as { [key: string]: unknown };
+  delete retained[retiredReplyBridge];
+  warn?.('Ignoring removed auth.reply_bridge_token_id. Remove it from the configuration.');
+  return { ...value, auth: retained };
+}
+export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {
+  return validateHarnessModels(
+    assertValid(validators.ConfigLayer, withoutRetiredReplyBridge(value, warn), 'configuration'),
+  );
+}
 export const parseConnection = (value: unknown): ConnectionRequest =>
   assertValid(validators.ConnectionRequest, value, 'connection request');
 export const parseMcpServerInput = (value: unknown) =>

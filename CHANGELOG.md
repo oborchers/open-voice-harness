@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Voice calls receive an immediate acknowledgement from MCP Tasks tools. Answers arrive in the conversation that asked, even after hangup or restart. `mcp_tasks` lists outstanding work and `mcp_task_cancel` requests cancellation.
+
+### Removed
+
+- The linked session reply fields, the `session_questions` tool and database table, and `auth.reply_bridge_token_id` are removed. Existing configurations that still contain the old bridge setting start with a warning. Delivered answers stay in their conversations.
+
 ## v0.6.0
 
 Calls recover from audio glitches, MCP servers sign in from the settings page, and existing databases upgrade cleanly.

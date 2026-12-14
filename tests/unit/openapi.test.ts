@@ -33,21 +33,13 @@ test('only annotated response enums become extensible in generated OpenAPI, runt
   expect(response).toEqual({ type: 'string', 'x-extensible-enum': ['none', 'token', 'oidc'] });
 });
 
-test('linked reply deprecation is published on the affected fields and Live tool', () => {
-  const annotations = { deprecated: true, 'x-sunset': '2026-12-14' };
+test('linked replies are absent from MCP, REST and the Live catalog', () => {
   const { NotifyInput, McpNotifyInput, MessageData } = openapi.components.schemas;
-  for (const schema of [NotifyInput, McpNotifyInput, MessageData]) {
-    expect(schema.properties.in_reply_to).toEqual({
-      $ref: '#/components/schemas/SessionReplyReference',
-      ...annotations,
-    });
-  }
+  for (const schema of [NotifyInput, McpNotifyInput, MessageData])
+    expect(schema.properties).not.toHaveProperty('in_reply_to');
   const notify = messageTools.find((tool) => tool.name === 'notify');
-  expect(notify?.inputSchema.properties?.in_reply_to).toMatchObject({
-    type: 'string',
-    ...annotations,
-  });
-  expect(openapi['x-agent-tools'].session_questions).toEqual(annotations);
+  expect(notify?.inputSchema.properties).not.toHaveProperty('in_reply_to');
+  expect(openapi['x-agent-tools']).not.toHaveProperty('session_questions');
 });
 
 test('OpenAPI rejects an invalid sunset date on a schema field', () => {

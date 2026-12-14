@@ -52,8 +52,7 @@ An optional `Idempotency-Key` header must agree with the tool argument if both
 are supplied. Changed content under the same principal and key returns 409,
 including retries across REST and MCP. Optional `sender` is a display name
 for ordinary messages. The token principal supplies its default and owns
-the message. For a `notify` with `in_reply_to`, the sender must match the
-[session reply contract](runtime-contract.md#durable-back-channel).
+the message.
 
 The message tools are `voice_status`, `notify`, `ask`, `messages/get` and
 `messages/cancel`.
@@ -65,8 +64,6 @@ request's capability declaration for a later request. Without Tasks, tools
 return `resultType: "complete"` and the ordinary `MessageView` in both text
 and `structuredContent`. Plain clients poll `messages/get` with `message_id`
 and withdraw using `messages/cancel`. Plain `ask` also supports bounded waiting.
-A `notify` with `in_reply_to` returns the stored message as a complete result
-as soon as the reply is accepted.
 
 | Method or state                            | Behavior                                                                  |
 | ------------------------------------------ | ------------------------------------------------------------------------- |
@@ -111,7 +108,7 @@ Send JSON to these routes on the running harness:
 
 | Route                      | Request                                                                                   | Result                                                   |
 | -------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`, `in_reply_to`            | `MessageView`                                            |
+| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`            | `MessageView`                                            |
 | `POST /v1/messages/ask`    | `question`, `sender`, `idempotency_key`, optional `options`, `wait_seconds`, `expires_in` | `MessageView`                                            |
 | `POST /v1/messages/get`    | `message_id`                                                                              | The current `MessageView`, including attempts and answer |
 | `POST /v1/messages/cancel` | `message_id`                                                                              | The current `MessageView` after withdrawal               |

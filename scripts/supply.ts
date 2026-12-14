@@ -32,7 +32,10 @@ function dependencyManifest(dependency: string, from: string): string {
   try {
     entry = require.resolve(`${dependency}/package.json`, { paths: [from] });
   } catch {
-    entry = require.resolve(dependency, { paths: [from] });
+    // The Tasks package exposes named entry points only.
+    const entryPoint =
+      dependency === '@modelcontextprotocol/ext-tasks' ? `${dependency}/core/v2` : dependency;
+    entry = require.resolve(entryPoint, { paths: [from] });
   }
   let directory = dirname(realpathSync(entry));
   while (true) {

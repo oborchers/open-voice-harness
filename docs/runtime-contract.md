@@ -1942,26 +1942,36 @@ Voice tool calls expose complete MCP results inline or through a session-local c
 Own ACP agents receive the same selected declarations without mutating them,
 then use their backend's native MCP connection mechanism.
 
-The linked reply flow is deprecated and may be removed from 2026-12-14 (UTC).
-Its replacement is the MCP Task result (`io.modelcontextprotocol/tasks`).
-An outbound MCP call from a live provider supplies an opaque `ovh_ref` when
-the tool declares that input property. The direct voice tool schema omits the
-property. Both the direct and generic MCP paths populate it after the hook
-allows the call and validate the resulting arguments against the server's schema.
-The tool should accept a string of 1 to 128 characters from
-`[A-Za-z0-9_-]` and return a prompt acknowledgement. The call uses ordinary
-`tools/call` and awaits that response. The outbound client does not request
-MCP Tasks or poll for a result. A server that waits inside `tools/call`
-still delays the response.
+For July MCP servers, Open Voice Harness uses `server/discover` and reads the
+advertised extensions. Servers using older revisions retain the classic
+`initialize` exchange. A voice `tools/call` to a Tasks server includes
+`io.modelcontextprotocol/tasks` in its per-request capabilities. Both the direct
+and generic MCP tools accept an immediate result or a task receipt. The voice
+model gets the receipt as its function result, including the acknowledgement
+from `_meta.ansage` when supplied.
 
-Open Voice Harness records the expected reply sender from
-`_meta["open-voice-harness/reply-sender"]` on the tool descriptor or the
-`name` argument. A successful result can supply the canonical `reply_sender`
-in structured content or a JSON text result. Once Open Voice Harness receives
-the acknowledgement, the canonical name applies to subsequent replies.
-Before acknowledgement, the original name or alias is used.
-Use `text` or `question` for the caller's question.
-Other callers use the original MCP arguments.
+The tool journal records the task ID, server, account and original conversation.
+Background polling honors `pollIntervalMs` with a 250 ms minimum. It checks the server's task status and
+resumes pending work on startup, including in an unselected conversation.
+Hanging up leaves an acknowledged task open. An aborted call without a receipt
+is never replayed. Network loss and missing credentials pause polling. The
+retry starts at five seconds, doubles up to one minute, and ends 24 hours
+after task creation. A known handle can resume after sign-in when the original
+server confirms access. An expired or missing handle closes the task as expired.
+A successful `tasks/cancel` closes it as cancelled. Ask first requires explicit
+approval for cancellation. The final state and back-channel message commit together.
+The message arrives once, as external content, and long results are paged by
+`mcp_result` using the call ID.
+
+Use `mcp_tasks` to list outstanding work in the current conversation. It reports
+`input_required` in the list and sends that state to the voice model on the
+back-channel. Supply a call ID to `mcp_tasks` to read a saved result, even after
+the task closes. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
+explicit profile tool allowlist to make them available to voice. For
+`ask_session` and `ask_chief` tools that declare `request_id`, Open Voice Harness
+uses a stable key and saves the exact arguments before sending. If the receipt
+is lost, it recovers the handle by repeating those same arguments with the original account. Other tool
+calls keep the existing unknown-outcome behavior after an ambiguous dispatch.
 
 Voice provider calls enter the reusable core `EffectGate`, which owns the existing
 durable `ToolCalls` journal, validation, hooks and execution. The tool dispatch code
@@ -2321,36 +2331,9 @@ caller asks to hear them or asks what is still open. The voice lets the
 delivery attempt read them. Previously deferred questions can still be
 answered through their original handles.
 
-The linked reply field `in_reply_to` in MCP and REST `notify` and in message
-responses, and the Live tool `session_questions`, are deprecated. They may be
-removed from 2026-12-14 (UTC). Their replacement is the MCP Task result
-(`io.modelcontextprotocol/tasks`).
-
-To answer a question sent from a live call, send `notify` over MCP or REST
-with its opaque `in_reply_to` reference and the replying session as `sender`.
-Use an issued local bearer token for that session. An operator can also set
-`auth.reply_bridge_token_id` to an issued token ID to allow a trusted bridge
-to supply the session's identity from its authenticated client. The bridge
-token and sender must both match. An unrelated token, an unauthenticated
-caller or a different sender cannot answer the question.
-
-The reference selects the original conversation. The reply is recorded
-there and offered at a pause during the call or when that conversation is
-next used for voice. Use the existing defer and resume tools to set it aside
-or ask to hear it. The original conversation, pause priority and durable
-delivery apply even if the notification supplies other routing, priority,
-replacement or active-call options. Resending the same answer returns the
-same message. The reference accepts one answer.
-MCP returns the stored message immediately, including when the client
-advertises Tasks support.
-
-The Live tool `session_questions` reads the current conversation's unanswered
-session questions in pages. It reports the expected sender and a short
-question preview. A definite dispatch failure removes the question. If the
-outcome is uncertain after dispatch, the question stays open with
-`delivery: "unknown"`. Open questions have no expiry.
-Include the tool in a profile's explicit allowlist to let
-the caller ask which sessions still owe an answer.
+Replies from MCP tools called by a voice conversation arrive through the
+[client task journal](#mcp-client-4b) and are offered at a pause. The conversation
+keeps the result if the call ends before the answer is available.
 
 When a user transcript confirms that speech interrupted a question or notice, delivery
 offers it once more at the next pause. The attempt shows `interrupted` and

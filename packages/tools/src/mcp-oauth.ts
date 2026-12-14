@@ -111,6 +111,9 @@ export class McpOAuth implements OAuthClientProvider {
       this.grant['expiresAt'] = this.runtime.now() + value.expires_in * 1000;
     this.save('tokens', value);
   }
+  taskAccount(): JsonValue | undefined {
+    if (this.tokens()) return this.grant['accountId'] ?? 'existing';
+  }
   grantStatus() {
     const expiresAt = this.grant['expiresAt'];
     return {
@@ -195,7 +198,11 @@ export class McpOAuth implements OAuthClientProvider {
     const snapshot = this.snapshot;
     this.load();
     const latest = this.tokens();
-    if (!latest || this.clientInformation()?.client_id !== client) {
+    if (
+      !latest ||
+      this.clientInformation()?.client_id !== client ||
+      previous['accountId'] !== this.grant['accountId']
+    ) {
       this.grant = previous;
       this.snapshot = snapshot;
       throw new UnauthorizedError();
@@ -360,7 +367,7 @@ export class McpOAuth implements OAuthClientProvider {
           throw new UnauthorizedError();
         signal.throwIfAborted();
         delete this.grant['verifier'];
-        this.persist({ ...this.grant, redirect: this.redirect });
+        this.persist({ ...this.grant, redirect: this.redirect, accountId: this.runtime.nonce() });
       });
       this.close(true);
       return true;

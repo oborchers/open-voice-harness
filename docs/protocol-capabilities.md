@@ -3,8 +3,8 @@
 ## Outbound Model Context Protocol (MCP)
 
 The Model Context Protocol revision 2025-11-25 references below were read on
-2026-12-12. The client negotiates the revision and the server's capabilities at
-initialization. The integration uses no provider-specific model.
+2026-12-12. The client uses July `server/discover` or classic `initialize`
+to read server capabilities. The integration uses no provider-specific model.
 
 | Capability                    | Protocol offers                                                                 | OVH uses                                                                                                                                                                  | Reason for any difference                                                                                                                             |
 | ----------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,11 +17,13 @@ initialization. The integration uses no provider-specific model.
 | Progress and cancellation     | [Progress][mcp-progress] and [configurable request timeouts][mcp-lifecycle]     | Increasing progress extends the request deadline. HTTP headers and chunks have an inactivity deadline. Zero disables both deadlines. User cancellation is request-scoped. | A server effect may finish after cancellation.                                                                                                        |
 | Stream continuity             | [HTTP session headers and event ID replay][mcp-transport]                       | Resume a resumable HTTP response stream with `Last-Event-ID`. A later call can open a new session after expiry.                                                           | The client holds an unknown outcome after loss without an event ID or expiry. It does not replay the tool call. stdio has no session replay protocol. |
 | Sampling                      | [Client-side generation callback][mcp-sampling]                                 | No capability advertised.                                                                                                                                                 | Gap: explicit model authorization, external content handling and user approval are needed for server-initiated generation.                            |
-| Tasks                         | [Experimental task augmentation][mcp-tasks]                                     | No outbound task augmentation.                                                                                                                                            | Gap: durable task handles, polling, cancellation and pending effect reconciliation need a separate client path.                                       |
+| Tasks | [July Tasks extension][mcp-tasks] | Voice tool calls negotiate Tasks over Streamable HTTP and stdio. Receipts return immediately and the journal resumes `tasks/get` and supports `tasks/cancel`. | Client-side sampling, elicitation and roots are not advertised. An `input_required` task remains visible and can be cancelled. Typed and agent-tool invocations use immediate results because they have no voice delivery owner. |
 
 Loopback conformance exercises the actual protocol messages in
 [MCP capability fixtures](../tests/integration/mcp-capabilities.test.ts) and
-[tool routing fixtures](../tests/integration/mcp.test.ts).
+[tool routing fixtures](../tests/integration/mcp.test.ts). The
+[Tasks fixtures](../tests/integration/mcp-client-tasks.test.ts) exercise
+the receipt, polling, restart recovery, cancellation and expiry.
 
 ## Inbound remote MCP authorization
 
@@ -73,7 +75,7 @@ and [admission tests](../tests/unit/acp-pool.test.ts) cover capacity and cancell
 [mcp-progress]: https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/progress
 [mcp-lifecycle]: https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle
 [mcp-sampling]: https://modelcontextprotocol.io/specification/2025-11-25/client/sampling
-[mcp-tasks]: https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/tasks
+[mcp-tasks]: https://github.com/modelcontextprotocol/ext-tasks/blob/main/specification/2026-07-28/tasks.md
 [acp-session]: https://agentclientprotocol.com/protocol/v1/session-setup
 [acp-config]: https://agentclientprotocol.com/protocol/v1/session-config-options
 [acp-content]: https://agentclientprotocol.com/protocol/v1/content

@@ -1,5 +1,6 @@
 import { migration1 } from './001';
 import { migration2 } from './002';
+import { migration3 } from './003';
 
 export interface Migration {
   readonly version: number;
@@ -7,4 +8,4 @@ export interface Migration {
 }
 
 // Published steps are immutable. Append the next numbered module here.
-export const migrations: readonly Migration[] = [migration1, migration2];
+export const migrations: readonly Migration[] = [migration1, migration2, migration3];

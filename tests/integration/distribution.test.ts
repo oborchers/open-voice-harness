@@ -52,7 +52,9 @@ test('the compiled archive migrates a v0.4.0 runtime database', async () => {
     expect(db.query('PRAGMA user_version').get()).toEqual({
       user_version: migrations.at(-1)?.version,
     });
-    expect(db.query('SELECT count(*) AS count FROM session_questions').get()).toEqual({ count: 0 });
+    expect(
+      db.query("SELECT name FROM sqlite_schema WHERE name='session_questions'").get(),
+    ).toBeNull();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

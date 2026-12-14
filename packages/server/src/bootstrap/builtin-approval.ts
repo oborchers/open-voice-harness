@@ -6,9 +6,10 @@ import type { EffectApproval, RuntimeConfig, SessionId } from '@ovh/core/contrac
 import { clock, identity } from '../platform/runtime';
 
 // These tools mutate local state or send model-supplied data to an external service.
-export const interactiveBuiltins = new Set(
-  builtinDefinitions.filter(({ effect }) => effect !== 'read').map(({ name }) => name),
-);
+export const interactiveBuiltins = new Set([
+  ...builtinDefinitions.filter(({ effect }) => effect !== 'read').map(({ name }) => name),
+  'mcp_task_cancel',
+]);
 
 export function builtinApproval(ports: {
   store: Store;

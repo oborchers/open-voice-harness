@@ -39,6 +39,14 @@ test('schema and branded ID boundaries reject invalid wire data', () => {
   for (const parse of [parseEvent, parseRecord, parseSession, parseExternal])
     expect(() => parse({})).toThrow('Invalid');
 });
+test('configuration accepts the retired reply bridge key without accepting other invalid auth fields', () => {
+  expect(
+    parseConfig({ config_version: 1, auth: { mode: 'token', reply_bridge_token_id: 'retired' } })
+      .auth,
+  ).toEqual({ mode: 'token' });
+  expect(() => parseConfig({ config_version: 1, auth: null })).toThrow('configuration');
+  expect(() => parseConfig({ config_version: 1, auth: 'token' })).toThrow('configuration');
+});
 test('current session, task and attempt contracts require complete records', () => {
   const { store } = harness();
   const session = store.resume('/test');

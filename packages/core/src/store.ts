@@ -1,5 +1,4 @@
-import { diagnosticPreview } from './contracts/diagnostic-text';
-import { InputError, parseId, type RuntimeFailure } from './contracts';
+import { diagnosticPreview, InputError, parseId, type RuntimeFailure } from './contracts';
 import type {
   Call,
   Attempt,
@@ -42,8 +41,8 @@ import {
 import { conversationId } from './backend-contracts';
 import { parseEvent, parseRecord, parseSession } from './validation';
 import { AcpOutput } from './acp-output';
-import { SessionQuestions } from './session-questions';
 import { RuntimeFailures } from './runtime-failures';
+import { RemoteMcpJournal } from './remote-mcp';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
@@ -86,7 +85,7 @@ export class Store {
   readonly conversation: ConversationMemory;
   readonly conversations: Conversations;
   readonly acpOutput: AcpOutput;
-  readonly sessionQuestions: SessionQuestions;
+  readonly remoteMcp: RemoteMcpJournal;
   private readonly failures: RuntimeFailures;
   private depth = 0;
   private publishing = false;
@@ -105,7 +104,7 @@ export class Store {
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
-    this.sessionQuestions = new SessionQuestions(db);
+    this.remoteMcp = new RemoteMcpJournal(this, db);
     this.failures = new RuntimeFailures(db, clock, logFailure);
   }
 

@@ -42,7 +42,7 @@ export async function doctor(options: LaunchOptions): Promise<Check[]> {
     const sources = loadSources(loaded, []).sources.diagnostics ?? [];
     return [
       ...diagnostics.flat(),
-      ...sources.map((message): Check => ({ status: 'WARN', message })),
+      ...[...loaded.warnings, ...sources].map((message): Check => ({ status: 'WARN', message })),
       ...instructionChecks(loaded, registry),
       ...checks,
     ];

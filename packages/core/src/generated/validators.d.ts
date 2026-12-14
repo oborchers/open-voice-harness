@@ -98,7 +98,6 @@ export function VoiceStatus(data: unknown): data is import('../contracts/generat
 export function VoiceStatusInput(data: unknown): data is import('../contracts/generated').VoiceStatusInput;
 export function VoiceInactiveError(data: unknown): data is import('../contracts/generated').VoiceInactiveError;
 export function MessageConflict(data: unknown): data is import('../contracts/generated').MessageConflict;
-export function SessionReplyReference(data: unknown): data is import('../contracts/generated').SessionReplyReference;
 export function NotifyInput(data: unknown): data is import('../contracts/generated').NotifyInput;
 export function AskInput(data: unknown): data is import('../contracts/generated').AskInput;
 export function MessageData(data: unknown): data is import('../contracts/generated').MessageData;
@@ -112,6 +111,8 @@ export function DeliveryReceipt(data: unknown): data is import('../contracts/gen
 export function McpLayer(data: unknown): data is import('../contracts/generated').McpLayer;
 export function McpListInput(data: unknown): data is import('../contracts/generated').McpListInput;
 export function McpDiscoverInput(data: unknown): data is import('../contracts/generated').McpDiscoverInput;
+export function McpTasksInput(data: unknown): data is import('../contracts/generated').McpTasksInput;
+export function McpTaskCancelInput(data: unknown): data is import('../contracts/generated').McpTaskCancelInput;
 export function McpServerInput(data: unknown): data is import('../contracts/generated').McpServerInput;
 export function McpContextInput(data: unknown): data is import('../contracts/generated').McpContextInput;
 export function McpResultInput(data: unknown): data is import('../contracts/generated').McpResultInput;

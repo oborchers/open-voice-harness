@@ -5578,11 +5578,6 @@
               "token_env": {
                 "type": "string"
               },
-              "reply_bridge_token_id": {
-                "type": "string",
-                "pattern": "^tok_[0-9A-HJKMNP-TV-Z]{26}$",
-                "description": "Issued token trusted to attest the session sender of a correlated reply."
-              },
               "oidc": {
                 "$ref": "#/components/schemas/OidcConfig"
               },
@@ -6024,11 +6019,6 @@
               },
               "token_env": {
                 "type": "string"
-              },
-              "reply_bridge_token_id": {
-                "type": "string",
-                "pattern": "^tok_[0-9A-HJKMNP-TV-Z]{26}$",
-                "description": "Issued token trusted to attest the session sender of a correlated reply."
               },
               "oidc": {
                 "$ref": "#/components/schemas/OidcConfig"
@@ -9727,6 +9717,80 @@
           },
           "typedMessageId": {
             "$ref": "#/components/schemas/TypedMessageId"
+          },
+          "remoteTask": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "server": {
+                "type": "string",
+                "minLength": 1
+              },
+              "endpoint": {
+                "type": "string",
+                "minLength": 1
+              },
+              "account": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tool": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "state": {
+                "enum": [
+                  "dispatching",
+                  "working",
+                  "input_required",
+                  "completed",
+                  "cancelled",
+                  "failed",
+                  "expired",
+                  "unknown"
+                ]
+              },
+              "taskId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "retries": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "waitingForAuth": {
+                "const": true
+              },
+              "nextPollAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "expiresAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "result": {
+                "$ref": "#/components/schemas/JsonValue"
+              }
+            },
+            "required": [
+              "server",
+              "endpoint",
+              "account",
+              "tool",
+              "state",
+              "createdAt"
+            ]
           }
         },
         "required": [
@@ -10694,20 +10758,10 @@
           }
         ]
       },
-      "SessionReplyReference": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9_-]{1,128}$",
-        "description": "Opaque reference supplied to the session when Open Voice Harness asked a question on a call."
-      },
       "NotifyInput": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "in_reply_to": {
-            "$ref": "#/components/schemas/SessionReplyReference",
-            "deprecated": true,
-            "x-sunset": "2026-12-14"
-          },
           "text": {
             "type": "string",
             "minLength": 1
@@ -10803,11 +10857,6 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "in_reply_to": {
-            "$ref": "#/components/schemas/SessionReplyReference",
-            "deprecated": true,
-            "x-sunset": "2026-12-14"
-          },
           "type": {
             "enum": [
               "notify",
@@ -11154,6 +11203,40 @@
         },
         "required": [
           "server"
+        ]
+      },
+      "McpTasksInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "call_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          }
+        },
+        "required": []
+      },
+      "McpTaskCancelInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "call_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "call_id"
         ]
       },
       "McpServerInput": {
@@ -13200,11 +13283,6 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "in_reply_to": {
-            "$ref": "#/components/schemas/SessionReplyReference",
-            "deprecated": true,
-            "x-sunset": "2026-12-14"
-          },
           "text": {
             "type": "string",
             "minLength": 1
@@ -15291,10 +15369,5 @@
       }
     }
   },
-  "x-agent-tools": {
-    "session_questions": {
-      "deprecated": true,
-      "x-sunset": "2026-12-14"
-    }
-  }
+  "x-agent-tools": {}
 }

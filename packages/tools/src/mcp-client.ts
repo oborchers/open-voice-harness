@@ -19,6 +19,11 @@ import {
 import type { JsonValue, McpContextInput, McpRuntime, McpSource } from '@ovh/core/contracts';
 import { mcpMessageBytes } from './mcp-limits';
 import { McpOAuth, type McpLogin } from './mcp-oauth';
+import { JulyClient, julyHeaders, reuseStdio } from './mcp-july';
+import {
+  CancelTaskResultV2Schema,
+  GetTaskResultV2Schema,
+} from '@modelcontextprotocol/ext-tasks/core/v2';
 
 const transportErrors = new Set<number>([ErrorCode.ConnectionClosed, ErrorCode.RequestTimeout]);
 
@@ -115,7 +120,7 @@ export class McpClient {
     const oauth = this.oauth;
     return new StreamableHTTPClientTransport(new URL(config.url), {
       requestInit: { headers },
-      fetch: oauth ? oauth.fetch : this.requestFetch,
+      fetch: julyHeaders(oauth ? oauth.fetch : this.requestFetch),
     });
   }
   private captureStderr(transport: StdioClientTransport): void {
@@ -186,10 +191,8 @@ export class McpClient {
   private async open(): Promise<Client> {
     const epoch = this.epoch;
     try {
-      const transport = this.createTransport();
-      const client = new Client({ name: 'open-voice-harness', version: '0.1.0' });
-      this.transport = transport;
-      await client.connect(transport, this.options());
+      const client = await this.negotiate();
+      const transport = this.transport!;
       if (epoch !== this.epoch) throw new Error('MCP interrupted');
       this.watch(client);
       this.observe(client, transport);
@@ -201,6 +204,27 @@ export class McpClient {
       if (epoch === this.epoch) this.failure(error);
       throw error;
     }
+  }
+  private async negotiate(): Promise<Client> {
+    const transport = this.createTransport();
+    this.transport = transport;
+    const july = new JulyClient();
+    const modern = await july.discover(transport, this.timeout).catch((error: unknown) => {
+      if (!unsupportedDiscovery(error)) throw error;
+      return false;
+    });
+    if (this.transport !== transport) throw new Error('MCP interrupted');
+    if (modern) return july;
+    let classic: Transport;
+    if (transport instanceof StdioClientTransport) classic = reuseStdio(transport);
+    else {
+      await transport.close();
+      classic = this.createTransport();
+    }
+    this.transport = classic;
+    const client = new Client({ name: 'open-voice-harness', version: '0.1.0' });
+    await client.connect(classic, this.options());
+    return client;
   }
   redact(value: unknown): JsonValue {
     let encoded = JSON.stringify(value);
@@ -286,20 +310,13 @@ export class McpClient {
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
-    dispatching?: () => void,
+    dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void,
   ): Promise<JsonValue> {
     let client: Client | undefined;
     try {
       client = await this.connect(signal);
       signal?.throwIfAborted();
-      dispatching?.();
-      return this.redact(
-        await client.callTool(
-          { name, arguments: input as Record<string, unknown> },
-          undefined,
-          this.options(signal),
-        ),
-      );
+      return this.redact(await this.dispatch(client, name, input, signal, dispatching));
     } catch (error) {
       signal?.throwIfAborted();
       if (!client) return { status: this.status };
@@ -312,6 +329,83 @@ export class McpClient {
         reason: this.expired.has(client) ? 'session_expired' : failureReason(error),
       };
     }
+  }
+  private dispatch(
+    client: Client,
+    name: string,
+    input: JsonValue,
+    signal?: AbortSignal,
+    dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void,
+  ) {
+    const july = client instanceof JulyClient && client.supportsTasks ? client : undefined;
+    const account = dispatching && this.taskAccount();
+    const args = dispatching?.(!!july, account) ?? input;
+    const params = { name, arguments: args as Record<string, JsonValue> };
+    if (july && account) return july.taskRequest('tools/call', params, this.options(signal));
+    return client.callTool(params, undefined, this.options(signal));
+  }
+  taskEndpoint(): string {
+    const { transport, url, command, args } = this.source.config;
+    return this.runtime.digest.hash(JSON.stringify([transport, url, command, args]));
+  }
+  taskAccount(): string | undefined {
+    this.syncGrant();
+    const { env_vars, bearer_token_env_var } = this.source.config;
+    const names = bearer_token_env_var ? [bearer_token_env_var] : [...(env_vars ?? [])];
+    const environment = this.runtime.environment(names);
+    const grant = this.oauth?.taskAccount();
+    if (this.oauth && grant === undefined) return;
+    if (bearer_token_env_var && !environment[bearer_token_env_var]) return;
+    return this.runtime.digest.hash(
+      JSON.stringify([
+        this.taskEndpoint(),
+        grant,
+        names.sort().map((name) => [name, environment[name]]),
+      ]),
+    );
+  }
+  private async taskRequest(
+    method: string,
+    params: Record<string, JsonValue>,
+    signal: AbortSignal,
+  ) {
+    try {
+      if (this.status === 'needs auth' && this.taskAccount() !== undefined) {
+        this.status = 'idle';
+        this.retryAt = 0;
+      }
+      const reply = await this.read((client, options) => {
+        if (!(client instanceof JulyClient) || !client.supportsTasks)
+          throw new McpError(ErrorCode.MethodNotFound, 'MCP Tasks unavailable');
+        return client.taskRequest(method, params, options);
+      }, signal);
+      return { status: 'ok' as const, reply };
+    } catch (error) {
+      signal.throwIfAborted();
+      if (authError(error) || this.status === 'needs auth')
+        return { status: 'needs auth' as const };
+      if (error instanceof McpError && !transportErrors.has(error.code))
+        return { status: 'rejected' as const, code: error.code };
+      return { status: 'unavailable' as const };
+    }
+  }
+  async repeatTask(name: string, input: JsonValue, signal: AbortSignal) {
+    const response = await this.taskRequest('tools/call', { name, arguments: input }, signal);
+    return response.status === 'ok'
+      ? { ...response, reply: this.redact(response.reply) }
+      : response;
+  }
+  async getTask(taskId: string, signal: AbortSignal) {
+    const response = await this.taskRequest('tasks/get', { taskId }, signal);
+    if (response.status !== 'ok') return response;
+    const parsed = GetTaskResultV2Schema.safeParse(response.reply);
+    if (!parsed.success || parsed.data.taskId !== taskId) return { status: 'invalid' as const };
+    return { status: 'ok' as const, task: parsed.data };
+  }
+  async cancelTask(taskId: string, signal: AbortSignal) {
+    const response = await this.taskRequest('tasks/cancel', { taskId }, signal);
+    if (response.status !== 'ok') return response.status;
+    return CancelTaskResultV2Schema.safeParse(response.reply).success ? 'ok' : 'invalid';
   }
   login(signal?: AbortSignal, browserRedirect?: string, waitMs?: number): Promise<McpLogin> {
     if (this.source.config.transport !== 'http' || !this.source.config.oauth)
@@ -334,6 +428,19 @@ export class McpClient {
     this.disconnect();
     this.loginFlow?.close();
   }
+}
+
+function unsupportedDiscovery(error: unknown): boolean {
+  if (error instanceof McpError)
+    return [
+      ErrorCode.MethodNotFound,
+      ErrorCode.InvalidRequest,
+      ErrorCode.InvalidParams,
+      -32022,
+    ].includes(error.code);
+  return (
+    error instanceof StreamableHTTPError && [400, 404, 405, 415, 422].includes(error.code ?? 0)
+  );
 }
 
 function failureReason(error: unknown): string {

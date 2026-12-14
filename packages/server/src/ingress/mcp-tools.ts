@@ -44,8 +44,7 @@ export async function callMessageTool(
     if (!(error instanceof VoiceInactive)) throw error;
     return toolResult(error.result(), true);
   }
-  if (!view.details.in_reply_to && supportsTasks(params))
-    return { ...taskState(view), resultType: 'task' };
+  if (supportsTasks(params)) return { ...taskState(view), resultType: 'task' };
   if (name === 'ask')
     view = await messages.wait(view.message.id, parseAsk(args).wait_seconds ?? 0, context.signal);
   return complete(toolResult(view));

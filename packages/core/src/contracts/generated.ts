@@ -611,13 +611,6 @@ export type MessagePriority = "now" | "pause" | "silent";
  */
 export type MessageConflict = Error | VoiceInactiveError;
 /**
- * Opaque reference supplied to the session when Open Voice Harness asked a question on a call.
- *
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "SessionReplyReference".
- */
-export type SessionReplyReference = string;
-/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProviderCloseReason".
  */
@@ -1230,10 +1223,6 @@ export interface ConfigLayer {
   auth?: {
     mode?: "none" | "token" | "oidc";
     token_env?: string;
-    /**
-     * Issued token trusted to attest the session sender of a correlated reply.
-     */
-    reply_bridge_token_id?: string;
     oidc?: OidcConfig;
     remote_oauth?: RemoteOAuthConfig;
   };
@@ -1952,10 +1941,6 @@ export interface RuntimeConfig {
   auth: {
     mode: "none" | "token" | "oidc";
     token_env?: string;
-    /**
-     * Issued token trusted to attest the session sender of a correlated reply.
-     */
-    reply_bridge_token_id?: string;
     oidc?: OidcConfig;
     remote_oauth?: RemoteOAuthConfig;
   };
@@ -2650,6 +2635,21 @@ export interface ToolCallData {
   step?: number;
   index?: number;
   typedMessageId?: TypedMessageId;
+  remoteTask?: {
+    server: string;
+    endpoint: string;
+    account: string;
+    tool: string;
+    input?: JsonValue;
+    state: "dispatching" | "working" | "input_required" | "completed" | "cancelled" | "failed" | "expired" | "unknown";
+    taskId?: string;
+    createdAt: string;
+    retries?: number;
+    waitingForAuth?: true;
+    nextPollAt?: string;
+    expiresAt?: string | null;
+    result?: JsonValue;
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3034,11 +3034,6 @@ export interface VoiceInactiveError {
  * via the `definition` "NotifyInput".
  */
 export interface NotifyInput {
-  /**
-   * @deprecated
-   * Opaque reference supplied to the session when Open Voice Harness asked a question on a call.
-   */
-  in_reply_to?: string;
   text: string;
   priority: MessagePriority;
   sender: string;
@@ -3284,11 +3279,6 @@ export interface AskInput {
  * via the `definition` "MessageData".
  */
 export interface MessageData {
-  /**
-   * @deprecated
-   * Opaque reference supplied to the session when Open Voice Harness asked a question on a call.
-   */
-  in_reply_to?: string;
   type: "notify" | "ask";
   /**
    * This message expires if its voice call ends before delivery.
@@ -3385,6 +3375,21 @@ export interface McpListInput {}
 export interface McpDiscoverInput {
   server: string;
   cursor?: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpTasksInput".
+ */
+export interface McpTasksInput {
+  offset?: number | null;
+  call_id?: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpTaskCancelInput".
+ */
+export interface McpTaskCancelInput {
+  call_id: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3846,11 +3851,6 @@ export interface ConversationBusy {
  * via the `definition` "McpNotifyInput".
  */
 export interface McpNotifyInput {
-  /**
-   * @deprecated
-   * Opaque reference supplied to the session when Open Voice Harness asked a question on a call.
-   */
-  in_reply_to?: string;
   text: string;
   priority: MessagePriority;
   sender?: string;

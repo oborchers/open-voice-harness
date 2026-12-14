@@ -165,12 +165,10 @@ function assembleVoice(
     beforePermission: services.beforePermission,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     ...(messageRouting ? { messageRouting } : {}),
-    ...(loaded.config.values.auth.reply_bridge_token_id
-      ? { replyBridgeTokenId: loaded.config.values.auth.reply_bridge_token_id }
-      : {}),
   });
   cleanup.unshift(() => agentControl.close());
   services.approval.bind(agentControl.inputs);
+  services.remoteTasks.start(agentControl.messages);
   const live = provider.adapter;
   const dispatcher = voiceDispatcher(store, sessionId, provider, services, {
     gate,
