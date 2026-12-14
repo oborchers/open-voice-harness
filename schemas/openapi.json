@@ -9691,6 +9691,9 @@
           "name": {
             "type": "string"
           },
+          "source": {
+            "type": "string"
+          },
           "input": {
             "$ref": "#/components/schemas/JsonValue"
           },
