@@ -134,7 +134,9 @@ ${adapter === 'gpt-live' ? 'responsesModel="test"' : ''}
       none: false,
     });
     const params = new URLSearchParams({ ids: metadata.entries.map(({ id }) => id).join(',') });
-    const response = await fetch(new URL(`v1/sessions/${id}/transcript?${params}`, runtime.url), {
+    const url = new URL(`v1/sessions/${id}/transcript?${params}`, runtime.url);
+    expect((await fetch(url)).status).toBe(401);
+    const response = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` },
     });
     expect(response.status).toBe(200);

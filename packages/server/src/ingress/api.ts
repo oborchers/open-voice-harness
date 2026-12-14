@@ -327,8 +327,8 @@ function apiHandler(
       if (!request.headers.has('authorization') && (operation === 'login' || operation === 'oauth'))
         return await publicRoute(request, operation, options);
       const identity = authenticatedOperation(request, options, operation);
-      if (identity instanceof Response) return identity;
       if (operation === 'transcript:verify') return transcriptApi(request, options, identity);
+      if (identity instanceof Response) return identity;
       if (operation === 'mcp-settings' && options.mcpSettings) {
         const response = await options.mcpSettings(request, identity, peer);
         return validIdentity(identity) ? response : revoked();

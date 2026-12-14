@@ -10,8 +10,11 @@ import type { RequestIdentity } from './credentials';
 export function transcriptApi(
   request: Request,
   { store, sessionId }: { store: Store; sessionId: SessionId },
-  identity: RequestIdentity,
+  identity: RequestIdentity | Response,
 ) {
+  if (!request.headers.has('authorization'))
+    return Response.json({ error: 'Bearer token required' }, { status: 401 });
+  if (identity instanceof Response) return identity;
   if (identity.kind !== 'local-token' || !identity.transcriptVerify)
     return Response.json({ error: 'transcript:verify permission required' }, { status: 403 });
 
