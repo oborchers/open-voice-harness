@@ -209,7 +209,7 @@ test('public MCP sign-in and sign-out work in desktop and phone settings', async
     cleanup.unshift(() => proxy.stop(true));
     const origin = proxy.url.origin;
     const browserCallback = origin + '/v1/settings/mcp/callback';
-    const linear = httpPeer({ oauth: true, browserCallback });
+    const linear = httpPeer({ oauth: true, browserCallback, fallbackResourceMetadata: true });
     const circleback = httpPeer({ oauth: true, browserCallback });
     const chief = httpPeer();
     cleanup.unshift(linear.stop, circleback.stop, chief.stop);

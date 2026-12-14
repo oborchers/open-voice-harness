@@ -2,7 +2,7 @@ import { rmSync, readFileSync, mkdirSync, writeFileSync, renameSync, chmodSync }
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import type { JsonValue, McpRuntime } from '@ovh/core/contracts';
-import { withMcpGrantLock } from './mcp-grant-lock';
+import { McpGrantLockTimeout, mcpGrantProbeWaitMs, withMcpGrantLock } from './mcp-grant-lock';
 import { digest, newToken } from './runtime';
 import { scheduler } from './provider';
 import { mcpFetch } from './mcp-http';
@@ -16,15 +16,22 @@ function grantPath(state: string, server: string): string {
   return join(state, 'oauth', `${name}.json`);
 }
 export function removeMcpGrant(state: string, server: string): Promise<void> {
-  return withMcpGrantLock(state, digest.hash(server), AbortSignal.timeout(30000), () => {
-    rmSync(grantPath(state, server), { force: true });
-    return Promise.resolve();
-  });
+  return withMcpGrantLock(
+    state,
+    digest.hash(server),
+    undefined,
+    () => {
+      rmSync(grantPath(state, server), { force: true });
+      return Promise.resolve();
+    },
+    mcpGrantProbeWaitMs,
+  );
 }
 export function mcpRuntime(
   cwd: string,
   state: string,
   stderr?: NonNullable<McpRuntime['stderr']>,
+  grantLockWaitMs?: number,
 ): McpRuntime {
   const path = (server: string) => grantPath(state, server);
   return {
@@ -57,8 +64,17 @@ export function mcpRuntime(
       writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
       renameSync(temp, path(server));
     },
-    withGrantLock(server, signal, work) {
-      return withMcpGrantLock(state, digest.hash(server), signal, work);
+    withGrantLock(server, signal, work, waitMs) {
+      return withMcpGrantLock(
+        state,
+        digest.hash(server),
+        signal,
+        work,
+        grantLockWaitMs ?? waitMs,
+      ).catch((error: unknown) => {
+        if (error instanceof McpGrantLockTimeout) stderr?.(server, error.message);
+        throw error;
+      });
     },
     callback(redirect, receive, server) {
       const url = new URL(redirect);

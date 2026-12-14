@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { mcpGrantLockTimeoutMessage } from '@ovh/core/contracts';
 import type { McpServerStatus, McpSettings } from '@ovh/core/contracts';
-import type { Api } from '../../platform/api';
+import { ApiError, type Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
 import { Loaded } from './loaded';
@@ -113,8 +114,9 @@ export function McpServers({ api, env, signIn, calling }: Props) {
         setResult('signed-out');
         reload();
       }
-    } catch {
-      setResult(action === 'sign-in' ? 'start-failed' : 'sign-out-failed');
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) setResult('lock-failed');
+      else setResult(action === 'sign-in' ? 'start-failed' : 'sign-out-failed');
     } finally {
       setBusy(false);
     }
@@ -160,6 +162,7 @@ const feedback = new Map([
   ['ok', 'Sign-in complete.'],
   ['signed-out', 'Signed out.'],
   ['failed', 'Sign-in did not complete. Try again.'],
+  ['lock-failed', mcpGrantLockTimeoutMessage],
   ['start-failed', 'Could not start sign-in. Check the server’s OAuth settings and try again.'],
   ['sign-out-failed', 'Could not sign out. Try again.'],
 ]);

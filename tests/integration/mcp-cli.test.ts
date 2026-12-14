@@ -1,14 +1,154 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { McpClient } from '@ovh/tools';
 import * as browserOpen from '../../packages/server/src/platform/browser-open';
 import * as terminalInput from '../../packages/server/src/platform/secret-input';
+import { mcpRuntime } from '../../packages/server/src/platform/mcp-runtime';
 import { main } from '../../apps/cli/index';
 import { cleanup, httpPeer, launch, put, workspace } from './mcp-helpers';
 
 afterEach(() => {
   cleanup.reverse().forEach((fn) => fn());
   cleanup.length = 0;
+});
+
+function cliOAuth(options?: Parameters<typeof httpPeer>[0]) {
+  const { root, cwd } = workspace();
+  const home = join(root, '.ovh');
+  const peer = httpPeer({ ...options, oauth: true });
+  put(
+    join(home, 'mcp.toml'),
+    `config_version=1
+[servers.chief]
+transport="http"
+oauth=true
+url="${peer.url}"`,
+  );
+  const spawn = (...args: string[]) => {
+    const child = Bun.spawn([process.execPath, resolve('apps/cli/index.ts'), 'mcp', ...args], {
+      cwd,
+      env: { ...process.env, HOME: root },
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: 8000,
+    });
+    cleanup.push(() => {
+      if (child.exitCode === null) child.kill();
+    });
+    return child;
+  };
+  return { home, cwd, peer, spawn, login: () => spawn('login', 'chief', '--no-browser') };
+}
+
+async function loginPrompt(stdout: ReadableStream<Uint8Array>) {
+  const output = stdout.getReader();
+  const decoder = new TextDecoder();
+  const readLine = async () => {
+    let line = '';
+    while (!line.includes('\n')) {
+      const chunk = await output.read();
+      if (chunk.done) throw new Error('Login output ended before a complete line');
+      line += decoder.decode(chunk.value, { stream: true });
+    }
+    return line;
+  };
+  const prefix = 'Open this URL to sign in: ';
+  const prompt = await readLine();
+  expect(prompt).toStartWith(prefix);
+  return { url: new URL(prompt.slice(prefix.length).trim()), readLine };
+}
+
+test('OAuth login saves the default-home grant and exits while another CLI lists servers', async () => {
+  const { home, cwd, spawn, login: startLogin } = cliOAuth({ fallbackResourceMetadata: true });
+  const login = startLogin();
+  const { url, readLine } = await loginPrompt(login.stdout);
+  const response = await fetch(url);
+  expect(await response.text()).toBe('Signed in to chief. You can close this tab.');
+  const grant = join(home, 'state/oauth/chief.json');
+  expect(readFileSync(grant, 'utf8')).toContain('"tokens"');
+
+  const runtime = mcpRuntime(cwd, join(home, 'state'));
+  const list = spawn('list', '--home', home);
+  expect(
+    await runtime.withGrantLock('chief', AbortSignal.timeout(1000), () => Promise.resolve('free')),
+  ).toBe('free');
+  const [listOutput, listExit, loginExit, loginOutput] = await Promise.all([
+    new Response(list.stdout).text(),
+    list.exited,
+    login.exited,
+    readLine(),
+  ]);
+  expect(listOutput).toBe('"chief"\thttp\tok\n');
+  expect(listExit).toBe(0);
+  expect(loginExit).toBe(0);
+  expect(loginOutput).toStartWith('Signed in.');
+  expect(await fetch(url.searchParams.get('redirect_uri')!).catch(() => undefined)).toBeUndefined();
+}, 12000);
+
+test('a busy grant reports a timeout to CLI logout and list', async () => {
+  const { home, cwd, peer, spawn, login: startLogin } = cliOAuth();
+  const login = startLogin();
+  const { url } = await loginPrompt(login.stdout);
+  expect((await fetch(url)).status).toBe(200);
+  expect(await login.exited).toBe(0);
+  peer.expire();
+
+  const collect = async (child: ReturnType<typeof spawn>) => {
+    const [exit, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    return { exit, stdout, stderr };
+  };
+  const runtime = mcpRuntime(cwd, join(home, 'state'));
+  await runtime.withGrantLock('chief', AbortSignal.timeout(1000), async () => {
+    const [signOut, list] = await Promise.all([
+      collect(spawn('logout', 'chief')),
+      collect(spawn('list', '--json')),
+    ]);
+    const message = 'Timed out waiting for the OAuth grant lock';
+    expect(signOut.exit).toBe(1);
+    expect(signOut.stderr).toContain(message);
+    expect(list.exit).toBe(0);
+    expect(JSON.parse(list.stdout)).toMatchObject({
+      servers: [{ name: 'chief', status: 'error' }],
+      diagnostics: [expect.stringContaining(message)],
+    });
+  });
+  const retry = spawn('list');
+  expect(await new Response(retry.stdout).text()).toBe('"chief"\thttp\tok\n');
+  expect(await retry.exited).toBe(0);
+}, 12000);
+
+test('interrupting the CLI during token exchange releases the lock and callback', async () => {
+  const exchanging = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const {
+    home,
+    cwd,
+    login: startLogin,
+  } = cliOAuth({
+    onToken: () => {
+      exchanging.resolve();
+      return release.promise;
+    },
+  });
+  cleanup.push(release.resolve);
+  const login = startLogin();
+  const { url } = await loginPrompt(login.stdout);
+  const callback = fetch(url).catch(() => undefined);
+  await exchanging.promise;
+  login.kill('SIGINT');
+  expect(await login.exited).toBe(130);
+  expect(await callback).toBeUndefined();
+
+  const runtime = mcpRuntime(cwd, join(home, 'state'));
+  const grant = await runtime.withGrantLock('chief', AbortSignal.timeout(1000), () =>
+    Promise.resolve(runtime.readGrant('chief')),
+  );
+  expect(grant).not.toHaveProperty('tokens');
 });
 
 test('MCP CLI discovers OAuth metadata, waits for PKCE and updates a running service', async () => {
@@ -118,7 +258,7 @@ test('separate CLI and service processes refresh one rotating grant once', async
   let testingRefresh = false;
   const peer = httpPeer({
     oauth: true,
-    refreshGate: bothRejected.promise,
+    onRefresh: () => bothRejected.promise,
     onUnauthorized: () => {
       if (testingRefresh && ++expiredRequests === 2) bothRejected.resolve();
     },
@@ -166,6 +306,34 @@ url="${peer.url}"`,
     'fixture-refresh-1',
   );
 });
+
+test('parallel service calls share a refresh even when the provider takes over three seconds', async () => {
+  const { home, cwd, peer, login: startLogin } = cliOAuth({ onRefresh: () => Bun.sleep(3500) });
+  const login = startLogin();
+  const { url } = await loginPrompt(login.stdout);
+  expect((await fetch(url)).status).toBe(200);
+  expect(await login.exited).toBe(0);
+
+  const runtime = mcpRuntime(cwd, join(home, 'state'));
+  const connect = () => {
+    const client = new McpClient(
+      {
+        name: 'chief',
+        config: { transport: 'http', url: peer.url, oauth: true },
+        source: 'global',
+      },
+      runtime,
+    );
+    cleanup.push(() => client.close());
+    return client.discover();
+  };
+  peer.expire();
+  const [first, second] = await Promise.all([connect(), connect()]);
+  expect(first).toHaveProperty('tools.0.name', 'echo');
+  expect(second).toHaveProperty('tools.0.name', 'echo');
+  expect(peer.counts.refresh).toBe(1);
+  expect(peer.counts.refreshReplay).toBe(0);
+}, 12000);
 
 test('browser login retries discovery without scopes only after the provider rejects them', async () => {
   const options = workspace();

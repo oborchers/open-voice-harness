@@ -21,6 +21,7 @@ import type { JsonValue, McpRuntime, McpSource } from '@ovh/core/contracts';
 
 type AuthOptions = Parameters<typeof auth>[1];
 type Grant = { [key: string]: JsonValue };
+const refreshLockWaitMs = 30000;
 export type McpLogin =
   | {
       status: 'needs auth';
@@ -176,13 +177,17 @@ export class McpOAuth implements OAuthClientProvider {
     )
       return response;
     await response.body?.cancel();
-    const signal = init?.signal ?? AbortSignal.timeout(30000);
-    const token = await this.runtime.withGrantLock(this.source.name, signal, () =>
-      this.refresh(sent, {
-        serverUrl: this.source.config.url!,
-        fetchFn: this.authFetch(signal),
-        ...challenge,
-      }),
+    const signal = init?.signal ?? AbortSignal.timeout(refreshLockWaitMs);
+    const token = await this.runtime.withGrantLock(
+      this.source.name,
+      signal,
+      () =>
+        this.refresh(sent, {
+          serverUrl: this.source.config.url!,
+          fetchFn: this.authFetch(signal),
+          ...challenge,
+        }),
+      refreshLockWaitMs,
     );
     return send(token);
   };
@@ -209,7 +214,7 @@ export class McpOAuth implements OAuthClientProvider {
     return this.tokens()!.access_token;
   }
 
-  async login(signal?: AbortSignal, browserRedirect?: string): Promise<McpLogin> {
+  async login(signal?: AbortSignal, browserRedirect?: string, waitMs?: number): Promise<McpLogin> {
     signal?.throwIfAborted();
     const controller = new AbortController();
     const completion = Promise.withResolvers<boolean>();
@@ -218,8 +223,11 @@ export class McpOAuth implements OAuthClientProvider {
     this.cancelExpiry = this.runtime.scheduler.after(300000, () => this.close());
     const prepare = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     try {
-      const receive = await this.runtime.withGrantLock(this.source.name, prepare, () =>
-        this.prepareLogin(prepare, controller.signal, browserRedirect),
+      const receive = await this.runtime.withGrantLock(
+        this.source.name,
+        prepare,
+        () => this.prepareLogin(prepare, controller.signal, browserRedirect),
+        waitMs,
       );
       return {
         status: 'needs auth',

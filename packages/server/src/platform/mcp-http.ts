@@ -29,22 +29,26 @@ export const mcpFetch: McpRuntime['fetch'] = async (input, init, limits) => {
 
 function idleDeadline(timeoutMs: number, signal?: AbortSignal | null) {
   const controller = new AbortController();
+  const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const stop = () => clearTimeout(timer);
+  const stop = () => {
+    clearTimeout(timer);
+    combined.removeEventListener('abort', stop);
+  };
   const touch = () => {
-    stop();
-    if (timeoutMs)
+    clearTimeout(timer);
+    if (timeoutMs && !combined.aborted) {
       timer = setTimeout(
         () => controller.abort(new DOMException('MCP HTTP idle timeout', 'TimeoutError')),
         timeoutMs,
       );
+      timer.unref();
+    }
   };
+  // The SDK can discard a response during metadata fallback without reading its body.
+  combined.addEventListener('abort', stop, { once: true });
   touch();
-  return {
-    signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
-    touch,
-    stop,
-  };
+  return { signal: combined, touch, stop };
 }
 
 function boundedResponse(

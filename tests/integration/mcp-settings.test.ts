@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { McpSettings, McpSignIn } from '@ovh/core/contracts';
+import { mcpRuntime } from '../../packages/server/src/platform/mcp-runtime';
 import { fakeIdp } from '../fixtures/oidc-provider';
 import { cleanup, httpPeer, launch, put, stdio, workspace } from './mcp-helpers';
 
@@ -29,6 +30,7 @@ allowed_users=[{claim="sub",value="allowed"}]`
   );
   const peer = httpPeer({
     oauth: true,
+    fallbackResourceMetadata: true,
     ...(port.origin ? { browserCallback: port.origin + path + '/callback' } : {}),
   });
   const marker = join(options.root, 'must-not-start');
@@ -109,6 +111,9 @@ test('loopback status lists configured servers and signs in only with the initia
   const signedIn = await app.request(flow.callback, { headers });
   expect(signedIn.headers.get('location')).toBe(result(true));
   expect(signedIn.headers.get('referrer-policy')).toBe('no-referrer');
+  expect(readFileSync(join(app.options.home, 'state/oauth/linear.json'), 'utf8')).toContain(
+    '"tokens"',
+  );
   expect((await app.request(flow.callback, { headers })).headers.get('location')).toBe(
     result(false),
   );
@@ -200,3 +205,35 @@ test('sign-out cancels a pending callback, and failed discovery has a retryable 
   await app.peer.stop();
   expect((await write(app, 'sign-in', 'linear')).status).toBe(502);
 });
+
+test.each(['sign-in', 'sign-out'] as const)(
+  'browser %s reports a busy grant and allows retry after release',
+  async (action) => {
+    const app = fixture();
+    const runtime = mcpRuntime(app.options.cwd, join(app.options.home, 'state'));
+    await runtime.withGrantLock('linear', AbortSignal.timeout(1000), async () => {
+      const reply = await write(app, action, 'linear');
+      expect(reply.status).toBe(409);
+      expect(await reply.text()).toContain('Timed out waiting for the OAuth grant lock');
+    });
+    expect(app.peer.counts.token).toBe(0);
+    expect((await write(app, 'sign-in', 'linear')).status).toBe(200);
+  },
+  10000,
+);
+
+test('browser code exchange still succeeds after waiting on a busy grant', async () => {
+  const app = fixture();
+  const flow = await startSignIn(await write(app, 'sign-in', 'linear'));
+  const runtime = mcpRuntime(app.options.cwd, join(app.options.home, 'state'));
+  const held = Promise.withResolvers<void>();
+  const lock = runtime.withGrantLock('linear', AbortSignal.timeout(1000), () => {
+    held.resolve();
+    return Bun.sleep(3500);
+  });
+  await held.promise;
+  const response = await app.request(flow.callback, { headers: { Cookie: flow.cookie! } });
+  await lock;
+  expect(response.headers.get('location')).toBe(result(true));
+  expect(app.peer.counts.token).toBe(1);
+}, 12000);

@@ -398,12 +398,12 @@ export class McpClient {
     if (response.status !== 'ok') return response.status;
     return CancelTaskResultV2Schema.safeParse(response.reply).success ? 'ok' : 'invalid';
   }
-  login(signal?: AbortSignal, browserRedirect?: string): Promise<McpLogin> {
+  login(signal?: AbortSignal, browserRedirect?: string, waitMs?: number): Promise<McpLogin> {
     if (this.source.config.transport !== 'http' || !this.source.config.oauth)
       return Promise.resolve({ status: 'unavailable' });
     this.loginFlow?.close();
     this.loginFlow = this.authorization();
-    return this.loginFlow.login(signal, browserRedirect);
+    return this.loginFlow.login(signal, browserRedirect, waitMs);
   }
   private disconnect(): void {
     this.warmed = undefined;

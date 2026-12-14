@@ -2002,9 +2002,15 @@ registered loopback redirect.
 Run `ovh mcp logout <server> [--home <path>]` to remove the local grant.
 Use the same home and, for trusted project entries, working folder as the
 service. Pass the same profile when the service uses a named profile. The
-service picks up grant changes on its next MCP request. Login, logout and
-token refresh share a per-grant lock. Concurrent refresh requests reuse the
-tokens written by the first exchange.
+grant for a server such as `example` is saved in `state/oauth/example.json`
+under that home before sign-in success is displayed. The default home is
+`~/.ovh`, so `--home ~/.ovh` selects the same grant. The service picks up
+changes on its next MCP request. Login, logout and token refresh share a
+per-grant lock. Connection checks, logout and the initial browser sign-in
+request wait up to three seconds for it. Token refresh during tool use can
+wait up to 30 seconds. Concurrent refresh requests reuse the tokens written
+by the first exchange. The authorization-code exchange uses the sign-in flow's
+five-minute deadline.
 Logout removes local access. Provider-side revocation is separate.
 
 Open **Settings → MCP servers** to check configured servers and sign in or out
