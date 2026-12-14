@@ -17,6 +17,7 @@ import type { Deliver } from './use-draft';
 export function useWorkspace(ports: Ports) {
   const { state, call } = useCall(ports);
   const [generation, setGeneration] = useState(0);
+  const [sentCount, setSentCount] = useState(0);
   const shown = useRef<string>(undefined);
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
   const switched = useCallback(
@@ -32,7 +33,7 @@ export function useWorkspace(ports: Ports) {
   const [viewed, setViewed] = useState<string>();
   const spoken = Object.values(session.entries).some((entry) => entry.role === 'user');
   const calling = inCall(state.phase);
-  const revision = `${session.sessionId} ${calling} ${spoken} ${generation}`;
+  const revision = `${session.sessionId} ${calling} ${spoken} ${generation} ${sentCount}`;
   const conversations = useConversations(ports, revision);
   const history = useHistory(ports, viewed, `${session.sessionId} ${session.snapshots}`);
   useEffect(() => {
@@ -53,8 +54,12 @@ export function useWorkspace(ports: Ports) {
     viewed,
     selected: session.conversationId,
     calling,
-    setViewed,
-    refresh,
+    onSent: (id) => {
+      setViewed(id);
+      // Keep reading the stream that will deliver this message and its reply.
+      if (id !== session.conversationId) refresh();
+      setSentCount((count) => count + 1);
+    },
   });
   const muted = state.muted === true;
   const typed = useTypedStatus(ports, history, session.typed);
@@ -134,16 +139,14 @@ function useDelivery({
   viewed,
   selected,
   calling,
-  setViewed,
-  refresh,
+  onSent,
 }: {
   ports: Ports;
   page: Page;
   viewed: string | undefined;
   selected: string | undefined;
   calling: boolean;
-  setViewed: (id: string) => void;
-  refresh: () => void;
+  onSent: (id: string) => void;
 }): Deliver {
   // Kept until a send succeeds: the server recognises a retry only in the same conversation.
   const started = useRef<string>(undefined);
@@ -168,8 +171,7 @@ function useDelivery({
       throw error;
     }
     started.current = undefined;
-    setViewed(id);
-    refresh();
+    onSent(id);
   };
 }
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Typed messages and their replies keep appearing in the conversation after a call ends, including messages sent with an image.
+
 ## v0.7.1
 
 Session answers read as plain text, tool and agent activity shows as compact rows, and typed messages work without a separate dispatcher.
