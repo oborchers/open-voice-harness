@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- New and existing runtime databases follow the same SQLite migration sequence. Release fixtures verify that upgrades produce the same schema as a fresh install.
 - An invalid or early audio frame no longer ends a call. Repeated failures can reconnect the browser or provider within retry limits. Deferred tools and open approvals survive reconnection. The session report records the cause and connection state without including frame contents.
 - Browser audio WebSockets send keepalive pings within a configurable idle deadline. Set `server.audio_websocket_idle_seconds` to zero to disable the deadline and its pings.
 - Runtime errors identify the error class and location in the session log and server log. Session reports flag internal errors and tools that fail repeatedly.
