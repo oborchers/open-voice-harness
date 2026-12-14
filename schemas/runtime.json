@@ -9604,7 +9604,7 @@
     },
     "mcp_tasks": {
       "input": "McpTasksInput",
-      "description": "List open MCP tasks in this conversation when call_id is null. Use nextOffset to continue. Supply a call ID to read its state and saved result, even after it closes. Use offset to read further result pages."
+      "description": "MCP task results arrive automatically in the conversation. Do not poll or ask the user for the result. List open tasks when call_id is null. Use nextOffset to continue. Supply a call ID to read its state and saved result, even after it closes. Use offset to read further result pages."
     },
     "mcp_task_cancel": {
       "input": "McpTaskCancelInput",

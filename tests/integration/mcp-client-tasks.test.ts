@@ -1,7 +1,13 @@
 import { afterEach, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { Database } from 'bun:sqlite';
-import type { ConversationSelection, SessionId } from '@ovh/core/contracts';
+import type {
+  ConversationSelection,
+  JsonValue,
+  SessionId,
+  TranscriptEntry,
+} from '@ovh/core/contracts';
+import { threadItems } from '../../apps/web/state/thread';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import fixture from '../fixtures/mcp-tasks.json';
 import { cleanup, outcome, put, workspace } from './mcp-helpers';
@@ -31,6 +37,7 @@ type State =
 interface ServerOptions {
   taskId?: string;
   answer?: string;
+  content?: JsonValue[];
   ttlMs?: number;
   refuseCancel?: boolean;
   immediate?: boolean;
@@ -131,7 +138,10 @@ function taskServer(options: ServerOptions = {}) {
       if (state === 'invalid') return success({ resultType: 'complete', taskId: 'wrong' });
       const task = { ...base, ...fixture.poll, taskId, status: state };
       if (state === 'failed')
-        return success({ ...task, error: { code: -32000, message: 'Task failed' } });
+        return success({
+          ...task,
+          error: { code: -32000, message: 'The other session is offline.' },
+        });
       if (state === 'input_required')
         return success({ ...task, inputRequests: {}, pollIntervalMs: 180 });
       if (state === 'completed')
@@ -139,7 +149,7 @@ function taskServer(options: ServerOptions = {}) {
           ...task,
           result: {
             resultType: 'complete',
-            content: [{ type: 'text', text: answerText }],
+            content: options.content ?? [{ type: 'text', text: answerText }],
             structuredContent: {
               id: taskId,
               name: 'research',
@@ -149,6 +159,8 @@ function taskServer(options: ServerOptions = {}) {
             },
           },
         });
+      if (state === 'cancelled')
+        return success({ ...task, statusMessage: 'The other session stopped the task.' });
       return success({ ...task, pollIntervalMs: 180 });
     },
   });
@@ -243,13 +255,13 @@ async function question(peer: App['peer'], id: string) {
   return outcome(external);
 }
 
-function notices(runtime: App['runtime'], id: SessionId, task = taskId) {
-  return runtime.store.messages(id).filter((entry) => JSON.stringify(entry.data).includes(task));
+function notices(runtime: App['runtime'], id: SessionId) {
+  return runtime.store.messages(id).filter(({ data }) => data.originId?.startsWith('call_'));
 }
-function delivered(runtime: App['runtime'], id: SessionId, task = taskId) {
+function delivered(runtime: App['runtime'], id: SessionId) {
   const deferred = Promise.withResolvers<void>();
   const off = runtime.store.subscribe(() => {
-    if (!notices(runtime, id, task).length) return;
+    if (!notices(runtime, id).length) return;
     off();
     deferred.resolve();
   });
@@ -287,7 +299,21 @@ for (const restart of [false, true]) {
     app.server.set('completed');
     await done;
     expect(notices(runtime, original)).toHaveLength(1);
-    expect(JSON.stringify(notices(runtime, original))).toContain(answer);
+    const [notice] = notices(runtime, original);
+    expect(notice?.data).toMatchObject({
+      sender: 'sessions',
+      originId: receiptId(receipt),
+      text: answer,
+    });
+    const entries = runtime.store
+      .events(0)
+      .filter(({ type }) => type === 'conversation.transcript')
+      .map(({ data }) => data as TranscriptEntry);
+    const entry = entries.find(({ messageId }) => messageId === notice?.id)!;
+    expect(threadItems(entries, {}, entry.conversationId).at(-1)).toMatchObject({
+      role: 'agent',
+      text: answer,
+    });
     expect(notices(runtime, other)).toHaveLength(0);
     expect(runtime.store.remoteMcp.pending(original)).toHaveLength(0);
     expect(app.server.calls).toHaveLength(1);
@@ -296,7 +322,47 @@ for (const restart of [false, true]) {
   });
 }
 
-for (const state of ['cancelled', 'expired'] as const) {
+test.each([
+  {
+    name: 'text blocks in order',
+    content: [
+      { type: 'text', text: 'First line.' },
+      { type: 'text', text: 'Second line.' },
+    ],
+    text: 'First line.\n\nSecond line.',
+  },
+  {
+    name: 'structured content when there is no text',
+    content: [{ type: 'image', data: 'AA==', mimeType: 'image/png' }],
+    text: JSON.stringify({
+      id: taskId,
+      name: 'research',
+      answer,
+      ansage: acknowledgement,
+      done: true,
+    }),
+  },
+])('delivers $name', async ({ content, text }) => {
+  const app = setup({ content });
+  const { receipt } = await ask(app);
+  const id = app.runtime.messages.ports.sessionId;
+  const done = delivered(app.runtime, id);
+  app.server.set('completed');
+  await done;
+  expect(notices(app.runtime, id)[0]?.data.text).toBe(text);
+  const lookup = outcome(
+    await app.runtime.tools.invoke('mcp_tasks', { call_id: receiptId(receipt), offset: 0 }),
+  ).result as { result: { output: string } };
+  expect(JSON.parse(lookup.result.output)).toMatchObject({
+    content,
+    structuredContent: { answer },
+  });
+});
+
+for (const [state, text] of [
+  ['cancelled', 'Task cancelled.'],
+  ['expired', 'Task expired: Task not found'],
+] as const) {
   test(`reports an MCP task as ${state}`, async () => {
     const app = setup();
     const { receipt } = await ask(app);
@@ -309,7 +375,7 @@ for (const state of ['cancelled', 'expired'] as const) {
       expect(app.server.requests.map(({ method }) => method)).toContain('tasks/cancel');
     } else app.server.set('expired');
     await done;
-    expect(JSON.stringify(notices(app.runtime, id))).toContain(state);
+    expect(notices(app.runtime, id)[0]?.data.text).toBe(text);
     expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(0);
   });
 }
@@ -362,7 +428,7 @@ test('provider poll interval changes apply while input is pending, and a remote 
   expect(outcome(rejected).result).toMatchObject({ status: 'failed' });
   expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(1);
   expect(notices(app.runtime, id)).toHaveLength(1);
-  expect(JSON.stringify(notices(app.runtime, id)[0])).toContain('input_required');
+  expect(notices(app.runtime, id)[0]?.data.text).toBe(`Task requires input. Call ID: ${callId}.`);
   expect(outcome(await app.runtime.tools.invoke('mcp_tasks', { offset: 0 })).result).toMatchObject({
     tasks: [{ taskId, state: 'input_required' }],
   });
@@ -372,6 +438,9 @@ test('provider poll interval changes apply while input is pending, and a remote 
   );
   app.server.set('cancelled');
   await done;
+  expect(notices(app.runtime, id).at(-1)?.data.text).toBe(
+    'Task cancelled: The other session stopped the task.',
+  );
   const polls = app.server.requests.filter(({ method }) => method === 'tasks/get');
   expect(polls).toHaveLength(2);
   expect(polls[1]!.at - polls[0]!.at).toBeGreaterThanOrEqual(175);
@@ -388,7 +457,7 @@ test('duplicate receipts share one journal result and large output stays pageabl
   const repeated = await question(app.peer, 'repeated');
   expect(receiptId(repeated)).toEqual(receiptId(receipt));
   const id = app.runtime.messages.ports.sessionId;
-  const done = delivered(app.runtime, id, remoteId);
+  const done = delivered(app.runtime, id);
   app.server.set('completed');
   await done;
   app.close();
@@ -415,12 +484,21 @@ test('duplicate receipts share one journal result and large output stays pageabl
     output += page.output;
   }
   expect(JSON.parse(output)).toMatchObject({ content: [{ text }] });
-  expect(notices(next, id, remoteId)).toHaveLength(1);
+  const [notice] = notices(next, id);
+  expect(notices(next, id)).toHaveLength(1);
+  expect(notice?.data.text.length).toBeLessThanOrEqual(16000);
+  expect(notice?.data.text.startsWith(answer.repeat(100))).toBe(true);
+  expect(
+    notice?.data.text.endsWith(`Read the full result with mcp_tasks using call_id ${resultId}.`),
+  ).toBe(true);
   expect(
     next.store
       .events(0)
       .some(
-        ({ type, data }) => type === 'external.input' && JSON.stringify(data).includes(remoteId),
+        ({ type, data }) =>
+          type === 'external.input' &&
+          (data as { kind?: string; id?: string }).kind === 'tool_result' &&
+          (data as { id?: string }).id === resultId,
       ),
   ).toBe(true);
 });
@@ -439,6 +517,10 @@ test.each([
   expect(app.runtime.store.remoteMcp.read(id, receiptId(receipt))?.data.remoteTask?.state).toBe(
     final,
   );
+  if (remote === 'failed')
+    expect(notices(app.runtime, id)[0]?.data.text).toBe(
+      'Task failed: The other session is offline.',
+    );
 });
 
 test('a different server cannot poll a saved task', async () => {
@@ -510,7 +592,7 @@ test('a July stdio peer accepts the negotiated request and delivers its final re
   expect(receipt).toMatchObject({ status: 'succeeded', result: { taskId, acknowledgement } });
   const id = app.runtime.messages.ports.sessionId;
   await delivered(app.runtime, id);
-  expect(JSON.stringify(notices(app.runtime, id))).toContain(answer);
+  expect(notices(app.runtime, id)[0]?.data.text).toBe(answer);
 });
 
 test('hanging up before the tool receipt prevents a replay of the aborted request', async () => {

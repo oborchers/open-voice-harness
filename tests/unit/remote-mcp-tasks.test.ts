@@ -24,7 +24,8 @@ function setup(receive = true, pollIntervalMs = 1000) {
     taskEndpoint: () => target.endpoint,
     getTask: () => {
       attempts.push(f.clock.now());
-      if (status === 'rejected') return Promise.resolve({ status, code: -32602 });
+      if (status === 'rejected')
+        return Promise.resolve({ status, code: -32602, message: 'Task not found' });
       if (status === 'completed')
         return Promise.resolve({
           status: 'ok' as const,

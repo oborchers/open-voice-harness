@@ -232,7 +232,11 @@ export class RemoteMcpTasks implements McpTaskPort {
     if (account !== task.account && response.status === 'rejected')
       this.finish(callId, 'unknown', { reason: 'MCP task is unavailable to the current account' });
     else if ((response.status === 'rejected' && response.code === -32602) || this.expired(task))
-      this.finish(callId, 'expired');
+      this.finish(
+        callId,
+        'expired',
+        response.status === 'rejected' ? client.redact({ message: response.message }) : undefined,
+      );
     else if (response.status === 'invalid' || response.status === 'rejected')
       this.finish(callId, 'unknown', { reason: 'MCP task status could not be verified' });
     else this.retry(callId, response.status === 'needs auth');
@@ -270,7 +274,12 @@ export class RemoteMcpTasks implements McpTaskPort {
     else if (reply.status === 'failed')
       this.finish(callId, reply.status, client.redact(reply.error), task.account);
     else if (reply.status === 'cancelled')
-      this.finish(callId, reply.status, undefined, task.account);
+      this.finish(
+        callId,
+        reply.status,
+        reply.statusMessage ? client.redact({ message: reply.statusMessage }) : undefined,
+        task.account,
+      );
     else {
       const open = this.open(callId);
       if (!open) return;
@@ -299,9 +308,7 @@ export class RemoteMcpTasks implements McpTaskPort {
       const data = { ...task, state, account: account ?? task.account };
       delete data.waitingForAuth;
       this.journal.save(call, result === undefined ? data : { ...data, result });
-      const json = result === undefined ? '' : JSON.stringify(result);
-      const output = json.length <= resultPageSize ? result : this.result(callId, 0);
-      this.notice(callId, task, state, output);
+      this.notice(callId, task, state, result);
     });
     this.timers.get(callId)?.();
     this.timers.delete(callId);
@@ -310,17 +317,17 @@ export class RemoteMcpTasks implements McpTaskPort {
     callId: string,
     task: RemoteMcpTask,
     state: RemoteMcpTask['state'],
-    output?: JsonValue,
+    result?: JsonValue,
   ): void {
     const { store, clock, sessionId } = this.options;
     this.messages.toolResult(
-      `${task.server}/${task.tool}`,
+      task.server,
       externalEnvelope(store, sessionId, {
         id: callId,
         kind: 'tool_result',
         source: source(task),
         time: clock.now(),
-        text: JSON.stringify({ taskId: task.taskId, callId, status: state, result: output }),
+        text: noticeText(callId, state, result),
       }),
     );
   }
@@ -340,6 +347,40 @@ export class RemoteMcpTasks implements McpTaskPort {
 
 type TaskPollResponse = Awaited<ReturnType<McpClient['getTask']>>;
 type PollResult = Extract<TaskPollResponse, { status: 'ok' }>['task'];
+
+function fields(value: JsonValue | undefined): Record<string, JsonValue> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function completedText(result: Record<string, JsonValue>): string | undefined {
+  const content = result['content'];
+  const blocks = Array.isArray(content)
+    ? content.flatMap((block) => {
+        const { type, text } = fields(block);
+        return type === 'text' && typeof text === 'string' && text.trim() ? [text] : [];
+      })
+    : [];
+  return blocks.length ? blocks.join('\n\n') : JSON.stringify(result['structuredContent']);
+}
+
+function noticeText(callId: string, state: RemoteMcpTask['state'], result?: JsonValue): string {
+  const data = fields(result);
+  const readResult = `Read the full result with mcp_tasks using call_id ${callId}.`;
+  if (state === 'input_required') return `Task requires input. Call ID: ${callId}.`;
+  const text =
+    state === 'completed'
+      ? (completedText(data) ?? `Task completed. ${readResult}`)
+      : statusText(state, data);
+  if (text.length <= resultPageSize) return text;
+  const page = textPage(text, 0, resultPageSize - readResult.length - 2);
+  return `${page.text}\n\n${readResult}`;
+}
+
+function statusText(state: RemoteMcpTask['state'], data: Record<string, JsonValue>): string {
+  const status = state === 'unknown' ? 'Task outcome could not be verified' : `Task ${state}`;
+  const message = data['message'] ?? data['reason'];
+  return typeof message === 'string' && message.trim() ? `${status}: ${message}` : `${status}.`;
+}
 
 function pending(task: RemoteMcpTask): boolean {
   return ['dispatching', 'working', 'input_required'].includes(task.state);

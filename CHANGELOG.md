@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- MCP Task replies arrive as readable text from the server in voice calls and the conversation view. The complete result stays available through `mcp_tasks`.
+
 ## v0.7.0
 
 Questions to other sessions run as MCP Tasks, so answers reach the right conversation even after a hangup or restart.
