@@ -58,13 +58,12 @@ import type { ListenerAccess } from './access';
 import { eventStream } from './events';
 import { setupRequired, setupRoute, type SetupControl } from './setup';
 import { capabilityRoute, type CapabilityControl } from './capabilities';
-import { mcpSettingsRoute, type McpSettingsControl } from './mcp-settings';
 
 export interface ApiOptions {
   access?: ListenerAccess;
   setup?: SetupControl;
   capabilities?: CapabilityControl;
-  mcpSettings?: McpSettingsControl;
+  mcpSettings?: (request: Request, identity: RequestIdentity, peer?: string) => Promise<Response>;
   setupOnly?: boolean;
   store: Store;
   conversations?: ConversationControl;
@@ -329,13 +328,7 @@ function apiHandler(
       const identity = authenticatedOperation(request, options, operation);
       if (identity instanceof Response) return identity;
       if (operation === 'mcp-settings' && options.mcpSettings) {
-        const response = await mcpSettingsRoute(request, {
-          control: options.mcpSettings,
-          server: options.config.values.server,
-          identity,
-          browserAuth: options.browserAuth,
-          peer,
-        });
+        const response = await options.mcpSettings(request, identity, peer);
         return validIdentity(identity) ? response : revoked();
       }
       if (operation === 'setup-read' || operation === 'setup-write')
