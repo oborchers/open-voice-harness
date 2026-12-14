@@ -1,6 +1,9 @@
 import type { JsonValue } from './generated';
 import type { Digest, Scheduler } from './ports';
 
+export const mcpGrantLockTimeoutMessage =
+  'Timed out waiting for the OAuth grant lock. Retry when the other OAuth operation finishes.';
+
 /** Host services used by the SDK adapter. Grants never enter source configuration. */
 export interface McpRuntime {
   cwd: string;

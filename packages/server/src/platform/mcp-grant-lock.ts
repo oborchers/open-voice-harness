@@ -1,12 +1,11 @@
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { mcpGrantLockTimeoutMessage } from '@ovh/core/contracts';
 
 export class McpGrantLockTimeout extends Error {
   constructor() {
-    super(
-      'Timed out waiting for the OAuth grant lock. Retry when the other OAuth operation finishes.',
-    );
+    super(mcpGrantLockTimeoutMessage);
   }
 }
 
