@@ -380,12 +380,10 @@ export class AgentTasks {
     });
   }
   async fetchResult(taskId: TaskId): Promise<StoredTaskResult> {
-    const task = this.task(taskId),
-      target = this.forTask(task);
-    if (
-      ['queued', 'starting', 'completed', 'failed', 'cancelled'].includes(task.state) ||
-      unrecoverable(task, target)
-    )
+    const task = this.task(taskId);
+    if (terminal(task.state)) return this.result(taskId);
+    const target = this.forTask(task);
+    if (['queued', 'starting'].includes(task.state) || unrecoverable(task, target))
       return this.result(taskId);
     const result = await target.backend.result(taskId);
     return this.refresh(task, result);
@@ -397,12 +395,10 @@ export class AgentTasks {
     return this.status(taskId);
   }
   async status(taskId: TaskId): Promise<StoredTaskResult> {
-    const task = this.task(taskId),
-      target = this.forTask(task);
-    if (
-      ['queued', 'starting', 'completed', 'failed', 'cancelled'].includes(task.state) ||
-      unrecoverable(task, target)
-    )
+    const task = this.task(taskId);
+    if (terminal(task.state)) return this.result(taskId);
+    const target = this.forTask(task);
+    if (['queued', 'starting'].includes(task.state) || unrecoverable(task, target))
       return this.result(taskId);
     if (task.state === 'cancel_requested' && task.data['backendGen'] === undefined)
       return this.result(taskId);

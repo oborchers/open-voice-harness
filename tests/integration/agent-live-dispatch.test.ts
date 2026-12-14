@@ -12,6 +12,7 @@ import type {
   JsonValue,
   LiveSocketEvents,
   ExternalInput,
+  TaskId,
 } from '@ovh/core/contracts';
 
 function deferred<T>() {
@@ -439,8 +440,48 @@ base_url=${JSON.stringify(peer.url)}
     } finally {
       runtime.close();
     }
+    await verifyRemovedAgent(options, accepted.taskId);
+    expect(peer.requests).toHaveLength(1);
   } finally {
     peer.close();
     rmSync(options.cwd, { recursive: true, force: true });
   }
 });
+
+async function verifyRemovedAgent(options: ReturnType<typeof config>, id: TaskId) {
+  writeFileSync(join(options.home, 'config.toml'), 'config_version=1');
+  const runtime = start(options);
+  const select = (path: string) =>
+    fetch(new URL(path, runtime.url), {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'select-history' },
+    });
+  try {
+    const task = runtime.store.record(id);
+    if (!task || !('conversationId' in task)) throw new Error('Missing historical task');
+    expect(runtime.agents.list()).toEqual([]);
+    expect((await select('/v1/conversations')).status).toBe(200);
+    await expect(runtime.agents.status(id)).rejects.toThrow('Unknown task');
+    await expect(runtime.agents.fetchResult(id)).rejects.toThrow('Unknown task');
+    expect((await select(`/v1/conversations/${task.conversationId}/resume`)).status).toBe(200);
+    for (const operation of ['agent_status', 'agent_result']) {
+      const response = await runtime.tools.invoke(
+        operation,
+        operation === 'agent_status'
+          ? { task_id: id }
+          : { task_id: id, offset: null, length: null, view: null },
+      );
+      expect(JSON.parse(response.text)).toMatchObject({
+        status: 'succeeded',
+        result: {
+          taskId: id,
+          state: 'completed',
+          executionRoute: 'direct_model_api',
+          output: 'Done',
+        },
+      });
+    }
+  } finally {
+    runtime.close();
+  }
+}
