@@ -1,7 +1,7 @@
 import { connect } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { taskText, effectiveConfig } from '@ovh/core';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +16,7 @@ import { scheduler } from '../../packages/server/src/platform/provider';
 import { fixture as relayFixture } from '../unit/relay-fixture';
 import { listen } from '../../packages/server/src/platform/listener';
 import { provider as gptPeer } from './live-tool-helper';
+import { main } from '../../apps/cli';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -778,6 +779,8 @@ test('agent completion wakes a closed provider through the shared signal and inj
 
 test('ovh call end finds an ephemeral listener, closes Live, and leaves call details in the report', async () => {
   const launch = options();
+  const command = ['call', 'end', '--home', launch.home];
+  await expect(main(command)).rejects.toThrow('No running OVH server');
   const runtime = start(launch);
   cleanup.push(() => runtime.close());
   const client = browser(runtime.url);
@@ -813,7 +816,13 @@ test('ovh call end finds an ephemeral listener, closes Live, and leaves call det
   const finished = report(launch).call;
   expect(finished).toMatchObject({ active: false, startedAt: running.call?.startedAt });
   expect(finished?.durationMs).toBeGreaterThanOrEqual(running.call!.durationMs);
-  expect(await end()).toBe('No call is running.');
+  const log = spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    await main(command);
+    expect(log).toHaveBeenCalledWith('No call is running.');
+  } finally {
+    log.mockRestore();
+  }
 });
 
 test.each([false, true])(

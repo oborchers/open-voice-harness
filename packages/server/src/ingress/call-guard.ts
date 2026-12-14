@@ -180,11 +180,12 @@ export class CallGuard {
   }
 
   close(): void {
+    this.holdAttention();
     this.cancelIdle?.();
     this.cancelMax?.();
     this.cancelIdle = this.cancelMax = undefined;
     this.caller = undefined;
     this.startedAt = this.lastActivity = this.lastUserInput = this.idleResetAt = undefined;
-    this.warned = this.established = this.microphonePaused = this.attentionHeld = false;
+    this.warned = this.established = this.microphonePaused = false;
   }
 }

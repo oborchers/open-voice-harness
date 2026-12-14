@@ -13,6 +13,7 @@ import { fakeIdp, invalidTokens } from '../fixtures/oidc-provider';
 import { parseConfig } from '@ovh/core';
 import { readLayer, writeLayer } from '../../packages/server/src/platform/runtime';
 import { oidcProtocol } from '../../packages/server/src/platform/oidc';
+import { endRunningCall } from '../../packages/server/src/platform/call-control';
 import type {
   AudioWelcome,
   WebRtcProvider,
@@ -1267,6 +1268,7 @@ test('only the browser call owner or a direct local bearer can end a hosted call
   expect((await end({ Cookie: separate.cookie })).status).toBe(403);
   expect((await end(authorization)).status).toBe(401);
   const localEnd = new URL('/v1/call/end', app.runtime.apiUrl);
+  await expect(endRunningCall(s.options.home, undefined)).rejects.toThrow('Set OVH_CALL_TOKEN');
   const proxied = await fetch(localEnd, {
     method: 'POST',
     headers: { ...authorization, 'x-forwarded-for': '127.0.0.1' },
@@ -1279,8 +1281,6 @@ test('only the browser call owner or a direct local bearer can end a hosted call
   await another.opened;
   another.ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
   expect(await another.next()).toMatchObject({ type: 'welcome' });
-  expect(await (await fetch(localEnd, { method: 'POST', headers: authorization })).json()).toEqual({
-    ended: true,
-  });
+  expect(await endRunningCall(s.options.home, local)).toEqual({ ended: true });
   await another.closed;
 });

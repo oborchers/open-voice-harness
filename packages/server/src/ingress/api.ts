@@ -36,12 +36,7 @@ import type {
   ApprovalSettings,
   ResolvedLive,
 } from '@ovh/core/contracts';
-import {
-  checkWebBoundary,
-  directLoopbackOrigin,
-  isLoopback,
-  localOperatorRequest,
-} from './security';
+import { checkWebBoundary, isLoopback, localOperatorRequest } from './security';
 import {
   allowed,
   listenerRejection,

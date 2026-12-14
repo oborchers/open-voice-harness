@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { gptLiveCapabilities } from '@ovh/live';
-import { encodeAudio } from '@ovh/core/contracts';
-import type { AudioControl, AttentionSignal } from '@ovh/core/contracts';
+import { encodeAudio, parseId } from '@ovh/core/contracts';
+import type { AudioControl, AttentionSignal, Call, RemoteMcpTask } from '@ovh/core/contracts';
 import { fixture } from './relay-fixture';
 
 type Fixture = ReturnType<typeof fixture>;
@@ -37,6 +37,44 @@ test('paused microphone and traffic stay quiet, and Continue resets only the idl
   const stale = f.client();
   f.hello(stale, { resumeToken: c.controls()[0]!.resumeToken });
   expect(stale.controls().at(-1)).toMatchObject({ reason: 'silence_timeout' });
+  f.done();
+});
+
+test('a remote MCP task holds the idle deadline after the opening tool returned', () => {
+  const f = fixture({ idle: { safetyCloseAfterSeconds: 2, maxCallSeconds: 10 } });
+  const c = f.client();
+  f.hello(c);
+  const remoteTask: RemoteMcpTask = {
+    server: 'fixture',
+    endpoint: 'fixture-endpoint',
+    account: 'fixture-account',
+    tool: 'deferred_tool',
+    createdAt: f.time.clock.now(),
+    state: 'working',
+  };
+  const call: Call = {
+    id: parseId('call', 'call_00000000000000000000000001'),
+    sessionId: f.state().id,
+    state: 'succeeded',
+    data: {
+      scope: 'live:test',
+      providerCallId: 'start-task',
+      providerGen: 1,
+      name: 'deferred_tool',
+      input: {},
+      remoteTask,
+    },
+  };
+  f.store.putRecord(call);
+  f.time.advance(5000);
+  expect(f.relay.callActive).toBe(true);
+  expect(c.controls().some(({ reason }) => reason === 'idle_warning')).toBe(false);
+  f.store.putRecord({
+    ...call,
+    data: { ...call.data, remoteTask: { ...remoteTask, state: 'completed' } },
+  });
+  f.time.advance(2500);
+  expect(c.controls().at(-1)).toMatchObject({ reason: 'silence_timeout' });
   f.done();
 });
 
