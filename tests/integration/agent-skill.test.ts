@@ -38,7 +38,7 @@ function run(args: string[], opts: { home: string; cwd: string }) {
 // Execute documentation, rather than maintaining a second command inventory.
 // Tokens stay in captured stdout and are never included in assertion diagnostics.
 test('every skill CLI command and option is supported by the executable', async () => {
-  const opts = workspace();
+  const opts = workspace('[server]\nport=0');
   put(
     join(opts.home, 'profiles/offline/profile.toml'),
     'config_version=1\n[profile.live]\nadapter="fake"',
@@ -77,7 +77,7 @@ test('every skill CLI command and option is supported by the executable', async 
       }
     } else {
       const result = run(args, opts);
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, command).toBe(0);
     }
   }
 }, 20000);

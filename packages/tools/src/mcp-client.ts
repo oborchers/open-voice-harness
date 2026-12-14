@@ -209,12 +209,10 @@ export class McpClient {
     const transport = this.createTransport();
     this.transport = transport;
     const july = new JulyClient();
-    const modern = await july
-      .discover(transport, Math.min(this.timeout, 3000))
-      .catch((error: unknown) => {
-        if (authError(error)) throw error;
-        return false;
-      });
+    const modern = await july.discover(transport, this.timeout).catch((error: unknown) => {
+      if (!unsupportedDiscovery(error)) throw error;
+      return false;
+    });
     if (this.transport !== transport) throw new Error('MCP interrupted');
     if (modern) return july;
     let classic: Transport;
@@ -419,6 +417,19 @@ export class McpClient {
     this.disconnect();
     this.loginFlow?.close();
   }
+}
+
+function unsupportedDiscovery(error: unknown): boolean {
+  if (error instanceof McpError)
+    return [
+      ErrorCode.MethodNotFound,
+      ErrorCode.InvalidRequest,
+      ErrorCode.InvalidParams,
+      -32022,
+    ].includes(error.code);
+  return (
+    error instanceof StreamableHTTPError && [400, 404, 405, 415, 422].includes(error.code ?? 0)
+  );
 }
 
 function failureReason(error: unknown): string {

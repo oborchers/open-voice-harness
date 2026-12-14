@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { doctor, start } from '@ovh/server';
+import { migrations } from '../../packages/core/src/migrations';
 import { main } from '../../apps/cli';
 import { version } from '../../package.json';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
@@ -451,12 +452,13 @@ test('doctor recommends migration for a version 1 database and leaves it untouch
   using db = new Database(statePath);
   db.exec(readFileSync('tests/fixtures/runtime-schema-v0.3.0.sql', 'utf8'));
   const checks = await doctor(options);
-  expectFailure(checks, 'version 1, expected 2');
+  const current = migrations.at(-1)!.version;
+  expectFailure(checks, `version 1, expected ${current}`);
   expectFailure(checks, 'start this version of OVH to apply migrations');
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
   db.exec('PRAGMA user_version=999');
   const newer = await doctor(options);
-  expectFailure(newer, 'version 999, expected 2');
+  expectFailure(newer, `version 999, expected ${current}`);
   expectFailure(newer, 'Upgrade OVH to a version that supports this database');
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 999 });
 });
