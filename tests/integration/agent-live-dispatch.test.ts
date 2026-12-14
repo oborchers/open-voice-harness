@@ -461,8 +461,12 @@ async function verifyRemovedAgent(options: ReturnType<typeof config>, id: TaskId
     if (!task || !('conversationId' in task)) throw new Error('Missing historical task');
     expect(runtime.agents.list()).toEqual([]);
     expect((await select('/v1/conversations')).status).toBe(200);
-    await expect(runtime.agents.status(id)).rejects.toThrow('Unknown task');
-    await expect(runtime.agents.fetchResult(id)).rejects.toThrow('Unknown task');
+    expect(
+      await Promise.allSettled([runtime.agents.status(id), runtime.agents.fetchResult(id)]),
+    ).toMatchObject([
+      { status: 'rejected', reason: { message: 'Unknown task' } },
+      { status: 'rejected', reason: { message: 'Unknown task' } },
+    ]);
     expect((await select(`/v1/conversations/${task.conversationId}/resume`)).status).toBe(200);
     for (const operation of ['agent_status', 'agent_result']) {
       const response = await runtime.tools.invoke(
