@@ -2,6 +2,7 @@ import type { AudioRelay, ClientLink } from '@ovh/core/contracts';
 
 interface AudioListener {
   relay: AudioRelay;
+  idleSeconds?: number | undefined;
   authorize(request: Request, peer?: string): AudioAccess | Promise<AudioAccess>;
   valid?(request: Request): boolean;
   watch?(request: Request, expired: () => void): () => void;
@@ -55,6 +56,8 @@ export function listen(
       return new Response('WebSocket upgrade required', { status: 400 });
     },
     websocket: {
+      idleTimeout: audio?.idleSeconds ?? 60,
+      sendPings: true,
       maxPayloadLength: 65536,
       backpressureLimit: 192000,
       closeOnBackpressureLimit: true,

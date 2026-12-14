@@ -372,6 +372,20 @@ before `recovery.briefAfterSeconds` (default 60). A longer gap uses
 that many seconds without a browser. The default of zero leaves this relay
 deadline off.
 
+The relay drops invalid or premature audio frames. Three in ten seconds close
+the affected WebSocket. A browser with an active call reconnects with its resume
+token and keeps the conversation. The session report includes the receive path,
+safe error text, and connection state. A provider rejection or an explicit end
+stops the call. A transport loss or provider expiry can trigger recovery.
+
+`server.audio_websocket_idle_seconds` sets the browser audio WebSocket idle
+deadline and defaults to 60 seconds. Bun sends a WebSocket ping before that
+deadline, and the browser responds with a pong. The value 0 disables the
+deadline and its pings. Choose a lower deadline if your proxy uses a shorter
+idle limit. Cloudflare recommends a heartbeat for idle WebSockets and does not
+publish a fixed idle duration on its WebSocket settings page.
+[Cloudflare WebSocket idle timeout](https://developers.cloudflare.com/network/websockets/#idle-timeout)
+
 `hello` claims the lease atomically against the client generation observed when
 the socket attached. Concurrent claims admit one winner. A new successful claim
 rotates a resume token, stored only through its digest. An invalid or absent token

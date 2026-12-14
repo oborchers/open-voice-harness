@@ -516,13 +516,14 @@ test('unclaimed, stale and duplicate offers cannot create extra provider session
   cleanup.push(() => app.close());
   const unclaimed = browser(app.url);
   await unclaimed.opened;
-  unclaimed.send({
+  const early = {
     type: 'webrtc_offer',
     clientGen: 1,
     providerGen: 1,
     playbackEpoch: 0,
     sdp: offer,
-  });
+  };
+  for (let i = 0; i < 3; i++) unclaimed.send(early);
   expect((await unclaimed.until('connection'))['reason']).toBe('invalid_audio_control');
   await unclaimed.closed;
   expect(p.requests).toHaveLength(0);
@@ -540,9 +541,30 @@ test('unclaimed, stale and duplicate offers cannot create extra provider session
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
   await b.until('connection', 'webrtc_answer');
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
-  expect((await b.until('connection'))['reason']).toBe('invalid_audio_control');
+  b.send({ type: 'webrtc_offer', ...g, sdp: offer });
+  b.send({ type: 'webrtc_offer', ...g, sdp: offer });
   await b.closed;
   expect(p.requests).toHaveLength(1);
+  const resumed = browser(app.url);
+  await resumed.opened;
+  resumed.send({
+    type: 'hello',
+    version: 1,
+    capabilities: ['rtc'],
+    resumeToken: w['resumeToken'],
+  });
+  const welcome = await resumed.until('welcome');
+  expect(welcome).toMatchObject({ resumed: true, clientGen: 2, providerGen: 2 });
+  await resumed.until('rtc.offer_requested');
+  resumed.send({
+    type: 'webrtc_offer',
+    clientGen: welcome['clientGen'],
+    providerGen: welcome['providerGen'],
+    playbackEpoch: welcome['playbackEpoch'],
+    sdp: offer,
+  });
+  await resumed.until('connection', 'webrtc_answer');
+  expect(p.requests).toHaveLength(2);
 });
 test('lease takeover requests fresh media and closes the old provider within renewal limits', async () => {
   const p = peer();

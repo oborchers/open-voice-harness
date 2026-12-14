@@ -1183,6 +1183,10 @@ export interface ConfigLayer {
     port?: number;
     public_url?: string;
     /**
+     * Browser audio WebSocket idle deadline in seconds. The server pings before this deadline. Defaults to 60. Zero disables the deadline and its pings.
+     */
+    audio_websocket_idle_seconds?: number;
+    /**
      * Use a shared loopback listener or a separate local API port. Defaults to local for an external origin or non-loopback bind.
      */
     api_scope?: "loopback" | "local";
@@ -1900,6 +1904,10 @@ export interface RuntimeConfig {
     host: string;
     port: number;
     public_url?: string;
+    /**
+     * Browser audio WebSocket idle deadline in seconds. The server pings before this deadline. Defaults to 60. Zero disables the deadline and its pings.
+     */
+    audio_websocket_idle_seconds?: number;
     /**
      * Use a shared loopback listener or a separate local API port. Defaults to local for an external origin or non-loopback bind.
      */

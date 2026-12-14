@@ -5059,6 +5059,12 @@
               "public_url": {
                 "type": "string"
               },
+              "audio_websocket_idle_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 960,
+                "description": "Browser audio WebSocket idle deadline in seconds. The server pings before this deadline. Defaults to 60. Zero disables the deadline and its pings."
+              },
               "api_scope": {
                 "type": "string",
                 "enum": [
@@ -5496,6 +5502,12 @@
               },
               "public_url": {
                 "type": "string"
+              },
+              "audio_websocket_idle_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 960,
+                "description": "Browser audio WebSocket idle deadline in seconds. The server pings before this deadline. Defaults to 60. Zero disables the deadline and its pings."
               },
               "api_scope": {
                 "type": "string",

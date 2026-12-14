@@ -262,9 +262,10 @@ test('ten renewals share one hard budget; explicit start can open again', () => 
   expect(f.live.accepts(f.state().providerGen)).toBe(true);
   f.done();
 });
-test('malformed messages, epoch jumps, unnegotiated frames and pending finish reject safely', () => {
+test('one malformed or invalid frame does not end an active call', () => {
   for (const bad of [
     '{',
+    new Uint8Array(2),
     JSON.stringify({ type: 'receipt', progress: { status: 'heard' } }),
     JSON.stringify({
       type: 'clear',
@@ -280,30 +281,85 @@ test('malformed messages, epoch jumps, unnegotiated frames and pending finish re
     const a = f.client();
     f.hello(a);
     f.relay.receive(a.link, bad);
-    expect(a.closes).toBe(1);
-    expect(f.live.accepts(1)).toBe(false);
-    f.done();
-  }
-  for (const data of [
-    new Uint8Array(2),
-    JSON.stringify({ type: 'finish' }),
-    JSON.stringify({
-      type: 'activity',
-      clientGen: 1,
-      providerGen: 0,
-      playbackEpoch: 1,
-      speaking: true,
-      probability: 1,
-      time: 0,
-    }),
-  ]) {
-    const f = fixture();
-    const a = f.client();
-    f.relay.receive(a.link, data);
-    expect(a.closes).toBe(1);
+    expect(a.closes).toBe(0);
+    expect(f.live.accepts(1)).toBe(true);
+    const packet = f.pcm();
+    f.relay.receive(a.link, encodeAudio(packet));
+    expect(f.live.audio).toEqual([packet]);
     f.done();
   }
 });
+
+test('early frames are discarded and the same socket can still send hello', () => {
+  const f = fixture();
+  const a = f.client();
+  f.relay.receive(a.link, new Uint8Array(2));
+  expect(a.closes).toBe(0);
+  f.hello(a);
+  expect(f.live.accepts(1)).toBe(true);
+  f.done();
+});
+
+test('repeated bad frames drop the socket and the browser can resume the same call', () => {
+  const f = fixture();
+  const a = f.client();
+  f.hello(a);
+  const resumeToken = a.controls()[0]!.resumeToken;
+  for (let i = 0; i < 3; i++) f.relay.receive(a.link, '{"private frame":');
+  expect(a.closes).toBe(1);
+  expect(a.controls().some(({ reason }) => reason === 'invalid_audio_control')).toBe(false);
+  expect(f.state().state).toBe('client_away');
+  const b = f.client();
+  f.hello(b, { resumeToken });
+  expect(b.controls()[0]).toMatchObject({ type: 'welcome', resumed: true });
+  expect(f.state()).toMatchObject({ clientGen: 2, providerGen: 1 });
+  expect(f.inputs).toHaveLength(1);
+  const discarded = f.store.events(0).filter((event) => event.type === 'audio.frame_discarded');
+  expect(discarded.map((event) => event.data)).toMatchObject(
+    [1, 2, 3].map((count) => ({
+      path: 'receive.control',
+      error: 'Malformed control JSON',
+      state: 'attached',
+      ready: true,
+      count,
+    })),
+  );
+  expect(JSON.stringify(discarded)).not.toContain('private frame');
+  f.done();
+});
+
+test('a provider send failure reconnects without finishing the call or losing its history', () => {
+  const f = fixture();
+  const a = f.client();
+  f.hello(a);
+  const id = f.state().id;
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Keep this conversation' });
+  f.live.sendAudio = () => {
+    throw new Error('Untrusted provider detail');
+  };
+  f.relay.receive(a.link, encodeAudio(f.pcm()));
+  f.time.advance(5_000);
+  expect(f.state().id).toBe(id);
+  expect(f.inputs[1]?.history).toMatchObject([{ role: 'user', text: 'Keep this conversation' }]);
+  expect(a.closes).toBe(0);
+  expect(f.relay.callState).toEqual({ active: true, ready: true });
+  const retry = f.store.events(0).find((event) => event.type === 'provider.retry');
+  expect(retry?.data).toMatchObject({
+    path: 'receive.pcm.forward',
+    error: 'Unexpected audio input handler failure',
+    state: 'attached',
+    ready: true,
+  });
+  expect(JSON.stringify(retry)).not.toContain('Untrusted provider detail');
+  f.relay.receive(a.link, JSON.stringify({ type: 'finish' }));
+  expect(f.store.events(0).find((event) => event.type === 'voice.finished')?.data).toMatchObject({
+    path: 'receive.control.finish',
+    error: 'user_ended',
+    state: 'attached',
+  });
+  f.done();
+});
+
 test('a broken transport uses the configured grace; explicit finish closes immediately', () => {
   const f = fixture({ recovery: { graceSeconds: 120 } });
   const a = f.client();

@@ -278,19 +278,28 @@ export function atProviderExpiry(
   return () => cancel();
 }
 
-export type ProviderFailure = 'command' | 'rejected' | 'ended' | 'retry';
+export type ProviderFailure =
+  | 'command'
+  | 'rejected'
+  | 'ended'
+  | 'transport_lost'
+  | 'provider_expired'
+  | 'provider_failure'
+  | 'provider_start_failed';
 
 export function providerFailure(event: LiveEvent): ProviderFailure | undefined {
   if (event.type === 'error') {
     if (['provider_command_rejected', 'provider_observation'].includes(event.code))
       return 'command';
-    return event.code === 'provider_rejected' ? 'rejected' : 'retry';
+    if (event.code === 'provider_rejected') return 'rejected';
+    return event.code === 'transport_error' ? 'transport_lost' : 'provider_failure';
   }
   if (event.type === 'closed') {
     if (event.reason === 'provider_rejected') return 'rejected';
-    return ['content', 'remote_hangup', 'close_requested'].includes(event.reason ?? '')
-      ? 'ended'
-      : 'retry';
+    if (['content', 'remote_hangup', 'close_requested'].includes(event.reason ?? ''))
+      return 'ended';
+    if (event.reason === 'expired') return 'provider_expired';
+    return event.reason === 'transport_closed' ? 'transport_lost' : 'provider_failure';
   }
 }
 
@@ -331,7 +340,7 @@ export function providerStartFailure(
   options: { store: Store },
   session: Session,
   error: unknown,
-): [failure: 'rejected' | 'retry', message?: string] {
+): [failure: 'rejected' | 'provider_start_failed', message?: string] {
   const rejected = error instanceof LiveConnectionRejected;
   recordLiveError(options.store, session.id, {
     type: 'error',
@@ -341,5 +350,5 @@ export function providerStartFailure(
     message: diagnosticMessage(error),
   });
   if (error instanceof LiveInstructionsTooLong) return ['rejected', error.message];
-  return [rejected ? 'rejected' : 'retry'];
+  return [rejected ? 'rejected' : 'provider_start_failed'];
 }
