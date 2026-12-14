@@ -10761,7 +10761,9 @@
         "additionalProperties": false,
         "properties": {
           "in_reply_to": {
-            "$ref": "#/components/schemas/SessionReplyReference"
+            "$ref": "#/components/schemas/SessionReplyReference",
+            "deprecated": true,
+            "x-sunset": "2026-12-14"
           },
           "text": {
             "type": "string",
@@ -10859,7 +10861,9 @@
         "additionalProperties": false,
         "properties": {
           "in_reply_to": {
-            "$ref": "#/components/schemas/SessionReplyReference"
+            "$ref": "#/components/schemas/SessionReplyReference",
+            "deprecated": true,
+            "x-sunset": "2026-12-14"
           },
           "type": {
             "enum": [
@@ -13280,7 +13284,9 @@
         "additionalProperties": false,
         "properties": {
           "in_reply_to": {
-            "$ref": "#/components/schemas/SessionReplyReference"
+            "$ref": "#/components/schemas/SessionReplyReference",
+            "deprecated": true,
+            "x-sunset": "2026-12-14"
           },
           "text": {
             "type": "string",
@@ -15366,6 +15372,12 @@
           "phase"
         ]
       }
+    }
+  },
+  "x-agent-tools": {
+    "session_questions": {
+      "deprecated": true,
+      "x-sunset": "2026-12-14"
     }
   }
 }

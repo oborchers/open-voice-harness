@@ -15,7 +15,7 @@ export const messageTools = [
   {
     name: 'notify',
     description:
-      'Queue an external message for voice delivery. Use in_reply_to to answer an Open Voice Harness call question. Only the requested session can answer. A linked reply always uses pause priority.',
+      'Queue an external message for voice delivery. The optional in_reply_to field answers an Open Voice Harness call question and is deprecated for removal on or after 2026-12-14. Its replacement is the MCP Task result (io.modelcontextprotocol/tasks). Only the requested session can send a linked reply. A linked reply always uses pause priority.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -25,6 +25,8 @@ export const messageTools = [
           pattern: '^[A-Za-z0-9_-]{1,128}$',
           description:
             'Opaque reference supplied to the session when Open Voice Harness asked a question on a call.',
+          deprecated: true,
+          'x-sunset': '2026-12-14',
         },
         text: { type: 'string', minLength: 1 },
         priority: { enum: ['now', 'pause', 'silent'] },
