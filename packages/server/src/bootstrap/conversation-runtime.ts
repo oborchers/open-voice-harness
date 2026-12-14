@@ -361,7 +361,7 @@ function attachTyped(
     },
     typed,
     typedInput: (): NonNullable<import('@ovh/core/contracts').LiveSettings['typedInput']> => {
-      const direct = typed.canDeliverLiveText();
+      const direct = typed.supportsLiveText();
       const selected = route();
       if (override) return { direct };
       return selected

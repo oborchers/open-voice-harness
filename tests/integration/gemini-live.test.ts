@@ -460,6 +460,9 @@ test('typed Gemini input queues through slow startup and reconnect, and fails on
     const missing = await terminalMessage(runtime.store, outside.id);
     expect(missing.state).toBe('failed');
     expect(missing.error).toContain('Configure a text model');
+    expect(
+      await (await fetch(new URL('/v1/settings/live?catalog=false', runtime.url))).json(),
+    ).toMatchObject({ typedInput: { direct: true, problem: missing.error } });
     const first = observeSetup();
     const call = client(runtime.url, cleanup);
     const socket = await first;

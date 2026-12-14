@@ -970,6 +970,53 @@ test('typed inference reports a provider refusal of image input', async () => {
   }
 });
 
+test('typed GPT-Live fallback omits reasoning effort when the profile leaves it unset', async () => {
+  const peer = responsesPeer();
+  peer.release();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile.replace('responsesEffort = "high"\n', ''),
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  try {
+    const message = await submit(f, 'Answer briefly');
+    expect(await f.complete(message.id)).toMatchObject({ state: 'completed' });
+    expect(peer.requests).toHaveLength(1);
+    expect(peer.requests[0]?.body).not.toHaveProperty('reasoning');
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
+test('a configured text-only dispatcher rejects a new image before the request', async () => {
+  let requests = 0;
+  const f = fixture({
+    modelSource: 'profile',
+    limits: `${gptTextProfile}\n${dispatcherTextProfile}\nimage_input = false`,
+    textModelHttp: () => {
+      requests++;
+      throw new Error('Text-only dispatcher must not receive the image');
+    },
+  });
+  try {
+    const image = (await (
+      await f.request(`${f.base}/attachments`, 'POST', {
+        name: 'photo.png',
+        mediaType: 'image/png',
+        data: 'YWJj',
+      })
+    ).json()) as ConversationAttachment;
+    const message = await submit(f, 'Read this', 'text-only', [image]);
+    const result = await f.complete(message.id);
+    expect(result.state).toBe('failed');
+    expect(result.error).toContain('The selected text model cannot read images.');
+    expect(requests).toBe(0);
+  } finally {
+    f.close();
+  }
+});
+
 test('unknown and foreign agent attachment IDs fail before task admission or backend startup', async () => {
   const { FakeAgent } = await import('@ovh/agents');
   const { InputError, parseId } = await import('@ovh/core/contracts');

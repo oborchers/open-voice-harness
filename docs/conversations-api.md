@@ -183,8 +183,8 @@ adapter takes effect for typed messages after the call ends.
 The composer shows the model that will handle separate text inference. It
 offers model and effort choices when the selected adapter supplies that model
 and lets OVH change it. `GET /v1/settings/live` reports this route in
-`typedInput`, including whether the current call can accept plain typed text
-directly. If the route needs a text model and there is none, the composer
+`typedInput`, including whether the adapter can accept plain typed text
+directly during a call. If the route needs a text model and there is none, the composer
 explains how to configure one and disables sending. The message API reports the
 same explanation if a client submits anyway.
 

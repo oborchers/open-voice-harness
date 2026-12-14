@@ -178,6 +178,20 @@ function Mute({ muted, toggle }: { muted: boolean; toggle: (() => void) | undefi
   );
 }
 
+function ConversationControls(props: ComposerProps) {
+  if (!props.inCall && !props.start && !props.stopMessage) return null;
+  return (
+    <div
+      className="flex flex-wrap justify-center gap-2"
+      role="group"
+      aria-label="Conversation controls"
+    >
+      <CallControls {...props} />
+      {props.stopMessage && <Button onClick={props.stopMessage}>Stop message</Button>}
+    </div>
+  );
+}
+
 /** The one input row, shared by typing, attaching and the call. */
 export function Composer(props: ComposerProps) {
   const typed = props.livePreferences?.settings?.typedInput;
@@ -196,16 +210,7 @@ export function Composer(props: ComposerProps) {
           {problem}
         </p>
       )}
-      {(props.inCall || props.start || props.stopMessage) && (
-        <div
-          className="flex flex-wrap justify-center gap-2"
-          role="group"
-          aria-label="Conversation controls"
-        >
-          <CallControls {...props} />
-          {props.stopMessage && <Button onClick={props.stopMessage}>Stop message</Button>}
-        </div>
-      )}
+      <ConversationControls {...props} />
       <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
         <MessageEntry composer={props} blocked={!!problem} noAttachments={!!typed?.problem} />
         <TextModelChoice composer={props} direct={direct} />

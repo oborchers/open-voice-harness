@@ -307,7 +307,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
     calling: ws.calling,
     includeCatalog:
       settings.section === '' || settings.section === 'models' || settings.section === 'voice',
-    refreshKey: `${ws.live ?? ws.viewed ?? ''}:${connected}`,
+    refreshKey: `${ws.live ?? ws.viewed ?? ''}:${ws.calling}:${connected}`,
   });
   const answerFeedback = useAnswerFeedback(ports, panels.close);
   const answer: Answer | undefined =
