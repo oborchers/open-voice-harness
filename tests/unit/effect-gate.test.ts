@@ -57,11 +57,39 @@ test('core effect gate preserves prepare, pre_tool, running, handler and finish'
   expect(result?.id).toBe(h.store.calls(h.sessionId)[0]?.id);
   expect(await h.gate.run(h.request)).toEqual(result);
   expect(h.sequence.filter((step) => step === 'handler')).toHaveLength(1);
+  expect(
+    h.store.conversations.history(h.sessionId).map(({ toolEvent }) => toolEvent?.state),
+  ).toEqual(['running', 'completed']);
   const conflict = await h.gate.run({ ...h.request, input: { changed: true } });
   expect(JSON.parse(conflict!.text)).toEqual({
     status: 'failed',
     error: 'Call correlation conflict',
   });
+  h.store.close();
+});
+
+test('tool history names catalog aliases without assigning a server to local tools', async () => {
+  const h = setup();
+  const encoded = 'server__tool___53ea4e3e338d436bd3e89b14b98dc0819afc5d83';
+  h.registry.register(definition(encoded, 'Catalog alias', {}), () => Promise.resolve('done'));
+  const gate = new EffectGate({
+    store: h.store,
+    sessionId: h.sessionId,
+    identity: h.ids,
+    executor: h.registry,
+    boundary: h.boundary,
+    toolSource: (name) => (name === encoded ? 'mcp:server/tool' : 'mcp:catalog'),
+  });
+  await gate.run({ ...h.request, providerCallId: 'remote', name: encoded });
+  await gate.run(h.request);
+  const events = h.store.conversations.history(h.sessionId).map(({ toolEvent }) => toolEvent);
+  expect(events).toMatchObject([
+    { source: 'server', tool: 'tool', kind: 'tool_call' },
+    { source: 'server', tool: 'tool', kind: 'tool_result' },
+    { source: 'Runtime', tool: 'effect', kind: 'tool_call' },
+    { source: 'Runtime', tool: 'effect', kind: 'tool_result' },
+  ]);
+  expect(h.store.calls(h.sessionId)[1]?.data).not.toHaveProperty('source');
   h.store.close();
 });
 
@@ -81,6 +109,9 @@ test('core gate commits denial without an effect and maps unavailable and invali
     ).toMatchObject({ status });
     expect(h.store.calls(h.sessionId).at(-1)?.state).toBe('failed');
   }
+  expect(
+    h.store.conversations.history(h.sessionId).map(({ toolEvent }) => toolEvent?.state),
+  ).toEqual(['running', 'denied', 'running', 'failed', 'running', 'failed']);
   h.store.close();
 });
 
@@ -102,6 +133,9 @@ test('cancellation during pre_tool keeps the call cancelled and never executes o
   expect(h.store.calls(h.sessionId)[0]?.state).toBe('cancelled');
   expect(JSON.parse((await h.gate.run(h.request))!.text)).toMatchObject({ status: 'cancelled' });
   expect(h.sequence).not.toContain('handler');
+  expect(
+    h.store.conversations.history(h.sessionId).map(({ toolEvent }) => toolEvent?.state),
+  ).toEqual(['running', 'cancelled']);
   const restarted = new EffectGate({
     store: h.store,
     sessionId: h.sessionId,

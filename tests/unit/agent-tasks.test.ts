@@ -119,6 +119,25 @@ test('agent service durably accepts before dispatch, deduplicates, announces com
   expect(s.agents.steer(accepted.taskId, taskText('new'))).rejects.toThrow('unavailable');
   await s.script.finish();
   expect(s.agents.result(accepted.taskId)).toMatchObject({ state: 'completed', output: 'Passed' });
+  expect(s.store.conversations.history(s.session.id)).toMatchObject([
+    {
+      taskId: accepted.taskId,
+      toolEvent: { kind: 'agent_call', source: 'worker', tool: 'agent_submit', state: 'running' },
+    },
+    {
+      taskId: accepted.taskId,
+      toolEvent: {
+        kind: 'agent_result',
+        source: 'worker',
+        tool: 'agent_submit',
+        state: 'completed',
+      },
+      text: 'Passed',
+    },
+  ]);
+  expect(s.store.conversations.voiceHistory(s.session.id).map(({ text }) => text)).toEqual([
+    'Passed',
+  ]);
   expect(s.store.record(accepted.taskId)?.data).toHaveProperty('finishedAt', clock.now());
   expect(s.signals).toEqual(['pause']);
   expect(await s.agents.cancel(accepted.taskId)).toBe('requested');
@@ -217,6 +236,10 @@ test('failed startup is reported once and retry can start later without repeatin
   await flush();
   await flush();
   expect(s.agents.result(accepted.taskId).state).toBe('failed');
+  expect(s.store.conversations.voiceHistory(s.session.id).at(-1)).toMatchObject({
+    toolEvent: { kind: 'agent_result', state: 'failed' },
+    text: 'The start could not be confirmed.',
+  });
   expect(s.signals).toEqual(['pause']);
   const started = s.agents.start('worker');
   expect(started).rejects.toThrow('no executable');
@@ -327,6 +350,10 @@ test('service fences stale events, handles backend failure, steering and uncerta
   await flush();
   await s.agents.fetchResult(accepted.taskId);
   await s.agents.steer(accepted.taskId, taskText('new'));
+  expect(s.store.conversations.history(s.session.id).at(-1)).toMatchObject({
+    taskId: accepted.taskId,
+    toolEvent: { kind: 'agent_call', source: 'worker', tool: 'agent_steer', detail: 'new' },
+  });
   const event = { type: 'progress' as const, agentId, taskId: accepted.taskId, backendGen: 1 };
   listener({ ...event, backendGen: 0 });
   listener({ ...event, agentId: parseId('agt', 'agt_' + '7'.repeat(26)) });
@@ -777,7 +804,11 @@ test('1000 metadata updates produce bounded task journal writes and flush the la
       title: 'Final title',
     });
     await s.script.finish();
-    expect(s.store.events(0).length - before).toBe(4);
+    const completion = s.store.events(0).slice(before);
+    expect(completion.filter(({ type }) => type !== 'conversation.transcript')).toHaveLength(4);
+    expect(completion.filter(({ type }) => type === 'conversation.transcript')).toMatchObject([
+      { data: { taskId, toolEvent: { kind: 'agent_result', state: 'completed' } } },
+    ]);
     expect(s.agents.result(taskId).activity?.toolCalls[0]?.title).toBe('Final title');
     expect(JSON.stringify(s.store.events(0))).not.toContain('never persist');
   } finally {

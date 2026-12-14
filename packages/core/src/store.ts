@@ -43,6 +43,7 @@ import { parseEvent, parseRecord, parseSession } from './validation';
 import { AcpOutput } from './acp-output';
 import { RuntimeFailures } from './runtime-failures';
 import { RemoteMcpJournal } from './remote-mcp';
+import { agentTranscript, callTranscript } from './tool-transcript';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
@@ -279,8 +280,11 @@ export class Store {
   putRecord(record: StateRecord): void {
     this.transaction(() => {
       const value = parseRecord(record);
-      const prior = this.db.query('SELECT session_id FROM records WHERE id=?').get(value.id) as {
+      const prior = this.db
+        .query("SELECT session_id,json_extract(value,'$.state') AS state FROM records WHERE id=?")
+        .get(value.id) as {
         session_id: string;
+        state: string;
       } | null;
       if (prior && prior.session_id !== value.sessionId)
         throw new Conflict('Record belongs to another session');
@@ -292,21 +296,11 @@ export class Store {
         )
         .run(value.id, value.sessionId, encoded);
       this.append(session, 'record.changed', 'runtime', [value.id], JSON.parse(encoded));
-      if ('conversationId' in value && ['completed', 'failed', 'cancelled'].includes(value.state)) {
-        const output = value.data['output'];
-        if (
-          typeof output === 'string' &&
-          output &&
-          !this.conversations.hasTaskOutput(value.sessionId, value.id)
-        )
-          this.transcript(value.sessionId, {
-            role: 'agent',
-            origin: 'agent',
-            hearing: 'uncertain',
-            text: output,
-            taskId: parseId('task', value.id),
-          });
-      }
+      const entry =
+        'conversationId' in value
+          ? agentTranscript(value, prior?.state)
+          : callTranscript(value, prior?.state);
+      if (entry) this.transcript(value.sessionId, entry);
     });
   }
   calls(id: SessionId): Call[] {

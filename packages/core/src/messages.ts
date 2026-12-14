@@ -25,6 +25,7 @@ import type {
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
 import { parseAsk, parseMessageData, parseNotify, parsePendingInput } from './validation';
+import { jsonObject } from './json';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
 export interface MessagePorts {
@@ -112,8 +113,15 @@ export class Messages {
     const deliver = (owner: Messages) => owner.notifyInSession(input, principal);
     return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
   }
-  toolResult(name: string, result: import('./contracts').ExternalEnvelope): void {
-    this.announcement(result.id, name, result.text, { text: result.text });
+  toolResult(
+    name: string,
+    result: import('./contracts').ExternalEnvelope,
+    toolEvent?: import('./contracts').TranscriptToolEvent,
+  ): void {
+    this.announcement(result.id, name, result.text, {
+      text: result.text,
+      ...(toolEvent ? { toolEvent } : { toolDelivery: true }),
+    });
     this.ports.attention.ready('pause');
   }
   private notifyInSession(input: NotifyInput, principal: string): MessageView {
@@ -200,7 +208,10 @@ export class Messages {
     originId: string,
     sender: string,
     text: string,
-    transcript: Pick<TranscriptInput, 'kind' | 'text' | 'requestId' | 'taskId'>,
+    transcript: Pick<
+      TranscriptInput,
+      'kind' | 'text' | 'requestId' | 'taskId' | 'toolEvent' | 'toolDelivery'
+    >,
   ): void {
     if (this.ports.store.hasAnnouncement(this.ports.sessionId, originId, text)) return;
     this.create(
@@ -411,12 +422,6 @@ export class Messages {
     this.waiters.forEach((done) => done(deleted));
   }
 }
-export function jsonObject(value: unknown): { [key: string]: JsonValue } {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as { [key: string]: JsonValue })
-    : {};
-}
-
 /** Only a reciprocal record link identifies a core-owned ask, never arbitrary backend details. */
 export function askMessageForRequest(store: Store, request: StateRecord): MessageId | undefined {
   if (!request.id.startsWith('req_')) return;

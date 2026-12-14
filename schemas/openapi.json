@@ -9691,6 +9691,9 @@
           "name": {
             "type": "string"
           },
+          "source": {
+            "type": "string"
+          },
           "input": {
             "$ref": "#/components/schemas/JsonValue"
           },
@@ -12959,6 +12962,54 @@
           "endMs"
         ]
       },
+      "TranscriptToolEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "tool_call",
+              "tool_result",
+              "task_reply",
+              "agent_call",
+              "agent_result"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "callId": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "waiting_reply",
+              "completed",
+              "failed",
+              "cancelled",
+              "expired",
+              "denied",
+              "unknown",
+              "input_required"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "tool",
+          "state"
+        ]
+      },
       "TranscriptInput": {
         "type": "object",
         "additionalProperties": false,
@@ -12968,6 +13019,12 @@
               "input_request",
               "task_notice"
             ]
+          },
+          "toolEvent": {
+            "$ref": "#/components/schemas/TranscriptToolEvent"
+          },
+          "toolDelivery": {
+            "const": true
           },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"
@@ -13055,6 +13112,12 @@
               "input_request",
               "task_notice"
             ]
+          },
+          "toolEvent": {
+            "$ref": "#/components/schemas/TranscriptToolEvent"
+          },
+          "toolDelivery": {
+            "const": true
           },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"

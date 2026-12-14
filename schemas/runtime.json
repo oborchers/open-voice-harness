@@ -4364,6 +4364,9 @@
         "name": {
           "type": "string"
         },
+        "source": {
+          "type": "string"
+        },
         "input": {
           "$ref": "#/$defs/JsonValue"
         },
@@ -7110,6 +7113,34 @@
       },
       "required": ["startMs", "endMs"]
     },
+    "TranscriptToolEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["tool_call", "tool_result", "task_reply", "agent_call", "agent_result"]
+        },
+        "source": { "type": "string" },
+        "tool": { "type": "string" },
+        "title": { "type": "string" },
+        "callId": { "$ref": "#/$defs/CallId" },
+        "state": {
+          "enum": [
+            "running",
+            "waiting_reply",
+            "completed",
+            "failed",
+            "cancelled",
+            "expired",
+            "denied",
+            "unknown",
+            "input_required"
+          ]
+        },
+        "detail": { "type": "string" }
+      },
+      "required": ["kind", "tool", "state"]
+    },
     "TranscriptInput": {
       "type": "object",
       "additionalProperties": false,
@@ -7117,6 +7148,8 @@
         "kind": {
           "enum": ["input_request", "task_notice"]
         },
+        "toolEvent": { "$ref": "#/$defs/TranscriptToolEvent" },
+        "toolDelivery": { "const": true },
         "requestId": {
           "$ref": "#/$defs/RequestId"
         },
@@ -7182,6 +7215,8 @@
         "kind": {
           "enum": ["input_request", "task_notice"]
         },
+        "toolEvent": { "$ref": "#/$defs/TranscriptToolEvent" },
+        "toolDelivery": { "const": true },
         "requestId": {
           "$ref": "#/$defs/RequestId"
         },
@@ -9604,7 +9639,7 @@
     },
     "mcp_tasks": {
       "input": "McpTasksInput",
-      "description": "List open MCP tasks in this conversation when call_id is null. Use nextOffset to continue. Supply a call ID to read its state and saved result, even after it closes. Use offset to read further result pages."
+      "description": "MCP task results arrive automatically in the conversation. Do not poll or ask the user for the result. List open tasks when call_id is null. Use nextOffset to continue. Supply a call ID to read its state and saved result, even after it closes. Use offset to read further result pages."
     },
     "mcp_task_cancel": {
       "input": "McpTaskCancelInput",

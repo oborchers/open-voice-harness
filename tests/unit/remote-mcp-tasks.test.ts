@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { parseId } from '@ovh/core/contracts';
+import type { JsonValue } from '@ovh/core/contracts';
 import { RemoteMcpTasks } from '../../packages/server/src/bootstrap/remote-mcp-tasks';
 import { messagesFixture } from './messages-fixture';
 
@@ -11,6 +12,10 @@ const target = {
   tool: 'ask_session',
 };
 const remoteId = 'result-1';
+const reply = {
+  content: [{ type: 'text', text: 'Use the debug build.' }],
+  structuredContent: { answer: 'Use the debug build.' },
+};
 
 function setup(receive = true, pollIntervalMs = 1000) {
   const f = messagesFixture();
@@ -24,7 +29,8 @@ function setup(receive = true, pollIntervalMs = 1000) {
     taskEndpoint: () => target.endpoint,
     getTask: () => {
       attempts.push(f.clock.now());
-      if (status === 'rejected') return Promise.resolve({ status, code: -32602 });
+      if (status === 'rejected')
+        return Promise.resolve({ status, code: -32602, message: 'Task not found' });
       if (status === 'completed')
         return Promise.resolve({
           status: 'ok' as const,
@@ -35,7 +41,7 @@ function setup(receive = true, pollIntervalMs = 1000) {
             createdAt: f.clock.now(),
             lastUpdatedAt: f.clock.now(),
             ttlMs: null,
-            result: { content: [] },
+            result: reply,
           },
         });
       if (status === 'working')
@@ -69,7 +75,7 @@ function setup(receive = true, pollIntervalMs = 1000) {
       return Promise.resolve({ status: 'unavailable' as const });
     },
     cancelTask: () => Promise.resolve('ok' as const),
-    redact: (value: unknown) => String(value),
+    redact: (value: unknown) => structuredClone(value) as JsonValue,
   };
   const tasks = new RemoteMcpTasks({ ...f, client: () => client });
   f.store.putRecord({
@@ -165,7 +171,17 @@ test('a missing grant pauses the MCP task and the original account can resume it
     expect(f.state()?.waitingForAuth).toBeUndefined();
     f.respond('completed');
     await f.advance(1000);
-    expect(f.state()).toMatchObject({ state: 'completed', account: 'renewed-grant' });
+    expect(f.state()).toMatchObject({
+      state: 'completed',
+      account: 'renewed-grant',
+      result: reply,
+    });
+    const delivery = f.delivery.take('pause');
+    expect(delivery?.envelope).toMatchObject({ kind: 'notify', source: target.server });
+    expect(JSON.parse(delivery!.envelope.text)).toMatchObject({
+      sender: target.server,
+      quote: reply.content[0]!.text,
+    });
   } finally {
     f.close();
   }

@@ -7,7 +7,15 @@ import { displayTitle } from '../../apps/web/ui/title';
 import { emptySession, sessionReducer } from '../../apps/web/state/session';
 import { taskBoard } from '../../apps/web/state/tasks';
 import { threadItems } from '../../apps/web/state/thread';
-import type { Request, Task, TypedMessage, TypedMessageId } from '@ovh/core/contracts';
+import type {
+  Request,
+  Task,
+  TranscriptEntry,
+  TranscriptToolEvent,
+  TypedMessage,
+  TypedMessageId,
+} from '@ovh/core/contracts';
+import { parseId } from '@ovh/core/contracts';
 import { conversationId, entry, permission, record, snapshot, spoken, task } from './web-fakes';
 
 test('unknown JSON never throws', () => {
@@ -15,6 +23,56 @@ test('unknown JSON never throws', () => {
   expect(fields([1])).toEqual({});
   expect(text(3)).toBe('');
   expect(list('no')).toEqual([]);
+});
+test('tool and agent rows keep their position and use the latest outcome after reload', () => {
+  const callId = parseId('call', 'call_00000000000000000000000001');
+  const taskId = task().id;
+  const remote = { callId, source: 'fixture', tool: 'ask_session' };
+  const agent = { source: 'worker', tool: 'agent_submit', title: 'Run the tests' };
+  const event = (
+    sequence: number,
+    toolEvent: TranscriptToolEvent,
+    fields: Partial<TranscriptEntry> = {},
+  ) => ({ ...entry(1, sequence, 'agent', ''), toolEvent, ...fields });
+  const history = [
+    event(1, { ...remote, kind: 'tool_call', state: 'running', detail: 'question' }),
+    event(2, { ...agent, kind: 'agent_call', state: 'running', detail: 'assignment' }, { taskId }),
+    event(3, { ...remote, kind: 'tool_result', state: 'waiting_reply', detail: 'receipt' }),
+    { ...entry(1, 4, 'agent', 'Task completed'), taskId, kind: 'task_notice' as const },
+  ];
+  const live = {
+    5: event(
+      5,
+      { ...agent, kind: 'agent_result', state: 'completed' },
+      { taskId, text: 'All tests passed.' },
+    ),
+    6: event(
+      6,
+      { ...remote, kind: 'task_reply', state: 'completed', detail: 'saved result' },
+      { text: 'The answer.' },
+    ),
+    7: { ...entry(1, 7, 'agent', 'Duplicate result'), toolDelivery: true as const },
+  };
+  expect(threadItems(history, {}, conversationId(1))).toMatchObject([
+    { id: callId, toolEvent: { state: 'waiting_reply' } },
+    { id: taskId, toolEvent: { state: 'running' } },
+  ]);
+  const rows = threadItems(history, live, conversationId(1));
+  expect(rows).toMatchObject([
+    {
+      id: callId,
+      toolEvent: { state: 'completed', detail: 'question\n\nsaved result' },
+      text: 'The answer.',
+    },
+    {
+      id: taskId,
+      toolEvent: { state: 'completed', detail: 'assignment' },
+      text: 'All tests passed.',
+    },
+  ]);
+  expect(threadItems([...history, ...Object.values(live)], {}, conversationId(1))).toEqual(
+    rows.map((row) => ({ ...row, fresh: false })),
+  );
 });
 test('session state follows records and transcript of one conversation', () => {
   let state = sessionReducer(emptySession, { type: 'snapshot', snapshot: snapshot(1, [task()]) });
