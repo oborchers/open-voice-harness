@@ -75,10 +75,13 @@ Both retain `messageId` for delivery tracking. Ordinary entries can omit `kind`.
 
 Optional `toolEvent` metadata describes a tool call, tool result, delayed task
 reply, background agent start or agent result. It includes the tool and state,
-and may include a source and expandable detail. Match tool calls to their
-results through `toolEvent.callId`, and agent submissions to their results
-through `taskId`. The conversation view updates the existing row when a result
-arrives. Delayed task replies keep their own row with readable `text`.
+and may include a source and expandable detail. `waiting_reply` means the remote
+server acknowledged the tool call and its final reply is pending.
+`toolEvent.callId` identifies the journaled call across its request, receipt and
+reply. `toolEvent.title` is the background agent's task title. Match agent
+submissions to their results through `taskId`. The conversation view updates
+the existing row when a result arrives and shows a delayed reply's readable
+`text` below that row.
 Entries with `kind: tool_delivery` track delivery of a result already represented
 by its tool event. Clients can omit that duplicate from the conversation view.
 

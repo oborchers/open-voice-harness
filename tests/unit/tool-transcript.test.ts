@@ -22,6 +22,38 @@ test('the tool transcript skips approval transitions and repeated record writes'
   expect(callTranscript({ ...call, state: 'failed' }, 'failed')).toBeUndefined();
 });
 
+test.each(['denied', 'failed'] as const)(
+  'a %s agent submission appears as one agent action',
+  (state) => {
+    const record: Call = {
+      id: parseId('call', 'call_00000000000000000000000002'),
+      sessionId: parseId('ses', 'ses_00000000000000000000000001'),
+      state,
+      data: {
+        scope: 'live:provider',
+        providerCallId: 'submit',
+        providerGen: 1,
+        name: 'agent_submit',
+        input: { agent: 'worker', prompt: 'Run the tests.' },
+      },
+    };
+    expect(callTranscript({ ...record, state: 'requested' })).toBeUndefined();
+    expect(callTranscript(record, 'requested')).toMatchObject({
+      toolEvent: { kind: 'agent_call', state, source: 'worker', title: 'Run the tests.' },
+    });
+  },
+);
+
+test.each([
+  ['unknown', 'Agent task outcome could not be verified.'],
+  ['completed', 'Agent task completed.'],
+] as const)('an %s agent task without output retains a readable status', (state, text) => {
+  expect(agentTranscript(task(state), 'running')).toMatchObject({
+    toolEvent: { kind: 'agent_result', state },
+    text,
+  });
+});
+
 test.each(['failed', 'cancelled'] as const)(
   'an agent task that %s retains its explanation',
   (state) => {
