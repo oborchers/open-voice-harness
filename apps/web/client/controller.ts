@@ -1,5 +1,6 @@
 import { decodeAudio, encodeAudio, redactDiagnostic } from '@ovh/core/contracts';
 import type {
+  AudioContext,
   AudioControl,
   AudioPacket,
   AudioWelcome,
@@ -237,8 +238,10 @@ export class VoiceClient {
       else this.pendingAudio.push(packet);
       return;
     }
-    const event = JSON.parse(value) as AudioWelcome | LiveEvent | AudioSignal;
+    const event = JSON.parse(value) as AudioWelcome | LiveEvent | AudioSignal | AudioContext;
     if (event.type === 'welcome') {
+      if (!event.resumed || event.providerGen !== this.welcome?.providerGen)
+        this.ports.context?.(undefined);
       this.welcome = event;
       this.startup.welcome(event.startupTracing === true);
       this.ports.record?.('transport', event.transport ?? 'websocket');
@@ -253,6 +256,8 @@ export class VoiceClient {
       this.device?.rtcProviderReady?.(true);
       this.startup.mark('provider_ready');
       this.ready();
+    } else if (event.type === 'context') {
+      if (event.providerGen === this.welcome?.providerGen) this.ports.context?.(event);
     } else await this.liveEvent(event, token);
   }
   private async liveEvent(event: LiveEvent, token: number): Promise<void> {
@@ -339,6 +344,7 @@ export class VoiceClient {
       this.rtcReady = false;
       this.providerReady = false;
       this.startup.newProvider();
+      this.ports.context?.(undefined);
     }
     this.welcome!.providerGen = event.providerGen;
     this.welcome!.playbackEpoch = event.playbackEpoch ?? this.welcome!.playbackEpoch;

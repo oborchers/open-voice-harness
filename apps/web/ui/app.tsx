@@ -330,6 +330,11 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
             conversationsButton={settings.conversationsButton}
             title={ws.title}
             board={ws.board}
+            context={
+              ws.calling && (viewedLive || ws.state.phase === 'starting')
+                ? (ws.state.context ?? null)
+                : undefined
+            }
             dark={theme.dark}
             autoApprove={ws.autoApprove}
             quiet={panels.tasksOpen || (!!viewedLive && ws.board.waiting > 0)}

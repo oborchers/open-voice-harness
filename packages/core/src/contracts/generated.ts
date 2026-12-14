@@ -523,6 +523,7 @@ export type LiveEvent =
       estimatedUsd?: number;
       priceVersion?: string;
       estimate: boolean;
+      contextReading?: ContextReading;
       contextUsageRatio?: number;
       final?: true;
     }
@@ -2571,6 +2572,30 @@ export interface CallStartMark {
 export interface TranscriptTiming {
   startMs: number;
   endMs: number;
+}
+/**
+ * Provider usage with a known model context limit. Independent of billing and local context estimates.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ContextReading".
+ */
+export interface ContextReading {
+  source: "gpt-live-usage-ratio" | "gemini-prompt-tokens";
+  ratio: number;
+  limit: number;
+}
+/**
+ * Latest context reading for the logical provider session on the audio channel.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AudioContext".
+ */
+export interface AudioContext {
+  type: "context";
+  providerGen: number;
+  model: string;
+  receivedAt: string;
+  reading: ContextReading;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

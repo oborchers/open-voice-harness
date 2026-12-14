@@ -63,6 +63,29 @@ function fixture() {
     },
   };
 }
+test('Gemini context estimates use the latest prompt and a documented model limit', () => {
+  const s = fixture();
+  s.start();
+  for (const [promptTokenCount, ratio] of [
+    [65536, 0.5],
+    [32768, 0.25],
+  ]) {
+    s.receive({ usageMetadata: { promptTokenCount, totalTokenCount: 90000 } });
+    expect(s.events.at(-1)).toMatchObject({
+      type: 'usage',
+      contextReading: { source: 'gemini-prompt-tokens', ratio, limit: 131072 },
+    });
+  }
+  s.receive({ usageMetadata: { totalTokenCount: 90000 } });
+  expect(s.events.at(-1)).not.toHaveProperty('contextReading');
+
+  s.live.connect({ ...input, model: 'custom-live' });
+  s.ready();
+  s.receive({ usageMetadata: { promptTokenCount: 65536 } });
+  expect(s.events.at(-1)).toMatchObject({ type: 'usage' });
+  expect(s.events.at(-1)).not.toHaveProperty('contextReading');
+});
+
 test('Gemini sends provider status and original error detail to the runtime', () => {
   const f = fixture();
   f.start();

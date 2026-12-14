@@ -1,9 +1,12 @@
+import type { AudioContext } from '@ovh/core/contracts';
+
 export type Phase =
   'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending';
 export interface CallState {
   phase: Phase;
   status: string;
   message?: string;
+  context?: AudioContext;
   muted?: boolean;
   /** Provider audio is coming out of this device. */
   playing?: boolean;

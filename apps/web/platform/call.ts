@@ -1,4 +1,5 @@
 import type { ClientPorts } from '../client/ports';
+import type { AudioContext } from '@ovh/core/contracts';
 import { diagnosticMessage } from '@ovh/core/contracts';
 import { VoiceClient } from '../client/controller';
 import type { CallState, Phase } from '../state/call';
@@ -31,6 +32,7 @@ interface CallEffects {
   record?: RecordEvent;
   health: () => void;
   output: (playing: boolean) => void;
+  context: (snapshot: AudioContext | undefined) => void;
 }
 /** `claim` binds a device to the selection of the start that created it. */
 export type ClientFactory = (
@@ -60,7 +62,7 @@ const diagnosticEvents: NonNullable<ClientPorts['diagnosticEvents']> = (record) 
   };
 };
 
-const voiceClient: ClientFactory = (status, claim, { mobile, record, health, output }) =>
+const voiceClient: ClientFactory = (status, claim, { mobile, record, health, output, context }) =>
   new VoiceClient({
     status,
     startFailure,
@@ -70,6 +72,7 @@ const voiceClient: ClientFactory = (status, claim, { mobile, record, health, out
     startupClock: () => performance.timeOrigin + performance.now(),
     health,
     output,
+    context,
     ...(record ? { record } : {}),
     device: (events) => {
       const device = new BrowserDevice(events, undefined, mobile?.tapForCapture);
@@ -101,7 +104,7 @@ function playbackSignal(mobile: MobileCall | undefined, changed: () => void) {
 export function createCall(
   changed: (state: CallState) => void,
   factory = voiceClient,
-  options: Omit<CallEffects, 'health' | 'output'> = {},
+  options: Omit<CallEffects, 'health' | 'output' | 'context'> = {},
 ): Call {
   const { mobile, record } = options;
   let pending: () => Promise<void> = () => Promise.resolve();
@@ -110,14 +113,20 @@ export function createCall(
   let notice: Pick<CallState, 'status' | 'message'> = { status: '' };
   let muted = false;
   let interrupted = false;
+  let snapshot: AudioContext | undefined;
   const publish = () => {
-    const state = callState(client.phase, notice, muted, interrupted, speaker.playing);
+    const state = {
+      ...callState(client.phase, notice, muted, interrupted, speaker.playing),
+      ...(snapshot ? { context: snapshot } : {}),
+    };
     mobile?.update(state);
     changed(state);
   };
   const report = (next: string, detail?: string) => {
-    if (client.phase === 'idle' || client.phase === 'ending')
+    if (client.phase === 'idle' || client.phase === 'ending') {
       muted = interrupted = speaker.playing = false;
+      snapshot = undefined;
+    }
     notice = callNotice(client.phase, next, detail, !interrupted && !!mobile?.tapForCapture);
     record?.('call', `${client.phase} / ${notice.status}`);
     publish();
@@ -133,7 +142,16 @@ export function createCall(
     publish();
   };
   const speaker = playbackSignal(mobile, publish);
-  const client = factory(report, () => pending, { ...options, health, output: speaker.report });
+  const client = factory(report, () => pending, {
+    ...options,
+    health,
+    output: speaker.report,
+    context(next) {
+      if (next === snapshot) return;
+      snapshot = next;
+      publish();
+    },
+  });
   const call: Call = {
     start(next) {
       if (client.phase !== 'idle') return;

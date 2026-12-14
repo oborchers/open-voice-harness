@@ -389,8 +389,9 @@ export class GptLive implements LiveAdapter {
   private usage(event: { [key: string]: unknown }): void {
     const window = object(event['context_window']);
     const used = number(window['used_tokens']);
+    const measured = number(window['usage_ratio']);
     const ratio =
-      number(window['usage_ratio']) ??
+      measured ??
       (used !== undefined && this.capabilities.contextLimit
         ? used / this.capabilities.contextLimit
         : undefined);
@@ -406,6 +407,15 @@ export class GptLive implements LiveAdapter {
       priceVersion: gptPriceVersion,
       ...(seconds === undefined ? {} : { seconds }),
       ...(ratio !== undefined ? { contextUsageRatio: ratio } : {}),
+      ...(measured === undefined
+        ? {}
+        : {
+            contextReading: {
+              source: 'gpt-live-usage-ratio',
+              ratio: measured,
+              limit: gptLiveCapabilities.contextLimit!,
+            },
+          }),
     });
   }
   private closedEvent(event: { [key: string]: unknown }): void {

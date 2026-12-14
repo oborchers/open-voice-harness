@@ -56,6 +56,8 @@ export function IceCandidateSummary(data: unknown): data is import('../contracts
 export function CallStartMark(data: unknown): data is import('../contracts/generated').CallStartMark;
 export function AudioControl(data: unknown): data is import('../contracts/generated').AudioControl;
 export function LiveEvent(data: unknown): data is import('../contracts/generated').LiveEvent;
+export function ContextReading(data: unknown): data is import('../contracts/generated').ContextReading;
+export function AudioContext(data: unknown): data is import('../contracts/generated').AudioContext;
 export function AudioWelcome(data: unknown): data is import('../contracts/generated').AudioWelcome;
 export function AudioSignal(data: unknown): data is import('../contracts/generated').AudioSignal;
 export function RecoveryConfig(data: unknown): data is import('../contracts/generated').RecoveryConfig;

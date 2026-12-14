@@ -49,11 +49,15 @@ export function geminiUsage(value: unknown, contextLimit?: number) {
     output: modalityTokens(usage['responseTokensDetails'], output),
     thoughts,
   };
+  const ratio = prompt !== undefined && contextLimit ? prompt / contextLimit : undefined;
   return {
     reporting: 'delta' as const,
     tokens,
-    ...(prompt !== undefined && contextLimit
-      ? { contextUsageRatio: Math.min(1, prompt / contextLimit) }
+    ...(ratio !== undefined && contextLimit
+      ? {
+          contextUsageRatio: Math.min(1, ratio),
+          contextReading: { source: 'gemini-prompt-tokens' as const, ratio, limit: contextLimit },
+        }
       : {}),
     estimatedUsd: estimatedUsd(tokens, extra),
     estimate: true,
