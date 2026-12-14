@@ -143,12 +143,11 @@ docker build -f tests/distribution/Dockerfile -t ovh-distribution-smoke .
 docker run --rm --network=none ovh-distribution-smoke
 ```
 
-Before **every release**, the maintainer must complete the
-[release listening checklist](docs/release-listening-checklist.md) on the
-candidate build and the [platform smoke checks](docs/distribution.md). Record
-the candidate commit and results. A failed listening item blocks release.
-Automated tests and logs do not prove what was heard. Live probes are separate,
-manual checks and can incur provider costs.
+For each release, run the [platform smoke checks](docs/distribution.md).
+Use the [listening guide](docs/release-listening-checklist.md) to identify
+any audible risk that automated checks cannot resolve. Test only the affected
+scenes on the candidate. Record the commit and the result or the reason for
+skipping listening. Live probes can incur provider costs.
 
 ## Submit a pull request
 

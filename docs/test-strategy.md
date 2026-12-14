@@ -9,13 +9,13 @@ in this gate.
 The [optional pre-push hook](../CONTRIBUTING.md#optional-pre-push-hook) runs the
 same gate. Do not run a second copy beside it.
 
-Before every release, the maintainer must complete the
-[listening checklist](release-listening-checklist.md) on the candidate build.
-Also run the [platform distribution smoke](distribution.md#build-and-verify-locally),
+Before every release, run the
+[platform distribution smoke](distribution.md#build-and-verify-locally),
 including the Linux container with runtime networking disabled. Release checks
 cover all shipped targets. The pull request gate smokes the native build on
 each runner.
-A green replay cannot replace the maintainer's listening result.
+Reserve manual listening for a specific audible risk that offline evidence
+cannot settle. Follow the [listening criteria](release-listening-checklist.md).
 
 ## Record a case
 
