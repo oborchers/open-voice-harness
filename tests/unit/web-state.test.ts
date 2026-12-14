@@ -51,7 +51,7 @@ test('tool and agent rows keep their position and use the latest outcome after r
       { ...remote, kind: 'task_reply', state: 'completed', detail: 'saved result' },
       { text: 'The answer.' },
     ),
-    7: { ...entry(1, 7, 'agent', 'Duplicate result'), kind: 'tool_delivery' as const },
+    7: { ...entry(1, 7, 'agent', 'Duplicate result'), toolDelivery: true as const },
   };
   expect(threadItems(history, {}, conversationId(1))).toMatchObject([
     { id: callId, toolEvent: { state: 'waiting_reply' } },

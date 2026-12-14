@@ -3709,8 +3709,9 @@ export interface TranscriptToolEvent {
  * via the `definition` "TranscriptInput".
  */
 export interface TranscriptInput {
-  kind?: "input_request" | "task_notice" | "tool_delivery";
+  kind?: "input_request" | "task_notice";
   toolEvent?: TranscriptToolEvent;
+  toolDelivery?: true;
   requestId?: RequestId;
   role: "user" | "assistant" | "agent";
   text: string;
@@ -3733,8 +3734,9 @@ export interface TranscriptEntry {
   sequence: number;
   conversationId: ConversationId;
   time: string;
-  kind?: "input_request" | "task_notice" | "tool_delivery";
+  kind?: "input_request" | "task_notice";
   toolEvent?: TranscriptToolEvent;
+  toolDelivery?: true;
   requestId?: RequestId;
   role: "user" | "assistant" | "agent";
   text: string;

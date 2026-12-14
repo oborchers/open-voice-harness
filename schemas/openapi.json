@@ -13017,12 +13017,14 @@
           "kind": {
             "enum": [
               "input_request",
-              "task_notice",
-              "tool_delivery"
+              "task_notice"
             ]
           },
           "toolEvent": {
             "$ref": "#/components/schemas/TranscriptToolEvent"
+          },
+          "toolDelivery": {
+            "const": true
           },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"
@@ -13108,12 +13110,14 @@
           "kind": {
             "enum": [
               "input_request",
-              "task_notice",
-              "tool_delivery"
+              "task_notice"
             ]
           },
           "toolEvent": {
             "$ref": "#/components/schemas/TranscriptToolEvent"
+          },
+          "toolDelivery": {
+            "const": true
           },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"

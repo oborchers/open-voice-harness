@@ -7146,9 +7146,10 @@
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "enum": ["input_request", "task_notice", "tool_delivery"]
+          "enum": ["input_request", "task_notice"]
         },
         "toolEvent": { "$ref": "#/$defs/TranscriptToolEvent" },
+        "toolDelivery": { "const": true },
         "requestId": {
           "$ref": "#/$defs/RequestId"
         },
@@ -7212,9 +7213,10 @@
           "format": "date-time"
         },
         "kind": {
-          "enum": ["input_request", "task_notice", "tool_delivery"]
+          "enum": ["input_request", "task_notice"]
         },
         "toolEvent": { "$ref": "#/$defs/TranscriptToolEvent" },
+        "toolDelivery": { "const": true },
         "requestId": {
           "$ref": "#/$defs/RequestId"
         },

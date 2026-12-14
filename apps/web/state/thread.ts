@@ -134,7 +134,7 @@ function visibleEntries(
 ): TranscriptEntry[] {
   const bySequence = new Map<number, TranscriptEntry>();
   for (const entry of [...history, ...Object.values(live)])
-    if (entry.conversationId === conversationId && entry.kind !== 'tool_delivery')
+    if (entry.conversationId === conversationId && !entry.toolDelivery)
       bySequence.set(entry.sequence, entry);
   const entries = [...bySequence.values()].sort((a, b) => a.sequence - b.sequence);
   const representedTasks = new Set(

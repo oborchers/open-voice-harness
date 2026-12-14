@@ -82,7 +82,7 @@ reply. `toolEvent.title` is the background agent's task title. Match agent
 submissions to their results through `taskId`. The conversation view updates
 the existing row when a result arrives and shows a delayed reply's readable
 `text` below that row.
-Entries with `kind: tool_delivery` track delivery of a result already represented
+Entries with `toolDelivery: true` track delivery of a result already represented
 by its tool event. Clients can omit that duplicate from the conversation view.
 
 `hearing: received` means the runtime received user input. `uncertain` means

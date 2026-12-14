@@ -119,7 +119,7 @@ export class Messages {
   ): void {
     this.announcement(result.id, name, result.text, {
       text: result.text,
-      ...(toolEvent ? { toolEvent } : { kind: 'tool_delivery' }),
+      ...(toolEvent ? { toolEvent } : { toolDelivery: true }),
     });
     this.ports.attention.ready('pause');
   }
@@ -207,7 +207,10 @@ export class Messages {
     originId: string,
     sender: string,
     text: string,
-    transcript: Pick<TranscriptInput, 'kind' | 'text' | 'requestId' | 'taskId' | 'toolEvent'>,
+    transcript: Pick<
+      TranscriptInput,
+      'kind' | 'text' | 'requestId' | 'taskId' | 'toolEvent' | 'toolDelivery'
+    >,
   ): void {
     if (this.ports.store.hasAnnouncement(this.ports.sessionId, originId, text)) return;
     this.create(
