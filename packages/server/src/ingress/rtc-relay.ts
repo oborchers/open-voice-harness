@@ -5,7 +5,7 @@ import type {
   LiveEvent,
   Session,
 } from '@ovh/core/contracts';
-import { AudioFrameError } from './audio-input';
+import { AudioFrameError } from './audio-channel';
 
 export class RtcRelay {
   private offerGeneration: number | undefined;
