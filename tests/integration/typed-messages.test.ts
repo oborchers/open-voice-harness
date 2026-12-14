@@ -13,6 +13,8 @@ import type {
   ConversationAttachment,
   ConversationSelection,
   LiveConnect,
+  LiveSettings,
+  ModelHttp,
   ModelProvider,
   ModelStep,
   ModelTurn,
@@ -35,6 +37,7 @@ function fixture(
     limits?: string;
     deny?: boolean;
     modelSource?: 'text' | 'dispatcher' | 'profile';
+    textModelHttp?: ModelHttp;
   } = {},
 ) {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-typed-'));
@@ -72,6 +75,24 @@ exit 2
     },
   };
   const ports = {
+    ...(options.textModelHttp
+      ? {
+          textModelHttp: options.textModelHttp,
+          secrets: {
+            registry: new Map([
+              [
+                'env',
+                {
+                  get: (name: string) => Promise.resolve(`fixture-${name}`),
+                  set: () => {
+                    throw new Error('Unexpected credential write');
+                  },
+                },
+              ],
+            ]),
+          },
+        }
+      : {}),
     ...(options.modelSource === 'profile'
       ? {}
       : options.modelSource === 'dispatcher'
@@ -835,11 +856,121 @@ for (const modelSource of ['dispatcher', 'profile'] as const) {
       expect(result.state).toBe(modelSource === 'dispatcher' ? 'completed' : 'failed');
       expect(f.lives.get(f.initial)!.inputs).toHaveLength(0);
       if (modelSource === 'dispatcher') expect(f.turns).toHaveLength(1);
+      else {
+        expect(result.error).toContain('Configure a text model');
+        expect(await (await f.request('/v1/settings/live?catalog=false')).json()).toMatchObject({
+          typedInput: { direct: false, problem: result.error },
+        });
+      }
     } finally {
       f.close();
     }
   });
 }
+
+const gptTextProfile = `[profile.live]
+adapter = "gpt-live"
+[profile.live.adapters.gpt-live]
+responsesModel = "gpt-6-luna"
+responsesEffort = "high"
+[profile.live.adapters.gpt-live.secrets]
+api_key = "env:LIVE_KEY"`;
+
+const dispatcherTextProfile = `[profile.dispatcher]
+adapter = "openai"
+model = "gpt-5.1"
+api_key = "env:DISPATCHER_KEY"`;
+
+for (const dispatcher of [false, true]) {
+  test(`typed Responses uses the ${dispatcher ? 'explicit dispatcher' : 'selected Live model and access'} and sends image bytes`, async () => {
+    const peer = responsesPeer();
+    peer.release();
+    const origins: string[] = [];
+    const f = fixture({
+      modelSource: 'profile',
+      limits: [gptTextProfile, dispatcher ? dispatcherTextProfile : ''].join('\n'),
+      textModelHttp(url, init) {
+        origins.push(String(url));
+        return fetch(`${peer.url}/responses`, init);
+      },
+    });
+    try {
+      const upload = { name: 'photo.png', mediaType: 'image/png', data: 'YWJj' };
+      const image = (await (
+        await f.request(`${f.base}/attachments`, 'POST', upload)
+      ).json()) as ConversationAttachment;
+      const expectedModel = dispatcher ? 'gpt-5.1' : 'gpt-6-luna';
+      const settings = (await (
+        await f.request('/v1/settings/live?catalog=false')
+      ).json()) as LiveSettings;
+      expect(settings).toMatchObject({ typedInput: { direct: false, model: expectedModel } });
+      expect(settings.typedInput?.selectable).toBe(dispatcher ? undefined : true);
+      const message = await submit(f, 'What is in this image?', 'image', [image]);
+      expect(await f.complete(message.id)).toMatchObject({
+        state: 'completed',
+        response: 'Answer complete',
+      });
+      expect(origins).toEqual(['https://api.openai.com/v1/responses']);
+      expect(peer.requests[0]?.headers.get('authorization')).toBe(
+        dispatcher ? 'Bearer fixture-DISPATCHER_KEY' : 'Bearer fixture-LIVE_KEY',
+      );
+      expect(peer.requests[0]?.body).toMatchObject({
+        model: expectedModel,
+        ...(!dispatcher && { reasoning: { effort: 'high' } }),
+      });
+      const imagePart = { type: 'input_image', image_url: `data:image/png;base64,${upload.data}` };
+      expect(peer.requests[0]?.body['input']).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            content: expect.arrayContaining([expect.objectContaining(imagePart)]),
+          }),
+        ]),
+      );
+      const followup = await submit(f, 'What about the earlier image?');
+      expect(await f.complete(followup.id)).toMatchObject({ state: 'completed' });
+      expect(JSON.stringify(peer.requests[1]?.body['input'])).toContain(imagePart.image_url);
+      expect(f.lives.get(f.initial)!.inputs).toHaveLength(0);
+    } finally {
+      f.close();
+      peer.close();
+    }
+  });
+}
+
+test('typed inference reports a provider refusal of image input', async () => {
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile,
+    textModelHttp: () =>
+      Promise.resolve(
+        Response.json(
+          {
+            error: {
+              message: 'This model does not support image input.',
+              type: 'invalid_request_error',
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+  });
+  try {
+    const image = (await (
+      await f.request(`${f.base}/attachments`, 'POST', {
+        name: 'photo.png',
+        mediaType: 'image/png',
+        data: 'YWJj',
+      })
+    ).json()) as ConversationAttachment;
+    const message = await submit(f, 'Read this', 'image', [image]);
+    expect(await f.complete(message.id)).toMatchObject({
+      state: 'failed',
+      error: expect.stringContaining('The provider rejected the image input.'),
+    });
+  } finally {
+    f.close();
+  }
+});
 
 test('unknown and foreign agent attachment IDs fail before task admission or backend startup', async () => {
   const { FakeAgent } = await import('@ovh/agents');

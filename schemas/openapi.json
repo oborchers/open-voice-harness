@@ -11937,6 +11937,10 @@
             "type": "boolean",
             "description": "Stream text by default. Set false for a single response body."
           },
+          "image_input": {
+            "type": "boolean",
+            "description": "Set false for a text-only model or endpoint. Omit to use provider support."
+          },
           "temperature": {
             "type": "number"
           },
@@ -14464,6 +14468,27 @@
           },
           "call": {
             "$ref": "#/components/schemas/LiveSelectionStatus"
+          },
+          "typedInput": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "direct": {
+                "type": "boolean"
+              },
+              "model": {
+                "type": "string"
+              },
+              "selectable": {
+                "const": true
+              },
+              "problem": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "direct"
+            ]
           },
           "applies": {
             "const": "next-call"

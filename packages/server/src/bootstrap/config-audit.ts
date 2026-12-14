@@ -2,7 +2,12 @@ import type { LiveSelectionChanges } from './live-selection-changes';
 import type { configuration } from './configuration';
 import type { liveSettings } from './live-settings';
 import type { Store } from '@ovh/core';
-import type { ApprovalSettings, EffectiveConfig, SessionId } from '@ovh/core/contracts';
+import type {
+  ApprovalSettings,
+  EffectiveConfig,
+  LiveSettings,
+  SessionId,
+} from '@ovh/core/contracts';
 
 function configFields(before: unknown, after: unknown, at = ''): string[] {
   if (JSON.stringify(before) === JSON.stringify(after)) return [];
@@ -55,22 +60,26 @@ export function auditedSettings(
   config: EffectiveConfig,
   store: Store,
   current: () => SessionId,
-  selection: LiveSelectionChanges,
+  context: {
+    selection: LiveSelectionChanges;
+    typedInput(id: SessionId): LiveSettings['typedInput'];
+  },
 ) {
+  const { selection, typedInput } = context;
   return {
     liveSettings: {
       async get(includeCatalog?: boolean) {
         const id = current();
         const value = await settings.get(includeCatalog);
         const call = selection.get(id);
-        return { ...value, ...(call ? { call } : {}) };
+        return { ...value, ...(call ? { call } : {}), typedInput: typedInput(id) };
       },
       async set(value: Parameters<typeof settings.set>[0], includeCatalog?: boolean) {
         const before = structuredClone(config.values);
         const id = current();
         const result = await settings.set(value, selection.onSave(id), includeCatalog);
         auditConfig(store, id, before, config.values);
-        return result;
+        return { ...result, typedInput: typedInput(id) };
       },
     },
     earconSettings: {

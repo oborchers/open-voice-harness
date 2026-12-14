@@ -1712,6 +1712,10 @@ export interface ModelConfig {
    * Stream text by default. Set false for a single response body.
    */
   stream?: boolean;
+  /**
+   * Set false for a text-only model or endpoint. Omit to use provider support.
+   */
+  image_input?: boolean;
   temperature?: number;
   top_p?: number;
   top_k?: number;
@@ -4386,6 +4390,12 @@ export interface LiveSettings {
   };
   adapters: LiveAdapterSettings[];
   call?: LiveSelectionStatus;
+  typedInput?: {
+    direct: boolean;
+    model?: string;
+    selectable?: true;
+    problem?: string;
+  };
   applies: "next-call";
 }
 /**

@@ -3,7 +3,8 @@ import { internalEnvelope, effectiveConfig } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { AttachmentContent } from '@ovh/core/contracts';
 import { modelMessages } from '../../packages/live/src/model-messages';
-import { typedModel } from '../../packages/server/src/bootstrap/typed-model';
+import { requireTextModel, typedModelRoute } from '../../packages/server/src/bootstrap/typed-model';
+import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { scriptedAgent, launch, submission } from './agent-helper';
 import { modelTurn } from '../model-turn';
 import { rejects } from '../rejections';
@@ -63,16 +64,42 @@ test('ACP prompt carries image content and file resources, and idempotency inclu
   }
 });
 
-test('text inference requires the profile dispatcher and does not resolve its key eagerly', () => {
+test('a configured dispatcher does not resolve its key eagerly', () => {
   const profile = effectiveConfig([], false).values.profile;
-  expect(() => typedModel(profile, { home: '/test' })).toThrow('require');
+  profile.live.adapter = 'fake';
+  const live = liveRegistry().resolveLive(profile);
   for (const dispatcher of [
     { adapter: 'openai', model: 'test', api_key: 'env:FIXTURE' },
     { adapter: 'openai-compatible', model: 'test', base_url: 'http://127.0.0.1:1' },
   ])
-    expect(typeof typedModel({ ...profile, dispatcher }, { home: '/test' }).turn).toBe('function');
+    expect(
+      typeof requireTextModel(typedModelRoute({ ...profile, dispatcher }, live, { home: '/test' }))
+        .turn,
+    ).toBe('function');
 });
 
+test('a text-only model rejects current images and keeps references to earlier images', () => {
+  const image = attachments()[0]!;
+  expect(() =>
+    modelMessages({ ...modelTurn(), attachments: [image] }, 'openai', true, [], false),
+  ).toThrow('The selected text model cannot read images');
+  const messages = modelMessages(
+    modelTurn(),
+    'openai',
+    true,
+    [
+      {
+        ...image,
+        historical: true,
+        load: () => {
+          throw new Error('Text-only model loaded an image');
+        },
+      },
+    ],
+    false,
+  );
+  expect(JSON.stringify(messages)).toContain(image.attachment.id);
+});
 test('builtin agents forward attachment parts through their existing model loop', async () => {
   const { builtinHarness, turns } = await import('../builtin-helper');
   const seen: import('@ovh/core/contracts').ModelTurn[] = [];

@@ -35,10 +35,12 @@ function Field({
   draft,
   disabled,
   placeholder,
+  sendDisabled,
 }: {
   draft: Draft;
   disabled: boolean;
   placeholder: string;
+  sendDisabled: boolean;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [wrapped, setWrapped] = useState(false);
@@ -69,7 +71,7 @@ function Field({
       onKeyDown={(event) => {
         if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
         event.preventDefault();
-        draft.send();
+        if (!sendDisabled) draft.send();
       }}
       className={cn(
         'max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50',
@@ -180,6 +182,10 @@ function Mute({ muted, toggle }: { muted: boolean; toggle: (() => void) | undefi
 export function Composer(props: ComposerProps) {
   const { draft, bare, busy = false } = props;
   const content = !!draft.text.trim() || !!draft.files.length;
+  const typed = props.livePreferences?.settings?.typedInput;
+  const direct = props.inCall && typed?.direct && !draft.files.length;
+  const problem = props.asked || direct ? undefined : typed?.problem;
+  const sendDisabled = busy || draft.sending || !!problem;
   return (
     <div
       className={cn(
@@ -188,6 +194,11 @@ export function Composer(props: ComposerProps) {
       )}
     >
       <Status {...props} />
+      {problem && (
+        <p role="status" className="mx-auto max-w-3xl px-2 text-sm text-muted">
+          {problem}
+        </p>
+      )}
       {(props.inCall || props.start || props.stopMessage) && (
         <div
           className="flex flex-wrap justify-center gap-2"
@@ -204,27 +215,31 @@ export function Composer(props: ComposerProps) {
           <AttachMenu
             touch={props.touch}
             accept={draft.accept}
-            disabled={busy || draft.sending || !!props.asked}
+            disabled={busy || draft.sending || !!props.asked || !!typed?.problem}
             add={draft.add}
           />
-          <Field draft={draft} disabled={busy} placeholder={placeholder(props)} />
+          <Field
+            draft={draft}
+            disabled={busy}
+            placeholder={placeholder(props)}
+            sendDisabled={sendDisabled}
+          />
           {content && (
-            <IconButton
-              label="Send"
-              variant="primary"
-              onClick={draft.send}
-              disabled={draft.sending || busy}
-            >
+            <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
               <ArrowUp className="size-5" />
             </IconButton>
           )}
         </div>
-        {props.livePreferences && (
+        {props.livePreferences && !props.asked && !direct && (!typed || typed.selectable) && (
           <ReasoningPicker
             preferences={props.livePreferences}
             inCall={props.inCall}
             disabled={busy}
+            textOnly={!!typed}
           />
+        )}
+        {typed?.model && !typed.selectable && !direct && !props.asked && (
+          <p className="truncate px-4 pb-2 text-sm text-muted">{typed.model}</p>
         )}
       </div>
     </div>

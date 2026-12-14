@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Typed messages can use the selected GPT-Live Responses model without a separate dispatcher. The composer shows the text route before sending, and image attachments reach models that support them. An explicit dispatcher still takes priority for separate text replies.
+
 ## v0.7.0
 
 Questions to other sessions run as MCP Tasks, so answers reach the right conversation even after a hangup or restart.

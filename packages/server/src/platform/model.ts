@@ -3,7 +3,7 @@ import { secretStore, validateSecretName } from './secrets';
 import type { SecretOptions } from './secrets';
 
 // The inference controller owns the deadline, including slow response headers.
-const modelHttp: ModelHttp = (url, init) => fetch(url, { ...init, timeout: false });
+export const modelHttp: ModelHttp = (url, init) => fetch(url, { ...init, timeout: false });
 
 /** No environment fallback inside SDK adapters, even when the local endpoint is unauthenticated. */
 export function modelAccess(

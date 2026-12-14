@@ -1,4 +1,11 @@
-import { generateText, isStepCount, jsonSchema, streamText, wrapLanguageModel } from 'ai';
+import {
+  APICallError,
+  generateText,
+  isStepCount,
+  jsonSchema,
+  streamText,
+  wrapLanguageModel,
+} from 'ai';
 import type { LanguageModel, ToolSet } from 'ai';
 import { InputError } from '@ovh/core/contracts';
 import { modelCapabilities } from './model-capabilities';
@@ -72,7 +79,7 @@ export function sdkModelProvider(options: {
     const request = {
       model,
       system: input.instructions,
-      messages: modelMessages(input, config.adapter, responses, sources),
+      messages: modelMessages(input, config.adapter, responses, sources, config.image_input),
       tools: modelTools(input.tools),
       ...generationSettings(config),
       ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
@@ -80,15 +87,39 @@ export function sdkModelProvider(options: {
       stopWhen: isStepCount(1),
       abortSignal: signal,
     };
-    return config.stream === false
-      ? singleResponse(request, externalChat, responses)
-      : streamedResponse(request, { externalChat, responses, ...(onText ? { onText } : {}) });
+    const result =
+      config.stream === false
+        ? singleResponse(request, externalChat, responses)
+        : streamedResponse(request, { externalChat, responses, ...(onText ? { onText } : {}) });
+    return result.catch((error: unknown) => {
+      if (rejectsImages(error) && hasImages(input, sources))
+        throw new InputError(
+          'The provider rejected the image input. Choose a text model that supports images, or check the image format and resend.',
+        );
+      throw error;
+    });
   }
   return {
     capabilities: (signal) => modelCapabilities(config, options.http, signal),
     turn,
     turnWithAttachments: turn,
   };
+}
+
+function rejectsImages(error: unknown): boolean {
+  return (
+    APICallError.isInstance(error) &&
+    [400, 415, 422].includes(error.statusCode ?? 0) &&
+    /image|vision/i.test(error.message)
+  );
+}
+
+function hasImages(input: ModelTurn, sources: readonly ModelAttachmentSource[] | undefined) {
+  const image = ({
+    attachment,
+  }: ModelAttachmentSource | NonNullable<ModelTurn['attachments']>[number]) =>
+    attachment.kind === 'image';
+  return input.attachments?.some(image) || sources?.some(image);
 }
 
 type Request = Parameters<typeof generateText>[0];

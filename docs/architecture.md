@@ -11,7 +11,7 @@ browser disconnects or the voice provider closes.
 | Role        | Responsibility                                                                                                                                                               |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Voice       | Listens and speaks through the selected Live adapter.                                                                                                                        |
-| Dispatcher  | Selects tools and formulates tasks. GPT-Live Responses delegation uses the adapter's `responsesModel`. Client delegation and separate text replies use `profile.dispatcher`. |
+| Dispatcher  | Selects tools and formulates tasks. Client delegation requires `profile.dispatcher`. Separate text replies prefer the dispatcher and can use GPT-Live's `responsesModel` as a fallback. |
 | Agent       | Executes a task through a configured backend. Its task model can differ from both Voice and Dispatcher.                                                                      |
 | Effect gate | Validates and authorizes local calls. Model-generated effects use its durable call journal.                                                                                  |
 

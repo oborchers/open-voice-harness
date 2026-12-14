@@ -173,18 +173,21 @@ export class TypedConversation {
   private get canInject(): boolean {
     return this.options.live.capabilities.contextInjection !== 'unsupported';
   }
+  canDeliverLiveText(): boolean {
+    const { live, liveReply } = this.options;
+    const mode = live.capabilities.typedInput;
+    return (
+      this.options.audio().callState.active &&
+      !!live.sendText &&
+      mode !== 'text-model' &&
+      (mode !== 'acknowledged' || !!liveReply?.().trim())
+    );
+  }
   private async deliverLiveText(message: TypedMessage, signal: AbortSignal): Promise<boolean> {
     const { live } = this.options;
     const reply = profileText(this.options.liveReply?.() ?? '');
     const acknowledged = live.capabilities.typedInput === 'acknowledged';
-    if (
-      message.input.attachments?.length ||
-      !this.options.audio().callState.active ||
-      live.capabilities.typedInput === 'text-model' ||
-      (acknowledged && !reply.trim()) ||
-      !live.sendText
-    )
-      return false;
+    if (message.input.attachments?.length || !this.canDeliverLiveText()) return false;
     const ready = await this.options.audio().waitForReady(signal);
     signal.throwIfAborted();
     if (!ready)

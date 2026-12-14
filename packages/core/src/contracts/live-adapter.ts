@@ -7,6 +7,7 @@ import type {
   LiveAdapterDescriptor,
   LiveCapabilities,
   LiveConnect,
+  ModelConfig,
   ProfileText,
   TaskText,
 } from './generated';
@@ -63,6 +64,7 @@ export interface ResolvedLive {
   detection: LiveDetection;
   connection: LiveConnectionConfig;
   delegationSelection?: LiveDelegationSelection;
+  textModel?: { config: ModelConfig; credentialSlot: string };
   capabilities: LiveCapabilities;
   offerTools: boolean;
   hostedTools: readonly string[];

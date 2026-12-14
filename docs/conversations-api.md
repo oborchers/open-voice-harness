@@ -172,10 +172,24 @@ returns 409 while typed work is unfinished. Restart marks unfinished work
 `interrupted` without repeating a potentially executed effect. Send a new key
 to explicitly continue after inspecting the previous result.
 
-Without a call, the configured text backend answers without opening audio.
-Text inference requires `profile.dispatcher` and uses its own credential.
-A live adapter that accepts text directly can accept a typed message without
-running inference through the dispatcher. Tool calls use the core effect gate
+Without a call, the text model answers without opening audio. An explicit
+`profile.dispatcher` takes priority and uses its own credential. Otherwise, OVH
+uses the selected Live adapter's text model when the adapter supplies one.
+GPT-Live in Responses mode uses `responsesModel`, `responsesEffort` and its Live
+credential for the separate OpenAI Responses request. Leaving the effort unset
+uses the provider default. While a call is active, a change to the selected
+adapter takes effect for typed messages after the call ends.
+
+The composer shows the model that will handle separate text inference. It
+offers model and effort choices when the selected adapter supplies that model
+and lets OVH change it. `GET /v1/settings/live` reports this route in
+`typedInput`, including whether the current call can accept plain typed text
+directly. If the route needs a text model and there is none, the composer
+explains how to configure one and disables sending. The message API reports the
+same explanation if a client submits anyway.
+
+A live adapter that accepts text directly can accept a plain typed message
+during a call. Separate text inference uses the core effect gate
 and existing hooks, tool policies and agent permission requests. During a call,
 typed tool calls use the policy selected when the call began.
 
@@ -188,8 +202,9 @@ the shared transcript and summary, including the typed portion.
 
 During a Gemini Live call, OVH sends plain typed messages directly as live
 text. It waits up to five seconds for the provider during setup or reconnection.
-Gemini handles its response as part of the call. Messages with attachments use
-the text backend and show its answer in the thread.
+Gemini handles its response as part of the call. OVH's Gemini Live adapter
+does not supply a separate text model. Configure a dispatcher for text outside
+a call and for messages with attachments. The text reply appears in the thread.
 
 GPT-Live reports `imageInput: false`. Images always go to the text backend,
 including during calls. OVH does not send an undocumented image event to the
@@ -214,8 +229,11 @@ Encoded request bytes and decoded file bytes are bounded. The server stores
 files below its local state directory, under generated conversation and upload
 IDs. Supplied filenames are metadata. Conversation deletion removes the files.
 
-The text model receives actual image/file content accompanied by an external
-envelope. An `agent_submit` tool call can include `attachments` with upload IDs.
+The text model receives image bytes accompanied by an external envelope.
+An image rejected by the text provider produces a visible error. For a known
+text-only dispatcher, set `image_input = false` to reject a new image before
+sending it. Prior images remain available by reference in that mode.
+An `agent_submit` tool call can include `attachments` with upload IDs.
 OVH resolves them only within that conversation. ACP receives image content
 parts or embedded file resources. Builtin agents receive the same model
 attachment parts. No attachment becomes a trusted profile instruction.

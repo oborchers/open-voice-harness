@@ -894,6 +894,46 @@ function reasonSelect(label: string) {
   return document.querySelector<HTMLElement>(`[role=dialog] [aria-label="${label}"]`)!;
 }
 
+test('the composer shows the server text route and blocks sending when no model is available', async () => {
+  const app = fakes();
+  reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  const problem = 'Configure a text model for the selected voice adapter.';
+  app.ports.api.liveSettings = async () => ({
+    ...(await read()),
+    typedInput: { direct: false, problem },
+  });
+  await render(app);
+  expect(page()).toContain(problem);
+  expect(named('Choose reasoning model and effort')).toBeUndefined();
+  const field = document.querySelector<HTMLTextAreaElement>('textarea')!;
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      field,
+      'Hello',
+    );
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect((get('Send') as HTMLButtonElement).disabled).toBe(true);
+  await push(() =>
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+  );
+  expect(field.value).toBe('Hello');
+});
+
+test('the composer shows an explicit dispatcher as a fixed model', async () => {
+  const app = fakes();
+  reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async () => ({
+    ...(await read()),
+    typedInput: { direct: false, model: 'dispatcher-fixture' },
+  });
+  await render(app);
+  expect(page()).toContain('dispatcher-fixture');
+  expect(named('Choose reasoning model and effort')).toBeUndefined();
+});
+
 test('the composer exposes reasoning only for Responses and saves compatible model and effort choices', async () => {
   const app = fakes();
   const f = reasoningFixture(app, { responsesEffort: 'none' });

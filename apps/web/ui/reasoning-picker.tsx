@@ -13,15 +13,17 @@ export function ReasoningPicker({
   preferences,
   inCall,
   disabled,
+  textOnly,
 }: {
   preferences: LivePreferences;
   inCall: boolean;
   disabled: boolean;
+  textOnly: boolean;
 }) {
   const { settings, save, status } = preferences;
   const reasoning = reasoningSettings(settings);
   if (!reasoning) return null;
-  const result = inCall ? settings?.call : undefined;
+  const result = inCall && !textOnly ? settings?.call : undefined;
   const switching = status.busy || result?.status === 'pending';
   const label = result?.previousModel
     ? modelLabel(reasoning, result.previousModel)
@@ -49,8 +51,10 @@ export function ReasoningPicker({
           >
             <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
             <div className="space-y-1 border-t border-line pt-3 text-xs text-muted">
-              <p>{inCall ? 'Applies from the next answer' : 'Applies to the next call'}</p>
-              {inCall && <p>A running answer may finish with the previous model.</p>}
+              <p>
+                {textOnly || inCall ? 'Applies from the next answer' : 'Applies to the next call'}
+              </p>
+              {(inCall || textOnly) && <p>A running answer may finish with the previous model.</p>}
             </div>
           </Popover.Content>
         </Popover.Portal>
