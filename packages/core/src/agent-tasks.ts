@@ -10,6 +10,7 @@ import {
   terminal,
   usageData,
   usageFields,
+  usesStoredResult,
 } from './agent-task-metadata';
 import { requestCancellation } from './agent-cancellation';
 import { forwardFollowUp, steeringBackend } from './agent-follow-up';
@@ -367,7 +368,8 @@ export class AgentTasks {
   async fetchResult(taskId: TaskId): Promise<StoredTaskResult> {
     const task = this.task(taskId),
       target = this.forTask(task);
-    if (usesStoredResult(task, target)) return this.result(taskId);
+    if (usesStoredResult(task.state, target.backend.capabilities.recovery))
+      return this.result(taskId);
     const result = await target.backend.result(taskId);
     return this.refresh(task, result);
   }
@@ -380,7 +382,8 @@ export class AgentTasks {
   async status(taskId: TaskId): Promise<StoredTaskResult> {
     const task = this.task(taskId),
       target = this.forTask(task);
-    if (usesStoredResult(task, target)) return this.result(taskId);
+    if (usesStoredResult(task.state, target.backend.capabilities.recovery))
+      return this.result(taskId);
     if (task.state === 'cancel_requested' && task.data['backendGen'] === undefined)
       return this.result(taskId);
     const state = await target.backend.status(taskId);
@@ -600,10 +603,4 @@ export class AgentTasks {
     }
     this.closed = true;
   }
-}
-function usesStoredResult(task: Task, target: Target): boolean {
-  return (
-    ['queued', 'starting', 'completed', 'failed', 'cancelled'].includes(task.state) ||
-    (task.state === 'unknown' && target.backend.capabilities.recovery === 'lost')
-  );
 }
