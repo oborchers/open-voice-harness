@@ -115,24 +115,39 @@ async function send(page: Page, withImage: boolean) {
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 }
 
-async function expectTurn(page: Page, withImage: boolean) {
+async function expectTurn(page: Page, releaseImage: (() => void) | undefined) {
   const log = page.getByRole('log');
-  if (withImage) await log.getByRole('img', { name: 'photo.png' }).waitFor();
-  await log.getByText(question, { exact: true }).waitFor();
-  await log.getByText(answer, { exact: true }).waitFor();
-  const viewport = (await log.locator('..').boundingBox())!;
-  const rows = [
-    log.getByText(question, { exact: true }),
-    log.getByText(answer, { exact: true }),
-    ...(withImage ? [log.getByRole('img', { name: 'photo.png' })] : []),
-  ];
-  for (const row of rows) {
-    const bounds = (await row.boundingBox())!;
-    expect(bounds.y).toBeGreaterThanOrEqual(viewport.y);
-    expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.y + viewport.height);
+  const message = log.getByText(question, { exact: true });
+  const reply = log.getByText(answer, { exact: true });
+  await message.waitFor();
+  await reply.waitFor();
+  let photo;
+  if (releaseImage) {
+    const image = log.getByRole('img', { name: 'photo.png' });
+    await image.waitFor({ state: 'attached' });
+    expect(await image.evaluate((img: HTMLImageElement) => img.complete)).toBe(false);
+    photo = await image.elementHandle();
+    releaseImage();
   }
-  expect(await log.getByText(question, { exact: true }).count()).toBe(1);
-  expect(await log.getByText(answer, { exact: true }).count()).toBe(1);
+  // Image decode changes the content height. Check the rendered frame after the viewport follows.
+  await page.waitForFunction(
+    ({ viewport, message, reply, photo }) => {
+      if (photo && (!(photo instanceof HTMLImageElement) || !photo.naturalWidth)) return false;
+      const { top, bottom } = viewport.getBoundingClientRect();
+      return [message, reply, ...(photo ? [photo] : [])].every((row) => {
+        const bounds = row.getBoundingClientRect();
+        return bounds.height > 0 && bounds.top >= top && bounds.bottom <= bottom;
+      });
+    },
+    {
+      viewport: await log.locator('..').elementHandle(),
+      message: await message.elementHandle(),
+      reply: await reply.elementHandle(),
+      photo,
+    },
+  );
+  expect(await message.count()).toBe(1);
+  expect(await reply.count()).toBe(1);
 }
 
 for (const provider of ['GPT-Live', 'Gemini Live']) {
@@ -141,6 +156,7 @@ for (const provider of ['GPT-Live', 'Gemini Live']) {
       const browser = await chromium.launch();
       const f = fixture(provider === 'Gemini Live');
       const releaseSnapshot = Promise.withResolvers<void>();
+      let imageLoad = Promise.withResolvers<void>();
       try {
         const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
         page.setDefaultTimeout(5000);
@@ -173,19 +189,26 @@ for (const provider of ['GPT-Live', 'Gemini Live']) {
           await releaseSnapshot.promise;
           await route.continue().catch(() => {});
         });
+        if (withImage)
+          await page.route('**/v1/conversations/*/attachments/*', async (route) => {
+            await imageLoad.promise;
+            await route.continue().catch(() => {});
+          });
         await send(page, withImage);
         const log = page.getByRole('log');
         await log.getByText(question, { exact: true }).waitFor();
         await log.getByText('Answer', { exact: true }).waitFor();
         f.peer.release();
-        await expectTurn(page, withImage);
+        await expectTurn(page, withImage ? imageLoad.resolve : undefined);
         expect(f.peer.requests).toHaveLength(1);
         releaseSnapshot.resolve();
         await page.unroute(snapshotPath);
+        imageLoad = Promise.withResolvers<void>();
         await page.reload();
         await page.getByRole('button', { name: opening, exact: true }).click();
-        await expectTurn(page, withImage);
+        await expectTurn(page, withImage ? imageLoad.resolve : undefined);
       } finally {
+        imageLoad.resolve();
         releaseSnapshot.resolve();
         await browser.close();
         f.close();
