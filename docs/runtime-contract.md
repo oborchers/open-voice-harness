@@ -1953,8 +1953,8 @@ Run `ovh mcp login <server> [--home <path>]` on the host running OVH. It opens
 the browser there and waits for sign-in. Use `--no-browser` to print the link. If the browser cannot reach the local
 listener, paste the full callback URL into the terminal prompt. The server must have `oauth = true`.
 OVH uses the MCP server's advertised OAuth metadata. A broker can handle
-dynamic client registration and then delegate sign-in to Google. A registration
-is reused for subsequent logins until removed with the grant. A server
+dynamic client registration and then delegate sign-in to Google. Subsequent
+logins can reuse a saved registration for the same callback URI. A server
 that requires pre-registered clients needs a public client ID and its
 registered loopback redirect.
 
@@ -1979,6 +1979,8 @@ OpenID Connect deployment. On a direct loopback browser, it uses the current
 browser origin with the same path. The provider must accept that exact callback.
 Register it with providers that require a pre-registered client. The
 `oauth_redirect_uri` setting applies to the command line and voice login.
+When the provider uses dynamic client registration, switching between browser
+and command-line sign-in registers a new client for the different callback URI.
 Providers that only accept a separate loopback callback can still use
 `ovh mcp login` on the host. A browser sign-in expires after five minutes.
 

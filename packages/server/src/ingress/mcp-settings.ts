@@ -2,7 +2,7 @@ import { parseMcpServerInput } from '@ovh/core';
 import type { McpSettings, McpSignIn, McpSignOut, RuntimeConfig } from '@ovh/core/contracts';
 import { cookie, type BrowserAuth } from './browser-auth';
 import { readJson } from './request-json';
-import { directLoopback } from './security';
+import { directLoopbackOrigin } from './security';
 import { validIdentity, type CredentialLifetime, type RequestIdentity } from './credentials';
 
 const base = '/v1/settings/mcp';
@@ -70,8 +70,7 @@ export async function mcpSettingsRoute(request: Request, context: Context): Prom
 
 function browserOrigin(request: Request, { server, identity, peer }: Context): string | undefined {
   if (identity.kind === 'operator') return new URL(server.public_url!).origin;
-  if (identity.kind === 'local' && directLoopback(request, server.host, peer))
-    return `http://${request.headers.get('host')}`;
+  if (identity.kind === 'local') return directLoopbackOrigin(request, server, peer);
 }
 
 const cookieName = (state: string) => `ovh_mcp_${state}`;
