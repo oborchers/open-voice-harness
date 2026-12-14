@@ -13,6 +13,7 @@ export type Operation =
   | 'setup-read'
   | 'setup-write'
   | 'unlock'
+  | 'mcp-settings'
   | 'login'
   | 'account'
   | 'oauth'
@@ -33,6 +34,10 @@ const operations = new Map<string, Operation>([
   ['GET /v1/settings/live', 'operator'],
   ['GET /v1/settings/effective', 'operator'],
   ['GET /v1/settings/rule-files', 'operator'],
+  ['GET /v1/settings/mcp', 'mcp-settings'],
+  ['POST /v1/settings/mcp/sign-in', 'mcp-settings'],
+  ['POST /v1/settings/mcp/sign-out', 'mcp-settings'],
+  ['GET /v1/settings/mcp/callback', 'mcp-settings'],
   ['PUT /v1/settings/live', 'operator'],
   ['GET /v1/settings/approvals', 'operator'],
   ['PUT /v1/settings/approvals', 'operator'],
@@ -110,6 +115,7 @@ const browserOperations = new Set<Operation>([
   'secrets',
   'setup-read',
   'unlock',
+  'mcp-settings',
   'login',
   'account',
 ]);

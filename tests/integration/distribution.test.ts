@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import {
   mkdtempSync,
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { nativeTarget } from '../../scripts/distribution';
 import { smokeArchive, smokeExecutable } from '../../scripts/distribution-smoke';
+import { migrations } from '../../packages/core/src/migrations';
 
 const asset = `ovh-${nativeTarget()}.tar.gz`;
 const archive = resolve(`dist/distribution/${asset}`);
@@ -21,6 +23,39 @@ const installer = resolve('install/ovh-installer.sh');
 test('compiled archive runs outside the checkout with all assets, durable restart and no Bun on PATH', async () => {
   expect(await Bun.file(archive).exists()).toBe(true);
   await smokeArchive(archive);
+}, 45000);
+
+test('the compiled archive migrates a v0.4.0 runtime database', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-compiled-migration-'));
+  try {
+    const home = join(root, 'config');
+    const state = join(home, 'state');
+    mkdirSync(state, { recursive: true });
+    expect(Bun.spawnSync(['tar', '-xzf', archive, '-C', root]).exitCode).toBe(0);
+    using db = new Database(join(state, 'runtime.sqlite'));
+    db.exec(
+      await Bun.file(new URL('../fixtures/runtime-schema-v0.4.0.sql', import.meta.url)).text(),
+    );
+    db.exec(
+      "INSERT INTO issued_tokens VALUES ('fixture-id', 'fixture-digest', 'fixture-sender', 0)",
+    );
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+
+    const child = Bun.spawnSync([join(root, 'ovh'), 'token', 'list', '--home', home], {
+      cwd: root,
+      env: { HOME: root, PATH: '/nonexistent' },
+      timeout: 15000,
+    });
+    expect(child.stderr.toString()).toBe('');
+    expect(child.exitCode).toBe(0);
+    expect(child.stdout.toString()).toBe('fixture-id\tfixture-sender\n');
+    expect(db.query('PRAGMA user_version').get()).toEqual({
+      user_version: migrations.at(-1)?.version,
+    });
+    expect(db.query('SELECT count(*) AS count FROM session_questions').get()).toEqual({ count: 0 });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }, 45000);
 
 test('a truncated installer piped into sh creates no files', async () => {

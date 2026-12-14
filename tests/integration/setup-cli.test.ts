@@ -451,7 +451,7 @@ test('doctor recommends migration for a version 1 database and leaves it untouch
   catalogMock(() => new Response(null, { status: 503 }));
   const options = { cwd: path, home: path, port: 0 };
   using db = new Database(statePath);
-  db.exec(readFileSync('tests/fixtures/runtime-schema-v1.sql', 'utf8'));
+  db.exec(readFileSync('tests/fixtures/runtime-schema-v0.3.0.sql', 'utf8'));
   const checks = await doctor(options);
   expectFailure(checks, 'version 1, expected 2');
   expectFailure(checks, 'start this version of OVH to apply migrations');

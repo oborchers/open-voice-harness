@@ -99,13 +99,15 @@ function PageHead({
         {label}
       </h2>
       <p className="text-sm text-muted">{description}</p>
-      <ul aria-label="Applies to" className="flex flex-wrap gap-2">
-        {(reasoning ? [...chips, 'Reasoning: next answer'] : chips).map((chip) => (
-          <li key={chip} className="rounded-full bg-soft px-2.5 py-0.5 text-xs text-muted">
-            {chip}
-          </li>
-        ))}
-      </ul>
+      {(chips.length > 0 || reasoning) && (
+        <ul aria-label="Applies to" className="flex flex-wrap gap-2">
+          {(reasoning ? [...chips, 'Reasoning: next answer'] : chips).map((chip) => (
+            <li key={chip} className="rounded-full bg-soft px-2.5 py-0.5 text-xs text-muted">
+              {chip}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

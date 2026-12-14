@@ -62,7 +62,7 @@ export const groups = [
         label: 'MCP servers',
         icon: Cable,
         description: 'Outside tools your assistant and agents can use.',
-        chips: ['Set in files', 'After restart'],
+        chips: [],
       },
       {
         id: 'approvals',

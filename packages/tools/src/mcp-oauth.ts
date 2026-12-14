@@ -26,7 +26,7 @@ export type McpLogin =
       status: 'needs auth';
       authorizationUrl: string;
       completion: Promise<boolean>;
-      acceptRedirect(url: string): Promise<boolean>;
+      acceptRedirect(this: void, url: string): Promise<boolean>;
     }
   | { status: 'failed' | 'unavailable' };
 
@@ -105,7 +105,17 @@ export class McpOAuth implements OAuthClientProvider {
     return parsed.success ? parsed.data : undefined;
   }
   saveTokens(value: OAuthTokens): void {
+    delete this.grant['expiresAt'];
+    if (value.expires_in !== undefined)
+      this.grant['expiresAt'] = this.runtime.now() + value.expires_in * 1000;
     this.save('tokens', value);
+  }
+  grantStatus() {
+    const expiresAt = this.grant['expiresAt'];
+    return {
+      signedIn: this.tokens() !== undefined,
+      ...(typeof expiresAt === 'number' && Number.isFinite(expiresAt) ? { expiresAt } : {}),
+    };
   }
   private save(key: string, value: unknown): void {
     this.grant[key] = JSON.parse(JSON.stringify(value)) as JsonValue;
@@ -192,7 +202,7 @@ export class McpOAuth implements OAuthClientProvider {
     return this.tokens()!.access_token;
   }
 
-  async login(signal?: AbortSignal): Promise<McpLogin> {
+  async login(signal?: AbortSignal, browserRedirect?: string): Promise<McpLogin> {
     signal?.throwIfAborted();
     const controller = new AbortController();
     const completion = Promise.withResolvers<boolean>();
@@ -202,7 +212,7 @@ export class McpOAuth implements OAuthClientProvider {
     const prepare = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     try {
       const receive = await this.runtime.withGrantLock(this.source.name, prepare, () =>
-        this.prepareLogin(prepare, controller.signal),
+        this.prepareLogin(prepare, controller.signal, browserRedirect),
       );
       return {
         status: 'needs auth',
@@ -216,7 +226,11 @@ export class McpOAuth implements OAuthClientProvider {
     }
   }
 
-  private async prepareLogin(prepare: AbortSignal, callback: AbortSignal) {
+  private async prepareLogin(
+    prepare: AbortSignal,
+    callback: AbortSignal,
+    browserRedirect?: string,
+  ) {
     this.load();
     const stored = { ...this.grant };
     delete this.grant['tokens'];
@@ -227,18 +241,37 @@ export class McpOAuth implements OAuthClientProvider {
     let expectedClient = stored['client'];
     const receive = (code: string, state: string) =>
       this.exchange(code, state, options, callback, expectedClient);
-    this.listener = this.bindCallback(
-      stored['tokens'] ? this.registeredRedirect() : undefined,
-      receive,
-    );
-    this.redirect = this.listener.url;
+    this.selectRedirect(stored, receive, browserRedirect);
     await this.authorize({ ...options, fetchFn: this.authFetch(prepare) });
     prepare.throwIfAborted();
     if (!stored['tokens']) {
       expectedClient = this.grant['client']!;
-      this.persist({ resource: serverUrl, client: expectedClient, redirect: this.redirect });
+      this.persist({
+        resource: serverUrl,
+        client: expectedClient,
+        redirect: this.redirect,
+        ...(browserRedirect ? { browser: true } : {}),
+      });
     }
     return receive;
+  }
+
+  private selectRedirect(
+    stored: Grant,
+    receive: (code: string, state: string) => Promise<boolean>,
+    browserRedirect?: string,
+  ): void {
+    const registered = stored['tokens'] ? this.registeredRedirect() : undefined;
+    if (browserRedirect) {
+      if (registered !== browserRedirect) delete this.grant['client'];
+      this.grant['browser'] = true;
+      this.redirect = browserRedirect;
+      return;
+    }
+    if (stored['browser'] === true) delete this.grant['client'];
+    delete this.grant['browser'];
+    this.listener = this.bindCallback(stored['browser'] === true ? undefined : registered, receive);
+    this.redirect = this.listener.url;
   }
 
   private bindCallback(

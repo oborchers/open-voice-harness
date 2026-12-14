@@ -397,6 +397,31 @@ test('only the signed-in browser operator can cancel a running text response', a
   expect(await message.json()).toMatchObject({ id, state: 'interrupted' });
 });
 
+test('agent and OAuth client tokens cannot change an MCP server sign-in', async () => {
+  const f = fixture();
+  const local = createToken(f.options, 'local-agent', true);
+  const app = launch(f);
+  const exchange = await authorize(app, await client(app));
+  const { access_token } = await tokens(await app.request('/token', form(exchange)));
+  const contentType = { 'Content-Type': 'application/json' };
+  const input = { method: 'POST', body: JSON.stringify({ server: 'fixture' }) };
+  for (const action of ['sign-in', 'sign-out']) {
+    const path = `/v1/settings/mcp/${action}`;
+    for (const token of [local, access_token]) {
+      const request = await app.request(path, {
+        ...input,
+        headers: { ...contentType, ...authorization(token), Origin: origin },
+      });
+      expect(request.status).toBe(401);
+    }
+    const request = await fetch(new URL(path, app.runtime.apiUrl), {
+      ...input,
+      headers: { ...contentType, ...authorization(local) },
+    });
+    expect(request.status).toBe(404);
+  }
+});
+
 test('one OAuth access token reaches MCP and REST through discovery, registration, OIDC, consent and PKCE', async () => {
   const f = fixture();
   const local = createToken(f.options, 'local-agent');

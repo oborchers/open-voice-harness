@@ -289,6 +289,18 @@ test('capability settings use their own server routes', async () => {
   ]);
 });
 
+test('MCP settings send only the configured server name with each write', async () => {
+  const { sent, api } = server(() => Response.json({}));
+  await api.mcpSettings();
+  await api.mcpSignIn('linear');
+  await api.mcpSignOut('linear');
+  expect(sent.map((item) => [item.path, item.method, item.body])).toEqual([
+    ['/v1/settings/mcp', 'GET', undefined],
+    ['/v1/settings/mcp/sign-in', 'POST', JSON.stringify({ server: 'linear' })],
+    ['/v1/settings/mcp/sign-out', 'POST', JSON.stringify({ server: 'linear' })],
+  ]);
+});
+
 test('sound settings stay on the server settings route', async () => {
   const { sent, api } = server(() => Response.json({ values: {} }));
   await api.earconSettings();
@@ -353,6 +365,8 @@ test('the route changes the address without a reload and goes back only within t
   let went = 0;
   const view = {
     location: {
+      search: '?signin=ok',
+      assign: (url: string) => paths.push(url),
       get pathname() {
         return paths.at(-1)!;
       },
@@ -391,6 +405,9 @@ test('the route changes the address without a reload and goes back only within t
   route.home();
   // The first visit was inside settings, so there is no start view to step back to.
   expect([route.path(), went]).toEqual(['/', 1]);
+  expect(route.search()).toBe('?signin=ok');
+  route.navigate('https://example.test/authorize');
+  expect(route.path()).toBe('https://example.test/authorize');
   unwatch();
   expect(popped.size).toBe(0);
 });
