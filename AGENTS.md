@@ -1,7 +1,7 @@
 # Engineering
 
 Use Bun 1.4.5. Run `bun install --frozen-lockfile` and `bun run check`.
-GitHub Actions runs the required check on Linux and macOS for pull requests
+GitHub Actions runs the required check on Linux for pull requests
 and pushes to main. Installation leaves Git hooks alone. The local pre-push
 hook is optional. See the [contribution guide](CONTRIBUTING.md#optional-pre-push-hook)
 to enable it. Preserve any existing hook policy and never bypass an active hook.

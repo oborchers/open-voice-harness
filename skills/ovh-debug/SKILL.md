@@ -68,6 +68,6 @@ Use Bun 1.4.5 and run `bun install --frozen-lockfile` and `bun run check`.
 The local pre-push hook is optional. Review the diff for private diagnostic
 data. Push the branch to a writable remote or your fork and open a pull
 request targeting upstream `main` with `gh pr create`. GitHub Actions runs
-the required checks on Linux and macOS.
+the required check on Linux.
 Explain the cause and the fix, link the issue, and include the verification
 results and any observations still missing.
