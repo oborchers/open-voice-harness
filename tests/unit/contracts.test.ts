@@ -108,6 +108,7 @@ test('configuration precedence preserves per-leaf provenance and replaces arrays
     port: 4,
     api_scope: 'loopback',
     api_port: 0,
+    audio_websocket_idle_seconds: 60,
   });
   expect(config.values.trusted_folders).toEqual(['/b']);
   expect(config.origins['server.port']).toBe('command-line');

@@ -1,0 +1,225 @@
+import { parseAudioControl } from '@ovh/core';
+import { decodeAudio, InputError } from '@ovh/core/contracts';
+import type { Store } from '@ovh/core';
+import type {
+  AudioControl,
+  AudioPacket,
+  ClientLease,
+  ClientLink,
+  LiveAdapter,
+  ResolvedLive,
+  Session,
+  SessionId,
+} from '@ovh/core/contracts';
+
+import { connectionSignal } from './relay-output';
+
+export class AudioFrameError extends Error {}
+
+function readAudioControl(data: string) {
+  let value: unknown;
+  try {
+    value = JSON.parse(data);
+  } catch {
+    // JSON parser messages can quote the input.
+    throw new AudioFrameError('Malformed control JSON');
+  }
+  try {
+    return parseAudioControl(value);
+  } catch {
+    throw new AudioFrameError('Invalid audio control fields');
+  }
+}
+
+function readAudioPacket(data: Uint8Array) {
+  try {
+    return decodeAudio(data);
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new AudioFrameError('Malformed PCM header JSON');
+    if (!(error instanceof InputError)) throw error;
+    throw new AudioFrameError(error.message);
+  }
+}
+
+/** Count a burst of invalid frames per socket without accumulating isolated errors. */
+class AudioFrameErrors {
+  private readonly times = new WeakMap<ClientLink, number[]>();
+
+  add(link: ClientLink, now: number): number {
+    const recent = (this.times.get(link) ?? []).filter((time) => now - time < 10_000);
+    recent.push(now);
+    this.times.set(link, recent);
+    return recent.length;
+  }
+}
+
+type DisconnectReason = 'transport_lost' | 'invalid_audio_control';
+type TerminalRecovery = 'invalid_audio_control' | 'provider_unavailable';
+
+export class AudioChannel {
+  private readonly frameErrors = new AudioFrameErrors();
+  private readonly pending = new Map<ClientLink, number>();
+  private invalidReconnects = 0;
+  private lastInvalidAt = -Infinity;
+  private terminalRecovery: TerminalRecovery | undefined;
+  constructor(
+    private readonly options: {
+      store: Store;
+      lease: ClientLease;
+      sessionId: SessionId;
+      resolved: Pick<ResolvedLive, 'transport'>;
+    },
+    private readonly relay: {
+      status(): { active: boolean; ready: boolean };
+      control(control: AudioControl, link: ClientLink): void;
+      packet(frame: AudioPacket): void;
+      away(reason: DisconnectReason): void;
+      retry(error: string, path: string): void;
+      exhausted(): void;
+    },
+  ) {}
+
+  attach(link: ClientLink): void {
+    const { store, sessionId } = this.options;
+    this.pending.set(link, store.session(sessionId).clientGen);
+  }
+
+  expected(link: ClientLink): number | undefined {
+    return this.pending.get(link);
+  }
+
+  claim(link: ClientLink, session: Session, newCall: boolean): void {
+    const { lease } = this.options;
+    lease.current?.send(JSON.stringify(connectionSignal(session, 'taken_over')));
+    lease.attach(link);
+    this.pending.delete(link);
+    if (newCall) {
+      this.terminalRecovery = undefined;
+      this.invalidReconnects = 0;
+      this.lastInvalidAt = -Infinity;
+    }
+  }
+
+  revoke(link: ClientLink): boolean {
+    this.pending.delete(link);
+    return link === this.options.lease.current;
+  }
+
+  detach(link: ClientLink, reason: DisconnectReason = 'transport_lost'): void {
+    this.pending.delete(link);
+    const { lease } = this.options;
+    if (link !== lease.current) return;
+    this.diagnose('audio.client_away', 'relay.detach', reason, link);
+    if (lease.detach(link)) this.relay.away(reason);
+  }
+
+  send(data: string | Uint8Array): void {
+    const link = this.options.lease.current;
+    if (link && !link.send(data)) {
+      this.detach(link);
+      link.close();
+    }
+  }
+
+  reject(link: ClientLink, reason: string): void {
+    const { store, sessionId } = this.options;
+    link.send(JSON.stringify(connectionSignal(store.session(sessionId), reason)));
+    this.pending.delete(link);
+    link.close();
+  }
+
+  receive(link: ClientLink, data: string | Uint8Array): void {
+    const { lease } = this.options;
+    if (link !== lease.current && !this.pending.has(link)) return;
+    let path = typeof data === 'string' ? 'receive.control' : 'receive.pcm';
+    try {
+      if (typeof data === 'string') {
+        const control = readAudioControl(data);
+        path += `.${control.type}`;
+        if (control.type === 'hello' && this.terminalRecovery && !explicitCallStart(control))
+          return this.reject(link, this.terminalRecovery);
+        this.relay.control(control, link);
+        return;
+      }
+      if (link !== lease.current) throw new AudioFrameError('Audio before hello');
+      const frame = readAudioPacket(data);
+      path = 'receive.pcm.forward';
+      this.relay.packet(frame);
+    } catch (error) {
+      if (error instanceof AudioFrameError) this.discard(link, path, error.message);
+      else this.fail(link, path);
+    }
+  }
+
+  private discard(link: ClientLink, path: string, error: string): void {
+    const now = this.options.store.voice.now();
+    const current = link === this.options.lease.current;
+    if (current) {
+      if (now - this.lastInvalidAt >= 60_000) this.invalidReconnects = 0;
+      this.lastInvalidAt = now;
+    }
+    const count = this.frameErrors.add(link, now);
+    this.diagnose('audio.frame_discarded', path, error, link, count);
+    if (count < 3) return;
+    if (!current) return this.reject(link, 'invalid_audio_control');
+    // Allow three replacements for bad frames across the whole call.
+    if (this.invalidReconnects >= 3) return this.relay.exhausted();
+    this.invalidReconnects++;
+    // Let the browser reconnect with its existing call and resume token.
+    this.detach(link, 'invalid_audio_control');
+    link.close();
+  }
+
+  private fail(link: ClientLink, path: string): void {
+    const error = 'Unexpected audio input handler failure';
+    if (link === this.options.lease.current) return this.relay.retry(error, path);
+    this.diagnose('audio.input_failed', path, error, link);
+    this.pending.delete(link);
+    link.close();
+  }
+
+  diagnose(type: string, path: string, error: string, link?: ClientLink, count?: number): void {
+    const { store, sessionId, resolved, lease } = this.options;
+    store.recordEvent(sessionId, type, {
+      path,
+      error,
+      state: link ? (link === lease.current ? 'attached' : 'pending') : 'away',
+      ...this.relay.status(),
+      transport: resolved.transport,
+      ...(count === undefined ? {} : { count }),
+    });
+  }
+
+  finish(): void {
+    const { lease } = this.options;
+    const link = lease.current;
+    if (link && lease.detach(link)) link.close();
+  }
+
+  stopRecovery(reason: TerminalRecovery, session: Session): void {
+    this.terminalRecovery = reason;
+    this.send(JSON.stringify(connectionSignal(session, reason)));
+  }
+
+  closePending(): void {
+    for (const link of this.pending.keys()) link.close();
+    this.pending.clear();
+  }
+}
+
+export function explicitCallStart(control: Extract<AudioControl, { type: 'hello' }>): boolean {
+  return control.newStart === true && !control.resumeToken;
+}
+
+export function forwardAudio(
+  frame: AudioPacket,
+  options: { store: Store; live: LiveAdapter },
+  id: SessionId,
+  ready: boolean,
+  idle: { input(frame: AudioPacket): boolean },
+): void {
+  const { clientGen, providerGen, playbackEpoch } = frame.header;
+  if (idle.input(frame)) return;
+  if (ready && options.store.accepts(id, { clientGen, providerGen, playbackEpoch }))
+    options.live.sendAudio(frame);
+}

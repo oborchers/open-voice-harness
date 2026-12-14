@@ -271,7 +271,9 @@ test('failure and hung summarizers leave audio usable, reserve costs and abort o
   f.time.advance(5000);
   await settle();
   f.relay.receive(c.link, new Uint8Array());
-  // Invalid controls finish the relay and abort the independent request.
+  await settle();
+  expect(aborted).toBe(false);
+  f.relay.receive(c.link, JSON.stringify({ type: 'finish' }));
   await settle();
   expect(aborted).toBe(true);
   f.done();

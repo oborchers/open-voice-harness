@@ -26,7 +26,7 @@ export function runtimeListeners(
     settings.host,
     settings.port,
     lock.handler(runtimeHandler(current)),
-    audio,
+    audio && { ...audio, idleSeconds: settings.audio_websocket_idle_seconds },
   );
   let agent: ReturnType<typeof listen> | undefined;
   try {

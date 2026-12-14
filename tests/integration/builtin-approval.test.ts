@@ -7,7 +7,12 @@ import { startTestRuntime as start } from '../fixtures/runtime';
 import { client } from './live-tool-helper';
 import { virtualTime } from '../unit/time';
 
-function fixture(enabled: string[], mode = 'ask', prepare?: (root: string) => void) {
+function fixture(
+  enabled: string[],
+  mode = 'ask',
+  prepare?: (root: string) => void,
+  graceSeconds = 0,
+) {
   const root = mkdtempSync(join(tmpdir(), 'ovh-builtin-approval-'));
   const cleanup: (() => void)[] = [];
   let socket!: LiveSocketEvents;
@@ -29,6 +34,8 @@ transport="websocket"
 mode="${mode}"
 [profile.tools]
 enabled=${JSON.stringify(enabled)}
+[profile.recovery]
+graceSeconds=${graceSeconds}
 `,
   );
   const runtime = start(
@@ -267,6 +274,28 @@ test('provider replacement cancels an unanswered effect and expires its approval
     s.runtime.store.connect(sessionId, 'provider');
     expect(s.runtime.store.calls(sessionId)).toMatchObject([{ state: 'cancelled' }]);
     expect(s.runtime.store.record(requestId)).toMatchObject({ state: 'expired' });
+    expect((await s.answer(requestId, 'allow')).ok).toBe(false);
+    expect(existsSync(join(s.root, 'marker.txt'))).toBe(false);
+  } finally {
+    s.close();
+  }
+});
+
+test('a pending approval expires when the disconnected browser misses its recovery grace', async () => {
+  const s = fixture(['write'], 'ask', undefined, 1);
+  try {
+    const audio = await s.audio();
+    await s.call('write', 'write', { path: 'marker.txt', text: 'fixture' });
+    const { requestId } = s.runtime.inputs.list()[0]!;
+    const sessionId = s.runtime.store.events(0)[0]!.sessionId;
+    audio.ws.close();
+    await audio.closed;
+    expect(s.runtime.store.session(sessionId).state).toBe('client_away');
+    s.time.advance(999);
+    expect(s.runtime.store.record(requestId)?.state).toBe('open');
+    s.time.advance(1);
+    expect(s.runtime.store.session(sessionId).state).toBe('detached');
+    expect(s.runtime.store.record(requestId)?.state).toBe('expired');
     expect((await s.answer(requestId, 'allow')).ok).toBe(false);
     expect(existsSync(join(s.root, 'marker.txt'))).toBe(false);
   } finally {
