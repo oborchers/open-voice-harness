@@ -3,8 +3,8 @@ import fixture from '../mcp-tasks.json' with { type: 'json' };
 
 const base = {
   taskId: 'research-question',
-  createdAt: '2026-12-14T08:00:00+00:00',
-  lastUpdatedAt: '2026-12-14T08:00:00+00:00',
+  createdAt: new Date().toISOString(),
+  lastUpdatedAt: new Date().toISOString(),
 };
 function respond(method, params) {
   const meta = params._meta;

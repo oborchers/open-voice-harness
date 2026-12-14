@@ -51,13 +51,18 @@ export function configuration(
   home: string;
   trustedAgentFolders: ReadonlySet<string>;
   canCreateDefault: boolean;
+  warnings: string[];
 } {
   const cwd = folder(options.cwd);
   const home = options.home ?? globalFolder();
-  const global = parseConfig(readLayer(`${home}/config.toml`) ?? { config_version: 1 });
+  const warnings = new Set<string>();
+  const warn = (message: string) => {
+    warnings.add(message);
+  };
+  const global = parseConfig(readLayer(`${home}/config.toml`) ?? { config_version: 1 }, warn);
   const trusted = global.trusted_folders?.includes(cwd) ?? false;
   const project: ConfigLayer = trusted
-    ? parseConfig(readLayer(`${cwd}/.ovh/config.toml`) ?? { config_version: 1 })
+    ? parseConfig(readLayer(`${cwd}/.ovh/config.toml`) ?? { config_version: 1 }, warn)
     : ({ config_version: 1 } as const);
   const profileName = selectedProfile(options, project, global);
   const layers: Layer[] = [{ name: 'global', value: global }];
@@ -65,10 +70,11 @@ export function configuration(
   layers.push(...profiles);
   if (trusted) layers.push({ name: 'project', value: project });
   layers.push(cliLayer(options, profileName));
-  const config = effectiveConfig(layers, trusted);
+  const config = effectiveConfig(layers, trusted, warn);
   validateProfile(config.values.profile);
   return {
     config,
+    warnings: [...warnings],
     cwd,
     home,
     trustedAgentFolders: new Set([

@@ -310,7 +310,7 @@ export class McpClient {
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
-    dispatching?: (tasks: boolean, account: string) => JsonValue | void,
+    dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void,
   ): Promise<JsonValue> {
     let client: Client | undefined;
     try {
@@ -335,26 +335,31 @@ export class McpClient {
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
-    dispatching?: (tasks: boolean, account: string) => JsonValue | void,
+    dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void,
   ) {
     const july = client instanceof JulyClient && client.supportsTasks ? client : undefined;
-    const args = dispatching?.(!!july, this.taskAccount()) ?? input;
+    const account = dispatching && this.taskAccount();
+    const args = dispatching?.(!!july, account) ?? input;
     const params = { name, arguments: args as Record<string, JsonValue> };
-    if (july && dispatching) return july.taskRequest('tools/call', params, this.options(signal));
+    if (july && account) return july.taskRequest('tools/call', params, this.options(signal));
     return client.callTool(params, undefined, this.options(signal));
   }
-  taskAccount(): string {
+  taskEndpoint(): string {
+    const { transport, url, command, args } = this.source.config;
+    return this.runtime.digest.hash(JSON.stringify([transport, url, command, args]));
+  }
+  taskAccount(): string | undefined {
     this.syncGrant();
-    const { transport, url, command, args, env_vars, bearer_token_env_var } = this.source.config;
+    const { env_vars, bearer_token_env_var } = this.source.config;
     const names = bearer_token_env_var ? [bearer_token_env_var] : [...(env_vars ?? [])];
     const environment = this.runtime.environment(names);
+    const grant = this.oauth?.taskAccount();
+    if (this.oauth && grant === undefined) return;
+    if (bearer_token_env_var && !environment[bearer_token_env_var]) return;
     return this.runtime.digest.hash(
       JSON.stringify([
-        transport,
-        url,
-        command,
-        args,
-        this.oauth?.taskAccount(),
+        this.taskEndpoint(),
+        grant,
         names.sort().map((name) => [name, environment[name]]),
       ]),
     );
@@ -365,6 +370,10 @@ export class McpClient {
     signal: AbortSignal,
   ) {
     try {
+      if (this.status === 'needs auth' && this.taskAccount() !== undefined) {
+        this.status = 'idle';
+        this.retryAt = 0;
+      }
       const reply = await this.read((client, options) => {
         if (!(client instanceof JulyClient) || !client.supportsTasks)
           throw new McpError(ErrorCode.MethodNotFound, 'MCP Tasks unavailable');
@@ -373,6 +382,8 @@ export class McpClient {
       return { status: 'ok' as const, reply };
     } catch (error) {
       signal.throwIfAborted();
+      if (authError(error) || this.status === 'needs auth')
+        return { status: 'needs auth' as const };
       if (error instanceof McpError && !transportErrors.has(error.code))
         return { status: 'rejected' as const, code: error.code };
       return { status: 'unavailable' as const };

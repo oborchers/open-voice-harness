@@ -8,7 +8,7 @@
 
 ### Removed
 
-- The linked session reply fields, the `session_questions` tool and database table, and `auth.reply_bridge_token_id` are removed. Delete the old bridge setting from existing configuration files before upgrading. Delivered answers stay in their conversations.
+- The linked session reply fields, the `session_questions` tool and database table, and `auth.reply_bridge_token_id` are removed. Existing configurations that still contain the old bridge setting start with a warning. Delivered answers stay in their conversations.
 
 ## v0.6.0
 

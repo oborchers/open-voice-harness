@@ -78,6 +78,7 @@ function startLocked(
   lock: ReturnType<typeof serverLock>,
 ) {
   const loaded = secureConfiguration(options);
+  for (const warning of loaded.warnings) console.warn(warning);
   const seconds = localHearingSeconds(loaded.config.values.server, options.hearingCaptureSeconds);
   const registry = liveRegistry(ports.liveDefinitions);
   const state = runtimeState(loaded, options.fresh);

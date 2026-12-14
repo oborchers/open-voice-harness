@@ -676,3 +676,31 @@ test('doctor verifies owner identity without clearing stale or malformed locks',
     expect(readFileSync(lock, 'utf8')).toBe(data);
   }
 });
+
+test('the retired reply bridge setting is ignored and reported once without its value', async () => {
+  const path = home();
+  const config = 'config_version=1\n[auth]\nreply_bridge_token_id="fixture-retired-setting"\n';
+  writeFileSync(join(path, 'config.toml'), config);
+  mkdirSync(join(path, 'profiles/default'), { recursive: true });
+  writeFileSync(
+    join(path, 'profiles/default/profile.toml'),
+    config + '[profile.live]\nadapter="fake"',
+  );
+  const options = { cwd: path, home: path, port: 0 };
+  const log = spyOn(console, 'warn').mockImplementation(() => {});
+  cleanup.push(() => log.mockRestore());
+  const warning = 'Ignoring removed auth.reply_bridge_token_id. Remove it from the configuration.';
+  const runtime = start(options);
+  try {
+    expect(runtime.config.values.auth).not.toHaveProperty('reply_bridge_token_id');
+    expect(log.mock.calls).toEqual([[warning]]);
+  } finally {
+    runtime.close();
+  }
+  const checks = await doctor(options);
+  expect(checks.filter(({ message }) => message.includes('reply_bridge_token_id'))).toEqual([
+    { status: 'WARN', message: warning },
+  ]);
+  expect(JSON.stringify(checks)).not.toContain('fixture-retired-setting');
+  expect(readFileSync(join(path, 'config.toml'), 'utf8')).toBe(config);
+});

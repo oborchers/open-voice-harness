@@ -4399,6 +4399,7 @@
               "type": "string",
               "minLength": 1
             },
+            "endpoint": { "type": "string", "minLength": 1 },
             "account": {
               "type": "string",
               "minLength": 1
@@ -4426,6 +4427,9 @@
               "type": "string",
               "minLength": 1
             },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "retries": { "type": "integer", "minimum": 0 },
+            "waitingForAuth": { "const": true },
             "nextPollAt": {
               "type": "string",
               "format": "date-time"
@@ -4438,7 +4442,7 @@
               "$ref": "#/$defs/JsonValue"
             }
           },
-          "required": ["server", "account", "tool", "state"]
+          "required": ["server", "endpoint", "account", "tool", "state", "createdAt"]
         }
       },
       "required": ["scope", "providerCallId", "providerGen", "name", "input"]
@@ -5652,7 +5656,8 @@
         "offset": {
           "type": ["integer", "null"],
           "minimum": 0
-        }
+        },
+        "call_id": { "type": ["string", "null"], "minLength": 1 }
       },
       "required": []
     },
@@ -9599,7 +9604,7 @@
     },
     "mcp_tasks": {
       "input": "McpTasksInput",
-      "description": "List open tasks from MCP tools in this conversation. Use nextOffset to continue."
+      "description": "List open MCP tasks in this conversation when call_id is null. Use nextOffset to continue. Supply a call ID to read its state and saved result, even after it closes. Use offset to read further result pages."
     },
     "mcp_task_cancel": {
       "input": "McpTaskCancelInput",

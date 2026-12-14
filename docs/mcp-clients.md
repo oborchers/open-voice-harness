@@ -43,11 +43,14 @@ When Open Voice Harness calls a tool on a server that advertises MCP Tasks,
 the server can acknowledge the call with a task handle and publish the answer
 through `tasks/get`. Open Voice Harness sends the answer to the conversation
 that asked the question. Use `mcp_tasks` in that conversation to see outstanding
-requests and `mcp_task_cancel` to request cancellation.
+requests. Supply a call ID to `mcp_tasks` to look up its saved result, or to
+`mcp_task_cancel` to request cancellation. Ask first requires approval for
+cancellation.
 
-When upgrading a deployment that used the linked reply bridge, remove
-`auth.reply_bridge_token_id` from its configuration and enable `mcp_tasks` and
-`mcp_task_cancel` in its explicit voice tool list. The runtime drops the old
+When upgrading a deployment that used the linked reply bridge, enable
+`mcp_tasks` and `mcp_task_cancel` in its explicit voice tool list. Open Voice
+Harness ignores the old `auth.reply_bridge_token_id` setting during startup
+and reports it in the runtime log and `ovh doctor`. The runtime drops the old
 question table. Previously delivered answers remain in the conversation. Send any
 unanswered questions again through Tasks.
 

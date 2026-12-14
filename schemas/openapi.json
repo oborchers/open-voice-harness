@@ -9726,6 +9726,10 @@
                 "type": "string",
                 "minLength": 1
               },
+              "endpoint": {
+                "type": "string",
+                "minLength": 1
+              },
               "account": {
                 "type": "string",
                 "minLength": 1
@@ -9753,6 +9757,17 @@
                 "type": "string",
                 "minLength": 1
               },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "retries": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "waitingForAuth": {
+                "const": true
+              },
               "nextPollAt": {
                 "type": "string",
                 "format": "date-time"
@@ -9770,9 +9785,11 @@
             },
             "required": [
               "server",
+              "endpoint",
               "account",
               "tool",
-              "state"
+              "state",
+              "createdAt"
             ]
           }
         },
@@ -11198,6 +11215,13 @@
               "null"
             ],
             "minimum": 0
+          },
+          "call_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
           }
         },
         "required": []

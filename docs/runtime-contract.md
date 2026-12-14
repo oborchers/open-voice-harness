@@ -1953,18 +1953,24 @@ from `_meta.ansage` when supplied.
 The tool journal records the task ID, server, account and original conversation.
 Background polling honors `pollIntervalMs`, checks the server's task status and
 resumes pending work on startup, including in an unselected conversation.
-Hanging up does not cancel the task. Network loss keeps polling open. An expired
-or missing handle closes the task as expired. A successful `tasks/cancel`
-closes it as cancelled. The final state and back-channel message commit together.
+Hanging up leaves an acknowledged task open. An aborted call without a receipt
+is never replayed. Network loss and missing credentials pause polling. The
+retry starts at five seconds, doubles up to one minute, and ends 24 hours
+after task creation. A known handle can resume after sign-in when the original
+server confirms access. An expired or missing handle closes the task as expired.
+A successful `tasks/cancel` closes it as cancelled. Ask first requires explicit
+approval for cancellation. The final state and back-channel message commit together.
 The message arrives once, as external content, and long results are paged by
 `mcp_result` using the call ID.
 
-Use `mcp_tasks` to list outstanding work in the current conversation and
-`mcp_task_cancel` with its call ID to request cancellation. Add both tools to an
+Use `mcp_tasks` to list outstanding work in the current conversation. It reports
+`input_required` in the list and sends that state to the voice model on the
+back-channel. Supply a call ID to `mcp_tasks` to read a saved result, even after
+the task closes. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
 explicit profile tool allowlist to make them available to voice. For
 `ask_session` and `ask_chief` tools that declare `request_id`, Open Voice Harness
 uses a stable key and saves the exact arguments before sending. If the receipt
-is lost, it recovers the handle by repeating those same arguments. Other tool
+is lost, it recovers the handle by repeating those same arguments with the original account. Other tool
 calls keep the existing unknown-outcome behavior after an ambiguous dispatch.
 
 Voice provider calls enter the reusable core `EffectGate`, which owns the existing

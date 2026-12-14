@@ -42,7 +42,7 @@ export function plainMcpServer(name: string): string | undefined {
 }
 
 export type RemoteMcpTask = NonNullable<ToolCallData['remoteTask']>;
-export type McpTaskTarget = Pick<RemoteMcpTask, 'server' | 'account' | 'tool'>;
+export type McpTaskTarget = Pick<RemoteMcpTask, 'server' | 'endpoint' | 'account' | 'tool'>;
 
 export interface McpTaskReceipt {
   taskId: string;
@@ -56,6 +56,7 @@ export interface McpTaskPort {
   accept(callId: string, target: McpTaskTarget, receipt: McpTaskReceipt): string;
   settleDispatch(callId: string, retry: boolean): void;
   list(offset: number): JsonValue;
+  detail(callId: string, offset: number): JsonValue;
   cancel(callId: string): Promise<JsonValue>;
   result(callId: string, offset: number): JsonValue | undefined;
   resultSource(callId: string): string | undefined;

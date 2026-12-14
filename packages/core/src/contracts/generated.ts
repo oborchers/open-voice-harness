@@ -2637,11 +2637,15 @@ export interface ToolCallData {
   typedMessageId?: TypedMessageId;
   remoteTask?: {
     server: string;
+    endpoint: string;
     account: string;
     tool: string;
     input?: JsonValue;
     state: "dispatching" | "working" | "input_required" | "completed" | "cancelled" | "failed" | "expired" | "unknown";
     taskId?: string;
+    createdAt: string;
+    retries?: number;
+    waitingForAuth?: true;
     nextPollAt?: string;
     expiresAt?: string | null;
     result?: JsonValue;
@@ -3378,6 +3382,7 @@ export interface McpDiscoverInput {
  */
 export interface McpTasksInput {
   offset?: number | null;
+  call_id?: string | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

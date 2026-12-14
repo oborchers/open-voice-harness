@@ -350,16 +350,23 @@ export class McpTools implements McpCall {
   ): Promise<JsonValue> {
     const journal = this.tasks!;
     let target: McpTaskTarget | undefined;
-    let retry = true;
+    let retry = false;
+    const onAbort = () => journal.settleDispatch(callId, false);
+    signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const result = await route.server.call(route.tool, input, signal, (supported, account) => {
-        if (!supported) return;
-        target = { server: route.server.source.name, account, tool: route.tool };
+        if (!supported || account === undefined) return;
+        target = {
+          server: route.server.source.name,
+          endpoint: route.server.taskEndpoint(),
+          account,
+          tool: route.tool,
+        };
         const args = retryableArguments(route, input, callId);
         if (args) journal.prepare(callId, target, args);
         return args;
       });
-      retry = fields(result)['status'] === 'unknown';
+      retry = !signal?.aborted && fields(result)['status'] === 'unknown';
       if (!target || fields(result)['resultType'] !== 'task') return result;
       const receipt = mcpTaskReceipt(result);
       if (!receipt) return { status: 'failed', reason: 'Invalid MCP task receipt' };
@@ -371,6 +378,7 @@ export class McpTools implements McpCall {
         ...(typeof acknowledgement === 'string' ? { acknowledgement } : {}),
       };
     } finally {
+      signal?.removeEventListener('abort', onAbort);
       journal.settleDispatch(callId, retry);
     }
   }
@@ -449,13 +457,11 @@ export class McpTools implements McpCall {
       const tasks = this.tasks;
       tools.registerTool(
         mcpDefinitions.mcp_tasks,
-        (input) =>
-          Promise.resolve(
-            this.results.pack(
-              tasks.list((input as unknown as McpTasksInput).offset ?? 0),
-              'mcp:tasks',
-            ),
-          ),
+        (input) => {
+          const { call_id, offset } = input as unknown as McpTasksInput;
+          const result = call_id ? tasks.detail(call_id, offset ?? 0) : tasks.list(offset ?? 0);
+          return Promise.resolve(this.results.pack(result, 'mcp:tasks'));
+        },
         'mcp:tasks',
       );
       tools.registerTool(
