@@ -90,7 +90,7 @@ function callSignals(mobile: MobileCall | undefined, changed: () => void) {
   const values: Pick<CallState, 'playing' | 'context'> = {};
   return {
     values,
-    reset() {
+    reset(this: void) {
       delete values.playing;
       delete values.context;
     },
