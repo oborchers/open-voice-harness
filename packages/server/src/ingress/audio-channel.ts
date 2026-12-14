@@ -2,11 +2,13 @@ import { parseAudioControl } from '@ovh/core';
 import { decodeAudio, InputError } from '@ovh/core/contracts';
 import type { Store } from '@ovh/core';
 import type {
+  AudioContext,
   AudioControl,
   AudioPacket,
   ClientLease,
   ClientLink,
   LiveAdapter,
+  LiveEvent,
   ResolvedLive,
   Session,
   SessionId,
@@ -61,13 +63,14 @@ export class AudioChannel {
   private readonly pending = new Map<ClientLink, number>();
   private invalidReconnects = 0;
   private lastInvalidAt = -Infinity;
+  private context: AudioContext | undefined;
   private terminalRecovery: TerminalRecovery | undefined;
   constructor(
     private readonly options: {
       store: Store;
       lease: ClientLease;
       sessionId: SessionId;
-      resolved: Pick<ResolvedLive, 'transport'>;
+      resolved: Pick<ResolvedLive, 'billing' | 'connection' | 'transport'>;
     },
     private readonly relay: {
       status(): { active: boolean; ready: boolean };
@@ -119,6 +122,27 @@ export class AudioChannel {
       this.detach(link);
       link.close();
     }
+  }
+
+  sendLive(event: LiveEvent): void {
+    this.send(JSON.stringify(event));
+    if (event.type !== 'usage' || !event.contextReading) return;
+    const { resolved, store } = this.options;
+    const model = resolved.connection.model;
+    if (!model || !resolved.billing) return;
+    this.context = {
+      type: 'context',
+      providerGen: event.providerGen,
+      adapter: resolved.billing.adapter,
+      model,
+      receivedAt: new Date(store.voice.now()).toISOString(),
+      reading: event.contextReading,
+    };
+    this.send(JSON.stringify(this.context));
+  }
+
+  replayContext(providerGen: number): void {
+    if (this.context?.providerGen === providerGen) this.send(JSON.stringify(this.context));
   }
 
   reject(link: ClientLink, reason: string): void {

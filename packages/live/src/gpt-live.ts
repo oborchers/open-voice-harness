@@ -34,6 +34,7 @@ import {
 } from './gpt-injection';
 import { startupContext } from './gpt-context';
 import { gptLiveCapabilities, gptPriceVersion } from './gpt-capabilities';
+import { gptUsage } from './gpt-usage';
 import { ClientDispatcher } from './client-dispatcher';
 import { GptAudio } from './gpt-audio';
 import { GptRecording, socketForkStart } from './gpt-recording';
@@ -386,27 +387,13 @@ export class GptLive implements LiveAdapter {
     });
     return true;
   }
-  private usage(event: { [key: string]: unknown }): void {
-    const window = object(event['context_window']);
-    const used = number(window['used_tokens']);
-    const ratio =
-      number(window['usage_ratio']) ??
-      (used !== undefined && this.capabilities.contextLimit
-        ? used / this.capabilities.contextLimit
-        : undefined);
+  private usage(event: Record<string, unknown>): void {
+    const { used, usage } = gptUsage(event, this.generation, this.capabilities.contextLimit);
+    const ratio = usage.contextUsageRatio;
     if (used !== undefined) this.setContextUsed(Math.ceil(used));
     else if (ratio !== undefined && ratio <= 1)
       this.setContextUsed(Math.ceil(ratio * this.capabilities.contextLimit!));
-    const seconds = number(object(event['usage'])['seconds']);
-    this.emit({
-      type: 'usage',
-      providerGen: this.generation,
-      reporting: 'cumulative',
-      estimate: false,
-      priceVersion: gptPriceVersion,
-      ...(seconds === undefined ? {} : { seconds }),
-      ...(ratio !== undefined ? { contextUsageRatio: ratio } : {}),
-    });
+    this.emit(usage);
   }
   private closedEvent(event: { [key: string]: unknown }): void {
     const seconds = number(object(event['usage'])['seconds']);

@@ -1,5 +1,6 @@
 import { decodeAudio, encodeAudio, redactDiagnostic } from '@ovh/core/contracts';
 import type {
+  AudioContext,
   AudioControl,
   AudioPacket,
   AudioWelcome,
@@ -11,6 +12,7 @@ import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
 import { Reconnect, terminalBeforeWelcome } from './reconnect';
 import { CallStartup } from './call-startup';
+import { limitLine } from '../state/call';
 import type { ClientPorts, DeviceEvents, VoiceDevice } from './ports';
 
 /** Conversation lifecycle. Browser sockets, audio and model loading are injected. */
@@ -237,25 +239,27 @@ export class VoiceClient {
       else this.pendingAudio.push(packet);
       return;
     }
-    const event = JSON.parse(value) as AudioWelcome | LiveEvent | AudioSignal;
-    if (event.type === 'welcome') {
-      this.welcome = event;
-      this.startup.welcome(event.startupTracing === true);
-      this.ports.record?.('transport', event.transport ?? 'websocket');
-      this.resumeToken = event.resumeToken;
-      this.rtcReady = false;
-      await this.configure(event, token);
-    } else if (event.type === 'connection') {
-      await this.connection(event, token);
-    } else if (event.type === 'ready') {
-      if (this.welcome && event.providerGen !== this.welcome.providerGen) return;
-      this.providerReady = true;
-      this.device?.rtcProviderReady?.(true);
-      this.startup.mark('provider_ready');
-      this.ready();
-    } else await this.liveEvent(event, token);
+    const event = JSON.parse(value) as AudioWelcome | LiveEvent | AudioSignal | AudioContext;
+    if (event.type === 'welcome') return this.acceptWelcome(event, token);
+    if (event.type === 'connection') return this.connection(event, token);
+    if (event.type !== 'ready') return this.liveEvent(event, token);
+    if (this.welcome && event.providerGen !== this.welcome.providerGen) return;
+    this.providerReady = true;
+    this.device?.rtcProviderReady?.(true);
+    this.startup.mark('provider_ready');
+    this.ready();
   }
-  private async liveEvent(event: LiveEvent, token: number): Promise<void> {
+  private acceptWelcome(event: AudioWelcome, token: number): Promise<void> {
+    if (!event.resumed || event.providerGen !== this.welcome?.providerGen)
+      this.ports.context?.(undefined);
+    this.welcome = event;
+    this.startup.welcome(event.startupTracing === true);
+    this.ports.record?.('transport', event.transport ?? 'websocket');
+    this.resumeToken = event.resumeToken;
+    this.rtcReady = false;
+    return this.configure(event, token);
+  }
+  private async liveEvent(event: LiveEvent | AudioContext, token: number): Promise<void> {
     if (event.providerGen !== this.welcome?.providerGen) return;
     this.observeLiveActivity(event);
     if (event.type === 'transportRenewed') this.transportReady(event.phase === 'completed');
@@ -275,10 +279,12 @@ export class VoiceClient {
     if (this.phase === 'active') this.ports.status(ready ? 'active' : 'reconnecting');
     else if (ready) this.ready();
   }
-  private observeLiveActivity(event: LiveEvent): void {
+  private observeLiveActivity(event: LiveEvent | AudioContext): void {
+    if (event.type === 'context') return this.ports.context?.(event);
     if (event.type === 'transcript' && event.role === 'user')
       this.ports.record?.('received words', event.text);
-    if (confirmsUser(event)) this.device?.confirmUser?.();
+    if (event.type === 'transcript' && event.role === 'user' && event.text.trim())
+      this.device?.confirmUser?.();
   }
   private async offer(token: number): Promise<void> {
     const generation = this.welcome?.providerGen;
@@ -307,7 +313,7 @@ export class VoiceClient {
       this.recover();
     } else {
       const device = this.device;
-      const line = this.limitLine(event.reason);
+      const line = limitLine(event.reason, this.welcome);
       await this.finish(event.reason);
       if (line) await device?.say?.(line);
     }
@@ -339,6 +345,7 @@ export class VoiceClient {
       this.rtcReady = false;
       this.providerReady = false;
       this.startup.newProvider();
+      this.ports.context?.(undefined);
     }
     this.welcome!.providerGen = event.providerGen;
     this.welcome!.playbackEpoch = event.playbackEpoch ?? this.welcome!.playbackEpoch;
@@ -364,16 +371,6 @@ export class VoiceClient {
     if (token !== this.token || event.providerGen !== this.welcome?.providerGen) return;
     this.rtcReady = true;
     this.ready();
-  }
-  private limitLine(reason: string): string | undefined {
-    const keys: { [key: string]: string } = {
-      limit: 'session_limit',
-      cost_limit: 'cost_limit',
-      provider_limit: 'provider_limit',
-      wake_limit: 'wake_limit',
-    };
-    const key = keys[reason];
-    return key ? this.welcome?.strings[key] : undefined;
   }
   private restoreActivity(): void {
     const event = this.lastSpeech;
@@ -599,8 +596,4 @@ export class VoiceClient {
     this.phase = 'idle';
     this.ports.status(reason, message);
   }
-}
-
-function confirmsUser(event: LiveEvent): boolean {
-  return event.type === 'transcript' && event.role === 'user' && !!event.text.trim();
 }

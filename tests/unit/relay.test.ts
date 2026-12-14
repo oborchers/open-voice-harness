@@ -3,7 +3,7 @@ import { voiceContext } from '../../packages/server/src/ingress/voice-context';
 import { expect, test } from 'bun:test';
 import { effectiveConfig, profileText } from '@ovh/core';
 import { encodeAudio, decodeAudio, parseId } from '@ovh/core/contracts';
-import type { AudioPacket, Call, PlaybackProgress, Task } from '@ovh/core/contracts';
+import type { AudioContext, AudioPacket, Call, PlaybackProgress, Task } from '@ovh/core/contracts';
 import { RecoveryBuffer } from '../../packages/server/src/ingress/recovery-buffer';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { fixture } from './relay-fixture';
@@ -136,6 +136,49 @@ test('a late resume preserves the provider and replays only unplayed samples', (
   expect(f.live.progress).toHaveLength(0);
   f.done();
 });
+test('a resumed browser receives the latest context reading from the same provider session', () => {
+  const f = fixture({
+    prompt: 'Synthetic voice prompt.',
+    live: { adapter: 'gemini-live', adapters: { 'gemini-live': { model: 'gemini-4-live' } } },
+  });
+  try {
+    const first = f.client();
+    f.hello(first);
+    const token = first.controls()[0]!.resumeToken;
+    const providerGen = f.state().providerGen;
+    const contextReading = { source: 'prompt-estimate', ratio: 0.2, limit: 131072 } as const;
+    f.relay.detach(first.link);
+    f.emit({
+      type: 'usage',
+      providerGen,
+      reporting: 'cumulative',
+      estimate: false,
+      contextReading,
+    });
+    const receivedAt = f.time.clock.now();
+    f.time.advance(1000);
+    const next = f.client();
+    f.hello(next, { resumeToken: token });
+    const expected: AudioContext = {
+      type: 'context',
+      providerGen,
+      adapter: 'gemini-live',
+      model: 'gemini-4-live',
+      receivedAt,
+      reading: contextReading,
+    };
+    expect(next.controls()).toContainEqual(expected);
+    f.emit({ type: 'closed', providerGen, reason: 'transport_closed' });
+    f.time.advance(3000);
+    expect(f.state().providerGen).toBeGreaterThan(providerGen);
+    const replacement = f.client();
+    f.hello(replacement, { resumeToken: next.controls()[0]!.resumeToken });
+    expect(replacement.controls().map(({ type }) => type)).not.toContain('context');
+  } finally {
+    f.done();
+  }
+});
+
 test('replay reports evicted samples and plays the retained suffix independently of connection grace', () => {
   for (const gapMs of [5001, 70000]) {
     const f = fixture({ recovery: { bufferSeconds: 0.0001, graceSeconds: 0 } });

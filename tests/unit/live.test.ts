@@ -664,6 +664,7 @@ test('optional context usage is an observation and does not fabricate an engine 
     reporting: 'cumulative',
     estimate: false,
     contextUsageRatio: 0.95,
+    contextReading: { source: 'provider-measured', ratio: 0.95, limit: 128000 },
   });
   s.receive({ type: 'session.usage.updated', usage: {} });
   expect(s.events.at(-1)).toEqual({
@@ -678,6 +679,12 @@ test('optional context usage is an observation and does not fabricate an engine 
     usage: { seconds: 40 },
     context_window: { usage_ratio: 0.3 },
   });
+  expect(s.events.at(-1)).toMatchObject({
+    contextReading: { source: 'provider-measured', ratio: 0.3 },
+  });
+  s.receive({ type: 'session.usage.updated', context_window: { used_tokens: 64000 } });
+  expect(s.events.at(-1)).toMatchObject({ contextUsageRatio: 0.5 });
+  expect(s.events.at(-1)).not.toHaveProperty('contextReading');
   expect(s.connections).toHaveLength(1);
   expect(s.events.some((event) => event.type === 'rollover')).toBe(false);
   s.live.close();
