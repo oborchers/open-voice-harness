@@ -6,6 +6,16 @@
 
 - Voice calls receive an immediate acknowledgement from MCP Tasks tools. Answers arrive in the conversation that asked, even after hangup or restart. `mcp_tasks` lists outstanding work and `mcp_task_cancel` requests cancellation.
 
+### Removed
+
+- The linked session reply fields, the `session_questions` tool and database table, and `auth.reply_bridge_token_id` are removed. Delete the old bridge setting from existing configuration files before upgrading. Delivered answers stay in their conversations.
+
+## v0.6.0
+
+Calls recover from audio glitches, MCP servers sign in from the settings page, and existing databases upgrade cleanly.
+
+### Added
+
 - New setups enable the read-only List skills and Load skills tools. Profiles without a tool list include both by default, and the Tools page shows their status.
 - Settings shows configured MCP servers, connection status and known access token expiry. Browser operators can sign in or out on the local or public address.
 
@@ -23,10 +33,6 @@
 ### Deprecated
 
 - Linked session replies through `in_reply_to` in MCP and REST `notify` and in message responses, together with the outbound `ovh_ref` and the Live tool `session_questions`, may be removed from 2026-12-14 (UTC). The replacement is the MCP Task result (`io.modelcontextprotocol/tasks`).
-
-### Removed
-
-- The linked session reply fields, the `session_questions` tool and database table, and `auth.reply_bridge_token_id` are removed. Delete the old bridge setting from existing configuration files before upgrading. Delivered answers stay in their conversations.
 
 ## v0.5.0
 
