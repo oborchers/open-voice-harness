@@ -540,6 +540,11 @@ test('unclaimed, stale and duplicate offers cannot create extra provider session
   b.send({ type: 'webrtc_offer', ...g, providerGen: 0, sdp: offer });
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
   await b.until('connection', 'webrtc_answer');
+  await b.until('ready');
+  p.sockets[0]!.send(
+    JSON.stringify({ type: 'session.input_transcript.delta', delta: 'Recent speech' }),
+  );
+  await b.until('transcript');
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
   b.send({ type: 'webrtc_offer', ...g, sdp: offer });
@@ -765,6 +770,10 @@ test('WebRTC reconnects with a slow tool and an approval still pending', async (
   });
   await b.until('connection', 'webrtc_answer');
   await b.until('ready');
+  p.sockets[0]!.send(
+    JSON.stringify({ type: 'session.input_transcript.delta', delta: 'Recent speech' }),
+  );
+  await b.until('transcript');
   expect(p.requests[0]?.body).not.toHaveProperty('session.delegation.acknowledgement_delay_ms');
   const progress = p.wait('session.commentary.append');
   const pending = p.wait('response.item.create');

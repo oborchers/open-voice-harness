@@ -36,7 +36,6 @@ import type {
   ApprovalSettings,
   ResolvedLive,
 } from '@ovh/core/contracts';
-import { CallOwnerMismatch } from './audio';
 import {
   checkWebBoundary,
   directLoopbackOrigin,
@@ -61,9 +60,10 @@ import {
   type RemoteOAuth,
 } from './credentials';
 import type { ListenerAccess } from './access';
-import { eventStream } from './events';
+import { readEvents } from './events';
 import { setupRequired, setupRoute, type SetupControl } from './setup';
 import { capabilityRoute, type CapabilityControl } from './capabilities';
+import { callEnd } from './call-api';
 
 export interface ApiOptions {
   access?: ListenerAccess;
@@ -194,12 +194,6 @@ function authenticatedOperation(request: Request, options: ApiOptions, operation
   return identity;
 }
 
-function cursor(request: Request, url: URL, watermark: number): number {
-  const raw =
-    request.headers.get('last-event-id') ?? url.searchParams.get('after') ?? String(watermark);
-  if (!/^\d+$/.test(raw)) throw new InputError('Invalid event cursor');
-  return Number(raw);
-}
 export function api(options: ApiOptions): (request: Request, peer?: string) => Promise<Response> {
   const state = apiState(options);
   const inputs = options.conversationInputs
@@ -298,29 +292,6 @@ function apiState(options: ApiOptions) {
   };
 }
 
-function readEvents(
-  request: Request,
-  url: URL,
-  options: ApiOptions,
-  identity: RequestIdentity,
-  current: () => SessionId,
-): Response {
-  const store = options.store;
-  const folder = store.session(options.sessionId).folder;
-  const own =
-    identity.kind === 'local-token'
-      ? { owner: identity.owner, principal: principal(identity) }
-      : undefined;
-  return eventStream(store, cursor(request, url, store.watermark()), request.signal, {
-    limit: options.config.values.profile.event_replay_limit ?? 10000,
-    scope: { folder, ...(own ? { own } : {}) },
-    ...(identity.kind === 'operator'
-      ? { currentSession: options.conversations ? current : () => options.sessionId }
-      : {}),
-    ...(identity.kind !== 'local' ? { valid: identity.valid, watch: identity.watch } : {}),
-  });
-}
-
 function apiHandler(
   options: ApiOptions,
   route: (request: Request, identity: RequestIdentity) => Promise<Response>,
@@ -338,6 +309,7 @@ function apiHandler(
         const response = await options.mcpSettings(request, identity, peer);
         return validIdentity(identity) ? response : revoked();
       }
+      if (operation === 'call-end') return callEnd(request, options, identity, peer);
       if (operation === 'setup-read' || operation === 'setup-write')
         return await authorizedSetup(request, options, identity, operation, peer);
       return await protectedRoute(request, options, identity, operation, { route, peer });
@@ -389,7 +361,6 @@ async function protectedRoute(
 ) {
   if (['login', 'oauth', 'account', 'consent'].includes(operation))
     return await publicRoute(request, operation, options);
-  if (operation === 'call-end') return callEnd(request, options, identity, handlers.peer);
   const rejected = await runtimeRejection(request, options, operation);
   if (rejected) return rejected;
   const response =
@@ -407,29 +378,6 @@ async function protectedRoute(
   if (validIdentity(identity)) return response;
   void response.body?.cancel().catch(() => {});
   return revoked();
-}
-
-function callEnd(
-  request: Request,
-  options: ApiOptions,
-  identity: RequestIdentity,
-  peer: string | undefined,
-): Response {
-  if (!validIdentity(identity)) return revoked();
-  const server = options.config.values.server;
-  const listener =
-    options.access === 'api' ? { host: '127.0.0.1', port: server.api_port ?? 0 } : server;
-  if (identity.kind !== 'operator' && !directLoopbackOrigin(request, listener, peer))
-    return json({ error: 'Local call control requires a direct loopback connection' }, 403);
-  try {
-    const result: import('@ovh/core/contracts').CallEnd = {
-      ended: options.endCall?.(identity.kind === 'operator' ? identity.sender : undefined) ?? false,
-    };
-    return json(result);
-  } catch (error) {
-    if (error instanceof CallOwnerMismatch) return json({ error: 'Call owner required' }, 403);
-    throw error;
-  }
 }
 
 async function runtimeRejection(request: Request, options: ApiOptions, operation: Operation) {

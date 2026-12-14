@@ -10,7 +10,7 @@ import type {
 } from '@ovh/core/contracts';
 import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
-import { Reconnect, terminalBeforeWelcome } from './reconnect';
+import { callWarning, endTone, Reconnect, terminalBeforeWelcome } from './reconnect';
 import { CallStartup } from './call-startup';
 import { limitLine } from '../state/call';
 import type { ClientPorts, DeviceEvents, VoiceDevice } from './ports';
@@ -307,11 +307,8 @@ export class VoiceClient {
       this.power(event.power ?? 'active');
     } else if (event.reason === 'provider_generation' && this.welcome) {
       await this.generation(event, token);
-    } else if (event.reason === 'idle_warning' || event.reason === 'provider_expiring') {
-      this.ports.status(event.reason, event.message);
-      if (event.message) void this.device?.say?.(event.message).catch(() => {});
-    } else if (event.reason === 'idle_warning_cleared') {
-      this.ports.status(event.reason);
+    } else if (callWarning(event, this.device, this.ports.status)) {
+      return;
     } else if (this.connectionNotice(event.reason)) {
       return;
     } else if (event.reason === 'reconnecting') {
@@ -336,21 +333,6 @@ export class VoiceClient {
     this.reconnecting = true;
     if (this.phase !== 'waking') this.phase = 'reconnecting';
     this.ports.status('reconnecting');
-  }
-  private failureTone(reason: string): boolean {
-    return (
-      this.everReady &&
-      ![
-        'ended',
-        'call_ended',
-        'taken_over',
-        'limit',
-        'time_limit',
-        'cost_limit',
-        'provider_limit',
-        'wake_limit',
-      ].includes(reason)
-    );
   }
   private async generation(event: AudioSignal, token: number): Promise<void> {
     if (event.providerGen !== this.welcome!.providerGen) {
@@ -562,12 +544,6 @@ export class VoiceClient {
     this.stopReason = 'manual';
     this.device?.stop();
   }
-  private async endTone(device: typeof this.device, reason: string): Promise<void> {
-    if (reason === 'silence_timeout') await device?.play('standby').catch(() => {});
-    else if (this.failureTone(reason)) await device?.play('lost').catch(() => {});
-    else if (reason === 'ended' || reason === 'call_ended')
-      await device?.play('ended').catch(() => {});
-  }
   private stopCapture(device: typeof this.device, reason: string): void {
     const captureStoppedAt = device?.stopCapture?.();
     if (this.welcome && captureStoppedAt !== undefined)
@@ -603,7 +579,7 @@ export class VoiceClient {
     this.ports.status(reason);
     device?.stop();
     await link?.finish(finalPosition);
-    if (!cancelReconnect) await this.endTone(device, reason);
+    if (!cancelReconnect) await endTone(device, reason, this.everReady);
     try {
       await device?.close();
     } catch {

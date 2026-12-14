@@ -26,10 +26,8 @@ test('paused microphone and traffic stay quiet, and Continue resets only the idl
     f.emit({ type: 'usage', providerGen: 1, reporting: 'cumulative', estimate: false });
     f.time.advance(1000);
   }
-  expect(c.controls().at(-1)).toMatchObject({
-    reason: 'idle_warning',
-    message: expect.any(String),
-  });
+  expect(c.controls().at(-1)).toMatchObject({ reason: 'idle_warning' });
+  expect(typeof c.controls().at(-1)?.message).toBe('string');
   control(f, c, { type: 'keep_call' } satisfies Partial<AudioControl>);
   expect(c.controls().at(-1)).toMatchObject({ reason: 'idle_warning_cleared' });
   f.time.advance(3999);

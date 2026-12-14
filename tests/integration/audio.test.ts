@@ -36,7 +36,13 @@ function options(live = false) {
   return { cwd: root, home, port: 0 };
 }
 function browser(url: string) {
-  const socket = new WebSocket(url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
+  const Socket = WebSocket as unknown as {
+    new (url: string, options: Bun.WebSocketOptions): WebSocket;
+  };
+  const socket = new Socket(url.replace('http:', 'ws:') + 'v1/audio', {
+    protocols: ['ovh.audio.v1'],
+    headers: { 'User-Agent': 'OVH audio test browser' },
+  });
   socket.binaryType = 'arraybuffer';
   const queue: unknown[] = [];
   const waiting: ((value: unknown) => void)[] = [];
@@ -780,12 +786,9 @@ test('ovh call end finds an ephemeral listener, closes Live, and leaves call det
   expect(await client.next()).toMatchObject({ type: 'welcome' });
   expect(await client.next()).toMatchObject({ type: 'ready' });
   const running = report(launch);
-  expect(running.call).toMatchObject({
-    active: true,
-    startedAt: expect.any(String),
-    durationMs: expect.any(Number),
-    userAgent: expect.any(String),
-  });
+  expect(running.call).toMatchObject({ active: true, userAgent: 'OVH audio test browser' });
+  expect(typeof running.call?.startedAt).toBe('string');
+  expect(running.call?.durationMs).toBeGreaterThanOrEqual(0);
   expect(formatReport(running)).toContain('Call: {"active":true');
 
   const end = async () => {
@@ -807,11 +810,9 @@ test('ovh call end finds an ephemeral listener, closes Live, and leaves call det
   expect(await end()).toBe('Call ended.');
   expect(await client.next()).toMatchObject({ type: 'connection', reason: 'call_ended' });
   await client.closed;
-  expect(report(launch).call).toMatchObject({
-    ...running.call,
-    active: false,
-    durationMs: expect.any(Number),
-  });
+  const finished = report(launch).call;
+  expect(finished).toMatchObject({ active: false, startedAt: running.call?.startedAt });
+  expect(finished?.durationMs).toBeGreaterThanOrEqual(running.call!.durationMs);
   expect(await end()).toBe('No call is running.');
 });
 

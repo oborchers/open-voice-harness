@@ -1266,7 +1266,7 @@ test('only the browser call owner or a direct local bearer can end a hosted call
   expect((await end()).status).toBe(401);
   expect((await end({ Cookie: separate.cookie })).status).toBe(403);
   expect((await end(authorization)).status).toBe(401);
-  const localEnd = new URL('/v1/call/end', app.runtime.apiUrl!);
+  const localEnd = new URL('/v1/call/end', app.runtime.apiUrl);
   const proxied = await fetch(localEnd, {
     method: 'POST',
     headers: { ...authorization, 'x-forwarded-for': '127.0.0.1' },

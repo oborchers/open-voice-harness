@@ -177,11 +177,12 @@ test('RTC provider failures require a new budgeted offer and stop at the durable
   c.offer();
   await settle();
   expect(f.requests).toHaveLength(1);
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
   f.peers[0]!.message(
     JSON.stringify({
       type: 'session.closed',
       event_id: 'closed',
-      reason: 'expired',
+      reason: 'transport_closed',
       usage: { seconds: 0 },
     }),
   );
@@ -198,7 +199,7 @@ test('RTC provider failures require a new budgeted offer and stop at the durable
     JSON.stringify({
       type: 'session.closed',
       event_id: 'closed_again',
-      reason: 'expired',
+      reason: 'transport_closed',
       usage: { seconds: 0 },
     }),
   );
@@ -247,6 +248,7 @@ test('sideband recovery stays inside the original session budget and late attach
   c.hello();
   c.offer();
   await settle();
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
   f.peers[0]!.closed();
   expect(c.sent.at(-1)).toMatchObject({ type: 'rtc.disconnected' });
   f.time.advance(1000);
@@ -551,6 +553,7 @@ test('a WebRTC provider transport error reopens media on the existing browser so
   c.offer();
   await settle();
   const id = f.state().id;
+  f.emit({ type: 'transcript', providerGen: 1, role: 'user', text: 'Recent speech' });
   f.emit({
     type: 'error',
     providerGen: 1,

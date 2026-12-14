@@ -17,7 +17,7 @@ import type {
   ResolvedLive,
   SelectedLive,
 } from '@ovh/core/contracts';
-import { VoiceRelay } from '../ingress/audio';
+import { VoiceRelay, type RelayOptions } from '../ingress/audio';
 import type { LiveSpend } from '../ingress/voice-limits';
 import { LastClient } from '../ingress/lease';
 import { liveHttp, liveSockets, scheduler } from '../platform/provider';
@@ -74,7 +74,6 @@ export function voiceRelay(
   const config = loaded.config.values;
   const core = instructionCore(loaded);
   const catalog = () => voiceToolCatalog(config.profile, tools);
-  const prompt = [...core.core, ...tools.instructions].map(({ text }) => text).join('\n');
   return new VoiceRelay({
     store,
     sessionId,
@@ -87,16 +86,15 @@ export function voiceRelay(
     spend: tools.spend,
     hearingCapture: tools.hearingCapture,
     digest,
-    recordingProfile: recordingProfile(config.profile, prompt),
+    recordingProfile: recordingProfile(
+      config.profile,
+      [...core.core, ...tools.instructions].map(({ text }) => text).join('\n'),
+    ),
     token: newToken,
     summary: !resolved.summary
       ? undefined
       : conversationSummary(store, sessionId, config.profile, undefined, tools.summarySecrets),
-    ...(tools.attention ? { attention: tools.attention } : {}),
-    ...(tools.endSession ? { endSession: tools.endSession } : {}),
-    ...(tools.expireVoiceMessages ? { expireVoiceMessages: tools.expireVoiceMessages } : {}),
-    ...(tools.callState ? { callState: tools.callState } : {}),
-    ...(tools.backgroundWork ? { backgroundWork: tools.backgroundWork } : {}),
+    ...voiceHooks(tools),
     input: () => {
       const available = catalog();
       const timestamp = resolved.summary
@@ -127,6 +125,22 @@ export function voiceRelay(
       };
     },
   });
+}
+
+function voiceHooks(
+  tools: Pick<
+    RelayOptions,
+    'attention' | 'endSession' | 'expireVoiceMessages' | 'callState' | 'backgroundWork'
+  >,
+) {
+  const { attention, endSession, expireVoiceMessages, callState, backgroundWork } = tools;
+  return {
+    ...(attention ? { attention } : {}),
+    ...(endSession ? { endSession } : {}),
+    ...(expireVoiceMessages ? { expireVoiceMessages } : {}),
+    ...(callState ? { callState } : {}),
+    ...(backgroundWork ? { backgroundWork } : {}),
+  };
 }
 
 function recordingProfile(profile: RuntimeConfig['profile'], prompt: string) {

@@ -8,7 +8,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import { summaryBrief } from './summary-context';
-import { voiceContext, voiceSnapshot } from './voice-context';
+import { resumeLine, voiceContext, voiceSnapshot } from './voice-context';
 
 interface RejectedContext {
   text: string;
@@ -60,6 +60,13 @@ export class VoiceRefresh {
       rejected.text !== text ||
       (this.ratio !== undefined && (rejected.ratio === undefined || this.ratio < rejected.ratio))
     );
+  }
+  reentry(line: string | undefined, gap: number): string | undefined {
+    if (!line) return;
+    this.refresh();
+    const { live, store, id } = this.options;
+    if (live.capabilities.contextInjection === 'unsupported') return line;
+    live.inject(resumeLine(store, id, line, gap), 'spoken');
   }
   bridge(): void {
     if (

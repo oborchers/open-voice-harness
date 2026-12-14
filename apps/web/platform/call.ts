@@ -116,8 +116,9 @@ function callSignals(mobile: MobileCall | undefined, changed: () => void) {
       changed();
     },
     context(this: void, snapshot: AudioContext | undefined) {
-      if (values.context && snapshot === undefined) delete values.providerWarning;
-      if (snapshot === values.context) return;
+      const clearWarning = values.providerWarning !== undefined && snapshot === undefined;
+      if (snapshot === values.context && !clearWarning) return;
+      if (clearWarning) delete values.providerWarning;
       if (snapshot) values.context = snapshot;
       else delete values.context;
       changed();
@@ -148,8 +149,13 @@ export function createCall(
       muted = interrupted = false;
       reset();
     }
-    notice = callNotice(client.phase, next, detail, !interrupted && !!mobile?.tapForCapture);
-    record?.('call', `${client.phase} / ${notice.status}`);
+    notice = callNotice(
+      client.phase,
+      next,
+      detail,
+      !interrupted && !!mobile?.tapForCapture,
+      record,
+    );
     publish();
   };
   const health = () => {
@@ -174,7 +180,6 @@ export function createCall(
       void client.start().catch((error: unknown) => report(startFailure(error)));
     },
     stopPlayback: () => client.stopPlayback(),
-    keepCall: () => client.keepCall?.(),
     mute(next) {
       muted = next;
       mobile?.mute(next);
@@ -205,12 +210,19 @@ export function createCall(
     },
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
-  return call;
+  return { ...call, keepCall: () => client.keepCall?.() };
 }
 
-function callNotice(phase: Phase, next: string, message: string | undefined, covered: boolean) {
+function callNotice(
+  phase: Phase,
+  next: string,
+  message: string | undefined,
+  covered: boolean,
+  record: RecordEvent | undefined,
+) {
   // Where a tap resumes capture, the recovery control replaces the raw device state.
   const status = covered && ['suspended', 'interrupted'].includes(next) ? phase : next;
+  record?.('call', `${phase} / ${status}`);
   return message ? { status, message } : { status };
 }
 

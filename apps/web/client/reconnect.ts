@@ -1,6 +1,12 @@
 import { retryDelay } from '@ovh/core/contracts';
-import type { AudioWelcome, ClientLink, PlaybackProgress, Scheduler } from '@ovh/core/contracts';
-import type { ClientPorts } from './ports';
+import type {
+  AudioSignal,
+  AudioWelcome,
+  ClientLink,
+  PlaybackProgress,
+  Scheduler,
+} from '@ovh/core/contracts';
+import type { ClientPorts, VoiceDevice } from './ports';
 
 /** Socket generations suppress late close/data callbacks from replaced links. */
 export class Reconnect {
@@ -101,4 +107,34 @@ export function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | un
     ].includes(reason) ||
     (!welcome && ['cost_limit', 'limit', 'provider_limit', 'wake_limit'].includes(reason))
   );
+}
+
+export function callWarning(
+  event: AudioSignal,
+  device: VoiceDevice | undefined,
+  status: ClientPorts['status'],
+): boolean {
+  if (event.reason === 'idle_warning_cleared') status(event.reason);
+  else if (event.reason === 'idle_warning' || event.reason === 'provider_expiring') {
+    status(event.reason, event.message);
+    if (event.message) void device?.say?.(event.message).catch(() => {});
+  } else return false;
+  return true;
+}
+
+export async function endTone(
+  device: VoiceDevice | undefined,
+  reason: string,
+  everReady: boolean,
+): Promise<void> {
+  if (reason === 'silence_timeout') await device?.play('standby').catch(() => {});
+  else if (reason === 'ended' || reason === 'call_ended')
+    await device?.play('ended').catch(() => {});
+  else if (
+    everReady &&
+    !['taken_over', 'limit', 'time_limit', 'cost_limit', 'provider_limit', 'wake_limit'].includes(
+      reason,
+    )
+  )
+    await device?.play('lost').catch(() => {});
 }
