@@ -21,6 +21,7 @@ import type { LiveRegistry } from './live-registry';
 import {
   answerTools,
   readingTool,
+  skillToggleTools,
   toggleTools,
   unlockLayer,
   type LayerChange,
@@ -139,9 +140,13 @@ function capabilitySections({ values }: EffectiveConfig): string {
   return JSON.stringify([tools, configured, jobs]);
 }
 
-export function capabilityTools(profile: Profile, readingByDefault: boolean) {
+export function capabilityTools<T extends string>(
+  profile: Profile,
+  readingByDefault: boolean,
+  names: readonly T[],
+) {
   const enabled = profile.tools?.enabled;
-  return toggleTools.map((name) => ({
+  return names.map((name) => ({
     name,
     enabled: enabled?.includes(name) ?? (!readingByDefault || readingTool(name)),
   }));
@@ -151,13 +156,15 @@ function current(options: CapabilityOptions): CapabilitySettings {
   const { config, home } = configuration(options.launch);
   const { profile } = config.values;
   const enabled = profile.tools?.enabled;
+  const readingByDefault = clientDelegation(profile, options.registry);
   const busy = options.busy();
   const has = options.hasProgram ?? findProgram;
   return {
     file: unlockPath(home, config.values.default_profile),
     pending: capabilitySections(config) !== capabilitySections(options.active()),
     ...(busy ? { busy } : {}),
-    tools: capabilityTools(profile, clientDelegation(profile, options.registry)),
+    tools: capabilityTools(profile, readingByDefault, toggleTools),
+    skillTools: capabilityTools(profile, readingByDefault, skillToggleTools),
     allTools: !enabled,
     agents: agents(config, has),
     otherAgents: Object.keys(profile.agents ?? {}).filter(

@@ -1,6 +1,7 @@
 import type {
   CapabilityChange,
   CapabilitySearchSelection,
+  CapabilitySkillTool,
   CapabilityTool,
   CodingAgentKind,
   ConfigLayer,
@@ -16,11 +17,15 @@ import { interactiveBuiltins } from './builtin-approval';
 type Profile = RuntimeConfig['profile'];
 type Tools = NonNullable<Profile['tools']>;
 
-const fixedTools = ['web_search', 'http_result', 'task_tool_result'];
+export const skillToggleTools = [
+  'skills_list',
+  'skill_load',
+] as const satisfies readonly CapabilitySkillTool[];
+const excludedTools = ['web_search', 'http_result', 'task_tool_result', ...skillToggleTools];
 /** The built-in tools the settings switch individually. */
 export const toggleTools = builtinDefinitions
   .map(({ name }) => name)
-  .filter((name) => !fixedTools.includes(name)) as CapabilityTool[];
+  .filter((name) => !excludedTools.includes(name)) as CapabilityTool[];
 const agentTools = agentDefinitions.map(({ name }) => name);
 /** Connected agents need voice controls for their questions. */
 export const answerTools = ['ask_answer', 'request_answer', 'message_defer', 'message_resume'];
@@ -174,7 +179,7 @@ function setTools(
   state: UnlockState,
   tools: NonNullable<CapabilityChange['tools']>,
 ): void {
-  for (const name of toggleTools) {
+  for (const name of [...toggleTools, ...skillToggleTools]) {
     const on = tools[name];
     if (on !== undefined) toggle(draft, state, name, on);
     if (on && interactiveBuiltins.has(name)) toggle(draft, state, 'request_answer', true);

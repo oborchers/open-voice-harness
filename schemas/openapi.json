@@ -12879,12 +12879,16 @@
           "read",
           "glob",
           "grep",
-          "skills_list",
-          "skill_load",
           "web_fetch",
           "write",
           "edit",
           "bash"
+        ]
+      },
+      "CapabilitySkillTool": {
+        "enum": [
+          "skills_list",
+          "skill_load"
         ]
       },
       "CodingAgentKind": {
@@ -13142,6 +13146,25 @@
               "properties": {
                 "name": {
                   "$ref": "#/components/schemas/CapabilityTool"
+                },
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "enabled"
+              ]
+            }
+          },
+          "skillTools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "$ref": "#/components/schemas/CapabilitySkillTool"
                 },
                 "enabled": {
                   "type": "boolean"

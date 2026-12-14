@@ -14,6 +14,7 @@ import { capabilityTools, searchMode } from './capabilities';
 import { codingAgents } from './coding-agents';
 import { profilePath } from './configuration';
 import type { LiveRegistry } from './live-registry';
+import { skillToggleTools, toggleTools } from './unlock-layer';
 
 type Section = BrowserEffectiveConfig['sections'][number];
 type Setting = (label: string, value: EffectiveSetting['value'], path: string) => EffectiveSetting;
@@ -183,9 +184,10 @@ function effectiveCapabilities(
   return {
     ...(server.public_url || !isLoopback(server.host) ? { profileFile } : {}),
     tools: [
-      ...capabilityTools(profile, resolved.needsDispatcher === true).map(({ name, enabled }) =>
-        setting(name, enabled, 'profile.tools.enabled'),
-      ),
+      ...capabilityTools(profile, resolved.needsDispatcher === true, [
+        ...toggleTools,
+        ...skillToggleTools,
+      ]).map(({ name, enabled }) => setting(name, enabled, 'profile.tools.enabled')),
       setting('web_search', search !== 'off', searchPath(profile, search)),
     ],
     agents: [...agentNames].map((agent) =>

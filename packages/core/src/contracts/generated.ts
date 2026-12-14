@@ -636,8 +636,12 @@ export type ProviderCloseReason =
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CapabilityTool".
  */
-export type CapabilityTool =
-  "read" | "glob" | "grep" | "skills_list" | "skill_load" | "web_fetch" | "write" | "edit" | "bash";
+export type CapabilityTool = "read" | "glob" | "grep" | "web_fetch" | "write" | "edit" | "bash";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CapabilitySkillTool".
+ */
+export type CapabilitySkillTool = "skills_list" | "skill_load";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CodingAgentKind".
@@ -4154,6 +4158,10 @@ export interface CapabilitySettings {
   busy?: string;
   tools: {
     name: CapabilityTool;
+    enabled: boolean;
+  }[];
+  skillTools?: {
+    name: CapabilitySkillTool;
     enabled: boolean;
   }[];
   allTools: boolean;

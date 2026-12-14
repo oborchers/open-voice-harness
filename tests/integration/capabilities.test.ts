@@ -83,7 +83,7 @@ test('switching off one tool of an unrestricted profile writes an explicit list'
     await f.call('/v1/settings/effective')
   ).json()) as BrowserEffectiveConfig;
   for (const name of ['skills_list', 'skill_load'] as const) {
-    expect(settings.tools).toContainEqual({ name, enabled: true });
+    expect(settings.skillTools).toContainEqual({ name, enabled: true });
     expect(effective.capabilities?.tools).toContainEqual({
       label: name,
       value: true,
@@ -305,7 +305,11 @@ test('an unrestricted client delegation profile gains no grant when a tool is sw
       .filter(({ enabled }) => enabled)
       .map(({ name }) => name)
       .sort(),
-  ).toEqual(['glob', 'grep', 'skill_load', 'skills_list']);
+  ).toEqual(['glob', 'grep']);
+  expect(after.skillTools).toEqual([
+    { name: 'skills_list', enabled: true },
+    { name: 'skill_load', enabled: true },
+  ]);
 });
 
 test('a reload still serves requests after the startup conversation was deleted', async () => {

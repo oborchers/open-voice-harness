@@ -78,6 +78,19 @@ test('reading tools switch on at once, writing and shell tools ask first', async
   expect(page()).toContain('Saved');
 });
 
+test('skill switches reflect the skillTools response and update the profile tool list', async () => {
+  const app = fakes();
+  app.capabilities.skillTools = [
+    { name: 'skills_list', enabled: true },
+    { name: 'skill_load', enabled: false },
+  ];
+  await render(app);
+  expect(control('List skills').getAttribute('aria-checked')).toBe('true');
+  expect(control('Load skills').getAttribute('aria-checked')).toBe('false');
+  await click('Load skills');
+  expect(changes(app)).toEqual([{ tools: { skill_load: true } }]);
+});
+
 test('agents are added, allowed to receive work and removed', async () => {
   const app = fakes();
   await render(app, 'Agents');

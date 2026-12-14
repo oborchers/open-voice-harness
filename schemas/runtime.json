@@ -7407,17 +7407,10 @@
       "required": ["mode"]
     },
     "CapabilityTool": {
-      "enum": [
-        "read",
-        "glob",
-        "grep",
-        "skills_list",
-        "skill_load",
-        "web_fetch",
-        "write",
-        "edit",
-        "bash"
-      ]
+      "enum": ["read", "glob", "grep", "web_fetch", "write", "edit", "bash"]
+    },
+    "CapabilitySkillTool": {
+      "enum": ["skills_list", "skill_load"]
     },
     "CodingAgentKind": {
       "enum": ["claude", "codex", "pi"]
@@ -7635,6 +7628,22 @@
             "properties": {
               "name": {
                 "$ref": "#/$defs/CapabilityTool"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": ["name", "enabled"]
+          }
+        },
+        "skillTools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/CapabilitySkillTool"
               },
               "enabled": {
                 "type": "boolean"

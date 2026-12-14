@@ -1704,6 +1704,9 @@ where the provider supports tools, including client delegation. The read-only
 Tools page shows their source as **Default**. An explicit tool list allows only
 the skill tools it names. `ovh setup` writes a starter list with just the two
 skill tools. Both tools are read-only and run without an Ask first prompt.
+The capability settings response reports the two switches in the optional
+`skillTools` field. The existing `tools` field has a closed list of names.
+`oasdiff` treats new names in that list as a breaking response change.
 
 The voice model can use `skill_load` to open a matching skill and follow its
 guidance within existing permissions. It can also use `read` to open the listed
