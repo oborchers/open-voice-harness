@@ -82,8 +82,8 @@ test('a live agent submission keeps its call position and shows its reply once a
 
 test('tool descriptions use a checked argument, a metadata title, or the tool name', () => {
   const event = { kind: 'tool_result', state: 'completed', tool: 'ask_session' } as const;
-  expect(toolDescription(event, '{"name":"agent-os-main"}')).toBe(
-    'Asked agent-os-main for a reply',
+  expect(toolDescription(event, '{"name":"fixture-worker"}')).toBe(
+    'Asked fixture-worker for a reply',
   );
   expect(toolDescription(event, '{"name":"line\\nbreak"}')).toBe('Asked a session for a reply');
   expect(
