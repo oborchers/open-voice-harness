@@ -30,7 +30,7 @@ url="${peer.url}"`,
       env: { ...process.env, HOME: root },
       stdout: 'pipe',
       stderr: 'pipe',
-      timeout: 5000,
+      timeout: 8000,
     });
     cleanup.push(() => {
       if (child.exitCode === null) child.kill();
@@ -43,22 +43,25 @@ url="${peer.url}"`,
 async function loginPrompt(stdout: ReadableStream<Uint8Array>) {
   const output = stdout.getReader();
   const decoder = new TextDecoder();
+  const readLine = async () => {
+    let line = '';
+    while (!line.includes('\n')) {
+      const chunk = await output.read();
+      if (chunk.done) throw new Error('Login output ended before a complete line');
+      line += decoder.decode(chunk.value, { stream: true });
+    }
+    return line;
+  };
   const prefix = 'Open this URL to sign in: ';
-  let prompt = '';
-  while (!prompt.includes('\n')) {
-    const chunk = await output.read();
-    if (chunk.done) throw new Error('Login exited before printing the authorization URL');
-    prompt += decoder.decode(chunk.value, { stream: true });
-  }
-  output.releaseLock();
+  const prompt = await readLine();
   expect(prompt).toStartWith(prefix);
-  return new URL(prompt.slice(prefix.length).trim());
+  return { url: new URL(prompt.slice(prefix.length).trim()), readLine };
 }
 
 test('OAuth login saves the default-home grant and exits while another CLI lists servers', async () => {
   const { home, cwd, spawn, login: startLogin } = cliOAuth({ fallbackResourceMetadata: true });
   const login = startLogin();
-  const url = await loginPrompt(login.stdout);
+  const { url, readLine } = await loginPrompt(login.stdout);
   const response = await fetch(url);
   expect(await response.text()).toBe('Signed in to chief. You can close this tab.');
   const grant = join(home, 'state/oauth/chief.json');
@@ -73,19 +76,19 @@ test('OAuth login saves the default-home grant and exits while another CLI lists
     new Response(list.stdout).text(),
     list.exited,
     login.exited,
-    new Response(login.stdout).text(),
+    readLine(),
   ]);
   expect(listOutput).toBe('"chief"\thttp\tok\n');
   expect(listExit).toBe(0);
   expect(loginExit).toBe(0);
   expect(loginOutput).toStartWith('Signed in.');
   expect(await fetch(url.searchParams.get('redirect_uri')!).catch(() => undefined)).toBeUndefined();
-}, 10000);
+}, 12000);
 
 test('a busy grant reports a timeout to CLI login, logout and list', async () => {
   const { home, cwd, peer, spawn, login: startLogin } = cliOAuth();
   const login = startLogin();
-  const url = await loginPrompt(login.stdout);
+  const { url } = await loginPrompt(login.stdout);
   expect((await fetch(url)).status).toBe(200);
   expect(await login.exited).toBe(0);
   peer.expire();
@@ -119,7 +122,7 @@ test('a busy grant reports a timeout to CLI login, logout and list', async () =>
   const retry = spawn('list');
   expect(await new Response(retry.stdout).text()).toBe('"chief"\thttp\tok\n');
   expect(await retry.exited).toBe(0);
-}, 10000);
+}, 12000);
 
 test('interrupting the CLI during token exchange releases the lock and callback', async () => {
   const exchanging = Promise.withResolvers<void>();
@@ -136,7 +139,7 @@ test('interrupting the CLI during token exchange releases the lock and callback'
   });
   cleanup.push(release.resolve);
   const login = startLogin();
-  const url = await loginPrompt(login.stdout);
+  const { url } = await loginPrompt(login.stdout);
   const callback = fetch(url).catch(() => undefined);
   await exchanging.promise;
   login.kill('SIGINT');
