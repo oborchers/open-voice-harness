@@ -36,7 +36,7 @@ function options() {
 function statePath(config: ReturnType<typeof options>) {
   return join(config.home, 'state/runtime.sqlite');
 }
-function versionOneDatabase(config: ReturnType<typeof options>, fixture = 'v1') {
+function versionOneDatabase(config: ReturnType<typeof options>, fixture = 'v0.3.0') {
   const db = openDatabase(statePath(config));
   db.exec(
     readFileSync(new URL(`../fixtures/runtime-schema-${fixture}.sql`, import.meta.url), 'utf8'),
@@ -60,10 +60,18 @@ function runtimeSchema(config: ReturnType<typeof options>) {
     const objects = db
       .query('SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name')
       .all() as { type: string; name: string; tbl_name: string; sql: string | null }[];
-    return objects.map((object) => ({ ...object, sql: normalizeSql(object.sql) }));
+    return {
+      version: db.query('PRAGMA user_version').get(),
+      objects: objects.map((object) => ({ ...object, sql: normalizeSql(object.sql) })),
+    };
   } finally {
     db.close();
   }
+}
+function expectFreshSchema(config: ReturnType<typeof options>) {
+  const fresh = options();
+  start(fresh).close();
+  expect(runtimeSchema(config)).toEqual(runtimeSchema(fresh));
 }
 test('runtime paths and in-memory database stay behind the platform port', () => {
   const db = openDatabase(':memory:');
@@ -173,7 +181,7 @@ test('startup upgrades an existing version 1 database and preserves its conversa
     upgraded.close();
   }
 });
-test.each(['v1', 'v0.4.0', 'v0.5.0'])(
+test.each(['v0.3.0', 'v0.4.0', 'v0.5.0'])(
   '%s upgrades to the same SQL schema as a fresh runtime database',
   (fixture) => {
     const legacy = options();
@@ -181,11 +189,42 @@ test.each(['v1', 'v0.4.0', 'v0.5.0'])(
     expect(original.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
     original.close();
     start(legacy).close();
-    const fresh = options();
-    start(fresh).close();
-    expect(runtimeSchema(legacy)).toEqual(runtimeSchema(fresh));
+    expectFreshSchema(legacy);
   },
 );
+test('startup upgrades v0.4.0 with a manually added session questions table and index', () => {
+  const config = options();
+  const db = versionOneDatabase(config, 'v0.4.0');
+  try {
+    db.exec(`
+      CREATE TABLE session_questions (
+        reference TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        sender TEXT NOT NULL, question TEXT NOT NULL, reply_id TEXT, delivery_unknown INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX session_questions_open ON session_questions(session_id,reference) WHERE reply_id IS NULL;
+    `);
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+  } finally {
+    db.close();
+  }
+  start(config).close();
+  expectFreshSchema(config);
+});
+test('two startups leave an existing version 2 database on the fresh runtime schema', () => {
+  const config = options();
+  const db = versionOneDatabase(config, 'v0.5.0');
+  try {
+    db.exec('PRAGMA user_version = 2');
+  } finally {
+    db.close();
+  }
+  const original = runtimeSchema(config);
+  start(config).close();
+  expect(runtimeSchema(config)).toEqual(original);
+  start(config).close();
+  expect(runtimeSchema(config)).toEqual(original);
+  expectFreshSchema(config);
+});
 test.each([0, 3])('startup rejects schema version %i without changing the state', (version) => {
   const raw = options();
   const config = { ...raw, home: realpathSync(raw.home) };

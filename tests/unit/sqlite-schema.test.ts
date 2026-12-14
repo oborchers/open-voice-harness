@@ -13,13 +13,23 @@ const addCategory = {
 };
 const indexCategory = { version: 3, sql: 'CREATE INDEX notes_category ON notes(category);' };
 
-test('the SQLite migration register lists every numbered module in order', () => {
+test('the SQLite migration register lists every numbered module in order', async () => {
   const versions = migrations.map(({ version }) => version);
   expect(versions).toEqual(Array.from({ length: migrations.length }, (_, index) => index + 1));
-  const modules = new Bun.Glob('[0-9][0-9][0-9].ts').scanSync('packages/core/src/migrations');
-  expect([...modules].sort()).toEqual(
+  const modules = [...new Bun.Glob('[0-9][0-9][0-9].ts').scanSync('packages/core/src/migrations')];
+  expect(modules.sort()).toEqual(
     versions.map((version) => String(version).padStart(3, '0') + '.ts'),
   );
+  for (const file of modules) {
+    const version = Number(file.slice(0, 3));
+    const module = (await import(`../../packages/core/src/migrations/${file}`)) as Record<
+      string,
+      unknown
+    >;
+    const registered = migrations[version - 1];
+    expect(registered?.version).toBe(version);
+    expect(Object.values(module)).toContain(registered);
+  }
 
   const db = database();
   try {
