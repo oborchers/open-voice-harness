@@ -3,6 +3,7 @@ import type { McpLogin } from '@ovh/tools';
 import { terminalInput, interactiveTerminal } from '../platform/secret-input';
 import { openBrowser } from '../platform/browser-open';
 import { mcpRuntime, removeMcpGrant } from '../platform/mcp-runtime';
+import { mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
 import { configuration, type LaunchOptions } from './configuration';
 import { probeMcp } from './mcp-account';
 import { mcpSources } from './mcp-sources';
@@ -10,9 +11,14 @@ import { mcpSources } from './mcp-sources';
 export async function listMcp(options: LaunchOptions) {
   const loaded = configuration(options);
   const { servers, diagnostics } = mcpSources(loaded);
-  const runtime = mcpRuntime(loaded.cwd, `${loaded.home}/state`, (name, message) => {
-    diagnostics.push(`MCP ${JSON.stringify(name)}: ${message}`);
-  });
+  const runtime = mcpRuntime(
+    loaded.cwd,
+    `${loaded.home}/state`,
+    (name, message) => {
+      diagnostics.push(`MCP ${JSON.stringify(name)}: ${message}`);
+    },
+    mcpGrantProbeWaitMs,
+  );
   return {
     diagnostics,
     servers: await Promise.all(servers.map((source) => probeMcp(source, runtime))),
@@ -24,10 +30,7 @@ export async function loginMcp(options: LaunchOptions, name: string, open: boole
   const { servers } = mcpSources(loaded);
   const source = servers.find((server) => server.name === name);
   if (!source) throw new Error('MCP server not found. Run ovh mcp list with the same home.');
-  const runtime = mcpRuntime(loaded.cwd, `${loaded.home}/state`, (_name, message) => {
-    console.warn(message);
-  });
-  const client = new McpClient(source, runtime);
+  const client = new McpClient(source, mcpRuntime(loaded.cwd, `${loaded.home}/state`));
   try {
     const login = await client.login();
     if (login.status !== 'needs auth')

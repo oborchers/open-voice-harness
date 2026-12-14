@@ -37,11 +37,13 @@ function idleDeadline(timeoutMs: number, signal?: AbortSignal | null) {
   };
   const touch = () => {
     clearTimeout(timer);
-    if (timeoutMs && !combined.aborted)
+    if (timeoutMs && !combined.aborted) {
       timer = setTimeout(
         () => controller.abort(new DOMException('MCP HTTP idle timeout', 'TimeoutError')),
         timeoutMs,
       );
+      timer.unref();
+    }
   };
   // The SDK can discard a response during metadata fallback without reading its body.
   combined.addEventListener('abort', stop, { once: true });

@@ -1992,9 +1992,11 @@ grant for a server such as `example` is saved in `state/oauth/example.json`
 under that home before sign-in success is displayed. The default home is
 `~/.ovh`, so `--home ~/.ovh` selects the same grant. The service picks up
 changes on its next MCP request. Login, logout and token refresh share a
-per-grant lock. Waiting for the lock times out after three seconds. Concurrent
-refresh requests that acquire the lock reuse the tokens written by the first
-exchange.
+per-grant lock. Connection checks, logout and the initial browser sign-in
+request wait up to three seconds for it. Token refresh during tool use can
+wait up to 30 seconds. Concurrent refresh requests reuse the tokens written
+by the first exchange. The authorization-code exchange uses the sign-in flow's
+five-minute deadline.
 Logout removes local access. Provider-side revocation is separate.
 
 Open **Settings → MCP servers** to check configured servers and sign in or out

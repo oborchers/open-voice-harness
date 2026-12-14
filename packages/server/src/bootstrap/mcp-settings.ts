@@ -1,14 +1,10 @@
 import { McpClient, type McpLogin } from '@ovh/tools';
 import { mcpGrantLockTimeoutMessage, type McpSettings } from '@ovh/core/contracts';
-import {
-  mcpSettingsRoute,
-  type McpSettingsControl,
-  type McpBrowserOwner,
-} from '../ingress/mcp-settings';
+import { mcpSettingsRoute, type McpSettingsControl } from '../ingress/mcp-settings';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import type { RequestIdentity } from '../ingress/credentials';
 import { removeMcpGrant, mcpRuntime } from '../platform/mcp-runtime';
-import { McpGrantLockTimeout } from '../platform/mcp-grant-lock';
+import { McpGrantLockTimeout, mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
 import { sourceDisplayPath } from '../platform/source-locations';
 import { profilePath, type configuration } from './configuration';
 import { accountStatus } from './mcp-account';
@@ -20,7 +16,7 @@ type Flow = Extract<McpLogin, { status: 'needs auth' }>;
 async function list(loaded: Loaded): Promise<McpSettings> {
   const { allServers, servers, paths, diagnostics } = mcpSources(loaded);
   const selected = new Set(servers);
-  const runtime = mcpRuntime(loaded.cwd, `${loaded.home}/state`);
+  const runtime = mcpRuntime(loaded.cwd, `${loaded.home}/state`, undefined, mcpGrantProbeWaitMs);
   const display = (path: string, source: string) => sourceDisplayPath(loaded, path, source);
   return {
     servers: await Promise.all(
@@ -43,7 +39,6 @@ interface Pending {
   unwatch?: () => void;
   state?: string;
   finish?: Flow['acceptRedirect'];
-  locked?: boolean;
 }
 
 export function mcpSettings(current: () => Loaded, browserAuth: BrowserAuth | undefined) {
@@ -52,17 +47,14 @@ export function mcpSettings(current: () => Loaded, browserAuth: BrowserAuth | un
     mcpSources(loaded).allServers.find(
       ({ name: server, config }) => server === name && config.transport === 'http' && config.oauth,
     );
-  async function begin(
-    name: string,
-    redirect: string,
-    owner: McpBrowserOwner,
-  ): ReturnType<McpSettingsControl['begin']> {
+  const begin: McpSettingsControl['begin'] = async (name, redirect, owner) => {
     const loaded = current();
     const source = configured(loaded, name);
     if (!source) return;
     pending.get(name)?.close();
+    let locked = false;
     const runtime = mcpRuntime(loaded.cwd, `${loaded.home}/state`, (_source, text) => {
-      if (text === mcpGrantLockTimeoutMessage) entry.locked = true;
+      if (text === mcpGrantLockTimeoutMessage) locked = true;
     });
     const client = new McpClient(source, runtime);
     const entry: Pending = {
@@ -79,16 +71,16 @@ export function mcpSettings(current: () => Loaded, browserAuth: BrowserAuth | un
       entry.close();
       return 'failed';
     }
-    const login = await client.login(AbortSignal.timeout(15000), redirect);
+    const login = await client.login(AbortSignal.timeout(15000), redirect, mcpGrantProbeWaitMs);
     if (login.status !== 'needs auth' || pending.get(name) !== entry) {
       entry.close();
-      return entry.locked ? 'locked' : 'failed';
+      return locked ? 'locked' : 'failed';
     }
     entry.state = new URL(login.authorizationUrl).searchParams.get('state')!;
     entry.finish = login.acceptRedirect;
     void login.completion.then(entry.close);
     return { authorizationUrl: login.authorizationUrl };
-  }
+  };
   const control: McpSettingsControl = {
     list: () => list(current()),
     begin,
@@ -97,7 +89,7 @@ export function mcpSettings(current: () => Loaded, browserAuth: BrowserAuth | un
       if (!entry?.finish || entry.owner !== owner) return false;
       const finish = entry.finish;
       delete entry.finish;
-      return (await finish(callback)) || (entry.locked ? 'locked' : false);
+      return finish(callback);
     },
     async signOut(name) {
       const loaded = current();

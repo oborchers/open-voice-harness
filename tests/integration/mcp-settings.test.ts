@@ -206,25 +206,34 @@ test('sign-out cancels a pending callback, and failed discovery has a retryable 
   expect((await write(app, 'sign-in', 'linear')).status).toBe(502);
 });
 
-test.each(['sign-in', 'callback', 'sign-out'] as const)(
+test.each(['sign-in', 'sign-out'] as const)(
   'browser %s reports a busy grant and allows retry after release',
   async (action) => {
     const app = fixture();
-    const flow =
-      action === 'callback' ? await startSignIn(await write(app, 'sign-in', 'linear')) : undefined;
     const runtime = mcpRuntime(app.options.cwd, join(app.options.home, 'state'));
     await runtime.withGrantLock('linear', AbortSignal.timeout(1000), async () => {
-      if (flow) {
-        const reply = await app.request(flow.callback, { headers: { Cookie: flow.cookie! } });
-        expect(reply.headers.get('location')).toBe('/settings/mcp?signin=lock-failed');
-      } else {
-        const reply = await write(app, action, 'linear');
-        expect(reply.status).toBe(409);
-        expect(await reply.text()).toContain('Timed out waiting for the OAuth grant lock');
-      }
+      const reply = await write(app, action, 'linear');
+      expect(reply.status).toBe(409);
+      expect(await reply.text()).toContain('Timed out waiting for the OAuth grant lock');
     });
     expect(app.peer.counts.token).toBe(0);
     expect((await write(app, 'sign-in', 'linear')).status).toBe(200);
   },
   10000,
 );
+
+test('browser code exchange still succeeds after waiting on a busy grant', async () => {
+  const app = fixture();
+  const flow = await startSignIn(await write(app, 'sign-in', 'linear'));
+  const runtime = mcpRuntime(app.options.cwd, join(app.options.home, 'state'));
+  const held = Promise.withResolvers<void>();
+  const lock = runtime.withGrantLock('linear', AbortSignal.timeout(1000), () => {
+    held.resolve();
+    return Bun.sleep(3500);
+  });
+  await held.promise;
+  const response = await app.request(flow.callback, { headers: { Cookie: flow.cookie! } });
+  await lock;
+  expect(response.headers.get('location')).toBe(result(true));
+  expect(app.peer.counts.token).toBe(1);
+}, 12000);

@@ -22,7 +22,7 @@ export interface McpSettingsControl {
     redirect: string,
     owner: McpBrowserOwner,
   ): Promise<McpSignIn | 'failed' | 'locked' | undefined>;
-  finish(state: string, callback: string, owner: string): Promise<boolean | 'locked'>;
+  finish(state: string, callback: string, owner: string): Promise<boolean>;
   signOut(server: string): Promise<boolean | 'locked'>;
 }
 
@@ -94,13 +94,10 @@ async function finish(
   const state = url.searchParams.get('state') ?? '';
   const validState = /^[A-Za-z0-9_-]{43}$/.test(state);
   const owner = validState ? (session ?? cookie(request, cookieName(state))) : '';
-  const result = owner
-    ? await control.finish(state, origin + callbackPath + url.search, owner)
-    : false;
-  const status = result === 'locked' ? 'lock-failed' : result ? 'ok' : 'failed';
+  const ok = owner ? await control.finish(state, origin + callbackPath + url.search, owner) : false;
   const response = new Response(null, {
     status: 303,
-    headers: { ...headers, Location: `${page}?signin=${status}` },
+    headers: { ...headers, Location: `${page}?signin=${ok ? 'ok' : 'failed'}` },
   });
   if (!session && owner) response.headers.set('Set-Cookie', flowCookie(state, '', 0));
   return response;

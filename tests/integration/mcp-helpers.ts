@@ -47,7 +47,7 @@ export function httpPeer(
     agentAttachments?: boolean;
     oauth?: boolean;
     browserCallback?: string;
-    refreshGate?: Promise<void>;
+    onRefresh?: () => Promise<void>;
     onUnauthorized?: () => void;
     onToken?: () => Promise<void>;
     fallbackResourceMetadata?: boolean;
@@ -148,7 +148,7 @@ export function httpPeer(
         const body = new URLSearchParams(await request.text());
         if (body.get('grant_type') === 'refresh_token') {
           counts.refresh++;
-          await options.refreshGate;
+          await options.onRefresh?.();
           if (body.get('refresh_token') !== refresh) {
             counts.refreshReplay++;
             return Response.json({ error: 'invalid_grant' }, { status: 400 });
