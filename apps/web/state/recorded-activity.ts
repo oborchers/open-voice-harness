@@ -10,6 +10,8 @@ export interface RecordedActivity {
   result: boolean;
 }
 
+const confirmedOutcomes = new Set(['completed', 'failed', 'cancelled', 'expired', 'denied']);
+
 function activityId(item: ThreadItem): string | undefined {
   const tool = item.toolEvent;
   if (
@@ -29,7 +31,7 @@ export function recordedActivity(items: ThreadItem[]): RecordedActivity[] {
     if (!event) continue;
     const id = activityId(item);
     if (!id) continue;
-    const result = event.kind === 'task_reply' || event.kind === 'agent_result';
+    const reply = event.kind === 'task_reply' || event.kind === 'agent_result';
     const status = toolStates[event.state];
     rows.set(id, {
       id,
@@ -37,7 +39,7 @@ export function recordedActivity(items: ThreadItem[]): RecordedActivity[] {
       title: event.title ?? rows.get(id)?.title ?? toolDescription(event, ''),
       status: event.state === 'running' ? 'Last recorded as running' : status,
       target: `${event.kind === 'task_reply' || item.replyTo ? 'result' : 'tool'}-${item.id}`,
-      result,
+      result: reply && confirmedOutcomes.has(event.state),
     });
   }
   return [...rows.values()].reverse();

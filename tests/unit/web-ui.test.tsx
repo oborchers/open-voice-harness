@@ -657,6 +657,40 @@ test('selection clears the old activity before a new snapshot and discards late 
   expect(named('Allow once')).toBeUndefined();
   expect(page()).not.toContain('Run a command?');
 });
+test('a remote task links to its transcript until a confirmed result replaces that link', async () => {
+  const app = fakes();
+  app.env.values.set('ovh.tasks', 'true');
+  await render(app);
+  await click('Import test');
+  const callId = parseId('call', 'call_00000000000000000000000001');
+  const update = (
+    sequence: number,
+    kind: 'tool_result' | 'task_reply',
+    state: 'waiting_reply' | 'input_required' | 'unknown' | 'completed',
+  ) =>
+    push(() =>
+      app.events().event(
+        spoken({
+          ...entry(1, sequence, 'agent', state),
+          toolEvent: { callId, kind, state, source: 'fixture', tool: 'check' },
+        }),
+      ),
+    );
+  await update(1, 'tool_result', 'waiting_reply');
+  expect(get('View in transcript').getAttribute('href')).toBe(`#tool-${callId}`);
+  for (const [sequence, state] of [
+    [2, 'input_required'],
+    [3, 'unknown'],
+  ] as const) {
+    await update(sequence, 'task_reply', state);
+    expect(named('View result')).toBeUndefined();
+    expect(get('View in transcript').getAttribute('href')).toBe(`#result-${sequence}`);
+  }
+  await update(4, 'task_reply', 'completed');
+  expect(named('View in transcript')).toBeUndefined();
+  expect(all().filter((node) => node.textContent.trim() === 'View result')).toHaveLength(1);
+  expect(get('View result').getAttribute('href')).toBe('#result-4');
+});
 test('deleting asks first, explains unfinished work and leaves the deleted view', async () => {
   const app = fakes();
   await render(app);
