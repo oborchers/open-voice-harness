@@ -11,7 +11,8 @@ import { threadItems } from '../../apps/web/state/thread';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import fixture from '../fixtures/mcp-tasks.json';
 import { cleanup, outcome, put, workspace } from './mcp-helpers';
-import { client, provider } from './live-tool-helper';
+import { client, geminiPeer, provider } from './live-tool-helper';
+import { virtualTime } from '../unit/time';
 
 afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
@@ -386,7 +387,7 @@ test.each([
   const lookup = outcome(
     await app.runtime.tools.invoke('mcp_tasks', { call_id: receiptId(receipt), offset: 0 }),
   ).result as { result: { output: string } };
-  const saved = JSON.parse(lookup.result.output);
+  const saved = JSON.parse(lookup.result.output) as { structuredContent?: JsonValue };
   expect(saved).toMatchObject({ content });
   if (omitStructured) expect(saved.structuredContent).toBeUndefined();
   else expect(saved.structuredContent).toMatchObject({ answer });
@@ -446,6 +447,50 @@ function waitFor(runtime: App['runtime'], condition: () => boolean) {
 function receiptId(receipt: Awaited<ReturnType<typeof question>>) {
   return (receipt.result as { callId: string }).callId;
 }
+
+test('Gemini receives a delayed MCP task reply as quoted text at an idle boundary', async () => {
+  const options = workspace('');
+  put(
+    join(options.home, 'config.toml'),
+    await Bun.file('examples/gemini-live/profile.toml').text(),
+  );
+  const server = taskServer();
+  configure(options.home, server.url);
+  const peer = geminiPeer();
+  const time = virtualTime();
+  const runtime = start(options, { liveSockets: peer.factory, liveScheduler: time.scheduler });
+  cleanup.push(() => runtime.close());
+  await runtime.mcp.discover('sessions');
+  await client(runtime.url, cleanup);
+  const id = runtime.messages.ports.sessionId;
+  const receipt = peer.result('question');
+  peer.call({
+    id: 'question',
+    name: 'mcp_call',
+    args: { name: 'sessions__ask_session', arguments: JSON.stringify(askInput) },
+  });
+  expect(await receipt).toMatchObject({
+    response: { output: { status: 'succeeded', result: { taskId, acknowledgement } } },
+  });
+  const done = delivered(runtime, id);
+  server.set('completed');
+  await done;
+  peer.emit({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
+  time.advance(1000);
+  const parts = peer.frames.flatMap(
+    ({ clientContent }) => clientContent?.turns.flatMap(({ parts }) => parts) ?? [],
+  );
+  const payload = parts.find(({ text }) => text.includes(answer))!;
+  const { external } = JSON.parse(payload.text) as { external: { source: string; text: string } };
+  expect(external.source).toBe('sessions');
+  expect(JSON.parse(external.text)).toMatchObject({ sender: 'sessions', quote: answer });
+  expect(
+    runtime.store.conversations
+      .history(id)
+      .filter(({ toolEvent }) => toolEvent)
+      .map(({ toolEvent }) => toolEvent?.state),
+  ).toEqual(['running', 'waiting_reply', 'completed']);
+});
 
 test('provider poll interval changes apply while input is pending, and a remote cancellation closes it', async () => {
   const app = setup({ refuseCancel: true });

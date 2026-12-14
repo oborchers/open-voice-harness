@@ -42,9 +42,7 @@ export function callTranscript(
   if (!validCallData(data) || state === 'waiting_input') return;
   if (data.name === 'agent_submit' || data.name === 'agent_steer')
     return agentToolFailure(state, data);
-  const identity = data.remoteTask
-    ? { source: data.remoteTask.server, tool: data.remoteTask.tool }
-    : toolIdentity(voiceToolName(data.name, data.input), data.source ?? data.result?.source);
+  const identity = toolIdentity(data);
   if (state === 'requested' || state === 'running') {
     if (previousState !== undefined) return;
     return toolTranscript({
@@ -82,7 +80,10 @@ function agentToolFailure(state: Call['state'], data: ToolCallData) {
   });
 }
 
-function toolIdentity(name: string, source?: string): { source?: string; tool: string } {
+function toolIdentity(data: ToolCallData): { source: string; tool: string } {
+  if (data.remoteTask) return { source: data.remoteTask.server, tool: data.remoteTask.tool };
+  const name = voiceToolName(data.name, data.input);
+  const source = data.source ?? data.result?.source;
   const route = /^mcp:([^/]+)\/(.+)$/.exec(source ?? '');
   if (route) return { source: route[1]!, tool: route[2]! };
   const server = plainMcpServer(name);

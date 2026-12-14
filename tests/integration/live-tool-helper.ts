@@ -70,3 +70,50 @@ export async function client(url: string, cleanup: (() => void)[]) {
   await ready;
   return { ws, closed };
 }
+
+export type GeminiFunctionCall = { id: string; name: string; args: JsonValue };
+type FunctionResponse = {
+  id: string;
+  name: string;
+  scheduling: string;
+  response: { output: { status: string; result: JsonValue }; error?: string };
+};
+type Frame = {
+  setup?: object;
+  realtimeInput?: { text?: string };
+  toolResponse?: { functionResponses: FunctionResponse[] };
+  clientContent?: { turns: { parts: { text: string }[] }[]; turnComplete: boolean };
+};
+
+export function geminiPeer() {
+  let socket!: LiveSocketEvents;
+  const frames: Frame[] = [];
+  const outputs = new Map<string, (response: FunctionResponse) => void>();
+  return {
+    frames,
+    factory: {
+      open(events: LiveSocketEvents) {
+        socket = events;
+        queueMicrotask(() => events.open());
+        return {
+          close() {},
+          send(raw: string) {
+            const frame = JSON.parse(raw) as Frame;
+            frames.push(frame);
+            if (frame.setup) queueMicrotask(() => events.message('{"setupComplete":{}}'));
+            for (const response of frame.toolResponse?.functionResponses ?? [])
+              outputs.get(response.id)?.(response);
+            return true;
+          },
+        };
+      },
+    },
+    emit(value: object) {
+      socket.message(JSON.stringify(value));
+    },
+    call(...functionCalls: GeminiFunctionCall[]) {
+      socket.message(JSON.stringify({ toolCall: { functionCalls } }));
+    },
+    result: (id: string) => new Promise<FunctionResponse>((resolve) => outputs.set(id, resolve)),
+  };
+}
