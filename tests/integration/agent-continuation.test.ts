@@ -2,24 +2,28 @@ import { afterEach, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { conversationId } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import { createToken } from '@ovh/server';
 import type {
   AgentAcceptance,
+  AgentEvent,
   CallId,
   ConversationId,
   ConversationSelection,
   ConversationView,
+  JsonValue,
   RequestId,
   ToolCallData,
   TaskId,
 } from '@ovh/core/contracts';
-import { cleanup as fixtureCleanup, put, workspace } from './mcp-helpers';
+import { cleanup as fixtureCleanup, httpPeer, put, workspace } from './mcp-helpers';
 import { taskServer, taskId as remoteTaskId } from './mcp-task-peer';
 import { invoke, recoveryBrowser, recoveryProcess } from './recovery-helper';
 import type { RecoveryProcess, RecoveryState } from './recovery-helper';
 
 const prompt = 'Check the tests in this project. I am hanging up now.';
 const result = 'Project tests passed.';
-const localCommand = { agent: 'worker', prompt, idempotency_key: 'project-tests' };
+const agentCommand = { agent: 'worker', prompt, idempotency_key: 'project-tests' };
 const remoteCommand = {
   name: 'sessions__ask_session',
   arguments: JSON.stringify({ name: 'research', text: prompt }),
@@ -109,6 +113,79 @@ url="${server.url}mcp"
   return { ...f, server };
 }
 
+function externalAgentFixture() {
+  const agentSession = 'fixture-session';
+  const string = { type: 'string' };
+  const schemas = {
+    submit: { session: string, taskId: string, prompt: string, idempotencyKey: string },
+    status: { session: string, taskId: string },
+    result: { session: string, taskId: string },
+    answer: { session: string, answer: { type: 'object' } },
+  };
+  const calls: { name: string | undefined; args: JsonValue | undefined }[] = [];
+  const peer = httpPeer({
+    tools: Object.entries(schemas).map(([name, properties]) => ({
+      name,
+      inputSchema: { type: 'object', properties, required: Object.keys(properties) },
+    })),
+    result(name, args) {
+      calls.push({ name, args });
+      return {
+        structuredContent:
+          name === 'submit'
+            ? { state: 'accepted', sessionId: agentSession }
+            : name === 'answer'
+              ? { accepted: true }
+              : { state: 'running', output: '' },
+        content: [],
+      };
+    },
+  });
+  const f = fixture(`
+[profile.agents.worker]
+backend="external-mcp"
+sessionRef="${agentSession}"
+sender="fixture-agent"
+[profile.agents.worker.operations]
+submit="agent__submit"
+status="agent__status"
+result="agent__result"
+answer="agent__answer"
+`);
+  put(
+    join(f.home, 'mcp.toml'),
+    `config_version=1
+[servers.agent]
+transport="http"
+url="${peer.url}"
+`,
+  );
+  const token = createToken(f, 'fixture-agent');
+  const other = createToken(f, 'other-agent');
+  return {
+    ...f,
+    peer,
+    calls,
+    event(child: RecoveryProcess, value: AgentEvent, key: string, owner = true) {
+      return request(child, '/v1/agents/events', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${owner ? token : other}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': key,
+        },
+        body: JSON.stringify(value),
+      });
+    },
+    submission(taskId: TaskId) {
+      return {
+        name: 'submit',
+        args: { taskId, session: agentSession, prompt, idempotencyKey: 'project-tests' },
+      };
+    },
+  };
+}
+
 const state = (child: RecoveryProcess) => child.command<RecoveryState>('state');
 async function remoteStatus(child: RecoveryProcess, callId: CallId) {
   const call = (await state(child)).calls.find(({ id }) => id === callId);
@@ -152,10 +229,54 @@ async function waitFor<T>(
   } while (Date.now() < end);
   throw new Error(`Timed out waiting for ${description}`);
 }
-async function submitLocal(child: RecoveryProcess, call = 'check-project') {
-  const accepted = await invoke(child, call, 'agent_submit', localCommand);
+async function submitAgent(child: RecoveryProcess, call = 'check-project') {
+  const accepted = await invoke(child, call, 'agent_submit', agentCommand);
   expect(accepted).toMatchObject({ status: 'succeeded', result: { state: 'accepted' } });
   return accepted.result as AgentAcceptance;
+}
+async function confirmedAgent(child: RecoveryProcess, taskId: TaskId) {
+  const task = await waitFor('agent start confirmation', async () =>
+    (await state(child)).snapshot.tasks.find(
+      (item) => item.id === taskId && item.state === 'running',
+    ),
+  );
+  expect(task.data['startState']).toBe('confirmed');
+  const { agentId, backendGen } = task.data;
+  if (typeof agentId !== 'string' || typeof backendGen !== 'number')
+    throw new Error('Missing agent identity on confirmed task');
+  return { taskId, agentId: parseId('agt', agentId), backendGen };
+}
+async function externalPermission(
+  child: RecoveryProcess,
+  f: ReturnType<typeof externalAgentFixture>,
+) {
+  const { taskId } = await submitAgent(child);
+  const identity = await confirmedAgent(child, taskId);
+  const requestId = parseId('req', 'req_' + '7'.repeat(26));
+  const pending = {
+    taskId,
+    backendGen: identity.backendGen,
+    requestId,
+    source: 'fixture-agent',
+    kind: 'permission',
+    correlationId: 'run-tests',
+    question: 'May the agent run the project tests?',
+    options: [
+      { id: 'once', label: 'Allow once', kind: 'allow_once' },
+      { id: 'reject', label: 'Reject once', kind: 'reject_once' },
+    ],
+    details: {},
+  } as const;
+  const event: AgentEvent = {
+    type: 'request',
+    ...identity,
+    request: { ...pending, options: [...pending.options] },
+  };
+  expect((await f.event(child, event, 'permission', false)).status).toBe(404);
+  expect((await f.event(child, event, 'permission')).status).toBe(200);
+  expect((await f.event(child, event, 'permission')).status).toBe(200);
+  expect((await state(child)).inputs).toMatchObject([{ requestId, taskId, kind: 'permission' }]);
+  return { ...identity, requestId };
 }
 async function submitRemote(child: RecoveryProcess) {
   expect(
@@ -185,29 +306,25 @@ const answer = (child: RecoveryProcess, requestId: RequestId, optionId: string) 
     body: JSON.stringify({ requestId, outcome: 'answered', optionId }),
   });
 
-for (const adapter of ['ACP', 'MCP Tasks'] as const) {
+for (const adapter of ['ACP', 'external-mcp', 'MCP Tasks'] as const) {
   test(`${adapter} stores one result in A after hangup while B is speaking`, async () => {
     const local = adapter === 'ACP' ? acpPeer('run') : undefined;
     const remote = adapter === 'MCP Tasks' ? remoteFixture() : undefined;
-    const f = remote ?? fixture(local!.config);
+    const external = adapter === 'external-mcp' ? externalAgentFixture() : undefined;
+    const f = remote ?? external ?? fixture(local!.config);
     const child = await f.launch();
     const first = await connect(child);
     const original = (await state(child)).snapshot.session;
     const a = conversationId(original.id);
+    await child.command('provider', { type: 'session.input_transcript.delta', delta: prompt });
     const expected = remote
       ? { kind: 'task_reply', source: 'sessions', callId: await submitRemote(child) }
       : { kind: 'agent_result', source: 'worker' };
-    const accepted = local && (await submitLocal(child));
-    if (local) {
-      expect((await state(child)).snapshot.tasks.map(({ id }) => id)).toEqual([accepted!.taskId]);
-      await local.started;
-      const task = await waitFor('ACP start confirmation', async () =>
-        (await state(child)).snapshot.tasks.find(
-          (item) => item.id === accepted?.taskId && item.state === 'running',
-        ),
-      );
-      expect(task.data['startState']).toBe('confirmed');
-    }
+    const accepted = remote ? undefined : await submitAgent(child);
+    if (accepted)
+      expect((await state(child)).snapshot.tasks.map(({ id }) => id)).toEqual([accepted.taskId]);
+    if (local) await local.started;
+    const identity = accepted && (await confirmedAgent(child, accepted.taskId));
     const before = await state(child);
     await hangup(first);
     const b = (await select(child)).conversation.id;
@@ -219,12 +336,19 @@ for (const adapter of ['ACP', 'MCP Tasks'] as const) {
       delta: 'This is conversation B.',
     });
     if (remote) remote.server.set('completed');
-    else local!.release(new Response(result));
+    else if (external && identity) {
+      const completed: AgentEvent = { ...identity, type: 'completed', output: result };
+      expect((await external.event(child, completed, 'completed', false)).status).toBe(404);
+      expect((await external.event(child, completed, 'completed')).status).toBe(200);
+      expect((await external.event(child, completed, 'completed')).status).toBe(200);
+    } else local!.release(new Response(result));
 
     await waitFor('result in A', async () =>
       (await history(child, a)).entries.find((entry) => entry.text === result),
     );
-    const saved = (await history(child, a)).entries.filter((entry) => entry.text === result);
+    const originalHistory = (await history(child, a)).entries;
+    expect(originalHistory[0]).toMatchObject({ role: 'user', text: prompt });
+    const saved = originalHistory.filter((entry) => entry.text === result);
     expect(saved).toMatchObject([
       {
         conversationId: a,
@@ -254,6 +378,8 @@ for (const adapter of ['ACP', 'MCP Tasks'] as const) {
     if (remote) {
       expectRemoteEffects(remote.server);
       expect(remote.server.requests.filter(({ state }) => state === 'completed')).toHaveLength(1);
+    } else if (external) {
+      expect(external.calls).toEqual([external.submission(accepted!.taskId)]);
     } else {
       expect(f.wire()).toEqual([
         { type: 'process' },
@@ -268,7 +394,7 @@ test('ACP keeps an open permission through client loss and forwards only the exp
   const f = fixture(acpPeer('permission').config);
   const child = await f.launch();
   const first = await connect(child);
-  const accepted = await submitLocal(child);
+  const accepted = await submitAgent(child);
   const pending = await waitFor('ACP permission', async () => (await state(child)).inputs[0]);
   expect(pending).toMatchObject({ taskId: accepted.taskId, kind: 'permission' });
   const before = await state(child);
@@ -302,7 +428,7 @@ test('ACP expires unanswered permission after SIGKILL and never restarts the unk
   const f = fixture(acpPeer('permission').config);
   let child = await f.launch();
   const first = await connect(child);
-  const { taskId } = await submitLocal(child);
+  const { taskId } = await submitAgent(child);
   const pending = await waitFor('ACP permission', async () => (await state(child)).inputs[0]);
   await hangup(first);
   const before = await state(child);
@@ -319,7 +445,7 @@ test('ACP expires unanswered permission after SIGKILL and never restarts the unk
   expect(restored.records.find(({ id }) => id === pending.requestId)?.state).toBe('expired');
   expect((await answer(child, pending.requestId, 'once')).status).toBe(400);
   await connect(child);
-  expect((await submitLocal(child, 'retry-project')).taskId).toBe(taskId);
+  expect((await submitAgent(child, 'retry-project')).taskId).toBe(taskId);
   expect((await state(child)).snapshot.tasks).toMatchObject([{ id: taskId, state: 'unknown' }]);
   expect(f.wire().map(({ type }) => type)).toEqual(['process', 'prompt']);
 }, 15_000);
@@ -329,12 +455,12 @@ test('ACP process loss produces an unknown outcome without starting again', asyn
   const f = fixture(local.config);
   const child = await f.launch();
   await connect(child);
-  const { taskId } = await submitLocal(child);
+  const { taskId } = await submitAgent(child);
   await local.started;
   local.release(new Response(null, { status: 503 }));
   const outcome = await child.wait<{ id: TaskId; state: string }>('task:terminal');
   expect(outcome).toMatchObject({ id: taskId, state: 'unknown' });
-  expect((await submitLocal(child, 'retry-project')).taskId).toBe(taskId);
+  expect((await submitAgent(child, 'retry-project')).taskId).toBe(taskId);
   expect(f.wire().map(({ type }) => type)).toEqual(['process', 'prompt']);
 }, 15_000);
 
@@ -413,4 +539,84 @@ test('MCP Tasks reports an unverifiable outcome in A without repeating the accep
     taskId: remoteTaskId,
   });
   expectRemoteEffects(f.server);
+}, 15_000);
+
+test('external-mcp preserves permission through client loss and forwards only the explicit rejection', async () => {
+  const f = externalAgentFixture();
+  const child = await f.launch();
+  const first = await connect(child);
+  const { taskId, requestId } = await externalPermission(child, f);
+  const before = await state(child);
+  first.ws.close();
+  await first.closed;
+  expect(first.welcome.resumeToken).toBeDefined();
+  const resumed = await connect(child, first.welcome.resumeToken);
+  expect(resumed.welcome).toMatchObject({ resumed: true, providerGen: first.welcome.providerGen });
+  expect((await state(child)).inputs).toEqual(before.inputs);
+  expect(f.calls).toEqual([f.submission(taskId)]);
+  expect((await answer(child, requestId, 'made-up-option')).status).toBe(400);
+  expect((await answer(child, requestId, 'reject')).status).toBe(200);
+  expect((await answer(child, requestId, 'reject')).status).toBe(200);
+  expect((await answer(child, requestId, 'once')).status).toBe(409);
+  expect(f.calls).toEqual([
+    f.submission(taskId),
+    {
+      name: 'answer',
+      args: {
+        session: 'fixture-session',
+        answer: { requestId, outcome: 'answered', optionId: 'reject' },
+      },
+    },
+  ]);
+  expect(modelRequests(await state(child))).toEqual(modelRequests(before));
+}, 15_000);
+
+test('external-mcp leaves an accepted task unknown when the MCP connection is lost', async () => {
+  const f = externalAgentFixture();
+  const child = await f.launch();
+  await connect(child);
+  const { taskId } = await submitAgent(child);
+  await confirmedAgent(child, taskId);
+  await f.peer.stop();
+  expect(
+    await invoke(child, 'read-external-status', 'agent_status', { task_id: taskId }),
+  ).toMatchObject({ status: 'succeeded', result: { taskId, state: 'unknown' } });
+  expect((await submitAgent(child, 'retry-project')).taskId).toBe(taskId);
+  expect((await state(child)).snapshot.tasks).toMatchObject([{ id: taskId, state: 'unknown' }]);
+  expect(f.calls).toEqual([f.submission(taskId)]);
+}, 15_000);
+
+test('external-mcp preserves unknown after SIGKILL and expires the unanswered backend permission', async () => {
+  const f = externalAgentFixture();
+  let child = await f.launch();
+  const first = await connect(child);
+  const { requestId, ...identity } = await externalPermission(child, f);
+  const { taskId } = identity;
+  await hangup(first);
+  const before = await state(child);
+  expect(before.snapshot.tasks).toMatchObject([{ id: taskId, state: 'waiting_input' }]);
+  expect(before.inputs).toMatchObject([{ requestId, taskId }]);
+  expect(f.calls).toEqual([f.submission(taskId)]);
+  expect(await child.kill()).toEqual({ code: null, signal: 'SIGKILL' });
+
+  child = await f.launch();
+  const restored = await state(child);
+  expect(restored.snapshot.session.id).toBe(before.snapshot.session.id);
+  expect(restored.snapshot.tasks).toMatchObject([{ id: taskId, state: 'unknown' }]);
+  expect(restored.records.find(({ id }) => id === requestId)?.state).toBe('expired');
+  expect(restored.inputs).toEqual([]);
+  expect(restored.requests).toEqual([]);
+  expect((await answer(child, requestId, 'once')).status).toBe(400);
+  const late = await f.event(child, { ...identity, type: 'completed', output: result }, 'late');
+  expect(late.status).toBe(400);
+  expect(await late.json()).toMatchObject({ error: 'Unknown agent sender' });
+  await connect(child);
+  expect((await submitAgent(child, 'retry-project')).taskId).toBe(taskId);
+  expect((await state(child)).snapshot.tasks).toMatchObject([{ id: taskId, state: 'unknown' }]);
+  const a = conversationId(restored.snapshot.session.id);
+  const outcomes = (await history(child, a)).entries.filter(
+    ({ toolEvent }) => toolEvent?.kind === 'agent_result',
+  );
+  expect(outcomes).toMatchObject([{ taskId, toolEvent: { source: 'worker', state: 'unknown' } }]);
+  expect(f.calls).toEqual([f.submission(taskId)]);
 }, 15_000);
