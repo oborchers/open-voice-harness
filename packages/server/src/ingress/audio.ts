@@ -212,7 +212,7 @@ export class VoiceRelay implements AudioRelay {
     this.started = false;
     this.idle.away();
     this.options.live.activity?.(false);
-    this.awayAt = this.now();
+    this.awayAt = this.options.store.voice.now();
     this.awayProviderGen = this.session.providerGen;
     this.options.store.voice.away(this.session.id);
     this.options.store.voiceStatus(this.session.id, 'client_away');
@@ -227,9 +227,6 @@ export class VoiceRelay implements AudioRelay {
         this.options.callState?.(false);
       });
     else if (reason === 'transport_lost') this.options.expireVoiceMessages?.();
-  }
-  private now(): number {
-    return this.options.store.voice.now();
   }
   private signal(reason: string, message?: string): void {
     this.channel.send(JSON.stringify(connectionSignal(this.session, reason, message)));
@@ -252,7 +249,13 @@ export class VoiceRelay implements AudioRelay {
       return;
     if (control.type === 'keep_call') return this.guard.keepCall();
     if (control.type === 'hearing_pcm')
-      return captureBrowserOutput(this.options, this.session, control, link, this.now());
+      return captureBrowserOutput(
+        this.options,
+        this.session,
+        control,
+        link,
+        this.options.store.voice.now(),
+      );
     if (this.idle.powerControl(control, this.session.playbackEpoch)) return;
     if (this.rtc.control(control, link)) return;
     if (control.type === 'clear') {
@@ -540,7 +543,7 @@ export class VoiceRelay implements AudioRelay {
     this.pendingLine = this.context.reentry(this.pendingLine, this.gap);
   }
   private output(event: Extract<LiveEvent, { type: 'audio' }>): void {
-    const packet = outputPacket(event, this.session, this.now(), this.options);
+    const packet = outputPacket(event, this.session, this.options.store.voice.now(), this.options);
     if (
       !this.options.live.negotiate &&
       audiblePacket(packet, this.options.profile.player?.outputSilenceRms ?? 0.001)

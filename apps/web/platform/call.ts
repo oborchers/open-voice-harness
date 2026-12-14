@@ -196,21 +196,31 @@ export function createCall(
       const own = attempt;
       recovering = true;
       record?.('audio recovery', 'resume tapped');
-      void Promise.resolve(client.resumeAudio?.())
-        .then(
-          () => true,
-          () => false,
-        )
-        .then((resumed) => {
-          if (own !== attempt) return;
+      void resumeAudio(
+        client,
+        () => own === attempt,
+        (resumed) => {
           recovering = false;
           if (resumed) health();
           else report('audio_resume_failed');
-        });
+        },
+      );
     },
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
   return { ...call, keepCall: () => client.keepCall?.() };
+}
+
+async function resumeAudio(
+  client: CallClient,
+  current: () => boolean,
+  done: (resumed: boolean) => void,
+) {
+  const resumed = await Promise.resolve(client.resumeAudio?.()).then(
+    () => true,
+    () => false,
+  );
+  if (current()) done(resumed);
 }
 
 function callNotice(

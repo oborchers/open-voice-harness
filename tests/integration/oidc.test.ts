@@ -1268,7 +1268,8 @@ test('only the browser call owner or a direct local bearer can end a hosted call
   expect((await end({ Cookie: separate.cookie })).status).toBe(403);
   expect((await end(authorization)).status).toBe(401);
   const localEnd = new URL('/v1/call/end', app.runtime.apiUrl);
-  await expect(endRunningCall(s.options.home, undefined)).rejects.toThrow('Set OVH_CALL_TOKEN');
+  const denied = await endRunningCall(s.options.home, undefined).catch((error: unknown) => error);
+  expect(String(denied)).toContain('Set OVH_CALL_TOKEN');
   const proxied = await fetch(localEnd, {
     method: 'POST',
     headers: { ...authorization, 'x-forwarded-for': '127.0.0.1' },

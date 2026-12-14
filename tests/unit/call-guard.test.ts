@@ -52,18 +52,19 @@ test('a remote MCP task holds the idle deadline after the opening tool returned'
     createdAt: f.time.clock.now(),
     state: 'working',
   };
+  const data = {
+    scope: 'live:test',
+    providerCallId: 'start-task',
+    providerGen: 1,
+    name: 'deferred_tool',
+    input: {},
+    remoteTask,
+  };
   const call: Call = {
     id: parseId('call', 'call_00000000000000000000000001'),
     sessionId: f.state().id,
     state: 'succeeded',
-    data: {
-      scope: 'live:test',
-      providerCallId: 'start-task',
-      providerGen: 1,
-      name: 'deferred_tool',
-      input: {},
-      remoteTask,
-    },
+    data,
   };
   f.store.putRecord(call);
   f.time.advance(5000);
@@ -71,7 +72,7 @@ test('a remote MCP task holds the idle deadline after the opening tool returned'
   expect(c.controls().some(({ reason }) => reason === 'idle_warning')).toBe(false);
   f.store.putRecord({
     ...call,
-    data: { ...call.data, remoteTask: { ...remoteTask, state: 'completed' } },
+    data: { ...data, remoteTask: { ...remoteTask, state: 'completed' } },
   });
   f.time.advance(2500);
   expect(c.controls().at(-1)).toMatchObject({ reason: 'silence_timeout' });

@@ -780,7 +780,8 @@ test('agent completion wakes a closed provider through the shared signal and inj
 test('ovh call end finds an ephemeral listener, closes Live, and leaves call details in the report', async () => {
   const launch = options();
   const command = ['call', 'end', '--home', launch.home];
-  await expect(main(command)).rejects.toThrow('No running OVH server');
+  const missing = await Promise.resolve(main(command)).catch((error: unknown) => error);
+  expect(String(missing)).toContain('No running OVH server');
   const runtime = start(launch);
   cleanup.push(() => runtime.close());
   const client = browser(runtime.url);

@@ -307,9 +307,7 @@ export class VoiceClient {
       this.power(event.power ?? 'active');
     } else if (event.reason === 'provider_generation' && this.welcome) {
       await this.generation(event, token);
-    } else if (callWarning(event, this.device, this.ports.status)) {
-      return;
-    } else if (this.connectionNotice(event.reason)) {
+    } else if (this.connectionNotice(event)) {
       return;
     } else if (event.reason === 'reconnecting') {
       this.recover();
@@ -321,7 +319,9 @@ export class VoiceClient {
     }
   }
 
-  private connectionNotice(reason: string): boolean {
+  private connectionNotice(event: AudioSignal): boolean {
+    if (callWarning(event, this.device, this.ports)) return true;
+    const { reason } = event;
     if (reason === 'playback_replay_gap') this.replayGap = true;
     else if (reason !== 'restoring_conversation') return false;
     this.ports.status(reason);

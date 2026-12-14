@@ -112,11 +112,11 @@ export function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | un
 export function callWarning(
   event: AudioSignal,
   device: VoiceDevice | undefined,
-  status: ClientPorts['status'],
+  ports: Pick<ClientPorts, 'status'>,
 ): boolean {
-  if (event.reason === 'idle_warning_cleared') status(event.reason);
+  if (event.reason === 'idle_warning_cleared') ports.status(event.reason);
   else if (event.reason === 'idle_warning' || event.reason === 'provider_expiring') {
-    status(event.reason, event.message);
+    ports.status(event.reason, event.message);
     if (event.message) void device?.say?.(event.message).catch(() => {});
   } else return false;
   return true;
