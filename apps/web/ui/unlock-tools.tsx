@@ -1,10 +1,12 @@
-import type { CapabilitySettings, CapabilityTool } from '@ovh/core/contracts';
+import type { CapabilitySettings, CapabilitySkillTool, CapabilityTool } from '@ovh/core/contracts';
 import { useState } from 'react';
 import { ConfirmGrant, Section, SwitchRow } from './unlock-kit';
 import type { Unlock } from './unlock-kit';
 
+type ToolName = CapabilityTool | CapabilitySkillTool;
+
 interface Tool {
-  name: CapabilityTool;
+  name: ToolName;
   label: string;
   detail: string;
   /** Shown before switching on. Read-only tools need none. */
@@ -18,6 +20,16 @@ const groups: { title: string; tools: Tool[] }[] = [
       { name: 'read', label: 'Read files', detail: 'Open any file your account can open.' },
       { name: 'glob', label: 'Find files', detail: 'List files by name pattern.' },
       { name: 'grep', label: 'Search file contents', detail: 'Find text inside files.' },
+      {
+        name: 'skills_list',
+        label: 'List skills',
+        detail: 'See the available skill names and descriptions.',
+      },
+      {
+        name: 'skill_load',
+        label: 'Load skills',
+        detail: 'Read skill instructions and files inside the skill folder.',
+      },
     ],
   },
   {
@@ -74,8 +86,9 @@ export function UnlockTools({
 }) {
   const [asked, ask] = useState<Tool>();
   const locked = settings.locked.includes('tools');
-  const set = (name: CapabilityTool, on: boolean) => unlock.change({ tools: { [name]: on } });
-  const on = new Set(settings.tools.filter(({ enabled }) => enabled).map(({ name }) => name));
+  const set = (name: ToolName, on: boolean) => unlock.change({ tools: { [name]: on } });
+  const tools = [...settings.tools, ...(settings.skillTools ?? [])];
+  const on = new Set(tools.filter(({ enabled }) => enabled).map(({ name }) => name));
   return (
     <Section
       title="Tools on this computer"

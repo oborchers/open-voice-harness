@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { createToken, listTokens, revokeToken, rotateToken, start, trust } from '@ovh/server';
 import { client } from './live-tool-helper';
 import type {
+  BrowserEffectiveConfig,
   CapabilityChange,
   CapabilitySettings,
   CodingAgentTokenResult,
@@ -76,12 +77,26 @@ test('tool switches live in unlock.toml and apply without a restart', async () =
 
 test('switching off one tool of an unrestricted profile writes an explicit list', async () => {
   const f = fixture('config_version = 1\n[profile.live]\nadapter = "fake"\n');
-  expect((await f.settings()).allTools).toBe(true);
+  const settings = await f.settings();
+  expect(settings.allTools).toBe(true);
+  const effective = (await (
+    await f.call('/v1/settings/effective')
+  ).json()) as BrowserEffectiveConfig;
+  for (const name of ['skills_list', 'skill_load'] as const) {
+    expect(settings.skillTools).toContainEqual({ name, enabled: true });
+    expect(effective.capabilities?.tools).toContainEqual({
+      label: name,
+      value: true,
+      source: 'defaults',
+    });
+  }
   expect(f.toolNames()).toContain('bash');
   const next = await f.change({ tools: { bash: false } });
   expect(next.allTools).toBe(false);
   expect(f.toolNames()).not.toContain('bash');
   expect(f.toolNames()).toContain('read');
+  expect(f.toolNames()).toContain('skills_list');
+  expect(f.toolNames()).toContain('skill_load');
   expect(f.toolNames()).toContain('agent_list');
 });
 
@@ -291,6 +306,10 @@ test('an unrestricted client delegation profile gains no grant when a tool is sw
       .map(({ name }) => name)
       .sort(),
   ).toEqual(['glob', 'grep']);
+  expect(after.skillTools).toEqual([
+    { name: 'skills_list', enabled: true },
+    { name: 'skill_load', enabled: true },
+  ]);
 });
 
 test('a reload still serves requests after the startup conversation was deleted', async () => {

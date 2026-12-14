@@ -230,11 +230,13 @@ function composeLivePrompt(
 }
 
 function skillGuide(tools: readonly LiveTool[], adapter: string, resolved: ResolvedLive): string {
-  const canRead =
-    tools.some(({ name }) => name === 'read') && liveCanReadInstructions(adapter, resolved, 'read');
-  const usage = canRead
-    ? 'A matching skill is a capability you can use. Run it by using the read tool through your tool interface or delegation to open the listed SKILL.md, then follow its guidance within your permissions.'
-    : 'This call has no usable read tool. You can use skills only through a configured agent that can access them, when agent delegation is available.';
+  const canUse = (tool: string) =>
+    tools.some(({ name }) => name === tool) && liveCanReadInstructions(adapter, resolved, tool);
+  const usage = canUse('skill_load')
+    ? 'A matching skill is a capability you can use. Call skill_load with the skill name and resource set to null, then follow its guidance within your permissions.'
+    : canUse('read')
+      ? 'A matching skill is a capability you can use. Run it by using the read tool through your tool interface or delegation to open the listed SKILL.md, then follow its guidance within your permissions.'
+      : 'This call has no usable read tool. You can use skills only through a configured agent that can access them, when agent delegation is available.';
   return `Skills are instructions, not callable tools. ${usage} When asked what skills you know, describe the skills in the catalog. When asked whether you can do something covered by a skill, say you can use that skill if you can read it. Native agent definitions are catalog entries, not callable tools or configured runtime agents.`;
 }
 

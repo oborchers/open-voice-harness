@@ -4,6 +4,7 @@
 
 ### Added
 
+- New setups enable the read-only List skills and Load skills tools. Profiles without a tool list include both by default, and the Tools page shows their status.
 - Settings shows configured MCP servers, connection status and known access token expiry. Browser operators can sign in or out on the local or public address.
 
 ### Fixed

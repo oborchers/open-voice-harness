@@ -23,6 +23,8 @@ thinking_enabled = false
 
 [profile.tools]
 search_backend = "disabled"
+# This explicit list includes only the tools for the delegation example.
+# Add "skills_list" and "skill_load" to offer skill browsing and loading.
 enabled = ["agent_list", "agent_submit", "agent_status", "agent_result", "read"]
 
 [profile.agent_jobs]

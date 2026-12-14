@@ -177,7 +177,7 @@ base_url="${peer.url}"
       expect(prompt).toContain('Review a change');
       expect(prompt).toContain('Skills are instructions, not callable tools.');
       expect(prompt).toContain('A matching skill is a capability you can use.');
-      expect(prompt).toContain('using the read tool through your tool interface or delegation');
+      expect(prompt).toContain('Call skill_load with the skill name and resource set to null');
       expect(prompt).not.toContain('LAZY_SKILL_BODY');
       expect(prompt).toContain('Configured agents: ["worker"]');
       expect(prompt).toContain('list configured agents separately');
@@ -188,6 +188,8 @@ base_url="${peer.url}"
     const toolNames = declarations.map(({ name }) => name);
     expect(toolNames).toContain('agent_list');
     expect(toolNames).toContain('read');
+    expect(toolNames).toContain('skills_list');
+    expect(toolNames).toContain('skill_load');
     expect(toolNames).not.toContain('skill-099');
     expect(toolNames).not.toContain('reviewer');
     for (const prompt of prompts) expect(prompt).toContain(JSON.stringify(toolNames));

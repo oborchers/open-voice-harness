@@ -7247,6 +7247,39 @@
           "initializationSeconds"
         ]
       },
+      "SkillsListInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "offset"
+        ]
+      },
+      "SkillLoadInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "resource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null loads SKILL.md; otherwise a relative resource path"
+          }
+        },
+        "required": [
+          "name",
+          "resource"
+        ]
+      },
       "TaskToolResultInput": {
         "type": "object",
         "additionalProperties": false,
@@ -13284,6 +13317,12 @@
           "bash"
         ]
       },
+      "CapabilitySkillTool": {
+        "enum": [
+          "skills_list",
+          "skill_load"
+        ]
+      },
       "CodingAgentKind": {
         "enum": [
           "claude",
@@ -13375,6 +13414,12 @@
                 "type": "boolean"
               },
               "grep": {
+                "type": "boolean"
+              },
+              "skills_list": {
+                "type": "boolean"
+              },
+              "skill_load": {
                 "type": "boolean"
               },
               "web_fetch": {
@@ -13533,6 +13578,25 @@
               "properties": {
                 "name": {
                   "$ref": "#/components/schemas/CapabilityTool"
+                },
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "enabled"
+              ]
+            }
+          },
+          "skillTools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "$ref": "#/components/schemas/CapabilitySkillTool"
                 },
                 "enabled": {
                   "type": "boolean"

@@ -639,6 +639,11 @@ export type ProviderCloseReason =
 export type CapabilityTool = "read" | "glob" | "grep" | "web_fetch" | "write" | "edit" | "bash";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CapabilitySkillTool".
+ */
+export type CapabilitySkillTool = "skills_list" | "skill_load";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CodingAgentKind".
  */
 export type CodingAgentKind = "claude" | "codex" | "pi";
@@ -2481,6 +2486,24 @@ export interface AgentAcceptance {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillsListInput".
+ */
+export interface SkillsListInput {
+  offset: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillLoadInput".
+ */
+export interface SkillLoadInput {
+  name: string;
+  /**
+   * null loads SKILL.md; otherwise a relative resource path
+   */
+  resource: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "TaskToolResultInput".
  */
 export interface TaskToolResultInput {
@@ -4074,6 +4097,8 @@ export interface CapabilityChange {
     read?: boolean;
     glob?: boolean;
     grep?: boolean;
+    skills_list?: boolean;
+    skill_load?: boolean;
     web_fetch?: boolean;
     write?: boolean;
     edit?: boolean;
@@ -4133,6 +4158,10 @@ export interface CapabilitySettings {
   busy?: string;
   tools: {
     name: CapabilityTool;
+    enabled: boolean;
+  }[];
+  skillTools?: {
+    name: CapabilitySkillTool;
     enabled: boolean;
   }[];
   allTools: boolean;

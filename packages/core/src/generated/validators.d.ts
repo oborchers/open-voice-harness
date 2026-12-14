@@ -42,6 +42,8 @@ export function AgentSubmission(data: unknown): data is import('../contracts/gen
 export function AgentAcceptance(data: unknown): data is import('../contracts/generated').AgentAcceptance;
 export function AgentStatus(data: unknown): data is import('../contracts/generated').AgentStatus;
 export function IdleCapabilities(data: unknown): data is import('../contracts/generated').IdleCapabilities;
+export function SkillsListInput(data: unknown): data is import('../contracts/generated').SkillsListInput;
+export function SkillLoadInput(data: unknown): data is import('../contracts/generated').SkillLoadInput;
 export function TaskToolResultInput(data: unknown): data is import('../contracts/generated').TaskToolResultInput;
 export function LiveTool(data: unknown): data is import('../contracts/generated').LiveTool;
 export function DetectorConfig(data: unknown): data is import('../contracts/generated').DetectorConfig;
@@ -176,6 +178,7 @@ export function McpAskInput(data: unknown): data is import('../contracts/generat
 export function ApprovalMode(data: unknown): data is import('../contracts/generated').ApprovalMode;
 export function ApprovalSettings(data: unknown): data is import('../contracts/generated').ApprovalSettings;
 export function CapabilityTool(data: unknown): data is import('../contracts/generated').CapabilityTool;
+export function CapabilitySkillTool(data: unknown): data is import('../contracts/generated').CapabilitySkillTool;
 export function CodingAgentKind(data: unknown): data is import('../contracts/generated').CodingAgentKind;
 export function CapabilitySearchChoice(data: unknown): data is import('../contracts/generated').CapabilitySearchChoice;
 export function CapabilitySearchSelection(data: unknown): data is import('../contracts/generated').CapabilitySearchSelection;
