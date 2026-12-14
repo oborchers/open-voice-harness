@@ -58,6 +58,27 @@ export function startLoss(task: Task, event: AgentEvent): boolean {
   return ['lost', 'failed'].includes(event.type) && task.state === 'starting';
 }
 
+export function taskNotice(
+  event: AgentEvent,
+  source: string,
+  { silenceNotice = '', queuedNotice = '' }: { silenceNotice?: string; queuedNotice?: string },
+) {
+  return {
+    silenceMs: event.silenceMs ?? null,
+    silenceNotice:
+      event.silenceMs === undefined
+        ? ''
+        : silenceNotice
+            .replaceAll('{agent}', source)
+            .replaceAll('{minutes}', String(event.silenceMs / 60_000)),
+    queuedNotice: event.type === 'queued' ? queuedNotice : '',
+    noticePending:
+      event.type === 'queued' ||
+      event.silenceMs !== undefined ||
+      !['progress', 'request', 'starting', 'queued'].includes(event.type),
+  };
+}
+
 export function silence(value: JsonValue | undefined): { silenceMs?: number } {
   return typeof value === 'number' ? { silenceMs: value } : {};
 }

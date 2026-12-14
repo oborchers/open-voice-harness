@@ -6,6 +6,7 @@ import { Popover } from 'radix-ui';
 import { createContext, useContext } from 'react';
 import type { ComponentProps } from 'react';
 import type { BrowserEnv } from '../platform/browser';
+import { executionRouteLabel } from '../state/agent-execution';
 import type { Playback, ThreadItem } from '../state/thread';
 import { groupStatus, toolDescription, toolStates } from '../state/tool-groups';
 import { cn } from './cn';
@@ -212,7 +213,13 @@ function ToolDetails({
       </summary>
       <div className="px-3 pb-3">
         <p className="text-xs text-muted [overflow-wrap:anywhere]">
-          {[event.source, event.title].filter(Boolean).join(' · ')}
+          {[
+            event.source,
+            event.title,
+            event.executionRoute && executionRouteLabel[event.executionRoute],
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
         <pre className="max-h-64 overflow-auto font-mono text-xs break-words whitespace-pre-wrap">
           {detail || 'No details recorded.'}
@@ -286,7 +293,15 @@ function ToolReply() {
   return (
     <div className="min-w-0 text-base break-words">
       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
-        <span>{[event.source, clock(meta.time)].filter(Boolean).join(' · ')}</span>
+        <span className="[overflow-wrap:anywhere]">
+          {[
+            event.source,
+            event.executionRoute && executionRouteLabel[event.executionRoute],
+            clock(meta.time),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
         {meta.replyTo ? (
           <a
             className="underline hover:text-ink"

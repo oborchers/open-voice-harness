@@ -2,9 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
+
 ### Fixed
 
 - Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.
+- Built-in agents send each model request once, including when a provider loses the response.
 
 ## v0.8.1
 

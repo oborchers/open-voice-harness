@@ -7,6 +7,7 @@ import {
   silence,
   startLoss,
   taskMetadata,
+  taskNotice,
   terminal,
   usageData,
   usageFields,
@@ -20,6 +21,8 @@ import type {
   AgentAcceptance,
   AgentBackend,
   AgentEvent,
+  AgentExecutionChoice,
+  AgentExecutionRoute,
   AgentId,
   AgentResult,
   AgentTaskPage,
@@ -51,6 +54,7 @@ type Target = {
   ready: boolean;
   principal: string;
   startTimeoutMs: number;
+  executionRoute: AgentExecutionRoute;
   unsubscribe: () => void;
 };
 export class AgentTasks {
@@ -98,7 +102,7 @@ export class AgentTasks {
     id: AgentId,
     backend: AgentBackend,
     connect: () => Promise<void>,
-    startTimeoutMs = 30_000,
+    options?: { startTimeoutMs?: number; executionRoute?: AgentExecutionRoute },
   ): void {
     if (this.targets.has(name)) throw new Error('Duplicate agent name');
     const target: Target = {
@@ -107,7 +111,8 @@ export class AgentTasks {
       backend,
       connect,
       ready: false,
-      startTimeoutMs,
+      startTimeoutMs: options?.startTimeoutMs ?? 30_000,
+      executionRoute: options?.executionRoute ?? 'unknown',
       unsubscribe: backend.subscribe((event) => this.event(target, event)),
     };
     this.targets.set(name, target);
@@ -116,8 +121,12 @@ export class AgentTasks {
     return [...this.targets].map(([name, target]) => ({
       name,
       agentId: target.id,
+      executionRoute: target.executionRoute,
       capabilities: { ...target.backend.capabilities },
     }));
+  }
+  executionChoices(): AgentExecutionChoice[] {
+    return [...this.targets].map(([name, { executionRoute }]) => ({ name, executionRoute }));
   }
   async start(name: string): Promise<JsonValue> {
     const target = this.target(name);
@@ -164,6 +173,7 @@ export class AgentTasks {
         this.write(taskId, 'starting', {
           agentId: target.id,
           agent: name,
+          executionRoute: target.executionRoute,
           principal: target.principal,
           ...(options?.owner ? { requester: options.owner } : {}),
           createdAt: this.ports.clock.now(),
@@ -175,13 +185,18 @@ export class AgentTasks {
         this.ports.store.transcript(
           this.ports.sessionId,
           agentCallTranscript(
-            { id: taskId, data: { agent: name, title } },
+            { id: taskId, data: { agent: name, title, executionRoute: target.executionRoute } },
             'agent_submit',
             prompt,
             options?.voiceCallId,
           ),
         );
-        return { state: 'accepted', taskId, startState: 'starting' } as const;
+        return {
+          state: 'accepted',
+          taskId,
+          startState: 'starting',
+          executionRoute: target.executionRoute,
+        } as const;
       },
     );
     if (created)
@@ -190,7 +205,7 @@ export class AgentTasks {
         attachments: content,
         ...(resumeSessionId ? { resumeSessionId } : {}),
       });
-    return accepted;
+    return { ...accepted, executionRoute: accepted.executionRoute ?? 'unknown' };
   }
   private resumeReference(name: string, target: Target, taskId: TaskId, owner?: string): string {
     const task = this.task(taskId);
@@ -320,6 +335,7 @@ export class AgentTasks {
       taskId,
       state: task.state,
       agent: task.data.agent,
+      executionRoute: task.data.executionRoute ?? 'unknown',
       title: task.data.title,
       output: asText(task.data['output']),
       ...taskMetadata(task.data),
@@ -401,6 +417,7 @@ export class AgentTasks {
         taskId: before.id,
         state: terminal ? before.state : 'unknown',
         agent: before.data.agent,
+        executionRoute: before.data.executionRoute ?? 'unknown',
         title: before.data.title,
         output: asText(before.data['output']),
         ...usageData(before.data),
@@ -493,24 +510,8 @@ export class AgentTasks {
       ...usageFields(event),
       ...activityData(event),
       ...(startLoss(task, event) ? { startError: this.ports.startFailure } : {}),
-      ...this.notice(event, prior.agent),
+      ...taskNotice(event, prior.agent, this.ports),
     });
-  }
-  private notice(event: AgentEvent, source: string) {
-    return {
-      silenceMs: event.silenceMs ?? null,
-      silenceNotice:
-        event.silenceMs === undefined
-          ? ''
-          : (this.ports.silenceNotice ?? '')
-              .replaceAll('{agent}', source)
-              .replaceAll('{minutes}', String(event.silenceMs / 60_000)),
-      queuedNotice: event.type === 'queued' ? (this.ports.queuedNotice ?? '') : '',
-      noticePending:
-        event.type === 'queued' ||
-        event.silenceMs !== undefined ||
-        !['progress', 'request', 'starting', 'queued'].includes(event.type),
-    };
   }
   private currentGeneration(target: Target, event: AgentEvent): boolean {
     return (

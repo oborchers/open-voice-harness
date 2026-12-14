@@ -70,7 +70,7 @@ function threadItem(
         : String(entry.sequence),
     role: entry.role,
     ...(entry.toolEvent
-      ? { toolEvent: entry.toolEvent }
+      ? { toolEvent: taskExecution(entry, entry.toolEvent) }
       : entry.role === 'agent'
         ? { source: source(entry) }
         : {}),
@@ -80,6 +80,15 @@ function threadItem(
     fresh,
     ...extras(entry, typed),
   };
+}
+
+function taskExecution(
+  entry: TranscriptEntry,
+  event: NonNullable<TranscriptEntry['toolEvent']>,
+): NonNullable<TranscriptEntry['toolEvent']> {
+  return entry.taskId && (event.kind === 'agent_result' || event.kind === 'agent_call')
+    ? { ...event, executionRoute: event.executionRoute ?? 'unknown' }
+    : event;
 }
 
 type ToolRow = { item: ThreadItem; startDetail: string };

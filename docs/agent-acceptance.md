@@ -50,6 +50,23 @@ real agent execution and notification readiness, not acoustic delivery.
 
 ## Voice task control
 
+`agent_list` reports the execution route of each configured agent. A built-in
+agent calls a model API directly through OVH. With an Agent Client Protocol
+(ACP) or external Model Context Protocol (MCP) integration, the agent manages
+access outside OVH and may still incur charges. These routes describe how
+execution is connected. The agent's account, subscription and price are unknown
+to OVH.
+
+The call's reasoning model and the available agent routes are separate in the
+composer. The route at acceptance is recorded on each task and shown in its
+status, result and conversation history. Older tasks and adapters without a
+declared route show an unknown route. A replay with the same idempotency key
+keeps the original task and route.
+
+An accepted task stays with its chosen agent. OVH sends each built-in model
+request once and records the outcome it can observe. It does not retry the
+request or start work on another backend to recover an uncertain result.
+
 The voice tools share the existing effect gate and durable call journal:
 
 | Spoken request         | Tool             | Observed behavior                                                                                                |

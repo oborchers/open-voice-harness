@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Board, Step, TaskView, Tone, VoiceToolView } from '../state/tasks';
+import { executionRouteLabel } from '../state/agent-execution';
 import { ApprovalCard } from './approval-card';
 import type { Answer } from './approval-card';
 import { IconButton } from './button';
@@ -93,7 +94,12 @@ function TaskCard({ task, answer }: { task: TaskView; answer: Answer | undefined
       <summary className="flex cursor-pointer list-none items-start gap-2 py-2 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold break-words">{task.title}</span>
-          <span className="block text-xs text-muted">{progress(task)}</span>
+          <span className="block text-xs text-muted [overflow-wrap:anywhere]">
+            {progress(task)}
+          </span>
+          <span className="block text-xs text-muted">
+            {executionRouteLabel[task.executionRoute]}
+          </span>
         </span>
         <State tone={task.tone} label={task.status} />
         <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted group-open:rotate-0" />
