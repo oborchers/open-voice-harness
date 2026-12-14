@@ -13,6 +13,7 @@ import type {
 import { mcpTaskReceipt, type McpClient } from '@ovh/tools';
 
 const defaultPoll = 1000;
+const minPoll = 250;
 const retryPoll = 5000;
 const maxRetryPoll = 60000;
 const taskLifetime = 24 * 60 * 60 * 1000;
@@ -63,14 +64,21 @@ export class RemoteMcpTasks implements McpTaskPort {
         createdAt: this.options.clock.now(),
       });
   }
-  accept(callId: string, target: McpTaskTarget, receipt: McpTaskReceipt): string {
+  accept(
+    callId: string,
+    { server, endpoint, account, tool }: McpTaskTarget,
+    receipt: McpTaskReceipt,
+  ): string {
     const id = this.options.store.transaction(() => {
       const call = this.read(callId);
       if (!call) return callId;
-      const prior = call.data.remoteTask;
+      const input = call.data.remoteTask?.input;
       const task: RemoteMcpTask = {
-        ...prior,
-        ...target,
+        ...(input === undefined ? {} : { input }),
+        server,
+        endpoint,
+        account,
+        tool,
         state: 'working',
         taskId: receipt.taskId,
         createdAt: receipt.createdAt,
@@ -147,7 +155,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     const expiry = receipt.ttlMs === null ? null : Date.parse(receipt.createdAt) + receipt.ttlMs;
     return {
       nextPollAt: this.nextTime(
-        Math.max(1, receipt.pollIntervalMs ?? defaultPoll),
+        Math.max(minPoll, receipt.pollIntervalMs ?? defaultPoll),
         receipt.createdAt,
       ),
       expiresAt: expiry === null ? null : new Date(expiry).toISOString(),

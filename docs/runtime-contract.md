@@ -1951,7 +1951,7 @@ model gets the receipt as its function result, including the acknowledgement
 from `_meta.ansage` when supplied.
 
 The tool journal records the task ID, server, account and original conversation.
-Background polling honors `pollIntervalMs`, checks the server's task status and
+Background polling honors `pollIntervalMs` with a 250 ms minimum. It checks the server's task status and
 resumes pending work on startup, including in an unselected conversation.
 Hanging up leaves an acknowledged task open. An aborted call without a receipt
 is never replayed. Network loss and missing credentials pause polling. The

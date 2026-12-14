@@ -12,12 +12,13 @@ const target = {
 };
 const remoteId = 'result-1';
 
-function setup(receive = true) {
+function setup(receive = true, pollIntervalMs = 1000) {
   const f = messagesFixture();
   const attempts: string[] = [];
   let account: string | undefined = target.account;
   let status: 'unavailable' | 'needs auth' | 'rejected' | 'working' | 'completed' = 'unavailable';
   const replays: string[] = [];
+  let recovered = false;
   const client = {
     taskAccount: () => account,
     taskEndpoint: () => target.endpoint,
@@ -53,6 +54,18 @@ function setup(receive = true) {
     },
     repeatTask: () => {
       replays.push(f.clock.now());
+      if (recovered)
+        return Promise.resolve({
+          status: 'ok' as const,
+          reply: {
+            resultType: 'task',
+            taskId: remoteId,
+            status: 'working',
+            createdAt: f.clock.now(),
+            lastUpdatedAt: f.clock.now(),
+            ttlMs: null,
+          },
+        });
       return Promise.resolve({ status: 'unavailable' as const });
     },
     cancelTask: () => Promise.resolve('ok' as const),
@@ -77,7 +90,7 @@ function setup(receive = true) {
       taskId: remoteId,
       createdAt: f.clock.now(),
       ttlMs: null,
-      pollIntervalMs: 1000,
+      pollIntervalMs,
     });
   else {
     tasks.prepare(callId, target, { request_id: callId });
@@ -88,6 +101,9 @@ function setup(receive = true) {
     tasks,
     attempts,
     replays,
+    recoverReceipt: () => {
+      recovered = true;
+    },
     account: (value?: string) => {
       account = value;
     },
@@ -209,6 +225,39 @@ test('the pending task list provides the next offset and retains call lookup', (
     expect(f.tasks.list(0)).toMatchObject({ nextOffset: 10 });
     expect(f.tasks.list(10)).toMatchObject({ tasks: [{ state: 'dispatching' }], nextOffset: null });
     expect(f.tasks.detail('temporary-result', 0)).toEqual({ status: 'unavailable' });
+  } finally {
+    f.close();
+  }
+});
+
+test.each([0, 1])('a server poll interval of %i ms is raised to 250 ms', async (interval) => {
+  const f = setup(true, interval);
+  try {
+    await f.advance(249);
+    expect(f.attempts).toHaveLength(0);
+    await f.advance(1);
+    expect(f.attempts).toHaveLength(1);
+  } finally {
+    f.close();
+  }
+});
+
+test('a recovered receipt clears authentication and retry state while retaining the original arguments', async () => {
+  const f = setup(false);
+  try {
+    f.account();
+    await f.advance(5000);
+    expect(f.state()).toMatchObject({ state: 'dispatching', retries: 2, waitingForAuth: true });
+    f.account(target.account);
+    f.recoverReceipt();
+    await f.advance(10000);
+    expect(f.state()).toMatchObject({
+      state: 'working',
+      taskId: remoteId,
+      input: { request_id: callId },
+    });
+    expect(f.state()?.retries).toBeUndefined();
+    expect(f.state()?.waitingForAuth).toBeUndefined();
   } finally {
     f.close();
   }
