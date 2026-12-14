@@ -410,7 +410,7 @@ test('a stalled TCP receiver reaches the send queue limit', async () => {
 function rawAudioSocket(port: number) {
   const socket = connect({ host: '127.0.0.1', port }, () => {
     socket.write(
-      `GET /v1/audio HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: ovh.audio.v1\r\n\r\n`,
+      `GET /v1/audio HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: ovh.audio.v1\r\n\r\n`,
     );
   });
   cleanup.push(() => socket.destroy());
