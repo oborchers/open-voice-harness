@@ -1466,11 +1466,14 @@ for (const [firstTool, remoteStatus, remoteResult, expected] of [
       });
       const status = () => handlers.get('agent_status')!({ task_id: taskId });
       if (firstTool === 'agent_steer') {
-        await expect(
-          handlers.get('agent_steer')!({ task_id: taskId, prompt: 'Only run the tests' }),
-        ).rejects.toThrow(
-          expected === 'unknown' ? 'Task status is unknown' : 'Task is not running',
-        );
+        const outcome = await handlers.get('agent_steer')!({
+          task_id: taskId,
+          prompt: 'Only run the tests',
+        }).catch((error: unknown) => error);
+        expect(outcome).toBeInstanceOf(Error);
+        expect(outcome).toMatchObject({
+          message: expected === 'unknown' ? 'Task status is unknown' : 'Task is not running',
+        });
       }
       expect(await status()).toMatchObject({ taskId, state: expected, canSteer: false });
       expect(operations.filter((operation) => operation === 'steer')).toEqual([]);
