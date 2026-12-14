@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.7.1
+
+Session answers read as plain text, tool and agent activity shows as compact rows, and typed messages work without a separate dispatcher.
+
 ### Changed
 
 - MCP Task replies arrive as readable text from the server in voice calls and the conversation view. The complete result stays available through `mcp_tasks`.
