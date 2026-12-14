@@ -1,7 +1,5 @@
 import type { DatabasePort } from './contracts';
 
-const schemaVersion = 1;
-
 export const openTasks =
   "kind='task' AND state IN ('queued','accepted','starting','running','waiting_input','cancel_requested','unknown')";
 export const workingTasks =
@@ -25,6 +23,21 @@ export const transcriptUserVoice =
 export const transcriptInputId =
   "coalesce(json_extract(value,'$.inputId'),json_extract(value,'$.responseId'))";
 export const transcriptProviderGen = "json_extract(value,'$.providerGen')";
+
+const migrateToVersion2 = `
+  CREATE TABLE IF NOT EXISTS session_questions (
+    reference TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    sender TEXT NOT NULL, question TEXT NOT NULL, reply_id TEXT, delivery_unknown INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS session_questions_open ON session_questions(session_id,reference) WHERE reply_id IS NULL;
+  CREATE INDEX IF NOT EXISTS transcript_voice_input
+    ON transcript(session_id,json_extract(value,'$.providerGen'),coalesce(json_extract(value,'$.inputId'),json_extract(value,'$.responseId')),sequence)
+    WHERE json_extract(value,'$.role')='user' AND json_extract(value,'$.origin')='voice'
+      AND coalesce(json_extract(value,'$.inputId'),json_extract(value,'$.responseId')) IS NOT NULL;
+`;
+
+// Keep published steps fixed. Append a step for each schema change, using ALTER TABLE for new columns.
+const migrations = [migrateToVersion2];
 
 const schema = `
   CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, folder TEXT NOT NULL, value TEXT NOT NULL);
@@ -128,18 +141,36 @@ const schema = `
 `;
 
 export function initializeSchema(db: DatabasePort): void {
+  initializeVersionedSchema(db, schema, migrations);
+}
+
+export function initializeVersionedSchema(
+  db: DatabasePort,
+  currentSchema: string,
+  steps: readonly string[],
+): void {
+  // The first step upgrades version 1 to version 2.
+  const schemaVersion = 1 + steps.length;
   db.transaction(() => {
     const { user_version: version } = db.query('PRAGMA user_version').get() as {
       user_version: number;
     };
     if (version === schemaVersion) return;
-    if (version !== 0 || db.query('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
+    if (
+      version < 0 ||
+      version > schemaVersion ||
+      (version === 0 && db.query('SELECT 1 FROM sqlite_schema LIMIT 1').get())
+    ) {
       throw new Error(
         `SQLite schema version ${version} is unsupported. Expected ${schemaVersion}. ` +
           'Keep the existing database and set state_path to a new file to start with empty state.',
       );
     }
-    db.exec(schema);
+    if (version === 0) {
+      db.exec(currentSchema);
+    } else {
+      for (const step of steps.slice(version - 1)) db.exec(step);
+    }
     db.exec(`PRAGMA user_version = ${schemaVersion}`);
   });
 }

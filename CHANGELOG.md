@@ -7,6 +7,7 @@
 - An invalid or early audio frame no longer ends a call. Repeated invalid frames reconnect the browser to the same call. The session report records the cause and connection state without including frame contents.
 - Browser audio WebSockets send keepalive pings within a configurable idle deadline. Set `server.audio_websocket_idle_seconds` to zero to disable the deadline and its pings.
 - Tools and Agents show the active settings and their sources when opened through a public address. The pages are read only and explain how to change the profile on the server.
+- Existing runtime databases gain the session questions table and missing indexes on startup. Conversations and other saved data stay in place.
 
 ## v0.5.0
 
