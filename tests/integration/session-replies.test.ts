@@ -161,7 +161,7 @@ test('a local database failure during a tool call is a report finding', async ()
   expect(events.find(({ type }) => type === 'tool.failed')?.data).not.toHaveProperty('error');
   const result = report(options, runtime.store.events(0)[0]!.sessionId);
   expect(result.status).toBe('FAIL');
-  expect(result.findings).toContainEqual(expect.objectContaining({ check: 'internal_error' }));
+  expect(result.findings.map(({ check }) => check)).toContain('internal_error');
 });
 
 test('a provider function call sends a reference, and its session can reply through MCP', async () => {

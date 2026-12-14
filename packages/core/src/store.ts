@@ -1,5 +1,5 @@
 import { diagnosticPreview } from './contracts/diagnostic-text';
-import { InputError, parseId, runtimeErrorClass } from './contracts';
+import { InputError, parseId, runtimeErrorClass, type RuntimeFailure } from './contracts';
 import type {
   Call,
   Attempt,
@@ -19,7 +19,6 @@ import type {
   SecretAudit,
   Task,
   ToolCallData,
-  RuntimeFailure,
 } from './contracts';
 import { ApprovalModes } from './approval-mode';
 import { TypedInputs } from './typed-inputs';

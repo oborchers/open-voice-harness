@@ -418,10 +418,13 @@ test('doctor reports a missing database table without repairing it', async () =>
   });
   expect(existsSync(statePath)).toBe(false);
   start(options).close();
-  expect(await doctor(options)).toContainEqual({
-    status: 'OK',
-    message: expect.stringContaining('Runtime database matches schema version'),
-  });
+  const healthy = await doctor(options);
+  expect(
+    healthy.some(
+      ({ status, message }) =>
+        status === 'OK' && message.startsWith('Runtime database matches schema version'),
+    ),
+  ).toBe(true);
   using db = new Database(statePath);
   db.exec(
     'DROP TABLE session_questions; DROP INDEX events_session_seq; ALTER TABLE sessions DROP COLUMN folder; PRAGMA user_version=0',

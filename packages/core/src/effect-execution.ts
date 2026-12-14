@@ -35,6 +35,11 @@ const journalState: Record<ExecutionStatus, FinishedState> = {
   unavailable: 'failed',
   'needs auth': 'failed',
 };
+const internalToolError = 'Open Voice Harness could not execute the tool. Check the runtime log.';
+
+function failureMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Tool failed';
+}
 
 interface ExecutionResult {
   envelope: ExternalEnvelope;
@@ -160,11 +165,7 @@ export class EffectExecution {
       internal = this.reportFailure(error, handling);
       result = {
         status,
-        error: internal
-          ? 'Open Voice Harness could not execute the tool. Check the runtime log.'
-          : error instanceof Error
-            ? error.message
-            : 'Tool failed',
+        error: internal ? internalToolError : failureMessage(error),
       };
     }
     this.checkpoint(epoch, context);

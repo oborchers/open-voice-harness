@@ -1,43 +1,20 @@
 import { isRuntimeFailure } from '@ovh/core';
 import { voiceToolName, type Event } from '@ovh/core/contracts';
-import { eventData } from './report-data';
 
 const failedTool = new Set(['tool.failed', 'tool.timeout', 'tool.unavailable', 'tool.needs auth']);
 
-export function reportFailures(events: Event[]) {
-  const findings: { check: string; seq: number; detail: string }[] = [];
+function repeatedToolFailures(events: Event[]) {
   const requested = new Map<string, string>();
   const failures = new Map<string, { first: number; last: number; count: number }>();
   for (const event of events) {
-    const data = eventData(event);
-    if (event.type === 'runtime.failure' && isRuntimeFailure(event.data)) {
-      const { category, location, errorClass } = event.data;
-      if (category === 'internal')
-        findings.push({
-          check: 'internal_error',
-          seq: event.seq,
-          detail: `Open Voice Harness failure at ${location} (${errorClass}).`,
-        });
-    } else if (event.type === 'server.error') {
-      findings.push({
-        check: 'internal_error',
-        seq: event.seq,
-        detail: 'Open Voice Harness request failed.',
-      });
-    }
-
-    const id = typeof data['id'] === 'string' ? data['id'] : undefined;
-    const name = typeof data['name'] === 'string' ? data['name'] : undefined;
-    if (event.type === 'tool.requested' && id && name) {
-      requested.set(
-        id,
-        voiceToolName(
-          name,
-          (event.data as { input?: import('@ovh/core/contracts').JsonValue }).input ?? null,
-        ),
-      );
+    const data = event.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
+    const { id, name, input } = data;
+    if (typeof name !== 'string') continue;
+    if (event.type === 'tool.requested' && typeof id === 'string') {
+      requested.set(id, voiceToolName(name, input ?? null));
     } else if (failedTool.has(event.type)) {
-      const target = (id ? requested.get(id) : undefined) ?? name;
+      const target = typeof id === 'string' ? (requested.get(id) ?? name) : name;
       if (!target) continue;
       const previous = failures.get(target);
       failures.set(target, {
@@ -47,13 +24,29 @@ export function reportFailures(events: Event[]) {
       });
     }
   }
-  for (const { first, last, count } of failures.values()) {
-    if (count < 2) continue;
-    findings.push({
+  return [...failures.values()]
+    .filter(({ count }) => count > 1)
+    .map(({ first, last, count }) => ({
       check: 'repeated_tool_failure',
       seq: last,
       detail: `The same tool failed ${count} times (first failure at #${first}).`,
-    });
-  }
-  return findings;
+    }));
+}
+
+function internalFailure({ type, data, seq }: Event) {
+  if (type === 'server.error')
+    return { check: 'internal_error', seq, detail: 'Open Voice Harness request failed.' };
+  if (type !== 'runtime.failure' || !isRuntimeFailure(data) || data.category !== 'internal') return;
+  return {
+    check: 'internal_error',
+    seq,
+    detail: `Open Voice Harness failure at ${data.location} (${data.errorClass}).`,
+  };
+}
+
+export function reportFailures(events: Event[]) {
+  return [
+    ...events.map(internalFailure).filter((finding) => finding !== undefined),
+    ...repeatedToolFailures(events),
+  ];
 }
