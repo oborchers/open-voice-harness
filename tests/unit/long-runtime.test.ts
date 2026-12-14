@@ -33,7 +33,6 @@ test('a live idle tick and journal correlation use the same indexed queries afte
     signal() {},
     closeProvider() {},
     openProvider() {},
-    endSession() {},
   });
   const journal = new ToolCalls(store, id, ids);
   const request = {

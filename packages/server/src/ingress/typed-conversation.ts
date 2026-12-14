@@ -122,7 +122,10 @@ export class TypedConversation {
       store.recordEvent(session, 'conversation.message', message);
       return id;
     });
-    if (fresh) this.tail = this.tail.then(() => this.run(id));
+    if (fresh) {
+      this.options.audio().typedActivity(true);
+      this.tail = this.tail.then(() => this.run(id));
+    }
     return store.typed.get(id)!;
   }
   cancel(id: TypedMessageId): TypedMessage {
@@ -226,6 +229,7 @@ export class TypedConversation {
       this.voiceContext(message);
       const answer = await cancellable(this.answer(message, signal), signal);
       signal.throwIfAborted();
+      if (answer.trim()) this.options.audio().typedActivity(false);
       store.transaction(() => {
         if (this.options.audio().callState.active && this.canInject)
           this.options.messages.reply(id, answer, id);

@@ -2728,6 +2728,17 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "type": { "const": "keep_call" },
+            "clientGen": { "type": "integer", "minimum": 0 },
+            "providerGen": { "type": "integer", "minimum": 0 },
+            "playbackEpoch": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["type", "clientGen", "providerGen", "playbackEpoch"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
             "type": { "const": "call_start" },
             "clientGen": { "type": "integer", "minimum": 0 },
             "providerGen": { "type": "integer", "minimum": 0 },
@@ -3695,6 +3706,11 @@
               "type": "number",
               "minimum": 0
             },
+            "remainingSeconds": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Remaining provider session time reported by the provider."
+            },
             "tokens": {
               "$ref": "#/$defs/LiveUsageTokens"
             },
@@ -4093,7 +4109,7 @@
         },
         "message": {
           "type": "string",
-          "description": "Actionable local call startup error shown to the caller."
+          "description": "Local call notice shown to the caller."
         },
         "providerGen": {
           "type": "integer",
@@ -4685,7 +4701,19 @@
           "type": "number",
           "minimum": 0,
           "maximum": 86400,
-          "description": "End an active-policy conversation after this many quiet seconds. Zero disables it (default)."
+          "description": "End a call after this many seconds without speech, typed input or model output. Defaults to 600. Zero disables it."
+        },
+        "maxCallSeconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Maximum wall-clock duration of a call, including reconnections. Defaults to 7200. Zero disables it."
+        },
+        "reconnectActivitySeconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Require activity within this many seconds to replace an established provider connection automatically. Defaults to 60. Zero disables the activity requirement."
         }
       },
       "required": []
@@ -5249,6 +5277,17 @@
     },
     "MessagePriority": {
       "enum": ["now", "pause", "silent"]
+    },
+    "CallEnd": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ended": {
+          "type": "boolean",
+          "description": "Whether a running call was ended."
+        }
+      },
+      "required": ["ended"]
     },
     "VoiceStatus": {
       "type": "object",
@@ -6127,6 +6166,7 @@
         "client_away",
         "shutdown",
         "client_replaced",
+        "provider_expired",
         "silence_timeout",
         "cost_limit"
       ]
@@ -9178,6 +9218,11 @@
             "schema": { "$ref": "#/$defs/ConversationId" }
           }
         ]
+      }
+    },
+    "/v1/call/end": {
+      "post": {
+        "response": "CallEnd"
       }
     },
     "/v1/session/connections": {

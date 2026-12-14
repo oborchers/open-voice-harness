@@ -168,6 +168,26 @@ export async function runningServer(
   }
 }
 
+/** Use the verified loopback endpoint published by this home's running server. */
+export async function runningLocalControl(home: string): Promise<URL | undefined> {
+  const owner = read(join(home, 'server.lock'));
+  const address = owner?.apiUrl ?? owner?.url;
+  if (!owner || !address || !alive(owner.pid)) return;
+  const url = new URL(address);
+  if (url.protocol !== 'http:') return;
+  const hosts = probeHosts(url.hostname);
+  const candidates = await Promise.allSettled(
+    hosts.map(async (host) => {
+      const local = new URL(url);
+      local.hostname = host;
+      const instance = new URL(`/_ovh/instance/${encodeURIComponent(owner.id)}`, local);
+      return (await sameInstance(instance, owner.id)) ? local : undefined;
+    }),
+  );
+  for (const candidate of candidates)
+    if (candidate.status === 'fulfilled' && candidate.value) return candidate.value;
+}
+
 async function sameInstance(url: URL, id: string): Promise<boolean> {
   const result = await fetch(url, {
     signal: AbortSignal.timeout(1000),

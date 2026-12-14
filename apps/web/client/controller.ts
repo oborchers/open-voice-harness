@@ -307,6 +307,11 @@ export class VoiceClient {
       this.power(event.power ?? 'active');
     } else if (event.reason === 'provider_generation' && this.welcome) {
       await this.generation(event, token);
+    } else if (event.reason === 'idle_warning' || event.reason === 'provider_expiring') {
+      this.ports.status(event.reason, event.message);
+      if (event.message) void this.device?.say?.(event.message).catch(() => {});
+    } else if (event.reason === 'idle_warning_cleared') {
+      this.ports.status(event.reason);
     } else if (this.connectionNotice(event.reason)) {
       return;
     } else if (event.reason === 'reconnecting') {
@@ -335,9 +340,16 @@ export class VoiceClient {
   private failureTone(reason: string): boolean {
     return (
       this.everReady &&
-      !['ended', 'taken_over', 'limit', 'cost_limit', 'provider_limit', 'wake_limit'].includes(
-        reason,
-      )
+      ![
+        'ended',
+        'call_ended',
+        'taken_over',
+        'limit',
+        'time_limit',
+        'cost_limit',
+        'provider_limit',
+        'wake_limit',
+      ].includes(reason)
     );
   }
   private async generation(event: AudioSignal, token: number): Promise<void> {
@@ -543,6 +555,9 @@ export class VoiceClient {
   mute(muted: boolean): void {
     this.device?.mute?.(muted);
   }
+  keepCall(): void {
+    if (this.welcome) this.send({ type: 'keep_call', ...this.generations() });
+  }
   stopPlayback(): void {
     this.stopReason = 'manual';
     this.device?.stop();
@@ -550,7 +565,8 @@ export class VoiceClient {
   private async endTone(device: typeof this.device, reason: string): Promise<void> {
     if (reason === 'silence_timeout') await device?.play('standby').catch(() => {});
     else if (this.failureTone(reason)) await device?.play('lost').catch(() => {});
-    else if (reason === 'ended') await device?.play('ended').catch(() => {});
+    else if (reason === 'ended' || reason === 'call_ended')
+      await device?.play('ended').catch(() => {});
   }
   private stopCapture(device: typeof this.device, reason: string): void {
     const captureStoppedAt = device?.stopCapture?.();

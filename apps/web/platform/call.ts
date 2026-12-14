@@ -14,6 +14,7 @@ export interface Call {
   stopPlayback(): void;
   mute(muted: boolean): void;
   finish(this: void): void;
+  keepCall?(this: void): void;
   resumeAudio?(this: void): void;
   watch?(): () => void;
 }
@@ -23,6 +24,7 @@ interface CallClient {
   start(): Promise<void>;
   stopPlayback(): void;
   finish(): Promise<void>;
+  keepCall?(): void;
   audioInterrupted?(): boolean;
   resumeAudio?(): Promise<void> | undefined;
 }
@@ -87,12 +89,23 @@ const voiceClient: ClientFactory = (status, claim, { mobile, record, health, out
   });
 
 function callSignals(mobile: MobileCall | undefined, changed: () => void) {
-  const values: Pick<CallState, 'playing' | 'context'> = {};
+  const values: Pick<CallState, 'playing' | 'context' | 'idleWarning' | 'providerWarning'> = {};
   return {
     values,
     reset(this: void) {
       delete values.playing;
       delete values.context;
+      delete values.idleWarning;
+      delete values.providerWarning;
+    },
+    warning(this: void, key: string, detail?: string) {
+      if (key === 'idle_warning_cleared') delete values.idleWarning;
+      else if (key === 'idle_warning') values.idleWarning = detail ?? 'The call is about to end.';
+      else if (key === 'provider_expiring')
+        values.providerWarning = detail ?? 'The voice provider is about to disconnect.';
+      else return false;
+      changed();
+      return true;
     },
     output(this: void, playing: boolean) {
       mobile?.output(playing);
@@ -103,6 +116,7 @@ function callSignals(mobile: MobileCall | undefined, changed: () => void) {
       changed();
     },
     context(this: void, snapshot: AudioContext | undefined) {
+      if (values.context && snapshot === undefined) delete values.providerWarning;
       if (snapshot === values.context) return;
       if (snapshot) values.context = snapshot;
       else delete values.context;
@@ -129,6 +143,7 @@ export function createCall(
     changed(state);
   };
   const report = (next: string, detail?: string) => {
+    if (warning(next, detail)) return;
     if (client.phase === 'idle' || client.phase === 'ending') {
       muted = interrupted = false;
       reset();
@@ -147,7 +162,7 @@ export function createCall(
       notice = { status: client.phase };
     publish();
   };
-  const { values, reset, ...observations } = callSignals(mobile, publish);
+  const { values, reset, warning, ...observations } = callSignals(mobile, publish);
   const client = factory(report, () => pending, { ...options, health, ...observations });
   const call: Call = {
     start(next) {
@@ -159,6 +174,7 @@ export function createCall(
       void client.start().catch((error: unknown) => report(startFailure(error)));
     },
     stopPlayback: () => client.stopPlayback(),
+    keepCall: () => client.keepCall?.(),
     mute(next) {
       muted = next;
       mobile?.mute(next);
@@ -203,7 +219,7 @@ function callState(
   notice: Pick<CallState, 'status' | 'message'>,
   muted: boolean,
   audioInterrupted: boolean,
-  signals: Pick<CallState, 'playing' | 'context'>,
+  signals: Pick<CallState, 'playing' | 'context' | 'idleWarning' | 'providerWarning'>,
 ): CallState {
   return {
     phase,

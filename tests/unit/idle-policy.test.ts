@@ -93,7 +93,7 @@ test('standby needs an operation and speech wake, message wake remains separate'
   expect(new IdlePolicy(undefined).message(true)).toBe('queued');
 });
 
-test('active policy stays open unless a silence limit is configured', () => {
+test('active policy leaves call deadlines to the relay', () => {
   const policy = new IdlePolicy(undefined);
   expect(policy.decide({ ...input, quietSeconds: 30, canDetect: false })).toBe('active');
   expect(policy.decide({ ...input, quietSeconds: 6000, canDetect: false })).toBe('active');
@@ -103,6 +103,6 @@ test('active policy stays open unless a silence limit is configured', () => {
       quietSeconds: 600,
       canDetect: false,
     }),
-  ).toBe('timeout');
+  ).toBe('active');
   expect(policy.decide({ ...input, quietSeconds: 601, busy: true })).toBe('active');
 });

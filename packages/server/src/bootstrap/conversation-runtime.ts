@@ -290,6 +290,7 @@ function callAudio(
       hearingCapture: ports.hearingCapture,
       summarySecrets: summarySecrets(profile, { home: loaded.home, ...ports.secrets }).resolve,
       attention: agentControl.attention,
+      backgroundWork: () => dispatcher.hasDeferred,
       endSession: () => {
         dispatcher.endCall();
         agentControl.inputs.endSession();

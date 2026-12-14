@@ -468,14 +468,40 @@ sources, Realtime truncation options and the native Responses delegation limits.
 Connected silence counts as provider-open time until the idle policy closes the
 provider. `profile.idle.policy` is an open selector (`active`, the default, or
 `auto`). The default keeps inference connected without standby or a pause tone.
-The active policy leaves the silence deadline off by default. To enable it,
-set `safetyCloseAfterSeconds` to a positive number. Zero turns it off. Speech,
-playback and pending provider work restart the quiet interval. When the enabled
-deadline expires, the call ends with `silence_timeout`.
-In `active`, accepted, running and waiting-for-input agent tasks also hold the
-conversation open. Attention announcements remain deliverable during this wait. This
-closure ends the conversation rather than arming speech wake. Per-adapter time
-and cost limits are independent of idle behavior.
+The server tracks each call across browser and provider reconnects. Three
+settings under `[profile.idle]` control the call:
+
+| Setting                    | Default | Effect                                                                                                   |
+| -------------------------- | ------: | -------------------------------------------------------------------------------------------------------- |
+| `safetyCloseAfterSeconds`  |     600 | End the call after this much time without speech, typed input or model output.                           |
+| `maxCallSeconds`           |    7200 | End the call after this much wall-clock time, including disconnects and standby.                         |
+| `reconnectActivitySeconds` |      60 | Require conversation activity this recently to recover an established provider connection automatically. |
+
+Set any of these to zero to disable it. The browser speaks the profile's
+`call_idle_warning` before an idle hangup when it can play speech. Select
+**Continue** or resume the conversation to reset the idle deadline.
+Transcript and turn events and typed input count as conversation activity.
+Media packets, an open microphone or page, and usage and connection telemetry
+do not. The idle deadline waits while a tool, agent or remote MCP task is
+working. The hard call limit continues to run. When the microphone is paused
+long enough without user input, late results appear in the conversation and
+wait for the next user contribution before spoken delivery.
+
+The call ends with `silence_timeout` or `time_limit` when its deadline expires.
+A provider-reported expiry ends the call with `provider_expired`. A planned
+handover or recovery from a connection failure requires recent activity.
+When the provider reports its remaining time, the browser warns as its limit
+approaches. Independent agents and per-adapter time and cost limits retain
+their own lifetimes.
+
+Run `ovh call end [--home <path>]` on the server machine to end the current
+call. The command finds the running instance for that home. Authenticated
+instances accept a local bearer token from `OVH_CALL_TOKEN` or the variable
+named by `auth.token_env`. An unauthenticated loopback instance accepts a
+direct local request. `POST /v1/call/end` returns `{"ended": true}` when it
+hangs up and `{"ended": false}` when there is no call. A signed-in browser
+can end its own call. Local tokens work only through a direct loopback
+connection. Remote OAuth clients cannot use this operation.
 Choose `auto` explicitly to use the shorter cost-saving standby and close policy. `closeAfterSeconds` defaults to 15 and `awayAfterSeconds` to 5.
 `standbyAfterSeconds` defaults to 5 for adapters with an explicit supported
 operation and speech wake. Observed pause/resume events confirm that transition.
@@ -2355,9 +2381,10 @@ The same operations are available on the [MCP Tasks server](backchannel.md#mcp-a
 `ovh report [session-id] [--home <path>] [--profile <name>] [--as-of <ISO timestamp>] [--json]` reads the
 retained SQLite event log without starting a server, contacting a provider,
 recovering state, pruning events or initializing the schema. Without an ID it selects
-the latest session for the canonical working folder, or the latest in the configured
-database if that folder has no sessions. An explicit ID selects that session across
-folders. Text output includes a chronological event timeline.
+the current call if the log shows one, then the latest session for the canonical
+working folder, then the latest in the configured database. An explicit ID selects
+that session across folders. Text and JSON include the last call's User-Agent,
+start time and duration when available. Text output includes a chronological event timeline.
 JSON output includes the timeline, findings, thresholds, costs and observation
 availability. Findings return exit status 1. No detected violations returns 0.
 A missing database or session is an error. Reporting does not store audio.

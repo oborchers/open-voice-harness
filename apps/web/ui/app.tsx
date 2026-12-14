@@ -124,12 +124,19 @@ function Content({ ws, panels, ports, answer, auth, livePreferences }: ContentPr
   };
   const finish = () => call.finish();
   const elsewhere = calling && live && <CallElsewhere back={() => ws.open(live)} finish={finish} />;
+  const warning = <CallWarning state={state} keepCall={call.keepCall} />;
   if (!viewed)
-    return <HomeContent ws={ws} auth={auth} input={input} attach={attach} elsewhere={elsewhere} />;
+    return (
+      <>
+        {warning}
+        <HomeContent ws={ws} auth={auth} input={input} attach={attach} elsewhere={elsewhere} />
+      </>
+    );
   const here = calling && (viewed === live || state.phase === 'starting');
   const writable = here || !calling;
   return (
     <DropZone add={writable ? attach : undefined}>
+      {warning}
       {(stopError ?? ws.notice) && (
         <p role="alert" className="px-4 py-1 text-center text-sm text-warn">
           {stopError ?? ws.notice}
@@ -161,6 +168,22 @@ function Content({ ws, panels, ports, answer, auth, livePreferences }: ContentPr
         elsewhere
       )}
     </DropZone>
+  );
+}
+function CallWarning({
+  state,
+  keepCall,
+}: {
+  state: Workspace['state'];
+  keepCall: (() => void) | undefined;
+}) {
+  const message = state.idleWarning ?? state.providerWarning;
+  if (!message) return null;
+  return (
+    <div className="flex items-center justify-center gap-2 px-4 py-1 text-sm text-warn">
+      <p role="status">{message}</p>
+      {state.idleWarning && <Button onClick={keepCall}>Continue</Button>}
+    </div>
   );
 }
 interface ContentProps {

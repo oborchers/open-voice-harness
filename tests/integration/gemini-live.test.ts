@@ -659,3 +659,66 @@ for (const limit of ['time_limit', 'cost_limit'] as const) {
     }
   });
 }
+
+test.each([false, true])(
+  'Gemini transport resumption requires recent speech: %s',
+  async (active) => {
+    const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-recovery-'));
+    writeFileSync(join(root, 'config.toml'), readFileSync('examples/gemini-live/profile.toml'));
+    const connections: LiveSocketEvents[] = [];
+    const runtime = start(
+      { cwd: root, home: root, port: 0 },
+      {
+        liveSockets: {
+          open(events) {
+            connections.push(events);
+            queueMicrotask(() => events.open());
+            return {
+              send(data) {
+                if ((JSON.parse(data) as { setup?: unknown }).setup)
+                  queueMicrotask(() => events.message('{"setupComplete":{}}'));
+                return true;
+              },
+              close() {},
+            };
+          },
+        },
+      },
+    );
+    const cleanup: (() => void)[] = [];
+    try {
+      const { ws, closed } = await client(runtime.url, cleanup);
+      const first = connections[0]!;
+      if (active)
+        first.message(
+          JSON.stringify({
+            serverContent: { inputTranscription: { text: 'Recent speech' }, turnComplete: true },
+          }),
+        );
+      first.message(
+        JSON.stringify({
+          sessionResumptionUpdate: { resumable: true, newHandle: 'test-resume-handle' },
+        }),
+      );
+      const end = nextMessage(
+        ws,
+        (event) =>
+          isType(event, 'connection') && (event as { reason?: string }).reason === 'provider_ended',
+      );
+      const renewed = nextMessage(
+        ws,
+        (event) =>
+          isType(event, 'transportRenewed') && (event as { phase?: string }).phase === 'completed',
+      );
+      first.closed(1006);
+      await Promise.race([end, renewed]);
+      // The non-selected observation still has a deadline and a handled rejection.
+      expect(connections).toHaveLength(active ? 2 : 1);
+      if (!active) await closed;
+    } finally {
+      cleanup.forEach((close) => close());
+      runtime.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

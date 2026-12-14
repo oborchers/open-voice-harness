@@ -56,7 +56,14 @@ class AudioFrameErrors {
 }
 
 type DisconnectReason = 'transport_lost' | 'invalid_audio_control';
-type TerminalRecovery = 'invalid_audio_control' | 'provider_unavailable';
+type TerminalRecovery =
+  | 'invalid_audio_control'
+  | 'provider_unavailable'
+  | 'call_ended'
+  | 'provider_ended'
+  | 'provider_expired'
+  | 'silence_timeout'
+  | 'time_limit';
 
 export class AudioChannel {
   private readonly frameErrors = new AudioFrameErrors();

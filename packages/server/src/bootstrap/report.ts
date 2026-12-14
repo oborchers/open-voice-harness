@@ -51,6 +51,7 @@ export function formatReport(result: SessionReport): string {
     result.costs.note,
     `Rate assumptions: ${JSON.stringify(result.costs.rateAssumptions)}`,
     `Context: ${JSON.stringify(result.context)}`,
+    ...(result.call ? [`Call: ${JSON.stringify(result.call)}`] : []),
     'Call startup:',
     result.callStartup.note,
     ...result.callStartup.phases.map((phase) => JSON.stringify(phase)),

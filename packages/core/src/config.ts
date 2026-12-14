@@ -3,7 +3,9 @@ import { parseConfig, parseRuntimeConfig } from './validation';
 
 export const idleDefaults = {
   policy: 'active',
-  safetyCloseAfterSeconds: 0,
+  safetyCloseAfterSeconds: 600,
+  maxCallSeconds: 7200,
+  reconnectActivitySeconds: 60,
   closeAfterSeconds: 15,
   standbyAfterSeconds: 5,
   awayAfterSeconds: 5,
@@ -113,6 +115,10 @@ const defaults: ConfigLayer = {
         'We are connected again after {seconds} seconds. Summarize the current state briefly. There are {tasks} open tasks, {requests} questions and {messages} messages.',
       session_limit:
         'The voice session has reached its time limit. Start a new session to continue.',
+      call_idle_warning: 'I’ll end this call because it has been quiet.',
+      call_idle_warning_de: 'Ich beende den Anruf gleich, weil es still war.',
+      call_provider_expiring: 'The voice provider’s time limit is approaching.',
+      call_provider_expiring_de: 'Die Zeit beim Sprachanbieter läuft gleich ab.',
       cost_limit: 'The estimated voice cost reached the configured limit.',
       wake_limit: 'The voice wake limit for this hour has been reached. Try again later.',
       provider_limit:

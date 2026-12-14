@@ -62,6 +62,7 @@ export function voiceRelay(
     endSession?: () => void;
     expireVoiceMessages?: () => void;
     callState?: (active: boolean) => void;
+    backgroundWork?: () => boolean;
     hearingCapture?: import('@ovh/core/contracts').HearingCapture | undefined;
     summarySecrets: SlotResolver;
     timers?: Scheduler | undefined;
@@ -95,6 +96,7 @@ export function voiceRelay(
     ...(tools.endSession ? { endSession: tools.endSession } : {}),
     ...(tools.expireVoiceMessages ? { expireVoiceMessages: tools.expireVoiceMessages } : {}),
     ...(tools.callState ? { callState: tools.callState } : {}),
+    ...(tools.backgroundWork ? { backgroundWork: tools.backgroundWork } : {}),
     input: () => {
       const available = catalog();
       const timestamp = resolved.summary

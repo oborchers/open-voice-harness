@@ -1246,3 +1246,41 @@ test('hosted browser operators see rule file locations relative to home or proje
     { path: './CLAUDE.md', kind: 'project-rule', loaded: true },
   ]);
 });
+
+test('only the browser call owner or a direct local bearer can end a hosted call', async () => {
+  const other = { claim: 'email', value: 'elsewhere@example.test' };
+  const s = setup('', [...email, other]);
+  const app = launch(s);
+  const owner = await login(app);
+  s.idp.identity('other-subject', other.value);
+  const separate = await login(app);
+  const local = createToken(s.options, 'call-control-test');
+  const authorization = { Authorization: `Bearer ${local}` };
+  const audio = socket(app, owner.cookie);
+  await audio.opened;
+  audio.ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  expect(await audio.next()).toMatchObject({ type: 'welcome' });
+
+  const end = (headers?: Record<string, string>) =>
+    app.request('/v1/call/end', { method: 'POST', headers: { Origin: origin, ...headers } });
+  expect((await end()).status).toBe(401);
+  expect((await end({ Cookie: separate.cookie })).status).toBe(403);
+  expect((await end(authorization)).status).toBe(401);
+  const localEnd = new URL('/v1/call/end', app.runtime.apiUrl!);
+  const proxied = await fetch(localEnd, {
+    method: 'POST',
+    headers: { ...authorization, 'x-forwarded-for': '127.0.0.1' },
+  });
+  expect(proxied.status).toBe(403);
+  expect(await (await end({ Cookie: owner.cookie })).json()).toEqual({ ended: true });
+  await audio.closed;
+
+  const another = socket(app, owner.cookie);
+  await another.opened;
+  another.ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  expect(await another.next()).toMatchObject({ type: 'welcome' });
+  expect(await (await fetch(localEnd, { method: 'POST', headers: authorization })).json()).toEqual({
+    ended: true,
+  });
+  await another.closed;
+});

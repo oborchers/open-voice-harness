@@ -1183,6 +1183,17 @@ test('ending a call sends fresh RTC samples before finish and bounds a stalled s
 test('silence safety closure ends capture with one end tone and never reconnects', async () => {
   const f = fixture(false, true);
   await f.start();
+  f.network.data(
+    JSON.stringify({
+      type: 'connection',
+      reason: 'idle_warning',
+      message: 'Ending soon.',
+      providerGen: 1,
+    }),
+  );
+  expect(f.spoken).toEqual(['Ending soon.']);
+  f.client.keepCall();
+  expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({ type: 'keep_call', providerGen: 1 });
   f.network.data(JSON.stringify({ type: 'connection', reason: 'silence_timeout', providerGen: 1 }));
   await settle();
   expect(f.client.phase).toBe('idle');

@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import { report } from '@ovh/server';
+import { formatReport, report } from '@ovh/server';
 import { FakeAgent } from '@ovh/agents';
 import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts';
@@ -15,6 +15,7 @@ import { gptSockets } from '../live/transport';
 import { scheduler } from '../../packages/server/src/platform/provider';
 import { fixture as relayFixture } from '../unit/relay-fixture';
 import { listen } from '../../packages/server/src/platform/listener';
+import { provider as gptPeer } from './live-tool-helper';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -344,7 +345,7 @@ test('provider WebSocket classifies real HTTP upgrade rejection separately from 
 test('a large socket burst drains in order without losing or resending frames', async () => {
   const count = 256;
   const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
-    authorize: () => ({ localBrowser: false }),
+    authorize: () => ({ localBrowser: false, caller: 'test' }),
     relay: {
       attach(link) {
         for (let index = 0; index < count; index++) {
@@ -382,7 +383,7 @@ test('a stalled TCP receiver reaches the send queue limit', async () => {
     complete = resolve;
   });
   const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
-    authorize: () => ({ localBrowser: false }),
+    authorize: () => ({ localBrowser: false, caller: 'test' }),
     relay: {
       attach(link) {
         const frame = new Uint8Array(48000);
@@ -465,7 +466,7 @@ test('real socket resumes with a rotated token and same provider, while old-gene
     detached = resolve;
   });
   const server = listen('127.0.0.1', 0, () => Promise.resolve(new Response('fallback')), {
-    authorize: () => ({ localBrowser: false }),
+    authorize: () => ({ localBrowser: false, caller: 'test' }),
     relay: {
       attach: (link) => f.relay.attach(link),
       receive: (link, data) => f.relay.receive(link, data),
@@ -768,3 +769,82 @@ test('agent completion wakes a closed provider through the shared signal and inj
   client.socket.send(JSON.stringify({ type: 'finish' }));
   await client.closed;
 }, 10000);
+
+test('ovh call end finds an ephemeral listener, closes Live, and leaves call details in the report', async () => {
+  const launch = options();
+  const runtime = start(launch);
+  cleanup.push(() => runtime.close());
+  const client = browser(runtime.url);
+  await client.opened;
+  client.socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  expect(await client.next()).toMatchObject({ type: 'welcome' });
+  expect(await client.next()).toMatchObject({ type: 'ready' });
+  const running = report(launch);
+  expect(running.call).toMatchObject({
+    active: true,
+    startedAt: expect.any(String),
+    durationMs: expect.any(Number),
+    userAgent: expect.any(String),
+  });
+  expect(formatReport(running)).toContain('Call: {"active":true');
+
+  const end = async () => {
+    const child = Bun.spawn(
+      [process.execPath, 'apps/cli/index.ts', 'call', 'end', '--home', launch.home],
+      {
+        stdout: 'pipe',
+        stderr: 'pipe',
+      },
+    );
+    const [exit, out, error] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect({ exit, error }).toEqual({ exit: 0, error: '' });
+    return out.trim();
+  };
+  expect(await end()).toBe('Call ended.');
+  expect(await client.next()).toMatchObject({ type: 'connection', reason: 'call_ended' });
+  await client.closed;
+  expect(report(launch).call).toMatchObject({
+    ...running.call,
+    active: false,
+    durationMs: expect.any(Number),
+  });
+  expect(await end()).toBe('No call is running.');
+});
+
+test.each([false, true])(
+  'GPT-Live WebSocket reconnect after recent transcript: %s',
+  async (active) => {
+    const peer = gptPeer();
+    const runtime = start(options(true), { liveSockets: peer.factory });
+    cleanup.push(() => runtime.close());
+    const c = browser(runtime.url);
+    await c.opened;
+    c.socket.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+    expect(await c.next()).toMatchObject({ type: 'welcome' });
+    expect(await c.next()).toMatchObject({ type: 'ready' });
+    if (active) {
+      peer.receive({ type: 'session.input_transcript.delta', delta: 'Recent speech' });
+      expect(await c.next()).toMatchObject({ type: 'transcript', role: 'user' });
+    }
+    peer.disconnect();
+    if (active) {
+      for (;;) {
+        const event = (await c.next()) as { type: string; providerGen?: number };
+        if (event.type === 'ready') {
+          expect(event.providerGen).toBe(2);
+          break;
+        }
+      }
+    } else {
+      expect(await c.next()).toMatchObject({ type: 'connection', reason: 'provider_ended' });
+      await c.closed;
+    }
+    expect(peer.requests.filter((request) => request['type'] === 'session.start')).toHaveLength(
+      active ? 2 : 1,
+    );
+  },
+);

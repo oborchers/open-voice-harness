@@ -239,7 +239,7 @@ test('invalid resume is a new takeover without buffered audio', () => {
   expect(f.state().playbackEpoch).toBe(2);
   f.done();
 });
-test('expiry and closed restore roles and external state; no fabricated rollover', () => {
+test('scheduled renewal restores roles and external state; a reported expiry ends the call', () => {
   const f = fixture();
   const a = f.client();
   f.hello(a);
@@ -268,7 +268,8 @@ test('expiry and closed restore roles and external state; no fabricated rollover
   expect(f.inputs[1]!.stateBrief).toMatchObject({ source: 'runtime', kind: 'state' });
   f.emit({ type: 'closed', providerGen: 2, reason: 'expired' });
   f.time.advance(5000);
-  expect(f.inputs).toHaveLength(3);
+  expect(f.inputs).toHaveLength(2);
+  expect(a.controls().at(-1)).toMatchObject({ reason: 'provider_expired' });
   f.time.advance(60000);
   expect(f.injected.some((item) => item.mode === 'silent')).toBe(false);
   f.done();
@@ -294,7 +295,7 @@ test('provider failures have bounded retries and cancel every timer', () => {
   g.done();
 });
 test('ten renewals share one hard budget; explicit start can open again', () => {
-  const f = fixture({ maxSessionSeconds: 15 });
+  const f = fixture({ maxSessionSeconds: 15, idle: { reconnectActivitySeconds: 0 } });
   const a = f.client();
   f.hello(a);
   for (let i = 0; i < 10; i++) {
@@ -645,7 +646,7 @@ test('already expired provider connections retry with growing spacing until canc
 });
 
 test('provider transport loss stops after ten retries even when a second tab starts', () => {
-  const f = fixture();
+  const f = fixture({ idle: { reconnectActivitySeconds: 0 } });
   const connect = f.live.connect.bind(f.live);
   f.live.connect = (input) => {
     if (input.providerGen === 11) connect(input);
@@ -679,7 +680,10 @@ test('provider transport loss stops after ten retries even when a second tab sta
 
 test('near-future expiry has a minimum connection interval and a persistent renewal ceiling', () => {
   for (const expirySeconds of [1, 4]) {
-    const f = fixture({ recovery: { renewalMinSeconds: 5, maxRenewals: 2 } });
+    const f = fixture({
+      idle: { reconnectActivitySeconds: 0 },
+      recovery: { renewalMinSeconds: 5, maxRenewals: 2 },
+    });
     const opened: number[] = [];
     f.live.connect = (input) => {
       opened.push(Date.parse(f.time.clock.now()));

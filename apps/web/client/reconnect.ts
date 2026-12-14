@@ -94,6 +94,10 @@ export function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | un
       'invalid_audio_control',
       'taken_over',
       'provider_ended',
+      'provider_expired',
+      'call_ended',
+      'silence_timeout',
+      'time_limit',
     ].includes(reason) ||
     (!welcome && ['cost_limit', 'limit', 'provider_limit', 'wake_limit'].includes(reason))
   );
