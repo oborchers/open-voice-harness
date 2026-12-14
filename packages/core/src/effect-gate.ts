@@ -1,6 +1,7 @@
 import { externalEnvelope } from './envelope';
 import { ToolCalls } from './tool-calls';
 import { EffectExecution } from './effect-execution';
+import { voiceToolName } from './contracts';
 import type { EffectExecutor, EffectPermit } from './contracts/effect-executor';
 import type {
   ExternalEnvelope,
@@ -35,6 +36,7 @@ export class EffectGate {
       executor: EffectExecutor;
       boundary: ToolBoundary;
       approval?: EffectApproval;
+      toolSource?(name: string): string | undefined;
     },
   ) {
     this.journal = new ToolCalls(options.store, options.sessionId, options.identity);
@@ -73,7 +75,8 @@ export class EffectGate {
     if (this.closed) return;
     const signal = options.signal;
     signal?.throwIfAborted();
-    const { call, fresh } = this.journal.prepare(input);
+    const source = this.options.toolSource?.(voiceToolName(input.name, input.input));
+    const { call, fresh } = this.journal.prepare(source ? { ...input, source } : input);
     if (!fresh) return this.repeat(call, input);
     const cancel = () => {
       if (!this.closed) this.journal.cancel(call.id);

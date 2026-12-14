@@ -2627,6 +2627,7 @@ export interface ToolCallData {
   providerCallId: string;
   providerGen: number;
   name: string;
+  source?: string;
   input: JsonValue;
   deferred?: true;
   startedAt?: string;

@@ -15,7 +15,7 @@ export function callTranscript(
   if (!validCallData(data) || state === 'waiting_input') return;
   const identity = data.remoteTask
     ? { source: data.remoteTask.server, tool: data.remoteTask.tool }
-    : toolIdentity(voiceToolName(data.name, data.input), data.result?.source);
+    : toolIdentity(voiceToolName(data.name, data.input), data.source ?? data.result?.source);
   if (state === 'requested' || state === 'running') {
     if (previousState !== undefined) return;
     return toolTranscript({
@@ -73,6 +73,7 @@ export function agentTranscript(task: Task, previousState?: string): TranscriptI
       },
       text,
     ),
+    hearing: 'uncertain',
     taskId: task.id,
   };
 }

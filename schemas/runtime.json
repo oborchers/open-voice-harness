@@ -4364,6 +4364,9 @@
         "name": {
           "type": "string"
         },
+        "source": {
+          "type": "string"
+        },
         "input": {
           "$ref": "#/$defs/JsonValue"
         },

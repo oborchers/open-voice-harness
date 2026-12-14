@@ -346,6 +346,10 @@ test('service fences stale events, handles backend failure, steering and uncerta
   await flush();
   await s.agents.fetchResult(accepted.taskId);
   await s.agents.steer(accepted.taskId, taskText('new'));
+  expect(s.store.conversations.history(s.session.id).at(-1)).toMatchObject({
+    taskId: accepted.taskId,
+    toolEvent: { kind: 'agent_call', source: 'worker', tool: 'agent_steer', detail: 'new' },
+  });
   const event = { type: 'progress' as const, agentId, taskId: accepted.taskId, backendGen: 1 };
   listener({ ...event, backendGen: 0 });
   listener({ ...event, agentId: parseId('agt', 'agt_' + '7'.repeat(26)) });

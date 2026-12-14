@@ -161,7 +161,18 @@ export function toolServices(
     httpBridge: http.bridge,
     approval,
     createGate: () =>
-      new EffectGate({ store, sessionId, identity, executor: tools, boundary, approval }),
+      new EffectGate({
+        store,
+        sessionId,
+        identity,
+        executor: tools,
+        boundary,
+        approval,
+        toolSource: (name) => {
+          const source = mcp.source(name);
+          if (source !== 'mcp:catalog') return source;
+        },
+      }),
     bind(effectGate: EffectGate) {
       gate = effectGate;
       return {
