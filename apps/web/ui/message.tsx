@@ -275,13 +275,16 @@ function ToolReply() {
           <a
             className="underline hover:text-ink"
             href={`#tool-${meta.replyTo}`}
-            onClick={({ currentTarget }) => {
+            onClick={(click) => {
+              const { currentTarget } = click;
               const call = currentTarget.ownerDocument.getElementById(currentTarget.hash.slice(1));
               if (call instanceof HTMLDetailsElement) {
+                click.preventDefault();
                 const group = call.closest<HTMLDetailsElement>('[data-tool-group]');
                 if (group) group.open = true;
                 call.open = true;
                 call.querySelector('summary')?.focus();
+                call.scrollIntoView({ block: 'nearest' });
               }
             }}
           >

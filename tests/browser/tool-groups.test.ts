@@ -90,13 +90,13 @@ for (const layout of layouts) {
       round('first', tools);
       const groups = page.locator('[data-tool-group]');
       const first = groups.filter({ hasText: '4 tool calls' });
-      await first.getByText('1 failed', { exact: true }).waitFor();
+      await first.getByText('2 failed', { exact: true }).waitFor();
       round('second', ['mcp_list', 'agent_list']);
       await groups.filter({ hasText: '2 tool calls' }).waitFor();
       expect(await groups.count()).toBe(2);
 
       const summary = first.locator(':scope > summary');
-      const list = first.getByText('Listed MCP servers', { exact: true });
+      const list = first.getByText('Listed skills', { exact: true });
       expect(await list.isVisible()).toBe(false);
       if (mobile) await summary.tap();
       else {
@@ -116,20 +116,20 @@ for (const layout of layouts) {
 
       const store = runtime.store;
       const sessionId = store.events(0)[0]!.sessionId;
-      const { id: callId } = store.calls(sessionId)[0]!;
+      const { id: callId } = store.calls(sessionId)[1]!;
       store.transcript(sessionId, {
         role: 'agent',
         origin: 'agent',
         hearing: 'received',
         text: 'A reply arrived after the second round.',
-        toolEvent: { kind: 'task_reply', tool: 'mcp_list', callId, state: 'completed' },
+        toolEvent: { kind: 'task_reply', tool: 'skills_list', callId, state: 'completed' },
       });
       const reply = page.getByText('A reply arrived after the second round.', { exact: true });
       await reply.waitFor();
       expect(await reply.count()).toBe(1);
       expect(await groups.count()).toBe(2);
-      await first.getByText('1 failed · reply received', { exact: true }).waitFor();
-      await page.getByRole('link', { name: 'View mcp_list call' }).click();
+      await first.getByText('2 failed · reply received', { exact: true }).waitFor();
+      await page.getByRole('link', { name: 'View skills_list call' }).click();
       const call = page.locator(`#tool-${callId}`);
       expect(await call.evaluate((node) => (node as HTMLDetailsElement).open)).toBe(true);
       expect(await call.locator('summary').and(page.locator(':focus')).count()).toBe(1);
