@@ -251,8 +251,9 @@ test('tool disclosures update one row and keep the delayed reply readable when c
   first.scrollIntoView = () => {
     scrolled = true;
   };
+  await click('View ask_session call');
+  expect(first.open).toBe(true);
   await push(() => {
-    first.open = true;
     first.dispatchEvent(new Event('toggle'));
   });
   expect(scrolled).toBe(true);

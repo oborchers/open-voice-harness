@@ -433,6 +433,25 @@ test('Gemini separates interrupted input from the preceding question before turn
   s.live.close();
 });
 
+test('Gemini automatic activity detection separates questions without client activity or interim text', () => {
+  const s = fixture();
+  s.start();
+  s.receive({ serverContent: { inputTranscription: { text: 'Which' } } });
+  s.receive({ serverContent: { outputTranscription: { text: 'The current one.' } } });
+  s.receive({ serverContent: { generationComplete: true } });
+  s.receive({ serverContent: { inputTranscription: { text: ' build?' } } });
+  s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
+  s.receive({ serverContent: { inputTranscription: { text: 'And the' } } });
+  s.receive({ serverContent: { inputTranscription: { text: ' release?' } } });
+  expect(s.events.filter((e) => e.type === 'transcript' && e.role === 'user')).toMatchObject([
+    { inputId: 'gemini_1_0_in', text: 'Which' },
+    { inputId: 'gemini_1_0_in', text: ' build?' },
+    { inputId: 'gemini_1_1_in', text: 'And the' },
+    { inputId: 'gemini_1_1_in', text: ' release?' },
+  ]);
+  s.live.close();
+});
+
 test('Gemini projects independent input across generation and turn boundaries', () => {
   const s = fixture();
   const { store } = harness();
@@ -453,7 +472,7 @@ test('Gemini projects independent input across generation and turn boundaries', 
     s.receive({
       serverContent: { outputTranscription: { text: 'lese.' }, generationComplete: true },
     });
-    s.receive({ serverContent: { turnComplete: true } });
+    s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IN_PROGRESS' } });
     s.receive({ serverContent: { inputTranscription: { text: 'meldung' } } });
     s.receive({ serverContent: { interimInputTranscription: { text: 'Einen' } } });
     s.receive({ serverContent: { inputTranscription: { text: 'Einen Moment.' } } });

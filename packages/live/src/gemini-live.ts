@@ -240,18 +240,25 @@ export class GeminiLive implements LiveAdapter {
     }
     if (content['generationComplete'] === true || this.turnInterrupted)
       this.generationEnd ??= this.position;
-    if (content['turnComplete'] === true) {
-      this.outputActive = false;
-      this.outputTurn(this.turnInterrupted);
-      this.turnStart = this.position;
-      if (content['interactionStatus'] === 'IN_PROGRESS') this.busy();
-      else this.context.boundary(this.turnInterrupted);
-      this.modelSeen = false;
-      this.turnInterrupted = false;
-      this.generationEnd = undefined;
-      this.turn++;
-      this.emit({ type: 'outputEnded', providerGen: this.generation, observation: 'observed' });
+    if (content['turnComplete'] === true)
+      this.completeTurn(content['interactionStatus'] === 'IN_PROGRESS');
+  }
+  private completeTurn(processing: boolean): void {
+    this.outputActive = false;
+    this.outputTurn(this.turnInterrupted);
+    this.turnStart = this.position;
+    if (processing) this.busy();
+    else {
+      this.context.boundary(this.turnInterrupted);
+      // Automatic detection can start a question without a client activity or interim caption.
+      if (!this.localActivity && !this.speaking && !this.turnInterrupted && this.modelSeen)
+        this.observeInput();
     }
+    this.modelSeen = false;
+    this.turnInterrupted = false;
+    this.generationEnd = undefined;
+    this.turn++;
+    this.emit({ type: 'outputEnded', providerGen: this.generation, observation: 'observed' });
   }
   private outputTurn(interrupted: boolean): void {
     this.emit({
@@ -297,7 +304,7 @@ export class GeminiLive implements LiveAdapter {
     this.inputAtOutput = this.inputBoundary ? this.inputTurn + 1 : this.inputTurn;
   }
   private observeInput(): void {
-    // Output and turn-complete events can race with input captions. Only new input splits them.
+    // Keep an input that already started during the model's output.
     if (this.inputAtOutput === this.inputTurn) this.inputBoundary = true;
   }
   private inputId(): string {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Speech joins into blocks per speaker. Late task replies appear at delivery time with a link that opens the original call details.
+
 ## v0.7.1
 
 Session answers read as plain text, tool and agent activity shows as compact rows, and typed messages work without a separate dispatcher.

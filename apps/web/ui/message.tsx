@@ -234,7 +234,14 @@ function ToolReply() {
       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
         <span>{[event.source, clock(meta.time)].filter(Boolean).join(' · ')}</span>
         {meta.replyTo ? (
-          <a className="underline hover:text-ink" href={`#tool-${meta.replyTo}`}>
+          <a
+            className="underline hover:text-ink"
+            href={`#tool-${meta.replyTo}`}
+            onClick={({ currentTarget }) => {
+              const call = currentTarget.ownerDocument.getElementById(currentTarget.hash.slice(1));
+              if (call instanceof HTMLDetailsElement) call.open = true;
+            }}
+          >
             View {event.tool} call
           </a>
         ) : (
