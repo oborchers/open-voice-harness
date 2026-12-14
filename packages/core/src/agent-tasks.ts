@@ -139,7 +139,7 @@ export class AgentTasks {
     prompt: TaskText,
     key: string,
     attachments: import('./contracts').AttachmentId[] = [],
-    options?: { owner?: string; scope?: string; resumeTaskId?: TaskId },
+    options?: { owner?: string; scope?: string; resumeTaskId?: TaskId; voiceCallId?: string },
   ): AgentAcceptance {
     const target = this.target(name);
     const content = resolveAgentAttachments(attachments, this.ports.attachments);
@@ -174,7 +174,12 @@ export class AgentTasks {
         });
         this.ports.store.transcript(
           this.ports.sessionId,
-          agentCallTranscript({ id: taskId, data: { agent: name, title } }, 'agent_submit', prompt),
+          agentCallTranscript(
+            { id: taskId, data: { agent: name, title } },
+            'agent_submit',
+            prompt,
+            options?.voiceCallId,
+          ),
         );
         return { state: 'accepted', taskId, startState: 'starting' } as const;
       },
@@ -429,13 +434,16 @@ export class AgentTasks {
     }
     return 'requested';
   }
-  async steer(taskId: TaskId, prompt: TaskText): Promise<void> {
+  async steer(taskId: TaskId, prompt: TaskText, voiceCallId?: string): Promise<void> {
     const task = this.task(taskId);
     if (!['running', 'waiting_input'].includes(task.state)) throw new Error('Task is not running');
     const target = this.forTask(task);
     if (!target.backend.capabilities.steer) throw new Error('Steering unavailable');
     await target.backend.steer(taskId, prompt);
-    this.ports.store.transcript(task.sessionId, agentCallTranscript(task, 'agent_steer', prompt));
+    this.ports.store.transcript(
+      task.sessionId,
+      agentCallTranscript(task, 'agent_steer', prompt, voiceCallId),
+    );
   }
   private event(target: Target, value: AgentEvent): void {
     const event = parseAgentEvent(value);

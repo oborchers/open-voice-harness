@@ -5,9 +5,10 @@ import {
   useThreadViewport,
 } from '@assistant-ui/react';
 import type { ThreadMessageLike } from '@assistant-ui/react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { ThreadItem } from '../state/thread';
+import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
 import type { BrowserEnv } from '../platform/browser';
 import { AssistantMessage, MessageEnv, UserMessage } from './message';
 
@@ -18,8 +19,9 @@ interface Now {
   playingId: string | undefined;
   inCall: boolean;
 }
-function content({ id, toolEvent: tool }: ThreadItem, text: string): ThreadMessageLike['content'] {
-  if (!tool || tool.kind === 'task_reply') return [{ type: 'text', text }];
+function content(item: ThreadItem, text: string): Exclude<ThreadMessageLike['content'], string> {
+  const { id, toolEvent: tool } = item;
+  if (!tool || tool.kind === 'task_reply' || item.replyTo) return [{ type: 'text', text }];
   const details = [tool.detail, tool.kind === 'agent_result' ? text : '']
     .filter(Boolean)
     .join('\n\n');
@@ -32,14 +34,14 @@ function playingAnswer(items: ThreadItem[]): string | undefined {
   return answer?.role === 'assistant' && answer.playback === 'unconfirmed' ? answer.id : undefined;
 }
 function converter({ liveId, playingId, inCall }: Now) {
-  return (item: ThreadItem): ThreadMessageLike => {
+  return (item: ThreadRow): ThreadMessageLike => {
     // Display captions without indenting the row. The projection preserves every delta.
     const text = item.text.trimStart();
     return {
       id: item.id,
       role: item.role === 'user' ? 'user' : 'assistant',
       createdAt: new Date(item.time),
-      content: content(item, text),
+      content: item.calls?.flatMap((call) => content(call, call.text)) ?? content(item, text),
       metadata: {
         custom: {
           time: item.time,
@@ -47,6 +49,7 @@ function converter({ liveId, playingId, inCall }: Now) {
           speaking: item.id === playingId,
           ...(item.source ? { source: item.source } : {}),
           ...(item.toolEvent ? { toolEvent: item.toolEvent } : {}),
+          ...(item.calls ? { calls: item.calls } : {}),
           ...(item.replyTo ? { replyTo: item.replyTo } : {}),
           live: item.id === liveId,
           fresh: inCall && item.fresh,
@@ -94,10 +97,15 @@ export function Thread({
   const liveId = inCall && last?.role === 'user' ? last.id : undefined;
   const playingId = inCall && playing ? playingAnswer(items) : undefined;
   const convertMessage = useCallback(
-    (item: ThreadItem) => converter({ liveId, playingId, inCall })(item),
+    (item: ThreadRow) => converter({ liveId, playingId, inCall })(item),
     [liveId, playingId, inCall],
   );
-  const runtime = useExternalStoreRuntime({ messages: items, convertMessage, onNew: refuse });
+  const messages = useMemo(() => groupToolCalls(items), [items]);
+  const runtime = useExternalStoreRuntime({
+    messages,
+    convertMessage,
+    onNew: refuse,
+  });
   return (
     <MessageEnv.Provider value={env}>
       <AssistantRuntimeProvider runtime={runtime}>

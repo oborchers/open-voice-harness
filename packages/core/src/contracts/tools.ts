@@ -5,6 +5,7 @@ import type {
   LiveTool,
   HostedTool,
   RuntimeFailure,
+  TaskId,
 } from './generated';
 
 export interface McpCall {
@@ -16,11 +17,17 @@ export interface McpCall {
     options?: { attachmentSubmission: true },
   ): Promise<JsonValue>;
 }
+export type ToolHandler = (
+  input: JsonValue,
+  signal?: AbortSignal,
+  context?: {
+    approvalKey?: string | undefined;
+    voiceCallId?: string | undefined;
+    taskId?: TaskId | undefined;
+  },
+) => Promise<JsonValue>;
 export interface ToolRegistration {
-  register(
-    definition: LiveTool,
-    handler: (input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>,
-  ): void;
+  register(definition: LiveTool, handler: ToolHandler): void;
 }
 export type SearchBackend = (registry: ToolRegistration) => HostedTool[];
 export interface ToolInvocation {

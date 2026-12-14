@@ -8811,6 +8811,10 @@
                 "minimum": 2,
                 "description": "Number of calls announced together for this response."
               },
+              "toolRoundId": {
+                "type": "string",
+                "description": "Tool round within a provider session when a response can contain multiple rounds."
+              },
               "callScope": {
                 "type": "string",
                 "minLength": 1
@@ -9754,6 +9758,12 @@
           "providerGen": {
             "type": "integer",
             "minimum": 0
+          },
+          "toolRoundId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -13053,6 +13063,12 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "toolRoundId": {
             "type": "string"
           },
           "callId": {

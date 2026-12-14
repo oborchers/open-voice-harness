@@ -218,7 +218,7 @@ test('tool disclosures update one row and keep the delayed reply readable when c
   await render(app);
   await click('Start conversation');
   const callId = parseId('call', 'call_00000000000000000000000001');
-  const source = { callId, source: 'fixture', tool: 'ask_session' };
+  const source = { callId, source: 'fixture', tool: 'ask_session', toolRoundId: 'round' };
   await push(() => {
     app.events().event(
       spoken({
@@ -232,23 +232,39 @@ test('tool disclosures update one row and keep the delayed reply readable when c
         toolEvent: { ...source, kind: 'tool_result', state: 'waiting_reply' },
       }),
     );
-  });
-  const details = () => [...document.querySelectorAll<HTMLDetailsElement>('[role=log] details')];
-  const first = details()[0]!;
-  expect(details()).toHaveLength(1);
-  expect(first.open).toBe(false);
-  expect(first.querySelector('summary')?.textContent).toContain('Waiting for reply');
-  await push(() => {
-    app.events().event(spoken(entry(1, 5, 'assistant', 'The build is still running.')));
     app.events().event(
       spoken({
-        ...entry(1, 6, 'agent', 'The debug build is ready.'),
+        ...entry(1, 5, 'agent', ''),
+        toolEvent: {
+          kind: 'tool_call',
+          state: 'running',
+          tool: 'skills_list',
+          toolRoundId: 'round',
+        },
+      }),
+    );
+  });
+  const details = () => [...document.querySelectorAll<HTMLDetailsElement>('[role=log] details')];
+  const group = details()[0]!;
+  const first = details()[1]!;
+  expect(details()).toHaveLength(3);
+  expect(group.open).toBe(false);
+  expect(first.open).toBe(false);
+  expect(first.querySelector('summary')?.textContent).toContain('Waiting for reply');
+  expect(group.querySelector(':scope > summary')?.textContent).toContain(
+    'Asked a session for a reply, Listing skills',
+  );
+  await push(() => {
+    app.events().event(spoken(entry(1, 6, 'assistant', 'The build is still running.')));
+    app.events().event(
+      spoken({
+        ...entry(1, 7, 'agent', 'The debug build is ready.'),
         toolEvent: { ...source, kind: 'task_reply', state: 'completed', detail: '{"saved":true}' },
       }),
     );
     app.events().event(
       spoken({
-        ...entry(1, 7, 'agent', 'No permission.'),
+        ...entry(1, 8, 'agent', 'No permission.'),
         taskId: task().id,
         toolEvent: {
           kind: 'agent_result',
@@ -261,28 +277,31 @@ test('tool disclosures update one row and keep the delayed reply readable when c
     );
     app.events().event(
       spoken({
-        ...entry(1, 8, 'agent', ''),
+        ...entry(1, 9, 'agent', ''),
         toolEvent: { kind: 'tool_result', tool: 'read', state: 'cancelled' },
       }),
     );
   });
-  expect(details()).toHaveLength(4);
-  expect(details()[0]).toBe(first);
-  expect(first.querySelector('summary')?.textContent).toContain('fixture · ask_sessionDone');
+  expect(details()).toHaveLength(6);
+  expect(details()[0]).toBe(group);
+  expect(details()[1]).toBe(first);
+  expect(first.querySelector('summary')?.textContent).toContain('Asked a session for a replyDone');
   const transcript = document.querySelector('[role=log]')?.textContent ?? '';
   expect(transcript).toMatch(/The build is still running\.[\s\S]*The debug build is ready\./);
   expect(transcript.match(/The debug build is ready\./g)).toHaveLength(1);
   expect(get('View ask_session call').getAttribute('href')).toBe(`#${first.id}`);
-  expect(details()[1]?.querySelector('pre')?.textContent).toBe('{"saved":true}');
-  expect(details()[2]?.querySelector('summary')?.textContent).toContain(
-    'Agent · worker · Run testsFailed',
+  expect(details()[3]?.querySelector('pre')?.textContent).toBe('{"saved":true}');
+  expect(details()[4]?.querySelector('summary')?.textContent).toContain(
+    'Assigning a task to workerFailed',
   );
-  expect(details()[3]?.querySelector('pre')?.textContent).toBe('No details recorded.');
+  expect(details()[4]?.textContent).toContain('worker · Run tests');
+  expect(details()[5]?.querySelector('pre')?.textContent).toBe('No details recorded.');
   let scrolled = false;
   first.scrollIntoView = () => {
     scrolled = true;
   };
   await click('View ask_session call');
+  expect(group.open).toBe(true);
   expect(first.open).toBe(true);
   await push(() => {
     first.dispatchEvent(new Event('toggle'));

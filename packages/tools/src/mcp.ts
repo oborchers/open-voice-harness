@@ -44,6 +44,7 @@ function selectedTool(config: McpServerConfig, name: string): boolean {
 interface Route {
   server: McpClient;
   tool: string;
+  displayName?: string;
   schema: Tool['inputSchema'];
   approvalKey: string;
   projectedBytes: number;
@@ -52,6 +53,11 @@ interface Route {
 
 function fields(value: JsonValue | undefined): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function displayMetadata(descriptor: Record<string, JsonValue>): Pick<Route, 'displayName'> {
+  const displayName = descriptor['title'] || fields(descriptor['annotations'])['title'];
+  return typeof displayName === 'string' && displayName ? { displayName } : {};
 }
 
 /** No connection on construction. Routing never parses or reverses a provider name. */
@@ -125,19 +131,20 @@ export class McpTools implements McpCall {
         projectedNames.delete(name);
       }
       const approvalKey = `${name}@${this.runtime.digest.hash(JSON.stringify(tool))}`;
+      const descriptor = server.redact({ ...tool, name, toolName: tool.name }) as Record<
+        string,
+        JsonValue
+      >;
       const route: Route = {
         server,
         tool: tool.name,
+        ...displayMetadata(descriptor),
         schema: tool.inputSchema,
         approvalKey,
         projectedBytes: 0,
       };
       this.routes.set(name, route);
       const source = this.source(name);
-      const descriptor = server.redact({ ...tool, name, toolName: tool.name }) as Record<
-        string,
-        JsonValue
-      >;
       tools.push(descriptor);
       const description = String((descriptor as { description?: string }).description ?? '');
       const externalDescription = this.registry?.externalDescription(source, description);
@@ -218,6 +225,9 @@ export class McpTools implements McpCall {
   source(name: string): string {
     const route = this.routes.get(name);
     return route ? `mcp:${route.server.source.name}/${route.tool}` : 'mcp:catalog';
+  }
+  displayName(name: string): string | undefined {
+    return this.routes.get(name)?.displayName;
   }
   private validator(route: Route): ValidateFunction | undefined {
     if (route.validate) return route.validate;

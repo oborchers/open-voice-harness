@@ -109,7 +109,11 @@ function toolBoundary(
   };
 }
 function createGate(options: ConstructorParameters<typeof EffectGate>[0], mcp: McpTools) {
-  return new EffectGate({ ...options, toolSource: (name) => mcp.source(name) });
+  return new EffectGate({
+    ...options,
+    toolSource: (name) => mcp.source(name),
+    toolDisplayName: (name) => mcp.displayName(name),
+  });
 }
 export function toolServices(
   store: Store,

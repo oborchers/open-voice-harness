@@ -498,6 +498,10 @@ export type LiveEvent =
        * Number of calls announced together for this response.
        */
       batchSize?: number;
+      /**
+       * Tool round within a provider session when a response can contain multiple rounds.
+       */
+      toolRoundId?: string;
       callScope: string;
       responseId: string;
       name: string;
@@ -2656,6 +2660,8 @@ export interface ToolCallData {
   scope: string;
   providerCallId: string;
   providerGen: number;
+  toolRoundId?: string;
+  displayName?: string;
   name: string;
   source?: string;
   input: JsonValue;
@@ -3721,6 +3727,8 @@ export interface TranscriptToolEvent {
   source?: string;
   tool: string;
   title?: string;
+  displayName?: string;
+  toolRoundId?: string;
   callId?: CallId;
   state:
     | "running"

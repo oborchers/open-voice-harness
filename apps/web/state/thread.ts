@@ -9,6 +9,8 @@ export interface ThreadItem {
   source?: 'Agent request' | 'Task update' | 'Agent message' | 'Agent result';
   text: string;
   toolEvent?: TranscriptEntry['toolEvent'];
+  toolStart?: { detail: string; providerGen?: number };
+  replyReceived?: true;
   replyTo?: string;
   time: string;
   /** Absent once all of it is known to have been played, and for the user's own words. */
@@ -85,8 +87,47 @@ type ToolRow = { item: ThreadItem; startDetail: string };
 function toolKey({ toolEvent, taskId }: TranscriptEntry): string | undefined {
   if (!toolEvent) return;
   const { kind, callId, tool } = toolEvent;
-  if (kind === 'tool_call' || kind === 'tool_result') return callId;
+  if (callId) return callId;
   if (kind === 'agent_result' || (kind === 'agent_call' && tool === 'agent_submit')) return taskId;
+}
+
+function updateReply(item: ThreadItem, call: ThreadItem | undefined): void {
+  if (!call?.toolEvent || !item.toolEvent) return;
+  call.toolEvent = { ...call.toolEvent, state: item.toolEvent.state };
+  if (item.toolEvent.state === 'completed') call.replyReceived = true;
+  item.replyTo = call.id;
+}
+
+function startToolRow(item: ThreadItem, entry: TranscriptEntry, key: string | undefined): ToolRow {
+  if (key) item.id = key;
+  const event = item.toolEvent!;
+  const start = event.kind === 'tool_call' || event.kind === 'agent_call';
+  const startDetail = start ? (event.detail ?? '') : '';
+  if (start)
+    item.toolStart = {
+      detail: startDetail,
+      ...(entry.providerGen === undefined ? {} : { providerGen: entry.providerGen }),
+    };
+  return { item, startDetail };
+}
+
+function mergeToolOutcome(prior: ToolRow, item: ThreadItem): void {
+  const previous = prior.item.toolEvent!;
+  const next = item.toolEvent!;
+  // The submit receipt reports acceptance. The agent result reports the task outcome.
+  if (
+    previous.kind === 'agent_call' &&
+    previous.tool === 'agent_submit' &&
+    next.kind === 'tool_result' &&
+    next.state === 'completed'
+  )
+    return;
+  const detail = [prior.startDetail, next.kind === 'agent_call' ? undefined : next.detail]
+    .filter(Boolean)
+    .join('\n\n');
+  prior.item.toolEvent = { ...previous, ...next, ...(detail ? { detail } : {}) };
+  prior.item.text = item.text;
+  prior.item.fresh ||= item.fresh;
 }
 
 /** Match outcomes even when speech or other calls occurred in between. */
@@ -95,28 +136,22 @@ function mergeToolRow(
   entry: TranscriptEntry,
   item: ThreadItem,
 ): boolean {
-  if (item.toolEvent?.kind === 'task_reply') {
-    const callId = item.toolEvent.callId;
-    const call = callId && rows.get(callId)?.item;
-    if (call && call.toolEvent) {
-      call.toolEvent = { ...call.toolEvent, state: item.toolEvent.state };
-      item.replyTo = callId;
-    }
-    return false;
-  }
+  const event = item.toolEvent;
+  if (!event) return false;
   const key = toolKey(entry);
-  if (!key || !item.toolEvent) return false;
-  const prior = rows.get(key);
-  if (!prior) {
-    item.id = key;
-    const start = item.toolEvent.kind === 'tool_call' || item.toolEvent.kind === 'agent_call';
-    rows.set(key, { item, startDetail: start ? (item.toolEvent.detail ?? '') : '' });
+  const prior = key ? rows.get(key) : undefined;
+  if (event.kind === 'task_reply' || (event.kind === 'agent_result' && prior?.item.id !== key)) {
+    updateReply(item, prior?.item);
     return false;
   }
-  const detail = [prior.startDetail, item.toolEvent.detail].filter(Boolean).join('\n\n');
-  prior.item.toolEvent = { ...item.toolEvent, ...(detail ? { detail } : {}) };
-  prior.item.text = item.text;
-  prior.item.fresh ||= item.fresh;
+  if (!prior) {
+    const row = startToolRow(item, entry, key);
+    if (key) rows.set(key, row);
+    return false;
+  }
+  if (event.kind === 'agent_call' && event.tool === 'agent_submit' && entry.taskId)
+    rows.set(entry.taskId, prior);
+  mergeToolOutcome(prior, item);
   return true;
 }
 

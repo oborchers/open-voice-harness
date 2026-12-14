@@ -1,0 +1,154 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, type Page } from 'playwright';
+import { startTestRuntime } from '../fixtures/runtime';
+import { geminiPeer, provider } from '../integration/live-tool-helper';
+
+const tools = ['mcp_list', 'skills_list', 'agent_list', 'missing_tool'];
+const layouts = [
+  { adapter: 'gpt-live', device: 'desktop', width: 1440, height: 900 },
+  { adapter: 'gemini-live', device: 'mobile', width: 390, height: 844 },
+] as const;
+
+function fixture(home: string, layout: (typeof layouts)[number]) {
+  const gemini = layout.adapter === 'gemini-live';
+  const gpt = provider();
+  const native = geminiPeer();
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1
+[profile]
+prompt = "Tool round fixture"
+[profile.live]
+adapter = "${layout.adapter}"
+[profile.live.adapters.${layout.adapter}]
+model = "${gemini ? 'gemini-4-live' : 'gpt-live-1.1'}"
+voice = "${gemini ? 'Kore' : 'nuri'}"
+transport = "websocket"
+${gemini ? '' : 'responsesModel = "gpt-6-luna"'}
+[profile.summary]
+adapter = "none"
+`,
+  );
+  const runtime = startTestRuntime(
+    { home, cwd: home, port: 0 },
+    { liveSockets: gemini ? native.factory : gpt.factory },
+  );
+  function round(id: string, names: string[]) {
+    const calls = names.map((name, index) => ({
+      id: `${id}-${index}`,
+      name,
+      args: name === 'skills_list' ? { offset: 0 } : {},
+    }));
+    if (gemini) native.call(...calls);
+    else {
+      for (const call of calls)
+        gpt.event({
+          type: 'response.output_item.done',
+          response_id: id,
+          item: {
+            type: 'function_call',
+            call_id: call.id,
+            name: call.name,
+            arguments: JSON.stringify(call.args),
+          },
+        });
+      gpt.event({ type: 'response.completed', response: { id } });
+    }
+  }
+  return { runtime, round };
+}
+
+async function mockMicrophone(page: Page) {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => {
+      const context = new AudioContext();
+      return Promise.resolve(context.createMediaStreamDestination().stream);
+    };
+  });
+}
+
+for (const layout of layouts) {
+  test(`tool rounds and late replies stay accessible on ${layout.device}`, async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ovh-tool-groups-'));
+    const { runtime, round } = fixture(home, layout);
+    const browser = await chromium.launch();
+    try {
+      const mobile = layout.device === 'mobile';
+      const page = await browser.newPage({
+        viewport: { width: layout.width, height: layout.height },
+        isMobile: mobile,
+        hasTouch: mobile,
+      });
+      page.setDefaultTimeout(7500);
+      await mockMicrophone(page);
+      await page.goto(runtime.url);
+      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+      await page.getByText('Listening', { exact: true }).waitFor();
+      round('first', tools);
+      const groups = page.locator('[data-tool-group]');
+      const first = groups.filter({ hasText: '4 tool calls' });
+      await first.getByText('2 failed', { exact: true }).waitFor();
+      round('second', ['mcp_list', 'agent_list']);
+      await groups.filter({ hasText: '2 tool calls' }).waitFor();
+      expect(await groups.count()).toBe(2);
+
+      const summary = first.locator(':scope > summary');
+      await summary.getByText('Listing MCP servers, Listed skills …', { exact: true }).waitFor();
+      round('third', ['agent_list']);
+      const single = page
+        .locator('details:not([data-tool-group] details) > summary')
+        .getByText('Listed agents', { exact: true });
+      await single.click();
+      await page
+        .locator('details[open] > summary')
+        .getByText('Listed agents', { exact: true })
+        .waitFor();
+      await single.click();
+      expect(await groups.count()).toBe(2);
+      const list = first.getByText('Listed skills', { exact: true });
+      expect(await list.isVisible()).toBe(false);
+      if (mobile) await summary.tap();
+      else {
+        await summary.focus();
+        await page.keyboard.press('Enter');
+      }
+      await list.waitFor();
+      expect(await first.locator(':scope > div > details > summary').count()).toBe(4);
+      const bounds = (await first.boundingBox())!;
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(layout.width);
+      const output = process.env['OVH_TOOL_GROUP_SCREENSHOTS'];
+      if (output) await page.screenshot({ path: join(output, `tools-${layout.device}.png`) });
+      if (mobile) await summary.tap();
+      else await page.keyboard.press('Space');
+      await list.waitFor({ state: 'hidden' });
+
+      const store = runtime.store;
+      const sessionId = store.events(0)[0]!.sessionId;
+      const { id: callId } = store.calls(sessionId)[1]!;
+      store.transcript(sessionId, {
+        role: 'agent',
+        origin: 'agent',
+        hearing: 'received',
+        text: 'A reply arrived after the second round.',
+        toolEvent: { kind: 'task_reply', tool: 'skills_list', callId, state: 'completed' },
+      });
+      const reply = page.getByText('A reply arrived after the second round.', { exact: true });
+      await reply.waitFor();
+      expect(await reply.count()).toBe(1);
+      expect(await groups.count()).toBe(2);
+      await first.getByText('2 failed · reply received', { exact: true }).waitFor();
+      await page.getByRole('link', { name: 'View skills_list call' }).click();
+      const call = page.locator(`#tool-${callId}`);
+      expect(await call.evaluate((node) => (node as HTMLDetailsElement).open)).toBe(true);
+      expect(await call.locator('summary').and(page.locator(':focus')).count()).toBe(1);
+    } finally {
+      await browser.close();
+      runtime.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 30_000);
+}
