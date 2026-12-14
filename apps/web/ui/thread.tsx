@@ -18,21 +18,12 @@ interface Now {
   playingId: string | undefined;
   inCall: boolean;
 }
-function content(item: ThreadItem): ThreadMessageLike['content'] {
-  const tool = item.toolEvent;
-  if (!tool) return [{ type: 'text', text: item.text }];
-  const details = [
-    tool.detail,
-    tool.kind === 'agent_result' || tool.kind === 'task_reply' ? item.text : '',
-  ]
+function content({ id, toolEvent: tool }: ThreadItem, text: string): ThreadMessageLike['content'] {
+  if (!tool || tool.kind === 'task_reply') return [{ type: 'text', text }];
+  const details = [tool.detail, tool.kind === 'agent_result' ? text : '']
     .filter(Boolean)
     .join('\n\n');
-  return [
-    { type: 'tool-call', toolCallId: item.id, toolName: tool.tool, argsText: details, args: {} },
-    ...(tool.kind === 'task_reply' && item.text
-      ? [{ type: 'text' as const, text: item.text }]
-      : []),
-  ];
+  return [{ type: 'tool-call', toolCallId: id, toolName: tool.tool, argsText: details, args: {} }];
 }
 /** The answer to the latest user turn, while audio plays and nothing has settled it. */
 function playingAnswer(items: ThreadItem[]): string | undefined {
@@ -41,26 +32,31 @@ function playingAnswer(items: ThreadItem[]): string | undefined {
   return answer?.role === 'assistant' && answer.playback === 'unconfirmed' ? answer.id : undefined;
 }
 function converter({ liveId, playingId, inCall }: Now) {
-  return (item: ThreadItem): ThreadMessageLike => ({
-    id: item.id,
-    role: item.role === 'user' ? 'user' : 'assistant',
-    createdAt: new Date(item.time),
-    content: content(item),
-    metadata: {
-      custom: {
-        time: item.replyTime ?? item.time,
-        ...(item.playback ? { playback: item.playback } : {}),
-        speaking: item.id === playingId,
-        ...(item.source ? { source: item.source } : {}),
-        ...(item.toolEvent ? { toolEvent: item.toolEvent } : {}),
-        live: item.id === liveId,
-        fresh: inCall && item.fresh,
-        text: item.text,
-        ...(item.attachments ? { attachments: item.attachments } : {}),
-        ...(item.error ? { error: item.error } : {}),
+  return (item: ThreadItem): ThreadMessageLike => {
+    // Display captions without indenting the row. The projection preserves every delta.
+    const text = item.text.trimStart();
+    return {
+      id: item.id,
+      role: item.role === 'user' ? 'user' : 'assistant',
+      createdAt: new Date(item.time),
+      content: content(item, text),
+      metadata: {
+        custom: {
+          time: item.time,
+          ...(item.playback ? { playback: item.playback } : {}),
+          speaking: item.id === playingId,
+          ...(item.source ? { source: item.source } : {}),
+          ...(item.toolEvent ? { toolEvent: item.toolEvent } : {}),
+          ...(item.replyTo ? { replyTo: item.replyTo } : {}),
+          live: item.id === liveId,
+          fresh: inCall && item.fresh,
+          text,
+          ...(item.attachments ? { attachments: item.attachments } : {}),
+          ...(item.error ? { error: item.error } : {}),
+        },
       },
-    },
-  });
+    };
+  };
 }
 /** The input row below sends by itself, so the thread's own composer stays unused. */
 export const refuse = () => Promise.resolve();

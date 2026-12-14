@@ -55,6 +55,93 @@ export function joinsVoiceContribution(
   );
 }
 
+type TimedEntry = TranscriptEntry & {
+  providerTiming: NonNullable<TranscriptEntry['providerTiming']>;
+};
+type VoiceBlocks = Map<number, TranscriptEntry[]>;
+
+function isTimed(entry: TranscriptEntry): entry is TimedEntry {
+  return entry.providerTiming !== undefined;
+}
+
+function audioOrder(a: TimedEntry, b: TimedEntry): number {
+  return a.providerTiming.startMs - b.providerTiming.startMs || a.sequence - b.sequence;
+}
+
+function addFragment<K, T>(groups: Map<K, T[]>, key: K, entry: T): void {
+  const group = groups.get(key);
+  if (group) group.push(entry);
+  else groups.set(key, [entry]);
+}
+
+function indexBlock(blocks: VoiceBlocks, fragments: TranscriptEntry[]): void {
+  for (const entry of fragments) blocks.set(entry.sequence, fragments);
+}
+
+function indexTimedBlocks(blocks: VoiceBlocks, entries: TimedEntry[]): void {
+  let fragments: TimedEntry[] = [];
+  let end = -Infinity;
+  for (const entry of entries.sort(audioOrder)) {
+    const { startMs, endMs } = entry.providerTiming;
+    if (startMs > end + overlapGapMs) {
+      if (fragments.length) indexBlock(blocks, fragments);
+      fragments = [];
+      end = -Infinity;
+    }
+    fragments.push(entry);
+    end = Math.max(end, endMs);
+  }
+  if (fragments.length) indexBlock(blocks, fragments);
+}
+
+function earlierUntimedBlock(
+  recent: Map<TranscriptEntry['role'], TranscriptEntry[]>,
+  entry: TranscriptEntry,
+  previous: TranscriptEntry | undefined,
+): TranscriptEntry[] | undefined {
+  const block = recent.get(entry.role);
+  const last = block?.at(-1);
+  if (last && joinsVoiceContribution(last, entry, last === previous)) return block;
+}
+
+/** Project sequence-ordered transcript entries. Each fragment points to its block in text order. */
+export function voiceBlocks(entries: readonly TranscriptEntry[]): VoiceBlocks {
+  const identified = new Map<string, TranscriptEntry[]>();
+  const timed = new Map<string, TimedEntry[]>();
+  const untimed: TranscriptEntry[][] = [];
+  const recent = new Map<TranscriptEntry['role'], TranscriptEntry[]>();
+  let previous: TranscriptEntry | undefined;
+  for (const entry of entries) {
+    if (entry.role === 'agent' || entry.toolEvent) continue;
+    if (entry.origin !== 'voice') {
+      recent.clear();
+      previous = undefined;
+      continue;
+    }
+    const id = voiceContributionId(entry);
+    const scope = [entry.role, entry.providerGen];
+    if (id !== undefined) addFragment(identified, JSON.stringify([...scope, id]), entry);
+    else if (isTimed(entry)) addFragment(timed, JSON.stringify(scope), entry);
+    else {
+      const current = earlierUntimedBlock(recent, entry, previous);
+      if (current) current.push(entry);
+      else {
+        const block = [entry];
+        untimed.push(block);
+        recent.set(entry.role, block);
+      }
+    }
+    if (id !== undefined || isTimed(entry)) recent.delete(entry.role);
+    previous = entry;
+  }
+  const blocks: VoiceBlocks = new Map();
+  for (const fragments of identified.values())
+    indexBlock(blocks, fragments.every(isTimed) ? fragments.sort(audioOrder) : fragments);
+  for (const fragments of timed.values()) indexTimedBlocks(blocks, fragments);
+  for (const fragments of untimed) indexBlock(blocks, fragments);
+  return blocks;
+}
+
 export function transcriptTitle(text: string): string {
   return Array.from(text.replace(/\s+/gu, ' ').trim()).slice(0, 120).join('');
 }

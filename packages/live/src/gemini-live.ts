@@ -59,10 +59,13 @@ export class GeminiLive implements LiveAdapter {
   private turn = 0;
   private turnStart = 0;
   private turnInterrupted = false;
+  private generationEnd: number | undefined;
   private inputTurn = -1;
   private inputBoundary = true;
+  private inputAtOutput: number | undefined;
   private modelSeen = false;
   private localActivity = false;
+  private activitySeen = false;
   private speaking = false;
   private prefix = '';
   private outputActive = false;
@@ -125,10 +128,13 @@ export class GeminiLive implements LiveAdapter {
     this.input = new GeminiInput();
     this.position = this.segment = this.turn = this.turnStart = 0;
     this.turnInterrupted = this.speaking = false;
+    this.generationEnd = undefined;
     this.inputTurn = -1;
     this.inputBoundary = true;
+    this.inputAtOutput = undefined;
     this.modelSeen = false;
     this.localActivity = input.interruptionSource === 'local';
+    this.activitySeen = false;
     this.prefix = '';
     this.restoration = geminiRestoration(input);
     this.session.connect(input);
@@ -216,7 +222,7 @@ export class GeminiLive implements LiveAdapter {
     if (content['interrupted'] === true) {
       this.outputActive = false;
       this.turnInterrupted = true;
-      this.inputBoundary = true;
+      this.observeInput();
       this.busy();
       this.emit({
         type: 'outputInterrupted',
@@ -233,18 +239,27 @@ export class GeminiLive implements LiveAdapter {
         if (text(blob['mimeType']).startsWith('audio/pcm')) this.audio(text(blob['data']));
       }
     }
-    if (content['turnComplete'] === true) {
-      this.outputActive = false;
-      this.outputTurn(this.turnInterrupted);
-      this.turnStart = this.position;
-      if (content['interactionStatus'] === 'IN_PROGRESS') this.busy();
-      else this.context.boundary(this.turnInterrupted);
-      if (!this.turnInterrupted) this.inputBoundary = true;
-      this.modelSeen = false;
-      this.turnInterrupted = false;
-      this.turn++;
-      this.emit({ type: 'outputEnded', providerGen: this.generation, observation: 'observed' });
+    if (content['generationComplete'] === true || this.turnInterrupted)
+      this.generationEnd ??= this.position;
+    if (content['turnComplete'] === true)
+      this.completeTurn(content['interactionStatus'] === 'IN_PROGRESS');
+  }
+  private completeTurn(processing: boolean): void {
+    this.outputActive = false;
+    this.outputTurn(this.turnInterrupted);
+    this.turnStart = this.position;
+    if (processing) this.busy();
+    else {
+      this.context.boundary(this.turnInterrupted);
+      // Use idle as an input boundary only when the browser has never signaled speech.
+      if (!this.localActivity && !this.activitySeen && !this.turnInterrupted && this.modelSeen)
+        this.observeInput();
     }
+    this.modelSeen = false;
+    this.turnInterrupted = false;
+    this.generationEnd = undefined;
+    this.turn++;
+    this.emit({ type: 'outputEnded', providerGen: this.generation, observation: 'observed' });
   }
   private outputTurn(interrupted: boolean): void {
     this.emit({
@@ -252,12 +267,15 @@ export class GeminiLive implements LiveAdapter {
       providerGen: this.generation,
       responseId: this.responseId(),
       startPosition: this.turnStart,
-      endPosition: this.position,
+      endPosition: this.generationEnd ?? this.position,
       interrupted,
     });
   }
   private transcriptions(content: { [key: string]: unknown }): void {
-    if (text(object(content['interimInputTranscription'])['text'])) this.busy(true);
+    if (text(object(content['interimInputTranscription'])['text'])) {
+      this.observeInput();
+      this.busy(true);
+    }
     for (const [field, role] of [
       ['inputTranscription', 'user'],
       ['outputTranscription', 'assistant'],
@@ -284,7 +302,11 @@ export class GeminiLive implements LiveAdapter {
   private modelOutput(): void {
     if (this.modelSeen) return;
     this.modelSeen = true;
-    this.inputBoundary = true;
+    this.inputAtOutput = this.inputBoundary ? this.inputTurn + 1 : this.inputTurn;
+  }
+  private observeInput(): void {
+    // Keep an input that already started during the model's output.
+    if (this.inputAtOutput === this.inputTurn) this.inputBoundary = true;
   }
   private inputId(): string {
     if (this.inputBoundary) this.inputTurn++;
@@ -346,6 +368,7 @@ export class GeminiLive implements LiveAdapter {
     this.context.activity(speaking);
     this.speaking = speaking;
     if (speaking) {
+      this.activitySeen = true;
       this.inputBoundary = true;
       this.session.invalidateHandle();
     }
