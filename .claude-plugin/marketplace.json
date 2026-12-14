@@ -9,7 +9,7 @@
       "source": "./skills",
       "strict": false,
       "skills": ["./ovh", "./ovh-debug"],
-      "version": "0.8.0",
+      "version": "0.8.1",
       "description": "Configure OVH, send voice updates and questions, and diagnose sessions through JSON reports. Requires the ovh executable.",
       "license": "MIT"
     }
