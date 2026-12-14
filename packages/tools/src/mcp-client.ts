@@ -385,7 +385,11 @@ export class McpClient {
       if (authError(error) || this.status === 'needs auth')
         return { status: 'needs auth' as const };
       if (error instanceof McpError && !transportErrors.has(error.code))
-        return { status: 'rejected' as const, code: error.code, message: error.message };
+        return {
+          status: 'rejected' as const,
+          code: error.code,
+          message: error.message.replace(`MCP error ${error.code}: `, ''),
+        };
       return { status: 'unavailable' as const };
     }
   }

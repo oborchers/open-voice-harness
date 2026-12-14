@@ -33,6 +33,8 @@ interface Row {
   value: string;
 }
 type Prepared = { sequence: number; model_value: string };
+const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
+  NOT IN ('tool_call','tool_result','agent_call')`;
 export interface LiveRecordingCheckpoint {
   id: string;
   signature: string;
@@ -171,7 +173,7 @@ export class Conversations {
   }
   private rows(id: SessionId, cursor: number, limit: number, forVoice = false): TranscriptEntry[] {
     const visible = forVoice
-      ? `AND NOT EXISTS (
+      ? `${modelVisible} AND NOT EXISTS (
           SELECT 1 FROM records AS message
           WHERE message.id=json_extract(transcript.value,'$.messageId')
             AND json_extract(message.value,'$.data.only_if_active')=1
@@ -193,14 +195,6 @@ export class Conversations {
   voiceHistory(id: SessionId): TranscriptEntry[] {
     return this.rows(id, 0, Number.MAX_SAFE_INTEGER, true);
   }
-  hasTaskOutput(id: SessionId, taskId: string): boolean {
-    return !!this.db
-      .query(
-        `SELECT 1 FROM transcript WHERE session_id=? AND json_extract(value,'$.taskId')=?
-      AND json_type(value,'$.kind') IS NULL LIMIT 1`,
-      )
-      .get(id, taskId);
-  }
   typedSequence(id: SessionId, message: TypedMessageId): number {
     const row = this.db
       .query(
@@ -213,7 +207,7 @@ export class Conversations {
   }
   *modelHistory(id: SessionId, after: number, before: number): Iterable<string> {
     const history = this.db.query(`SELECT sequence,model_value FROM transcript
-      WHERE session_id=? AND sequence>? AND sequence<? ORDER BY sequence LIMIT 128`);
+      WHERE session_id=? AND sequence>? AND sequence<? ${modelVisible} ORDER BY sequence LIMIT 128`);
     yield* this.modelPages((cursor) => history.all(id, cursor, before) as Prepared[], after);
   }
   *lateModelReplies(id: SessionId, before: number): Iterable<string> {
@@ -291,7 +285,7 @@ export class Conversations {
   }
   append(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined {
     parseTranscriptInput(input);
-    if (!input.text && !input.attachments?.length) return;
+    if (!input.text && !input.attachments?.length && !input.toolEvent) return;
     const time = this.clock.now();
     const entry = { ...input, conversationId: conversationId(id), time };
     const row = this.db

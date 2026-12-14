@@ -119,6 +119,25 @@ test('agent service durably accepts before dispatch, deduplicates, announces com
   expect(s.agents.steer(accepted.taskId, taskText('new'))).rejects.toThrow('unavailable');
   await s.script.finish();
   expect(s.agents.result(accepted.taskId)).toMatchObject({ state: 'completed', output: 'Passed' });
+  expect(s.store.conversations.history(s.session.id)).toMatchObject([
+    {
+      taskId: accepted.taskId,
+      toolEvent: { kind: 'agent_call', source: 'worker', tool: 'agent_submit', state: 'running' },
+    },
+    {
+      taskId: accepted.taskId,
+      toolEvent: {
+        kind: 'agent_result',
+        source: 'worker',
+        tool: 'agent_submit',
+        state: 'completed',
+      },
+      text: 'Passed',
+    },
+  ]);
+  expect(s.store.conversations.voiceHistory(s.session.id).map(({ text }) => text)).toEqual([
+    'Passed',
+  ]);
   expect(s.store.record(accepted.taskId)?.data).toHaveProperty('finishedAt', clock.now());
   expect(s.signals).toEqual(['pause']);
   expect(await s.agents.cancel(accepted.taskId)).toBe('requested');

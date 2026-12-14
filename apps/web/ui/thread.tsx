@@ -17,6 +17,19 @@ interface Now {
   playingId: string | undefined;
   inCall: boolean;
 }
+function content(item: ThreadItem): ThreadMessageLike['content'] {
+  const tool = item.toolEvent;
+  if (!tool) return [{ type: 'text', text: item.text }];
+  const details = [tool.detail, tool.kind === 'agent_result' ? item.text : '']
+    .filter(Boolean)
+    .join('\n\n');
+  return [
+    { type: 'tool-call', toolCallId: item.id, toolName: tool.tool, argsText: details, args: {} },
+    ...(tool.kind === 'task_reply' && item.text
+      ? [{ type: 'text' as const, text: item.text }]
+      : []),
+  ];
+}
 /** The answer to the latest user turn, while audio plays and nothing has settled it. */
 function playingAnswer(items: ThreadItem[]): string | undefined {
   const answer = [...items].reverse().find((item) => item.role !== 'agent');
@@ -28,13 +41,14 @@ function converter({ liveId, playingId, inCall }: Now) {
     id: item.id,
     role: item.role === 'user' ? 'user' : 'assistant',
     createdAt: new Date(item.time),
-    content: [{ type: 'text', text: item.text }],
+    content: content(item),
     metadata: {
       custom: {
         time: item.time,
         ...(item.playback ? { playback: item.playback } : {}),
         speaking: item.id === playingId,
         ...(item.source ? { source: item.source } : {}),
+        ...(item.toolEvent ? { toolEvent: item.toolEvent } : {}),
         live: item.id === liveId,
         fresh: inCall && item.fresh,
         text: item.text,

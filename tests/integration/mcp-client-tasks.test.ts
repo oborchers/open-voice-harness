@@ -256,7 +256,13 @@ async function question(peer: App['peer'], id: string) {
 }
 
 function notices(runtime: App['runtime'], id: SessionId) {
-  return runtime.store.messages(id).filter(({ data }) => data.originId?.startsWith('call_'));
+  return runtime.store
+    .messages(id)
+    .map(({ id: messageId, data }) => ({
+      id: messageId,
+      data: data as { originId?: string; text: string },
+    }))
+    .filter(({ data }) => data.originId?.startsWith('call_'));
 }
 function delivered(runtime: App['runtime'], id: SessionId) {
   const deferred = Promise.withResolvers<void>();
@@ -308,12 +314,33 @@ for (const restart of [false, true]) {
     const entries = runtime.store
       .events(0)
       .filter(({ type }) => type === 'conversation.transcript')
-      .map(({ data }) => data as TranscriptEntry);
+      .map(({ data }) => data as unknown as TranscriptEntry);
     const entry = entries.find(({ messageId }) => messageId === notice?.id)!;
-    expect(threadItems(entries, {}, entry.conversationId).at(-1)).toMatchObject({
-      role: 'agent',
-      text: answer,
-    });
+    const items = threadItems(entries, {}, entry.conversationId).filter(
+      ({ toolEvent }) => toolEvent,
+    );
+    expect(items).toMatchObject([
+      {
+        toolEvent: { kind: 'tool_call', source: 'sessions', tool: 'ask_session', state: 'running' },
+      },
+      {
+        toolEvent: {
+          kind: 'tool_result',
+          source: 'sessions',
+          tool: 'ask_session',
+          state: 'completed',
+        },
+      },
+      {
+        text: answer,
+        toolEvent: {
+          kind: 'task_reply',
+          source: 'sessions',
+          tool: 'ask_session',
+          state: 'completed',
+        },
+      },
+    ]);
     expect(notices(runtime, other)).toHaveLength(0);
     expect(runtime.store.remoteMcp.pending(original)).toHaveLength(0);
     expect(app.server.calls).toHaveLength(1);
@@ -343,7 +370,7 @@ test.each([
     }),
   },
 ])('delivers $name', async ({ content, text }) => {
-  const app = setup({ content });
+  const app = setup({ content: [...content] });
   const { receipt } = await ask(app);
   const id = app.runtime.messages.ports.sessionId;
   const done = delivered(app.runtime, id);

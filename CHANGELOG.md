@@ -5,6 +5,7 @@
 ### Changed
 
 - MCP Task replies arrive as readable text from the server in voice calls and the conversation view. The complete result stays available through `mcp_tasks`.
+- The conversation shows tool and background agent activity as compact rows with expandable details.
 
 ## v0.7.0
 

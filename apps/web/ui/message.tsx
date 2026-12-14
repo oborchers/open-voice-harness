@@ -1,6 +1,7 @@
 import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
+import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
-import { FileText, Info, Scissors } from 'lucide-react';
+import { ChevronRight, FileText, Info, Scissors } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { createContext, useContext } from 'react';
 import type { ComponentProps } from 'react';
@@ -22,6 +23,7 @@ export interface MessageMeta {
   text: string;
   attachments?: Attachment[];
   error?: string;
+  toolEvent?: ThreadItem['toolEvent'];
 }
 type Attachment = NonNullable<ThreadItem['attachments']>[number];
 export const MessageEnv = createContext<BrowserEnv | undefined>(undefined);
@@ -174,8 +176,69 @@ export function UserMessage() {
   );
 }
 
+type ToolEvent = NonNullable<ThreadItem['toolEvent']>;
+
+const eventLabels: Record<ToolEvent['kind'], string> = {
+  tool_call: 'Tool call',
+  tool_result: 'Tool result',
+  task_reply: 'Task reply',
+  agent_call: 'Agent started',
+  agent_result: 'Agent result',
+};
+const stateLabels: Record<ToolEvent['state'], string> = {
+  requested: 'Requested',
+  running: 'Running',
+  completed: 'Done',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  expired: 'Expired',
+  denied: 'Denied',
+  unknown: 'Unknown',
+  input_required: 'Needs input',
+};
+
+function ToolEventPart({ argsText, toolName }: ToolCallMessagePartProps) {
+  const event = useMeta().toolEvent!;
+  const label =
+    event.kind === 'agent_call' && toolName === 'agent_steer'
+      ? 'Agent steered'
+      : eventLabels[event.kind];
+  return (
+    <details className="group w-full min-w-0 rounded-lg bg-soft text-sm">
+      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          className="size-4 shrink-0 text-muted group-open:rotate-90"
+          aria-hidden="true"
+        />
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span className="font-medium">{label}</span>
+          {': '}
+          {event.source && <>{event.source} · </>}
+          {toolName}
+        </span>
+        <span
+          className={cn('shrink-0 text-xs', event.state === 'failed' ? 'text-bad' : 'text-muted')}
+        >
+          {stateLabels[event.state]}
+        </span>
+      </summary>
+      <pre className="max-h-64 overflow-auto px-3 pt-1 pb-3 font-mono text-xs break-words whitespace-pre-wrap">
+        {argsText || 'No details recorded.'}
+      </pre>
+    </details>
+  );
+}
+
 export function AssistantMessage() {
   const meta = useMeta();
+  if (meta.toolEvent)
+    return (
+      <MessagePrimitive.Root className="flex min-w-0 flex-col gap-2">
+        <MessagePrimitive.Parts
+          components={{ Text: Markdown, tools: { Fallback: ToolEventPart } }}
+        />
+      </MessagePrimitive.Root>
+    );
   return (
     <MessagePrimitive.Root className="flex flex-col items-start">
       <span className="flex min-h-6 items-center gap-1 text-xs text-muted">

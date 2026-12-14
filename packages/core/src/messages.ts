@@ -112,8 +112,15 @@ export class Messages {
     const deliver = (owner: Messages) => owner.notifyInSession(input, principal);
     return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
   }
-  toolResult(name: string, result: import('./contracts').ExternalEnvelope): void {
-    this.announcement(result.id, name, result.text, { text: result.text });
+  toolResult(
+    name: string,
+    result: import('./contracts').ExternalEnvelope,
+    toolEvent?: import('./contracts').TranscriptToolEvent,
+  ): void {
+    this.announcement(result.id, name, result.text, {
+      text: result.text,
+      ...(toolEvent ? { toolEvent } : { kind: 'tool_delivery' }),
+    });
     this.ports.attention.ready('pause');
   }
   private notifyInSession(input: NotifyInput, principal: string): MessageView {
@@ -200,7 +207,7 @@ export class Messages {
     originId: string,
     sender: string,
     text: string,
-    transcript: Pick<TranscriptInput, 'kind' | 'text' | 'requestId' | 'taskId'>,
+    transcript: Pick<TranscriptInput, 'kind' | 'text' | 'requestId' | 'taskId' | 'toolEvent'>,
   ): void {
     if (this.ports.store.hasAnnouncement(this.ports.sessionId, originId, text)) return;
     this.create(

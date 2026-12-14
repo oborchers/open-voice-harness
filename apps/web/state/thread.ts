@@ -8,6 +8,7 @@ export interface ThreadItem {
   /** Set for agent entries. */
   source?: 'Agent request' | 'Task update' | 'Agent message' | 'Agent result';
   text: string;
+  toolEvent?: TranscriptEntry['toolEvent'];
   time: string;
   /** Absent once all of it is known to have been played, and for the user's own words. */
   playback?: Playback;
@@ -18,7 +19,7 @@ export interface ThreadItem {
   error?: string;
 }
 function playback(entry: TranscriptEntry): { playback?: Playback } {
-  if (entry.role === 'user') return {};
+  if (entry.role === 'user' || entry.toolEvent) return {};
   if (entry.hearing === 'interrupted') return { playback: 'interrupted' };
   return entry.hearing === 'uncertain' ? { playback: 'unconfirmed' } : {};
 }
@@ -65,7 +66,11 @@ function threadItem(
         ? entry.typedMessageId
         : String(entry.sequence),
     role: entry.role,
-    ...(entry.role === 'agent' ? { source: source(entry) } : {}),
+    ...(entry.toolEvent
+      ? { toolEvent: entry.toolEvent }
+      : entry.role === 'agent'
+        ? { source: source(entry) }
+        : {}),
     text: entry.text,
     time: entry.time,
     ...playback(entry),
@@ -98,7 +103,8 @@ export function threadItems(
   const bySequence = new Map<number, TranscriptEntry>();
   const known = new Set(history.map((entry) => entry.sequence));
   for (const entry of [...history, ...Object.values(live)])
-    if (entry.conversationId === conversationId) bySequence.set(entry.sequence, entry);
+    if (entry.conversationId === conversationId && entry.kind !== 'tool_delivery')
+      bySequence.set(entry.sequence, entry);
   const answered = new Set(
     [...bySequence.values()]
       .filter((entry) => entry.role === 'assistant')

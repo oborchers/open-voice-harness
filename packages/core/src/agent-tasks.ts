@@ -39,6 +39,7 @@ import type { PendingInputs } from './pending-input';
 import { parseAgentEvent } from './validation';
 import { activityData } from './agent-presentation';
 import { resolveAgentAttachments } from './agent-attachments';
+import { toolTranscript } from './tool-transcript';
 
 type StoredTaskResult = AgentResult & Pick<Task['data'], 'agent' | 'title'>;
 
@@ -429,6 +430,16 @@ export class AgentTasks {
     const target = this.forTask(task);
     if (!target.backend.capabilities.steer) throw new Error('Steering unavailable');
     await target.backend.steer(taskId, prompt);
+    this.ports.store.transcript(task.sessionId, {
+      ...toolTranscript({
+        kind: 'agent_call',
+        source: task.data.agent,
+        tool: 'agent_steer',
+        state: 'running',
+        detail: prompt,
+      }),
+      taskId,
+    });
   }
   private event(target: Target, value: AgentEvent): void {
     const event = parseAgentEvent(value);

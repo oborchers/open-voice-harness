@@ -12959,6 +12959,48 @@
           "endMs"
         ]
       },
+      "TranscriptToolEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "tool_call",
+              "tool_result",
+              "task_reply",
+              "agent_call",
+              "agent_result"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "requested",
+              "running",
+              "completed",
+              "failed",
+              "cancelled",
+              "expired",
+              "denied",
+              "unknown",
+              "input_required"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "tool",
+          "state"
+        ]
+      },
       "TranscriptInput": {
         "type": "object",
         "additionalProperties": false,
@@ -12966,8 +13008,12 @@
           "kind": {
             "enum": [
               "input_request",
-              "task_notice"
+              "task_notice",
+              "tool_delivery"
             ]
+          },
+          "toolEvent": {
+            "$ref": "#/components/schemas/TranscriptToolEvent"
           },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"
@@ -13053,8 +13099,12 @@
           "kind": {
             "enum": [
               "input_request",
-              "task_notice"
+              "task_notice",
+              "tool_delivery"
             ]
+          },
+          "toolEvent": {
+            "$ref": "#/components/schemas/TranscriptToolEvent"
           },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"

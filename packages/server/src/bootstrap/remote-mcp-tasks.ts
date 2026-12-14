@@ -24,6 +24,7 @@ type TaskClient = Pick<
   McpClient,
   'taskAccount' | 'taskEndpoint' | 'getTask' | 'repeatTask' | 'cancelTask' | 'redact'
 >;
+type NoticeState = Exclude<RemoteMcpTask['state'], 'dispatching' | 'working'>;
 
 interface RemoteTaskOptions {
   store: Store;
@@ -235,7 +236,9 @@ export class RemoteMcpTasks implements McpTaskPort {
       this.finish(
         callId,
         'expired',
-        response.status === 'rejected' ? client.redact({ message: response.message }) : undefined,
+        response.status === 'rejected'
+          ? client.redact({ code: response.code, message: response.message })
+          : undefined,
       );
     else if (response.status === 'invalid' || response.status === 'rejected')
       this.finish(callId, 'unknown', { reason: 'MCP task status could not be verified' });
@@ -296,7 +299,7 @@ export class RemoteMcpTasks implements McpTaskPort {
   }
   private finish(
     callId: string,
-    state: RemoteMcpTask['state'],
+    state: Exclude<NoticeState, 'input_required'>,
     result?: JsonValue,
     account?: string,
   ): void {
@@ -316,7 +319,7 @@ export class RemoteMcpTasks implements McpTaskPort {
   private notice(
     callId: string,
     task: RemoteMcpTask,
-    state: RemoteMcpTask['state'],
+    state: NoticeState,
     result?: JsonValue,
   ): void {
     const { store, clock, sessionId } = this.options;
@@ -329,6 +332,13 @@ export class RemoteMcpTasks implements McpTaskPort {
         time: clock.now(),
         text: noticeText(callId, state, result),
       }),
+      {
+        kind: 'task_reply',
+        source: task.server,
+        tool: task.tool,
+        state,
+        detail: result === undefined ? `Call ID: ${callId}` : detailText(callId, result),
+      },
     );
   }
   private pollFailed(callId: string, error: unknown): void {
@@ -347,6 +357,12 @@ export class RemoteMcpTasks implements McpTaskPort {
 
 type TaskPollResponse = Awaited<ReturnType<McpClient['getTask']>>;
 type PollResult = Extract<TaskPollResponse, { status: 'ok' }>['task'];
+
+function detailText(callId: string, result: JsonValue): string {
+  const json = JSON.stringify(result);
+  if (json.length <= resultPageSize) return json;
+  return `Read the full result with mcp_tasks using call_id ${callId}.`;
+}
 
 function fields(value: JsonValue | undefined): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
