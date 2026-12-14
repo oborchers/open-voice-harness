@@ -432,7 +432,7 @@ function observeIdleAudioSocket(idleSeconds: number) {
   let bytes = Buffer.alloc(0);
   socket.on('error', opened.reject);
   socket.on('data', (data) => {
-    bytes = Buffer.concat([bytes, data]);
+    bytes = Buffer.concat([bytes, typeof data === 'string' ? Buffer.from(data) : data]);
     const end = bytes.indexOf('\r\n\r\n');
     if (end === -1) return;
     if (!bytes.toString().startsWith('HTTP/1.1 101'))
