@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Tasks and reply controls follow the conversation being read. Activity in the selected conversation is labeled separately, and background work links to its transcript or result.
 - Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.
 
 ## v0.8.1

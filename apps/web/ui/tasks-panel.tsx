@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode, type Ref } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import {
   Check,
+  ArrowUpRight,
   ChevronDown,
   Circle,
   CircleAlert,
@@ -16,9 +17,10 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Board, Step, TaskView, Tone, VoiceToolView } from '../state/tasks';
+import type { RecordedActivity } from '../state/recorded-activity';
 import { ApprovalCard } from './approval-card';
 import type { Answer } from './approval-card';
-import { IconButton } from './button';
+import { Button, IconButton } from './button';
 import { cn } from './cn';
 
 const toneIcons: Record<Tone, LucideIcon> = {
@@ -87,7 +89,15 @@ function progress(task: TaskView): string {
   return `${task.agent} · ${done} of ${task.plan.length} steps`;
 }
 
-function TaskCard({ task, answer }: { task: TaskView; answer: Answer | undefined }) {
+function TaskCard({
+  task,
+  answer,
+  transcript,
+}: {
+  task: TaskView;
+  answer: Answer | undefined;
+  transcript?: ReactNode;
+}) {
   return (
     <details className="group border-b border-line py-1" open={task.tone !== 'done'}>
       <summary className="flex cursor-pointer list-none items-start gap-2 py-2 [&::-webkit-details-marker]:hidden">
@@ -103,6 +113,7 @@ function TaskCard({ task, answer }: { task: TaskView; answer: Answer | undefined
           <ApprovalCard key={approval.id} approval={approval} {...(answer ? { answer } : {})} />
         ))}
         {task.output && <p className="whitespace-pre-wrap break-words text-sm">{task.output}</p>}
+        {transcript}
         <Steps title="Plan" steps={task.plan} />
         <Steps title="Tools" steps={task.tools} tools />
         <Steps title="Subagents" steps={task.subagents} />
@@ -138,39 +149,143 @@ function VoiceTools({ tools, every }: { tools: VoiceToolView[]; every: BrowserEn
   );
 }
 
+type Visit = (event: MouseEvent<HTMLAnchorElement>) => void;
+
+function ActivityLink({ row, visit }: { row: RecordedActivity; visit: Visit }) {
+  return (
+    <a
+      href={`#${row.target}`}
+      onClick={visit}
+      className="flex min-h-11 w-fit items-center gap-1 text-sm text-muted underline hover:text-ink"
+    >
+      {row.result ? 'View result' : 'View in transcript'}
+      <ArrowUpRight className="size-3.5" aria-hidden="true" />
+    </a>
+  );
+}
+
+function RecordedRows({ rows, visit }: { rows: RecordedActivity[]; visit: Visit }) {
+  return (
+    <ul>
+      {rows.map((row) => (
+        <li key={row.id} className="border-b border-line pt-3">
+          <p className="text-sm font-semibold [overflow-wrap:anywhere]">{row.title}</p>
+          <p className="text-xs text-muted">
+            {[row.source, row.status].filter(Boolean).join(' · ')}
+          </p>
+          <ActivityLink row={row} visit={visit} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface OtherActivity {
+  title: string | undefined;
+  summary: string;
+  open: () => void;
+}
+
+function Elsewhere({ title, summary, open }: OtherActivity) {
+  return (
+    <section
+      className="mb-4 border-b border-line pb-3"
+      aria-label="Activity in the selected conversation"
+    >
+      <h3 className="text-xs font-semibold text-muted">Selected conversation</h3>
+      {title && <p className="text-sm font-semibold [overflow-wrap:anywhere]">{title}</p>}
+      <p className="mt-1 text-sm [overflow-wrap:anywhere]">{summary}</p>
+      <Button size="md" variant="outline" className="mt-2" onClick={open}>
+        Open selected conversation
+      </Button>
+    </section>
+  );
+}
+
 export function TasksPanel({
   board,
   every,
   answer,
   close,
+  title,
+  loading,
+  historyFailed,
+  recorded,
+  other,
+  heading,
+  visit,
 }: {
   board: Board;
   every: BrowserEnv['every'];
   answer: Answer | undefined;
   close: () => void;
+  title: string;
+  loading: boolean;
+  historyFailed: boolean;
+  recorded: RecordedActivity[];
+  other: OtherActivity | undefined;
+  heading: Ref<HTMLHeadingElement>;
+  visit: Visit;
 }) {
   return (
     <aside aria-label="Tasks" className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-14 items-center justify-between pr-2 pl-4">
-        <h2 className="text-base font-semibold">Tasks</h2>
+        <h2 ref={heading} tabIndex={-1} className="text-base font-semibold">
+          Tasks
+        </h2>
         <IconButton label="Close tasks" onClick={close}>
           <X className="size-4" />
         </IconButton>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+        {other && <Elsewhere {...other} />}
+        {title && (
+          <p className="mb-2 text-sm [overflow-wrap:anywhere]">
+            {other && <span className="text-muted">Viewing: </span>}
+            <span className="font-medium">{title}</span>
+          </p>
+        )}
         {board.loose.map((approval) => (
           <ApprovalCard key={approval.id} approval={approval} {...(answer ? { answer } : {})} />
         ))}
         {board.voiceTools.length > 0 && <VoiceTools tools={board.voiceTools} every={every} />}
-        {board.tasks.map((task) => (
-          <TaskCard key={task.id} task={task} answer={answer} />
-        ))}
-        {!board.tasks.length && !board.loose.length && !board.voiceTools.length && (
-          <p className="text-sm text-muted">
-            No tasks yet. Ask for work in the conversation and it appears here.
-          </p>
-        )}
+        {board.tasks.map((task) => {
+          const row = recorded.find(({ id }) => id === task.id);
+          return (
+            <TaskCard
+              key={task.id}
+              task={task}
+              answer={answer}
+              transcript={row && <ActivityLink row={row} visit={visit} />}
+            />
+          );
+        })}
+        <RecordedRows
+          rows={recorded.filter((row) => !board.tasks.some((task) => task.id === row.id))}
+          visit={visit}
+        />
+        {!board.tasks.length &&
+          !board.loose.length &&
+          !board.voiceTools.length &&
+          !recorded.length && (
+            <p className="text-sm text-muted">{emptyActivity({ title, loading, historyFailed })}</p>
+          )}
       </div>
     </aside>
   );
+}
+
+function emptyActivity({
+  title,
+  loading,
+  historyFailed,
+}: {
+  title: string;
+  loading: boolean;
+  historyFailed: boolean;
+}) {
+  if (!title) return 'Open a conversation to see its tasks.';
+  if (loading) return 'Loading tasks from the conversation…';
+  if (historyFailed) return 'Tasks from this conversation could not be loaded.';
+  return 'No tasks yet in this conversation.';
 }

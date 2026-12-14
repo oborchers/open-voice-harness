@@ -9,12 +9,14 @@ export function Drawer({
   side,
   title,
   children,
+  restoreFocus,
 }: {
   open: boolean;
   close: () => void;
   side: 'left' | 'right';
   title: string;
   children: ReactNode;
+  restoreFocus?: () => void;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && close()}>
@@ -26,6 +28,11 @@ export function Drawer({
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             (event.currentTarget as HTMLElement).focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            if (!restoreFocus) return;
+            event.preventDefault();
+            restoreFocus();
           }}
           className={cn(
             'fixed inset-y-0 z-40 flex w-[min(20rem,88vw)] flex-col border-line bg-side shadow-xl',

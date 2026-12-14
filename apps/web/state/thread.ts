@@ -12,6 +12,8 @@ export interface ThreadItem {
   toolStart?: { detail: string; providerGen?: number };
   replyReceived?: true;
   replyTo?: string;
+  taskId?: string;
+  remoteTask?: true;
   time: string;
   /** Absent once all of it is known to have been played, and for the user's own words. */
   playback?: Playback;
@@ -69,6 +71,8 @@ function threadItem(
         ? entry.typedMessageId
         : String(entry.sequence),
     role: entry.role,
+    ...(entry.taskId ? { taskId: entry.taskId } : {}),
+    ...(entry.toolEvent?.state === 'waiting_reply' ? { remoteTask: true } : {}),
     ...(entry.toolEvent
       ? { toolEvent: entry.toolEvent }
       : entry.role === 'agent'
@@ -149,8 +153,11 @@ function mergeToolRow(
     if (key) rows.set(key, row);
     return false;
   }
-  if (event.kind === 'agent_call' && event.tool === 'agent_submit' && entry.taskId)
+  if (event.kind === 'agent_call' && event.tool === 'agent_submit' && entry.taskId) {
     rows.set(entry.taskId, prior);
+    prior.item.taskId = entry.taskId;
+  }
+  if (item.remoteTask) prior.item.remoteTask = true;
   mergeToolOutcome(prior, item);
   return true;
 }
