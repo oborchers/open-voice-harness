@@ -1493,7 +1493,7 @@ A failed submit, invalid supplied ID or timeout before any acceptance produces
 `unknown` and a start-error notification, because remote effects may have occurred.
 Late replies cannot establish a successful start after its deadline. No submit
 is automatically repeated. The repository includes an example mapping, not an
-executable Herdr wrapper. A user-provided wrapper may return its verified ID.
+executable wrapper. A user-provided wrapper may return its verified ID.
 Status returns a canonical `state`. Result returns `output`. Invalid responses
 or timeouts produce `unknown`. No mapping expression language is evaluated.
 `examples/herdr/profile.toml` illustrates an application-specific mapping to a
