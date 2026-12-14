@@ -1,4 +1,11 @@
-import type { ExternalEnvelope, ExternalInput, JsonValue, LiveTool, HostedTool } from './generated';
+import type {
+  ExternalEnvelope,
+  ExternalInput,
+  JsonValue,
+  LiveTool,
+  HostedTool,
+  RuntimeFailure,
+} from './generated';
 
 export interface McpCall {
   accepts?(name: string, input: JsonValue): boolean | Promise<boolean>;
@@ -40,6 +47,7 @@ export interface ToolBoundary {
     signal?: AbortSignal,
   ): Promise<{ allowed: boolean; reason: string }>;
   event(type: string, data: JsonValue): void;
+  failure?(failure: RuntimeFailure): void;
   diagnostic?(
     type: string,
     data: { id: string; name: string; durationMs: number },

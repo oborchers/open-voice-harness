@@ -899,6 +899,33 @@ export interface Agent {
   data: JsonValue;
 }
 /**
+ * Metadata for a runtime.failure event. It contains no request, tool, or exception text.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "RuntimeFailure".
+ */
+export interface RuntimeFailure {
+  category: "internal" | "provider";
+  /**
+   * Occurrences of this category, class, and location in the session during the event's minute.
+   */
+  count?: number;
+  errorClass: "schema" | "database" | "type_error" | "syntax_error" | "exception" | "unknown";
+  location:
+    | "api.request"
+    | "api.audit"
+    | "approval.background"
+    | "setup.rollback"
+    | "oauth.cleanup"
+    | "server.lock_probe"
+    | "runtime.record_failure"
+    | "tool.execution"
+    | "tool.journal"
+    | "tool.dispatch"
+    | "tool.progress"
+    | "tool.result_delivery";
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "Event".
  */

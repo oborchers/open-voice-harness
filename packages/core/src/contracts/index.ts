@@ -1,4 +1,5 @@
 export type * from './generated';
+export { runtimeErrorClass } from './runtime-failure';
 export type * from './ports';
 export type * from './live-adapter';
 export { encodeAudio, decodeAudio } from './audio';

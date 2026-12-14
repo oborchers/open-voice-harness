@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { join } from 'node:path';
+import { runtimeErrorClass } from '@ovh/core/contracts';
+import { logRuntimeFailure } from './process-diagnostics';
 
 interface Owner {
   pid: number;
@@ -157,8 +159,12 @@ export async function runningServer(
       }),
     );
     if (results.some((result) => result.status === 'fulfilled' && result.value)) return owner;
-  } catch {
-    // A malformed or unreadable lock cannot establish ownership.
+  } catch (error) {
+    logRuntimeFailure({
+      category: 'internal',
+      location: 'server.lock_probe',
+      errorClass: runtimeErrorClass(error),
+    });
   }
 }
 

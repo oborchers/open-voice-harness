@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
+import { Database } from 'bun:sqlite';
 import {
   chmodSync,
   copyFileSync,
@@ -403,6 +404,63 @@ model="gpt-live-1"
 `,
   );
   expectFailure(await doctor(options), 'did not list the configured Live model');
+});
+
+test('doctor reports a missing database table without repairing it', async () => {
+  const path = home();
+  const statePath = join(path, 'runtime.sqlite');
+  writeFileSync(join(path, 'config.toml'), 'config_version=1\nstate_path="runtime.sqlite"');
+  catalogMock(() => new Response(null, { status: 503 }));
+  const options = { cwd: path, home: path, port: 0 };
+  expect(await doctor(options)).toContainEqual({
+    status: 'INFO',
+    message: 'Runtime database does not exist yet. Start OVH to create it.',
+  });
+  expect(existsSync(statePath)).toBe(false);
+  start(options).close();
+  const healthy = await doctor(options);
+  expect(
+    healthy.some(
+      ({ status, message }) =>
+        status === 'OK' && message.startsWith('Runtime database matches schema version'),
+    ),
+  ).toBe(true);
+  using db = new Database(statePath);
+  db.exec(
+    'DROP TABLE session_questions; DROP INDEX events_session_seq; ALTER TABLE sessions DROP COLUMN folder; PRAGMA user_version=0',
+  );
+  const checks = await doctor(options);
+  for (const finding of [
+    'missing table session_questions',
+    'missing index events_session_seq on events',
+    'missing column sessions.folder',
+    'version 0, expected',
+    'Restore a healthy backup',
+  ])
+    expectFailure(checks, finding);
+  expect(
+    db.query("SELECT name FROM sqlite_schema WHERE name='session_questions'").get(),
+  ).toBeNull();
+  expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 0 });
+});
+
+test('doctor recommends migration for a version 1 database and leaves it untouched', async () => {
+  const path = home();
+  const statePath = join(path, 'runtime.sqlite');
+  writeFileSync(join(path, 'config.toml'), 'config_version=1\nstate_path="runtime.sqlite"');
+  catalogMock(() => new Response(null, { status: 503 }));
+  const options = { cwd: path, home: path, port: 0 };
+  using db = new Database(statePath);
+  db.exec(readFileSync('tests/fixtures/runtime-schema-v1.sql', 'utf8'));
+  const checks = await doctor(options);
+  expectFailure(checks, 'version 1, expected 2');
+  expectFailure(checks, 'start this version of OVH to apply migrations');
+  expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+  db.exec('PRAGMA user_version=999');
+  const newer = await doctor(options);
+  expectFailure(newer, 'version 999, expected 2');
+  expectFailure(newer, 'Upgrade OVH to a version that supports this database');
+  expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 999 });
 });
 
 test('doctor names the failed checks for invalid config, missing credentials and a busy API port', async () => {

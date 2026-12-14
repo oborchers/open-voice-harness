@@ -7,6 +7,7 @@ import type {
   SetupIssue,
   SetupResult,
 } from '@ovh/core/contracts';
+import { runtimeErrorClass } from '@ovh/core/contracts';
 import { SetupFailure, type SetupControl } from '../ingress/setup';
 import { createLayer, digest, environment } from '../platform/runtime';
 import { LinuxKeychainUnavailable, secretStore, type SecretOptions } from '../platform/secrets';
@@ -15,6 +16,7 @@ import type { RuntimePorts } from './conversation-runtime';
 import type { LiveRegistry } from './live-registry';
 import { validateLiveModel } from './model-check';
 import { dispatcherSecrets, liveSecrets } from './secrets';
+import { logRuntimeFailure } from '../platform/process-diagnostics';
 
 type Loaded = ReturnType<typeof configuration>;
 type Profile = RuntimeConfig['profile'];
@@ -143,8 +145,12 @@ async function profileSaveFailure(saved: SavedKey): Promise<SetupFailure> {
         500,
         'Profile creation failed. The new key was removed. Retry setup.',
       );
-    } catch {
-      // Preserve the key state in the response when its storage could not be rolled back.
+    } catch (error) {
+      logRuntimeFailure({
+        category: 'internal',
+        location: 'setup.rollback',
+        errorClass: runtimeErrorClass(error),
+      });
     }
   }
   return new SetupFailure(
