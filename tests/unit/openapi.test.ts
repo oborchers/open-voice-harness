@@ -34,7 +34,7 @@ test('only annotated response enums become extensible in generated OpenAPI, runt
 });
 
 test('linked reply deprecation is published on the affected fields and Live tool', () => {
-  const annotations = { deprecated: true, 'x-sunset': '2026-12-15' };
+  const annotations = { deprecated: true, 'x-sunset': '2026-12-14' };
   const { NotifyInput, McpNotifyInput, MessageData } = openapi.components.schemas;
   for (const schema of [NotifyInput, McpNotifyInput, MessageData]) {
     expect(schema.properties.in_reply_to).toEqual({

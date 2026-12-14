@@ -10706,7 +10706,7 @@
           "in_reply_to": {
             "$ref": "#/components/schemas/SessionReplyReference",
             "deprecated": true,
-            "x-sunset": "2026-12-15"
+            "x-sunset": "2026-12-14"
           },
           "text": {
             "type": "string",
@@ -10806,7 +10806,7 @@
           "in_reply_to": {
             "$ref": "#/components/schemas/SessionReplyReference",
             "deprecated": true,
-            "x-sunset": "2026-12-15"
+            "x-sunset": "2026-12-14"
           },
           "type": {
             "enum": [
@@ -13203,7 +13203,7 @@
           "in_reply_to": {
             "$ref": "#/components/schemas/SessionReplyReference",
             "deprecated": true,
-            "x-sunset": "2026-12-15"
+            "x-sunset": "2026-12-14"
           },
           "text": {
             "type": "string",
@@ -15294,7 +15294,7 @@
   "x-agent-tools": {
     "session_questions": {
       "deprecated": true,
-      "x-sunset": "2026-12-15"
+      "x-sunset": "2026-12-14"
     }
   }
 }

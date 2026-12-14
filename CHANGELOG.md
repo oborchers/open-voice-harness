@@ -19,7 +19,7 @@
 
 ### Deprecated
 
-- Linked session replies through `in_reply_to` in MCP and REST `notify` and in message responses, together with the outbound `ovh_ref` and the Live tool `session_questions`, may be removed from 2026-12-15 (UTC). The replacement is the MCP Task result (`io.modelcontextprotocol/tasks`).
+- Linked session replies through `in_reply_to` in MCP and REST `notify` and in message responses, together with the outbound `ovh_ref` and the Live tool `session_questions`, may be removed from 2026-12-14 (UTC). The replacement is the MCP Task result (`io.modelcontextprotocol/tasks`).
 
 ## v0.5.0
 

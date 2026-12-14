@@ -1942,7 +1942,7 @@ Voice tool calls expose complete MCP results inline or through a session-local c
 Own ACP agents receive the same selected declarations without mutating them,
 then use their backend's native MCP connection mechanism.
 
-The linked reply flow is deprecated and may be removed from 2026-12-15 (UTC).
+The linked reply flow is deprecated and may be removed from 2026-12-14 (UTC).
 Its replacement is the MCP Task result (`io.modelcontextprotocol/tasks`).
 An outbound MCP call from a live provider supplies an opaque `ovh_ref` when
 the tool declares that input property. The direct voice tool schema omits the
@@ -2317,7 +2317,7 @@ answered through their original handles.
 
 The linked reply field `in_reply_to` in MCP and REST `notify` and in message
 responses, and the Live tool `session_questions`, are deprecated. They may be
-removed from 2026-12-15 (UTC). Their replacement is the MCP Task result
+removed from 2026-12-14 (UTC). Their replacement is the MCP Task result
 (`io.modelcontextprotocol/tasks`).
 
 To answer a question sent from a live call, send `notify` over MCP or REST
