@@ -16,6 +16,7 @@ import type {
   ModelConnectionSettings,
   ModelRoleSettings,
   McpServerStatus,
+  McpToolPermissions,
   McpToolReload,
   SkillSettings,
   SkillSourceSelection,
@@ -3344,6 +3345,25 @@ test('returning from API key settings resumes the saved first call', async () =>
   expect(app.env.readSetupProgress()).toBe('call');
 });
 
+test.each([false, true])(
+  'restored agent setup can finish with an added agent: %s',
+  async (added) => {
+    const app = fakes();
+    app.env.writeSetupProgress('agents');
+    if (added) app.capabilities.agents[0]!.configured = 'unlock';
+    await render(app);
+    expect(page()).toContain('Add your coding agents');
+    expect(get(added ? 'Remove agent Claude Code' : 'Add agent Claude Code')).toBeDefined();
+    expect(named('Add agent Codex')).toBeUndefined();
+    expect(app.log).toContain('capabilities');
+    expect(app.log).not.toContain('create');
+    await click(added ? 'Done' : 'Skip');
+    expect(app.env.readSetupProgress()).toBeUndefined();
+    expect(page()).not.toContain('Add your coding agents');
+    expect(get('Start conversation')).toBeDefined();
+  },
+);
+
 for (const code of [401, 403, 404, 500]) {
   test(`saved microphone step waits for current setup status after HTTP ${code}`, async () => {
     const app = fakes();
@@ -3906,7 +3926,7 @@ test('MCP settings show profile membership, authorize and remove a shared grant'
   app.ports.env.route.navigate = (url) => void app.log.push(url);
   app.ports.env.route.go('/settings/mcp?signin=failed');
   await render(app);
-  expect(page()).toContain('Excluded by the active server selection');
+  expect(page()).toContain('Excluded from calls');
   expect(page()).toContain('Some server settings could not be loaded');
   expect(page()).toContain('Sign-in did not complete');
   expect(page()).not.toContain('Access token expires');
@@ -3931,6 +3951,163 @@ test('MCP settings show profile membership, authorize and remove a shared grant'
   await click('Sign out of linear');
   expect(page()).toContain('Signed out.');
   expect(named('Sign in to linear')).toBeDefined();
+});
+
+test('MCP settings preview a specific selection and offer only the missing legacy permissions', async () => {
+  const app = fakes([narrowQuery]);
+  const api = app.ports.api;
+  const server: McpServerStatus = {
+    name: 'notes',
+    sourcePath: 'settings.toml',
+    activeTarget: 'https://example.test/mcp',
+    transport: 'http',
+    status: 'ok',
+    enabled: true,
+    selected: false,
+    oauth: false,
+    signedIn: false,
+    selectionRevision: 'b'.repeat(64),
+  };
+  const select = spyOn(api, 'mcpSetSelected').mockImplementation((input) => {
+    server.selected = input.selected;
+    return Promise.resolve({ saved: true, restartRequired: false });
+  });
+  const grant = spyOn(api, 'changeCapabilities');
+  let locked = false;
+  api.mcpSettings = () =>
+    Promise.resolve({
+      configFiles: [],
+      profileFile: 'profile.toml',
+      configError: false,
+      canManage: true,
+      servers: [server],
+      permissions: {
+        discover: 'allowed',
+        call: 'allowed',
+        result: 'missing',
+        tasks: 'missing',
+        scope: 'profile',
+        locked,
+      },
+    });
+  app.ports.env.route.go('/settings/mcp');
+  await render(app);
+  expect(named('Reload Tools for notes')).toBeUndefined();
+  await click('Select notes for calls');
+  expect(document.activeElement?.textContent).toContain('https://example.test/mcp');
+  expect(select).not.toHaveBeenCalled();
+  await click('Select server');
+  expect(select).toHaveBeenCalledWith({
+    server: 'notes',
+    revision: 'b'.repeat(64),
+    selected: true,
+  });
+  expect(named('Reload Tools for notes')).toBeDefined();
+  await click('Review tool permissions');
+  expect(page()).toContain('other working folders using this profile');
+  expect(page()).toContain('Allow reading further pages of long catalogs and tool results.');
+  expect(page()).toContain('Allow reading tool task status and outcomes.');
+  expect(grant).not.toHaveBeenCalled();
+  await click('Save permissions');
+  expect(grant).toHaveBeenCalledWith({ tools: { mcp_result: true, mcp_tasks: true } });
+  expect(document.activeElement?.textContent).toBe('Tool permissions');
+  locked = true;
+  await click('Refresh status');
+  expect(named('Review tool permissions')).toBeUndefined();
+  expect(page()).toContain(
+    'Add mcp_result, mcp_tasks to the effective profile.tools.enabled list.',
+  );
+});
+
+test('MCP settings can save only discovery, apply it after a call and remove the server', async () => {
+  const app = fakes([narrowQuery]);
+  const api = app.ports.api;
+  const server: McpServerStatus = {
+    name: 'notes',
+    sourcePath: 'profile.toml',
+    transport: 'http',
+    status: 'ok',
+    enabled: true,
+    selected: true,
+    oauth: false,
+    signedIn: false,
+    selectionRevision: 'b'.repeat(64),
+  };
+  const permissions: McpToolPermissions = {
+    discover: 'missing',
+    call: 'missing',
+    result: 'missing',
+    tasks: 'missing',
+    scope: 'working-folder',
+    locked: false,
+    busy: 'A voice call is running.',
+  };
+  api.mcpSettings = () =>
+    Promise.resolve({
+      configFiles: [],
+      profileFile: 'profile.toml',
+      configError: false,
+      canManage: true,
+      servers: [server],
+      permissions,
+    });
+  const grant = spyOn(api, 'changeCapabilities')
+    .mockRejectedValueOnce(new ApiError(409, 'Another setting controls these permissions.'))
+    .mockImplementation((change) => {
+      if (change.tools?.mcp_call) Object.assign(permissions, { call: 'allowed', tasks: 'allowed' });
+      else Object.assign(permissions, { discover: 'pending', result: 'pending' });
+      return api.capabilities();
+    });
+  const apply = spyOn(api, 'applyCapabilities').mockImplementation(() => {
+    Object.assign(permissions, { discover: 'allowed', result: 'allowed' });
+    return api.capabilities();
+  });
+  const select = spyOn(api, 'mcpSetSelected')
+    .mockRejectedValueOnce(new ApiError(409, 'The saved connection changed.'))
+    .mockImplementation((input) => {
+      server.selected = input.selected;
+      return Promise.resolve({ saved: true, restartRequired: false });
+    });
+
+  app.ports.env.route.go('/settings/mcp');
+  await render(app);
+  expect(named('Reload Tools for notes')).toBeUndefined();
+  await click('Review tool permissions');
+  expect(page()).toContain('Save now, then apply when the current work finishes.');
+  expect(page()).not.toContain('other working folders using this profile');
+  const box = document.querySelector<HTMLInputElement>(
+    '#mcp-tool-permissions input[type=checkbox]',
+  )!;
+  await push(() => box.click());
+  expect(box.checked).toBe(false);
+  await click('Save permissions');
+  expect(page()).toContain('Another setting controls these permissions.');
+  await click('Save permissions');
+  expect(grant).toHaveBeenLastCalledWith({ tools: { mcp_discover: true } });
+  expect(get('Apply saved permissions')).toHaveProperty('disabled', true);
+  delete permissions.busy;
+  await click('Refresh status');
+  await click('Apply saved permissions');
+  expect(apply).toHaveBeenCalledTimes(1);
+  expect(named('Reload Tools for notes')).toBeDefined();
+  await click('Review tool permissions');
+  expect(page()).toContain('Allow calling discovered tools.');
+  await click('Save permissions');
+  expect(grant).toHaveBeenLastCalledWith({ tools: { mcp_call: true } });
+
+  await click('Remove notes from calls');
+  expect(page()).toContain('Tool calls already sent can finish.');
+  await click('Remove server');
+  expect(page()).toContain('The saved connection changed.');
+  await click('Cancel');
+  await click('Remove notes from calls');
+  await click('Remove server');
+  expect(select).toHaveBeenLastCalledWith({
+    server: 'notes',
+    revision: 'b'.repeat(64),
+    selected: false,
+  });
+  expect(named('Reload Tools for notes')).toBeUndefined();
 });
 
 test('MCP reload shows a server’s complete catalog, retries and keeps the previous result on failure', async () => {

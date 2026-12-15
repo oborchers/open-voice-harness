@@ -21,7 +21,10 @@ export function useConnectionForm() {
       restore.current = true;
       setOpen(true);
     },
-    close: () => setOpen(false),
+    close: (restoreFocus = true) => {
+      if (!restoreFocus) restore.current = false;
+      setOpen(false);
+    },
   };
 }
 

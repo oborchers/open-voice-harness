@@ -409,6 +409,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     mcpSaveConnection: () => Promise.resolve({ saved: true, restartRequired: false }),
     mcpSetEnabled: () => Promise.resolve({ saved: true, restartRequired: false }),
     mcpCheckSaved: () => Promise.resolve({ status: 'ok', target: 'https://example.test/mcp' }),
+    mcpSetSelected: () => Promise.resolve({ saved: true, restartRequired: false }),
     mcpSignOut: () => Promise.resolve(),
     mcpReloadTools: () => Promise.resolve({ status: 'failed' }),
     setupStatus: () => Promise.resolve({ status: 'ready' }),

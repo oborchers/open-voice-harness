@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { conversationId } from '@ovh/core';
+import { conversationId, runtimeSchemaVersion } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
   Conversation,
@@ -290,7 +290,9 @@ test('migration creates a version 9 backup and preserves named and empty convers
   using backup = new Database(old[0], { readonly: true });
   using upgraded = new Database(path, { readonly: true });
   expect(backup.query('PRAGMA user_version').get()).toEqual({ user_version: 9 });
-  expect(upgraded.query('PRAGMA user_version').get()).toEqual({ user_version: 10 });
+  expect(upgraded.query('PRAGMA user_version').get()).toEqual({
+    user_version: runtimeSchemaVersion,
+  });
   const columns = 'SELECT session_id,title,title_state FROM conversations ORDER BY ordinal';
   expect(upgraded.query(columns).all()).toEqual(backup.query(columns).all());
   const list = await json<ConversationPage>(await request(app, conversations));

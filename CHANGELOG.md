@@ -5,8 +5,10 @@
 ### Added
 
 - Receive a silent notice from an authenticated webhook with a grant for one conversation. Retry the same event without creating another notice, then ask what the source reported in that conversation.
+- Ask about missed results and open questions from a new conversation in the same project. An explicit shared notice can inform a relevant request, such as a plan for today.
 - Give a back-channel notice an optional validity period. Corrections and expiry update the current model context while the original notice remains in the conversation.
 - Try a first voice question during browser setup. See who handles the call and may charge for it, then check the reply. Retry an unanswered call or explicitly skip the voice test.
+- After the first answered voice call, optionally add detected Codex, Claude Code or Pi installations. Check the adapter and choose whether the assistant can hand it work.
 
 - Configure API keys by provider and use. See which uses share a key before changing it, save an independent voice key locally, and explicitly check Live model list access without starting a call.
 
@@ -17,6 +19,7 @@
 - In Advanced settings, retry a failed configuration load to see the active profile file. Open the existing call time limits in Models directly from Advanced.
 - Reload a configured MCP server’s tool catalog from Settings. The result shows added and removed tools and when the call can use them.
 - Add and check HTTP MCP connections in Settings. Disable new calls to one server while its accepted calls finish. Address changes take effect after the server restarts.
+- Select a tool server for calls in the current working folder. Review the shared permissions for loading catalogs and using discovered tools, then reload the selected server’s catalog.
 - See which local rule files are loaded, when they were read and which files have lower priority. Reload rules from Personalization for the next call, new text requests and new built-in agent tasks.
 - Choose Pi, Codex, Claude Code and OpenCode skill roots in `profile.sources.skill_sources`. Shared and OVH skill folders are discovered by default. Existing explicit skill paths and name filters still apply.
 - Personalization lets you choose and reload local skill sources, trace the selected file and see same-name alternatives. A running call keeps its original catalog and selection.

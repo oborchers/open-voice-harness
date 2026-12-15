@@ -1,19 +1,24 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { FakeAgent } from '@ovh/agents';
 import { conversationId } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
 import type {
   AgentEvent,
   AgentSubmission,
+  Conversation,
+  ConversationFolder,
   ConversationSelection,
   ConversationView,
   ExternalEnvelope,
   JsonValue,
   MessageView,
+  ModelProvider,
+  ModelTurn,
   SessionId,
   TaskId,
 } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
-import { clock } from '../../packages/server/src/platform/runtime';
+import { clock, identity } from '../../packages/server/src/platform/runtime';
 import { grantFixtureMessages } from '../fixtures/message-access';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
@@ -42,7 +47,7 @@ class FinishingAgent extends FakeAgent {
   }
 }
 
-function setup(adapter: 'gpt-live' | 'gemini-live') {
+function setup(adapter: 'gpt-live' | 'gemini-live', textModel?: ModelProvider) {
   const google = adapter === 'gemini-live';
   const model = google
     ? 'model="gemini-4-live"'
@@ -67,6 +72,7 @@ debounceSeconds=1`);
   const launch = () => {
     const runtime = start(options, {
       liveSockets: google ? gemini.factory : gpt.factory,
+      ...(textModel ? { textModel } : {}),
       summaryTransport: {
         send() {
           summaryRequests++;
@@ -102,9 +108,23 @@ debounceSeconds=1`);
     token,
     summaryRequests: () => summaryRequests,
     frames: () => (google ? gemini.frames : gpt.requests),
-    user(text: string) {
+    user(text: string, contribution?: string) {
       if (google) gemini.emit({ serverContent: { inputTranscription: { text } } });
-      else gpt.receive({ type: 'session.input_transcript.delta', delta: text });
+      else
+        gpt.receive({
+          type: 'session.input_transcript.delta',
+          delta: text,
+          response_id: contribution,
+        });
+    },
+    nextUserContribution() {
+      if (google) {
+        const inlineData = { mimeType: 'audio/pcm;rate=24000', data: btoa('\x01\0'.repeat(240)) };
+        gemini.emit({ serverContent: { modelTurn: { parts: [{ inlineData }] } } });
+        gemini.emit({
+          serverContent: { turnComplete: true, interimInputTranscription: { text: '...' } },
+        });
+      }
     },
     playRecap(text: string) {
       const data = btoa('\x01\0'.repeat(240));
@@ -164,6 +184,24 @@ async function change(runtime: Runtime, path: string, key: string) {
   return (await response.json()) as ConversationSelection;
 }
 
+async function archive(runtime: Runtime, id: SessionId) {
+  const request = (path: string, method: 'POST' | 'PUT', body: object) =>
+    fetch(new URL(`v1/conversations${path}`, runtime.url), {
+      method,
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'archive-origin' },
+      body: JSON.stringify(body),
+    });
+  const created = await request('/folders', 'POST', { name: 'Archive' });
+  expect(created.status).toBe(200);
+  const folder = (await created.json()) as ConversationFolder;
+  const moved = await request(`/${conversationId(id)}/folder`, 'PUT', { folderId: folder.id });
+  expect(moved.status).toBe(200);
+  expect((await moved.json()) as Conversation).toMatchObject({
+    sessionId: id,
+    conversationFolder: folder,
+  });
+}
+
 async function history(runtime: Runtime, id: SessionId) {
   const response = await fetch(new URL(`v1/conversations/${conversationId(id)}`, runtime.url));
   expect(response.status).toBe(200);
@@ -187,7 +225,7 @@ function finishAgents(app: ReturnType<typeof setup>, a: SessionId, taskId: TaskI
     backendGen: number;
     taskGeneration?: number;
   };
-  app.agents[0]!.listener!({
+  app.agents.find((agent) => agent.listAgents().includes(agentId))!.listener!({
     type: 'completed',
     agentId,
     backendGen,
@@ -205,6 +243,12 @@ function finishAgents(app: ReturnType<typeof setup>, a: SessionId, taskId: TaskI
 async function buildAbsence(app: ReturnType<typeof setup>, a: SessionId, taskId: TaskId) {
   const target = { task_id: taskId, conversation_id: conversationId(a), sender: 'Worker' };
   const notices = { ...target, priority: 'pause' };
+  await send(
+    app,
+    'notify',
+    { ...notices, shared_topic: 'location', text: 'Task-only source' },
+    403,
+  );
   for (let n = 0; n < 20; n++)
     await send(app, 'notify', {
       ...notices,
@@ -217,7 +261,12 @@ async function buildAbsence(app: ReturnType<typeof setup>, a: SessionId, taskId:
     expires_in: 0.02,
     idempotency_key: 'expired',
   });
-  const current = { ...target, question, idempotency_key: 'current' };
+  const current = {
+    ...target,
+    question,
+    idempotency_key: 'current',
+    options: [{ id: 'release', label: 'Use release.' }],
+  };
   const fresh = await send(app, 'ask', current);
   finishAgents(app, a, taskId);
   await send(app, 'notify', { ...notices, text: 'Late progress', idempotency_key: 'late' }, 409);
@@ -588,3 +637,532 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     }
   });
 }
+
+const inbox = { view: 'recap', offset: null, id: null, topic: null };
+
+for (const adapter of ['gpt-live', 'gemini-live'] as const) {
+  test(`${adapter} recalls a late result and an open question from another conversation`, async () => {
+    const app = setup(adapter);
+    const a = app.runtime.messages.ports.sessionId;
+    const first = await client(app.runtime.url, cleanup);
+    const accepted = outcome(
+      await app.runtime.tools.invoke('agent_submit', {
+        agent: 'worker',
+        prompt: 'Run the test suite',
+        idempotency_key: 'shared-suite',
+      }),
+    );
+    expect(accepted.status).toBe('succeeded');
+    const { taskId } = accepted.result as { taskId: TaskId };
+    await until(() => app.agents[0]!.submissions === 1);
+    first.ws.send(JSON.stringify({ type: 'finish' }));
+    await first.closed;
+    const {
+      conversation: { sessionId: b },
+    } = await change(app.runtime, '', 'new');
+    const { outdated, fresh } = await buildAbsence(app, a, taskId);
+    await until(() => app.runtime.store.record(outdated.message.id)?.state === 'expired');
+    app.close();
+    const { runtime } = app.launch();
+    expect(runtime.messages.ports.sessionId).toBe(b);
+    const before = app.frames().length;
+    const call = await client(runtime.url, cleanup);
+    expect(JSON.stringify(app.frames().slice(before))).not.toContain(answer);
+    expect(JSON.stringify(app.frames().slice(before))).not.toContain(question);
+    expect(runtime.store.conversations.history(b)).toEqual([]);
+    await archive(runtime, a);
+    expect(runtime.store.conversations.selected(app.options.cwd)).toBe(b);
+    expect(call.ws.readyState).toBe(WebSocket.OPEN);
+
+    app.user('What happened while I was away?');
+    const recap = await app.tool('recap', 'inbox_read', inbox);
+    expect(recap).toMatchObject({
+      result: {
+        results: {
+          items: [{ id: taskId, preview: answer, period: 'sinceCallEnd' }],
+          nextOffset: null,
+        },
+        questions: { items: [{ id: fresh.message.id, preview: question }], nextOffset: null },
+      },
+    });
+    expect(JSON.stringify(recap)).not.toContain('Old progress');
+    const spoken = 'The tests passed. One question is still open.';
+    app.playRecap(spoken);
+    await until(() => runtime.store.conversations.history(b).some(({ text }) => text === spoken));
+    const interrupts = runtime.store.eventCount(b, 'playback.interrupted');
+    const { clientGen, providerGen, playbackEpoch } = runtime.store.session(b);
+    call.ws.send(
+      JSON.stringify({
+        type: 'clear',
+        clientGen,
+        providerGen,
+        playbackEpoch: playbackEpoch + 1,
+        rendered: 0,
+        discarded: 240,
+        reason: 'manual',
+      }),
+    );
+    await until(() => runtime.store.eventCount(b, 'playback.interrupted') === interrupts + 1);
+    app.confirmStop();
+
+    app.user('Do not ', 'overlapping-selection');
+    await until(() =>
+      runtime.store.conversations.history(b).some(({ text }) => text === 'Do not '),
+    );
+    const details = await app.tool('read-question', 'inbox_read', {
+      ...inbox,
+      id: fresh.message.id,
+    });
+    expect(details).toMatchObject({
+      result: {
+        available: true,
+        text: question,
+        source: 'Worker',
+        origin: { conversationId: conversationId(a) },
+      },
+    });
+    const answerRef = (details.result as { answerRef: string }).answerRef;
+    expect(
+      await app.tool('read-question-again', 'inbox_read', { ...inbox, id: fresh.message.id }),
+    ).toMatchObject({ result: { answerRef, options: [{ id: 'release', label: 'Use release.' }] } });
+    expect(
+      outcome(await runtime.tools.invoke('inbox_read', { ...inbox, id: fresh.message.id })),
+    ).toMatchObject({ result: { answerRef: null } });
+    const reply = { answer_ref: answerRef, answer: 'Use main.' };
+    expect(
+      await app.tool('unsupported', 'ask_answer', {
+        msg_id: fresh.message.id,
+        answer: reply.answer,
+      }),
+    ).toMatchObject({ status: 'failed' });
+    expect(await app.tool('answer-from-quote', 'inbox_answer', reply)).toMatchObject({
+      status: 'failed',
+    });
+    app.user('Use main.', 'overlapping-selection');
+    await until(() =>
+      runtime.store.conversations.history(b).some(({ text }) => text === 'Use main.'),
+    );
+    expect(await app.tool('answer-overlapping-selection', 'inbox_answer', reply)).toMatchObject({
+      status: 'failed',
+    });
+    expect(runtime.store.record(fresh.message.id)?.state).toBe('queued');
+
+    const readback =
+      'Worker asked which branch should receive the report in the earlier conversation.';
+    app.playRecap(readback);
+    await until(() => runtime.store.conversations.history(b).some(({ text }) => text === readback));
+    app.nextUserContribution();
+    const corrected = 'Do not use main. Use release.';
+    app.user('Do not use main. ', 'correction');
+    app.user('Use release.', 'correction');
+    await until(() =>
+      runtime.store.conversations
+        .history(b)
+        .some(({ text, role }) => role === 'user' && text === 'Use release.'),
+    );
+    expect(await app.tool('answer-contrary', 'inbox_answer', reply)).toMatchObject({
+      status: 'failed',
+    });
+    expect(runtime.store.record(fresh.message.id)?.state).toBe('queued');
+    expect(
+      await app.tool('answer-truncated', 'inbox_answer', { ...reply, answer: 'Use release.' }),
+    ).toMatchObject({ status: 'failed' });
+    const exact = { ...reply, answer: corrected };
+    expect(await app.tool('answer-inbox', 'inbox_answer', exact)).toMatchObject({
+      result: { requestId: fresh.details.requestId, outcome: 'answered', text: corrected },
+    });
+    expect(await app.tool('answer-again', 'inbox_answer', reply)).toMatchObject({
+      status: 'failed',
+    });
+    expect(
+      await send({ runtime, token: app.token }, 'get', { message_id: fresh.message.id }),
+    ).toMatchObject({
+      message: { state: 'answered', sessionId: a },
+      details: { answer: { text: corrected } },
+    });
+    expect(await app.tool('recap-again', 'inbox_read', inbox)).toMatchObject({
+      result: { results: { items: [{ id: taskId, preview: answer }] }, questions: { items: [] } },
+    });
+    expect(runtime.store.conversations.selected(app.options.cwd)).toBe(b);
+    expect(runtime.store.messages(b)).toHaveLength(0);
+    expect(
+      JSON.stringify(runtime.store.events(0).filter(({ sessionId }) => sessionId === b)),
+    ).not.toContain(question);
+    expect(JSON.stringify(runtime.store.conversations.history(b))).not.toContain(answer);
+    expect(app.summaryRequests()).toBe(0);
+    expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(1);
+  });
+}
+
+for (const adapter of ['gpt-live', 'gemini-live'] as const) {
+  test(`${adapter} uses only relevant shared notices and answers one of two equal questions`, async () => {
+    let now = Date.now();
+    const controlled = spyOn(clock, 'now').mockImplementation(() => new Date(now).toISOString());
+    try {
+      const app = setup(adapter);
+      const a = app.runtime.messages.ports.sessionId;
+      const second = createToken(app.options, 'second');
+      grantFixtureMessages(app.options, app.token, a);
+      grantFixtureMessages(app.options, second, a);
+      const same = { sender: 'Planner', idempotency_key: 'same-question', question };
+      const firstQuestion = await send(app, 'ask', same);
+      const secondQuestion = await send({ runtime: app.runtime, token: second }, 'ask', same);
+      expect(firstQuestion.details.sourceRef).not.toBe(secondQuestion.details.sourceRef);
+      expect(firstQuestion.message.id).not.toBe(secondQuestion.message.id);
+      expect((await send(app, 'ask', same)).message.id).toBe(firstQuestion.message.id);
+      await send(app, 'get', { message_id: secondQuestion.message.id }, 400);
+      now += 10 * 86_400_000;
+
+      const {
+        conversation: { sessionId: b },
+      } = await change(app.runtime, '', 'new');
+      const call = await client(app.runtime.url, cleanup);
+      const before = app.frames().length;
+      const notice = { sender: 'Planner', priority: 'silent', expires_in: 3600 };
+      const privateText = 'Private stop: railway depot.';
+      const unrelatedText = 'Recipe: add juniper berries.';
+      await send(app, 'notify', { ...notice, text: privateText });
+      await send(app, 'notify', { ...notice, shared_topic: 'recipes', text: unrelatedText });
+      await send(app, 'notify', {
+        ...notice,
+        shared_topic: 'location',
+        key: 'city',
+        text: 'Today in Bonn.',
+      });
+      const current = await send(app, 'notify', {
+        ...notice,
+        shared_topic: 'location',
+        key: 'city',
+        text: 'Today in Mainz.',
+      });
+      expect(app.frames()).toHaveLength(before);
+      expect(app.summaryRequests()).toBe(0);
+      expect(app.runtime.store.record(firstQuestion.message.id)?.state).toBe('queued');
+
+      app.user('What would be a good plan for today?');
+      const location = { ...inbox, view: 'shared_notices', topic: 'location' };
+      const result = await app.tool('location-for-plan', 'inbox_read', location);
+      expect(result).toMatchObject({
+        result: {
+          items: [
+            {
+              id: current.message.id,
+              preview: current.details.text,
+              source: 'Planner',
+              sourceRef: current.details.sourceRef,
+              topic: 'location',
+              time: current.details.createdAt,
+              expiresAt: current.details.expiresAt,
+              validity: 'current',
+              origin: { conversationId: conversationId(a) },
+            },
+          ],
+          nextOffset: null,
+        },
+      });
+      for (const text of [privateText, unrelatedText, 'Today in Bonn.', question])
+        expect(JSON.stringify(result)).not.toContain(text);
+      expect(app.runtime.store.record(secondQuestion.message.id)?.state).toBe('queued');
+
+      now += 86_400_000;
+      app.user('What should I do today?');
+      expect(await app.tool('location-tomorrow', 'inbox_read', location)).toMatchObject({
+        result: { items: [] },
+      });
+      app.user('What did the planner say about yesterday’s location?');
+      expect(
+        await app.tool('old-location', 'inbox_read', {
+          ...location,
+          view: 'notice_history',
+          id: current.message.id,
+        }),
+      ).toMatchObject({ result: { validity: 'expired', text: current.details.text } });
+
+      call.ws.send(JSON.stringify({ type: 'finish' }));
+      await call.closed;
+      app.close();
+      const { runtime } = app.launch();
+      await client(runtime.url, cleanup);
+      app.user('Are any questions still open?');
+      expect(await app.tool('equal-questions', 'inbox_read', inbox)).toMatchObject({
+        result: { questions: { nextOffset: null } },
+      });
+      const open = await app.tool('same-questions-again', 'inbox_read', inbox);
+      const items = (open.result as { questions: { items: { id: string; sourceRef: string }[] } })
+        .questions.items;
+      expect(
+        items
+          .map(({ id, sourceRef }) => ({ id, sourceRef }))
+          .sort((x, y) => x.id.localeCompare(y.id)),
+      ).toEqual(
+        [firstQuestion, secondQuestion]
+          .map(({ message, details }) => ({
+            id: message.id,
+            sourceRef: details.sourceRef!,
+          }))
+          .sort((x, y) => x.id.localeCompare(y.id)),
+      );
+      const selected = await app.tool('read-selected', 'inbox_read', {
+        ...inbox,
+        id: secondQuestion.message.id,
+      });
+      const reply = (answer: string) => ({
+        answer_ref: (selected.result as { answerRef: string }).answerRef,
+        answer,
+      });
+      app.nextUserContribution();
+      app.user('Use -4.', 'signed');
+      await until(() =>
+        runtime.store.conversations.history(b).some(({ text }) => text === 'Use -4.'),
+      );
+      expect(await app.tool('removed-sign', 'inbox_answer', reply('Use 4.'))).toMatchObject({
+        status: 'failed',
+      });
+      app.nextUserContribution();
+      app.user('Use release.', 'next');
+      await until(() =>
+        runtime.store.conversations.history(b).some(({ text }) => text === 'Use release.'),
+      );
+      expect(
+        await app.tool('combined-answers', 'inbox_answer', reply('Use -4.Use release.')),
+      ).toMatchObject({ status: 'failed' });
+      expect(runtime.store.record(secondQuestion.message.id)?.state).toBe('queued');
+      app.playRecap('Which value do you mean?');
+      await until(() =>
+        runtime.store.conversations
+          .history(b)
+          .some(({ text }) => text === 'Which value do you mean?'),
+      );
+      app.nextUserContribution();
+      const complete = 'Use -4. ' + 'Größe 🎵 '.repeat(400) + 'Ende.';
+      app.user(complete, 'confirmed');
+      await until(() =>
+        runtime.store.conversations.history(b).some(({ text }) => text === complete),
+      );
+      expect(await app.tool('answer-selected', 'inbox_answer', reply(complete))).toMatchObject({
+        result: { requestId: secondQuestion.details.requestId, text: complete },
+      });
+      expect(runtime.store.record(firstQuestion.message.id)?.state).toBe('queued');
+      expect(runtime.store.record(secondQuestion.message.id)?.state).toBe('answered');
+      expect(runtime.store.conversations.selected(app.options.cwd)).toBe(b);
+      expect(runtime.store.messages(b)).toHaveLength(0);
+      expect(app.agents.every((backend) => backend.submissions === 0)).toBe(true);
+    } finally {
+      controlled.mockRestore();
+    }
+  });
+}
+
+test('inbox distinguishes outcomes for the same task title in two equally named conversations', async () => {
+  const app = setup('gpt-live');
+  const a = app.runtime.messages.ports.sessionId;
+  async function submit(owner: SessionId, key: string, count: number) {
+    app.runtime.store.conversations.rename(app.options.cwd, conversationId(owner), 'Website');
+    const call = await client(app.runtime.url, cleanup);
+    const accepted = outcome(
+      await app.runtime.tools.invoke('agent_submit', {
+        agent: 'worker',
+        prompt: 'Check the build',
+        idempotency_key: key,
+      }),
+    );
+    expect(accepted.status).toBe('succeeded');
+    const task = (accepted.result as { taskId: TaskId }).taskId;
+    await until(() => {
+      const current = app.runtime.store.record(task);
+      return count === 1 ? current?.state === 'running' : current?.state === 'queued';
+    });
+    call.ws.send(JSON.stringify({ type: 'finish' }));
+    await call.closed;
+    return (accepted.result as { taskId: TaskId }).taskId;
+  }
+  const taskA = await submit(a, 'first-website', 1);
+  const {
+    conversation: { sessionId: b },
+  } = await change(app.runtime, '', 'second-website');
+  const taskB = await submit(b, 'second-website', 2);
+  const {
+    conversation: { sessionId: c },
+  } = await change(app.runtime, '', 'third-conversation');
+  await client(app.runtime.url, cleanup);
+  finishAgents(app, a, taskA);
+  await until(() => app.runtime.store.record(taskB)?.state === 'running');
+  finishAgents(app, b, taskB);
+  const all = await app.tool('two-outcomes', 'inbox_read', inbox);
+  expect(all).toMatchObject({
+    result: {
+      results: {
+        items: [
+          {
+            id: taskB,
+            subject: 'Check the build',
+            origin: { title: 'Website', conversationId: conversationId(b) },
+          },
+          {
+            id: taskA,
+            subject: 'Check the build',
+            origin: { title: 'Website', conversationId: conversationId(a) },
+          },
+        ],
+      },
+    },
+  });
+  expect(await app.tool('local-tasks', 'agent_tasks', { offset: 0 })).toMatchObject({
+    result: { tasks: [] },
+  });
+  expect(app.runtime.store.conversations.selected(app.options.cwd)).toBe(c);
+  expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(2);
+});
+
+test('inbox rechecks withdrawal, sender grant and working folder at the source', async () => {
+  const app = setup('gpt-live');
+  const a = app.runtime.messages.ports.sessionId;
+  const second = createToken(app.options, 'second');
+  grantFixtureMessages(app.options, app.token, a);
+  grantFixtureMessages(app.options, second, a);
+  const fresh = await send(app, 'ask', {
+    sender: 'Worker',
+    question,
+    idempotency_key: 'current',
+  });
+  const revoked = await send({ runtime: app.runtime, token: second }, 'ask', {
+    sender: 'Second',
+    question,
+    idempotency_key: 'revoked',
+  });
+  const shared = await send(app, 'notify', {
+    sender: 'Worker',
+    text: 'Today in Mainz.',
+    shared_topic: 'location',
+    priority: 'silent',
+  });
+  const remoteFolder = app.runtime.store.create(app.options.root);
+  const foreignId = parseId('task', identity.next('task'));
+  app.runtime.store.putRecord({
+    id: foreignId,
+    conversationId: conversationId(remoteFolder.id),
+    sessionId: remoteFolder.id,
+    state: 'completed',
+    data: {
+      agent: 'worker',
+      title: 'Other project',
+      output: 'Other project result',
+      finishedAt: clock.now(),
+    },
+  });
+  const {
+    conversation: { sessionId: b },
+  } = await change(app.runtime, '', 'new');
+  await client(app.runtime.url, cleanup);
+  expect(await app.tool('foreign-result', 'inbox_read', { ...inbox, id: foreignId })).toMatchObject(
+    { result: { available: false } },
+  );
+  const selected = await app.tool('read-revoked', 'inbox_read', {
+    ...inbox,
+    id: revoked.message.id,
+  });
+  expect(selected).toMatchObject({ result: { available: true } });
+  grantFixtureMessages(app.options, second, null);
+  app.user('Use release.');
+  await until(() =>
+    app.runtime.store.conversations.history(b).some(({ text }) => text === 'Use release.'),
+  );
+  expect(
+    await app.tool('revoked-answer', 'inbox_answer', {
+      answer_ref: (selected.result as { answerRef: string }).answerRef,
+      answer: 'Use release.',
+    }),
+  ).toMatchObject({ status: 'failed', result: { error: 'Inbox question is no longer available' } });
+  expect(app.runtime.store.record(revoked.message.id)?.state).toBe('queued');
+
+  await send(app, 'cancel', { message_id: fresh.message.id });
+  await send(app, 'cancel', { message_id: shared.message.id });
+  expect(
+    await app.tool('withdrawn-question', 'inbox_read', { ...inbox, id: fresh.message.id }),
+  ).toMatchObject({ result: { available: false } });
+  const readNotice = { ...inbox, topic: 'location', id: shared.message.id };
+  expect(
+    await app.tool('withdrawn-current', 'inbox_read', { ...readNotice, view: 'shared_notices' }),
+  ).toMatchObject({ result: { available: false } });
+  expect(
+    await app.tool('withdrawn-history', 'inbox_read', { ...readNotice, view: 'notice_history' }),
+  ).toMatchObject({ result: { available: true, validity: 'withdrawn' } });
+
+  const deleted = await fetch(new URL(`v1/conversations/${conversationId(a)}`, app.runtime.url), {
+    method: 'DELETE',
+    headers: { 'Idempotency-Key': 'delete-origin' },
+  });
+  expect(deleted.status).toBe(200);
+  expect(
+    await app.tool('deleted-notice', 'inbox_read', { ...readNotice, view: 'notice_history' }),
+  ).toMatchObject({ result: { available: false } });
+  expect(app.runtime.store.conversations.selected(app.options.cwd)).toBe(b);
+});
+
+test('a typed request uses the relevant inbox topic without storing the tool quote in its transcript', async () => {
+  const turns: ModelTurn[] = [];
+  const app = setup('gpt-live', {
+    turn(input) {
+      turns.push(structuredClone(input));
+      if (input.exchanges.length) {
+        return Promise.resolve({ text: 'Plan an outing in Mainz.', toolCalls: [], finish: 'stop' });
+      }
+      return Promise.resolve({
+        text: '',
+        finish: 'tools',
+        toolCalls: [
+          {
+            id: 'notice-for-plan',
+            name: 'inbox_read',
+            input: { ...inbox, view: 'shared_notices', topic: 'location' },
+          },
+        ],
+      });
+    },
+  });
+  const a = app.runtime.messages.ports.sessionId;
+  grantFixtureMessages(app.options, app.token, a);
+  const {
+    conversation: { id, sessionId: b },
+  } = await change(app.runtime, '', 'new');
+  const source = { sender: 'Planner', priority: 'silent' };
+  const shared = await send(app, 'notify', {
+    ...source,
+    text: 'I am in Mainz today.',
+    shared_topic: 'location',
+  });
+  await send(app, 'notify', { ...source, text: 'Unshared personal route' });
+  expect(turns).toHaveLength(0);
+  const response = await fetch(new URL(`v1/conversations/${id}/messages`, app.runtime.url), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'typed-plan' },
+    body: JSON.stringify({ text: 'Where could I go today?' }),
+  });
+  expect(response.status).toBe(200);
+  await until(() =>
+    app.runtime.store.conversations
+      .history(b)
+      .some(({ text }) => text === 'Plan an outing in Mainz.'),
+  );
+  expect(turns).toHaveLength(2);
+  expect(turns[0]!.tools.map(({ name }) => name)).toContain('inbox_read');
+  expect(turns[0]!.tools.map(({ name }) => name)).not.toContain('inbox_answer');
+  expect(turns[0]!.instructions).toContain('relevant topic');
+  const quote = turns[1]!.exchanges[0]!.results[0]!;
+  expect(outcome(quote)).toMatchObject({
+    result: {
+      items: [
+        {
+          preview: shared.details.text,
+          source: 'Planner',
+          origin: { conversationId: conversationId(a) },
+          validity: 'current',
+        },
+      ],
+    },
+  });
+  expect(JSON.stringify(turns)).not.toContain('Unshared personal route');
+  expect(JSON.stringify(app.runtime.store.conversations.history(b))).not.toContain(
+    shared.details.text,
+  );
+});

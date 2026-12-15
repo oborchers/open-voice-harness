@@ -8,6 +8,7 @@ import {
   Messages,
   askMessageForRequest,
   conversationUpdates,
+  ProjectInbox,
   MessageDelivery,
   taskText,
   voiceApprovalMode,
@@ -202,6 +203,7 @@ function installAgentTools(
       askAnswer: (id, text) => messages.answerHere(id, text),
       backchannel: services.delivery,
       updates: conversationUpdates(messages, inputs),
+      inbox: new ProjectInbox(messages),
     });
 }
 function data(value: unknown): { [key: string]: unknown } {

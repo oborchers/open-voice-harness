@@ -32,6 +32,13 @@ export const messageTools = [
           description:
             'Notice validity in seconds from first acceptance. If omitted, the notice has no time limit.',
         },
+        shared_topic: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 160,
+          description:
+            'Explicitly share this standalone notice with the project inbox under this topic. Requires a current grant for the origin conversation.',
+        },
         only_if_active: {
           type: 'boolean',
           description:

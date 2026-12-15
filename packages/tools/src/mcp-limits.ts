@@ -18,6 +18,13 @@ export class McpResults {
   private bytes = 0;
   constructor(private readonly nonce: McpRuntime['nonce']) {}
 
+  copy(): McpResults {
+    const copy = new McpResults(this.nonce);
+    for (const [id, entry] of this.entries) copy.entries.set(id, entry);
+    copy.bytes = this.bytes;
+    return copy;
+  }
+
   pack(result: JsonValue, source: string): JsonValue {
     const text = JSON.stringify(result);
     const bytes = new TextEncoder().encode(text).byteLength;
@@ -76,4 +83,28 @@ export class McpResults {
     this.entries.clear();
     this.bytes = 0;
   }
+}
+
+/** The execution port returns protocol-independent JSON to external agent adapters. */
+export function mcpValue(result: JsonValue): JsonValue {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return result;
+  if (result['isError'] === true) return { ...result, status: 'failed' };
+  if (result['structuredContent'] !== undefined) return result['structuredContent'];
+  const content = result['content'];
+  if (Array.isArray(content) && content.length === 1) {
+    const item = content[0];
+    if (
+      item &&
+      typeof item === 'object' &&
+      !Array.isArray(item) &&
+      typeof item['text'] === 'string'
+    ) {
+      try {
+        return JSON.parse(item['text']) as JsonValue;
+      } catch {
+        return item['text'];
+      }
+    }
+  }
+  return result;
 }

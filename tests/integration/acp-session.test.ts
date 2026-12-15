@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -16,6 +17,7 @@ import { parseId } from '@ovh/core/contracts';
 import type { ConversationView, ExternalAgentResult } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import { createRuntimeDatabase } from '../fixtures/runtime-database';
 import { waitAgentTask } from './agent-wait';
 import { rpc } from './mcp-helper';
 
@@ -157,26 +159,26 @@ test('embedded results remain distinct by task, survive the journal index upgrad
   await verify(f.app);
   f.app.close();
 
-  // Keep the recorded frames and restore the structure of schema 7 in this
-  // disposable database before testing the upgrade.
+  // The recorded frames are unchanged. Copy the relevant rows into an actual
+  // version 7 schema so later migrations can rebuild their indexes.
   const path = join(f.options.home, 'state', 'runtime.sqlite');
-  const previous = new Database(path, { create: false });
-  try {
+  const previousPath = `${path}.v7`;
+  {
+    using previous = createRuntimeDatabase(previousPath, 7);
+    previous.query('ATTACH DATABASE ? AS recorded').run(path);
     previous.exec(`
-      DROP INDEX conversations_conversation_folder;
-      ALTER TABLE conversations DROP COLUMN conversation_folder_id;
-      DROP TABLE conversation_folders;
-      DROP TRIGGER standalone_messages_delete_token;
-      DROP TRIGGER standalone_messages_delete_oauth;
-      DROP TABLE standalone_message_grants;
-      DROP TABLE transition_message_senders;
-      DROP TABLE standalone_message_policy;
-      DROP TABLE acp_result_files;
-      PRAGMA user_version=7;
+      INSERT INTO sessions SELECT * FROM recorded.sessions;
+      INSERT INTO conversations(ordinal,session_id,title,title_open,created_at,activity_at,title_state)
+        SELECT ordinal,session_id,title,title_open,created_at,activity_at,title_state
+        FROM recorded.conversations;
+      INSERT INTO selected_conversations SELECT * FROM recorded.selected_conversations;
+      INSERT INTO records(id,session_id,value) SELECT id,session_id,value FROM recorded.records;
+      INSERT INTO transcript SELECT * FROM recorded.transcript;
+      INSERT INTO acp_output_text SELECT * FROM recorded.acp_output_text;
+      INSERT INTO acp_output SELECT * FROM recorded.acp_output;
     `);
-  } finally {
-    previous.close();
   }
+  renameSync(previousPath, path);
 
   const upgraded = start(f.options);
   cleanup.push(() => upgraded.close());

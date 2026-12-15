@@ -156,7 +156,7 @@ test('license inventory traverses the pinned SDK beyond its exported module-form
 });
 
 test('agent execution values decode structured and textual MCP results without losing non-text content', async () => {
-  const { mcpValue } = await import('../../packages/tools/src/mcp');
+  const { mcpValue } = await import('../../packages/tools/src/mcp-limits');
   for (const value of [null, 1, 'text', [], { status: 'unavailable' }])
     expect(mcpValue(value)).toEqual(value);
   expect(mcpValue({ structuredContent: { state: 'accepted' }, content: [] })).toEqual({

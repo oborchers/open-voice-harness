@@ -37,6 +37,6 @@ export function previousMessageToken(
   return token;
 }
 
-export function grantFixtureMessages(options: LaunchOptions, bearer: string, id: SessionId): void {
+export function grantFixtureMessages(options: LaunchOptions, bearer: string, id: SessionId | null): void {
   withSender(options, bearer, ({ store }, principal) => store.messageAccess.set(principal, id));
 }

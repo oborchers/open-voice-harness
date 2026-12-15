@@ -11,6 +11,9 @@ import type {
   PendingInput,
   MessageDeferInput,
   ConversationUpdatesInput,
+  InboxReadInput,
+  InboxAnswerInput,
+  ToolExecutionContext,
   TaskId,
   ToolRegistration,
 } from '@ovh/core/contracts';
@@ -63,6 +66,7 @@ export function agentToolCatalog(options: {
   askAnswer: boolean;
   backchannel?: boolean;
   updates?: boolean;
+  inbox?: boolean;
   workingFolder?: boolean;
 }) {
   return agentDefinitions.filter(
@@ -71,10 +75,11 @@ export function agentToolCatalog(options: {
       (name !== 'ask_answer' || options.askAnswer) &&
       (name !== 'agent_working_folder' || options.workingFolder) &&
       (name !== 'conversation_updates' || options.updates) &&
+      (!['inbox_read', 'inbox_answer'].includes(name) || options.inbox) &&
       (!['message_defer', 'message_resume'].includes(name) || options.backchannel),
   );
 }
-export function registerAgentTools(ports: {
+interface AgentToolPorts {
   registry: ToolRegistration;
   agents: AgentToolService;
   workingFolder?: (name: string, selection: FolderSelection) => AgentWorkingFolder;
@@ -84,17 +89,23 @@ export function registerAgentTools(ports: {
   approvalMode?: (mode: 'get' | 'ask' | 'auto') => JsonValue;
   askAnswer?: (id: string, text: string) => Promise<RequestAnswer>;
   updates?: (input: ConversationUpdatesInput) => JsonValue;
+  inbox?: {
+    read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue;
+    answer(input: InboxAnswerInput, context?: ToolExecutionContext): Promise<RequestAnswer>;
+  };
   backchannel?: {
     defer(id: MessageDeferInput['msg_id']): { deferred: number };
     resume(): { scheduled: number };
   };
-}): void {
-  const handlers: {
-    [name: string]: (
-      args: { [key: string]: JsonValue },
-      voiceCallId?: string,
-    ) => Promise<JsonValue>;
-  } = {
+}
+
+function agentHandlers(ports: AgentToolPorts): {
+  [name: string]: (
+    args: { [key: string]: JsonValue },
+    context?: ToolExecutionContext,
+  ) => Promise<JsonValue>;
+} {
+  return {
     approval_mode: (args) =>
       Promise.resolve(ports.approvalMode!(args['mode'] as 'get' | 'ask' | 'auto')),
     agent_list: () => Promise.resolve(ports.agents.list()),
@@ -104,22 +115,25 @@ export function registerAgentTools(ports: {
       const agent = target(args);
       return Promise.resolve({ agent, ...ports.workingFolder!(agent, folderSelection(args)) });
     },
-    agent_submit: (args, voiceCallId) =>
+    agent_submit: (args, context) =>
       Promise.resolve({
         ...ports.agents.submit(
           target(args),
           ports.prompt(text(args['prompt'])),
           text(args['idempotency_key']),
           attachmentIds(args['attachments']),
-          { ...folderSelection(args), ...(voiceCallId ? { voiceCallId } : {}) },
+          {
+            ...folderSelection(args),
+            ...(context?.voiceCallId ? { voiceCallId: context.voiceCallId } : {}),
+          },
         ),
       }),
     agent_status: (args) => statusResult(ports, taskId(text(args['task_id']))),
     agent_result: (args) => agentResult(ports.agents, args as unknown as AgentResultInput),
     agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
-    agent_steer: async (args, voiceCallId) => {
+    agent_steer: async (args, context) => {
       const id = taskId(text(args['task_id']));
-      await ports.agents.steer(id, ports.prompt(text(args['prompt'])), voiceCallId);
+      await ports.agents.steer(id, ports.prompt(text(args['prompt'])), context?.voiceCallId);
       return { taskId: id, state: 'requested' };
     },
     ask_answer: async (args) => {
@@ -132,13 +146,23 @@ export function registerAgentTools(ports: {
     message_resume: () => Promise.resolve(ports.backchannel!.resume()),
     conversation_updates: (args) =>
       Promise.resolve(ports.updates!(args as unknown as ConversationUpdatesInput)),
+    inbox_read: (args, context) =>
+      Promise.resolve(ports.inbox!.read(args as unknown as InboxReadInput, context)),
+    inbox_answer: async (args, context) => ({
+      ...(await ports.inbox!.answer(args as unknown as InboxAnswerInput, context)),
+    }),
     request_answer: async (args) => ({ ...(await ports.answer(requestAnswer(args))) }),
   };
+}
+
+export function registerAgentTools(ports: AgentToolPorts): void {
+  const handlers = agentHandlers(ports);
   for (const definition of agentToolCatalog({
     approvalMode: Boolean(ports.approvalMode),
     askAnswer: Boolean(ports.askAnswer),
     backchannel: Boolean(ports.backchannel),
     updates: Boolean(ports.updates),
+    inbox: Boolean(ports.inbox),
     workingFolder: Boolean(ports.workingFolder),
   }))
     ports.registry.register(definition, (input, _signal, context) => {
@@ -149,7 +173,9 @@ export function registerAgentTools(ports: {
           (definition.name === 'agent_submit' && typeof args['working_folder'] === 'string'))
       )
         throw new InputError('Working folder selection requires the user conversation');
-      return handlers[definition.name]!(args, context?.voiceCallId);
+      if (context?.taskId && ['inbox_read', 'inbox_answer'].includes(definition.name))
+        throw new InputError('The project inbox requires the user conversation');
+      return handlers[definition.name]!(args, context);
     });
 }
 async function statusResult(

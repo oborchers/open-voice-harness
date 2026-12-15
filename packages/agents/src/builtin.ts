@@ -105,7 +105,9 @@ export class BuiltinAgent implements AgentBackend {
     const tools = structuredClone(this.ports.tools()).filter(
       (tool) =>
         !tool.name.startsWith('agent_') &&
-        !['request_answer', 'ask_answer', 'approval_mode'].includes(tool.name),
+        !['request_answer', 'ask_answer', 'approval_mode', 'inbox_read', 'inbox_answer'].includes(
+          tool.name,
+        ),
     );
     const run: Run = {
       input,

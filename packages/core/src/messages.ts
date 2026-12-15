@@ -24,7 +24,6 @@ import type {
   VoiceStatusInput,
   WebhookNoticeReceipt,
 } from './contracts';
-import { MessageAccessDenied } from './message-access';
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
 import {
@@ -37,6 +36,7 @@ import {
 } from './validation';
 import { jsonObject } from './json';
 import { noticeValidity } from './notice-validity';
+import { MessageAccessDenied } from './message-access';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
 type MessageScopeKind = 'notify' | 'ask' | 'webhook';
@@ -163,6 +163,11 @@ export class Messages {
       input.idempotency_key ?? this.ports.ids.next('msg'),
       kind === 'webhook' ? input.text : JSON.stringify(input),
       () => {
+        const sharedTopic = input.shared_topic?.trim();
+        if (input.shared_topic !== undefined && (!standalone || !sharedTopic))
+          throw new MessageAccessDenied(
+            'Shared notices require a topic and an explicit standalone grant',
+          );
         this.requireActive(input);
         const createdAt = this.ports.clock.now();
         if (input.key) this.replaceNotice(input.key, principal, taskId, createdAt);
@@ -181,6 +186,7 @@ export class Messages {
                 expiresAt: new Date(Date.parse(createdAt) + input.expires_in * 1000).toISOString(),
               }),
           ...(standalone ? { standalone } : {}),
+          ...(sharedTopic ? { sharedTopic } : {}),
           ...(input.only_if_active ? { only_if_active: true } : {}),
           ...(input.key ? { key: input.key } : {}),
         });
