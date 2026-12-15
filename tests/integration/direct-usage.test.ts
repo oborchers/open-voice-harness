@@ -1,10 +1,11 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readUsage } from '@ovh/server';
 import { client, geminiPeer } from './live-tool-helper';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { workspace, cleanup } from './mcp-helpers';
+import { main } from '../../apps/cli';
 
 test.each(['gemini-4-live', 'gemini-fixture-custom'])(
   'Gemini reports only observed usage and applies estimates only to the priced model: %s',
@@ -218,7 +219,7 @@ transport="websocket"
   }
 });
 
-test('the usage command validates its range and does not create untracked state', () => {
+test('the usage command validates its range and does not create untracked state', async () => {
   const options = workspace('');
   const range = {
     from: '2027-01-01T00:00:00+01:00',
@@ -256,6 +257,27 @@ test('the usage command validates its range and does not create untracked state'
       complete: false,
       evidence: [],
     });
+    const out = spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      expect(() => main(['usage', '--from', range.from])).toThrow('requires --from and --until');
+      await main([
+        'usage',
+        '--home',
+        options.home,
+        '--from',
+        range.from,
+        '--until',
+        range.until,
+        '--offset',
+        '2',
+      ]);
+      expect(JSON.parse(String(out.mock.calls[0]?.[0]))).toMatchObject({
+        offset: 2,
+        nextOffset: null,
+      });
+    } finally {
+      out.mockRestore();
+    }
     expect(existsSync(join(options.home, 'state/runtime.sqlite'))).toBe(false);
   } finally {
     cleanup

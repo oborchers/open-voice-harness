@@ -423,6 +423,7 @@ export class GptLive implements LiveAdapter {
     this.emit(usage);
   }
   private closedEvent(event: { [key: string]: unknown }): void {
+    accountLateVoice(event, this.generation, this.lateVoiceUsage);
     const usage = gptFinalUsage(event, this.generation);
     if (usage) this.emit(usage);
     this.ended(text(event['reason']) || 'provider_closed');

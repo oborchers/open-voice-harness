@@ -561,9 +561,12 @@ function runtimeLive(
           ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
         }),
       });
-    adapter.subscribe((event) => {
-      if (event.type === 'usage') observeUsage(event);
-    });
-    return { adapter, adapterId: selection.descriptor.id, resolved: selection.resolved, profile };
+    return {
+      adapter,
+      adapterId: selection.descriptor.id,
+      resolved: selection.resolved,
+      profile,
+      observeUsage,
+    };
   });
 }
