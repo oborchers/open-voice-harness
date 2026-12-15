@@ -1,7 +1,10 @@
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { RuntimeConfig } from '@ovh/core/contracts';
-import { environment, globalFolder } from './runtime';
+import type { RuntimeConfig, SourceConfig } from '@ovh/core/contracts';
+import { absolute, environment, globalFolder } from './runtime';
+
+type NativeSkillSource = NonNullable<SourceConfig['skill_sources']>[number];
+const nativeSkillOrder: readonly NativeSkillSource[] = ['pi', 'codex', 'opencode', 'claude'];
 
 export interface SourceLocation {
   name: string;
@@ -51,23 +54,18 @@ function projectFolders({ cwd, home, config }: SourceWorkspace): string[] {
 }
 function nativeLocation(
   name: string,
-  base: string,
-  codex: string,
-  claude: string,
-  open: string,
+  roots: Record<NativeSkillSource, string>,
+  enabled: readonly NativeSkillSource[],
 ): SourceLocation {
   return {
     name,
-    skills: [
-      join(codex, 'skills'),
-      join(open, 'skills'),
-      join(claude, 'skills'),
-      join(base, '.agents/skills'),
-    ],
+    skills: nativeSkillOrder
+      .filter((source) => enabled.includes(source))
+      .map((source) => join(roots[source], 'skills')),
     agents: [
-      { root: join(codex, 'agents'), format: 'codex-toml' as const },
-      { root: join(open, 'agents'), format: 'opencode-markdown' as const },
-      { root: join(claude, 'agents'), format: 'claude-markdown' as const },
+      { root: join(roots.codex, 'agents'), format: 'codex-toml' },
+      { root: join(roots.opencode, 'agents'), format: 'opencode-markdown' },
+      { root: join(roots.claude, 'agents'), format: 'claude-markdown' },
     ],
   };
 }
@@ -75,24 +73,36 @@ export function sourceLocations(loaded: SourceWorkspace): SourceLocation[] {
   // An explicit OVH home isolates native discovery beside that home, including in tests.
   const standard = resolve(loaded.home) === globalFolder();
   const user = userFolder(loaded.home);
-  const codex = (standard && environment('CODEX_HOME')) || join(user, '.codex');
-  const claude = (standard && environment('CLAUDE_CONFIG_DIR')) || join(user, '.claude');
   const xdg = (standard && environment('XDG_CONFIG_HOME')) || join(user, '.config');
-  const global = nativeLocation('global', user, codex, claude, join(xdg, 'opencode'));
+  const enabled = loaded.config.values.profile.sources?.skill_sources ?? [];
+  const pi = standard && enabled.includes('pi') && environment('PI_CODING_AGENT_DIR');
+  const global = nativeLocation(
+    'global',
+    {
+      pi: pi ? absolute(pi === '~' ? '~/' : pi, '.') : join(user, '.pi/agent'),
+      codex: (standard && environment('CODEX_HOME')) || join(user, '.codex'),
+      claude: (standard && environment('CLAUDE_CONFIG_DIR')) || join(user, '.claude'),
+      opencode: join(xdg, 'opencode'),
+    },
+    enabled,
+  );
   global.ruleRoot = loaded.home;
-  global.skills.push(join(loaded.home, 'skills'));
+  global.skills.push(join(user, '.agents/skills'), join(loaded.home, 'skills'));
   return [
     global,
     ...projectFolders(loaded).map((base) => {
       const location = nativeLocation(
         'project',
-        base,
-        join(base, '.codex'),
-        join(base, '.claude'),
-        join(base, '.opencode'),
+        {
+          pi: join(base, '.pi'),
+          codex: join(base, '.codex'),
+          claude: join(base, '.claude'),
+          opencode: join(base, '.opencode'),
+        },
+        enabled,
       );
       location.ruleRoot = base;
-      location.skills.push(join(base, '.ovh/skills'));
+      location.skills.push(join(base, '.agents/skills'), join(base, '.ovh/skills'));
       return location;
     }),
   ];

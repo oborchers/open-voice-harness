@@ -519,6 +519,12 @@ Voice and built-in task models receive the global rule followed by the selected
 project rules in folder order. ACP harnesses discover their own native rules
 and skills. The ACP guide describes how to opt into source translation for Codex.
 
+Voice and built-in task models discover skills in the shared `.agents/skills`
+and OVH skill folders. To include Pi, set `skill_sources = ["pi"]` under
+`[profile.sources]` and restart OVH. The runtime contract lists all sources
+and explains how to keep existing choices when upgrading. See [Skill and rule
+discovery](docs/runtime-contract.md#version-1-installation-target-and-source-loading).
+
 Start in a disposable project folder containing a short `probe.txt`:
 
 ```sh
