@@ -25,7 +25,13 @@ import type {
 } from './contracts';
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
-import { parseAsk, parseMessageData, parseNotify, parsePendingInput } from './validation';
+import {
+  parseAsk,
+  parseMessageData,
+  parseNotify,
+  parsePendingInput,
+  readMessageData,
+} from './validation';
 import { jsonObject } from './json';
 import { noticeValidity } from './notice-validity';
 
@@ -172,8 +178,9 @@ export class Messages {
   private replaceNotice(key: string, principal: string, taskId: TaskId | undefined, at: string) {
     const { store, sessionId } = this.ports;
     for (const message of store.messages(sessionId)) {
-      const data = parseMessageData(message.data);
-      if (data.key !== key || data.principal !== principal || data.taskId !== taskId) continue;
+      const data = readMessageData(message.data);
+      if (!data || data.key !== key || data.principal !== principal || data.taskId !== taskId)
+        continue;
       if (noticeValidity(message, data, Date.parse(at)) === 'current')
         this.invalidateNotice(this.view(message), 'superseded', at);
     }

@@ -1,5 +1,5 @@
 import type { Message, MessageData, NoticeValidity } from './contracts';
-import { parseMessageData } from './validation';
+import { readMessageData } from './validation';
 
 /** A notice can stop being current without changing the evidence of its delivery. */
 export function noticeValidity(
@@ -17,6 +17,7 @@ export function noticeValidity(
 }
 
 export function noticeIsCurrent(message: Message, asOf: number): boolean {
-  const validity = noticeValidity(message, parseMessageData(message.data), asOf);
+  const data = readMessageData(message.data);
+  const validity = data && noticeValidity(message, data, asOf);
   return validity === undefined || validity === 'current';
 }
